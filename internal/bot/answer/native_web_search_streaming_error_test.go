@@ -24,7 +24,7 @@ func TestHandleAskNativeStreamingErrorStillObservesWebSearchCalls(t *testing.T) 
 		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,
 		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: metrics, Logger: testLogger(),
 		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true,
-		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
+		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour, StreamGenerationTimeout: time.Minute,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), testCurrentQuestion)

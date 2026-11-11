@@ -30,8 +30,7 @@ type Dependencies struct {
 	Sessions SessionStore
 	Messages *messageprovider.Provider
 	Logger   *slog.Logger
-
-	SendReplyWithPolicy func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+	Replier  types.PolicyReplier
 }
 
 type Controller struct {
@@ -39,17 +38,16 @@ type Controller struct {
 	sessions SessionStore
 	messages *messageprovider.Provider
 	logger   *slog.Logger
-
-	sendReplyWithPolicy func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+	replier  types.PolicyReplier
 }
 
 func NewController(deps Dependencies) Controller {
 	return Controller{
-		chat:                deps.Chat,
-		sessions:            deps.Sessions,
-		messages:            deps.Messages,
-		logger:              deps.Logger,
-		sendReplyWithPolicy: deps.SendReplyWithPolicy,
+		chat:     deps.Chat,
+		sessions: deps.Sessions,
+		messages: deps.Messages,
+		logger:   deps.Logger,
+		replier:  deps.Replier,
 	}
 }
 

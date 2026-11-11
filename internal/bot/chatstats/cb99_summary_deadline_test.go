@@ -135,19 +135,17 @@ func newSummaryDeadlineController(t *testing.T, gen *deadlineRecordingGenerator,
 	t.Helper()
 
 	return Controller{Deps: Deps{
-		Analytics:               stubSummaryAnalytics{},
-		Cursors:                 stubSummaryCursors{},
-		EnqueueSummaryJob:       enqueueSummaryAsync,
-		Generator:               gen,
-		Guard:                   &summaryTestGuard{},
-		Messages:                testSummaryMessages(t),
-		Prompts:                 testSummaryPrompts(t),
-		Metrics:                 noopSummaryMetrics{},
-		JobTimeout:              generationTimeout,
-		NewGenerationContext:    context.WithTimeout,
-		SendReplyWithPolicy:     func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true },
-		SendChatAnalyticsError:  func(context.Context, *types.MessageContext, string) {},
-		ValidateGeneratedAnswer: func(string) error { return nil },
+		Analytics:              stubSummaryAnalytics{},
+		Cursors:                stubSummaryCursors{},
+		EnqueueSummaryJob:      enqueueSummaryAsync,
+		Generator:              gen,
+		Guard:                  &summaryTestGuard{},
+		Messages:               testSummaryMessages(t),
+		Prompts:                testSummaryPrompts(t),
+		Metrics:                noopSummaryMetrics{},
+		JobTimeout:             generationTimeout,
+		Replier:                replyFunc(func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true }),
+		SendChatAnalyticsError: func(context.Context, *types.MessageContext, string) {},
 	}}
 }
 

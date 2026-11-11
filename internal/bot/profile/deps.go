@@ -52,9 +52,7 @@ func (c Controller) nicknameHistoryDisplayLimit(roomID, userID string) int {
 }
 
 type Runtime interface {
-	SendReplyWithLog(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
+	types.PolicyReplier
 	DownloadProfileMedia(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	SendImageReply(ctx context.Context, cmd types.ImageReplyCommand) error
-	MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget
-	ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand
 }

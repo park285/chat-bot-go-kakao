@@ -78,7 +78,7 @@ func (e GenerationEngine) generateAnswer(
 		return ai.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 	}
 
-	generationCtx, cancel := e.Deps.Runtime.NewGenerationContext(ctx, generationTimeout)
+	generationCtx, cancel := context.WithTimeout(ctx, generationTimeout)
 	defer cancel()
 
 	generateStartedAt := time.Now()

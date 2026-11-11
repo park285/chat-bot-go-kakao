@@ -150,7 +150,7 @@ func TestProfileLookupFailureLogsNoTargetUserID(t *testing.T) {
 		RoomID:    testRoomID,
 		UserID:    "requester-1",
 		ChatLogID: privacyCanaryChatLogID,
-		Mentions:  []types.IncomingMentionTarget{{UserID: privacyCanaryUserID, Nickname: privacyCanaryNickname}},
+		Mentions:  []types.IncomingMentionTarget{{UserID: privacyCanaryUserID, Nickname: privacyCanaryNickname, Len: len([]rune(privacyCanaryNickname))}},
 	}
 
 	ctrl.HandleProfileCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "@" + privacyCanaryNickname})

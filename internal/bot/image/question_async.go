@@ -30,7 +30,7 @@ func (c Controller) EnqueueImageSources(ctx context.Context, meta *types.Message
 	})
 
 	if !submitted {
-		c.Deps.Runtime.NotifyQueueFull(ctx, meta, "send_image_queue_full_message_failed")
+		c.Deps.Runtime.NotifyQueueFull(ctx, meta, "bot.errors.queue_full", "send_image_queue_full_message_failed")
 
 		return false
 	}

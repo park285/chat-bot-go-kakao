@@ -1,8 +1,6 @@
 package bot
 
 import (
-	"context"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -14,15 +12,13 @@ func adminchatDepsVal(s *Service) adminchat.Dependencies {
 		Sessions: s.SessionTargets(),
 		Messages: s.messages,
 		Logger:   s.logger,
-		SendReplyWithPolicy: func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
-			return s.sendReplyWithPolicy(ctx, meta, message, policy)
-		},
+		Replier:  serviceRuntime{s},
 	}
 }
 
 func memberIdentityDepsVal(s *Service) memberidentity.Deps {
 	return memberidentity.Deps{
-		Runtime:            serviceRuntime{s},
+		Replier:            serviceRuntime{s},
 		Messages:           s.messages,
 		Logger:             s.logger,
 		NicknameEvents:     s.nicknameEvents,
@@ -56,5 +52,3 @@ func memberIdentityMetaFrom(meta *types.MessageContext) *types.MessageContext {
 		CanonicalMessageID: meta.CanonicalMessageID,
 	}
 }
-
-var _ memberidentity.Runtime = serviceRuntime{}

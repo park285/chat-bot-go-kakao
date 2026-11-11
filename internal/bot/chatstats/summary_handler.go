@@ -90,7 +90,7 @@ func (c Controller) runQueuedChatSummary(ctx context.Context, meta *types.Messag
 		defer releasePaidWork()
 	}
 
-	state.progressSent = c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(chatSummaryProgressMessageKey), types.ReplyPolicy{
+	state.progressSent = c.Deps.Replier.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(chatSummaryProgressMessageKey), types.ReplyPolicy{
 		// 진행 안내와 최종 결과는 같은 입력에서 발생하는 서로 다른 발화다.
 		RequestPhase: "summary-progress",
 		FailureLog:   "send_chat_summary_progress_failed",
@@ -147,7 +147,7 @@ func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageConte
 	}
 
 	if len(messages) == 0 {
-		c.Deps.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.empty"), types.ReplyPolicy{FailureLog: "send_empty_chat_summary_message_failed"})
+		c.Deps.Replier.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.chat_summary.empty"), types.ReplyPolicy{FailureLog: "send_empty_chat_summary_message_failed"})
 
 		return nil
 	}
@@ -160,14 +160,14 @@ func (c Controller) runChatSummary(ctx context.Context, meta *types.MessageConte
 		return fmt.Errorf("generate chat summary answer: %w", err)
 	}
 
-	if err := c.Deps.ValidateGeneratedAnswer(summary); err != nil {
+	if err := validateGeneratedAnswer(summary); err != nil {
 		c.Deps.HandleAnswerBlocked(ctx, meta, err)
 
 		return nil
 	}
 
 	finalReply := RenderChatSummaryReply(len(sourceMessages), summary)
-	if !c.Deps.SendReplyWithPolicy(ctx, meta, finalReply, types.ReplyPolicy{FailureLog: "send_chat_summary_final_failed"}) {
+	if !c.Deps.Replier.SendReplyWithPolicy(ctx, meta, finalReply, types.ReplyPolicy{FailureLog: "send_chat_summary_final_failed"}) {
 		return nil
 	}
 
@@ -219,5 +219,5 @@ func (c Controller) HandleChatVolumeCommand(ctx context.Context, meta *types.Mes
 		return
 	}
 
-	c.Deps.SendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), types.ReplyPolicy{FailureLog: "send_chat_volume_reply_failed"})
+	c.Deps.Replier.SendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), types.ReplyPolicy{FailureLog: "send_chat_volume_reply_failed"})
 }

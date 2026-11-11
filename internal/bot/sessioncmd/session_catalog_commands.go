@@ -13,7 +13,7 @@ import (
 
 func (s Controller) HandleSessionListCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.Deps.Catalog == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
 	}
@@ -24,13 +24,13 @@ func (s Controller) HandleSessionListCommand(ctx context.Context, meta *types.Me
 			s.Deps.Logger.Warn("session_list_failed", slog.Any("error", err))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.list_failed"), "send_session_list_error_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.list_failed"), types.ReplyPolicy{FailureLog: "send_session_list_error_message_failed"})
 
 		return
 	}
 
 	if len(refs) == 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.list_empty"), "send_session_list_empty_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.list_empty"), types.ReplyPolicy{FailureLog: "send_session_list_empty_message_failed"})
 
 		return
 	}
@@ -44,7 +44,7 @@ func (s Controller) HandleSessionListCommand(ctx context.Context, meta *types.Me
 	body := formatSessionList(refs, metaMap)
 	message := s.Deps.Messages.Get("bot.session.list_header") + body + s.Deps.Messages.Get("bot.session.list_footer")
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, message, "send_session_list_message_failed")
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_session_list_message_failed"})
 }
 
 type sessionListMeta struct {
@@ -93,6 +93,6 @@ func classifyMetadataError(err error, msgs *messageprovider.Provider) metadataEr
 
 	return metadataErrorReply{
 		message:    msgs.Get("bot.session.errors.unavailable"),
-		failureLog: "send_session_unavailable_message_failed",
+		failureLog: sessionUnavailableFailureLog,
 	}
 }

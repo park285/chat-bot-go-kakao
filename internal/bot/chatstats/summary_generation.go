@@ -52,7 +52,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 		return "", fmt.Errorf("render chat summary user prompt: %w", err)
 	}
 
-	generationCtx, cancel := c.Deps.NewGenerationContext(ctx, c.Deps.JobTimeout)
+	generationCtx, cancel := context.WithTimeout(ctx, c.Deps.JobTimeout)
 	defer cancel()
 
 	messagesForGeneration := []ai.Message{

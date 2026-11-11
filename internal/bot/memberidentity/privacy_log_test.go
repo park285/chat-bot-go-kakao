@@ -19,7 +19,7 @@ func TestHandleMemberNicknameUpdatedLogsNoDisplayNames(t *testing.T) {
 	runtime := &recordingRuntime{}
 
 	controller := Controller{Deps: Deps{
-		Runtime:        runtime,
+		Replier:        runtime,
 		Messages:       newTestMessages(t),
 		Logger:         slog.New(slog.NewJSONHandler(buf, nil)),
 		NicknameEvents: NewNicknameEventDeduper(),

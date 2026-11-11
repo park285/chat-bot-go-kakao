@@ -1,4 +1,4 @@
-package bot
+package answer
 
 import (
 	"fmt"
@@ -11,8 +11,8 @@ import (
 func TestPromptCacheKeyFitsUpstreamLengthLimit(t *testing.T) {
 	t.Parallel()
 
-	threadID := captureTestThreadID
-	key := promptCacheKey(&types.MessageContext{
+	threadID := "thread-1"
+	key := PromptCacheKey(&types.MessageContext{
 		RoomID:   "451788135895779",
 		ThreadID: threadID,
 		UserID:   "267947734",
@@ -35,13 +35,13 @@ func TestPromptCacheKeyReusesSharedKeyAcrossConversations(t *testing.T) {
 			UserID:   fmt.Sprintf("user-%d", index),
 		}
 
-		got := promptCacheKey(meta)
+		got := PromptCacheKey(meta)
 		if got != sharedPromptCacheKey {
-			t.Fatalf("promptCacheKey() = %q, want %q", got, sharedPromptCacheKey)
+			t.Fatalf("PromptCacheKey() = %q, want %q", got, sharedPromptCacheKey)
 		}
 
 		if strings.Contains(got, meta.RoomID) || strings.Contains(got, meta.ThreadID) || strings.Contains(got, meta.UserID) {
-			t.Fatalf("promptCacheKey() = %q, want no raw conversation identifiers", got)
+			t.Fatalf("PromptCacheKey() = %q, want no raw conversation identifiers", got)
 		}
 
 		keys[got] = struct{}{}
@@ -55,10 +55,10 @@ func TestPromptCacheKeyReusesSharedKeyAcrossConversations(t *testing.T) {
 func TestPromptCacheKeyUsesSharedKeyForActiveSessions(t *testing.T) {
 	t.Parallel()
 
-	first := promptCacheKey(&types.MessageContext{
+	first := PromptCacheKey(&types.MessageContext{
 		ActiveSessionID: " SID-ABC ",
 	})
-	second := promptCacheKey(&types.MessageContext{
+	second := PromptCacheKey(&types.MessageContext{
 		ActiveSessionID: "SID-XYZ",
 	})
 
@@ -70,11 +70,11 @@ func TestPromptCacheKeyUsesSharedKeyForActiveSessions(t *testing.T) {
 func TestPromptCacheKeyHandlesMissingScope(t *testing.T) {
 	t.Parallel()
 
-	if got := promptCacheKey(nil); got != "" {
-		t.Fatalf("promptCacheKey(nil) = %q, want empty", got)
+	if got := PromptCacheKey(nil); got != "" {
+		t.Fatalf("PromptCacheKey(nil) = %q, want empty", got)
 	}
 
-	if got := promptCacheKey(&types.MessageContext{}); got != "" {
-		t.Fatalf("promptCacheKey(empty) = %q, want empty", got)
+	if got := PromptCacheKey(&types.MessageContext{}); got != "" {
+		t.Fatalf("PromptCacheKey(empty) = %q, want empty", got)
 	}
 }

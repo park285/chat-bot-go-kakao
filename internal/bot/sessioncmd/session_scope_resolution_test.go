@@ -4,8 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -93,37 +91,6 @@ func TestUserLockKey_AskLegacy(t *testing.T) {
 	want := "bot:lock:ask:room1:thread1:user1"
 	if got != want {
 		t.Fatalf("userLockKey(ask legacy) = %q, want %q", got, want)
-	}
-}
-
-// --- promptCacheKey 테스트 ---
-
-func TestPromptCacheKey_ActiveSession(t *testing.T) {
-	meta := &types.MessageContext{
-		RoomID:          testRoomID,
-		ThreadID:        testThreadID,
-		UserID:          testUserID,
-		ActiveSessionID: "SID-ABC",
-	}
-
-	got := promptCacheKey(meta)
-	if got == "" {
-		t.Fatal("promptCacheKey() returned empty")
-	}
-
-	want := "kakao:" + stringutil.TruncatedLogHash("SID-ABC")
-	if got != want {
-		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
-	}
-}
-
-func TestPromptCacheKey_Legacy(t *testing.T) {
-	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
-	got := promptCacheKey(meta)
-
-	want := "kakao:" + stringutil.TruncatedLogHash("room1:thread1:user1")
-	if got != want {
-		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
 	}
 }
 

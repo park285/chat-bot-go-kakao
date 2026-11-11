@@ -23,7 +23,7 @@ const (
 
 func (c Controller) HandleAdminCommand(ctx context.Context, meta *types.MessageContext, command *parse.AdminCommand) {
 	if command == nil {
-		c.sendReplyWithPolicy(ctx, meta, c.adminInvalidMessage(), types.ReplyPolicy{FailureLog: "send_admin_invalid_message_failed"})
+		c.replier.SendReplyWithPolicy(ctx, meta, c.adminInvalidMessage(), types.ReplyPolicy{FailureLog: "send_admin_invalid_message_failed"})
 
 		return
 	}
@@ -47,7 +47,7 @@ func (c Controller) HandleAdminCommand(ctx context.Context, meta *types.MessageC
 			c.logger.Warn("admin_chat_command_failed", slog.Any("error", err), slog.String("action", string(command.Action)), slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)))
 		}
 
-		c.sendReplyWithPolicy(ctx, meta, err.Error(), types.ReplyPolicy{FailureLog: "send_admin_failure_message_failed"})
+		c.replier.SendReplyWithPolicy(ctx, meta, err.Error(), types.ReplyPolicy{FailureLog: "send_admin_failure_message_failed"})
 
 		return
 	}
@@ -56,7 +56,7 @@ func (c Controller) HandleAdminCommand(ctx context.Context, meta *types.MessageC
 		message = c.adminUsageMessage()
 	}
 
-	c.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_admin_message_failed"})
+	c.replier.SendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_admin_message_failed"})
 }
 
 func (c Controller) executeAdminCommand(ctx context.Context, principal admin.Principal, command *parse.AdminCommand) (string, error) {

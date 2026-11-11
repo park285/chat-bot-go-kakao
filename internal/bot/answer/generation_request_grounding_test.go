@@ -27,10 +27,6 @@ func (*groundingRequestRuntime) SendReplyWithPolicy(context.Context, *types.Mess
 	return true
 }
 
-func (*groundingRequestRuntime) PromptCacheKey(*types.MessageContext) string {
-	return "grounding-test"
-}
-
 func (*groundingRequestRuntime) StructuredResponseFormat(parse.CommandKind) *ai.ResponseFormat {
 	return &ai.ResponseFormat{Name: "test-answer", Strict: true}
 }

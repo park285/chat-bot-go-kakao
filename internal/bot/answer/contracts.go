@@ -64,11 +64,10 @@ type GenerationPreparation struct {
 
 //nolint:interfacebloat // 답변 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
+	bottypes.PolicyReplier
 	HandleGuardFailure(ctx context.Context, meta *bottypes.MessageContext, err error)
 	HandleAnswerBlocked(ctx context.Context, meta *bottypes.MessageContext, err error)
 	HandleGenerationError(ctx context.Context, meta *bottypes.MessageContext, promptText string, generationTimeout time.Duration, err error)
-	SendReplyWithLog(ctx context.Context, meta *bottypes.MessageContext, message, failureLog string) bool
-	SendReplyWithPolicy(ctx context.Context, meta *bottypes.MessageContext, message string, policy bottypes.ReplyPolicy) bool
 	LoadQuestionReply(ctx context.Context, meta *bottypes.MessageContext) (usage.StagedReply, bool, error)
 	StageQuestionReply(ctx context.Context, meta *bottypes.MessageContext, staged usage.StagedReply) (usage.StagedReply, error)
 	MarkQuestionReplyDelivered(ctx context.Context, meta *bottypes.MessageContext) bool
@@ -80,11 +79,9 @@ type Runtime interface {
 	PrepareMentionedAnswer(ctx context.Context, meta *bottypes.MessageContext, answer string) string
 	SendResponseMention(ctx context.Context, meta *bottypes.MessageContext, failureLog string)
 	LogAnswerPipelineStage(ctx context.Context, meta *bottypes.MessageContext, commandKind parse.CommandKind, stage string, extra []slog.Attr)
-	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	StructuredResponseFormat(commandKind parse.CommandKind) *ai.ResponseFormat
 	PrepareAnswerOutput(ctx context.Context, meta *bottypes.MessageContext, promptText string, commandKind parse.CommandKind, completion ai.CompletionResult) (AnswerOutput, error)
-	PromptCacheKey(meta *bottypes.MessageContext) string
 	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, guard PromptGuard, logger *slog.Logger) PromptComposer
 }
 

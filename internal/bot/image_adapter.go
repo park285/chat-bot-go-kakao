@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/park285/iris-client-go/v5/webhook"
-	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
@@ -98,15 +97,6 @@ func (r serviceRuntime) EnqueueImageJob(ctx context.Context, meta *types.Message
 	})
 }
 
-func (r serviceRuntime) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
-	evaluation, err := r.guard.Check(req)
-	if err != nil {
-		return evaluation, fmt.Errorf("check image prompt guard: %w", err)
-	}
-
-	return evaluation, nil
-}
-
 func (r serviceRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	result, err := r.downloadImageFn(ctx, imageURL)
 	if err != nil {
@@ -122,6 +112,7 @@ func imageDepsVal(s *Service) image.Deps {
 
 		ObservedImages: s.observedImages,
 		MediaAssembler: s.mediaAssembler,
+		Guard:          s.guard,
 		Metrics:        s.metrics,
 		Messages:       s.messages,
 		Logger:         s.logger,

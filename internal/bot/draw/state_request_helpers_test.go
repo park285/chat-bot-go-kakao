@@ -75,8 +75,8 @@ func (r *drawTestRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.M
 	return r.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
-func (r *drawTestRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	r.SendReplyWithPolicy(ctx, meta, "bot.draw.queue_full", types.ReplyPolicy{FailureLog: failureLog})
+func (r *drawTestRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string) {
+	r.SendReplyWithPolicy(ctx, meta, messageKey, types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (r *drawTestRuntime) EnqueueDrawJob(context.Context, *types.MessageContext, types.ManagedChildJob) bool {

@@ -70,10 +70,6 @@ func (s *Service) handleAnswerBlocked(ctx context.Context, meta *types.MessageCo
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.errors.answer_blocked"), types.ReplyPolicy{FailureLog: "send_answer_blocked_message_failed"})
 }
 
-func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, timeout)
-}
-
 func (s *Service) handleGenerationError(ctx context.Context, meta *types.MessageContext, promptText string, generationTimeout time.Duration, err error) {
 	failureReason := classifyGenerationError(err)
 

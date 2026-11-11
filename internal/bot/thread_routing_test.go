@@ -3,6 +3,7 @@ package bot
 import (
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -23,7 +24,7 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 
 	text := replyCommand(meta, "text")
 	mention, ok := mentionReplyCommand(meta, "sender")
-	image := imageReplyCommandWithMIME(meta, []byte("image"), "image/png")
+	image := irisreply.ImageReplyCommand(meta, []byte("image"), "image/png")
 	markdown := &stubMarkdownReplier{}
 	svc := &Service{markdownReplier: markdown}
 

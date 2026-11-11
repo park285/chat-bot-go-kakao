@@ -71,14 +71,14 @@ type Metrics interface {
 
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
+	types.PolicyReplier
 	DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	ObserveIgnoredCommand()
-	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
-	NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string)
 	EnqueueDrawJob(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool
 	SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)

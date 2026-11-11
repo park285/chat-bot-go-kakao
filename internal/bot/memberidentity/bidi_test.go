@@ -15,7 +15,7 @@ func TestNicknameUpdateSanitizesNotificationAndLogButKeepsRawEventEquality(t *te
 
 	runtime := &recordingRuntime{}
 	controller := Controller{Deps: Deps{
-		Runtime: runtime, Messages: newTestMessages(t), NicknameEvents: NewNicknameEventDeduper(),
+		Replier: runtime, Messages: newTestMessages(t), NicknameEvents: NewNicknameEventDeduper(),
 		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 	}}
 
@@ -35,7 +35,7 @@ func TestNicknameUpdateSanitizesNotificationAndLogButKeepsRawEventEquality(t *te
 
 func TestNicknameUpdateControlsOnlyUsesDisplayPlaceholders(t *testing.T) {
 	runtime := &recordingRuntime{}
-	controller := Controller{Deps: Deps{Runtime: runtime, Messages: newTestMessages(t), NicknameEvents: NewNicknameEventDeduper()}}
+	controller := Controller{Deps: Deps{Replier: runtime, Messages: newTestMessages(t), NicknameEvents: NewNicknameEventDeduper()}}
 
 	controller.HandleMemberNicknameUpdated(t.Context(), `{"type":"member_nickname_updated","sourceLogId":7,"chatId":8,"userId":9,"previousDisplayName":"\u202d","currentDisplayName":"\u202e","createdAtMs":10}`, &types.MessageContext{})
 

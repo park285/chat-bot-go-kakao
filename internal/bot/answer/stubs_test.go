@@ -34,7 +34,6 @@ type stubRuntime struct {
 	prepareOutputErr    error
 	preparedCompletion  ai.CompletionResult
 	responseFormat      *ai.ResponseFormat
-	cacheKey            string
 	promptComposer      PromptComposer
 	composerMetas       []*types.MessageContext
 	events              []string
@@ -63,11 +62,6 @@ func (s *stubRuntime) HandleGenerationError(_ context.Context, _ *types.MessageC
 	s.generationErrors = append(s.generationErrors, err)
 }
 
-func (s *stubRuntime) SendReplyWithLog(_ context.Context, _ *types.MessageContext, msg, _ string) bool {
-	s.replySent = append(s.replySent, msg)
-	return true
-}
-
 func (s *stubRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, msg string, _ types.ReplyPolicy) bool {
 	s.replySent = append(s.replySent, msg)
 	return true
@@ -82,10 +76,6 @@ func (s *stubRuntime) LogAnswerPipelineStage(_ context.Context, _ *types.Message
 	defer s.mu.Unlock()
 
 	s.logStages = append(s.logStages, stage)
-}
-
-func (s *stubRuntime) NewGenerationContext(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
-	return ctx, func() {}
 }
 
 func (s *stubRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -108,10 +98,6 @@ func (s *stubRuntime) PrepareAnswerOutput(_ context.Context, _ *types.MessageCon
 	}
 
 	return AnswerOutput{ReplyText: completion.Text, StorageText: completion.Text}, nil
-}
-
-func (s *stubRuntime) PromptCacheKey(_ *types.MessageContext) string {
-	return s.cacheKey
 }
 
 func (s *stubRuntime) NewStructuredPromptComposer(meta *types.MessageContext, _ *prompt.Store, _ PromptGuard, _ *slog.Logger) PromptComposer {

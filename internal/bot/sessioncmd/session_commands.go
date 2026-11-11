@@ -14,22 +14,24 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
+const sessionUnavailableFailureLog = "send_session_unavailable_message_failed"
+
 func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
 	}
 
 	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
 	if err != nil || seq <= 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send_session_invalid_number_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), types.ReplyPolicy{FailureLog: "send_session_invalid_number_message_failed"})
 
 		return
 	}
 
 	// 1. 세션 변경 락 (room:user 단위)
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession)
+	releaseSession, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return
 	}
@@ -42,7 +44,7 @@ func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.Me
 	}
 
 	if guardErr := s.checkSessionPublicationAllowed(ctx, md.SessionID); guardErr != nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send_session_load_failed_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), types.ReplyPolicy{FailureLog: "send_session_load_failed_message_failed"})
 
 		return
 	}
@@ -51,7 +53,7 @@ func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.Me
 
 	meta.ActiveSessionID = md.SessionID
 
-	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeAsk)
+	releaseAsk, askOK := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, CommandLockTimeout)
 	if !askOK {
 		meta.ActiveSessionID = previousActiveSessionID
 
@@ -66,9 +68,9 @@ func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.Me
 
 	setLoadedSessionThreadID(meta, strings.TrimSpace(md.ThreadID))
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta,
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta,
 		s.Deps.Messages.Get("bot.session.load_done", messageprovider.P("Seq", seq)),
-		"send_session_load_done_message_failed",
+		types.ReplyPolicy{FailureLog: "send_session_load_done_message_failed"},
 	)
 }
 
@@ -94,7 +96,7 @@ func (s Controller) activateLoadedSession(ctx context.Context, meta *types.Messa
 			)
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send_session_load_failed_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), types.ReplyPolicy{FailureLog: "send_session_load_failed_message_failed"})
 
 		return false
 	}
@@ -117,7 +119,7 @@ func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *types.Me
 			s.Deps.Logger.Warn("session_load_lookup_failed", slog.Any("error", lookupErr), slog.Int("seq", seq))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, reply.message, reply.failureLog)
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, reply.message, types.ReplyPolicy{FailureLog: reply.failureLog})
 
 		return nil, false
 	}
@@ -127,19 +129,19 @@ func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *types.Me
 
 func (s Controller) HandleSessionPinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
 	}
 
 	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
 	if err != nil || seq <= 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send_session_pin_invalid_number_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), types.ReplyPolicy{FailureLog: "send_session_pin_invalid_number_message_failed"})
 
 		return
 	}
 
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession)
+	releaseSession, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return
 	}
@@ -149,7 +151,7 @@ func (s Controller) HandleSessionPinCommand(ctx context.Context, meta *types.Mes
 	md, lookupErr := s.Deps.MetadataRepo.GetBySeq(ctx, meta.RoomID, meta.UserID, seq)
 	if lookupErr != nil {
 		reply := classifyMetadataError(lookupErr, s.Deps.Messages)
-		s.Deps.Runtime.SendSessionReply(ctx, meta, reply.message, reply.failureLog)
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, reply.message, types.ReplyPolicy{FailureLog: reply.failureLog})
 
 		return
 	}
@@ -164,9 +166,9 @@ func (s Controller) HandleSessionPinCommand(ctx context.Context, meta *types.Mes
 		return
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta,
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta,
 		s.Deps.Messages.Get("bot.session.pin_done", messageprovider.P("Seq", seq)),
-		"send_session_pin_done_message_failed",
+		types.ReplyPolicy{FailureLog: "send_session_pin_done_message_failed"},
 	)
 }
 
@@ -185,15 +187,15 @@ func ensureSessionPinAllowed(
 			logger.Warn("session_count_pinned_failed", slog.Any("error", countErr))
 		}
 
-		runtime.SendSessionReply(ctx, meta, messages.Get("bot.session.errors.unavailable"), "send_session_count_pinned_error_message_failed")
+		runtime.SendReplyWithPolicy(ctx, meta, messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_count_pinned_error_message_failed"})
 
 		return false
 	}
 
 	if count >= maxPinned {
-		runtime.SendSessionReply(ctx, meta,
+		runtime.SendReplyWithPolicy(ctx, meta,
 			messages.Get("bot.session.errors.pinned_limit", messageprovider.P("Max", maxPinned)),
-			"send_session_pinned_limit_message_failed",
+			types.ReplyPolicy{FailureLog: "send_session_pinned_limit_message_failed"},
 		)
 
 		return false
@@ -208,7 +210,7 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageCo
 			s.Deps.Logger.Warn("session_pin_failed", slog.Any("error", pinErr), slog.String("session_id", md.SessionID))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_pin_error_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_pin_error_message_failed"})
 
 		return false
 	}
@@ -218,7 +220,7 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageCo
 			s.Deps.Logger.Warn("session_pin_metadata_failed", slog.Any("error", metaErr))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_pin_metadata_error_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_pin_metadata_error_message_failed"})
 
 		return false
 	}
@@ -228,19 +230,19 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageCo
 
 func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
 	}
 
 	seq, err := strconv.Atoi(strings.TrimSpace(parsed.Prompt))
 	if err != nil || seq <= 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send_session_unpin_invalid_number_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), types.ReplyPolicy{FailureLog: "send_session_unpin_invalid_number_message_failed"})
 
 		return
 	}
 
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession)
+	releaseSession, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return
 	}
@@ -250,7 +252,7 @@ func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.M
 	md, lookupErr := s.Deps.MetadataRepo.GetBySeq(ctx, meta.RoomID, meta.UserID, seq)
 	if lookupErr != nil {
 		reply := classifyMetadataError(lookupErr, s.Deps.Messages)
-		s.Deps.Runtime.SendSessionReply(ctx, meta, reply.message, reply.failureLog)
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, reply.message, types.ReplyPolicy{FailureLog: reply.failureLog})
 
 		return
 	}
@@ -262,7 +264,7 @@ func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.M
 			s.Deps.Logger.Warn("session_unpin_metadata_failed", slog.Any("error", metaErr))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unpin_metadata_error_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_unpin_metadata_error_message_failed"})
 
 		return
 	}
@@ -272,26 +274,26 @@ func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.M
 			s.Deps.Logger.Warn("session_unpin_failed", slog.Any("error", err), slog.String("session_id", md.SessionID))
 		}
 
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unpin_error_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_unpin_error_message_failed"})
 
 		return
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta,
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta,
 		s.Deps.Messages.Get("bot.session.unpin_done", messageprovider.P("Seq", seq)),
-		"send_session_unpin_done_message_failed",
+		types.ReplyPolicy{FailureLog: "send_session_unpin_done_message_failed"},
 	)
 }
 
 func (s Controller) HandleSessionNewCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
 	}
 
 	// 세션 변경 락 획득
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession)
+	releaseSession, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return
 	}
@@ -301,14 +303,14 @@ func (s Controller) HandleSessionNewCommand(ctx context.Context, meta *types.Mes
 	// 새로 연 명령의 스레드에서 후속 질문이 이 세션을 찾도록 명령 root를 origin으로 저장한다.
 	seq, createErr := s.createAndActivateSessionLocked(ctx, meta, strings.TrimSpace(meta.ThreadID))
 	if createErr != nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_new_create_error_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_new_create_error_message_failed"})
 
 		return
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta,
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta,
 		s.Deps.Messages.Get("bot.session.new_done", messageprovider.P("Seq", seq)),
-		"send_session_new_done_message_failed",
+		types.ReplyPolicy{FailureLog: "send_session_new_done_message_failed"},
 	)
 }
 

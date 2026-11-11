@@ -24,7 +24,7 @@ func (c Controller) HandleDesignatedListCommand(ctx context.Context, meta *types
 	currentByID := c.lookupDesignatedCurrentNicknames(ctx, meta, roomNames)
 
 	message := renderDesignatedList(roomNames, currentByID)
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_designated_list_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_designated_list_message_failed"})
 }
 
 func (c Controller) lookupDesignatedCurrentNicknames(ctx context.Context, meta *types.MessageContext, roomNames map[string]string) map[string]string {

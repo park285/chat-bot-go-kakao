@@ -60,17 +60,15 @@ func TestRunChatSummaryRebasesRegressedSourceCursorAfterFinalReply(t *testing.T)
 
 	analytics := &regressedSummaryAnalytics{t: t}
 	controller := Controller{Deps: Deps{
-		Analytics:               analytics,
-		Cursors:                 cursors,
-		Generator:               &summaryRequestRecorder{},
-		Guard:                   &summaryTestGuard{},
-		Messages:                testSummaryMessages(t),
-		Prompts:                 testSummaryPrompts(t),
-		Metrics:                 noopSummaryMetrics{},
-		JobTimeout:              time.Second,
-		NewGenerationContext:    context.WithTimeout,
-		SendReplyWithPolicy:     func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true },
-		ValidateGeneratedAnswer: func(string) error { return nil },
+		Analytics:  analytics,
+		Cursors:    cursors,
+		Generator:  &summaryRequestRecorder{},
+		Guard:      &summaryTestGuard{},
+		Messages:   testSummaryMessages(t),
+		Prompts:    testSummaryPrompts(t),
+		Metrics:    noopSummaryMetrics{},
+		JobTimeout: time.Second,
+		Replier:    replyFunc(func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true }),
 	}}
 
 	if err := controller.runChatSummary(ctx, &types.MessageContext{RoomID: "1", UserID: "user"}); err != nil {

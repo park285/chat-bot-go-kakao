@@ -46,28 +46,16 @@ func (r serviceRuntime) NewDependencyContext(ctx context.Context) (context.Conte
 	return r.newDependencyContext(ctx)
 }
 
-func (r serviceRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return r.newGenerationContext(ctx, timeout)
-}
-
-func (r serviceRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	notifyQueueFull(ctx, r.Service, meta, "bot.errors.queue_full", failureLog)
+func (r serviceRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string) {
+	notifyQueueFull(ctx, r.Service, meta, messageKey, failureLog)
 }
 
 func (r serviceRuntime) ObserveIgnoredCommand() {
 	r.observeIgnoredCommand()
 }
 
-func (r serviceRuntime) PromptCacheKey(meta *types.MessageContext) string {
-	return promptCacheKey(meta)
-}
-
 func (r serviceRuntime) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.resolveActiveSessionUnderLock(ctx, meta)
-}
-
-func (r serviceRuntime) SendReplyWithLog(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool {
-	return r.sendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (r serviceRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {

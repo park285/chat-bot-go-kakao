@@ -5,25 +5,8 @@ import (
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
-
-func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
-	if meta == nil {
-		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
-	}
-
-	threadID, _ := meta.OutboundThread()
-
-	return types.ImageReplyCommand{
-		RoomID:          meta.RoomID,
-		ImageData:       append([]byte(nil), imageData...),
-		MIMEType:        mimeType,
-		ClientRequestID: irisreply.ImageClientRequestID(meta, imageData),
-		ThreadID:        threadID,
-	}
-}
 
 func (r serviceRuntime) DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	result, err := r.downloadImageFn(ctx, imageURL)
@@ -32,10 +15,6 @@ func (r serviceRuntime) DownloadDrawImage(ctx context.Context, imageURL string) 
 	}
 
 	return result, nil
-}
-
-func (r serviceRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	notifyQueueFull(ctx, r.Service, meta, "bot.draw.queue_full", failureLog)
 }
 
 func (r serviceRuntime) EnqueueDrawJob(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {

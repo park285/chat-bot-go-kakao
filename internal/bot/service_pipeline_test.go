@@ -45,7 +45,7 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 
 	assertInstructionOrderingValid(t, generator.input.Messages)
 
-	wantKey := sharedPromptCacheKey
+	wantKey := "kakao:v3"
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("generator cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}

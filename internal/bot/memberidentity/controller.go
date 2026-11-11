@@ -17,16 +17,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
-type Runtime interface {
-	SendReplyWithLog(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
-}
-
 type NicknameProjectionInvalidator interface {
 	AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) error
 }
 
 type Deps struct {
-	Runtime            Runtime
+	Replier            types.PolicyReplier
 	Messages           *messageprovider.Provider
 	Logger             *slog.Logger
 	NicknameEvents     *NicknameEventDeduper
@@ -150,7 +146,7 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		message += "\n" + line
 	}
 
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_nickname_change_notification_failed")
+	c.Deps.Replier.SendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_nickname_change_notification_failed"})
 }
 
 func memberNicknameDisplayValue(value, placeholder string) string {

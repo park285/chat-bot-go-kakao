@@ -85,7 +85,7 @@ func (s Controller) admitDraw(
 	release = nil
 
 	if !s.enqueueDrawJob(ctx, meta, promptText, request, drawAcceptedMessageKey(request), jobRelease) {
-		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
+		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "bot.draw.queue_full", "send_draw_queue_full_message_failed")
 	}
 }
 

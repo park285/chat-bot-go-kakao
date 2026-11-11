@@ -39,7 +39,7 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 		req := ai.CompletionRequest{
 			Messages:       messages,
 			InputImages:    inputImages,
-			CacheKey:       promptCacheKey(meta),
+			CacheKey:       botanswer.PromptCacheKey(meta),
 			AllowWebSearch: false,
 			Model:          s.imageAnswerModel(),
 			ResponseFormat: s.structuredResponseFormat(parse.CommandAskImage),

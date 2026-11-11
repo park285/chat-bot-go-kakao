@@ -6,17 +6,18 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
 func (c Controller) HandleProfileTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.usage"), "send_profile_usage_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.usage"), types.ReplyPolicy{FailureLog: "send_profile_usage_message_failed"})
 }
 
 func (c Controller) HandleProfileCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	mentions := mentionTargets(c.Deps.Runtime, meta, parsed.Prompt)
+	mentions := mentionTargets(meta, parsed.Prompt)
 	if len(mentions) == 0 {
 		c.HandleProfileTipCommand(ctx, meta, parse.ParsedCommand{})
 
@@ -24,7 +25,7 @@ func (c Controller) HandleProfileCommand(ctx context.Context, meta *types.Messag
 	}
 
 	if c.Deps.ProfileLookup == nil {
-		c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send_profile_unavailable_message_failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), types.ReplyPolicy{FailureLog: "send_profile_unavailable_message_failed"})
 
 		return
 	}
@@ -96,7 +97,7 @@ func (c Controller) sendProfileImage(
 
 	c.logProfileImageDownloadSuccess(meta, result, profileIndex, profileCount)
 
-	if err := c.Deps.Runtime.SendImageReply(ctx, c.Deps.Runtime.ImageReplyCommand(meta, result.Data, result.MIMEType)); err != nil {
+	if err := c.Deps.Runtime.SendImageReply(ctx, irisreply.ImageReplyCommand(meta, result.Data, result.MIMEType)); err != nil {
 		c.handleProfileImageSendFailure(ctx, meta, profileIndex, profileCount, err)
 
 		return false
@@ -143,7 +144,7 @@ func (c Controller) handleProfileImageDownloadFailure(
 		)
 	}
 
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.download_failed"), "send_profile_image_download_failure_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.download_failed"), types.ReplyPolicy{FailureLog: "send_profile_image_download_failure_message_failed"})
 }
 
 func (c Controller) logProfileImageDownloadSuccess(
@@ -183,7 +184,7 @@ func (c Controller) handleProfileImageSendFailure(
 		)
 	}
 
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.image_send_failed"), "send_profile_image_send_failure_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.image_send_failed"), types.ReplyPolicy{FailureLog: "send_profile_image_send_failure_message_failed"})
 }
 
 func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.MessageContext, err error) {
@@ -198,10 +199,10 @@ func (c Controller) handleProfileLookupFailure(ctx context.Context, meta *types.
 
 	switch {
 	case errors.Is(err, ErrProfileImageNotFound):
-		c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.not_found"), "send_profile_not_found_message_failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.not_found"), types.ReplyPolicy{FailureLog: "send_profile_not_found_message_failed"})
 	case errors.Is(err, ErrProfileLookupUnavailable):
-		c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), "send_profile_unavailable_message_failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.unavailable"), types.ReplyPolicy{FailureLog: "send_profile_unavailable_message_failed"})
 	default:
-		c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.profile.lookup_failed"), "send_profile_lookup_failure_message_failed")
+		c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.profile.lookup_failed"), types.ReplyPolicy{FailureLog: "send_profile_lookup_failure_message_failed"})
 	}
 }

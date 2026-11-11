@@ -39,7 +39,7 @@ func (e GenerationEngine) generateAsk(
 ) (ai.CompletionResult, error) {
 	req := ai.CompletionRequest{
 		Messages:         messages,
-		CacheKey:         e.Deps.Runtime.PromptCacheKey(meta),
+		CacheKey:         PromptCacheKey(meta),
 		AllowWebSearch:   e.Deps.NativeWebSearchEnabled,
 		RequireWebSearch: false,
 		DisableRetries:   e.Deps.NativeWebSearchEnabled,
@@ -186,5 +186,5 @@ func (e GenerationEngine) handleComposeError(ctx context.Context, meta *types.Me
 		e.Deps.Logger.Error("prompt_build_failed", slog.Any("error", err))
 	}
 
-	e.Deps.Runtime.SendReplyWithLog(ctx, meta, e.Deps.Messages.Get("bot.errors.template_failed"), "send_template_failure_message_failed")
+	e.Deps.Runtime.SendReplyWithPolicy(ctx, meta, e.Deps.Messages.Get("bot.errors.template_failed"), types.ReplyPolicy{FailureLog: "send_template_failure_message_failed"})
 }

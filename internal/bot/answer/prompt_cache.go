@@ -1,4 +1,4 @@
-package bot
+package answer
 
 import (
 	"strings"
@@ -8,7 +8,7 @@ import (
 
 const sharedPromptCacheKey = "kakao:v3"
 
-func promptCacheKey(meta *types.MessageContext) string {
+func PromptCacheKey(meta *types.MessageContext) string {
 	if meta == nil {
 		return ""
 	}

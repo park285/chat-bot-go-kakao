@@ -106,6 +106,24 @@ func ImageClientRequestID(meta *types.MessageContext, imageData []byte) string {
 	return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(seed), "image", stringutil.TruncatedLogHash(hex.EncodeToString(sum[:]))}, ":")
 }
 
+// ImageReplyCommand는 내용 기반 ImageClientRequestID와 meta의 발신 스레드로 이미지 reply 명령을 만든다.
+// 이미지 바이트는 복사해 호출자 버퍼와 분리한다.
+func ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
+	if meta == nil {
+		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
+	}
+
+	threadID, _ := meta.OutboundThread()
+
+	return types.ImageReplyCommand{
+		RoomID:          meta.RoomID,
+		ImageData:       append([]byte(nil), imageData...),
+		MIMEType:        mimeType,
+		ClientRequestID: ImageClientRequestID(meta, imageData),
+		ThreadID:        threadID,
+	}
+}
+
 // BatchClientRequestID는 모든 command가 식별자를 가질 때만 batch 식별자를 만든다. 하나라도 비면 빈 값을
 // 돌려 전송 경계에서 거절되게 하며, 식별자가 있는 일부만으로 batch ID를 만들지 않는다.
 func BatchClientRequestID(commands []types.ImageReplyCommand) string {

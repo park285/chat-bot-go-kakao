@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -96,7 +97,7 @@ func (s *Service) runStockCommand(ctx context.Context, meta *types.MessageContex
 
 	commands := make([]types.ImageReplyCommand, len(images))
 	for index, image := range images {
-		commands[index] = imageReplyCommandWithMIME(meta, image, "image/png")
+		commands[index] = irisreply.ImageReplyCommand(meta, image, "image/png")
 	}
 
 	markCommandSideEffectStarted(ctx)

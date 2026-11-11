@@ -39,6 +39,10 @@ type AnswerImagesPreparation struct {
 // PrepareAnswerImages는 신규 생성 입력이나 durable outbox에 저장할 실패 안내 본문을 반환한다.
 type PrepareAnswerImages func(context.Context) AnswerImagesPreparation
 
+type PromptGuard interface {
+	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
+}
+
 type AnswerBridge interface {
 	// RunImageAnswerPipeline은 저장된 답변을 우선 복원하고, 없을 때만 prepare를 실행한다.
 	RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, prepare PrepareAnswerImages)
@@ -46,16 +50,15 @@ type AnswerBridge interface {
 
 //nolint:interfacebloat // 이미지 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
+	types.PolicyReplier
 	ObserveIgnoredCommand()
-	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
-	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string)
 	ResolveImageSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration
 	EnqueueImageJob(ctx context.Context, meta *types.MessageContext, release func(), task func(jobCtx context.Context)) bool
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
-	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
 	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	LogImageDownloadFailure(userID string, err error, imageURL string)
 }
@@ -65,6 +68,7 @@ type Deps struct {
 
 	ObservedImages observed.Repository
 	MediaAssembler *media.Assembler
+	Guard          PromptGuard
 	Metrics        Metrics
 	Messages       *messageprovider.Provider
 	Logger         *slog.Logger

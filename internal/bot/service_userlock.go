@@ -59,10 +59,6 @@ func isPaidUserLockScope(scope types.LockScope) bool {
 
 const userLockSlack = 15 * time.Second
 
-// sessionCommandLockTimeout은 세션 명령과 관리 대상 변경이 함께 잡는 Ask·Image 잠금의 만료 시간이다.
-// Session·Draw 잠금은 acquire가 만료 없이 release까지 유지한다.
-const sessionCommandLockTimeout = 30 * time.Second
-
 func (s *Service) acquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	return s.userLock.acquire(ctx, meta, scope, ttl)
 }

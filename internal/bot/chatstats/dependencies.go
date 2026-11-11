@@ -61,19 +61,16 @@ type Deps struct {
 	Prompts         *prompt.Store
 	Metrics         Metrics
 	Logger          *slog.Logger
+	Replier         types.PolicyReplier
 	ProfileHistory  ProfileHistoryLookup
 	ChatModel       string
 	JobTimeout      time.Duration
 	MaxQueueAge     time.Duration
 	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 
-	EnqueueSummaryJob             func(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool
-	SendReplyWithPolicy           func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
-	SendChatAnalyticsError        func(ctx context.Context, meta *types.MessageContext, detail string)
-	HandleAnswerBlocked           func(ctx context.Context, meta *types.MessageContext, err error)
-	ValidateGeneratedAnswer       func(answer string) error
-	NewGenerationContext          func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	MentionTargetsWithPromptNames func(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget
+	EnqueueSummaryJob      func(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool
+	SendChatAnalyticsError func(ctx context.Context, meta *types.MessageContext, detail string)
+	HandleAnswerBlocked    func(ctx context.Context, meta *types.MessageContext, err error)
 }
 
 type Controller struct {

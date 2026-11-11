@@ -87,6 +87,12 @@ func TestSummaryProgressFailureSkipsManagedWork(t *testing.T) {
 	}
 }
 
+type replyFunc func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+
+func (f replyFunc) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
+	return f(ctx, meta, message, policy)
+}
+
 func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalytics, progressOK bool) Controller {
 	t.Helper()
 
@@ -95,7 +101,7 @@ func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalyt
 		EnqueueSummaryJob: enqueueSummarySynchronously,
 		Cursors:           newFakeCursorStore(),
 		Messages:          testSummaryMessages(t),
-		SendReplyWithPolicy: func(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
+		Replier: replyFunc(func(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 			if message == "summary_progress" {
 				analytics.record("progress")
 
@@ -105,7 +111,7 @@ func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalyt
 			analytics.record("reply")
 
 			return true
-		},
+		}),
 		SendChatAnalyticsError: func(context.Context, *types.MessageContext, string) {},
 	}}
 }

@@ -58,7 +58,7 @@ type replyCapture struct {
 	messages []string
 }
 
-func (r *replyCapture) sendReply(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
+func (r *replyCapture) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 	r.messages = append(r.messages, message)
 	return true
 }
@@ -77,9 +77,9 @@ func newTestController(chat *Chat, sessions SessionStore, auditLog AuditLogger, 
 	}
 
 	return NewController(Dependencies{
-		Chat:                c,
-		Sessions:            sessions,
-		SendReplyWithPolicy: reply.sendReply,
+		Chat:     c,
+		Sessions: sessions,
+		Replier:  reply,
 	})
 }
 
@@ -107,8 +107,8 @@ func TestHandleAdminCommand_DisabledChat_NoReply(t *testing.T) {
 	// authorizer가 nil이면 Enabled() == false
 	chat := NewChat(&Options{RoomIDs: []string{testRoomID}})
 	ctrl := NewController(Dependencies{
-		Chat:                chat,
-		SendReplyWithPolicy: reply.sendReply,
+		Chat:    chat,
+		Replier: reply,
 	})
 
 	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})
@@ -184,8 +184,8 @@ func TestHandleAdminCommand_Status_WithDeps(t *testing.T) {
 
 	reply := &replyCapture{}
 	ctrl := NewController(Dependencies{
-		Chat:                chat,
-		SendReplyWithPolicy: reply.sendReply,
+		Chat:    chat,
+		Replier: reply,
 	})
 
 	ctrl.HandleAdminCommand(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: "u1"}, &parse.AdminCommand{Action: parse.AdminActionStatus})

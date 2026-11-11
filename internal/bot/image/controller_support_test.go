@@ -104,6 +104,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 func (h *imageControllerHarness) controller() Controller {
 	return Controller{Deps: Deps{
 		Runtime:        imageRuntimeStub{h},
+		Guard:          imageGuardStub{h},
 		ObservedImages: h.observed,
 		Metrics:        h.metrics,
 		Messages:       h.messages,
@@ -131,8 +132,8 @@ func (r imageRuntimeStub) SendReplyWithPolicy(_ context.Context, _ *types.Messag
 	return true
 }
 
-func (r imageRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	r.SendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
+func (r imageRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string) {
+	r.SendReplyWithPolicy(ctx, meta, r.h.messages.Get(messageKey), types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (r imageRuntimeStub) ResolveImageSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
@@ -186,10 +187,14 @@ func (r imageRuntimeStub) HandleGuardFailure(_ context.Context, _ *types.Message
 	r.h.replies = append(r.h.replies, r.h.messages.Get("bot.errors.safety_blocked"))
 }
 
-func (r imageRuntimeStub) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
-	r.h.guardInputs = append(r.h.guardInputs, req.Text+"|"+string(req.Source))
-	if r.h.guardErr != nil {
-		return promptguard.Evaluation{}, r.h.guardErr
+type imageGuardStub struct {
+	h *imageControllerHarness
+}
+
+func (g imageGuardStub) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	g.h.guardInputs = append(g.h.guardInputs, req.Text+"|"+string(req.Source))
+	if g.h.guardErr != nil {
+		return promptguard.Evaluation{}, g.h.guardErr
 	}
 
 	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil

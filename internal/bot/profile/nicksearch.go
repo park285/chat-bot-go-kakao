@@ -17,7 +17,7 @@ import (
 const nickSearchMaxMatches = 50
 
 func (c Controller) HandleNickSearchTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.nicksearch.usage"), "send_nicksearch_usage_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.nicksearch.usage"), types.ReplyPolicy{FailureLog: "send_nicksearch_usage_message_failed"})
 }
 
 func (c Controller) HandleNickSearchCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
@@ -46,7 +46,7 @@ func (c Controller) HandleNickSearchCommand(ctx context.Context, meta *types.Mes
 	}
 
 	message := renderNickSearchMessage(query, matches, c.designatedNamesForRoom(meta.RoomID))
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_nicksearch_result_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_nicksearch_result_message_failed"})
 }
 
 func (c Controller) collectNickSearchMatches(ctx context.Context, meta *types.MessageContext, query string) ([]NickSearchMatch, bool) {
@@ -288,7 +288,7 @@ func nickSearchSourceLabel(sources []NickSearchSource, query string) string {
 }
 
 func (c Controller) sendNickSearchReply(ctx context.Context, meta *types.MessageContext, key, failureLog string) {
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get(key), failureLog)
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(key), types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (c Controller) logNickSearchFailure(meta *types.MessageContext, err error) {

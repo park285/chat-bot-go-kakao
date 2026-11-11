@@ -31,7 +31,7 @@ type stubReplyRuntime struct {
 	sentImageCommands []types.ImageReplyCommand
 }
 
-func (s *stubReplyRuntime) SendReplyWithLog(_ context.Context, _ *types.MessageContext, message, _ string) bool {
+func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 	s.messages = append(s.messages, message)
 
 	return true
@@ -66,21 +66,6 @@ func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd types.ImageRepl
 	s.sentImages = append(s.sentImages, append([]byte(nil), cmd.ImageData...))
 
 	return nil
-}
-
-func (s *stubReplyRuntime) MentionTargetsWithPromptNames(_ string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget {
-	return targets
-}
-
-func (s *stubReplyRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
-	cmd := types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
-
-	if meta != nil {
-		cmd.RoomID = meta.RoomID
-		cmd.ThreadID = meta.ThreadID
-	}
-
-	return cmd
 }
 
 func newDesignatedTestMessages(t *testing.T) *messageprovider.Provider {

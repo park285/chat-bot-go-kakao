@@ -19,7 +19,7 @@ func nativeSearchTestController(t *testing.T, generator *stubGenerator, runtime 
 	return Controller{Deps: Deps{
 		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,
 		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: metrics, Logger: testLogger(),
-		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true,
+		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true, StreamGenerationTimeout: time.Minute,
 	}}
 }
 
@@ -63,6 +63,7 @@ func TestHandleAskDisabledUsesExactlyOneCompletionWithoutTool(t *testing.T) {
 	ctrl := Controller{Deps: Deps{
 		Runtime: &stubRuntime{}, Sessions: &stubSessionStore{}, Generator: generator,
 		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(), ChatModel: testModel,
+		StreamGenerationTimeout: time.Minute,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "stable question")

@@ -3,6 +3,7 @@ package image
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -277,11 +278,11 @@ func (c Controller) ProcessImageSources(ctx context.Context, meta *types.Message
 		return
 	}
 
-	_, guardErr := c.Deps.Runtime.Check(promptguard.CheckRequest{
+	_, guardErr := c.Deps.Guard.Check(promptguard.CheckRequest{
 		Text: prompt, Source: promptguard.SourceImagePrompt, Enforcement: promptguard.EnforcementInteractive,
 	})
 	if guardErr != nil {
-		c.Deps.Runtime.HandleGuardFailure(ctx, meta, guardErr)
+		c.Deps.Runtime.HandleGuardFailure(ctx, meta, fmt.Errorf("check image prompt guard: %w", guardErr))
 
 		return
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -27,9 +28,13 @@ type Deps struct {
 	Runtime            Runtime
 }
 
+// CommandLockTimeout은 세션 명령과 채팅 관리 대상 변경이 함께 잡는 Ask·Image 잠금의 만료 시간이다.
+// Session·Draw 잠금은 acquire가 만료 없이 release까지 유지한다.
+const CommandLockTimeout = 30 * time.Second
+
 type Runtime interface {
-	SendSessionReply(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
-	AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), bool)
+	types.PolicyReplier
+	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	// AcquireTargetLock은 관리 대상 변경 잠금을 얻는다. 점유는 ErrSessionTargetBusy를 감싸고, 키 해석·backend 오류는
 	// 그 원인을 감싸 돌려줘야 호출자가 정상 경쟁과 장애를 구분한다.

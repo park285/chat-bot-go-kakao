@@ -8,7 +8,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -32,14 +31,6 @@ func (r serviceRuntime) SendImageReply(ctx context.Context, cmd types.ImageReply
 	}
 
 	return nil
-}
-
-func (r serviceRuntime) MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget {
-	return mentions.TargetsWithPromptNames(prompt, targets)
-}
-
-func (r serviceRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
-	return imageReplyCommandWithMIME(meta, imageData, mimeType)
 }
 
 func profileDepsVal(s *Service) profile.Deps {

@@ -183,7 +183,7 @@ func TestHandleAskFillsUsageForCorrectedAnswer(t *testing.T) {
 		Runtime: &stubRuntime{}, Sessions: sessions,
 		Generator: generator,
 		Guard:     &stubGuard{}, Messages: testMessages(t), Metrics: &stubMetrics{}, Logger: testLogger(),
-		ChatModel: testModel, StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
+		ChatModel: testModel, StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour, StreamGenerationTimeout: time.Minute,
 	}}
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "최신 정보를 알려줘")

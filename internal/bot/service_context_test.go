@@ -47,7 +47,7 @@ func TestServiceUsesSharedPromptCacheKey(t *testing.T) {
 		},
 	})
 
-	wantKey := sharedPromptCacheKey
+	wantKey := "kakao:v3"
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
@@ -78,7 +78,7 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 
 	const logicalThreadKey = "3796822474849894401"
 
-	wantKey := sharedPromptCacheKey
+	wantKey := "kakao:v3"
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}

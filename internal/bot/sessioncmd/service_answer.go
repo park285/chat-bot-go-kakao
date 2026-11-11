@@ -186,12 +186,12 @@ func (s Controller) createRootSession(ctx context.Context, meta *types.MessageCo
 
 func (s Controller) HandleResetCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if err := s.ResetTarget(ctx, meta); err != nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send_session_reset_failure_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), types.ReplyPolicy{FailureLog: "send_session_reset_failure_message_failed"})
 
 		return
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), "send_session_reset_message_failed")
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), types.ReplyPolicy{FailureLog: "send_session_reset_message_failed"})
 }
 
 func (s Controller) resetSession(ctx context.Context, meta *types.MessageContext) error {
