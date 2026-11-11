@@ -39,6 +39,9 @@ func TestResponseOutputTooLargeIsExcludedFromBreakerAccounting(t *testing.T) {
 	t.Parallel()
 
 	breaker := newResponseBreaker("response-size", &ClientOptions{BreakerEnabled: true}, ai.ErrResponseOutputTooLarge)
+	if breaker == nil {
+		t.Fatal("newResponseBreaker() = nil with BreakerEnabled")
+	}
 
 	err := fmt.Errorf("wrapped: %w", ai.ErrResponseOutputTooLarge)
 	if got := breaker.classifyBreakerResult(t.Context(), err); got != breakerResultExcluded {

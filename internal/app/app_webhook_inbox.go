@@ -29,6 +29,10 @@ func buildWebhookInboxRuntime(
 		return nil, errors.New("create durable webhook inbox runtime: postgres pool is nil")
 	}
 
+	if cfg == nil {
+		return nil, errors.New("create durable webhook inbox runtime: config is nil")
+	}
+
 	runtimeConfig := webhookInboxRuntimeConfig(cfg, logger)
 
 	runtimeConfig.Analytics = recorder
@@ -37,7 +41,7 @@ func buildWebhookInboxRuntime(
 		webhookinbox.WithOrderingPartitionKeyResolver(bot.WebhookOrderingPartitionKey),
 	}
 
-	if cfg != nil && cfg.MentionInboxEnabled {
+	if cfg.MentionInboxEnabled {
 		repositoryOptions = append(repositoryOptions,
 			webhookinbox.WithAdmissionRecorder(mentioninbox.NewAdmissionRecorder(mentionInboxPolicy(cfg), admissionMetrics)),
 		)
@@ -61,10 +65,6 @@ func webhookInboxPolicy(cfg *config.Config) webhookinbox.InboxPolicy {
 }
 
 func webhookInboxRuntimeConfig(cfg *config.Config, logger *slog.Logger) webhookinbox.RuntimeConfig {
-	if cfg == nil {
-		return webhookinbox.RuntimeConfig{Logger: logger}
-	}
-
 	return webhookinbox.RuntimeConfig{
 		WorkerKind:          config.WorkerWebhookInbox,
 		Workers:             cfg.InboxWorkers,

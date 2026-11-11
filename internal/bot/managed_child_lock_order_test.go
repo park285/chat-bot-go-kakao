@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -67,13 +68,19 @@ func userLockHeld(ctx context.Context, locker userlock.Locker, key string) (bool
 		return false, fmt.Errorf("probe user lock: %w", err)
 	}
 
-	if acquired {
-		if err := handle.Release(ctx); err != nil {
-			return false, fmt.Errorf("release probe user lock: %w", err)
-		}
+	if !acquired {
+		return true, nil
 	}
 
-	return !acquired, nil
+	if handle == nil {
+		return false, errors.New("probe user lock: acquired without a release handle")
+	}
+
+	if err := handle.Release(ctx); err != nil {
+		return false, fmt.Errorf("release probe user lock: %w", err)
+	}
+
+	return false, nil
 }
 
 func newSettlementLockProbe(t *testing.T, opts Options) (*settlementLockProbe, *Service) {

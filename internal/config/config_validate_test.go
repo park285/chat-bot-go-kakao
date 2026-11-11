@@ -176,6 +176,10 @@ func TestValidateBotRequiresDatabaseURL(t *testing.T) {
 	cfg.DatabaseURL = ""
 
 	err := cfg.ValidateBot()
+	if err == nil {
+		t.Fatal("ValidateBot() error = nil, want DATABASE_URL error")
+	}
+
 	assertErrorContainsAll(t, err, "DATABASE_URL is required")
 
 	if count := strings.Count(err.Error()+";", "DATABASE_URL is required;"); count != 1 {
