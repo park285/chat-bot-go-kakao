@@ -408,6 +408,9 @@ func TestSupportsAgenticVideoFollowsProviderModelList(t *testing.T) {
 	}{
 		{provider: providerVertex, model: "gemini-4-argon", want: true},
 		{provider: providerVertex, model: " publishers/google/models/GEMINI-4-ARGON ", want: true},
+		{provider: providerVertex, model: "gemini-4-carbon", want: true},
+		{provider: providerGemini, model: "models/gemini-4-carbon", want: true},
+		{provider: providerGemini, model: "gemini-4-carbon-cyber-permissive"},
 		{provider: providerVertex, model: "gemini-3.7-flash", want: true},
 		{provider: providerGemini, model: "gemini-3.7-flash"},
 		{provider: providerGemini, model: "models/gemini-3.8-flash", want: true},

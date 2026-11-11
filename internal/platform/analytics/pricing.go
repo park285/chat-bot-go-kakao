@@ -31,6 +31,13 @@ var argonPrices = []tokenPrice{
 	{Model: "gemini-4-argon", Since: time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), Input: 4000, CachedInput: 200, Output: 20000, Version: "gemini-standard-2026-12-01"},
 }
 
+// Carbon 단가는 Gemini API 가격표에서만 확인됐고 Argon과 같습니다. Vertex 가격표에는 Carbon이 없어 Vertex 관측은 unpriced로 둡니다.
+// https://aistudio.google.com/docs/pricing
+var geminiAPICarbonPrices = []tokenPrice{
+	{Model: "gemini-4-carbon", Since: time.Date(2026, time.November, 10, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, Output: 10000, Version: "gemini-standard-2026-11-10"},
+	{Model: "gemini-4-carbon", Since: time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), Input: 4000, CachedInput: 200, Output: 20000, Version: "gemini-standard-2026-12-01"},
+}
+
 // Estimate는 확인된 공식 가격표의 토큰·검색 비용을 nanodollar로 계산합니다.
 // Vertex: https://cloud.google.com/vertex-ai/generative-ai/pricing.
 // 검색·이미지 추가 요금과 공급자 미확인은 비용 0으로 취급하지 않습니다.
@@ -135,10 +142,8 @@ func tokenRates(observation Observation) (input, cached, write, output int64, ve
 		}
 	}
 
-	if (observation.Provider == ProviderGeminiAPI && observation.Region == "") || (observation.Provider == ProviderVertex && observation.Region == "global") {
-		if price := latestTokenPrice(argonPrices, observation.Model, observation.StartedAt); price != nil {
-			return price.Input, price.CachedInput, price.CacheWrite, price.Output, price.Version
-		}
+	if price := gemini4TokenPrice(observation); price != nil {
+		return price.Input, price.CachedInput, price.CacheWrite, price.Output, price.Version
 	}
 
 	if observation.Provider != ProviderVertex || observation.Region != "global" || observation.Model != "gemini-3.8-flash" || observation.StartedAt.Before(time.Date(2026, time.September, 13, 0, 0, 0, 0, time.UTC)) {
@@ -150,6 +155,19 @@ func tokenRates(observation Observation) (input, cached, write, output int64, ve
 	}
 
 	return 750, 75, 0, 3750, "vertex-global-2026-09-13"
+}
+
+func gemini4TokenPrice(observation Observation) *tokenPrice {
+	switch {
+	case observation.Provider == ProviderGeminiAPI && observation.Region == "":
+		if price := latestTokenPrice(geminiAPICarbonPrices, observation.Model, observation.StartedAt); price != nil {
+			return price
+		}
+	case observation.Provider != ProviderVertex || observation.Region != "global":
+		return nil
+	}
+
+	return latestTokenPrice(argonPrices, observation.Model, observation.StartedAt)
 }
 
 func latestTokenPrice(prices []tokenPrice, model string, startedAt time.Time) *tokenPrice {

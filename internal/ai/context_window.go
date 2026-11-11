@@ -13,6 +13,7 @@ const (
 	claudeModelPrefix    = "claude-"
 	contextWindowGemini3 = 272000
 	modelGeminiArgon     = "gemini-4-argon"
+	modelGeminiCarbon    = "gemini-4-carbon"
 	modelGPT54           = "gpt-5.4"
 	modelGPT55           = "gpt-5.5"
 )
@@ -26,8 +27,9 @@ const (
 )
 
 var knownContextWindows = map[string]int{
-	// Argon은 공급자 최대 한도가 아니라 장기 대화 품질을 위한 압축 기준을 쓴다.
+	// Gemini 4는 공급자 최대 한도가 아니라 장기 대화 품질을 위한 압축 기준을 쓴다.
 	modelGeminiArgon:      272000,
+	modelGeminiCarbon:     272000,
 	"gpt-5.1-codex-max":   272000,
 	"gpt-5.1-codex-mini":  272000,
 	"gpt-5.2":             272000,
@@ -63,6 +65,8 @@ var knownContextWindowPrefixes = []struct {
 var knownInputTokenLimits = map[string]int{
 	// Gemini models.get의 inputTokenLimit.
 	modelGeminiArgon: 1048576,
+	// 입력·출력(thinking 포함) 통합 1,048,576에서 스트리밍 한 구간의 최대 출력 65,536을 뺀다.
+	modelGeminiCarbon: 1048576 - 65536,
 }
 
 // ContextWindowResolver는 부팅 시 1회 파싱·검증된 모델별 override와 fallback을 담아

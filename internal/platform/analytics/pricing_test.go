@@ -67,6 +67,41 @@ func TestEstimateArgonStandardTokens(t *testing.T) {
 	}
 }
 
+func TestEstimateCarbonPricesOnlyGeminiAPI(t *testing.T) {
+	usage := Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}
+	// 빈 관측의 version이 unpriced 기준값이다.
+	_, _, unpriced := Estimate(Observation{})
+
+	for _, tc := range []struct {
+		provider  Provider
+		region    string
+		startedAt time.Time
+		want      int64
+		version   string
+	}{
+		{ProviderGeminiAPI, "", time.Date(2026, time.November, 10, 0, 0, 0, 0, time.UTC), 2620000, "gemini-standard-2026-11-10"},
+		{ProviderGeminiAPI, "", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
+		// 0은 출시 전 관측과 단가표에 없는 Vertex 관측이 unpriced로 남는다는 뜻이다.
+		{ProviderGeminiAPI, "", time.Date(2026, time.November, 9, 23, 59, 59, 0, time.UTC), 0, ""},
+		{ProviderVertex, "global", time.Date(2026, time.November, 11, 0, 0, 0, 0, time.UTC), 0, ""},
+	} {
+		observation := Observation{Provider: tc.provider, Model: "gemini-4-carbon", Region: tc.region, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: usage}
+		cost, complete, version := Estimate(observation)
+
+		if tc.want == 0 {
+			if cost != nil || complete || version != unpriced {
+				t.Fatalf("%s %s carbon price = %v, %v, %s; want unpriced", tc.provider, tc.startedAt, cost, complete, version)
+			}
+
+			continue
+		}
+
+		if cost == nil || *cost != tc.want || !complete || version != tc.version {
+			t.Fatalf("%s %s carbon price = %v, %v, %s; want %d, true, %s", tc.provider, tc.startedAt, cost, complete, version, tc.want, tc.version)
+		}
+	}
+}
+
 func TestEstimateDoesNotInventMissingOrAdditionalCosts(t *testing.T) {
 	base := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 100}}
 

@@ -43,40 +43,47 @@ func TestRequiredVideoBudgetRejectsUnresolvedProviderModel(t *testing.T) {
 	}
 }
 
-func TestArgonInputAdmissionSeparatesCompactionBudget(t *testing.T) {
+func TestGemini4InputAdmissionSeparatesCompactionBudget(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name          string
-		inputTokens   int
-		requireBudget bool
-		override      int
-		wantError     bool
-	}{
-		{name: "incident video input", inputTokens: 634830, requireBudget: true},
-		{name: "large text input", inputTokens: 634830},
-		{name: "below reserved limit", inputTokens: 1030479, requireBudget: true},
-		{name: "reserved limit reached", inputTokens: 1030480, requireBudget: true, wantError: true},
-		{name: "provider limit exceeded", inputTokens: 1048577, requireBudget: true, wantError: true},
-		{name: "explicit operator budget", inputTokens: 634830, requireBudget: true, override: 272000, wantError: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+	for _, m := range []struct {
+		model    string
+		reserved int
+	}{{model: "gemini-4-argon", reserved: 1030480}, {model: "gemini-4-carbon", reserved: 964944}} {
+		model := m.model
 
-			store := newTestStore(t)
-			generator := &stubMemoryV2PatchGenerator{patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}}
+		for _, tc := range []struct {
+			name          string
+			inputTokens   int
+			requireBudget bool
+			override      int
+			wantError     bool
+		}{
+			{name: "incident video input", inputTokens: 634830, requireBudget: true},
+			{name: "large text input", inputTokens: 634830},
+			{name: "below reserved limit", inputTokens: m.reserved - 1, requireBudget: true},
+			{name: "reserved limit reached", inputTokens: m.reserved, requireBudget: true, wantError: true},
+			{name: "provider limit exceeded", inputTokens: 1048577, requireBudget: true, wantError: true},
+			{name: "explicit operator budget", inputTokens: 634830, requireBudget: true, override: 272000, wantError: true},
+		} {
+			t.Run(model+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 
-			store.memoryV2.generator = generator
+				store := newTestStore(t)
+				generator := &stubMemoryV2PatchGenerator{patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}}
 
-			if tc.override > 0 {
-				store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
-			}
+				store.memoryV2.generator = generator
 
-			compacted, err := store.CompactBeforeGeneration(t.Context(), "argon-admission", "gemini-4-argon", tc.inputTokens, tc.requireBudget)
-			if (err != nil) != tc.wantError || compacted || generator.calls != 0 {
-				t.Fatalf("admission = compacted %t, error %v, patch calls %d; want error %t without history compaction", compacted, err, generator.calls, tc.wantError)
-			}
-		})
+				if tc.override > 0 {
+					store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{model: tc.override}, 0)
+				}
+
+				compacted, err := store.CompactBeforeGeneration(t.Context(), "gemini4-admission", model, tc.inputTokens, tc.requireBudget)
+				if (err != nil) != tc.wantError || compacted || generator.calls != 0 {
+					t.Fatalf("admission = compacted %t, error %v, patch calls %d; want error %t without history compaction", compacted, err, generator.calls, tc.wantError)
+				}
+			})
+		}
 	}
 }
 

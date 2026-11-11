@@ -27,11 +27,12 @@ func (e GenerationEngine) prepareQuestionMessagesForGeneration(
 	}
 
 	messages := req.Messages
+	lastInputTokens := 0
 
 	for range maxPreGenerationCompactionPasses {
 		req.Messages = messages
 
-		compacted, err := e.compactBeforeGenerationIfNeeded(ctx, meta, commandKind, req)
+		compacted, inputTokens, err := e.compactBeforeGenerationIfNeeded(ctx, meta, commandKind, req)
 		if err != nil {
 			return nil, fmt.Errorf("compact before generation if needed: %w", err)
 		}
@@ -39,6 +40,8 @@ func (e GenerationEngine) prepareQuestionMessagesForGeneration(
 		if !compacted {
 			return messages, nil
 		}
+
+		lastInputTokens = inputTokens
 
 		composer := e.Deps.Runtime.NewStructuredPromptComposer(meta, e.Deps.Prompts, e.Deps.Guard, e.Deps.Logger)
 
@@ -54,6 +57,17 @@ func (e GenerationEngine) prepareQuestionMessagesForGeneration(
 		}
 	}
 
+	// 영상 요청은 영상만으로 압축 기준을 넘을 수 있어 대화 압축이 수렴하지 않는다. 압축은 대화만 줄이므로
+	// 마지막 집계가 입력 허용 한도 안이면 압축된 대화로 생성한다.
+	if limit := e.Deps.Sessions.InputAdmissionLimit(req.Model); len(req.InputVideoURLs) > 0 && limit > 0 && lastInputTokens < limit {
+		e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "pre_generation_compaction_unconverged_video_admitted", []slog.Attr{
+			slog.Int("input_tokens", lastInputTokens),
+			slog.Int("admission_limit", limit),
+		})
+
+		return messages, nil
+	}
+
 	return nil, errors.New("pre-generation compaction did not converge")
 }
 
@@ -62,17 +76,17 @@ func (e GenerationEngine) compactBeforeGenerationIfNeeded(
 	meta *types.MessageContext,
 	commandKind parse.CommandKind,
 	req *ai.CompletionRequest,
-) (bool, error) {
+) (bool, int, error) {
 	counter := e.inputTokenCounter()
 	if counter == nil {
-		return false, nil
+		return false, 0, nil
 	}
 
 	startedAt := time.Now()
 
 	inputTokens, err := counter.CountInputTokens(ctx, req)
 	if err != nil {
-		return e.finishInputTokenPreflightError(ctx, meta, commandKind, startedAt, err, len(req.InputVideoURLs) > 0)
+		return false, 0, e.finishInputTokenPreflightError(ctx, meta, commandKind, startedAt, err, len(req.InputVideoURLs) > 0)
 	}
 
 	e.observeInputTokenPreflight(nil)
@@ -84,7 +98,7 @@ func (e GenerationEngine) compactBeforeGenerationIfNeeded(
 
 	inputTokens, err = e.fitVideoFramesToAdmission(ctx, meta, commandKind, counter, req, inputTokens)
 	if err != nil {
-		return false, fmt.Errorf("fit video frames to input admission: %w", err)
+		return false, 0, fmt.Errorf("fit video frames to input admission: %w", err)
 	}
 
 	compactStartedAt := time.Now()
@@ -97,7 +111,7 @@ func (e GenerationEngine) compactBeforeGenerationIfNeeded(
 			slog.Any("error", err),
 		})
 
-		return false, fmt.Errorf("compact before generation: %w", err)
+		return false, 0, fmt.Errorf("compact before generation: %w", err)
 	}
 
 	if compacted {
@@ -107,7 +121,7 @@ func (e GenerationEngine) compactBeforeGenerationIfNeeded(
 		})
 	}
 
-	return compacted, nil
+	return compacted, inputTokens, nil
 }
 
 func (e GenerationEngine) finishInputTokenPreflightError(
@@ -117,18 +131,18 @@ func (e GenerationEngine) finishInputTokenPreflightError(
 	startedAt time.Time,
 	err error,
 	requireCount bool,
-) (bool, error) {
+) error {
 	e.observeInputTokenPreflight(err)
 
 	if !requireCount && errors.Is(err, ai.ErrInputTokenCountUnsupported) {
 		e.logInputTokenCountOutcome(ctx, meta, commandKind, "input_tokens_preflight_skipped", startedAt, err)
 
-		return false, nil
+		return nil
 	}
 
 	e.logInputTokenCountOutcome(ctx, meta, commandKind, "input_tokens_preflight_failed", startedAt, err)
 
-	return false, fmt.Errorf("count input tokens before generation: %w", err)
+	return fmt.Errorf("count input tokens before generation: %w", err)
 }
 
 func (e GenerationEngine) logInputTokenCountOutcome(
