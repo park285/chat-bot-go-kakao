@@ -338,7 +338,7 @@ func tokenUsage(usage *genai.GenerateContentResponseUsageMetadata) ai.TokenUsage
 	}
 }
 
-// google.golang.org/genai(v1.73.0~v1.75.0)는 Gemini API candidates 원소를 무검사 type assertion으로 변환해 candidates:[null]에서 panic하므로, 고정한 SDK가 원소를 검사하면 이 경계를 제거한다.
+// google.golang.org/genai(v1.73.0~v1.77.0)는 Gemini API candidates 원소를 무검사 type assertion으로 변환해 candidates:[null]에서 panic하므로, 고정한 SDK가 원소를 검사하면 이 경계를 제거한다.
 // 응답 본문이 섞일 수 있는 임의 panic 값 대신 runtime 오류 문구나 타입만 남긴다.
 func sdkPanicError(recovered any) error {
 	if runtimeErr, ok := recovered.(runtime.Error); ok {

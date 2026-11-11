@@ -25,8 +25,8 @@ const staticVideoTokensPerSecond = 100
 // 공급자 문서가 agentic 영상 처리를 지원한다고 명시한 모델이다. Gemini API 문서는 3.7 Flash를 목록에 넣지 않았다.
 // 목록에 없는 모델은 static만 쓴다.
 var agenticVideoModels = map[analytics.Provider][]string{
-	providerVertex: {"gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
-	providerGemini: {"gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
+	providerVertex: {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
+	providerGemini: {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
 }
 
 // 모델 이름의 publishers/google/models/ 같은 경로 접두어는 무시한다.

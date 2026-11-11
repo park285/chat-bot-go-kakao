@@ -177,6 +177,54 @@ func TestLongVideoFramesFitInputAdmission(t *testing.T) {
 	}
 }
 
+type historyCompactingSessions struct {
+	groundingRequestSessions
+
+	limit int
+}
+
+func (s *historyCompactingSessions) InputAdmissionLimit(string) int { return s.limit }
+
+func (s *historyCompactingSessions) CompactBeforeGeneration(_ context.Context, _, _ string, tokens int, _ bool) (bool, error) {
+	s.inputs = append(s.inputs, tokens)
+
+	return true, nil
+}
+
+func TestLargeVideoProceedsAfterHistoryCompactionPasses(t *testing.T) {
+	t.Parallel()
+
+	const limit = 1030480
+
+	for _, tc := range []struct {
+		name     string
+		seconds  int
+		wantDone bool
+	}{
+		{name: "admitted 45 minute video", seconds: 45 * 60, wantDone: true},
+		{name: "ten hours exceeds even minimum fps", seconds: 10 * 3600},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			generator := &linearVideoGenerator{fixed: 3000 + 31*tc.seconds, perFPS: 65 * tc.seconds}
+			sessions := &historyCompactingSessions{limit: limit}
+			engine := GenerationEngine{Deps: Deps{Logger: testLogger(), Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, Metrics: noopMetrics{}, NativeWebSearchEnabled: true}}
+			question := "https://youtu.be/J-uSa6gguww 이 영상 전체를 요약해줘"
+			messages := []ai.Message{{Role: ai.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: ai.MessageRoleUser, Content: question}}
+
+			_, err := engine.generateAskWithProgress(t.Context(), &types.MessageContext{}, question, messages)
+			if (err == nil) != tc.wantDone || generator.completeCalls != map[bool]int{true: 1}[tc.wantDone] {
+				t.Fatalf("generateAskWithProgress() error = %v, generation calls = %d, want done %t", err, generator.completeCalls, tc.wantDone)
+			}
+
+			if len(sessions.inputs) != maxPreGenerationCompactionPasses {
+				t.Fatalf("compaction passes = %d, want %d", len(sessions.inputs), maxPreGenerationCompactionPasses)
+			}
+		})
+	}
+}
+
 type agenticVideoGenerator struct {
 	groundingRequestGenerator
 
