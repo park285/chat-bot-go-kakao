@@ -307,7 +307,7 @@ func directAIClientOptions(in *botBuildInput, provider string) *openaicompat.Cli
 	}
 }
 
-// irisReplyRetryAttempts는 SDK의 /reply 시도 수다. 재시도는 reply outbox와 irisreply sender가 소유하므로 SDK는 한 번만 보낸다.
+// 재시도는 reply outbox와 irisreply sender가 소유하므로 SDK는 한 번만 보낸다.
 const irisReplyRetryAttempts = 1
 
 func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, error) {
@@ -337,8 +337,7 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, e
 	return irisClient, nil
 }
 
-// aiRequestTimeout은 SSE 본문 수신까지 포함한 요청 전체 상한이다. !질문 생성도 같은 클라이언트를 쓰므로
-// AI_STREAM_TIMEOUT보다 짧으면 호출자 deadline보다 먼저 답변이 끊긴다.
+// !질문 생성도 같은 클라이언트를 쓰므로 AI_STREAM_TIMEOUT보다 짧으면 호출자 deadline보다 먼저 답변이 끊긴다.
 func aiRequestTimeout(textTimeout, imageTimeout, streamTimeout time.Duration) time.Duration {
 	return max(textTimeout, imageTimeout, streamTimeout)
 }

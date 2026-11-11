@@ -43,7 +43,6 @@ func TestParserDepthLimitPreservesOriginal(t *testing.T) {
 	}
 }
 
-// \not 피연산자도 한 단계 깊이를 쓴다. 그래야 \not 반복이 깊이 한도 없이 재귀하지 않는다.
 func TestNegatedOperandConsumesDepth(t *testing.T) {
 	t.Parallel()
 

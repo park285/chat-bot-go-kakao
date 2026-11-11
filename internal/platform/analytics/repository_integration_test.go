@@ -70,8 +70,7 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 	assertRetention(t, repo, first, now)
 }
 
-// Prune은 planner가 잠금 subquery를 nested-loop 안쪽에서 재스캔하더라도 한 번에
-// 가장 오래된 1000행만 지우고, 다른 트랜잭션이 잠근 행과 30일 이내 행은 남겨야 합니다.
+// planner가 잠금 subquery를 nested-loop 안쪽에서 재스캔하더라도
 func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 	const plannerOff = "off"
 
@@ -136,8 +135,6 @@ func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 	}
 }
 
-// seedPruneObservations는 오래된 순으로 물리 저장된 1500개의 만료 행과 3개의 보존 행을 넣고
-// 만료 행 id를 (started_at, id) 순서로 반환합니다.
 func seedPruneObservations(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 

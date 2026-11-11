@@ -71,8 +71,6 @@ func (s *countingAnalyticsStore) Prune(context.Context) error {
 	return nil
 }
 
-// 보존 정리(analytics)는 30일 경계를 스캔해 한 번에 1000행까지 지우므로, lease 회수 주기(최대 30초)마다
-// 돌 필요가 없다. 그래서 terminal prune과 같은 PruneInterval 간격으로만 실행한다.
 func TestRuntimeMaintenancePrunesAnalyticsOnPruneInterval(t *testing.T) {
 	t.Parallel()
 

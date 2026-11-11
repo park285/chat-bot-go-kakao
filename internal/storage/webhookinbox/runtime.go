@@ -449,9 +449,7 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 	}
 }
 
-// pruneAnalyticsIfDue는 analytics 보존 정리를 terminal prune과 같은 PruneInterval 간격으로만 실행한다.
-// 30일 보존 정리는 lease 회수 주기(최대 30초)마다 경계를 다시 스캔할 만큼 급하지 않다. 한 번에 1000행이라
-// PruneInterval 5분이면 시간당 12,000행까지 지우며, 2026-11-02 기준 7일 중 가장 많은 시간의 요청 기록은 약 950건이다.
+// 30일 보존 정리는 lease 회수 주기(최대 30초)마다 경계를 다시 스캔할 만큼 급하지 않다. 한 번에 1000행이라 PruneInterval 5분이면 시간당 12,000행까지 지우며,
 func (r *Runtime) pruneAnalyticsIfDue(ctx context.Context, now time.Time) {
 	if r.config.Analytics == nil || (!r.lastAnalyticsPrune.IsZero() && now.Sub(r.lastAnalyticsPrune) < r.config.PruneInterval) {
 		return

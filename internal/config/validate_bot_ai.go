@@ -1,6 +1,5 @@
 package config
 
-// RequiresOpenAIClient는 OpenAI chat이나 켜진 draw 때문에 OpenAI client가 필요한지 알린다.
 func (c *Config) RequiresOpenAIClient() bool {
 	return c.ChatProvider.UsesOpenAIChat() || c.DrawEnabled
 }

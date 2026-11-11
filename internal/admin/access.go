@@ -43,7 +43,6 @@ func (l *RateLimiter) allow(identity string) bool {
 	return l == nil || l.limiter.Allow(identity)
 }
 
-// retryAfter는 fixed window가 끝날 때까지 기다려야 할 최대 시간을 초 단위로 올림한 값이다.
 func (l *RateLimiter) retryAfter() string {
 	if l == nil {
 		return "1"
@@ -144,8 +143,6 @@ func (a *Authorizer) Wrap(minimum Role, next http.Handler) http.Handler {
 	})
 }
 
-// writeDenied는 인증·권한·한도 거절을 JSON 오류 본문으로 쓴다. 429에는 Retry-After를 붙여 소비자가 본문 해석
-// 실패와 한도 초과를 구분하고 재시도 시점을 알게 한다.
 func (a *Authorizer) writeDenied(w http.ResponseWriter, status int) {
 	if status == http.StatusTooManyRequests {
 		var limiter *RateLimiter

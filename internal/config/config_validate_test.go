@@ -210,8 +210,6 @@ func TestValidateBotRequiresDatabaseWhenImageQuotaEnabled(t *testing.T) {
 	)
 }
 
-// TestValidateBotRequiresIrisBaseURL는 IRIS_BASE_URL이 비면 이미지 전송 확인을 끈 채 기동하지 않고 설정 오류로
-// 거절하는지 고정한다.
 func TestValidateBotRequiresIrisBaseURL(t *testing.T) {
 	t.Parallel()
 

@@ -195,7 +195,6 @@ func TestDeleteSessionClearsActivePointerWhenMatching(t *testing.T) {
 	}
 }
 
-// 실제 Valkey로 DELIFEQ가 다른 세션의 포인터를 지우지 않고 일치하는 포인터만 지우는지 확인한다.
 func TestDeleteSessionKeepsActivePointerOfOtherSession(t *testing.T) {
 	t.Parallel()
 

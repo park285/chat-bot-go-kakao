@@ -38,7 +38,6 @@ func (r *statusQuotaRepo) GetUsage(context.Context, string, time.Time) (int, err
 	return r.used, r.err
 }
 
-// statusUsageRepo는 exact-reply outbox의 first-writer 저장과 전달 확정 시 usage 확정을 흉내 낸다.
 type statusUsageRepo struct {
 	daily     usage.DailyUsage
 	getErr    error

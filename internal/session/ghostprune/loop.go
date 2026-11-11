@@ -94,7 +94,6 @@ func (l *Loop) Run(ctx context.Context) {
 	}
 }
 
-// RunOnce는 Valkey 세션 인덱스를 한 번 순회하고 구조화된 결과를 반환한다.
 func (l *Loop) RunOnce(ctx context.Context) (Summary, error) {
 	if err := ctx.Err(); err != nil {
 		return Summary{}, fmt.Errorf("ghost prune canceled: %w", err)

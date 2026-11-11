@@ -5,7 +5,6 @@ import (
 	"fmt"
 )
 
-// RemoveAppliedExchange는 일반 세션에서 durable finalization이 끝난 marker를 제거한다.
 func (s *Store) RemoveAppliedExchange(ctx context.Context, roomID, threadID, userID, idempotencyKey string) error {
 	if err := s.ensureIdempotencyRepository(); err != nil {
 		return fmt.Errorf("remove applied exchange: %w", err)
@@ -18,7 +17,6 @@ func (s *Store) RemoveAppliedExchange(ctx context.Context, roomID, threadID, use
 	return nil
 }
 
-// RemoveManagedAppliedExchange는 관리형 세션에서 durable finalization이 끝난 marker를 제거한다.
 func (s *Store) RemoveManagedAppliedExchange(ctx context.Context, sessionID, idempotencyKey string) error {
 	if err := s.ensureIdempotencyRepository(); err != nil {
 		return fmt.Errorf("remove managed applied exchange: %w", err)

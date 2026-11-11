@@ -606,7 +606,6 @@ func (f *sessionTargetDrawFixture) assertEarlyExitReceipt(t *testing.T, failure 
 	}
 }
 
-// failingTargetLocker는 잠금 backend 장애를 흉내 낸다. 점유(정상 경쟁)와 달리 원인을 돌려준다.
 type failingTargetLocker struct{ err error }
 
 func (l failingTargetLocker) Acquire(context.Context, string, time.Duration) (userlock.Handle, bool, error) {

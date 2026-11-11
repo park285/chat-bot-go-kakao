@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **Go 1.27.4 갱신:** 모듈·빌드 이미지·분석 도구의 Go 고정 버전을 올립니다(1.27.3 → 1.27.4).
 - **의존성:** shared-go v2.20.1로 올렸습니다. prompt를 결합한 outputguard가 패딩 없는 base64 토큰의 embedded 문맥 창 평가를 문맥 예산(16MiB)에 과금해, 그런 토큰이 많은 답변·첨부의 누출 검사 시간이 예산에서 멈춥니다(shared-go 측정 128KiB 약 5.6초 → 1.6초). 예산을 넘는 출력은 기존 미완료 처리(`decode_incomplete`)대로 차단합니다.
 - **재배포 state 손상 거절:** `quadlet.env`가 있는데 `CHATBOTGO_IMAGE`를 읽지 못하거나 값이 state에 쓸 수 없는 형태(빈 값·공백·따옴표 등)이면 `chatbotgo-redeploy.sh`가 첫 설치로 진행하던 것을 고쳐, unit 설치와 systemd 접근 전에 오류로 끝냅니다. 이전에는 이 상태에서 `--infra-only` 거절이 우회되고 배포된 bot이 mask됐습니다. 파일이 없는 첫 설치 동작은 그대로입니다.
 - **`READY_CACHE_TTL=0` 거부:** 0이면 ready 캐시와 warmer가 만들어지지 않아 `/ready`가 계속 503이었습니다. 설정 검증이 이제 0 이하를 `READY_CACHE_TTL must be > 0`으로 거절합니다. 기본값 10초는 그대로입니다.

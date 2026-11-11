@@ -72,7 +72,7 @@ HealthStartupInterval=2s
 # kill(SIGKILL)은 crash recovery를 강제하므로 쓰지 않는다.
 HealthOnFailure=stop
 Notify=healthy
-# 2026-11-06 hololive-seoul 실측으로 줄였다: DB 48MiB, 7일 최대 연결 12(활성 1), working set 최대 128MiB.
+# hololive-seoul 실측으로 줄였다: DB 48MiB, 7일 최대 연결 12(활성 1), working set 최대 128MiB.
 # shared_buffers 128MB가 DB 전체를 담고, 512m 한도는 버퍼·백엔드·page cache를 함께 계상한다.
 # max_connections 40의 예산은 deploy/README.md "Connection budget"에 있다. 일반 슬롯 37 중 19를 할당했다.
 Exec=postgres \

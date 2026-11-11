@@ -1,5 +1,5 @@
 -- 명시적 트랜잭션에서 transaction-local dead_resolution_ids와 dead_resolution_operator를 설정한 뒤 실행한다.
--- DEC-20260907-chatbotgo-dead-resolution: 보존 종결만 허용하며 재전송과 본문 변경은 수행하지 않는다.
+-- 보존 종결만 허용하며 재전송과 본문 변경은 수행하지 않는다.
 DO $$
 DECLARE
     raw_ids TEXT := current_setting('chatbotgo.dead_resolution_ids', true);

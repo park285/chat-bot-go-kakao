@@ -51,7 +51,6 @@ const (
 	ProviderChatbot Provider = "chatbot"
 )
 
-// validFor는 집합 안의 이름인지와 chatbot이 request 관측에만 쓰이는지를 함께 확인한다.
 func (p Provider) validFor(operation string) bool {
 	switch p {
 	case ProviderChatbot:

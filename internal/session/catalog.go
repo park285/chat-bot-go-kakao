@@ -214,7 +214,6 @@ func (c *ValkeySessionCatalog) ClearActiveSession(ctx context.Context, roomID, u
 	return nil
 }
 
-// PinSession은 세션을 고정하여 자동 만료를 방지한다.
 func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string) error {
 	if !ValidateSessionID(sessionID) {
 		return fmt.Errorf("pin session: %w", errInvalidSessionID)
@@ -249,7 +248,6 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 	return nil
 }
 
-// UnpinSession은 세션 고정을 해제하고 TTL을 재설정한다.
 func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID string) error {
 	if !ValidateSessionID(sessionID) {
 		return fmt.Errorf("unpin session: %w", errInvalidSessionID)

@@ -521,7 +521,6 @@ func assertInboxPayloadRedacted(t *testing.T, db *pgxpool.Pool, status string) {
 	}
 }
 
-// 공개 전이·관측 어휘를 core 상태와 관측 metadata로 판정한다. 운영 SQL alias나 구 테이블은 만들지 않는다.
 const inboxLogicalStatus = `CASE
 WHEN inbox.status = 'completed' THEN CASE WHEN inbox.terminal_reason = 'inbox age exceeded' THEN 'stale' ELSE 'succeeded' END
 WHEN inbox.status = 'manual_review' THEN 'dead'

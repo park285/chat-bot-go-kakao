@@ -54,9 +54,6 @@ func TestReferencedSourceLogIDValue(t *testing.T) {
 	}
 }
 
-// TestParseReferencedReplyContextRejectsRetiredAliases는 Iris가 내보내지 않는 대체 이름(srcType·src_logId·srcMessage)이
-// 조용히 무시되거나 canonical 값 대신 선택되지 않고, 참조 wire 전체가 디코드 거절되는지 고정한다.
-// Type 2에 srcLogId가 없으면 원문만 남기고 이미지 사용 불가로 처리한다.
 func TestParseReferencedReplyContextType2UnavailableWithoutMarker(t *testing.T) {
 	t.Parallel()
 

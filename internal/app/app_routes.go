@@ -181,16 +181,13 @@ type irisPinger interface {
 	Ping(context.Context) error
 }
 
-// irisReadyState는 readiness 갱신 주기마다 반복되는 같은 실패를 한 번만 남기려고 직전 결과를 기억한다.
-// 2026-11-02 Iris 재시작 구간에 warmer가 시간당 최대 191건의 같은 실패를 남겼다. 갱신 주기 확인과 HTTP
-// read-through가 동시에 확인할 수 있으므로 전환 판단과 로그를 한 잠금 안에서 해, 마지막 로그가 실제 상태와 어긋나지 않게 한다.
+// 갱신 주기 확인과 HTTP read-through가 동시에 확인할 수 있으므로 전환 판단과 로그를 한 잠금 안에서 해, 마지막 로그가 실제 상태와 어긋나지 않게 한다.
 type irisReadyState struct {
 	mu       sync.Mutex
 	failing  bool
 	failures int64
 }
 
-// recordFailure는 성공→실패 전환만 남긴다. 상태를 넘기지 않은 수동 상태 조회는 매 실패를 남긴다.
 func (s *irisReadyState) recordFailure(logger *slog.Logger, err error) {
 	if s == nil {
 		logIrisReadyFailure(logger, err)
@@ -239,8 +236,7 @@ func logIrisReadyFailure(logger *slog.Logger, err error) {
 	}
 }
 
-// irisReadyProbe는 Iris /ready를 한 번만 확인한다. SDK Ping은 재시도·로그를 하지 않으므로 실패 원인은 여기서
-// 남기고, 재시도 없이 다음 readiness 갱신 주기가 다시 확인한다.
+// SDK Ping은 재시도·로그를 하지 않으므로 실패 원인은 여기서 남기고, 재시도 없이 다음 readiness 갱신 주기가 다시 확인한다.
 func irisReadyProbe(client irisPinger, logger *slog.Logger, state *irisReadyState) func(context.Context) bool {
 	return func(ctx context.Context) bool {
 		if client == nil {

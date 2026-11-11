@@ -63,7 +63,7 @@ func NewGenerationProtectionFromInstructions(protectedTexts ...string) (Generati
 	return GenerationProtection{guard: guard, protectedTextCount: len(protected)}, nil
 }
 
-// Validate는 생성 결과의 제한된 지시문 노출을 검사하고 미구성 상태도 거부한다.
+// 미구성 상태도 거부한다.
 func (p GenerationProtection) Validate(text string) error {
 	if err := p.validate(text, false); err != nil {
 		return fmt.Errorf("validate generated text: %w", err)
@@ -105,7 +105,6 @@ func (p GenerationProtection) validate(text string, allowDecodeIncompleteOnly bo
 	return nil
 }
 
-// ProtectedTextCount는 실제 보호에 결합한 비어 있지 않은 지시문 개수다.
 func (p GenerationProtection) ProtectedTextCount() int {
 	return p.protectedTextCount
 }

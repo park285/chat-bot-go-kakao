@@ -16,7 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// 실제 Iris처럼 같은 요청 ID의 다른 본문을 거절하며, 테스트 중 외부 발송은 하지 않는다.
 type summaryDeduplicatingReplier struct {
 	accepted       map[string]types.ReplyCommand
 	delivered      []types.ReplyCommand

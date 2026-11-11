@@ -243,7 +243,6 @@ func TestValkeyObservedStoreContract(t *testing.T) {
 	runObservedStoreContract(t, newValkeyObservedHarness)
 }
 
-// newMiniValkeyClient는 주어진 miniredis에 연결한 Valkey client를 만들고 테스트 종료 때 닫는다.
 func newMiniValkeyClient(t *testing.T, server *miniredis.Miniredis) valkey.Client {
 	t.Helper()
 

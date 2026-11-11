@@ -119,7 +119,6 @@ func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 	}
 }
 
-// 엔진은 이 상한에 맞춰 영상 fps를 낮추므로 CompactBeforeGeneration의 거절 경계와 같아야 한다.
 func TestInputAdmissionLimitMatchesPreGenerationRejection(t *testing.T) {
 	t.Parallel()
 

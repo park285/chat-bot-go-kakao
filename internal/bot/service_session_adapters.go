@@ -79,7 +79,6 @@ func newServiceSessionDeps(opts *Options) *serviceSessionDeps {
 	}
 }
 
-// sessionMetadataRepo는 세션 명령과 답변 기록이 실제 사용하는 두 소비자 계약을 조립한다.
 type sessionMetadataRepo interface {
 	sessioncmd.MetadataRepo
 	answercontracts.SessionMetadataRepo

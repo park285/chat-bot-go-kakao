@@ -86,8 +86,6 @@ func renderMath(input string, format func(string) string) string {
 	return output.String()
 }
 
-// formatDelimitedMath는 구분자로 감싼 식을 변환하되, 문장 안의 디스플레이 구분자는 줄을 나누지 않고
-// Markdown 이스케이프로 쓴 괄호·대괄호는 원래 문자로 되돌린다.
 func formatDelimitedMath(input string, start, end int, display bool, format func(string) string) string {
 	original := input[start:end]
 	if literal, ok := escapedBracketText(input, start, original); ok {
@@ -113,8 +111,6 @@ func ownLine(input string, start, end int) bool {
 	return strings.TrimSpace(input[lineStart:start]) == "" && strings.TrimSpace(input[end:lineEnd]) == ""
 }
 
-// escapedBracketText는 수식 신호가 없는 \(…\)·\[…\]를 Markdown 이스케이프 괄호로 판정한다.
-// 영문자·숫자에 바로 붙은 f\(x\) 같은 괄호, 한글이 든 괄호, 문장 안 \[1\] 같은 번호 참조가 해당한다.
 func escapedBracketText(input string, start int, original string) (string, bool) {
 	var open, closeText string
 

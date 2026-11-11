@@ -19,7 +19,6 @@ type escalationFailOpenMetrics interface {
 	ObserveGuardEscalationFailOpen(stage string)
 }
 
-// escalationController는 가드 위반 누적 추적과 임시 mute 판정을 Service에서 분리해 담는다.
 type escalationController struct {
 	tracker  abuse.Tracker
 	metrics  botMetrics
@@ -46,8 +45,7 @@ func (e escalationController) observeFailOpen(stage string) {
 	}
 }
 
-// escalationKey는 위반 추적·mute 키로 room+user를 묶는다. 사용자를 특정할 수 없으면
-// 빈 문자열을 돌려 에스컬레이션을 건너뛴다.
+// 사용자를 특정할 수 없으면 빈 문자열을 돌려 에스컬레이션을 건너뛴다.
 func escalationKey(meta *types.MessageContext) string {
 	if meta == nil {
 		return ""
@@ -104,8 +102,7 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.Mes
 	return true
 }
 
-// recordViolation은 가드 차단 1건을 위반으로 기록한다. 백엔드 오류 시 통과(fail-open)로
-// 동작하며, 이번 기록으로 mute가 발동하면 로그를 남긴다.
+// 백엔드 오류 시에도 차단하지 않는 fail-open 정책이다.
 func (e escalationController) recordViolation(ctx context.Context, meta *types.MessageContext) {
 	if e.tracker == nil {
 		return

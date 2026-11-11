@@ -43,7 +43,7 @@ type Options struct {
 	// RequireCacheRead는 같은 요청을 두 번 보냈을 때 두 번째 요청의 캐시 읽기를 요구한다.
 	RequireCacheRead bool
 	// CountOverheadTokens는 count가 세지 못하는 요청당 고정 입력 크기다. Google countTokens는 google_search tool
-	// 지시문과 응답 스키마 대부분을 세지 않아 운영 요청에서 약 600~850 tokens 적게 센다(2026-10-15 실측).
+	// 지시문과 응답 스키마 대부분을 세지 않아 운영 요청에서 약 600~850 tokens 적게 센다.
 	CountOverheadTokens int
 	// VideoURL이 있으면 전체 YouTube 영상 입력도 확인한다.
 	VideoURL string
@@ -180,8 +180,7 @@ func videoInput(t *testing.T, client Provider, opts Options) {
 	requireJSONObject(t, result.Text)
 }
 
-// agenticVideoInput은 운영 엔진이 긴 영상에 쓰는 두 공급자 경로를 확인한다. 영상 하나씩의 static 집계로 환산한 길이가
-// 실제와 맞아야 5분 기준 선택이 의미 있고, 탐색형 요청은 사전 집계와 처리 증거가 있는 정상 완료가 모두 되어야 한다.
+// 영상 하나씩의 static 집계로 환산한 길이가 실제와 맞아야 5분 기준 선택이 의미 있고
 func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 	t.Helper()
 

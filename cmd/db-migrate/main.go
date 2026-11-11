@@ -220,8 +220,6 @@ func (s pgxLockSession) EvictAfterUnlockFailure() error {
 	return nil
 }
 
-// positiveDurationEnv는 migration timeout을 strict하게 읽는다. 파싱 실패와 0 이하 값은
-// 기본값으로 대체하지 않고 DB 연결 전에 설정 오류로 돌려준다.
 func positiveDurationEnv(key string, def time.Duration, dst *time.Duration) error {
 	value, err := envutil.DurationE(key, def)
 	if err != nil {

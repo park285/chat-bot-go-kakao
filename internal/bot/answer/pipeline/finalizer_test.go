@@ -255,7 +255,6 @@ func TestValidateAnswerOutputs(t *testing.T) {
 }
 
 // outbox에 저장되지 않은 답변은 전송 뒤 durable receipt가 없어 inbox 재처리가 같은 답변을 다시 보낸다.
-// 그래서 세션 기록 실패를 처리 실패로 보고하지 않되, 결과를 버리지 않고 answer pipeline stage로 남긴다.
 func TestDeliverUnpersistedReplyRecordsSessionFinalizeFailureWithoutRetry(t *testing.T) {
 	t.Parallel()
 
@@ -291,7 +290,6 @@ func TestDeliverUnpersistedReplyRecordsSessionFinalizeFailureWithoutRetry(t *tes
 	}
 }
 
-// pipeline 밖에서 답변을 보낸 호출자(draw)가 세션 기록 실패를 직접 처리할 수 있도록 결과를 돌려준다.
 func TestControllerFinalizeAnswerReturnsSessionFinalizeResult(t *testing.T) {
 	t.Parallel()
 

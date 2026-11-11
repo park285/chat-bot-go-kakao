@@ -34,7 +34,6 @@ type sqlToken struct {
 	quoted bool
 }
 
-// 문자열은 문법에서 제외하고 식별자는 인용 여부를 유지한다. migration의 dollar 본문만 SQL로 순회한다.
 func lexSQL(source string, line int, bodies bool) ([]sqlToken, error) {
 	var tokens []sqlToken
 	for pos := 0; pos < len(source); {
@@ -194,7 +193,6 @@ func (c *checker) sql(path, source string, line int, migration, inline bool) {
 	}
 }
 
-// Go 표준 파서와 Unquote로 raw/해석 문자열 및 리터럴 덧셈을 처리한다. 주석·rune은 대상이 아니다.
 func appendString(out *strings.Builder, expr ast.Expr) bool {
 	switch expr := expr.(type) {
 	case *ast.BasicLit:

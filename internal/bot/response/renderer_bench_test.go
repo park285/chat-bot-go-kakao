@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// 출처 라벨은 답변마다 출처 수 × 2회 이스케이프되므로 출처가 여러 개인 답변 렌더링을 잰다.
 func BenchmarkRenderWithSources(b *testing.B) {
 	labels, err := LoadLabelCatalogFromPath(filepath.Join("..", "..", "..", "configs", "ui_labels.yml"))
 	if err != nil {

@@ -36,7 +36,6 @@ func (e *recordingPruneExecutor) Exec(_ context.Context, sql string, _ ...any) (
 	return pgconn.NewCommandTag("DELETE 0"), nil
 }
 
-// Begin은 만료 draw 정리 transaction을 흉내 낸다. 잠근 draw가 없으므로 잠금 조회 하나만 기록된다.
 func (e *recordingPruneExecutor) Begin(context.Context) (pgx.Tx, error) {
 	return &recordingPruneTx{executor: e}, nil
 }

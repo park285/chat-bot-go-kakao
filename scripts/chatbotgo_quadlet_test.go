@@ -26,7 +26,6 @@ func runChatbotgoDeployLibsOutput(t *testing.T, script string) (string, error) {
 	return string(output), err
 }
 
-// 설치 함수가 실제 Quadlet 생성기로 원본을 검증하고, 생성된 podman 인수에서 자격 분리가 유지되는지 확인한다.
 func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 	execStart := installChatbotgoQuadletFixture(t)
 

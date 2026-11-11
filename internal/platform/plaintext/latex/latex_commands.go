@@ -35,7 +35,6 @@ var namedMathValues = map[string]mathValue{
 	"bmod": {text: "mod", atoms: 1, operator: true}, "mod": {text: "mod", atoms: 1, operator: true},
 }
 
-// negatedRelations는 \not 뒤 관계 기호의 부정형이며, 표에 없는 한 글자 기호는 결합용 사선을 붙인다.
 var negatedRelations = map[string]string{
 	"=": "≠", "∈": "∉", "≡": "≢", "<": "≮", ">": "≯", "≤": "≰", "≥": "≱", "⊂": "⊄", "⊃": "⊅", "⊆": "⊈", "⊇": "⊉",
 	"∼": "≁", "≅": "≇", "≃": "≄", "≈": "≉", "∣": "∤", "∥": "∦", "∋": "∌", "→": "↛", "⇒": "⇏",
@@ -85,7 +84,6 @@ func (p *mathParser) structuredCommand(name string, depth int) (mathValue, bool)
 	return mathValue{}, false
 }
 
-// layoutCommand는 분수·근호·괄호·환경처럼 식의 구조를 만드는 명령을 처리한다.
 func (p *mathParser) layoutCommand(name string, depth int) (mathValue, bool, bool) {
 	switch name {
 	case "frac", "dfrac", "tfrac", "binom":
@@ -125,7 +123,6 @@ func (p *mathParser) layoutCommand(name string, depth int) (mathValue, bool, boo
 	return mathValue{}, false, false
 }
 
-// fontCommand는 글꼴·텍스트 명령의 인자를 평문이나 유니코드 글꼴로 바꾼다.
 func (p *mathParser) fontCommand(name string, depth int) (mathValue, bool, bool) {
 	switch name {
 	case "text", "textbf", "textit", "textrm", "textsf", "texttt", "textnormal", "textup", "textmd", "mbox", "emph":
@@ -164,7 +161,6 @@ func (p *mathParser) fontCommand(name string, depth int) (mathValue, bool, bool)
 	return mathValue{}, false, false
 }
 
-// annotationCommand는 상자·합동식·위아래 설명과 간격·참조처럼 본 식에 덧붙는 명령을 처리한다.
 func (p *mathParser) annotationCommand(name string, depth int) (mathValue, bool, bool) {
 	switch name {
 	case "boxed":

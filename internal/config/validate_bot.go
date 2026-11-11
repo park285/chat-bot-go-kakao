@@ -122,7 +122,6 @@ func (c *Config) validateBotWebSearchAnthropic() []string {
 	return problems
 }
 
-// webSearchGroundingBudget은 final generation 앞에 별도 grounding 호출이 있는 모드의 ask worker 예산이다.
 func (c *Config) webSearchGroundingBudget() time.Duration {
 	if c.WebSearchMode.UsesSeparateGrounding() {
 		return c.WebSearchGroundingTimeout
@@ -169,7 +168,6 @@ func (c *Config) validateBotImageGeneration() []string {
 	return problems
 }
 
-// validateBotStructuredOutputs는 질문 답변의 유일한 경로인 structured output 자산을 검사한다.
 func (c *Config) validateBotStructuredOutputs() []string {
 	var problems []string
 

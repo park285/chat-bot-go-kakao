@@ -335,7 +335,6 @@ func TestEscalationControllerIgnoresMetricsWithoutFailOpenSupport(t *testing.T) 
 	ctl.recordViolation(t.Context(), meta)
 }
 
-// familyMarkerGuard는 marker가 들어 있는 입력을 구체적인 family와 함께 차단한다.
 type familyMarkerGuard struct{ marker string }
 
 func (g familyMarkerGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
@@ -386,7 +385,6 @@ func TestServiceDoesNotAttributeQuotedThreadBlockToQuestioner(t *testing.T) {
 	}
 }
 
-// 직접 답장은 질문자가 원문을 골라 인용한 것이므로 원문 때문에 차단돼도 이전처럼 귀속한다.
 func TestServiceAttributesExplicitReplyQuoteBlock(t *testing.T) {
 	t.Parallel()
 

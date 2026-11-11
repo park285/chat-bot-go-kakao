@@ -95,7 +95,6 @@ func (p *mathParser) textMath(depth int) (string, bool) {
 	return value.text, ok
 }
 
-// textCommand는 \text 안에서 다시 쓴 글꼴·텍스트 명령과 간격 명령만 받아들인다.
 func (p *mathParser) textCommand(depth int) (string, bool) {
 	start := p.pos
 	for p.pos < len(p.input) && isCommandLetter(p.input[p.pos]) {

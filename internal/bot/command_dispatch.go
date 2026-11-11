@@ -286,7 +286,6 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	return result.Accepted
 }
 
-// startedCommandTimeoutOutcome은 reply stage나 부수 효과가 시작된 뒤의 timeout이면 inbox 결과를 정하고 true를 돌려준다.
 func startedCommandTimeoutOutcome(outcome workerpool.JobOutcome, replyStageStarted, sideEffectStarted bool) (workerpool.JobOutcome, bool) {
 	if outcome != workerpool.JobOutcomeTimeout {
 		return outcome, false

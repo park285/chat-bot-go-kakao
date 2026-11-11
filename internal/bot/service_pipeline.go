@@ -107,7 +107,6 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(generationFailureMessageKey(promptText, err)), types.ReplyPolicy{FailureLog: "send_failure_message_failed"})
 }
 
-// generationFailureMessageKey는 영상 질문의 실패에 재시도와 구간 지정 안내를 함께 담은 문구를 고른다.
 // 일시 오류와 긴 영상 전체 요청을 오류만으로 가를 수 없어 원인을 단정하지 않는다. 영상 입력을 지원하지 않는 공급자의 실패는 일반 문구다.
 func generationFailureMessageKey(promptText string, err error) string {
 	if errors.Is(err, ai.ErrVideoInputUnsupported) {

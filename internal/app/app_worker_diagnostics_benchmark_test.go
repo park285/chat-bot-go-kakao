@@ -35,7 +35,6 @@ func (p *measuredWorkerPools) CompactionPoolSnapshot() (workerpool.ManagedSnapsh
 	return p.pools["compaction"].Snapshot(), true
 }
 
-// 실제 registry 수집 전체를 측정한다. Inbox는 I/O 없는 고정 snapshot이며 메모리 pool은 실제 구현이다.
 func BenchmarkStackWorkerRegistryCollection(b *testing.B) {
 	cfg := &config.Config{}
 	applyTestWorkerProfile(cfg)

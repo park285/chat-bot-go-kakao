@@ -59,9 +59,8 @@ func retryTransient(ctx context.Context, configured retryPolicy, send func(conte
 	return fmt.Errorf("send iris reply attempt %d: %w", attempts, err)
 }
 
-// isRetryableReplyError는 SDK가 재시도 가능으로 분류한 오류만 같은 clientRequestId로 다시 보낸다.
-// Iris reply의 409는 모두 CLIENT_REQUEST_ID_* code를 가지므로, code 없는 409는 SDK가 본문 64KiB 초과·절단·
-// 읽기 오류로 code를 잃은 경우뿐이다. SDK(iris-client-go) 계약대로 재전송 없이 종결해 결과 불명(DeliveryUnknown)으로 넘긴다.
+// Iris reply의 409는 모두 CLIENT_REQUEST_ID_* code를 가지므로, code 없는 409는 SDK가 본문 64KiB 초과·절단· 읽기 오류로 code를 잃은 경우뿐이다.
+// SDK(iris-client-go) 계약대로 재전송 없이 종결해 결과 불명(DeliveryUnknown)으로 넘긴다.
 func isRetryableReplyError(err error) bool {
 	return errors.Is(err, iris.ErrRetryable)
 }

@@ -18,7 +18,6 @@ const (
 	questionDBRoomID = "room-shared"
 )
 
-// 독립 root A/B는 분리하고 A의 재처리와 연결된 후속 질문은 A로 돌아가야 한다.
 func TestQuestionRootsIsolateAndReplayRestoresOrigin(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
 	catalog := &continuityCatalog{createdSessionIDs: make([]string, 2)}
@@ -97,7 +96,6 @@ func (r *questionMetadataRepo) GetBySessionIDs(_ context.Context, ids []string) 
 	return result, nil
 }
 
-// 실제 생성 입력으로 A의 질문·답변·요약이 B에 없고 A 후속에는 남는지 검증한다.
 func TestQuestionPromptSeparatesRootsAndKeepsThreadContinuation(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
 	catalog := &continuityCatalog{createdSessionIDs: make([]string, 3)}
@@ -221,7 +219,6 @@ func (r *questionMetadataRepo) BindThread(_ context.Context, binding session.Thr
 	return true, nil
 }
 
-// 활성 포인터가 B로 이동한 뒤 A를 다시 처리해도 생성·전송·turn을 늘리지 않는다.
 func TestQuestionCanonicalRootReplayReusesOutboxAndTurn(t *testing.T) {
 	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
 	catalog := &continuityCatalog{createdSessionIDs: make([]string, 2)}

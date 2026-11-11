@@ -77,7 +77,7 @@ func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 	}
 }
 
-// 일반채팅은 RichText 서식을 표시하지 않으므로 오픈채팅이 아닌 방의 digest는 평문 형식으로 저장한다.
+// 일반채팅은 RichText 서식을 표시하지 않음
 func TestPreparedDigestPersistsPlaintextForNonOpenChat(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, nil)

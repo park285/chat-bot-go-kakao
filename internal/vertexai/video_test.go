@@ -286,7 +286,6 @@ func TestNativeVideoTokenCountRejectsUnusableProviderResults(t *testing.T) {
 	}
 }
 
-// 생성과 사전 집계의 해상도가 다르면 집계가 기본 해상도로 세어 예산 검사에서 영상이 거절된다.
 func TestNativeVideoRequestsLowMediaResolutionOnVertexOnly(t *testing.T) {
 	t.Parallel()
 
@@ -341,7 +340,6 @@ func TestNativeVideoRequestsLowMediaResolutionOnVertexOnly(t *testing.T) {
 	}
 }
 
-// 엔진이 사전 집계로 고른 fps가 생성과 countTokens의 모든 영상 part에 같이 실려야 집계와 실제 입력이 같다.
 func TestNativeVideoFPSReachesEveryVideoPart(t *testing.T) {
 	t.Parallel()
 

@@ -128,8 +128,6 @@ func assertHistogramInvariants(t *testing.T, exp histogramExposition, total uint
 	}
 }
 
-// TestHistogramExpositionCumulativeInvariants는 _bucket 시리즈를 직접 파싱해
-// 누적 버킷 로직의 회귀를 잡는다(substring 존재 검사로는 통과하는 결함).
 func TestHistogramExpositionCumulativeInvariants(t *testing.T) {
 	t.Parallel()
 
@@ -193,8 +191,6 @@ func observeDurations(m *Metrics, observe func(*Metrics, time.Duration), values 
 	return uint64(len(values)), sum
 }
 
-// TestExpositionSingleTypeLinePerFamily는 split-file 렌더링이 family당 # TYPE를
-// 정확히 한 번만 내보내는지(중복 없음) 전체 출력에서 검증한다.
 func TestExpositionSingleTypeLinePerFamily(t *testing.T) {
 	t.Parallel()
 

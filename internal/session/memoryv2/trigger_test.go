@@ -125,8 +125,6 @@ func TestShouldCompactBudgetNoopsWhenFallbackWindowIsZero(t *testing.T) {
 	}
 }
 
-// Provider가 보고한 overflow는 window 기반 예산 판정보다 먼저 봐야 한다. Window를 모르는 모델에서
-// overflow를 무시하면 같은 세션이 압축 없이 overflow를 반복한다.
 func TestOverflowFlagCompactsBeforeUnknownWindowReturn(t *testing.T) {
 	t.Parallel()
 

@@ -20,9 +20,8 @@ type incomingAttachedImageObservation struct {
 	StoreErr           error
 }
 
-// observeIncomingAttachedImage은 직접 수신한 이미지의 media marker source를 관찰 저장한다.
-// 관찰 저장과 이후 명령 pipeline을 분리해 observer route도 저장만 수행할 수 있게 한다.
-// Iris webhook은 직접 이미지 attachment에 url을 싣지 않으므로 marker가 없는 메시지는 관찰하지 않는다.
+// 관찰 저장과 이후 명령 pipeline을 분리해 observer route도 저장만 수행할 수 있게 한다. Iris webhook은 직접 이미지 attachment에 url을 싣지 않으므로 marker가 없는
+// 메시지는 관찰하지 않는다.
 func observeIncomingAttachedImage(
 	ctx context.Context,
 	s *Service,

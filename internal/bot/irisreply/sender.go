@@ -50,7 +50,6 @@ func NewSender(c Client) *Sender {
 	}
 }
 
-// SendReplyConfirmed는 text reply의 확인된 delivery outcome을 반환한다.
 func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyCommand) (DeliveryOutcome, error) {
 	outcome, err := a.sendConfirmedReply(ctx, command.RoomID, command.Message, buildReplyCommandSendOptions(command), false)
 	if err != nil {
@@ -60,7 +59,6 @@ func (a *Sender) SendReplyConfirmed(ctx context.Context, command bottypes.ReplyC
 	return outcome, nil
 }
 
-// SendMarkdownReplyConfirmed는 오픈채팅 Markdown을 Iris RichText로 보내고 Plaintext 요청은 평문으로 렌더링해 보낸다.
 func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottypes.MarkdownReplyCommand) (DeliveryOutcome, error) {
 	message := command.Markdown
 	if command.Plaintext {
@@ -85,8 +83,6 @@ func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottype
 	return outcome, nil
 }
 
-// CommonMark의 ASCII 구두점만 escape하여 최종 본문의 멘션 닉네임을 원문 그대로 유지한다.
-// 답변 본문과 멘션 줄이 아닌 문자열은 건드리지 않는다.
 func literalLeadingMention(markdown, nickname string) string {
 	prefix := "@" + strings.TrimSpace(nickname) + "\n\n"
 	body, found := strings.CutPrefix(markdown, prefix)
@@ -131,7 +127,6 @@ func appendMentionSendOption(opts []iris.SendOption, mention *bottypes.MentionTa
 	return opts
 }
 
-// sendConfirmedReply는 텍스트와 richtext에 같은 admission·확인·재발급 계약을 적용한다.
 func (a *Sender) sendConfirmedReply(
 	ctx context.Context,
 	room string,

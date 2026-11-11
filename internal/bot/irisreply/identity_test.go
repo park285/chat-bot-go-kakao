@@ -7,9 +7,6 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// TestReplyIdentityRequiresCanonicalMessageID는 room+chatLogID 해시나 room·user·thread 합성 seed로
-// 식별자를 만들던 폴백 체인이 없어졌는지 고정한다. 모든 reply 식별자는 canonical ID가 없으면 비고,
-// 빈 식별자는 전송 경계에서 거절된다.
 func TestReplyIdentityRequiresCanonicalMessageID(t *testing.T) {
 	t.Parallel()
 

@@ -42,7 +42,6 @@ func writeTestJSONResponse(t *testing.T, w http.ResponseWriter, body string) {
 	}
 }
 
-// writeTestChatCompletionStream은 chat.completion 본문을 같은 내용의 chunk 스트림으로 보낸다.
 func writeTestChatCompletionStream(t *testing.T, w http.ResponseWriter, completion string) {
 	t.Helper()
 
@@ -246,7 +245,6 @@ func assertDirectChatRequestBody(t *testing.T, body map[string]any) {
 	assertMessage(t, messages[1], testRoleUser, "hi", "messages[1]")
 }
 
-// assertJSONObjectResponseFormat는 prompt-schema provider(DeepSeek)의 json_object 응답 형식을 검사한다.
 func assertJSONObjectResponseFormat(t *testing.T, raw any) {
 	t.Helper()
 
@@ -680,7 +678,6 @@ func assertStructuredResponseFormat(t *testing.T, rawText any) {
 	}
 }
 
-// newTestClient는 테스트 client를 만든다. 공급자(provider)를 비운 option은 테스트 편의로 Responses provider를 명시한다.
 func newTestClient(tb testing.TB, baseURL, apiKey, model, reasoningEffort string, opt *ClientOptions) *Client {
 	tb.Helper()
 

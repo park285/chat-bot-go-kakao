@@ -17,7 +17,6 @@ const (
 	queueFullNoticeReleaseTimeout = time.Second
 )
 
-// queueFullNoticeGate는 방·메시지 종류마다 억제 창 안에서 과부하 안내를 한 번만 보낸다.
 // 운영 창은 Valkey key TTL이므로 재시작과 writer 인계 뒤에도 이어진다.
 type queueFullNoticeGate struct {
 	windows ttlwindow.Store

@@ -18,10 +18,7 @@ const migrationChecksumPath = "testdata/applied_migrations.sha256"
 
 var sha256HexPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// TestAppliedMigrationChecksumsPinned는 migration 파일의 in-place 수정을 막는다.
-// 적용 ledger인 schema_migrations는 filename만 기록하므로, 이미 적용된 파일을 고쳐도 운영 DB에는
-// 반영되지 않고 fresh DB와 운영 스키마만 갈라진다(0024 수정 뒤 0036이 같은 제약을 재생성한 선례).
-// 공유 ledger 계약(shared-go)은 바꾸지 않고 repo 안에서 파일 내용을 고정한다.
+// 적용 ledger인 schema_migrations는 filename만 기록하므로, 이미 적용된 파일을 고쳐도 운영 DB에는 반영되지 않고 fresh DB와 운영 스키마만 갈라진다
 func TestAppliedMigrationChecksumsPinned(t *testing.T) {
 	t.Parallel()
 

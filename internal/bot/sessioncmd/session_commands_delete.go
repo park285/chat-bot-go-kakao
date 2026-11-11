@@ -172,14 +172,12 @@ func (s Controller) deleteSessionMetadata(ctx context.Context, sessionID string)
 	return false
 }
 
-// deleteResult는 단일 세션 삭제 결과를 나타낸다.
 type deleteResult struct {
 	Seq      int
 	NotFound bool
 	Failed   bool // 조회/삭제 오류 (PG 장애 등)
 }
 
-// parseDeleteSeqs는 공백 구분 번호 문자열을 파싱한다.
 func parseDeleteSeqs(raw string) ([]int, error) {
 	fields := strings.Fields(raw)
 	if len(fields) == 0 {

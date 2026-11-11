@@ -18,8 +18,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-// applyTestStateStores는 테스트마다 독립된 miniredis 위의 Valkey 관찰 이미지·그림 상태 저장소와
-// 요약 cursor fake를 채운다. 운영 기동은 Valkey와 PostgreSQL 저장소만 쓴다.
 func applyTestStateStores(t *testing.T, opts *Options) {
 	t.Helper()
 
@@ -50,7 +48,6 @@ func newTestObservedStore(t *testing.T) *imageobserved.ValkeyStore {
 	return imageobserved.NewValkeyStore(testutil.NewValkeyClient(t), 0, nil)
 }
 
-// fakeCursorStore는 요약 흐름 테스트용 map 저장소다.
 type fakeCursorStore struct {
 	mu      sync.Mutex
 	cursors map[chatstats.Scope]int64
@@ -120,7 +117,6 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 	}
 }
 
-// bubbleObservedStore와 bubbleDrawStateStore는 synctest bubble 안의 잠금 수명 테스트용 빈 저장소다.
 // 테스트용 miniredis의 네트워크 goroutine은 durable block이 아니어서 bubble 안에서 synctest.Wait를 끝내지 못한다.
 type bubbleObservedStore struct{}
 
@@ -148,7 +144,6 @@ func applyBubbleStateStores(opts *Options) {
 	opts.TTLWindows = &bubbleTTLWindows{}
 }
 
-// bubbleTTLWindows는 synctest bubble 안에서 쓰는 메모리 TTL 창이다. 만료는 bubble의 가짜 시간을 따른다.
 type bubbleTTLWindows struct {
 	mu      sync.Mutex
 	windows map[string]bubbleTTLWindow

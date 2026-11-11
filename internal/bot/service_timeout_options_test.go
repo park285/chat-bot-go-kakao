@@ -126,7 +126,6 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 	}
 }
 
-// 질문 답변에는 structured output schema와 renderer가 항상 필요하다.
 func TestValidateServiceOptionsRequiresStructuredOutputAssets(t *testing.T) {
 	t.Parallel()
 

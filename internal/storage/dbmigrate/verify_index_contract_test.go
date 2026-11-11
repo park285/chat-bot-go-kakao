@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-// migration이 퇴역 객체를 지운 뒤에도 기동 스키마 검증이 통과하는지 확인한다.
 func TestVerifyRequiredSchemaToleratesRetiredObjects(t *testing.T) {
 	t.Parallel()
 
@@ -42,7 +41,6 @@ func TestVerifyRequiredSchemaToleratesRetiredObjects(t *testing.T) {
 	}
 }
 
-// 공용 expected_indexes 목록으로 옮긴 인덱스가 누락·형태 불일치 시 기존 진단 이름으로 보고되는지 확인한다.
 func TestVerifyRequiredSchemaReportsIndexContractByName(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	_, pool := newTempDBAndPool(t, dsn)
@@ -113,7 +111,6 @@ func TestVerifyRequiredSchemaReportsIndexContractByName(t *testing.T) {
 	}
 }
 
-// verifyAfterRolledBackDDL은 스키마 변형과 검증을 한 transaction 안에서 수행한 뒤 되돌린다.
 func verifyAfterRolledBackDDL(ctx context.Context, pool *pgxpool.Pool, ddl []string) (verifyErr error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {

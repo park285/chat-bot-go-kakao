@@ -176,7 +176,6 @@ func drawSessionAnswerText(result *DrawImageResult, request drawGenerationReques
 	return mode + "\n" + text
 }
 
-// imageReplyCommand는 호출 이후 원본 슬라이스 변경이 전송 데이터에 영향을 주지 않도록 이미지를 복사한다.
 func imageReplyCommand(meta *types.MessageContext, imageData []byte) types.ImageReplyCommand {
 	if meta == nil {
 		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}

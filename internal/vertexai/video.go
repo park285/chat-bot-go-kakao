@@ -22,14 +22,12 @@ import (
 // 오디오가 없는 영상은 길이를 약 1/3 짧게 추정한다.
 const staticVideoTokensPerSecond = 100
 
-// agenticVideoModels는 공급자 문서가 agentic 영상 처리를 지원한다고 명시한 모델이다(2026-10-21 확인).
-// Gemini API 문서는 3.7 Flash를 목록에 넣지 않았다. 목록에 없는 모델은 static만 쓴다.
+// 공급자 문서가 agentic 영상 처리를 지원한다고 명시한 모델이다 … Gemini API 문서는 3.7 Flash를 목록에 넣지 않았다. 목록에 없는 모델은 static만 쓴다.
 var agenticVideoModels = map[analytics.Provider][]string{
 	providerVertex: {"gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
 	providerGemini: {"gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
 }
 
-// SupportsAgenticVideo는 model(빈 값은 client 기본 모델)이 영상 part의 mediaProcessing=AGENTIC을 받는지 반환한다.
 // 모델 이름의 publishers/google/models/ 같은 경로 접두어는 무시한다.
 func (c *Client) SupportsAgenticVideo(model string) bool {
 	model = strings.TrimSpace(model)
@@ -40,11 +38,8 @@ func (c *Client) SupportsAgenticVideo(model string) bool {
 	return model != "" && slices.Contains(agenticVideoModels[c.provider], strings.ToLower(path.Base(model)))
 }
 
-// EstimateVideoDurations는 req.InputVideoURLs와 같은 순서로 각 영상의 길이를 추정한다.
-// 영상마다 영상 part 하나만 담은 static countTokens를 동시에 보내고 토큰 수를 staticVideoTokensPerSecond로 나눈다.
-// 재생 구간이 있으면 그 구간만 세므로 구간 길이가 된다. 공급자는 영상 끝을 넘는 끝 시각을 영상 끝으로 자르고,
-// 영상 길이를 넘는 시작 시각은 0 tokens로 세어 ErrInvalidResponse가 된다(2026-10-21 Vertex 실측).
-// 같은 영상은 한 번만 센다. 하나라도 실패하면 오류를 돌려주며 일부 추정값으로 대체하지 않는다.
+// 재생 구간이 있으면 그 구간만 세므로 구간 길이가 된다. 공급자는 영상 끝을 넘는 끝 시각을 영상 끝으로 자르고, 영상 길이를 넘는 시작 시각은 0 tokens로 세어 ErrInvalidResponse가 된다
+// … 같은 영상은 한 번만 센다. 하나라도 실패하면 오류를 돌려주며 일부 추정값으로 대체하지 않는다.
 func (c *Client) EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error) {
 	if c == nil || c.models == nil {
 		return nil, errors.New("vertex ai client is not configured")
@@ -98,7 +93,7 @@ func (c *Client) EstimateVideoDurations(ctx context.Context, req *ai.CompletionR
 	return durations, nil
 }
 
-// distinctVideoURLs는 입력 순서의 정규 URL과 집계할 서로 다른 URL을 돌려준다. 생성 요청과 같은 영상 수 한도를 적용한다.
+// 생성 요청과 같은 영상 수 한도를 적용한다.
 func distinctVideoURLs(rawURLs []string) (canonical, unique []string, err error) {
 	canonical = make([]string, len(rawURLs))
 	unique = make([]string, 0, min(len(rawURLs), youtube.MaxVideos))

@@ -53,7 +53,6 @@ func applySharedStorageEnvConfig(cfg *Config) error {
 	return nil
 }
 
-// Validate는 불완전한 Sentinel 설정이나 두 접속 방식의 혼합을 기동 전에 거절한다.
 func (c ValkeyConfig) Validate() error {
 	sentinel := c.ValkeySentinelMasterSet != "" || len(c.ValkeySentinelAddrs) != 0 ||
 		c.ValkeySentinelUsername != "" || c.ValkeySentinelPassword != ""

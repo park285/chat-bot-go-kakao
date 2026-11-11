@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-// testGeminiAPIKey는 네트워크 전 검증·생성만 확인하는 가짜 키다.
 const testGeminiAPIKey = "gemini-test-key"
 
 func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
@@ -124,8 +123,7 @@ func TestGeminiAPISearchRequestsServerSideToolCalls(t *testing.T) {
 	}
 }
 
-// SDK의 Gemini API 응답 변환기는 candidates:[null]에서 panic한다. 실제 SDK 소비 경로에서 이 응답이
-// 단일 요청의 정상 오류로 끝나고 앞서 관측한 text·model·usage를 보존하는지 확인한다.
+// SDK의 Gemini API 응답 변환기는 candidates:[null]에서 panic한다.
 func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 	t.Parallel()
 
@@ -170,7 +168,6 @@ func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 	}
 }
 
-// newGeminiAPISDKFixture는 NewGeminiAPIClient와 같은 옵션의 실제 SDK Gemini API 백엔드를 loopback 서버에 연결한다.
 // 숨은 재요청은 같은 응답을 다시 받아 요청 수 단언으로 드러난다.
 func newGeminiAPISDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int32) {
 	t.Helper()
@@ -226,7 +223,6 @@ func writeGeminiAPIChunks(w http.ResponseWriter, chunks []string) error {
 	return nil
 }
 
-// searchToolCallChunk는 Gemini API가 groundingMetadata 없이 server-side 검색 호출만 돌려준 응답이다.
 func searchToolCallChunk(finish genai.FinishReason, text string, queries ...any) *genai.GenerateContentResponse {
 	response := responseChunk(text, finish)
 	call := &genai.Part{ToolCall: &genai.ToolCall{ID: "call_1", ToolType: genai.ToolTypeGoogleSearchWeb, Args: map[string]any{"queries": queries}}}

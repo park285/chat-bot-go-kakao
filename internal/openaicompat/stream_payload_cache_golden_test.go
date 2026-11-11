@@ -195,9 +195,9 @@ func TestConvertRawCacheAwareMessagesMergesBreakpointWithImages(t *testing.T) {
 	}
 }
 
-// inputTokenSchemaFields는 OpenAI /responses/input_tokens가 받아들이는 최상위 요청 인자다.
-// 2026-09-04 api.openai.com 실측: temperature·prompt_cache_key·max_tool_calls·prompt_cache_options·store를
-// 실으면 400 unknown_parameter로 거부되고, 아래 필드만 200으로 통과한다.
+// OpenAI /responses/input_tokens가 받아들이는 최상위 요청 인자다. …
+// temperature·prompt_cache_key·max_tool_calls·prompt_cache_options·store를 실으면 400 unknown_parameter로 거부되고, 아래 필드만 200으로
+// 통과한다.
 var inputTokenSchemaFields = []string{
 	payloadFieldModel,
 	payloadFieldInput,
@@ -208,9 +208,7 @@ var inputTokenSchemaFields = []string{
 	payloadFieldParallelToolCalls,
 }
 
-// 스트리밍 전용 인자가 input_tokens 본문으로 새면 OpenAI가 400 unknown_parameter로 거부한다.
-// CountInputTokens는 그 400을 ErrInputTokenCountUnsupported로 접어 compaction만 건너뛰므로
-// 생성은 계속되지만 예산 preflight가 빠진다.
+// CountInputTokens는 그 400을 ErrInputTokenCountUnsupported로 접어 compaction만 건너뛰므로 생성은 계속되지만 예산 preflight가 빠진다.
 func TestBuildInputTokenRequestBodyOmitsNonSchemaParams(t *testing.T) {
 	client := newGoldenStreamClient(t)
 
@@ -235,8 +233,6 @@ func TestBuildInputTokenRequestBodyOmitsNonSchemaParams(t *testing.T) {
 	}
 }
 
-// tools·tool_choice·parallel_tool_calls는 input_tokens 계약에 있으므로 계속 실려야 한다.
-// 위 테스트만으로는 전량 제거해도 통과하므로 존재 방향을 함께 고정한다.
 func TestBuildInputTokenRequestBodyKeepsSchemaParams(t *testing.T) {
 	client := newGoldenStreamClient(t)
 

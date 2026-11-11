@@ -253,7 +253,6 @@ func newTestPatchGenerator(t *testing.T, client ProviderCompletionClient, prompt
 	return generator
 }
 
-// assertPatchSchema는 요청 schema가 내장 patch schema를 decode한 값과 같은지 확인한다.
 func assertPatchSchema(t *testing.T, got map[string]any) {
 	t.Helper()
 

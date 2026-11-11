@@ -7,7 +7,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
-// 구 해시(절대값)/신 구현(마스킹) 어느 쪽에서도 성립하도록 후보 역산값을 실제 함수로 검증해 충돌 timestamp를 결정적으로 구성한다.
 func collidingTimestamp(t *testing.T, roomID, userA, userB string, tsA int64) int64 {
 	t.Helper()
 

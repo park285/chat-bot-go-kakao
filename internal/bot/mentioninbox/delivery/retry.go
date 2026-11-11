@@ -9,7 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 )
 
-// mentionDigestRetryWindow는 Iris가 같은 clientRequestId를 기억하는 정본 자동 재발송 지평이다.
 const mentionDigestRetryWindow = iris.ReplyAutomaticReplayHorizon
 
 // prepare 실패는 attempts를 올리지 않아 시도 상한이 걸리지 않고, 그 사이 HandleReturn이 false를

@@ -57,9 +57,7 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 	return history, nil
 }
 
-// SearchNicknameByExact는 닉네임 변경 이력에서 과거·현재 닉이 target과 정확히 일치하는
-// 멤버를 찾아 각 멤버의 전체 이력과 현재 닉(이력상 최신값)을 반환한다. 역방향 닉 검색의
-// 과거닉 소스를 담당한다.
+// 각 멤버의 전체 이력과 현재 닉(이력상 최신값)을 반환한다.
 func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, nickname string) ([]NicknameLookupResult, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {

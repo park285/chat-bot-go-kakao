@@ -19,8 +19,8 @@ func (c *Client) buildStreamRequestBody(req *ai.CompletionRequest) ([]byte, erro
 		return nil, fmt.Errorf("build response request payload: %w", err)
 	}
 
-	// 2026-09-07 API 실측: json/v2의 비결정적 map 순서가 text.format 스키마를 바꿔 연속 요청도 캐시 미스가 났다.
-	// 스키마를 포함한 캐시 prefix가 매번 같도록 반드시 결정적으로 직렬화한다.
+	// 스키마를 포함한 캐시 prefix가 매번 같도록 결정적으로 직렬화한다.
+	// 비결정적 map 순서는 text.format 스키마를 바꿔 캐시 미스를 일으킨다.
 	raw, err := jsonv2.Marshal(payload, jsonv2.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("marshal streaming payload: %w", err)

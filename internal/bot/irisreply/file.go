@@ -45,7 +45,6 @@ func (a *Sender) SendFileReply(ctx context.Context, command bottypes.FileReplyCo
 	return nil
 }
 
-// SendFileReplyConfirmed는 file reply의 확인된 admission 결과를 반환한다.
 func (a *Sender) SendFileReplyConfirmed(
 	ctx context.Context,
 	command bottypes.FileReplyCommand,

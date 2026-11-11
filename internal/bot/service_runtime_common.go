@@ -10,8 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// serviceRuntime은 모든 feature가 사용하는 단일 Service 연결부다. 소비자는 필요한
-// 메서드만 가진 자체 port를 유지하며 큐 종류와 세션 잠금이 다른 동작은 이름으로 구분한다.
 type serviceRuntime struct{ *Service }
 
 func (r serviceRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {

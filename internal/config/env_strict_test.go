@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// 정수·불리언·실수·duration env는 파싱할 수 없는 값을 기본값으로 대체하지 않고 기동을 거절해야 한다.
 // 키 목록은 load_*.go가 strict envutil 파서로 읽는 설정 전부다.
 func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 	invalidByKind := []struct {
@@ -63,8 +62,8 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 	}
 }
 
-// db-migrate(role "database")도 applySharedRuntimeEnvConfig를 먼저 실행하므로 migrator env의 shared typed 키가
-// 잘못되면 DB 연결 전에 거절해야 한다. 키 목록은 load_shared.go가 strict envutil 파서로 읽는 설정 전부다.
+// db-migrate(role "database")도 applySharedRuntimeEnvConfig를 먼저 실행하므로 migrator env의 shared typed 키가 잘못되면 DB 연결 전에 거절해야
+// 한다.
 func TestLoadDatabaseMigrateRejectsUnparsableSharedTypedEnvValues(t *testing.T) {
 	invalidByKind := []struct {
 		kind  string
@@ -111,7 +110,6 @@ func TestLoadDatabaseMigrateRejectsUnparsableSharedTypedEnvValues(t *testing.T) 
 	}
 }
 
-// breaker 계수는 uint32 범위를 벗어나면 조용히 0이나 최댓값으로 자르지 않고 기동을 거절해야 한다.
 func TestLoadRejectsOutOfRangeOpenAIBreakerCounts(t *testing.T) {
 	for _, key := range []string{"AI_BREAKER_FAILURE_COUNT", "AI_BREAKER_HALF_OPEN_MAX_REQUESTS"} {
 		for _, value := range []string{"-1", "4294967296"} {

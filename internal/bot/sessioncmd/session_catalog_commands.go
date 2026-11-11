@@ -11,7 +11,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// HandleSessionListCommand는 !세션 명령을 처리하여 세션 목록을 표시한다.
 func (s Controller) HandleSessionListCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.Deps.Catalog == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
@@ -48,13 +47,11 @@ func (s Controller) HandleSessionListCommand(ctx context.Context, meta *types.Me
 	s.Deps.Runtime.SendSessionReply(ctx, meta, message, "send_session_list_message_failed")
 }
 
-// sessionListMeta는 세션 목록 출력에 필요한 메타데이터 서브셋이다.
 type sessionListMeta struct {
 	Seq     int
 	Preview string
 }
 
-// loadSessionListMetadata는 refs의 세션 ID들로 메타데이터를 일괄 조회한다.
 func (s Controller) loadSessionListMetadata(ctx context.Context, refs []session.SessionRef) map[string]sessionListMeta {
 	ids := make([]string, 0, len(refs))
 	for i := range refs {
@@ -86,7 +83,6 @@ type metadataErrorReply struct {
 	failureLog string
 }
 
-// classifyMetadataError는 메타데이터 조회 에러를 not_found와 unavailable로 분류한다.
 func classifyMetadataError(err error, msgs *messageprovider.Provider) metadataErrorReply {
 	if errors.Is(err, session.ErrMetadataNotFound) {
 		return metadataErrorReply{

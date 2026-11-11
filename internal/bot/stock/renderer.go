@@ -23,7 +23,6 @@ func NewRenderer() (*Renderer, error) {
 	return &Renderer{regular: fonts.regular, semibold: fonts.semibold}, nil
 }
 
-// Render는 검증된 주식 요약을 PNG 이미지 한 장으로 반환합니다.
 func (r *Renderer) Render(snapshot Snapshot) ([][]byte, error) {
 	if err := validateRenderableSnapshot(snapshot); err != nil {
 		return nil, fmt.Errorf("validate stock card snapshot: %w", err)

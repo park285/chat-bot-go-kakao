@@ -49,7 +49,6 @@ func (a *App) stopReadyCacheWarmer(ctx context.Context) {
 	}
 }
 
-// read-through인 cachedDependencyStatus와 달리 항상 재평가+Store해 만료 시각을 매 tick 갱신한다(외부 폴링 없이 캐시 warm 유지).
 func (a *App) warmReadyCacheOnce(ctx context.Context) {
 	checkCtx, cancel := context.WithTimeout(ctx, a.readyTimeout())
 	defer cancel()

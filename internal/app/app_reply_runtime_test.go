@@ -288,7 +288,6 @@ func unconfirmableImageAdmissionPeer(t *testing.T, delivery string) (*httptest.S
 	return server, &sendAttempts
 }
 
-// newProductionIrisTestClient는 운영 buildIrisClient와 같은 SDK 재시도 설정으로 httptest 서버를 친다.
 // SDK 소유 http1 transport는 loopback probe 전용이라 보호 route 테스트는 server.Client()를 넘긴다.
 func newProductionIrisTestClient(t *testing.T, server *httptest.Server) *iris.APIClient {
 	t.Helper()

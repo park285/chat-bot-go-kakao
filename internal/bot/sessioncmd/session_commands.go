@@ -17,7 +17,6 @@ import (
 
 const SessionLockTimeout = 30 * time.Second
 
-// HandleSessionLoadCommand는 !세션 [번호] 명령을 처리하여 지정 세션을 활성화한다.
 func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
@@ -76,7 +75,6 @@ func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.Me
 	)
 }
 
-// activateLoadedSession은 스레드 바인딩과 활성 세션 전환을 수행하고, 실패하면 바인딩을 보상하고 이전 활성 세션을 복원한다.
 func (s Controller) activateLoadedSession(ctx context.Context, meta *types.MessageContext, md *session.SessionMetadata, previousActiveSessionID string) bool {
 	binding, bindingCreated, bindOK := s.bindLoadedSessionThread(ctx, meta, md)
 	if !bindOK {
@@ -231,7 +229,6 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageCo
 	return true
 }
 
-// HandleSessionUnpinCommand는 !세션 핀해제 [번호] 명령을 처리한다.
 func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")

@@ -383,8 +383,6 @@ func TestCompleteMovesUnsupportedSchemaConstraintsOffTheWire(t *testing.T) {
 	}
 }
 
-// messageSSE는 완성된 Message JSON을 실제 Messages API 스트림 순서로 바꾼다: message_start(빈 content),
-// block마다 content_block_start·(text는 text_delta)·content_block_stop, 이후 message_delta와 message_stop.
 func messageSSE(t *testing.T, messageJSON string) string {
 	t.Helper()
 
@@ -500,7 +498,6 @@ func TestCompleteFailsWhenPauseTurnExceedsContinuationLimit(t *testing.T) {
 	}
 }
 
-// newSequenceServer는 요청마다 다음 SSE 본문을 돌려주고(마지막 본문은 반복) 요청의 마지막 메시지 역할을 기록한다.
 func newSequenceServer(t *testing.T, bodies ...string) (*Client, *atomic.Int32, *atomic.Value) {
 	t.Helper()
 

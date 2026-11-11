@@ -18,7 +18,6 @@ func (r referencedReplyContext) allowsObservedImage(kind parse.CommandKind, atta
 		(r.MatchesThread && r.SourceText != "")
 }
 
-// handleUnavailableThreadReference는 이미지 경로가 처리하지 않은 스레드 질문의 원문을 검증한다.
 // 원문 확인 실패를 현재 질문만으로 생성하거나 다른 사용자의 세션 조회로 대체하지 않는다.
 func (s *Service) handleUnavailableThreadReference(
 	ctx context.Context,

@@ -119,7 +119,6 @@ func providerErrorStatus(err error) int {
 	return 0
 }
 
-// boundProviderErrorBody는 SDK가 오류 응답에서 정제할 code/type/param만 읽도록 본문 크기를 제한한다.
 // 한도를 넘는 본문은 버려 상태 코드만 남긴다.
 func boundProviderErrorBody(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	resp, err := next(req)

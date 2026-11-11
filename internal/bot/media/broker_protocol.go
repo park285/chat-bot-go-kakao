@@ -23,7 +23,6 @@ type MediaRef struct {
 	MediaCount         int    `json:"mediaCount"`
 }
 
-// UnmarshalJSON는 generation 0과 field 부재를 구분해 identity presence를 보장한다.
 func (ref *MediaRef) UnmarshalJSON(data []byte) error {
 	type wire struct {
 		Version            *int    `json:"version"`
@@ -72,7 +71,6 @@ func (ref *MediaRef) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Validate는 broker 요청에 필요한 identity와 media cardinality를 검증한다.
 func (ref *MediaRef) Validate() error {
 	if ref.Version != MediaRefVersion {
 		return fmt.Errorf("%w: unsupported version", ErrInvalidMediaRef)
@@ -128,7 +126,6 @@ type ChunkResponse struct {
 	MediaCount  int
 }
 
-// MarshalJSON는 canonical media chunk 필드만 출력한다.
 func (response ChunkResponse) MarshalJSON() ([]byte, error) {
 	raw, err := jsonv2.Marshal(struct {
 		ChunkBase64 string `json:"chunkBase64"`
@@ -152,7 +149,6 @@ func (response ChunkResponse) MarshalJSON() ([]byte, error) {
 	return raw, nil
 }
 
-// UnmarshalJSON는 별칭과 unknown field를 거부하고 여섯 필드의 존재를 모두 요구한다.
 func (response *ChunkResponse) UnmarshalJSON(data []byte) error {
 	type wire struct {
 		ChunkBase64 *string `json:"chunkBase64"`

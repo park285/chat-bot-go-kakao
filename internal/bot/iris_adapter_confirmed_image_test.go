@@ -244,7 +244,6 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	assert.GreaterOrEqual(t, state.statusCount, wantPolls)
 }
 
-// testConfirmedImageClientRequestID는 canonical message identity에서 만든 것과 같은 형식의 고정 식별자다.
 // 빈 clientRequestId는 전송 경계에서 거절되므로 확인 경로 테스트는 항상 식별자를 싣는다.
 const testConfirmedImageClientRequestID = "chatbotgo:v1:test-image:image:0"
 

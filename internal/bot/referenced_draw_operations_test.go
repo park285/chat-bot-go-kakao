@@ -10,8 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// 참조 이미지 라우팅 테스트는 저장소 대신 실행 단계 전이를 검증하는 메모리 더블을 주입한다.
-// 예약/claim/과금의 실제 PostgreSQL 계약은 quota의 통합 테스트가 검증한다.
 type routingDrawOperations struct {
 	mu     sync.Mutex
 	states map[string]quota.DrawState

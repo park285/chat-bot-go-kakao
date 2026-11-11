@@ -9,7 +9,6 @@ import (
 
 // 재배포 helper의 실행 모드(--infra-only, --app-only)별 흐름 시험이다. fixture는 chatbotgo_redeploy_flow_test.go에 있다.
 
-// --infra-only 첫 설치는 bot을 mask한 채 끝나 restore 창의 재부팅이 bot을 띄우지 못하고, 이어진 정상 배포만 unmask한다.
 func TestChatbotgoRedeployFlowInfraOnlyOnFreshHostKeepsBotMasked(t *testing.T) {
 	t.Parallel()
 
@@ -46,7 +45,6 @@ func TestChatbotgoRedeployFlowInfraOnlyOnFreshHostKeepsBotMasked(t *testing.T) {
 }
 
 // app-only가 postgres unit 변경을 설치하면 다음 postgres 재시작(kill·재부팅)이 검증 없이 그 변경을 적용한다.
-// 실행 중 postgres와 설정이 같을 때만 bot을 교체하고, 다르면 아무것도 바꾸기 전에 거부한다.
 func TestChatbotgoRedeployFlowAppOnlyRefusesPostgresUnitChange(t *testing.T) {
 	t.Parallel()
 

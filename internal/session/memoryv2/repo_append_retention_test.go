@@ -61,8 +61,6 @@ func (c overflowFlagFailingClient) Do(ctx context.Context, cmd valkey.Completed)
 	return c.Client.Do(ctx, cmd)
 }
 
-// overflow flag는 append 트랜잭션이 커밋된 뒤 별도 왕복으로 기록된다. 그 실패를 에러로 올리면
-// 호출부가 이미 커밋된 append를 실패로 오집계한다.
 func TestAppendExchangeKeepsResultWhenOverflowFlagFails(t *testing.T) {
 	t.Parallel()
 

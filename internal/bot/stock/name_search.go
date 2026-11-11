@@ -177,7 +177,6 @@ func (s catalogStock) matchesNames(alternatives [][]string) bool {
 	return false
 }
 
-// 괄호 내용과 부호는 종목 구분에 쓰이므로 보존하고, 묶음 괄호만 제거합니다.
 var leverageNamePattern = regexp.MustCompile(`[+-]?\d+(?:\.\d+)?[x배]`)
 
 func stockSearchKey(name string) string {
@@ -255,7 +254,6 @@ func uniqueResolutions(candidates []Resolution) []Resolution {
 	return slices.CompactFunc(candidates, func(left, right Resolution) bool { return left.Symbol == right.Symbol && left.Market == right.Market })
 }
 
-// 여러 단어의 회사명에는 이름 길이 제한을 적용하고 낱글자로 띄운 심볼도 허용합니다.
 func isDirectSymbolQuery(query string) bool {
 	if !isSymbol(normalizeStockName(query)) {
 		return false

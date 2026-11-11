@@ -17,7 +17,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-// 완료 저장 실패 뒤 재개해도 이미 전송한 claim의 본문·형식·식별자를 바꾸지 않는다.
 func TestMentionDigestReplayPreservesStoredWireFormat(t *testing.T) {
 	t.Parallel()
 

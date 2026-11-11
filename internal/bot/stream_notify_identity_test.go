@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-// Iris와 같이 같은 ID의 다른 본문을 거절하고 동일 본문의 재전송은 중복으로 확인한다.
 type deduplicatingProgressReplier struct {
 	stubReplier
 

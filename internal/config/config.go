@@ -31,10 +31,8 @@ const (
 	ChatProviderGemini    ChatProvider = "gemini"
 )
 
-// UsesOpenAIChat은 질문 생성이 OpenAI client를 쓰는지 알린다.
 func (p ChatProvider) UsesOpenAIChat() bool { return p == ChatProviderOpenAI }
 
-// HasBuiltinSearchTool은 생성 요청 안의 공급자 검색 tool로 native web search를 처리하는 공급자인지 알린다.
 func (p ChatProvider) HasBuiltinSearchTool() bool {
 	switch p {
 	case ChatProviderVertex, ChatProviderGemini, ChatProviderAnthropic:
@@ -46,7 +44,6 @@ func (p ChatProvider) HasBuiltinSearchTool() bool {
 	}
 }
 
-// RejectsNativeWebSearch는 native web search를 지원하지 않아 disabled나 anthropic_messages가 필요한 공급자인지 알린다.
 func (p ChatProvider) RejectsNativeWebSearch() bool { return p == ChatProviderDeepSeek }
 
 // WebSearchMode는 WEB_SEARCH_MODE의 닫힌 집합이다. LoadBot이 한 번만 정규화한다.
@@ -58,7 +55,6 @@ const (
 	WebSearchModeAnthropicMessages WebSearchMode = "anthropic_messages"
 )
 
-// UsesSeparateGrounding은 final generation 앞에 별도 grounding 호출이 있는 모드인지 알린다.
 func (m WebSearchMode) UsesSeparateGrounding() bool { return m == WebSearchModeAnthropicMessages }
 
 type ChatProviderConfig struct {
@@ -241,14 +237,14 @@ type ObservabilityConfig struct {
 	ReadyTimeout         time.Duration
 
 	// MetricsListenAddr: Prometheus scrape용 평문 HTTP/1.1 /metrics 전용 리스너 주소.
-	// 운영 표면이 H3 전용이라 Prometheus가 직접 scrape하지 못해 분리한다(PR-P1-05).
+	// 운영 표면이 H3 전용이라 Prometheus가 직접 scrape하지 못해 분리한다.
 	// 빈 값이면 비활성. Quadlet unit(chatbotgo-bot.container)이 127.0.0.1로만 publish한다.
 	MetricsListenAddr       string
 	MetricsAllowNonLoopback bool
 	MetricsAuthToken        string
 
 	// PprofListenAddr: net/http/pprof 디버그 리스너 주소.
-	// 빈 값이면 비활성. loopback 바인딩 전제, Quadlet unit(chatbotgo-bot.container)이 127.0.0.1로만 publish한다(PR-P0-04).
+	// 빈 값이면 비활성. loopback 바인딩 전제, Quadlet unit(chatbotgo-bot.container)이 127.0.0.1로만 publish한다.
 	PprofListenAddr string
 
 	PprofAllowNonLoopback bool

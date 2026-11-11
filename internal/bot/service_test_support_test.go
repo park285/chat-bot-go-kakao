@@ -120,8 +120,6 @@ func applyTestWorkerOptions(opts *Options) {
 	applyTestSummaryWorkerOptions(opts)
 }
 
-// applyTestServiceBudgets는 운영 config 기본값과 같은 시간 예산을 비어 있는 테스트 Options에 채운다.
-// Service는 0 이하 예산을 거절하므로 테스트가 명시하지 않은 값만 채운다.
 func applyTestServiceBudgets(opts *Options) {
 	for _, budget := range []struct {
 		value *time.Duration
@@ -322,7 +320,6 @@ type blockingGenerator struct {
 
 func (g *blockingGenerator) Complete(_ context.Context, _ *ai.CompletionRequest) (ai.CompletionResult, error) {
 	g.calls++
-	// 첫 번째 호출만 blocking, 이후 호출은 즉시 반환
 	var shouldBlock bool
 
 	g.once.Do(func() { shouldBlock = true })

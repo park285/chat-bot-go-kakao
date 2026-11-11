@@ -32,7 +32,7 @@ type PruneSaturationObserver interface {
 	ObserveQuestionUsagePruneSaturation()
 }
 
-// StartPruner는 immediate pass와 주기적인 bounded prune을 시작한다. 반환된 Pruner의 Stop을 소유자가 호출해야 한다.
+// 반환된 Pruner의 Stop을 소유자가 호출해야 한다.
 func (d *State) StartPruner(logger *slog.Logger, observer PruneSaturationObserver, interval time.Duration) *Pruner {
 	if d == nil || d.Usage == nil || d.RetentionDays < 1 || interval <= 0 {
 		return nil
@@ -74,7 +74,6 @@ func (d *State) prunePass(parent context.Context, now time.Time, logger *slog.Lo
 	}
 }
 
-// ExecutePrunePass는 한 deadline 안에서 최대 네 batch를 정리하며 포화 시 관측값을 남긴다.
 func (d *State) ExecutePrunePass(parent context.Context, now time.Time, logger *slog.Logger, observer PruneSaturationObserver) error {
 	if d == nil || d.Usage == nil || d.RetentionDays < 1 {
 		return nil
@@ -116,7 +115,7 @@ func (d *State) ExecutePrunePass(parent context.Context, now time.Time, logger *
 	return nil
 }
 
-// Stop은 prune context를 취소하고 goroutine 종료를 기다린다. 반복 호출과 nil receiver는 안전하다.
+// 반복 호출과 nil receiver는 안전하다.
 func (l *Pruner) Stop(ctx context.Context) error {
 	if l == nil {
 		return nil
@@ -132,5 +131,4 @@ func (l *Pruner) Stop(ctx context.Context) error {
 	}
 }
 
-// Done은 정리 goroutine이 종료되면 닫히는 관측 전용 채널을 반환한다.
 func (l *Pruner) Done() <-chan struct{} { return l.done }

@@ -60,8 +60,6 @@ func TestExpositionEmitsSingleFamilyHeader(t *testing.T) {
 	}
 }
 
-// TestExpositionKeepsFamilySamplesContiguous는 같은 family의 시리즈가 다른 family에
-// 끊기지 않는지(Prometheus text format의 family grouping 요구) 검증한다.
 func TestExpositionKeepsFamilySamplesContiguous(t *testing.T) {
 	t.Parallel()
 

@@ -481,7 +481,6 @@ func newWriterGuardTestClient(t *testing.T) (valkey.Client, func()) {
 	}
 }
 
-// renewNow는 renew loop의 한 회차를 즉시 실행해 갱신·상실 의미를 테스트에서 직접 구동한다.
 func (g *ValkeyWriterGuard) renewNow(ctx context.Context) error {
 	if err := g.renew(ctx); err != nil {
 		g.recordLoss(err)

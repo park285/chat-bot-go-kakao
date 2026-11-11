@@ -35,7 +35,6 @@ var chatbotgoFlowSecrets = chatbotgoFlowCanaries(
 	"DATABASE_MIGRATION_URL",
 )
 
-// migration URL은 canary를 비밀번호 자리에 넣어 URL 전체가 비밀 경로로만 가는지 확인한다.
 var chatbotgoFlowMigrationURL = "postgres://chatbot_migrator:" + chatbotgoFlowSecrets["DATABASE_MIGRATION_URL"] +
 	"@postgres:5432/chatbot?sslmode=verify-full"
 
@@ -179,7 +178,6 @@ const chatbotgoFlowFakeGo = `#!/bin/sh
 printf 'fixture go build metadata\n'
 `
 
-// git checkout 대신 고정 provenance를 쓰고 Go 바이너리 metadata 검사와 app-only의 migration 입력 비교는 통과로 둔다.
 const chatbotgoFlowBuildMetadataStub = `#!/usr/bin/env bash
 configure_chatbotgo_build_metadata() {
   VERSION=1.2.3
@@ -253,8 +251,6 @@ func newChatbotgoFlowFixture(t *testing.T) *chatbotgoFlowFixture {
 	return f
 }
 
-// 실제 redeploy 스크립트·lib·unit 원본을 symlink로 두고, git 기반 build metadata와
-// 고정 /etc/stack-secrets 경로(bot·migrator env 파일과 runtime secret 검사)만 fixture lib에서 바꾼다.
 func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 	t.Helper()
 
@@ -417,7 +413,6 @@ func (f *chatbotgoFlowFixture) exists(name string) bool {
 	return err == nil
 }
 
-// unit 원본을 바꾸는 시험용으로 symlink한 deploy를 drop-in symlink까지 보존한 복사본으로 바꾸고 unit 원본 디렉터리를 돌려준다.
 func (f *chatbotgoFlowFixture) copyDeploySources(t *testing.T) string {
 	t.Helper()
 
@@ -433,7 +428,6 @@ func (f *chatbotgoFlowFixture) copyDeploySources(t *testing.T) string {
 	return filepath.Join(target, "quadlet", "chat-bot-go-kakao")
 }
 
-// 비밀은 podman secret의 stdin이나 0600 env 파일로만 가야 하고 argv·환경·helper 출력에는 나오지 않아야 한다.
 func (f *chatbotgoFlowFixture) assertNoSecretExposure(t *testing.T, output string) {
 	t.Helper()
 
@@ -478,8 +472,6 @@ func countChatbotgoFlowEvents(events []string, prefix string) int {
 	return count
 }
 
-// 첫 배포는 사전 검사가 접속할 postgres를 먼저 띄우지만 bot은 migration 뒤에만 기동한다.
-// 이전 배포 이미지가 없으므로 unit을 처음 읽기 전에 bot을 mask해 재부팅이 bot을 먼저 띄우지 못하게 한다.
 func TestChatbotgoRedeployFlowPreparesPostgresBeforePreflightOnFreshHost(t *testing.T) {
 	t.Parallel()
 
@@ -621,8 +613,6 @@ func TestChatbotgoRedeployFlowKeepsBotStoppedAfterUnknownMigrationOutcome(t *tes
 	}
 }
 
-// 사전 검사가 거부한 unit·host 값·bot env가 남으면 실행 중 bot이 다음 재시작·재부팅 때 그 설정으로 뜬다.
-// 이때 writer를 건드리지 않고 이전 설치본으로 되돌린 뒤 systemd에 다시 읽혀야 한다.
 func TestChatbotgoRedeployFlowRestoresPreviousInstallWhenPreflightFails(t *testing.T) {
 	t.Parallel()
 
@@ -673,7 +663,6 @@ func TestChatbotgoRedeployFlowRestoresPreviousInstallWhenPreflightFails(t *testi
 	}
 }
 
-// postgres healthcheck는 생존만 보므로 runtime role 인증은 helper가 롤 정합 뒤에 확인하고, 실패하면 migration 전에 멈춘다.
 func TestChatbotgoRedeployFlowStopsBeforeMigrationWhenRuntimeRoleCheckFails(t *testing.T) {
 	t.Parallel()
 
@@ -698,7 +687,6 @@ func TestChatbotgoRedeployFlowStopsBeforeMigrationWhenRuntimeRoleCheckFails(t *t
 	}
 }
 
-// dry-run이 거부하면 unit뿐 아니라 호스트 값·bot env·podman secret·systemd 상태도 그대로여야 한다.
 func TestChatbotgoRedeployFlowInstallsNothingWhenDryRunFails(t *testing.T) {
 	t.Parallel()
 

@@ -18,7 +18,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-// 독립 root A/B를 분리하고 같은 root 재처리는 원래 metadata를 복원한다.
 func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testing.T) {
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
 	ctx := t.Context()
@@ -167,7 +166,6 @@ func seedContinuitySessions(
 	}
 }
 
-// 기존에 공유된 root 세션의 staged reply도 다른 exact owner를 덮어쓸 수 없다.
 func legacyContinuityQ1(
 	roomID string,
 	userID string,
@@ -272,7 +270,6 @@ func seedRootOpenedSession(
 	}
 }
 
-// 배포 전에 origin 밖의 root에서 생성된 답변도 기존 implicit alias로 이어갈 수 있어야 한다.
 func legacyRootOpenedQ1(
 	roomID, userID, rootID, originID, replyThread string,
 ) *types.MessageContext {

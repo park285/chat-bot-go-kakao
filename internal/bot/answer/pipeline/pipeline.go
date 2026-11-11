@@ -20,7 +20,6 @@ import (
 
 var errInvalidGenerationPreparation = errors.New("invalid generation preparation result")
 
-// RunAnswerPipeline은 질문 명령(parse.CommandAsk, parse.CommandAskImage)의 답변을 만든다.
 // 모든 답변은 exact outbox에 저장한 뒤 delivery.Coordinator로 보낸다.
 func (s Controller) RunAnswerPipeline(
 	ctx context.Context,
@@ -73,7 +72,7 @@ func (s Controller) runPipeline(
 		return
 	}
 
-	// 질문 답변은 structured output 한 경로만 쓴다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+	// 질문 답변은 structured output 한 경로만 쓴다.
 	composer := s.Deps.Runtime.NewStructuredPromptComposer(meta, s.Deps.Prompts, s.Deps.Guard, s.Deps.Logger)
 
 	generator := generation.Engine{Deps: s.Deps}
@@ -130,7 +129,6 @@ func (s Controller) runPipeline(
 	(delivery.Coordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, stagedAnswer)
 }
 
-// handleGenerationPreparation은 생성 전 실패 안내를 exact outbox에 먼저 저장한다.
 // Notice delivery는 일반 생성 답변과 같은 confirmed/unknown 복원 경로를 사용한다.
 func (s Controller) handleGenerationPreparation(
 	ctx context.Context,

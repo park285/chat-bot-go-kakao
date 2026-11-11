@@ -39,7 +39,6 @@ func (r Result) Searched() bool {
 	return r.SearchRequests > 0 && strings.TrimSpace(r.Brief) != ""
 }
 
-// Normalized는 presentation boundary에서 구조 검증할 후보 수만 제한한다.
 func (r Result) Normalized() Result {
 	out := Result{
 		Brief:          strings.TrimSpace(r.Brief),

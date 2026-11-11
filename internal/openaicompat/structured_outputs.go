@@ -21,8 +21,8 @@ func (p provider) usesChatCompletions() bool {
 	return p == providerDeepSeekChatCompletions
 }
 
-// DeepSeek는 json_schema response_format을 400으로 거부하지만, json_object 모드에서 system 프롬프트에 실린
-// 스키마를 따르는 것이 2026-08-21 live smoke로 확인되어 스키마를 프롬프트에 싣는 방식으로 구조화 출력을 유지한다.
+// DeepSeek는 json_schema response_format을 400으로 거부하지만, json_object 모드에서 system 프롬프트에 실린 스키마를 따르는 것이 … live smoke로 확인되어
+// 스키마를 프롬프트에 싣는 방식으로 구조화 출력을 유지한다.
 func (p provider) supportsPromptSchemaStructuredOutputs() bool {
 	return p == providerDeepSeekChatCompletions
 }

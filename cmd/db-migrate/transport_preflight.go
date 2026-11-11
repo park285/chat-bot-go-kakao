@@ -7,7 +7,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/envutil"
 )
 
-// checkDatabaseTransport는 연결·마이그레이션 없이 실제 컨테이너의 DSN과 CA를 검사합니다.
 func checkDatabaseTransport(selector string) error {
 	var key string
 

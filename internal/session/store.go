@@ -61,7 +61,6 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 	return session, nil
 }
 
-// AppendTurnPairIdempotent는 durable message identity로 일반 세션 append를 멱등 처리한다.
 func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	if idempotencyKey == "" {
@@ -91,7 +90,6 @@ func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, pr
 	return nil
 }
 
-// AppendTurnPairManagedIdempotent는 durable message identity로 관리형 세션 append를 멱등 처리한다.
 func (s *Store) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	if idempotencyKey == "" {

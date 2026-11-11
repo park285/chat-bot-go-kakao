@@ -21,7 +21,6 @@ func (p *scriptedIrisPinger) Ping(context.Context) error {
 	return err
 }
 
-// readiness warmer는 Iris 중단 동안 몇 초마다 같은 실패를 관찰하므로, 실패로 바뀔 때와 회복될 때만 남겨야 한다.
 func TestIrisReadyProbeLogsOnlyStateTransitions(t *testing.T) {
 	t.Parallel()
 
@@ -55,7 +54,6 @@ func TestIrisReadyProbeLogsOnlyStateTransitions(t *testing.T) {
 	}
 }
 
-// 관리 채팅의 수동 상태 조회는 상태를 공유하지 않으므로 매 실패를 그대로 남긴다.
 func TestIrisReadyProbeWithoutStateLogsEveryFailure(t *testing.T) {
 	t.Parallel()
 

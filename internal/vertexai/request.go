@@ -20,7 +20,6 @@ type generationRequest struct {
 	videos   videoInputs
 }
 
-// videoInputs는 요청에 붙인 영상의 정규 URL과 처리 방식 구성이다. 처리 증거는 방식마다 다르게 확인한다.
 type videoInputs struct {
 	urls []string
 	// static은 static(공급자 기본값 포함) 영상이 있다는 뜻이다.
@@ -127,11 +126,8 @@ func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution 
 	return genai.MediaResolutionLow
 }
 
-// appendVideoInputs는 agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리는 두 공급자 모두
-// 기본값이라 필드를 생략하며, Vertex v1 Part에는 이 필드가 없어 static 요청은 기존 v1 요청과 같게 유지된다.
-// 양수 fps와 재생 구간은 static 영상의 part 단위 videoMetadata로만 보낸다. 공급자는 둘 다 static 처리에서만 지원한다.
-// Vertex와 Gemini API 모두 생성과 countTokens에 이 값을 반영한다(YouTube URL 구간은 2026-10-21 두 공급자 countTokens와
-// Vertex 생성에서 확인).
+// agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리는 두 공급자 모두 기본값이라 필드를 생략하며, Vertex v1 Part에는 이 필드가 없어 static
+// 요청은 기존 v1 요청과 같게 유지된다. 양수 fps와 재생 구간은 static 영상의 part 단위 videoMetadata로만 보낸다. 공급자는 둘 다 static 처리에서만 지원한다.
 func appendVideoInputs(contents []*genai.Content, req *ai.CompletionRequest) (videoInputs, error) {
 	inputs, err := canonicalVideoInputs(req.InputVideoURLs, req.InputVideoProcessing)
 	if err != nil || len(inputs) == 0 {
@@ -174,7 +170,6 @@ func appendVideoInputs(contents []*genai.Content, req *ai.CompletionRequest) (vi
 	return videos, nil
 }
 
-// validateVideoClip은 구간이 영상 하나의 static 처리에만 붙고 시작이 끝보다 앞서는지 확인한다.
 func validateVideoClip(clip ai.VideoClip, inputs []videoInput) error {
 	if clip.IsZero() {
 		return nil
@@ -191,8 +186,7 @@ func validateVideoClip(clip ai.VideoClip, inputs []videoInput) error {
 	return nil
 }
 
-// canonicalVideoInputs는 URL을 정규화하고 같은 영상은 처음 지정한 처리 방식으로 한 번만 남긴다.
-// 처리 방식 목록은 비어 있거나 rawURLs와 같은 길이여야 한다.
+// 같은 영상은 처음 지정한 처리 방식으로 한 번만 남긴다. 처리 방식 목록은 비어 있거나 rawURLs와 같은 길이여야 한다.
 func canonicalVideoInputs(rawURLs []string, processing []ai.VideoProcessing) ([]videoInput, error) {
 	if len(processing) != 0 && len(processing) != len(rawURLs) {
 		return nil, fmt.Errorf("video processing modes = %d, want %d", len(processing), len(rawURLs))

@@ -92,7 +92,7 @@ func (c Coordinator) Deliver(ctx context.Context, meta *types.MessageContext, pr
 	}
 }
 
-// deliverUnpersisted는 outbox에 저장되지 않은 답변을 보낸다. Notice와 artifact는 durable outbox 없이 보내지 않는다.
+// Notice와 artifact는 durable outbox 없이 보내지 않는다.
 func (c Coordinator) deliverUnpersisted(ctx context.Context, writer finalization.Writer, meta *types.MessageContext, promptText string, commandKind parse.CommandKind, staged contracts.StagedReply) {
 	if staged.Kind == contracts.StagedReplyNotice {
 		c.Deps.Runtime.HandleQuestionReplyError(ctx, meta, ErrNoticePersistenceRequired)

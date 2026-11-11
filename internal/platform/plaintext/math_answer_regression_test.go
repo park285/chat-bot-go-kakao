@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// 답변 수식 렌더링 조사에서 원문이 그대로 남거나 의미가 바뀐 사례를 회귀 검증한다.
 func TestRenderMathAnswerRegressions(t *testing.T) {
 	t.Parallel()
 
@@ -46,7 +45,6 @@ func TestRenderMathAnswerRegressions(t *testing.T) {
 	}
 }
 
-// 금액·변수 표기의 $는 수식 구분자로 짝짓지 않으며, 그 사이의 정상 수식은 그대로 변환한다.
 func TestRenderMathKeepsDollarProse(t *testing.T) {
 	t.Parallel()
 
@@ -70,7 +68,6 @@ func TestRenderMathKeepsDollarProse(t *testing.T) {
 	}
 }
 
-// 닫히지 않은 구분자는 여는 구분자만 원문으로 남기고, 뒤 본문의 Markdown과 다른 수식은 계속 처리한다.
 func TestRenderMathUnclosedDelimiterKeepsFollowingText(t *testing.T) {
 	t.Parallel()
 
@@ -114,7 +111,6 @@ func TestRenderMathRepeatedUnclosedDelimitersBoundedTime(t *testing.T) {
 	}
 }
 
-// 답변 전송 경로는 수식 변환 뒤 kakaoformat으로 Markdown을 평문화하며, 한국어 범위 표기와 조사 앞 강조를 보존해야 한다.
 func TestRenderPlainAnswerKeepsKoreanMarkdown(t *testing.T) {
 	t.Parallel()
 

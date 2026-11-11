@@ -67,7 +67,6 @@ func (m *Metrics) ObserveValkeyInfo(info, endpoint string, now time.Time) error 
 	return nil
 }
 
-// ObserveValkeyUnavailable은 마지막 성공 시각만 보존하며 현재 값을 무효화한다.
 func (m *Metrics) ObserveValkeyUnavailable() {
 	m.valkey.mu.Lock()
 

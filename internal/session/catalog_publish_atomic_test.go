@@ -213,7 +213,6 @@ func (c *unknownEvalClient) Do(ctx context.Context, cmd valkey.Completed) valkey
 	return valkey.NewErrorResult(context.DeadlineExceeded)
 }
 
-// scriptCommandRecorder는 스크립트 명령 이름을 순서대로 기록한다.
 type scriptCommandRecorder struct {
 	valkey.Client
 

@@ -51,8 +51,7 @@ func NewValkeyTracker(client valkey.Client, policy Policy) *ValkeyTracker {
 	return &ValkeyTracker{client: client, policy: policy}
 }
 
-// muteCountTTL은 백오프 단계를 기억하는 기간이다. 이 기간 안에 재차 임계를 넘기면
-// 이전 단계에서 이어 2배로 늘어난다. 너무 짧으면 백오프가 매번 리셋된다.
+// 이 기간 안에 재차 임계를 넘기면 이전 단계에서 이어 2배로 늘어난다. 너무 짧으면 백오프가 매번 리셋된다.
 func (t *ValkeyTracker) muteCountTTL() time.Duration {
 	ttl := t.policy.MaxMute * 4
 	if ttl < time.Hour {
@@ -121,7 +120,6 @@ func (t *ValkeyTracker) escalate(ctx context.Context, key, vioKey string) (Resul
 	return Result{Muted: true, Duration: duration}, nil
 }
 
-// execMulti는 commands를 MULTI/EXEC로 보내고 EXEC 결과 배열을 돌려준다.
 func (t *ValkeyTracker) execMulti(ctx context.Context, commands ...valkey.Completed) ([]valkey.ValkeyMessage, error) {
 	batch := make([]valkey.Completed, 0, len(commands)+2)
 

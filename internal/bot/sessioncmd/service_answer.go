@@ -12,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// ResolveQuestionSession은 session 락 안에서 질문의 inbound thread 또는 root를 복원하고 없으면 생성한다.
 // 활성 포인터는 갱신하지만 다른 root의 대화 재사용 근거로 읽지 않는다.
 func (s Controller) ResolveQuestionSession(ctx context.Context, meta *types.MessageContext) error {
 	if s.Deps.Catalog == nil {
@@ -23,7 +22,7 @@ func (s Controller) ResolveQuestionSession(ctx context.Context, meta *types.Mess
 		return errors.New("resolve question session: session metadata repository is unavailable")
 	}
 
-	// DEC-20260906-chatbotgo-thread-session-isolation: 새 root는 분리하되 같은 root 재처리는 저장된 owner로 수렴한다.
+	// 새 root는 분리하되 같은 root 재처리는 저장된 owner로 수렴한다.
 	threadID := strings.TrimSpace(meta.ObservedThreadID)
 	if threadID == "" {
 		threadID = meta.SessionThreadKey()

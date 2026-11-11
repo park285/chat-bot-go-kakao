@@ -76,7 +76,6 @@ func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 	}
 }
 
-// outbox 재생이 같은 wire 형식을 쓰도록 질문 답변의 형식은 저장할 때 방 유형으로 고정한다.
 func TestStageQuestionReplyFormatFollowsRoomType(t *testing.T) {
 	for _, test := range []struct {
 		name     string
@@ -108,7 +107,6 @@ func TestStageQuestionReplyFormatFollowsRoomType(t *testing.T) {
 	}
 }
 
-// 멘션 요약은 복귀 메시지의 방 유형으로 형식을 정해 본문과 함께 저장한다.
 func TestMentionDigestFormatFollowsCarrierRoomType(t *testing.T) {
 	for _, test := range []struct {
 		roomType      string
@@ -145,7 +143,6 @@ func TestMentionDigestFormatFollowsCarrierRoomType(t *testing.T) {
 	}
 }
 
-// 저장하지 않는 Markdown 응답(!변환 등)도 일반채팅에는 평문으로 보낸다.
 func TestMarkdownReplyFormatFollowsRoomType(t *testing.T) {
 	for _, test := range []struct {
 		roomType      string

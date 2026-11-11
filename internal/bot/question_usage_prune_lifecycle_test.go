@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
-// noopReplyOutbox는 outbox 동작을 검증하지 않는 usage double이 필수 저장소 계약을 채우게 한다.
 type noopReplyOutbox struct{}
 
 func (noopReplyOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {

@@ -37,7 +37,6 @@ const (
 	nativeWebSearchQualityModel     = "gpt-5.6-terra"
 )
 
-// nativeQualityProvider는 답변과 외부 judge에 같은 provider를 쓰도록 CHAT_PROVIDER로 고른 client다.
 type nativeQualityProvider interface {
 	Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error)
 }
@@ -300,10 +299,7 @@ func nativeQualityJudgeSchema() map[string]any {
 	}
 }
 
-// newNativeQualityFixture는 답변 provider를 CHAT_PROVIDER/CHAT_MODEL로, 외부 judge provider를
-// WEB_SEARCH_QUALITY_JUDGE_PROVIDER/WEB_SEARCH_QUALITY_JUDGE_MODEL로 만든다. 두 judge env가 비어 있으면
-// 답변과 같은 client를 judge로 쓴다. 외부 judge를 분리해야 답변 provider가 검색을 생략하는 성향과
-// 외부 judge가 검색을 생략하는 성향이 한 계약 실패로 섞이지 않는다.
+// 외부 judge를 분리해야 답변 provider가 검색을 생략하는 성향과 외부 judge가 검색을 생략하는 성향이 한 계약 실패로 섞이지 않는다.
 func newNativeQualityFixture(t *testing.T) nativeQualityFixture {
 	t.Helper()
 
@@ -351,7 +347,6 @@ type nativeQualityClient struct {
 	apiKey   string
 }
 
-// newNativeQualityClient는 운영 설정과 같은 env(키는 *_FILE 포함)로 provider client를 만든다.
 func newNativeQualityClient(t *testing.T, spec nativeQualityClientSpec) nativeQualityClient {
 	t.Helper()
 
@@ -413,7 +408,6 @@ func newClaudeNativeQualityClient(t *testing.T, model string) nativeQualityClien
 	return nativeQualityClient{client: client, provider: config.ChatProviderAnthropic, model: model, apiKey: apiKey}
 }
 
-// newGoogleNativeQualityClient는 Vertex AI(ADC) 또는 Gemini API(API 키) client를 만든다.
 func newGoogleNativeQualityClient(t *testing.T, provider config.ChatProvider, model string) nativeQualityClient {
 	t.Helper()
 
@@ -468,7 +462,6 @@ func newNativeQualityProductionComposer(t *testing.T) (*promptcomposer.Composer,
 	return promptcomposer.NewStructuredComposer(promptStore, guard, slog.New(slog.DiscardHandler)), guard
 }
 
-// redactNativeQualityError는 오류 문자열에서 전달된 API 키를 모두 가린다. 빈 키는 건너뛴다.
 func redactNativeQualityError(err error, apiKeys ...string) error {
 	if err == nil {
 		return nil

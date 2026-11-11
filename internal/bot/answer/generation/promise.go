@@ -59,8 +59,7 @@ func extractAnswerBody(raw string) string {
 	return trimmed
 }
 
-// CorrectPromiseOnly는 미래 약속뿐인 답변에 교정 지시를 덧붙여 생성을 한 번 더 호출한다. 웹 검색·영상 요청은
-// 교정하지 않는다. 교정에 성공하면 두 호출의 사용량을 합산한 결과와 마지막으로 보낸 요청을 돌려준다.
+// 교정에 성공하면 두 호출의 사용량을 합산한 결과와 마지막으로 보낸 요청을 돌려준다.
 func (e Engine) CorrectPromiseOnly(
 	ctx context.Context,
 	req *ai.CompletionRequest,
@@ -117,7 +116,6 @@ func (e Engine) CorrectPromiseOnly(
 	return corrected, &correctedReq, nil
 }
 
-// checkCorrectedAnswer는 교정 답변이 보호 지시를 노출하지 않고 더는 약속뿐이 아닌지 판정한다.
 func checkCorrectedAnswer(protection bottypes.GenerationProtection, text string) (answermetrics.PromiseCorrectionStatus, error) {
 	if err := protection.Validate(text); err != nil {
 		return answermetrics.PromiseCorrectionStatusStillPromise, fmt.Errorf("validate corrective answer: %w", err)

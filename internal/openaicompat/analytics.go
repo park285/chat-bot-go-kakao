@@ -8,7 +8,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
-// analyticsProvider는 고정 endpoint provider별 청구 공급자 이름이다. 생성자가 두 provider만 허용한다.
+// 생성자가 두 provider만 허용한다.
 func (c *Client) analyticsProvider() analytics.Provider {
 	if c.provider == providerDeepSeekChatCompletions {
 		return analytics.ProviderDeepSeek

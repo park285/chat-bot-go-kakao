@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// testProviderAPIKey는 키 파일 로딩·검증만 확인하는 가짜 키다.
 const testProviderAPIKey = "test-key"
 
 func TestApplyBotChatProviderEnvConfigLoadsAnthropicKeyFileWithoutDefaultModel(t *testing.T) {

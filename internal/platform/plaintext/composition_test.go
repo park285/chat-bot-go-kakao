@@ -26,7 +26,6 @@ func TestMathRepeatedIncompleteAmountFormula(t *testing.T) {
 	}
 }
 
-// 추가 조사에서 확인한 실제 출력의 의미·구조·원문 손상을 검증한다.
 func TestCompositionMathMeaning(t *testing.T) {
 	t.Parallel()
 

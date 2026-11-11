@@ -12,7 +12,6 @@ import (
 
 const retiredInboxDropMigration = "0043_drop_retired_webhook_inbox.sql"
 
-// readyRetiredInbox는 구 receipt 보존 기간이 지난 전환 결과를 만든다.
 func readyRetiredInbox(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
@@ -37,7 +36,6 @@ func readyRetiredInbox(t *testing.T) *pgxpool.Pool {
 	return db
 }
 
-// 구 테이블 제거 뒤에도 새 inbox의 이관 receipt는 유지한다.
 func TestRetiredInboxDropRemovesOnlyOldTableAndGuard(t *testing.T) {
 	t.Parallel()
 
@@ -82,7 +80,6 @@ func TestRetiredInboxDropRemovesOnlyOldTableAndGuard(t *testing.T) {
 	}
 }
 
-// 0041 적용 시각과 구 행 종단 시각은 각각 기존 7일 보존 조건을 만족해야 한다.
 func TestRetiredInboxDropRefusesRetentionWindow(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -109,7 +106,6 @@ func TestRetiredInboxDropRefusesRetentionWindow(t *testing.T) {
 	}
 }
 
-// 옛 상태가 다시 활성화되었으면 삭제 대신 실패한다.
 func TestRetiredInboxDropRefusesActiveRow(t *testing.T) {
 	t.Parallel()
 
@@ -128,7 +124,6 @@ func TestRetiredInboxDropRefusesActiveRow(t *testing.T) {
 	assertRetiredInboxStillGuarded(t, db)
 }
 
-// 종단 행이라도 본문이 남아 있으면 삭제하지 않는다.
 func TestRetiredInboxDropRefusesUnscrubbedPayload(t *testing.T) {
 	t.Parallel()
 
@@ -147,7 +142,6 @@ func TestRetiredInboxDropRefusesUnscrubbedPayload(t *testing.T) {
 	assertRetiredInboxStillGuarded(t, db)
 }
 
-// 외부 DB 객체가 구 테이블에 의존하면 CASCADE 없이 전체 DDL을 되돌린다.
 func TestRetiredInboxDropRefusesDependentView(t *testing.T) {
 	t.Parallel()
 
@@ -165,7 +159,6 @@ func TestRetiredInboxDropRefusesDependentView(t *testing.T) {
 	assertRetiredInboxStillGuarded(t, db)
 }
 
-// 테이블 DROP 뒤 함수 DROP이 실패해도 단일 DO transaction이 테이블과 guard를 복구한다.
 func TestRetiredInboxDropRollsBackOnGuardFunctionDependency(t *testing.T) {
 	t.Parallel()
 
@@ -184,7 +177,6 @@ func TestRetiredInboxDropRollsBackOnGuardFunctionDependency(t *testing.T) {
 	assertRetiredInboxStillGuarded(t, db)
 }
 
-// 구 테이블·guard를 수동 제거했지만 migration receipt가 없으면 드리프트로 거절한다.
 func TestRetiredInboxDropRefusesMissingTableWithoutReceipt(t *testing.T) {
 	t.Parallel()
 

@@ -355,8 +355,6 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) error {
 	)
 }
 
-// uint32Env는 breaker 계수를 strict하게 읽는다. 음수나 uint32 범위를 넘는 값은 0이나
-// 최댓값으로 조용히 자르지 않고 설정 오류로 돌려준다.
 func uint32Env(key string, def uint32) (uint32, error) {
 	value, err := envutil.Int64E(key, int64(def))
 	if err != nil {

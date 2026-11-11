@@ -209,10 +209,7 @@ func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
 	}, nil
 }
 
-// roomScopedKey는 방별 표시 설정의 key가 roomID/userID이고 두 부분이 모두 비어 있지 않은지 본다.
-// 방 격리 전 전역 key(userID)는 runtime이 조용히 버리던 형식이라 config 로드에서 거절한다.
-// T18(2026-09-26)에서 운영 DESIGNATED_USER_NAMES·NICKNAME_HISTORY_DISPLAY_LIMITS 전 항목이 이 형식임을 확인했다.
-// 오류에는 사용자 식별자를 싣지 않고 위치나 개수만 싣는다.
+// 방 격리 전 전역 key(userID)는 runtime이 조용히 버리던 형식이라 config 로드에서 거절한다. … 오류에는 사용자 식별자를 싣지 않고 위치나 개수만 싣는다.
 func roomScopedKey(key string) bool {
 	roomID, userID, ok := strings.Cut(strings.TrimSpace(key), "/")
 

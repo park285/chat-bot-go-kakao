@@ -132,7 +132,6 @@ func TestCompleteChatCompletionsHonorsDisableRetries(t *testing.T) {
 	}
 }
 
-// 클라이언트 Timeout은 응답 헤더 이후 SSE 본문 수신까지 포함한 요청 전체 상한이다.
 func TestCompleteTimeoutCoversStreamBody(t *testing.T) {
 	t.Parallel()
 
@@ -161,7 +160,6 @@ func TestCompleteTimeoutCoversStreamBody(t *testing.T) {
 	}
 }
 
-// 헤더 대기 timeout은 공급자가 이미 생성을 시작했을 수 있는 결과 불명이라 같은 요청을 다시 보내지 않는다.
 func TestCompleteDoesNotRetryAmbiguousHeaderTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -248,7 +246,6 @@ func TestCompletionRetryDelayRetriesOnlyUnsentOrRejectedRequests(t *testing.T) {
 	}
 }
 
-// 한도를 넘는 오류 본문은 읽지 않고 버리며 상태 코드만 남긴다.
 func TestCompleteDiscardsOversizedProviderErrorBody(t *testing.T) {
 	t.Parallel()
 

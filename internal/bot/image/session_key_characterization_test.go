@@ -6,7 +6,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// 미확정 scope는 복합 키로 저장소에 전달하지 않는다.
 func TestMessageMeta_SessionKeyArgs_Characterization(t *testing.T) {
 	t.Parallel()
 
@@ -82,7 +81,6 @@ func TestMessageMeta_SessionKeyArgs_Characterization(t *testing.T) {
 	}
 }
 
-// TestMessageMeta_SessionThreadKey_Characterization는 SessionThreadKey의 반환값을 고정한다.
 func TestMessageMeta_SessionThreadKey_Characterization(t *testing.T) {
 	t.Parallel()
 

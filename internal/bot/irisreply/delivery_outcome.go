@@ -15,7 +15,6 @@ const (
 	DeliveryConflict
 )
 
-// String은 telemetry와 log에 사용할 bounded outcome label을 반환한다.
 func (o DeliveryOutcome) String() string {
 	switch o {
 	case DeliveryFresh:

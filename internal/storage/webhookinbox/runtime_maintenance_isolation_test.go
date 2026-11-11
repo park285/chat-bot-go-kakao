@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// blockingRecoveryStore는 lease 회수가 cleaner 예산이 끝날 때까지 돌아오지 않는 느린 DB를 흉내 낸다.
 type blockingRecoveryStore struct {
 	*fakeStore
 

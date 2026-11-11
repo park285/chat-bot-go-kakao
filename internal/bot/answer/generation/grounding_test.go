@@ -412,7 +412,6 @@ func TestGroundAskRequestKeepsShorterParentDeadline(t *testing.T) {
 	}
 }
 
-// groundAndApply는 프로덕션 경로와 같은 순서로 grounding을 실행하고 결과를 요청에 적용한다.
 func groundAndApply(
 	ctx context.Context,
 	engine Engine,

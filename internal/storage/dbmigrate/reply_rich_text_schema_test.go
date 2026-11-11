@@ -7,7 +7,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-// 전송 이력이 있을 수 있는 저장 행은 migration으로 형식이나 기존 payload가 바뀌면 안 된다.
 func TestRichTextMigrationPreservesLegacyPayloads(t *testing.T) {
 	db, pool := newTempDBAndPool(t, dbtest.RequireDSN(t))
 	if err := dbmigrate.Apply(t.Context(), pool); err != nil {

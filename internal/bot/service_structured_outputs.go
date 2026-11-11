@@ -48,7 +48,6 @@ func prepareQuestionAnswerOutput(
 	commandKind parse.CommandKind,
 	completion ai.CompletionResult,
 ) (answercontracts.AnswerOutput, error) {
-	// 질문 답변은 structured output으로 생성한다.
 	parsed, err := botresponse.Parse(completion.Text)
 	if err != nil {
 		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputParseFailed, err)
@@ -192,7 +191,6 @@ func structuredResponseFormatForSchema(name string, schema map[string]any) *ai.R
 	}
 }
 
-// currentTime은 프롬프트 시간 문맥과 구조화 출력 렌더링에 쓰는 시계다. 주입이 없으면 KST 현재 시각을 쓴다.
 func (s *Service) currentTime() time.Time {
 	if s.clock != nil {
 		return s.clock()

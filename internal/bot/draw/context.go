@@ -37,7 +37,7 @@ func imageReplyRequestID(meta *types.MessageContext, payload string) string {
 	return strings.Join(parts, ":")
 }
 
-// replyDedupSeed는 canonical message ID만 쓴다. 값이 없으면 빈 seed를 반환하고 전송 경계가 거절한다.
+// 값이 없으면 빈 seed를 반환하고 전송 경계가 거절한다.
 func replyDedupSeed(meta *types.MessageContext) string {
 	return strings.TrimSpace(meta.CanonicalMessageID)
 }

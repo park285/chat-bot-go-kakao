@@ -76,12 +76,11 @@ func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLa
 	}, true
 }
 
-// Identity는 정규화된 사용자 identity를 반환한다. Fallback partition이면 빈 문자열이다.
+// Fallback partition이면 빈 문자열이다.
 func (p ExecutionPartition) Identity() string {
 	return p.identity
 }
 
-// Lane은 partition의 실행 lane을 반환한다.
 func (p ExecutionPartition) Lane() ExecutionLane {
 	return p.lane
 }
@@ -95,7 +94,6 @@ func (p ExecutionPartition) OrderingPartitionKey() string {
 	return p.PaidWorkCoordinate().String()
 }
 
-// PaidWorkCoordinate는 limiter map과 shard hash에 직접 사용하는 comparable key를 반환한다.
 func (p ExecutionPartition) PaidWorkCoordinate() ExecutionPartitionKey {
 	if !p.Valid() {
 		return ExecutionPartitionKey{}
@@ -115,12 +113,10 @@ func (p ExecutionPartition) PaidWorkCoordinate() ExecutionPartitionKey {
 	}
 }
 
-// IsFallback은 identity-less room/thread fallback partition인지 반환한다.
 func (p ExecutionPartition) IsFallback() bool {
 	return p.Valid() && p.fallback
 }
 
-// Valid는 resolver가 완전한 partition을 생성했는지 반환한다.
 func (p ExecutionPartition) Valid() bool {
 	if !p.lane.Valid() {
 		return false
@@ -133,7 +129,6 @@ func (p ExecutionPartition) Valid() bool {
 	return p.identity != "" && p.roomID == "" && p.threadID == ""
 }
 
-// Valid는 limiter key가 완전한지 반환한다.
 func (k ExecutionPartitionKey) Valid() bool {
 	if k.fallback {
 		return k.identity == "" && k.lane == ""
@@ -142,7 +137,6 @@ func (k ExecutionPartitionKey) Valid() bool {
 	return k.identity != "" && k.roomID == "" && k.threadID == "" && k.lane.Valid()
 }
 
-// Hash는 문자열 조립 없이 limiter shard 선택용 hash를 계산한다.
 func (k ExecutionPartitionKey) Hash(seed maphash.Seed) uint64 {
 	if !k.Valid() {
 		return 0
@@ -164,7 +158,6 @@ func (k ExecutionPartitionKey) String() string {
 	return buildIdentifiedExecutionPartitionKey(k.identity, k.lane)
 }
 
-// Valid는 지원되는 execution lane인지 반환한다.
 func (lane ExecutionLane) Valid() bool {
 	return lane == ExecutionLaneStandard || lane == ExecutionLaneDraw
 }

@@ -92,7 +92,6 @@ func (s *Service) CloseContext(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// HandleIncoming은 장문 원문을 검증·복원한 뒤 명령 처리와 응답 전송을 수행한다.
 // 입력 객체는 변경하지 않으며 복원 실패 시 잘린 내용으로 명령을 실행하지 않는다.
 func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage) {
 	if msg == nil {

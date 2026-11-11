@@ -59,7 +59,6 @@ func (c *Composer) WithSkillDeveloper(text string) *Composer {
 	return c
 }
 
-// WithClock은 프롬프트 시간 문맥에 쓸 시계를 주입한다. 주입이 없으면 KST 현재 시각을 쓴다.
 func (c *Composer) WithClock(now func() time.Time) *Composer {
 	c.now = now
 

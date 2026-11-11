@@ -20,7 +20,6 @@ var syntheticEvidenceCounts = []int{1, 32, 256, 2048, 16384}
 
 var evidenceRetentionPromptSink string
 
-// 합성값은 active facts 24개에 같은 종류의 내용을 넣고 evidence ID 개수만 바꾼다.
 // 16384는 cap 후보가 아니라 장기 누적 비용을 보기 위한 측정 지점이다.
 func syntheticEvidenceState(evidenceCount int) memtypes.CanonicalState {
 	evidenceIDs := syntheticEvidenceIDs(evidenceCount)
@@ -88,8 +87,6 @@ func syntheticEvidenceTurns() []memtypes.Turn {
 	}}
 }
 
-// 정책 후보의 입력 비용만 비교하기 위한 test-only projection이다. 저장 state와
-// merge 결과를 바꾸지 않고 generator 입력에서 evidence_turn_ids만 생략한다.
 func syntheticStateWithoutEvidence(state memtypes.CanonicalState) memtypes.CanonicalState {
 	projected := cloneCanonicalState(&state)
 

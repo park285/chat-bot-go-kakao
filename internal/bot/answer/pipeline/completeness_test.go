@@ -23,7 +23,6 @@ type completionSequenceGenerator struct {
 	requests []*ai.CompletionRequest
 }
 
-// countingSequenceGenerator는 usage에 입력 token이 없는 순차 응답에 사전 계산 값을 제공한다.
 type countingSequenceGenerator struct {
 	*completionSequenceGenerator
 

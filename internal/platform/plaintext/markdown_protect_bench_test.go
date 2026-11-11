@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// BenchmarkMarkdownPlaceholderRestore는 여러 placeholder 토큰이 박힌 텍스트의 복원 비용을 측정한다.
-// 토큰 수가 늘수록 단일 패스(NewReplacer)와 N회 ReplaceAll의 차이가 드러난다.
 func BenchmarkMarkdownPlaceholderRestore(b *testing.B) {
 	const placeholders = 16
 

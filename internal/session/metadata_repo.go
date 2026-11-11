@@ -46,7 +46,6 @@ func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) erro
 	return nil
 }
 
-// GetBySessionIDs는 주어진 세션 ID 목록에 해당하는 메타데이터를 조회한다.
 func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]SessionMetadata, error) {
 	if len(sessionIDs) == 0 {
 		return nil, nil
@@ -66,7 +65,6 @@ func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []strin
 	return metas, nil
 }
 
-// GetBySeq는 특정 (room, user, seq) 조합의 메타데이터를 조회한다.
 func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error) {
 	meta, err := scanSingleMetadata(r.pool.QueryRow(ctx, getMetadataBySeqSQL, roomID, userID, seq))
 	if err != nil {
@@ -80,7 +78,6 @@ func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, se
 	return meta, nil
 }
 
-// Delete는 세션 메타데이터를 삭제한다.
 func (r *PGMetadataRepo) Delete(ctx context.Context, sessionID string) error {
 	if _, err := r.pool.Exec(ctx, deleteMetadataSQL, sessionID); err != nil {
 		return fmt.Errorf("delete session metadata: %w", err)
@@ -89,7 +86,6 @@ func (r *PGMetadataRepo) Delete(ctx context.Context, sessionID string) error {
 	return nil
 }
 
-// SetPinned는 세션의 핀 상태를 변경한다.
 func (r *PGMetadataRepo) SetPinned(ctx context.Context, sessionID string, pinned bool) error {
 	if _, err := r.pool.Exec(ctx, setPinnedSQL, sessionID, pinned); err != nil {
 		return fmt.Errorf("set pinned session metadata: %w", err)
@@ -98,7 +94,6 @@ func (r *PGMetadataRepo) SetPinned(ctx context.Context, sessionID string, pinned
 	return nil
 }
 
-// NextSeq는 특정 (room, user) 조합의 다음 seq 값을 원자적으로 할당한다.
 func (r *PGMetadataRepo) NextSeq(ctx context.Context, roomID, userID string) (int, error) {
 	roomID = strings.TrimSpace(roomID)
 	userID = strings.TrimSpace(userID)
@@ -116,7 +111,6 @@ func (r *PGMetadataRepo) NextSeq(ctx context.Context, roomID, userID string) (in
 	return seq, nil
 }
 
-// IncrementTurnCountOnce는 canonical message별로 managed session의 turn_count를 한 번만 반영한다.
 func (r *PGMetadataRepo) IncrementTurnCountOnce(
 	ctx context.Context,
 	sessionID, canonicalMessageID, preview string,
@@ -139,7 +133,6 @@ func (r *PGMetadataRepo) IncrementTurnCountOnce(
 	return result, nil
 }
 
-// ResetTurnCount는 세션의 turn_count를 0으로 초기화한다.
 func (r *PGMetadataRepo) ResetTurnCount(ctx context.Context, sessionID string) error {
 	if _, err := r.pool.Exec(ctx, resetTurnCountSQL, sessionID); err != nil {
 		return fmt.Errorf("reset turn count session metadata: %w", err)
@@ -148,7 +141,6 @@ func (r *PGMetadataRepo) ResetTurnCount(ctx context.Context, sessionID string) e
 	return nil
 }
 
-// CountPinned는 특정 (room, user)의 핀된 세션 수를 반환한다.
 func (r *PGMetadataRepo) CountPinned(ctx context.Context, roomID, userID string) (int, error) {
 	var count int
 
@@ -175,7 +167,6 @@ func scanMetadataInto(scanner metadataScanner, meta *SessionMetadata) error {
 	return nil
 }
 
-// scanSingleMetadata는 단일 행을 SessionMetadata로 스캔한다.
 func scanSingleMetadata(row pgx.Row) (*SessionMetadata, error) {
 	var meta SessionMetadata
 
@@ -186,7 +177,6 @@ func scanSingleMetadata(row pgx.Row) (*SessionMetadata, error) {
 	return &meta, nil
 }
 
-// collectMetadataRows는 여러 행을 SessionMetadata 슬라이스로 수집한다.
 func collectMetadataRows(rows pgx.Rows) ([]SessionMetadata, error) {
 	var result []SessionMetadata
 
@@ -207,7 +197,6 @@ func collectMetadataRows(rows pgx.Rows) ([]SessionMetadata, error) {
 	return result, nil
 }
 
-// truncatePreview는 문자열을 maxRunes 이하로 자른다.
 func truncatePreview(s string, maxRunes int) string {
 	s = strings.TrimSpace(s)
 

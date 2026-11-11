@@ -222,7 +222,6 @@ func currencyMathCandidate(body string) bool {
 	return startsAmount(body) && !strings.ContainsAny(body, `\^_=+-*/<>`) && reCurrencyProse.MatchString(body)
 }
 
-// looseDisplayAt은 [와 ]만 있는 줄로 감싼 구분자 없는 디스플레이 수식을 찾는다.
 // 빈 줄이나 다른 [ 줄을 먼저 만나면 닫히지 않은 것으로 보고 원문을 그대로 둔다.
 func looseDisplayAt(input string, start int) (int, string, bool) {
 	if input[start] != '[' {

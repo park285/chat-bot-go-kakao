@@ -52,7 +52,6 @@ func (r *Repository) persist(ctx context.Context, observation Observation) {
 	}
 }
 
-// openAIPricesJSON은 바뀌지 않는 단가표를 첫 조회 때 한 번만 직렬화합니다.
 var openAIPricesJSON = sync.OnceValues(func() (string, error) {
 	prices, err := jsonv2.Marshal(openAIPrices)
 

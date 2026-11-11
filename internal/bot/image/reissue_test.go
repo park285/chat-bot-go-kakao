@@ -190,8 +190,6 @@ func TestSendWithClientRequestIDReissueKeepsOptionsWhenBaseIsUnusable(t *testing
 	}
 }
 
-// TestSendWithClientRequestIDReissueRejectsMissingClientRequestID는 canonical message identity가 없어
-// clientRequestId가 비었을 때 dedup 없이 보내지 않고 전송 전에 거절하는지 고정한다.
 func TestSendWithClientRequestIDReissueRejectsMissingClientRequestID(t *testing.T) {
 	t.Parallel()
 

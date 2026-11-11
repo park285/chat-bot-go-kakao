@@ -109,8 +109,6 @@ func execClaimReleaseFixture(t *testing.T, db *pgxpool.Pool, statement string) {
 	}
 }
 
-// assertClaimReleaseRows는 kept 항목만 같은 claim token으로 processing에 남고 나머지 행은 attempts가 원복된
-// pending인지 확인한다.
 func assertClaimReleaseRows(t *testing.T, db *pgxpool.Pool, kept []Item, wantRows int) {
 	t.Helper()
 

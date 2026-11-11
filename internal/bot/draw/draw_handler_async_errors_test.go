@@ -641,7 +641,6 @@ func TestHandleDrawImage_BannedUser(t *testing.T) {
 	assert.Equal(t, 1, h.ignored)
 }
 
-// thread 이미지는 Iris graft 경로로 thread를 보존한다.
 func TestHandleDrawImage_ThreadPropagation(t *testing.T) {
 	h := newDrawHandlerHarness(t)
 

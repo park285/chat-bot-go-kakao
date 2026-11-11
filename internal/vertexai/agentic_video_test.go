@@ -93,7 +93,6 @@ func TestAgenticVideoReceiptMatchesProcessingMode(t *testing.T) {
 	}
 }
 
-// wirePart는 요청 본문 영상 part에서 처리 방식 계약에 해당하는 필드만 읽는다.
 type wirePart struct {
 	FileData        *genai.FileData      `json:"fileData"`
 	MediaProcessing string               `json:"mediaProcessing"`
@@ -111,7 +110,6 @@ const wireStreamChunk = `data: {"candidates":[{"content":{"role":"model","parts"
 	`"usageMetadata":{"promptTokenCount":40,"promptTokensDetails":[{"modality":"VIDEO","tokenCount":30}],` +
 	`"toolUsePromptTokenCount":900,"toolUsePromptTokensDetails":[{"modality":"VIDEO","tokenCount":900}]}}` + "\n\n"
 
-// newWireFixture는 실제 SDK 직렬화로 countTokens와 streamGenerateContent 요청의 경로·본문을 기록한다.
 func newWireFixture(t *testing.T, backend genai.Backend, apiVersion string) (*genai.Client, *[]wireCapture) {
 	t.Helper()
 
@@ -166,7 +164,6 @@ func newWireFixture(t *testing.T, backend genai.Backend, apiVersion string) (*ge
 	return sdk, &captured
 }
 
-// Vertex v1 Part에는 mediaProcessing이 없어 agentic 요청이 v1로 가면 거절된다. 탐색형 part에는 static 전용 fps를 싣지 않는다.
 func TestAgenticVideoRequestWire(t *testing.T) {
 	t.Parallel()
 
@@ -256,7 +253,6 @@ func assertWireVideoParts(t *testing.T, request wireCapture, processing []ai.Vid
 	}
 }
 
-// countModels는 영상별 동시 countTokens 요청을 기록한다.
 type countModels struct {
 	modelService
 
@@ -324,7 +320,6 @@ func TestEstimateVideoDurationsCountsEachVideoAlone(t *testing.T) {
 	}
 }
 
-// 실제 SDK CountTokens는 config.HTTPOptions.Headers를 채워 넣으므로 영상별 동시 집계가 옵션 객체를 공유하면 데이터 레이스가 난다.
 // 재시도를 끈 운영 영상 요청과 같은 조건에서 -race로 확인한다.
 func TestEstimateVideoDurationsConcurrentSDKCounts(t *testing.T) {
 	t.Parallel()

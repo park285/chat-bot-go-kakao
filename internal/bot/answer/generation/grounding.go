@@ -127,7 +127,6 @@ func unavailableAskGrounding(searchRequests int) askGrounding {
 	}
 }
 
-// applyTo는 수집한 근거를 준비가 끝난 요청에 주입한다.
 func (g askGrounding) applyTo(req *ai.CompletionRequest) {
 	if req == nil {
 		return

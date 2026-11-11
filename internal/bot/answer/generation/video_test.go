@@ -85,7 +85,6 @@ func TestUnsupportedGeneratorDoesNotDowngradeVideoToText(t *testing.T) {
 	}
 }
 
-// linearVideoGenerator는 영상 입력을 고정 몫(오디오·텍스트)과 fps에 비례하는 프레임 몫으로 센다. 요청 fps 0은 공급자 기본 1fps다.
 type linearVideoGenerator struct {
 	groundingRequestGenerator
 
@@ -179,8 +178,6 @@ func TestLongVideoFramesFitInputAdmission(t *testing.T) {
 	}
 }
 
-// agenticVideoGenerator는 영상 길이를 고정값으로 추정하고 사전 집계가 받은 처리 방식과 fps를 기록한다.
-// 집계는 linearVideoGenerator처럼 fps에 선형이며, agentic 영상은 Vertex 실측대로 static 1fps 전체 크기로 센다.
 type agenticVideoGenerator struct {
 	groundingRequestGenerator
 
@@ -289,8 +286,6 @@ func TestVideoDurationEstimateFailureStopsBeforeGeneration(t *testing.T) {
 	}
 }
 
-// Vertex는 agentic 영상도 static 전체 크기로 세므로 한도를 넘는 agentic 요청은 static으로 바꿔 fps를 맞춰야 한다.
-// 그러지 않으면 static일 때 fps를 낮춰 답할 수 있던 약 3시간 이상 영상이 거절된다.
 func TestOverLimitAgenticVideoSwitchesToStaticFrameFitting(t *testing.T) {
 	t.Parallel()
 
@@ -379,7 +374,6 @@ func TestVideoClipFromText(t *testing.T) {
 	}
 }
 
-// 공급자는 구간을 static에서만 받으므로 구간이 있는 영상은 길이와 무관하게 static이고, 길이 추정·생성이 같은 구간을 써야 한다.
 func TestClippedVideoIsSentStaticWithRangeInstruction(t *testing.T) {
 	t.Parallel()
 

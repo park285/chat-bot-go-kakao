@@ -211,7 +211,6 @@ func TestHandleAskCommandQueueFullNoticeRetriesAfterSendFailure(t *testing.T) {
 	}
 }
 
-// appliedThenLostStore는 창을 서버에 연 뒤 응답을 잃은 Reserve(결과 불명)를 흉내 낸다.
 type appliedThenLostStore struct {
 	mu     sync.Mutex
 	owners map[string]string
