@@ -10,18 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// --- types.MessageContext 헬퍼 테스트 ---
-
-func assertSessionKeyArgs(t *testing.T, meta *types.MessageContext, want types.SessionStoreKeys) {
-	t.Helper()
-
-	keys := meta.SessionKeyArgs()
-	if keys != want {
-		t.Fatalf("sessionKeyArgs() = (%q, %q, %q), want (%q, %q, %q)",
-			keys.RoomID, keys.ThreadID, keys.UserID, want.RoomID, want.ThreadID, want.UserID)
-	}
-}
-
 type stubCatalogForResolve struct {
 	activeSessionID string
 	activeErr       error

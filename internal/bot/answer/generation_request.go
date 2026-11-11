@@ -115,9 +115,7 @@ func (e GenerationEngine) loadPromptInputs(ctx context.Context, meta *types.Mess
 	loadCtx, cancel := e.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	keys := meta.SessionKeyArgs()
-
-	sessionState, loadErr := e.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
+	sessionState, loadErr := e.Deps.Sessions.Load(loadCtx, meta.ActiveSessionID)
 	if loadErr != nil {
 		return session.Session{}, fmt.Errorf("%w: %w", errSessionLoad, loadErr)
 	}

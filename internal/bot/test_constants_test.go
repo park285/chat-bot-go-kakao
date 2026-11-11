@@ -5,6 +5,8 @@ const (
 	captureTestUserID   = "user-1"
 	captureTestThreadID = "thread-1"
 
+	testDefaultChatLogID = "3796822474849890001"
+
 	testGenerationFailedMessage  = "generation_failed"
 	testMentionMessage           = "@홍길동 "
 	testCanonicalMentionNickname = "CanonNick"

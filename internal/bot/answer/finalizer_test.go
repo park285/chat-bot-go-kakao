@@ -13,25 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-func TestFinalizeAnswer_ThreadBased_AppendTurnPair(t *testing.T) {
-	t.Parallel()
-
-	sessions := &stubSessionStore{}
-
-	ctrl := Controller{Deps: Deps{
-		Sessions: sessions,
-		Logger:   testLogger(),
-	}}
-
-	meta := testMeta()
-
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
-
-	assert.Equal(t, 1, sessions.appendCalls)
-	assert.Equal(t, 0, sessions.managedCalls)
-}
-
-func TestFinalizeAnswer_ManagedSession_AppendTurnPairManaged(t *testing.T) {
+func TestFinalizeAnswer_AppendsToActiveSession(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
@@ -45,9 +27,8 @@ func TestFinalizeAnswer_ManagedSession_AppendTurnPairManaged(t *testing.T) {
 
 	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
 
-	assert.Equal(t, 0, sessions.appendCalls)
-	assert.Equal(t, 1, sessions.managedCalls)
-	assert.Equal(t, "session-123", sessions.lastManagedID)
+	assert.Equal(t, 1, sessions.appendCalls)
+	assert.Equal(t, "session-123", sessions.lastSessionID)
 }
 
 func TestFinalizeAnswer_AppendError_Logged(t *testing.T) {
@@ -133,25 +114,6 @@ func TestFinalizeAnswer_MetadataIncrement_SkippedOnAppendError(t *testing.T) {
 	}}
 
 	meta := testMetaManaged("session-789")
-
-	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
-
-	assert.Equal(t, 0, metadataRepo.calls)
-}
-
-func TestFinalizeAnswer_MetadataIncrement_SkippedForThreadBased(t *testing.T) {
-	t.Parallel()
-
-	sessions := &stubSessionStore{}
-	metadataRepo := &stubMetadataRepo{}
-
-	ctrl := Controller{Deps: Deps{
-		Sessions:     sessions,
-		MetadataRepo: metadataRepo,
-		Logger:       testLogger(),
-	}}
-
-	meta := testMeta()
 
 	finalizationWriterForTest(ctrl.Deps).Finalize(t.Context(), meta, "prompt", "answer", ai.TokenUsage{}, testModel)
 

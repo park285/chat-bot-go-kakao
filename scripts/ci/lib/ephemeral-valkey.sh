@@ -3,13 +3,15 @@
 set -euo pipefail
 
 VALKEY_TEST_CONTAINER=""
+# internal/testsupport/valkeytest의 ownerSentinelKey와 같아야 한다. 시험은 FLUSHDB 전에 이 key의 토큰을 확인한다.
+VALKEY_TEST_OWNER_SENTINEL_KEY="ci:ephemeral-valkey:owner-token"
 
 cleanup_ephemeral_valkey() {
   if [[ -n "${VALKEY_TEST_CONTAINER}" ]]; then
     podman rm -f "${VALKEY_TEST_CONTAINER}" >/dev/null 2>&1 || true
     VALKEY_TEST_CONTAINER=""
   fi
-  unset TEST_VALKEY_ADDR
+  unset TEST_VALKEY_ADDR TEST_VALKEY_OWNER_TOKEN
 }
 
 # 반드시 메인 셸에서 호출해야 한다. 정리 trap과 VALKEY_TEST_CONTAINER 상태가 이 셸에만 남는다.
@@ -50,6 +52,21 @@ start_ephemeral_valkey() {
     sleep 0.2
   done
 
+  local owner_token set_reply
+  owner_token="$(openssl rand -hex 16)"
+  [[ "${owner_token}" =~ ^[0-9a-f]{32}$ ]] || {
+    echo "[pre-push] failed to generate bounded hexadecimal valkey ownership token" >&2
+    exit 1
+  }
+  # valkey-cli는 오류 응답에도 0으로 끝나므로 응답 본문으로 성공을 확인한다.
+  set_reply="$(printf '%s' "${owner_token}" \
+    | podman exec -i "${VALKEY_TEST_CONTAINER}" valkey-cli -x SET "${VALKEY_TEST_OWNER_SENTINEL_KEY}")"
+  if [[ "${set_reply}" != "OK" ]]; then
+    echo "[pre-push] failed to write ephemeral valkey ownership sentinel" >&2
+    exit 1
+  fi
+
+  export TEST_VALKEY_OWNER_TOKEN="${owner_token}"
   export TEST_VALKEY_ADDR="127.0.0.1:${port}"
   echo "[pre-push] valkey ready; TEST_VALKEY_ADDR=${TEST_VALKEY_ADDR}"
 }

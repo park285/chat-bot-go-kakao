@@ -42,7 +42,7 @@ type ImageEditor interface {
 }
 
 type SessionStore interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
+	Load(ctx context.Context, sessionID string) (session.Session, error)
 }
 
 type PromptGuard interface {

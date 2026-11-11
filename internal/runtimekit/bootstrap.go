@@ -138,8 +138,7 @@ func createBootstrapValkeyClient(
 func connectBootstrapValkey(ctx context.Context, cfg config.ValkeyConfig) (valkey.Client, error) {
 	client, err := NewValkeyClient(cfg)
 	if err != nil {
-		// 접두어 두 번은 지운 app wrapper가 붙이던 것까지 포함한 기존 재시도 로그·기동 오류 문구다.
-		return nil, fmt.Errorf("create valkey client: create valkey client: %w", err)
+		return nil, err
 	}
 
 	if err := client.Do(ctx, client.B().Ping().Build()).Error(); err != nil {

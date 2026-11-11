@@ -16,10 +16,9 @@ import (
 )
 
 type sessionStore interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
-	Reset(ctx context.Context, roomID, threadID, userID string) error
-	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
-	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
+	Load(ctx context.Context, sessionID string) (session.Session, error)
+	Reset(ctx context.Context, sessionID string) error
+	botanswer.SessionAppender
 	botanswer.GenerationBudgetCompactor
 }
 

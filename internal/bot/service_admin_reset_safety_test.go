@@ -57,7 +57,7 @@ func TestServiceResetClearsScopedSessionWithoutGenerator(t *testing.T) {
 	threadID := " " + captureTestThreadID + " "
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!리셋", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID, ThreadID: &threadID}})
 
-	if sessions.resetCalls != 1 || sessions.resetRoom != testManagedResetSessionID || sessions.resetThread != "" || sessions.resetUser != "" || generator.calls != 0 {
+	if sessions.resetCalls != 1 || sessions.resetSession != testManagedResetSessionID || generator.calls != 0 {
 		t.Fatalf("sessions=%#v generator=%d", sessions, generator.calls)
 	}
 

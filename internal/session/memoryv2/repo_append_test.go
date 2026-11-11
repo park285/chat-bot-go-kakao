@@ -107,14 +107,13 @@ func TestAppendExchangeRefreshesCatalogActiveAndIndexKeys(t *testing.T) {
 	}
 
 	if err := repo.AppendExchange(t.Context(), AppendParams{
-		SID:            sid,
-		RoomID:         appendTestRoomID,
-		ManagedSession: true,
-		UserID:         appendTestUserID,
-		UserTurn:       memtypes.Turn{Content: "질문", Role: memtypes.RoleUser},
-		AssistTurn:     memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
-		TTLSeconds:     120,
-		Model:          testModelGPT54,
+		SID:        sid,
+		RoomID:     appendTestRoomID,
+		UserID:     appendTestUserID,
+		UserTurn:   memtypes.Turn{Content: "질문", Role: memtypes.RoleUser},
+		AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
+		TTLSeconds: 120,
+		Model:      testModelGPT54,
 	}); err != nil {
 		t.Fatalf("AppendExchange() error = %v", err)
 	}
@@ -198,11 +197,10 @@ func TestRefreshAppendCatalogKeysLogsNilAndShortResults(t *testing.T) {
 
 		repo.logger = slog.New(slog.NewTextHandler(&logBuf, nil))
 		repo.refreshAppendCatalogKeys(t.Context(), shortDoMultiClient{Client: client, results: results}, AppendParams{
-			SID:            "sid-short-catalog",
-			RoomID:         appendTestRoomID,
-			UserID:         appendTestUserID,
-			ManagedSession: true,
-			TTLSeconds:     120,
+			SID:        "sid-short-catalog",
+			RoomID:     appendTestRoomID,
+			UserID:     appendTestUserID,
+			TTLSeconds: 120,
 		}, repo.now())
 
 		if !strings.Contains(logBuf.String(), "session_append_catalog_refresh_failed") || !strings.Contains(logBuf.String(), "result count") {
@@ -333,15 +331,14 @@ func appendExchangeForRepoTest(t *testing.T, repo *ValkeyRepository, sid string,
 	t.Helper()
 
 	err := repo.AppendExchange(t.Context(), AppendParams{
-		SID:            sid,
-		RoomID:         appendTestRoomID,
-		UserID:         appendTestUserID,
-		ManagedSession: true,
-		UserTurn:       memtypes.Turn{Content: userContent, Role: memtypes.RoleUser},
-		AssistTurn:     memtypes.Turn{Content: assistContent, Role: memtypes.RoleAssistant},
-		Usage:          usage,
-		TTLSeconds:     120,
-		Model:          testModelGPT54,
+		SID:        sid,
+		RoomID:     appendTestRoomID,
+		UserID:     appendTestUserID,
+		UserTurn:   memtypes.Turn{Content: userContent, Role: memtypes.RoleUser},
+		AssistTurn: memtypes.Turn{Content: assistContent, Role: memtypes.RoleAssistant},
+		Usage:      usage,
+		TTLSeconds: 120,
+		Model:      testModelGPT54,
 	})
 	if err != nil {
 		return fmt.Errorf("append exchange for repo test: %w", err)

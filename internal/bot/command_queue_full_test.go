@@ -92,7 +92,7 @@ func TestHandleAskCommandQueueFullRepliesQueueFullAndSkipsAskAccepted(t *testing
 	incoming := incomingMessageFromIris(&webhook.Message{
 		Msg:  "!질문 안녕",
 		Room: captureTestRoomID,
-		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID, ChatLogID: testDefaultChatLogID},
 	})
 	svc.HandleIncoming(t.Context(), &incoming)
 

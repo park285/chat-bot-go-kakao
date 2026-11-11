@@ -70,7 +70,7 @@ func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 
 	seedMemoryV2Exchange(t, store, sid, 5000)
 
-	if err := store.AppendTurnPairManagedIdempotent(t.Context(), sid, "room", "user", "질문", "답변", ai.TokenUsage{InputTokens: 5000, OutputTokens: 300}, unknownMemoryV2TestModel, "message:1"); err != nil {
+	if err := store.AppendTurnPairIdempotent(t.Context(), sid, "room", "user", "질문", "답변", ai.TokenUsage{InputTokens: 5000, OutputTokens: 300}, unknownMemoryV2TestModel, "message:1"); err != nil {
 		t.Fatalf("AppendTurnPairManagedIdempotent() error = %v", err)
 	}
 
@@ -78,7 +78,7 @@ func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 		t.Fatalf("maybeCompactMemoryV2() = (%v, %v), want (false, nil)", compacted, err)
 	}
 
-	if compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "", "", unknownMemoryV2TestModel, 5000, false); err != nil || compacted {
+	if compacted, err := store.CompactBeforeGeneration(t.Context(), sid, unknownMemoryV2TestModel, 5000, false); err != nil || compacted {
 		t.Fatalf("CompactBeforeGeneration() = (%v, %v), want (false, nil)", compacted, err)
 	}
 
@@ -90,7 +90,7 @@ func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 		t.Fatal("append or idle compaction check read the recent list")
 	}
 
-	loaded, err := store.Load(t.Context(), sid, "", "")
+	loaded, err := store.Load(t.Context(), sid)
 	if err != nil || len(loaded.Turns) != 4 {
 		t.Fatalf("Load() = %d turns, %v; want 4 turns", len(loaded.Turns), err)
 	}

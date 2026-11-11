@@ -69,6 +69,14 @@ type partialServiceForTest struct {
 }
 
 func newPartialServiceForTest(in partialServiceForTest) *Service {
+	if in.catalog == nil {
+		in.catalog = &stubCatalogForResolve{}
+
+		if in.metadataRepo == nil {
+			in.metadataRepo = &stubMetadataRepoForResolve{}
+		}
+	}
+
 	logger := slog.New(slog.DiscardHandler)
 	metrics := newBotMetrics(in.metrics)
 	svc := &Service{
@@ -102,6 +110,7 @@ func newPartialServiceForTest(in partialServiceForTest) *Service {
 		messages:  in.messages,
 		sendReply: svc.sendReplyWithPolicy,
 	}
+	svc.controllers.session = sessioncmd.Controller{Deps: sessionCmdDeps(svc)}
 
 	return svc
 }

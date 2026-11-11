@@ -17,7 +17,7 @@ import (
 const sessionUnavailableFailureLog = "send_session_unavailable_message_failed"
 
 func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+	if s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
@@ -128,7 +128,7 @@ func (s Controller) loadSessionMetadataBySeq(ctx context.Context, meta *types.Me
 }
 
 func (s Controller) HandleSessionPinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+	if s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
@@ -229,7 +229,7 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageCo
 }
 
 func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+	if s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
@@ -286,7 +286,7 @@ func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.M
 }
 
 func (s Controller) HandleSessionNewCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+	if s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return

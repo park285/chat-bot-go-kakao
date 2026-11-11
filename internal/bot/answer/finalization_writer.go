@@ -19,8 +19,7 @@ import (
 func (w FinalizationWriter) Finalize(ctx context.Context, meta *types.MessageContext, promptText, answer string, tokenUsage ai.TokenUsage, model string) bool {
 	target := answerSideEffectTarget{
 		RoomID: meta.RoomID, UserID: meta.UserID, ActiveSessionID: meta.ActiveSessionID,
-		SessionThreadID: meta.SessionThreadKey(),
-		IdempotencyKey:  strings.TrimSpace(meta.CanonicalMessageID),
+		IdempotencyKey: strings.TrimSpace(meta.CanonicalMessageID),
 	}
 
 	return w.finalizeForTarget(ctx, target, promptText, answer, tokenUsage, model)
@@ -29,8 +28,7 @@ func (w FinalizationWriter) Finalize(ctx context.Context, meta *types.MessageCon
 func (w FinalizationWriter) finalizeStaged(ctx context.Context, staged usage.StagedReply, promptText string) bool {
 	target := answerSideEffectTarget{
 		RoomID: staged.RoomID, UserID: staged.UserID, ActiveSessionID: staged.ActiveSessionID,
-		SessionThreadID: staged.SessionThreadID,
-		IdempotencyKey:  strings.TrimSpace(staged.CanonicalMessageID),
+		IdempotencyKey: strings.TrimSpace(staged.CanonicalMessageID),
 	}
 
 	tokenUsage := ai.TokenUsage{
@@ -45,7 +43,6 @@ type answerSideEffectTarget struct {
 	RoomID          string
 	UserID          string
 	ActiveSessionID string
-	SessionThreadID string
 	IdempotencyKey  string
 }
 
@@ -84,7 +81,7 @@ func (w FinalizationWriter) finalizeForTarget(ctx context.Context, target answer
 }
 
 func (w FinalizationWriter) updateSessionMetadata(ctx context.Context, target answerSideEffectTarget, promptText string) error {
-	if target.ActiveSessionID == "" || w.metadata == nil {
+	if w.metadata == nil {
 		return nil
 	}
 
@@ -114,16 +111,8 @@ func (w FinalizationWriter) cleanupStagedMarker(ctx context.Context, staged usag
 	cleanupCtx, cancel := context.WithTimeout(ctx, w.appendTimeout)
 	defer cancel()
 
-	if staged.ActiveSessionID != "" {
-		if err := cleaner.RemoveManagedAppliedExchange(cleanupCtx, staged.ActiveSessionID, idempotencyKey); err != nil {
-			return fmt.Errorf("remove managed answer session idempotency marker: %w", err)
-		}
-
-		return nil
-	}
-
-	if err := cleaner.RemoveAppliedExchange(cleanupCtx, staged.RoomID, staged.SessionThreadID, staged.UserID, idempotencyKey); err != nil {
-		return fmt.Errorf("remove answer session idempotency marker: %w", err)
+	if err := cleaner.RemoveAppliedExchange(cleanupCtx, staged.ActiveSessionID, idempotencyKey); err != nil {
+		return fmt.Errorf("remove managed answer session idempotency marker: %w", err)
 	}
 
 	return nil
@@ -134,16 +123,8 @@ func (w FinalizationWriter) appendSession(ctx context.Context, target answerSide
 		return errors.New("answer session idempotency key is required")
 	}
 
-	if target.ActiveSessionID != "" {
-		if err := w.sessions.AppendTurnPairManagedIdempotent(ctx, target.ActiveSessionID, target.RoomID, target.UserID, promptText, answer, tokenUsage, model, target.IdempotencyKey); err != nil {
-			return fmt.Errorf("append managed answer session idempotently: %w", err)
-		}
-
-		return nil
-	}
-
-	if err := w.sessions.AppendTurnPairIdempotent(ctx, target.RoomID, target.SessionThreadID, target.UserID, promptText, answer, tokenUsage, model, target.IdempotencyKey); err != nil {
-		return fmt.Errorf("append answer session idempotently: %w", err)
+	if err := w.sessions.AppendTurnPairIdempotent(ctx, target.ActiveSessionID, target.RoomID, target.UserID, promptText, answer, tokenUsage, model, target.IdempotencyKey); err != nil {
+		return fmt.Errorf("append managed answer session idempotently: %w", err)
 	}
 
 	return nil

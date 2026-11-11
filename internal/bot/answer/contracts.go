@@ -111,7 +111,7 @@ type AgenticVideoEstimator interface {
 }
 
 type GenerationBudgetCompactor interface {
-	CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int, requireBudget bool) (bool, error)
+	CompactBeforeGeneration(ctx context.Context, sessionID, model string, inputTokens int, requireBudget bool) (bool, error)
 	// InputAdmissionLimit은 CompactBeforeGeneration이 압축 후에도 거절하는 입력 상한이다. 0은 상한을 모른다는 뜻이다.
 	InputAdmissionLimit(model string) int
 }
@@ -161,16 +161,13 @@ type WebSearchMetrics interface {
 }
 
 type SessionStore interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
-	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
-	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
-	Reset(ctx context.Context, roomID, threadID, userID string) error
+	Load(ctx context.Context, sessionID string) (session.Session, error)
+	SessionAppender
 	GenerationBudgetCompactor
 }
 
 type SessionIdempotencyCleaner interface {
-	RemoveAppliedExchange(ctx context.Context, roomID, threadID, userID, idempotencyKey string) error
-	RemoveManagedAppliedExchange(ctx context.Context, sessionID, idempotencyKey string) error
+	RemoveAppliedExchange(ctx context.Context, sessionID, idempotencyKey string) error
 }
 
 type SessionMetadataRepo interface {

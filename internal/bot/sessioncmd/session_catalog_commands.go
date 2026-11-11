@@ -12,12 +12,6 @@ import (
 )
 
 func (s Controller) HandleSessionListCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if s.Deps.Catalog == nil {
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
-
-		return
-	}
-
 	refs, err := s.Deps.Catalog.ListSessions(ctx, meta.RoomID, meta.UserID, s.Deps.SessionMaxListSize)
 	if err != nil {
 		if s.Deps.Logger != nil {

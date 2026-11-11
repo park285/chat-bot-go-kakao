@@ -29,8 +29,8 @@ fi
 
 case "$1" in
   live-e2e)
-    if [[ -z "${VALKEY_URL:-}" ]]; then
-      echo "live-e2e requires VALKEY_URL for a dedicated disposable Valkey server" >&2
+    if [[ -z "${TEST_VALKEY_ADDR:-}" ]]; then
+      echo "live-e2e requires TEST_VALKEY_ADDR for a dedicated disposable Valkey server" >&2
       exit 2
     fi
     if [[ -z "${TEST_DATABASE_URL:-}" ]]; then

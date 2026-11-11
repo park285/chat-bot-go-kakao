@@ -89,9 +89,9 @@ func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
 	store.memoryV2.generator = nil
 	store.memoryV2.defaultModel = "gpt-5.4"
 
-	sid := sessionScopeID("room", "thread", "user")
+	sid := "session-append-usage"
 
-	err := store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
+	err := store.appendMemoryV2WithKey(t.Context(), sid, "room", "user", "질문", "답변", ai.TokenUsage{
 		InputTokens:  1234,
 		OutputTokens: 56,
 	}, "gpt-5.4", "append-usage")
@@ -201,7 +201,7 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
+		done <- store.appendMemoryV2WithKey(t.Context(), sid, "room", "user", "질문", "답변", ai.TokenUsage{
 			InputTokens:  13000,
 			OutputTokens: 300,
 		}, unknownMemoryV2TestModel, "append-async")
@@ -383,7 +383,7 @@ func seedMemoryV2ExchangeWithContent(t *testing.T, store *Store, sid, prompt, an
 func appendMemoryV2ForCompactionTest(t *testing.T, store *Store, sid, prompt, answer string) {
 	t.Helper()
 
-	if err := store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", prompt, answer, ai.TokenUsage{
+	if err := store.appendMemoryV2WithKey(t.Context(), sid, "room", "user", prompt, answer, ai.TokenUsage{
 		InputTokens:  13000,
 		OutputTokens: 300,
 	}, unknownMemoryV2TestModel, "compaction:"+sid+":"+prompt); err != nil {

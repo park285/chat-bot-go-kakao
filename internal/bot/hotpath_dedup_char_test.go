@@ -39,9 +39,10 @@ func TestHandleIncomingPlainCommandPathCharacterization(t *testing.T) {
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
 	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
-		Text:   testAskHello,
-		RoomID: captureTestRoomID,
-		UserID: captureTestUserID,
+		Text:      testAskHello,
+		RoomID:    captureTestRoomID,
+		UserID:    captureTestUserID,
+		ChatLogID: testDefaultChatLogID,
 	})
 
 	if metrics.askAccepted != 1 {

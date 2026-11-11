@@ -9,10 +9,15 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
-func (s *Store) CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int, requireBudget bool) (bool, error) {
+func (s *Store) CompactBeforeGeneration(ctx context.Context, sessionID, model string, inputTokens int, requireBudget bool) (bool, error) {
 	client, err := s.clientOrError()
 	if err != nil {
 		return false, fmt.Errorf("compact before generation client: %w", err)
+	}
+
+	sid, err := storeSessionID(sessionID)
+	if err != nil {
+		return false, fmt.Errorf("compact before generation: %w", err)
 	}
 
 	if client == nil || !s.canScheduleMemoryV2Compaction() || inputTokens <= 0 {
@@ -32,8 +37,6 @@ func (s *Store) CompactBeforeGeneration(ctx context.Context, roomID, threadID, u
 
 	compactCtx, cancel := context.WithTimeout(ctx, s.memoryV2.compactTimeout)
 	defer cancel()
-
-	sid := sessionScopeID(roomID, threadID, userID)
 
 	if waitErr := s.memoryV2.waitStartCompaction(compactCtx, sid); waitErr != nil {
 		return false, fmt.Errorf("start compact before generation: %w", waitErr)

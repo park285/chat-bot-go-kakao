@@ -18,8 +18,7 @@ import (
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	runtime, err := runtimekit.BuildRuntimeBootstrap(ctx, cfg)
 	if err != nil {
-		// 접두어 두 번은 지운 app wrapper가 붙이던 것까지 포함한 기존 기동 오류 문구다.
-		return nil, fmt.Errorf("build runtime bootstrap: build runtime bootstrap: %w", err)
+		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
 	}
 
 	app := newBootstrappedApp(cfg, runtime)
@@ -40,7 +39,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	botRuntime, err := buildBotRuntime(ctx, bundle.toBotBuildInput(app))
 
-	app.botCloser = botRuntime.Service
+	if botRuntime.Service != nil {
+		app.botCloser = botRuntime.Service
+	}
 
 	if botRuntime.IrisClient != nil {
 		app.irisClient = botRuntime.IrisClient

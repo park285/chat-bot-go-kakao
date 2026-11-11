@@ -233,6 +233,7 @@ func askCommandMessage(text, userID string) *types.IncomingMessage {
 		Text:               text,
 		RoomID:             captureTestRoomID,
 		UserID:             userID,
+		ChatLogID:          testDefaultChatLogID,
 		CanonicalMessageID: "message:ask-test",
 	}
 }

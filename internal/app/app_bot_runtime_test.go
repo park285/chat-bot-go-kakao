@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -74,6 +75,40 @@ func TestNew(t *testing.T) {
 
 	if app.webhook == nil || app.metrics == nil || app.webhookInbox == nil || app.writerGuard == nil {
 		t.Fatalf("app = %#v", app)
+	}
+}
+
+func TestNewClosesWithoutBotCloserWhenBotBuildFails(t *testing.T) {
+	cfg := newLiveStorageAppConfig(t)
+
+	cfg.HangangCommentsPath = filepath.Join(t.TempDir(), "missing.yml")
+
+	app, err := New(t.Context(), cfg)
+	if app != nil || err == nil || !strings.HasPrefix(err.Error(), "build bot service: build boundary clients: build hangang reporter: load hangang comments") {
+		t.Fatalf("New() = %v, %v, want bot build failure", app, err)
+	}
+
+	// New는 실패 시 App.Close 오류를 함께 돌려주므로, close 단계 실패가 없어야 bot closer가 없었던 것이다.
+	if strings.Contains(err.Error(), "run close steps") {
+		t.Fatalf("New() error = %v, want cleanup without a bot close step", err)
+	}
+}
+
+func TestNewNamesRuntimeBootstrapFailureOnce(t *testing.T) {
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	cfg := &config.Config{
+		LogLevel: slog.LevelInfo, LogDir: t.TempDir(), LogFile: "bootstrap-failure.log",
+		LogMaxSizeMB: 5, LogMaxBackups: 5, LogMaxAgeDays: 30,
+		ValkeyURL: "redis://invalid%zz/0",
+	}
+
+	const want = "build runtime bootstrap: bootstrap valkey: create valkey client: invalid valkey connection configuration: "
+
+	if _, err := New(t.Context(), cfg); err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("New() error = %v, want prefix %q", err, want)
 	}
 }
 

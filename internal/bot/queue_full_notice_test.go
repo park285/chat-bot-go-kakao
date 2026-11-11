@@ -148,14 +148,14 @@ func TestHandleAskCommandQueueFullNoticeSuppressedWithinWindow(t *testing.T) {
 	first := incomingMessageFromIris(&webhook.Message{
 		Msg:  testAskHello,
 		Room: captureTestRoomID,
-		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID, ChatLogID: testDefaultChatLogID},
 	})
 	svc.HandleIncoming(t.Context(), &first)
 
 	second := incomingMessageFromIris(&webhook.Message{
 		Msg:  "!질문 다시",
 		Room: captureTestRoomID,
-		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID, ChatLogID: testDefaultChatLogID},
 	})
 	svc.HandleIncoming(t.Context(), &second)
 

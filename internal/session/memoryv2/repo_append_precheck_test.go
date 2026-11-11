@@ -102,14 +102,14 @@ func TestRealValkeyAppendExchangeKeepsPinnedSessionWithoutTTL(t *testing.T) {
 	}
 }
 
-// newRealValkeyAppendFixture는 여러 시험이 함께 쓰는 서버에 세션 index를 남기지 않도록 비관리형 세션을 쓰고,
-// TTL이 없는 pin 시험의 키까지 시험이 끝나면 지운다.
+// newRealValkeyAppendFixture는 여러 시험이 함께 쓰는 서버에서 append가 갱신하는 세션 index가 섞이지 않도록
+// 시험마다 room을 따로 쓰고, index와 TTL이 없는 pin 시험의 키까지 시험이 끝나면 지운다.
 func newRealValkeyAppendFixture(t *testing.T) (*ValkeyRepository, valkey.Client, AppendParams) {
 	t.Helper()
 
 	client := valkeytest.NewClient(t)
 	params := AppendParams{
-		SID: valkeytest.Key(t, "sid"), RoomID: appendTestRoomID, UserID: appendTestUserID,
+		SID: valkeytest.Key(t, "sid"), RoomID: valkeytest.Key(t, "room"), UserID: appendTestUserID,
 		UserTurn: memtypes.Turn{Content: "질문", Role: memtypes.RoleUser}, AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
 		TTLSeconds: 120, Model: testModelGPT54,
 	}
@@ -119,7 +119,7 @@ func newRealValkeyAppendFixture(t *testing.T) (*ValkeyRepository, valkey.Client,
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 
-		keys := append(SessionBundleKeys(params.SID), PinnedKey(params.SID))
+		keys := append(SessionBundleKeys(params.SID), PinnedKey(params.SID), SessionIndexKey(params.RoomID, params.UserID))
 		if err := client.Do(ctx, client.B().Del().Key(keys...).Build()).Error(); err != nil {
 			t.Errorf("Del(session keys) error = %v", err)
 		}

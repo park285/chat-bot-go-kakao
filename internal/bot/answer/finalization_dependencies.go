@@ -8,10 +8,9 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-// SessionAppender는 확정한 응답을 멱등 키와 함께 일반 또는 관리 세션에 저장한다.
+// SessionAppender는 확정한 응답을 멱등 키와 함께 해석된 세션에 저장한다.
 type SessionAppender interface {
-	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
-	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
+	AppendTurnPairIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
 }
 
 // SessionAppendFailureMetrics는 세션 기록 실패를 관측하는 최소 계측 계약이다.

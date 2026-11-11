@@ -77,10 +77,6 @@ type imageAnswerRequest struct {
 }
 
 func (r serviceRuntime) ResolveImageSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
-	if r.catalog == nil {
-		return true
-	}
-
 	release, ok := r.acquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return false

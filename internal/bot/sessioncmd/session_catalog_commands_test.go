@@ -145,10 +145,11 @@ func TestHandleSessionLoadCommand_NotFound(t *testing.T) {
 	}
 }
 
-func TestHandleSessionLoadCommand_CatalogNil(t *testing.T) {
+func TestHandleSessionLoadCommand_MetadataRepoUnavailable(t *testing.T) {
 	replier := &collectingReplier{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{
+		catalog:    &stubCatalogForResolve{},
 		irisClient: replier,
 		messages:   sessionTestMessages(t),
 	})
@@ -201,10 +202,10 @@ func TestHandleSessionNewCommand_Success(t *testing.T) {
 	}
 }
 
-func TestHandleSessionNewCommand_CatalogNil(t *testing.T) {
+func TestHandleSessionNewCommand_MetadataRepoUnavailable(t *testing.T) {
 	replier := &collectingReplier{}
 
-	svc := newPartialServiceForTest(partialServiceForTest{irisClient: replier, messages: phase4TestMessages(t)})
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: &stubCatalogForNew{}, irisClient: replier, messages: phase4TestMessages(t)})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).HandleSessionNewCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew})
@@ -412,6 +413,10 @@ func TestResetSession_MetadataTurnCountReset(t *testing.T) {
 
 	if repo.resetTurnCountID != "SID-RESET" {
 		t.Fatalf("ResetTurnCount called with %q, want %q", repo.resetTurnCountID, "SID-RESET")
+	}
+
+	if sessions.resetCalls != 1 || sessions.resetSession != "SID-RESET" {
+		t.Fatalf("Reset calls/session = %d/%q, want 1/%q", sessions.resetCalls, sessions.resetSession, "SID-RESET")
 	}
 }
 

@@ -28,7 +28,7 @@ func (s Controller) sessionTarget(meta *types.MessageContext) (types.MessageCont
 		return types.MessageContext{}, errors.New("session target user is required")
 	}
 
-	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil || s.Deps.Runtime == nil {
+	if s.Deps.MetadataRepo == nil || s.Deps.Runtime == nil {
 		return types.MessageContext{}, errors.New("managed session target is unavailable")
 	}
 

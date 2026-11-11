@@ -113,12 +113,7 @@ type stageRecoverySessions struct {
 	removed int
 }
 
-func (s *stageRecoverySessions) RemoveAppliedExchange(context.Context, string, string, string, string) error {
-	s.removed++
-	return nil
-}
-
-func (s *stageRecoverySessions) RemoveManagedAppliedExchange(context.Context, string, string) error {
+func (s *stageRecoverySessions) RemoveAppliedExchange(context.Context, string, string) error {
 	s.removed++
 	return nil
 }
@@ -161,7 +156,7 @@ func TestStageCommitUncertaintyKeepsInboxRecoveryUntilExactReplyIsVisible(t *tes
 
 	service.questionStatus.Usage = outbox
 
-	item := webhookinbox.Item{ID: 1, MessageID: "message:commit-uncertain", Message: webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}}, Attempts: 1, CreatedAt: time.Now()}
+	item := webhookinbox.Item{ID: 1, MessageID: "message:commit-uncertain", Message: webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123", ChatLogID: testDefaultChatLogID}}, Attempts: 1, CreatedAt: time.Now()}
 	store := newWebhookInboxStoreStub(item)
 	runtime := newIrisIdentityTestRuntime(t, service, store)
 	t.Cleanup(func() { closeWebhookInboxRuntimeForTest(t, runtime) })

@@ -22,7 +22,6 @@ type AppendParams struct {
 	Usage          memtypes.RequestUsage
 	TTLSeconds     int
 	Model          string
-	ManagedSession bool
 }
 
 type CommitParams struct {

@@ -57,11 +57,11 @@ type groundingRequestSessions struct {
 	inputs  []int
 }
 
-func (*groundingRequestSessions) Load(context.Context, string, string, string) (session.Session, error) {
+func (*groundingRequestSessions) Load(context.Context, string) (session.Session, error) {
 	return session.Session{}, nil
 }
 
-func (s *groundingRequestSessions) CompactBeforeGeneration(_ context.Context, _, _, _, _ string, tokens int, _ bool) (bool, error) {
+func (s *groundingRequestSessions) CompactBeforeGeneration(_ context.Context, _, _ string, tokens int, _ bool) (bool, error) {
 	s.inputs = append(s.inputs, tokens)
 
 	return s.compact && len(s.inputs) == 1, nil

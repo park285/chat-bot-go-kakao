@@ -198,7 +198,8 @@ func testImageAnswerRecovery(t *testing.T, tt imageRecoveryCase) {
 	outbox := &imageRecoveryOutbox{staged: usage.StagedReply{
 		CanonicalMessageID: "image:staged-recovery", UserID: "original-user", RoomID: "original-room",
 		ThreadID: "1234", ThreadScope: 2, ClientRequestID: "original-request",
-		ReplyText: "exact reply", StorageText: "exact storage", SessionThreadID: "original-session-thread",
+		ReplyText: "exact reply", StorageText: "exact storage",
+		ActiveSessionID: "original-session", SessionThreadID: "original-session-thread",
 		InputTokens: 11, OutputTokens: 7, TotalTokens: 18, Model: "original-model",
 		Delivered: tt.delivered, Finalized: tt.finalized,
 	}}
@@ -250,7 +251,7 @@ func assertImageRecoveryPayload(t *testing.T, staged usage.StagedReply, replier 
 
 	if sessions.appendCalls > 0 {
 		assert.Equal(t, staged.StorageText, sessions.appendedAnswer)
-		assert.Equal(t, staged.SessionThreadID, sessions.appendedThread)
+		assert.Equal(t, staged.ActiveSessionID, sessions.appendSession)
 		assert.Equal(t, staged.Model, sessions.appendedModel)
 		assert.Equal(t, ai.TokenUsage{InputTokens: 11, OutputTokens: 7, TotalTokens: 18}, sessions.appendedUsage)
 	}

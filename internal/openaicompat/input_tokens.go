@@ -65,7 +65,7 @@ func (c *Client) CountInputTokens(ctx context.Context, req *ai.CompletionRequest
 	}()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return 0, wrapInputTokenCountStatus(resp.StatusCode, readProviderErrorBody(resp.Body))
+		return 0, wrapInputTokenCountStatus(resp.StatusCode, readStreamErrorBody(resp.Body))
 	}
 
 	count, err := decodeInputTokenCount(resp.Body)
@@ -173,21 +173,4 @@ func inputTokenCountStatusUnavailable(statusCode int) bool {
 	default:
 		return false
 	}
-}
-
-func readProviderErrorBody(body io.Reader) []byte {
-	if body == nil {
-		return nil
-	}
-
-	raw, err := io.ReadAll(io.LimitReader(body, maxInputTokenResponseBytes+1))
-	if err != nil || len(raw) == 0 {
-		return nil
-	}
-
-	if len(raw) > maxInputTokenResponseBytes {
-		return raw[:maxInputTokenResponseBytes]
-	}
-
-	return raw
 }

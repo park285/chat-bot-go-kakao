@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"net"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -153,6 +154,36 @@ func TestCreateBootstrapValkeyClientDoesNotAttemptAfterCancellation(t *testing.T
 	_, err := createBootstrapValkeyClient(ctx, slog.New(slog.DiscardHandler), attempts.connect)
 	if !errors.Is(err, context.Canceled) || attempts.calls != 0 {
 		t.Fatalf("createBootstrapValkeyClient() error = %v attempts = %d, want cancellation before any attempt", err, attempts.calls)
+	}
+}
+
+// valkey_bootstrap_retrying 로그의 error 속성과 기동 오류가 이 문자열을 그대로 쓴다.
+func TestConnectBootstrapValkeyNamesClientCreationOnce(t *testing.T) {
+	t.Parallel()
+
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen() error = %v", err)
+	}
+
+	refusedAddr := listener.Addr().String()
+
+	if closeErr := listener.Close(); closeErr != nil {
+		t.Fatalf("Close() error = %v", closeErr)
+	}
+
+	for _, cfg := range []config.ValkeyConfig{
+		{ValkeyURL: "redis://invalid%zz/0"},
+		{ValkeyURL: "redis://" + refusedAddr, ValkeyDisableCache: true},
+	} {
+		client, connectErr := connectBootstrapValkey(t.Context(), cfg)
+		if client != nil {
+			client.Close()
+		}
+
+		if connectErr == nil || !strings.HasPrefix(connectErr.Error(), "create valkey client: ") || strings.Count(connectErr.Error(), "create valkey client") != 1 {
+			t.Fatalf("connectBootstrapValkey(%s) error = %v, want exactly one create valkey client prefix", cfg.ValkeyURL, connectErr)
+		}
 	}
 }
 

@@ -91,7 +91,7 @@ func assertTargetOwnersIsolated(t *testing.T, targets admin.SessionManager, stor
 			t.Fatal(err)
 		}
 
-		if store.loadRoom != user+"-session" || store.loadThread != "" || store.loadUser != "" {
+		if store.loadSession != user+"-session" {
 			t.Fatalf("raw scope reached store: %+v", store)
 		}
 
@@ -99,7 +99,7 @@ func assertTargetOwnersIsolated(t *testing.T, targets admin.SessionManager, stor
 			t.Fatal(err)
 		}
 
-		if store.resetRoom != user+"-session" || store.resetThread != "" || store.resetUser != "" {
+		if store.resetSession != user+"-session" {
 			t.Fatalf("reset scope=%+v", store)
 		}
 	}
@@ -178,7 +178,7 @@ func TestHTTPSessionTargetsRequireOwnerAndPreserveRoles(t *testing.T) {
 		}
 	}
 
-	if store.loadRoom != testManagedResetSessionID || store.resetRoom != testManagedResetSessionID || store.resetCalls != 1 {
+	if store.loadSession != testManagedResetSessionID || store.resetSession != testManagedResetSessionID || store.resetCalls != 1 {
 		t.Fatalf("managed HTTP target=%+v", store)
 	}
 }

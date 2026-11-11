@@ -50,7 +50,8 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 		t.Fatalf("generator cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
 
-	if sessions.appendedPrompt != "current prompt" || sessions.appendedAnswer != testActionAnswer || sessions.appendedThread != captureTestThreadID || sessions.appendedUser != captureTestUserID {
+	if sessions.appendedPrompt != "current prompt" || sessions.appendedAnswer != testActionAnswer || sessions.appendedUser != captureTestUserID ||
+		sessions.appendSession == "" || sessions.appendSession != sessions.loadSession {
 		t.Fatalf("appended state = %#v", sessions)
 	}
 

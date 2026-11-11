@@ -59,7 +59,7 @@ func TestIrisMessageHandlerSeededIdentityReachesService(t *testing.T) {
 	service := newIrisIdentityTestService(t, sessions, &stubGenerator{reply: structuredAnswerPayload(t, "ok")}, replier)
 	ctx := webhookinbox.WithCanonicalMessageID(t.Context(), identity)
 
-	NewIrisMessageHandler(service).HandleMessage(ctx, &webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}})
+	NewIrisMessageHandler(service).HandleMessage(ctx, &webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123", ChatLogID: testDefaultChatLogID}})
 
 	if len(replier.commands) != 1 {
 		t.Fatalf("reply commands = %d, want 1", len(replier.commands))

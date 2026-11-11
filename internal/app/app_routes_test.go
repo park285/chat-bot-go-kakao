@@ -360,7 +360,7 @@ func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.S
 		t.Fatalf("admin reset = %d body=%q", resetRec.Code, resetRec.Body.String())
 	}
 
-	if err := store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "", "", strings.Repeat("x", 140), "reply", ai.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
+	if err := store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "room-b", "user-b", strings.Repeat("x", 140), "reply", ai.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
@@ -394,7 +394,7 @@ func (m routeSessionTargets) Load(ctx context.Context, room, thread, user string
 		return session.Session{}, nil
 	}
 
-	loaded, err := m.store.Load(ctx, "route-managed-session", "", "")
+	loaded, err := m.store.Load(ctx, "route-managed-session")
 	if err != nil {
 		return session.Session{}, fmt.Errorf("load route fixture session: %w", err)
 	}
@@ -407,7 +407,7 @@ func (m routeSessionTargets) Reset(ctx context.Context, room, thread, user strin
 		return nil
 	}
 
-	if err := m.store.Reset(ctx, "route-managed-session", "", ""); err != nil {
+	if err := m.store.Reset(ctx, "route-managed-session"); err != nil {
 		return fmt.Errorf("reset route fixture session: %w", err)
 	}
 

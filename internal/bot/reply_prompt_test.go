@@ -179,6 +179,7 @@ func TestServiceAskImageIncludesReferencedReplyText(t *testing.T) {
 		Text:       "!질문 이미지 동일조건으로 비교",
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
+		ChatLogID:  testDefaultChatLogID,
 		Type:       webhook.MessageTypeReply,
 		Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[{"url":"https://dn-m.talk.kakao.com/source.jpg"}]}`,
 	})

@@ -16,6 +16,7 @@ import (
 var (
 	errStoreUnavailable       = errors.New("session store unavailable")
 	errIdempotencyKeyRequired = errors.New("session idempotency key is required")
+	errSessionIDRequired      = errors.New("session id is required")
 )
 
 type Turn struct {
@@ -44,7 +45,7 @@ func NewStore(client valkey.Client, ttl time.Duration) *Store {
 	return store
 }
 
-func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Session, error) {
+func (s *Store) Load(ctx context.Context, sessionID string) (Session, error) {
 	if s == nil {
 		return Session{}, fmt.Errorf("load session client: %w", errStoreUnavailable)
 	}
@@ -53,7 +54,12 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 		return Session{}, fmt.Errorf("load session client: %w", err)
 	}
 
-	session, err := s.loadMemoryV2(ctx, sessionScopeID(roomID, threadID, userID))
+	sid, err := storeSessionID(sessionID)
+	if err != nil {
+		return Session{}, fmt.Errorf("load session: %w", err)
+	}
+
+	session, err := s.loadMemoryV2(ctx, sid)
 	if err != nil {
 		return Session{}, fmt.Errorf("load session: %w", err)
 	}
@@ -61,49 +67,21 @@ func (s *Store) Load(ctx context.Context, roomID, threadID, userID string) (Sess
 	return session, nil
 }
 
-func (s *Store) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
+// 저장 범위는 세션 ID 하나이며, roomID·userID는 그 owner의 세션 인덱스와 활성 포인터 갱신에만 쓴다.
+func (s *Store) AppendTurnPairIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	if idempotencyKey == "" {
 		return errIdempotencyKeyRequired
 	}
 
-	if err := s.appendTurnPair(ctx, roomID, threadID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
-		return fmt.Errorf("append turn pair idempotent: %w", err)
-	}
-
-	return nil
-}
-
-func (s *Store) appendTurnPair(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
-	if s == nil {
-		return fmt.Errorf("append turn pair client: %w", errStoreUnavailable)
-	}
-
-	if _, err := s.clientOrError(); err != nil {
-		return fmt.Errorf("append turn pair client: %w", err)
-	}
-
-	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(roomID, threadID, userID), false, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
-		return fmt.Errorf("append turn pair: %w", err)
-	}
-
-	return nil
-}
-
-func (s *Store) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
-	idempotencyKey = strings.TrimSpace(idempotencyKey)
-	if idempotencyKey == "" {
-		return errIdempotencyKeyRequired
-	}
-
-	if err := s.appendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
+	if err := s.appendTurnPair(ctx, sessionID, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
 		return fmt.Errorf("append managed turn pair idempotent: %w", err)
 	}
 
 	return nil
 }
 
-func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
+func (s *Store) appendTurnPair(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	if s == nil {
 		return fmt.Errorf("append managed turn pair client: %w", errStoreUnavailable)
 	}
@@ -112,14 +90,19 @@ func (s *Store) appendTurnPairManaged(ctx context.Context, sessionID, roomID, us
 		return fmt.Errorf("append managed turn pair client: %w", err)
 	}
 
-	if err := s.appendMemoryV2WithKey(ctx, sessionScopeID(sessionID, "", ""), true, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
+	sid, err := storeSessionID(sessionID)
+	if err != nil {
+		return fmt.Errorf("append managed turn pair: %w", err)
+	}
+
+	if err := s.appendMemoryV2WithKey(ctx, sid, roomID, userID, prompt, answer, usage, model, idempotencyKey); err != nil {
 		return fmt.Errorf("append managed turn pair: %w", err)
 	}
 
 	return nil
 }
 
-func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) error {
+func (s *Store) Reset(ctx context.Context, sessionID string) error {
 	if s == nil {
 		return fmt.Errorf("reset session client: %w", errStoreUnavailable)
 	}
@@ -128,11 +111,26 @@ func (s *Store) Reset(ctx context.Context, roomID, threadID, userID string) erro
 		return fmt.Errorf("reset session client: %w", err)
 	}
 
-	if err := s.memoryV2.repo.DeleteSessionBundle(ctx, sessionScopeID(roomID, threadID, userID)); err != nil {
+	sid, err := storeSessionID(sessionID)
+	if err != nil {
+		return fmt.Errorf("reset memoryv2 session: %w", err)
+	}
+
+	if err := s.memoryV2.repo.DeleteSessionBundle(ctx, sid); err != nil {
 		return fmt.Errorf("reset memoryv2 session: %w", err)
 	}
 
 	return nil
+}
+
+// storeSessionID는 빈 ID를 거절한다. 빈 ID는 모든 호출자가 `chatbot:session:{}:*` 번들 하나를 공유하게 만든다.
+func storeSessionID(sessionID string) (string, error) {
+	sid := strings.TrimSpace(sessionID)
+	if sid == "" {
+		return "", errSessionIDRequired
+	}
+
+	return sid, nil
 }
 
 func (s *Store) CloseContext(ctx context.Context) error {

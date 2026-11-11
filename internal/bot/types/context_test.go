@@ -108,46 +108,6 @@ func TestSessionThreadKeyNilReceiver(t *testing.T) {
 	}
 }
 
-func TestSessionKeyArgsPrefersActiveSession(t *testing.T) {
-	m := MessageContext{
-		ActiveSessionID: "session-id",
-		RoomID:          testRoomID,
-		ThreadID:        "thread",
-		UserID:          testUserID,
-	}
-
-	got := m.SessionKeyArgs()
-	want := SessionStoreKeys{RoomID: "session-id"}
-
-	if got != want {
-		t.Fatalf("SessionKeyArgs with ActiveSessionID = %+v, want %+v", got, want)
-	}
-}
-
-func TestSessionKeyArgsRequiresResolvedSession(t *testing.T) {
-	m := MessageContext{
-		ActiveSessionID: "",
-		RoomID:          testRoomID,
-		ThreadID:        "  thread  ",
-		UserID:          testUserID,
-	}
-
-	got := m.SessionKeyArgs()
-	want := SessionStoreKeys{}
-
-	if got != want {
-		t.Fatalf("unresolved SessionKeyArgs = %+v, want %+v", got, want)
-	}
-}
-
-func TestSessionKeyArgsNilReceiver(t *testing.T) {
-	var m *MessageContext
-
-	if got := m.SessionKeyArgs(); got != (SessionStoreKeys{}) {
-		t.Fatalf("nil receiver SessionKeyArgs = %+v, want zero", got)
-	}
-}
-
 func TestRequestTimeoutRemainingUsesCtxDeadlineFirst(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

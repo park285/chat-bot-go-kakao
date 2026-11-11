@@ -212,7 +212,7 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		svc.handleAskCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
+		svc.handleAskCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ChatLogID: testDefaultChatLogID}, parse.ParsedCommand{Prompt: testHello})
 	}()
 
 	select {

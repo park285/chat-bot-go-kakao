@@ -5,24 +5,17 @@ import (
 	"fmt"
 )
 
-func (s *Store) RemoveAppliedExchange(ctx context.Context, roomID, threadID, userID, idempotencyKey string) error {
-	if err := s.ensureIdempotencyRepository(); err != nil {
-		return fmt.Errorf("remove applied exchange: %w", err)
-	}
-
-	if err := s.memoryV2.repo.RemoveAppliedExchange(ctx, sessionScopeID(roomID, threadID, userID), idempotencyKey); err != nil {
-		return fmt.Errorf("remove applied exchange: %w", err)
-	}
-
-	return nil
-}
-
-func (s *Store) RemoveManagedAppliedExchange(ctx context.Context, sessionID, idempotencyKey string) error {
+func (s *Store) RemoveAppliedExchange(ctx context.Context, sessionID, idempotencyKey string) error {
 	if err := s.ensureIdempotencyRepository(); err != nil {
 		return fmt.Errorf("remove managed applied exchange: %w", err)
 	}
 
-	if err := s.memoryV2.repo.RemoveAppliedExchange(ctx, sessionScopeID(sessionID, "", ""), idempotencyKey); err != nil {
+	sid, err := storeSessionID(sessionID)
+	if err != nil {
+		return fmt.Errorf("remove managed applied exchange: %w", err)
+	}
+
+	if err := s.memoryV2.repo.RemoveAppliedExchange(ctx, sid, idempotencyKey); err != nil {
 		return fmt.Errorf("remove managed applied exchange: %w", err)
 	}
 

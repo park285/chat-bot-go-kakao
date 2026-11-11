@@ -30,11 +30,6 @@ func (s *Service) Close() error {
 }
 
 func (s *Service) CloseContext(ctx context.Context) error {
-	// app은 생성 실패 시에도 nil *Service를 closer로 넘기므로 nil 수신자를 정상 종료로 받는다.
-	if s == nil {
-		return nil
-	}
-
 	var errs []error
 
 	if s.questionPruner != nil {
@@ -313,10 +308,6 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *types.MessageConte
 // resolveSessionAndAcquireAsk는 session→ask 순서로 두 lock을 겹쳐 잡아
 // active session resolve와 ask admission 사이의 삭제 선점을 막는다.
 func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.MessageContext) (func(), bool) {
-	if s.catalog == nil {
-		return s.acquireUserLock(ctx, meta, types.LockScopeAsk, askLockTimeout(s))
-	}
-
 	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return nil, false
@@ -338,10 +329,6 @@ func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.Me
 }
 
 func (s *Service) resolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
-	if s.catalog == nil {
-		return true
-	}
-
 	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return false

@@ -19,25 +19,25 @@ func TestRequiredVideoBudgetRejectsUnresolvedProviderModel(t *testing.T) {
 
 	const model = "publishers/google/models/gemini-4-argon"
 
-	compacted, err := store.CompactBeforeGeneration(t.Context(), "video-budget", "", "", model, 999999, true)
+	compacted, err := store.CompactBeforeGeneration(t.Context(), "video-budget", model, 999999, true)
 
 	if err == nil || compacted || generator.calls != 0 {
 		t.Fatalf("unresolved budget admitted media: compacted=%t err=%v model_calls=%d", compacted, err, generator.calls)
 	}
 
-	compacted, err = store.CompactBeforeGeneration(t.Context(), "text-budget", "", "", model, 999999, false)
+	compacted, err = store.CompactBeforeGeneration(t.Context(), "text-budget", model, 999999, false)
 	if err != nil || compacted {
 		t.Fatalf("ordinary text unknown-window contract changed: compacted=%t err=%v", compacted, err)
 	}
 
 	store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{model: 272000}, 0)
-	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", "", "", model, 999999, true)
+	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", model, 999999, true)
 
 	if err == nil || compacted {
 		t.Fatalf("explicit but exceeded media budget admitted input: compacted=%t err=%v", compacted, err)
 	}
 
-	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", "", "", model, 200000, true)
+	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", model, 200000, true)
 	if err != nil || compacted {
 		t.Fatalf("valid explicit media budget rejected input: compacted=%t err=%v", compacted, err)
 	}
@@ -72,7 +72,7 @@ func TestArgonInputAdmissionSeparatesCompactionBudget(t *testing.T) {
 				store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
 			}
 
-			compacted, err := store.CompactBeforeGeneration(t.Context(), "argon-admission", "", "", "gemini-4-argon", tc.inputTokens, tc.requireBudget)
+			compacted, err := store.CompactBeforeGeneration(t.Context(), "argon-admission", "gemini-4-argon", tc.inputTokens, tc.requireBudget)
 			if (err != nil) != tc.wantError || compacted || generator.calls != 0 {
 				t.Fatalf("admission = compacted %t, error %v, patch calls %d; want error %t without history compaction", compacted, err, generator.calls, tc.wantError)
 			}
@@ -118,7 +118,7 @@ func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 		t.Fatal("append did not establish overflow state")
 	}
 
-	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "", "", "gemini-4-argon", 1048577, true)
+	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "gemini-4-argon", 1048577, true)
 	if err == nil || compacted || generator.calls != 0 {
 		t.Fatalf("overflow bypassed emergency admission: compacted=%t err=%v model_calls=%d", compacted, err, generator.calls)
 	}
@@ -150,11 +150,11 @@ func TestInputAdmissionLimitMatchesPreGenerationRejection(t *testing.T) {
 				t.Fatalf("InputAdmissionLimit() = %d, want a known limit", limit)
 			}
 
-			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-below", "", "", "gemini-4-argon", limit-1, true); err != nil {
+			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-below", "gemini-4-argon", limit-1, true); err != nil {
 				t.Fatalf("input below limit %d rejected: %v", limit, err)
 			}
 
-			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-at", "", "", "gemini-4-argon", limit, true); err == nil {
+			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-at", "gemini-4-argon", limit, true); err == nil {
 				t.Fatalf("input at limit %d admitted", limit)
 			}
 		})

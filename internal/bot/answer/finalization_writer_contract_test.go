@@ -17,7 +17,7 @@ func writerStagedReply() usage.StagedReply {
 		CanonicalMessageID: "  " + writerKey + "  ",
 		RoomID:             writerRoom,
 		UserID:             writerUser,
-		SessionThreadID:    writerThread,
+		ActiveSessionID:    writerSession,
 		StorageText:        writerAnswer,
 		Model:              writerModel,
 		ReplyText:          "wire-payload-is-not-session-storage",
@@ -32,43 +32,18 @@ func writerStagedReply() usage.StagedReply {
 func TestWriterUsesOnlyAppendCapabilitiesAndStoredTarget(t *testing.T) {
 	t.Parallel()
 
-	for _, managed := range []bool{false, true} {
-		name := "thread"
+	events := []string{}
+	appender := &recordingAppender{events: &events}
+	metadata := &recordingMetadata{events: &events}
+	writer := NewFinalizationWriter(appender, metadata, nil, testLogger(), time.Second)
+	want := appendRecord{sessionID: writerSession, roomID: writerRoom, userID: writerUser, prompt: writerPrompt, answer: writerAnswer, model: writerModel, key: writerKey, usage: ai.TokenUsage{
+		InputTokens: 101, OutputTokens: 23, TotalTokens: 124, CachedInput: 17, ReasoningOutput: 5,
+	}}
 
-		if managed {
-			name = "managed"
-		}
-
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			events := []string{}
-			appender := &recordingAppender{events: &events}
-			metadata := &recordingMetadata{events: &events}
-			writer := NewFinalizationWriter(appender, metadata, nil, testLogger(), time.Second)
-			staged := writerStagedReply()
-			want := appendRecord{roomID: writerRoom, threadID: writerThread, userID: writerUser, prompt: writerPrompt, answer: writerAnswer, model: writerModel, key: writerKey, usage: ai.TokenUsage{
-				InputTokens: 101, OutputTokens: 23, TotalTokens: 124, CachedInput: 17, ReasoningOutput: 5,
-			}}
-
-			if managed {
-				staged.ActiveSessionID = writerSession
-				want.sessionID = writerSession
-				want.threadID = ""
-			}
-
-			require.True(t, writer.finalizeStaged(t.Context(), staged, writerPrompt))
-			require.Equal(t, []appendRecord{want}, appender.calls)
-
-			if managed {
-				require.Equal(t, []string{"append", "metadata"}, events)
-				require.Equal(t, [][3]string{{writerSession, writerKey, writerPrompt}}, metadata.calls)
-			} else {
-				require.Equal(t, []string{"append"}, events)
-				require.Empty(t, metadata.calls)
-			}
-		})
-	}
+	require.True(t, writer.finalizeStaged(t.Context(), writerStagedReply(), writerPrompt))
+	require.Equal(t, []appendRecord{want}, appender.calls)
+	require.Equal(t, []string{"append", "metadata"}, events)
+	require.Equal(t, [][3]string{{writerSession, writerKey, writerPrompt}}, metadata.calls)
 }
 
 func TestWriterFailureStopsRemainingEffects(t *testing.T) {
@@ -99,8 +74,6 @@ func TestWriterFailureStopsRemainingEffects(t *testing.T) {
 			metrics := &appendMetrics{}
 			staged := writerStagedReply()
 
-			staged.ActiveSessionID = writerSession
-
 			if tc.missingKey {
 				staged.CanonicalMessageID = "  "
 			}
@@ -129,8 +102,6 @@ func TestWriterRetryPreservesOnceKeyAfterMetadataFailure(t *testing.T) {
 	writer := NewFinalizationWriter(appender, metadata, nil, testLogger(), time.Second)
 	staged := writerStagedReply()
 
-	staged.ActiveSessionID = writerSession
-
 	require.False(t, writer.finalizeStaged(t.Context(), staged, writerPrompt))
 
 	metadata.err = nil
@@ -156,9 +127,8 @@ func TestWriterCleanupPreservesOptionalCapabilityAndErrorCause(t *testing.T) {
 	require.ErrorIs(t, writer.cleanupStagedMarker(t.Context(), staged), cause)
 	require.NoError(t, cleaner.errorsAtCall[0])
 	require.ErrorIs(t, cleaner.contexts[0].Err(), context.Canceled)
-	require.Equal(t, []appendRecord{{roomID: writerRoom, threadID: writerThread, userID: writerUser, key: writerKey}}, cleaner.calls)
+	require.Equal(t, []appendRecord{{sessionID: writerSession, key: writerKey}}, cleaner.calls)
 
-	staged.ActiveSessionID = writerSession
 	cleaner.err = nil
 
 	require.NoError(t, writer.cleanupStagedMarker(t.Context(), staged))

@@ -387,6 +387,7 @@ func TestServiceAttributesExplicitReplyQuoteBlock(t *testing.T) {
 		Text:               "!질문 요약해줘",
 		RoomID:             captureTestRoomID,
 		UserID:             captureTestUserID,
+		ChatLogID:          testDefaultChatLogID,
 		Type:               "26",
 		Attachment:         `{"src_type":"1","srcLogId":"source-log","src_message":"blocked-marker 원문"}`,
 		CanonicalMessageID: "message:explicit-reply-guard-attribution",

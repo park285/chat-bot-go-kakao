@@ -27,7 +27,7 @@ func (g *videoBudgetGenerator) CountInputTokens(context.Context, *ai.CompletionR
 
 type videoBudgetSessions struct{ groundingRequestSessions }
 
-func (*videoBudgetSessions) CompactBeforeGeneration(_ context.Context, _, _, _, _ string, tokens int, requireBudget bool) (bool, error) {
+func (*videoBudgetSessions) CompactBeforeGeneration(_ context.Context, _, _ string, tokens int, requireBudget bool) (bool, error) {
 	if requireBudget && tokens >= 10000 {
 		return false, errVideoBudget
 	}
@@ -113,7 +113,7 @@ type admissionSessions struct {
 
 func (s *admissionSessions) InputAdmissionLimit(string) int { return s.limit }
 
-func (s *admissionSessions) CompactBeforeGeneration(_ context.Context, _, _, _, _ string, tokens int, _ bool) (bool, error) {
+func (s *admissionSessions) CompactBeforeGeneration(_ context.Context, _, _ string, tokens int, _ bool) (bool, error) {
 	s.inputs = append(s.inputs, tokens)
 
 	if tokens >= s.limit {

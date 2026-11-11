@@ -83,12 +83,8 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
 
-	if sessions.loadThread != "" {
-		t.Fatalf("session load thread = %q, want room/user root for ChatLog graft", sessions.loadThread)
-	}
-
-	if sessions.appendedThread != "" {
-		t.Fatalf("session append thread = %q, want room/user root for ChatLog graft", sessions.appendedThread)
+	if sessions.loadSession == "" {
+		t.Fatal("session load used no resolved session for the ChatLog root")
 	}
 
 	if len(replier.commands) != 1 {

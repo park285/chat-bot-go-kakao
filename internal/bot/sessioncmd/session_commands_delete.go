@@ -18,7 +18,7 @@ const sessionDeleteAttempts = 2
 const sessionDeleteProbeLimit = 1000
 
 func (s Controller) HandleSessionDeleteCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
+	if s.Deps.MetadataRepo == nil {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return

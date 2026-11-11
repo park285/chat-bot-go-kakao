@@ -210,7 +210,7 @@ type stubCompactingSessionStore struct {
 	err          error
 }
 
-func (s *stubCompactingSessionStore) CompactBeforeGeneration(_ context.Context, _, _, _, _ string, inputTokens int, _ bool) (bool, error) {
+func (s *stubCompactingSessionStore) CompactBeforeGeneration(_ context.Context, _, _ string, inputTokens int, _ bool) (bool, error) {
 	s.compactCalls++
 
 	s.compactInput = append(s.compactInput, inputTokens)

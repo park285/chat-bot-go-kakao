@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
@@ -83,19 +82,8 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 	}, nil
 }
 
-// imageStreamStatusError는 오류 본문 읽기가 실패하거나 providerErrorBodyReadTimeout에 걸리면 본문을 버리고
-// 상태와 request ID만 남긴다.
 func imageStreamStatusError(resp *http.Response) *ai.ProviderStatusError {
-	timer := time.AfterFunc(providerErrorBodyReadTimeout, func() { _ = resp.Body.Close() })
-	raw, err := readBoundedErrorBody(resp.Body)
-
-	timer.Stop()
-
-	if err != nil {
-		raw = nil
-	}
-
-	statusErr := providerStatusErrorFromBody("image generation streaming", resp.StatusCode, raw)
+	statusErr := providerStatusErrorFromBody("image generation streaming", resp.StatusCode, readStreamErrorBody(resp.Body))
 
 	statusErr.RequestID = resp.Header.Get(providerRequestIDHeader)
 

@@ -10,7 +10,6 @@ import (
 
 const (
 	writerRoom    = "finalizer-room"
-	writerThread  = "finalizer-thread"
 	writerUser    = "finalizer-user"
 	writerSession = "finalizer-session"
 	writerKey     = "finalizer-canonical"
@@ -22,7 +21,6 @@ const (
 type appendRecord struct {
 	sessionID string
 	roomID    string
-	threadID  string
 	userID    string
 	prompt    string
 	answer    string
@@ -60,11 +58,7 @@ func (s *recordingAppender) record(ctx context.Context, entry appendRecord) erro
 	return s.err
 }
 
-func (s *recordingAppender) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
-	return s.record(ctx, appendRecord{roomID: roomID, threadID: threadID, userID: userID, prompt: prompt, answer: answer, usage: usage, model: model, key: idempotencyKey})
-}
-
-func (s *recordingAppender) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
+func (s *recordingAppender) AppendTurnPairIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	return s.record(ctx, appendRecord{sessionID: sessionID, roomID: roomID, userID: userID, prompt: prompt, answer: answer, usage: usage, model: model, key: idempotencyKey})
 }
 
@@ -100,15 +94,7 @@ type recordingCleaner struct {
 	err          error
 }
 
-func (s *recordingCleaner) RemoveAppliedExchange(ctx context.Context, roomID, threadID, userID, key string) error {
-	s.calls = append(s.calls, appendRecord{roomID: roomID, threadID: threadID, userID: userID, key: key})
-	s.contexts = append(s.contexts, ctx)
-	s.errorsAtCall = append(s.errorsAtCall, ctx.Err())
-
-	return s.err
-}
-
-func (s *recordingCleaner) RemoveManagedAppliedExchange(ctx context.Context, sessionID, key string) error {
+func (s *recordingCleaner) RemoveAppliedExchange(ctx context.Context, sessionID, key string) error {
 	s.calls = append(s.calls, appendRecord{sessionID: sessionID, key: key})
 	s.contexts = append(s.contexts, ctx)
 	s.errorsAtCall = append(s.errorsAtCall, ctx.Err())

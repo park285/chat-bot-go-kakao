@@ -253,6 +253,7 @@ func assertCanonicalReferenceGrounding(
 		Text:       "!질문 동일조건으로 비교",
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
+		ChatLogID:  testDefaultChatLogID,
 		Type:       webhook.MessageTypeReply,
 		Attachment: attachment,
 	}
@@ -340,6 +341,7 @@ func TestServiceGroundsType71ThumbnailOnly(t *testing.T) {
 		Text:       askCompareCommand,
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
+		ChatLogID:  testDefaultChatLogID,
 		Type:       webhook.MessageTypeReply,
 		Attachment: canonicalType71ThumbnailOnlyAttachment,
 	})

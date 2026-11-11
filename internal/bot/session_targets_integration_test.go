@@ -123,7 +123,7 @@ func seedManagedTarget(t *testing.T, metadata *session.PGMetadataRepo, catalog *
 		t.Fatal(err)
 	}
 
-	if err := store.AppendTurnPairManagedIdempotent(t.Context(), id, "room-alias", user, content, "answer", ai.TokenUsage{}, "fixture", "seed:"+id); err != nil {
+	if err := store.AppendTurnPairIdempotent(t.Context(), id, "room-alias", user, content, "answer", ai.TokenUsage{}, "fixture", "seed:"+id); err != nil {
 		t.Fatal(err)
 	}
 

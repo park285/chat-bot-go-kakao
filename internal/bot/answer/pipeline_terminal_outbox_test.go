@@ -36,7 +36,6 @@ func TestRunPipeline_TerminalStageSkipsSendAndSideEffects(t *testing.T) {
 	for _, terminal := range []usage.StagedReply{
 		{CanonicalMessageID: "message:finalized", ActiveSessionID: "session-1", Finalized: true},
 		{CanonicalMessageID: "message:canceled", ActiveSessionID: "session-1", Canceled: true},
-		{CanonicalMessageID: "message:unmanaged", RoomID: "room-1", UserID: "user-1", SessionThreadID: "thread-original", Finalized: true},
 	} {
 		runtime := &stubRuntime{stagedReply: terminal, stagedReplyFound: true}
 		sessions := &recordingIdempotentSessionStore{stubSessionStore: &stubSessionStore{}}
@@ -53,10 +52,7 @@ func TestRunPipeline_TerminalStageSkipsSendAndSideEffects(t *testing.T) {
 		assert.Zero(t, sessions.appendCalls)
 		assert.Equal(t, 1, sessions.cleanupCalls)
 		assert.Equal(t, terminal.CanonicalMessageID, sessions.lastCleanupID)
-
-		if terminal.ActiveSessionID == "" {
-			assert.Equal(t, terminal.SessionThreadID, sessions.lastCleanupThreadID)
-		}
+		assert.Equal(t, terminal.ActiveSessionID, sessions.lastCleanupSID)
 
 		assert.Zero(t, runtime.clearCalls)
 	}

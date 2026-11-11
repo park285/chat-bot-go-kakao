@@ -1,6 +1,8 @@
 package websearch
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -36,6 +38,32 @@ func TestResultNormalizedKeepsHTTPSUniqueBounded(t *testing.T) {
 	}
 }
 
+func TestResultNormalizedFillsEmptyTitleFromLaterDuplicate(t *testing.T) {
+	t.Parallel()
+
+	result := Result{Sources: []ai.Citation{
+		{Title: "", URL: "https://www.a.example/1"},
+		{Title: "B", URL: "https://b.example/2"},
+		{Title: "C", URL: "https://c.example/3"},
+		{Title: "D", URL: "https://d.example/4"},
+		{Title: " \t ", URL: "https://WWW.A.example/1"},
+		{Title: "B later", URL: "https://B.example/2"},
+		{Title: "E", URL: "https://e.example/5"},
+		{Title: "  A  title ", URL: "HTTPS://www.a.example/1"},
+		{Title: "A again", URL: "https://www.a.example/1"},
+	}}.Normalized()
+
+	want := []ai.Citation{
+		{Title: "A title", URL: "https://www.a.example/1"},
+		{Title: "B", URL: "https://b.example/2"},
+		{Title: "C", URL: "https://c.example/3"},
+		{Title: "D", URL: "https://d.example/4"},
+	}
+	if !slices.Equal(result.Sources, want) {
+		t.Fatalf("sources = %+v, want %+v", result.Sources, want)
+	}
+}
+
 func TestResultSearchedRequiresBriefAndRequests(t *testing.T) {
 	t.Parallel()
 
@@ -61,6 +89,9 @@ func TestValidSourceURLRejectsNonPublicIPLiteral(t *testing.T) {
 		"https://240.0.0.1/reserved",
 		"https://[2001:db8::1]/documentation",
 		"https://[ff02::1]/multicast",
+		"https://[2606:4700:4700::1111%25eth0]/zoned-global",
+		"https://[fc00::1%25eth0]/zoned-unique-local",
+		"https://[::ffff:8.8.8.8%25eth0]/zoned-mapped",
 	} {
 		t.Run(raw, func(t *testing.T) {
 			t.Parallel()
@@ -74,6 +105,46 @@ func TestValidSourceURLRejectsNonPublicIPLiteral(t *testing.T) {
 	for _, raw := range []string{"https://8.8.8.8/dns", "https://[2606:4700:4700::1111]/dns", "https://example.com/doc"} {
 		if !ValidSourceURL(raw) {
 			t.Fatalf("ValidSourceURL(%q) rejected a public source", raw)
+		}
+	}
+}
+
+func TestValidSourceURLRequiresASCIILDHHostname(t *testing.T) {
+	t.Parallel()
+
+	label63 := strings.Repeat("a", 63)
+	hostname253 := strings.Repeat(label63+".", 3) + strings.Repeat("b", 61)
+
+	for _, raw := range []string{
+		"https://한국.kr/idn",
+		"https://%ED%95%9C%EA%B5%AD.kr/percent-encoded-idn",
+		"https://evil.com&x/sub-delim",
+		"https://a<b>.com/angle",
+		"https://a%25b.com/percent",
+		"https://my_host.example/underscore",
+		"https://-a.example/leading-hyphen",
+		"https://a-.example/trailing-hyphen",
+		"https://a..b/empty-label",
+		"https://" + label63 + "a.example/label-too-long",
+		"https://" + hostname253 + "b/hostname-too-long",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+
+			if ValidSourceURL(raw) {
+				t.Fatalf("ValidSourceURL(%q) accepted a non-LDH hostname", raw)
+			}
+		})
+	}
+
+	for _, raw := range []string{
+		"https://xn--3e0b707e.kr/punycode",
+		"https://EXAMPLE.com./upper-trailing-dot",
+		"https://" + label63 + ".example/label-limit",
+		"https://" + hostname253 + "/hostname-limit",
+	} {
+		if !ValidSourceURL(raw) {
+			t.Fatalf("ValidSourceURL(%q) rejected an ASCII LDH hostname", raw)
 		}
 	}
 }

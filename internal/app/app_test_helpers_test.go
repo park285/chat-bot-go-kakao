@@ -318,6 +318,7 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 		QuotaPool:    quotaPool,
 		ValkeyClient: setup.valkeyClient,
 		SessionStore: setup.sessionStore,
+		Catalog:      session.NewValkeySessionCatalog(setup.valkeyClient, time.Hour),
 		MsgProvider:  setup.msgProvider,
 		PromptStore:  setup.promptStore,
 	})

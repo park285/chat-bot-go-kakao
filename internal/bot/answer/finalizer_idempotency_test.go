@@ -2,7 +2,6 @@ package answer
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,9 +11,9 @@ import (
 )
 
 const (
-	idempotencyTestRoomID   = "room-1"
-	idempotencyTestThreadID = "thread-1"
-	idempotencyTestUserID   = "user-1"
+	idempotencyTestRoomID    = "room-1"
+	idempotencyTestSessionID = "session-1"
+	idempotencyTestUserID    = "user-1"
 )
 
 func TestFinalizeStagedAnswerPropagatesCanonicalIdempotencyKey(t *testing.T) {
@@ -24,7 +23,7 @@ func TestFinalizeStagedAnswerPropagatesCanonicalIdempotencyKey(t *testing.T) {
 	ctrl := Controller{Deps: Deps{Sessions: sessions, Logger: testLogger()}}
 	staged := usage.StagedReply{
 		CanonicalMessageID: "message:canonical-1", RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
-		SessionThreadID: idempotencyTestThreadID, StorageText: testAnswerText, Model: testModel,
+		ActiveSessionID: idempotencyTestSessionID, StorageText: testAnswerText, Model: testModel,
 	}
 
 	if ok := finalizationWriterForTest(ctrl.Deps).finalizeStaged(t.Context(), staged, "prompt"); !ok {
@@ -43,7 +42,7 @@ func TestFinalizeStagedAnswerFailsClosedWithoutIdempotencyKey(t *testing.T) {
 	ctrl := Controller{Deps: Deps{Sessions: sessions, Metrics: metrics, Logger: testLogger()}}
 	staged := usage.StagedReply{
 		RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
-		SessionThreadID: idempotencyTestThreadID, StorageText: testAnswerText, Model: testModel,
+		ActiveSessionID: idempotencyTestSessionID, StorageText: testAnswerText, Model: testModel,
 	}
 
 	if ok := finalizationWriterForTest(ctrl.Deps).finalizeStaged(t.Context(), staged, "prompt"); ok {
@@ -61,7 +60,7 @@ func TestFinalizeStagedAnswerIncrementsManagedMetadataOnceAcrossRetry(t *testing
 	metadata := &stubMetadataRepo{}
 	ctrl := Controller{Deps: Deps{Sessions: sessions, MetadataRepo: metadata, Logger: testLogger()}}
 	staged := usage.StagedReply{
-		CanonicalMessageID: "message:metadata-once", ActiveSessionID: "session-1",
+		CanonicalMessageID: "message:metadata-once", ActiveSessionID: idempotencyTestSessionID,
 		RoomID: idempotencyTestRoomID, UserID: idempotencyTestUserID,
 		StorageText: testAnswerText, Model: testModel,
 	}
@@ -104,22 +103,8 @@ type recordingIdempotentSessionStore struct {
 	lastIdempotencyKey string
 }
 
-func (s *recordingIdempotentSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, tokenUsage ai.TokenUsage, model, idempotencyKey string) error {
+func (s *recordingIdempotentSessionStore) AppendTurnPairIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, tokenUsage ai.TokenUsage, model, idempotencyKey string) error {
 	s.lastIdempotencyKey = idempotencyKey
 
-	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, prompt, answer, tokenUsage, model); err != nil {
-		return fmt.Errorf("record idempotent append: %w", err)
-	}
-
-	return nil
-}
-
-func (s *recordingIdempotentSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, tokenUsage ai.TokenUsage, model, idempotencyKey string) error {
-	s.lastIdempotencyKey = idempotencyKey
-
-	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, prompt, answer, tokenUsage, model); err != nil {
-		return fmt.Errorf("record managed idempotent append: %w", err)
-	}
-
-	return nil
+	return s.stubSessionStore.AppendTurnPairIdempotent(ctx, sessionID, roomID, userID, prompt, answer, tokenUsage, model, idempotencyKey)
 }

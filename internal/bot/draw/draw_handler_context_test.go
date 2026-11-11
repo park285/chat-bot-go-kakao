@@ -14,19 +14,15 @@ import (
 )
 
 type recordingDrawSessionStore struct {
-	sess       session.Session
-	loads      int
-	lastRoom   string
-	lastThread string
-	lastUser   string
+	sess        session.Session
+	loads       int
+	lastSession string
 }
 
-func (s *recordingDrawSessionStore) Load(_ context.Context, roomID, threadID, userID string) (session.Session, error) {
+func (s *recordingDrawSessionStore) Load(_ context.Context, sessionID string) (session.Session, error) {
 	s.loads++
 
-	s.lastRoom = roomID
-	s.lastThread = threadID
-	s.lastUser = userID
+	s.lastSession = sessionID
 
 	return s.sess, nil
 }
@@ -169,9 +165,7 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 	assert.Contains(t, request.prompt, "작은 별 모양 브로치를 단 탐정")
 	assert.Contains(t, request.prompt, "Latest image request")
 	assert.Contains(t, request.prompt, "그 캐릭터를 전신 일러스트로 그려줘")
-	assert.Equal(t, "resolved-draw-session", sessions.lastRoom)
-	assert.Empty(t, sessions.lastThread)
-	assert.Empty(t, sessions.lastUser)
+	assert.Equal(t, "resolved-draw-session", sessions.lastSession)
 }
 
 func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {
@@ -189,9 +183,7 @@ func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {
 
 	require.Nil(t, request.edit)
 	assert.Contains(t, request.prompt, "active session character has a red scarf.")
-	assert.Equal(t, "active-session", sessions.lastRoom)
-	assert.Empty(t, sessions.lastThread)
-	assert.Empty(t, sessions.lastUser)
+	assert.Equal(t, "active-session", sessions.lastSession)
 }
 
 func TestHandleDrawImageEditCommandSyntax_DoesNotStorePendingImageEdit(t *testing.T) {

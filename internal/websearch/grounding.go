@@ -18,6 +18,11 @@ const (
 	MaxSourceTitleBytes = 256
 )
 
+const (
+	maxSourceHostnameBytes = 253
+	maxSourceLabelBytes    = 63
+)
+
 // unsafeSourcePrefixes는 global unicast이지만 공개 출처로 볼 수 없는 사설·공유·문서·벤치마크·예약 대역이다.
 var unsafeSourcePrefixes = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
@@ -65,13 +70,15 @@ func (r Result) Searched() bool {
 	return r.SearchRequests > 0 && strings.TrimSpace(r.Brief) != ""
 }
 
+// 개수 상한에 닿은 뒤의 항목도 같은 URL 앞 항목의 빈 제목을 채우는 데 쓴다.
 func (r Result) Normalized() Result {
 	out := Result{
 		Brief:          strings.TrimSpace(r.Brief),
 		SearchRequests: max(r.SearchRequests, 0),
 	}
 
-	seen := make(map[string]struct{}, len(r.Sources))
+	indexByKey := make(map[string]int, MaxSources)
+	untitled := make([]bool, 0, MaxSources)
 
 	for _, source := range r.Sources {
 		sourceURL := strings.TrimSpace(source.URL)
@@ -79,18 +86,25 @@ func (r Result) Normalized() Result {
 			continue
 		}
 
+		title, displayable := cleanSourceTitle(source.Title)
 		key := strings.ToLower(sourceURL)
-		if _, exists := seen[key]; exists {
+
+		if index, exists := indexByKey[key]; exists {
+			if untitled[index] && displayable {
+				out.Sources[index].Title = title
+				untitled[index] = false
+			}
+
 			continue
 		}
 
-		seen[key] = struct{}{}
-
-		out.Sources = append(out.Sources, ai.Citation{Title: NormalizeSourceTitle(source.Title, sourceURL), URL: sourceURL})
-
 		if len(out.Sources) == MaxSources {
-			break
+			continue
 		}
+
+		untitled = append(untitled, title == "")
+		indexByKey[key] = len(out.Sources)
+		out.Sources = append(out.Sources, ai.Citation{Title: NormalizeSourceTitle(source.Title, sourceURL), URL: sourceURL})
 	}
 
 	return out
@@ -112,14 +126,42 @@ func ValidSourceURL(sourceURL string) bool {
 		return false
 	}
 
-	if address, parseErr := netip.ParseAddr(hostname); parseErr == nil && unsafeSourceAddress(address) {
+	if address, parseErr := netip.ParseAddr(hostname); parseErr == nil {
+		return !unsafeSourceAddress(address)
+	}
+
+	return validSourceHostname(hostname)
+}
+
+// validSourceHostname은 net/url이 이미 퍼센트 디코딩한 host를 받으므로 인코딩된 비ASCII host도 여기서 걸러진다.
+func validSourceHostname(hostname string) bool {
+	if len(hostname) > maxSourceHostnameBytes {
 		return false
+	}
+
+	for label := range strings.SplitSeq(hostname, ".") {
+		if label == "" || len(label) > maxSourceLabelBytes || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+
+		for i := range len(label) {
+			char := label[i]
+			if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '-' {
+				return false
+			}
+		}
 	}
 
 	return true
 }
 
+// unsafeSourceAddress는 zone이 붙은 주소를 대역과 무관하게 거절한다. Zone 검사는 Unmap·대역 검사보다 먼저 와야 하는데,
+// Unmap은 IPv4-mapped 주소의 zone을 버리고 netip.Prefix.Contains는 zone 주소에 늘 false이기 때문이다.
 func unsafeSourceAddress(address netip.Addr) bool {
+	if address.Zone() != "" {
+		return true
+	}
+
 	address = address.Unmap()
 	if !address.IsGlobalUnicast() {
 		return true
@@ -135,11 +177,8 @@ func unsafeSourceAddress(address netip.Addr) bool {
 }
 
 func NormalizeSourceTitle(title, sourceURL string) string {
-	title = strings.Join(strings.FieldsFunc(title, func(char rune) bool {
-		return unicode.IsSpace(char) || unicode.IsControl(char) || unicode.Is(unicode.Bidi_Control, char)
-	}), " ")
-	if title != "" && len(title) <= MaxSourceTitleBytes {
-		return title
+	if cleaned, displayable := cleanSourceTitle(title); displayable {
+		return cleaned
 	}
 
 	parsed, err := url.Parse(sourceURL)
@@ -148,4 +187,12 @@ func NormalizeSourceTitle(title, sourceURL string) string {
 	}
 
 	return strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.")
+}
+
+func cleanSourceTitle(raw string) (title string, displayable bool) {
+	title = strings.Join(strings.FieldsFunc(raw, func(char rune) bool {
+		return unicode.IsSpace(char) || unicode.IsControl(char) || unicode.Is(unicode.Bidi_Control, char)
+	}), " ")
+
+	return title, title != "" && len(title) <= MaxSourceTitleBytes
 }

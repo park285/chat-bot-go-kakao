@@ -154,14 +154,13 @@ func mapRecentTurns(turns []memtypes.Turn) []Turn {
 	return mapped
 }
 
-func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid string, managed bool, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
+func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	model = firstNonEmptyString(strings.TrimSpace(model), s.memoryV2.defaultModel)
 
 	err := s.memoryV2.repo.AppendExchange(ctx, memoryv2.AppendParams{
 		SID:            sid,
 		RoomID:         roomID,
 		UserID:         userID,
-		ManagedSession: managed,
 		IdempotencyKey: idempotencyKey,
 		UserTurn:       memtypes.Turn{Role: memtypes.RoleUser, Content: prompt},
 		AssistTurn:     memtypes.Turn{Role: memtypes.RoleAssistant, Content: answer},

@@ -215,10 +215,6 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 // 다음 append가 즉시 재시도하고, interval은 TTL/4를 넘지 않아 active
 // pointer touch가 굶지 않는다.
 func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client valkey.Client, params AppendParams, now time.Time) {
-	if !params.ManagedSession {
-		return
-	}
-
 	throttleKey := params.RoomID + "\x00" + params.UserID + "\x00" + params.SID
 
 	interval := r.catalogRefreshInterval

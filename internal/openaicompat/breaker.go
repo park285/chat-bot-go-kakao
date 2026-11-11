@@ -185,10 +185,6 @@ func (b *responseBreaker) enterHalfOpen(now time.Time) {
 }
 
 func (b *responseBreaker) afterExecute(ctx context.Context, executionToken breakerExecutionToken, err error) {
-	if b == nil {
-		return
-	}
-
 	resultClass := b.classifyBreakerResult(ctx, err)
 
 	b.mu.Lock()
@@ -292,14 +288,6 @@ func (b *responseBreaker) transitionState(next responseBreakerState) {
 }
 
 func (b *responseBreaker) classifyBreakerResult(ctx context.Context, err error) breakerResultClass {
-	if b == nil {
-		if err == nil {
-			return breakerResultSuccess
-		}
-
-		return breakerResultFailure
-	}
-
 	if err == nil {
 		return breakerResultSuccess
 	}

@@ -52,7 +52,11 @@ provision_db_for_tests() {
 
 provision_valkey_for_tests() {
   if [[ -n "${TEST_VALKEY_ADDR:-}" ]]; then
-    echo "[pre-push] using inherited TEST_VALKEY_ADDR (no ephemeral valkey container)"
+    if [[ "${ALLOW_EXTERNAL_TEST_VALKEY:-}" != "true" ]]; then
+      echo "[pre-push] inherited TEST_VALKEY_ADDR rejected; set ALLOW_EXTERNAL_TEST_VALKEY=true only for a dedicated disposable server" >&2
+      exit 1
+    fi
+    echo "[pre-push] ALLOW_EXTERNAL_TEST_VALKEY=true; using external valkey (no ephemeral container)"
     return 0
   fi
   # RUN_DB_TESTS=false이면 postgres trap이 없으므로 같은 정리 trap을 여기서도 건다.

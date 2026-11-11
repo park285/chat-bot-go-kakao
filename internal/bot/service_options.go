@@ -116,7 +116,7 @@ type ImageOptions struct {
 }
 
 type SessionManagementOptions struct {
-	Catalog            sessioncmd.Catalog  // nil이면 세션 관리 비활성화
+	Catalog            sessioncmd.Catalog  // 필수: nil이면 NewService가 거절한다
 	MetadataRepo       sessionMetadataRepo // nil이면 메타데이터 비활성화
 	SessionMaxCount    int                 // 유저별 세션 최대 수
 	SessionMaxListSize int                 // 세션 목록 최대 항목 수
@@ -237,10 +237,6 @@ func validateWorkerOptions(opts *Options) error {
 }
 
 func validateSessionLimits(opts *Options) error {
-	if opts.Catalog == nil {
-		return nil
-	}
-
 	if opts.SessionMaxCount <= 0 || opts.SessionMaxListSize <= 0 || opts.SessionMaxPinned <= 0 {
 		return errors.New("session max count, list size and pinned must be positive")
 	}

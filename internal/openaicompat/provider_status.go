@@ -14,7 +14,8 @@ import (
 
 const providerRequestIDHeader = "X-Request-Id"
 
-// 이미지 스트림 client는 전체 timeout이 없어 오류 본문을 이 시간까지만 기다린다. 텍스트 경로는 client 전체 timeout이 이 역할을 한다.
+// streamHTTP 요청(이미지 생성 스트림·입력 토큰 집계)은 client 전체 timeout이 없어 오류 본문을 이 시간까지만 기다린다.
+// 텍스트 경로는 client 전체 timeout이 이 역할을 한다.
 const providerErrorBodyReadTimeout = 5 * time.Second
 
 func readBoundedErrorBody(body io.Reader) ([]byte, error) {
@@ -28,6 +29,19 @@ func readBoundedErrorBody(body io.Reader) ([]byte, error) {
 	}
 
 	return raw, nil
+}
+
+func readStreamErrorBody(body io.ReadCloser) []byte {
+	timer := time.AfterFunc(providerErrorBodyReadTimeout, func() { _ = body.Close() })
+	raw, err := readBoundedErrorBody(body)
+
+	timer.Stop()
+
+	if err != nil {
+		return nil
+	}
+
+	return raw
 }
 
 func providerStatusErrorFromAPI(operation string, apiErr *openai.Error) *ai.ProviderStatusError {

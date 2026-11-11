@@ -8,11 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 type ReplyCommand = types.ReplyCommand
@@ -135,33 +133,15 @@ func (r testSessionRuntime) AcquireTargetLock(ctx context.Context, meta *types.M
 }
 
 type stubSessionStore struct {
-	session     session.Session
-	loadErr     error
-	resetErr    error
-	resetCalls  int
-	resetRoom   string
-	resetThread string
-	resetUser   string
+	resetErr     error
+	resetCalls   int
+	resetSession string
 }
 
-func (s *stubSessionStore) Load(context.Context, string, string, string) (session.Session, error) {
-	return s.session, s.loadErr
-}
-
-func (s *stubSessionStore) AppendTurnPair(context.Context, string, string, string, string, string, ai.TokenUsage, string) error {
-	return nil
-}
-
-func (s *stubSessionStore) AppendTurnPairManaged(context.Context, string, string, string, string, string, ai.TokenUsage, string) error {
-	return nil
-}
-
-func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID string) error {
+func (s *stubSessionStore) Reset(_ context.Context, sessionID string) error {
 	s.resetCalls++
 
-	s.resetRoom = roomID
-	s.resetThread = threadID
-	s.resetUser = userID
+	s.resetSession = sessionID
 
 	return s.resetErr
 }

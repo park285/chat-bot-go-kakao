@@ -186,11 +186,11 @@ type questionContextStore struct {
 	sessions map[string]session.Session
 }
 
-func (s *questionContextStore) Load(_ context.Context, id, _, _ string) (session.Session, error) {
+func (s *questionContextStore) Load(_ context.Context, id string) (session.Session, error) {
 	return s.sessions[id], nil
 }
 
-func (s *questionContextStore) AppendTurnPairManagedIdempotent(_ context.Context, id, _, _, prompt, answer string, _ ai.TokenUsage, _, _ string) error {
+func (s *questionContextStore) AppendTurnPairIdempotent(_ context.Context, id, _, _, prompt, answer string, _ ai.TokenUsage, _, _ string) error {
 	state := s.sessions[id]
 
 	state.Turns = append(state.Turns, session.Turn{Role: testRoleUser, Content: prompt}, session.Turn{Role: "assistant", Content: answer})

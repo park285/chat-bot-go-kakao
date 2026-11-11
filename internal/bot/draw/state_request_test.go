@@ -251,8 +251,8 @@ func TestBuildDrawPromptWithSessionContext(t *testing.T) {
 		}
 	}
 
-	if sessions.lastRoom != "active-session" || sessions.lastUser != "" {
-		t.Fatalf("session keys = room %q user %q, want active session room only", sessions.lastRoom, sessions.lastUser)
+	if sessions.lastSession != "active-session" {
+		t.Fatalf("session key = %q, want active session", sessions.lastSession)
 	}
 }
 

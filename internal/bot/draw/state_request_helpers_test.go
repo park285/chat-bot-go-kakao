@@ -137,18 +137,16 @@ func (g *drawTestGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluat
 }
 
 type drawTestSessionStore struct {
-	sess     session.Session
-	err      error
-	loads    int
-	lastRoom string
-	lastUser string
+	sess        session.Session
+	err         error
+	loads       int
+	lastSession string
 }
 
-func (s *drawTestSessionStore) Load(_ context.Context, roomID, _, userID string) (session.Session, error) {
+func (s *drawTestSessionStore) Load(_ context.Context, sessionID string) (session.Session, error) {
 	s.loads++
 
-	s.lastRoom = roomID
-	s.lastUser = userID
+	s.lastSession = sessionID
 
 	if s.err != nil {
 		return session.Session{}, s.err

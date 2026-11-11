@@ -14,10 +14,12 @@ import (
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -50,6 +52,14 @@ func applyTestStateStores(t *testing.T, opts *Options) {
 
 	if opts.UsageRetention == nil {
 		opts.UsageRetention = question.NewPruneRotation()
+	}
+
+	if opts.Catalog == nil {
+		opts.Catalog = &stubCatalogForResolve{}
+
+		if opts.MetadataRepo == nil {
+			opts.MetadataRepo = &stubMetadataRepoForResolve{}
+		}
 	}
 }
 
@@ -153,6 +163,36 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 	}
 }
 
+func TestNewServiceRequiresSessionCatalog(t *testing.T) {
+	t.Parallel()
+
+	for name, catalog := range map[string]sessioncmd.Catalog{
+		"nil":       nil,
+		"typed nil": (*session.ValkeySessionCatalog)(nil),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			replier := &stubReplier{}
+			opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}, AnswerRenderer: identityAnswerRenderer}
+			applyTestWorkerOptions(opts)
+			applyTestStateStores(t, opts)
+			applyStructuredOutputTestOptions(t, opts)
+
+			opts.Catalog = catalog
+
+			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
+				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, slog.New(slog.DiscardHandler))
+			if service != nil {
+				require.NoError(t, service.Close())
+			}
+
+			require.Nil(t, service)
+			require.ErrorContains(t, err, "session catalog is required")
+		})
+	}
+}
+
 func TestNewServiceRejectsNilLogger(t *testing.T) {
 	t.Parallel()
 
@@ -247,9 +287,9 @@ func TestNewServiceRejectsNonPositiveBudgets(t *testing.T) {
 		"usage retention days":       func(o *Options) { o.AIUsageRetentionDays = -1 },
 		"stream notify first delay":  func(o *Options) { o.StreamNotifyFirstDelay = 0 },
 		"stream notify second delay": func(o *Options) { o.StreamNotifySecondDelay = 0 },
-		"session max count":          func(o *Options) { o.Catalog, o.SessionMaxCount = &stubCatalogForResolve{}, 0 },
-		"session max list size":      func(o *Options) { o.Catalog, o.SessionMaxListSize = &stubCatalogForResolve{}, 0 },
-		"session max pinned":         func(o *Options) { o.Catalog, o.SessionMaxPinned = &stubCatalogForResolve{}, 0 },
+		"session max count":          func(o *Options) { o.SessionMaxCount = 0 },
+		"session max list size":      func(o *Options) { o.SessionMaxListSize = 0 },
+		"session max pinned":         func(o *Options) { o.SessionMaxPinned = 0 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

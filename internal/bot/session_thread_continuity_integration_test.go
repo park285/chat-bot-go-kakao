@@ -217,10 +217,6 @@ func resolveContinuityQ2(
 	if q2.ActiveSessionID != rootID || catalog.activeSessionID != rootID {
 		t.Fatalf("Q2 restored session = meta:%q pointer:%q, want root %q", q2.ActiveSessionID, catalog.activeSessionID, rootID)
 	}
-
-	if keys := q2.SessionKeyArgs(); keys.RoomID != rootID || keys.ThreadID != "" || keys.UserID != "" {
-		t.Fatalf("Q2 history keys = %#v, want managed session root key", keys)
-	}
 }
 
 func TestRootOpenedReplyThreadFollowUpReusesSessionThroughPostgresIntegration(t *testing.T) {
@@ -336,10 +332,6 @@ func resolveRootOpenedQ2(
 
 	if catalog.createIndex != 0 {
 		t.Fatalf("CreateSession calls = %d, want 0 for root-opened thread continuation", catalog.createIndex)
-	}
-
-	if keys := q2.SessionKeyArgs(); keys.RoomID != rootID || keys.ThreadID != "" || keys.UserID != "" {
-		t.Fatalf("Q2 history keys = %#v, want managed session root key", keys)
 	}
 }
 

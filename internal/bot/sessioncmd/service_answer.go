@@ -14,10 +14,6 @@ import (
 
 // 활성 포인터는 갱신하지만 다른 root의 대화 재사용 근거로 읽지 않는다.
 func (s Controller) ResolveQuestionSession(ctx context.Context, meta *types.MessageContext) error {
-	if s.Deps.Catalog == nil {
-		return nil
-	}
-
 	if s.Deps.MetadataRepo == nil {
 		return errors.New("resolve question session: session metadata repository is unavailable")
 	}
@@ -48,10 +44,6 @@ func (s Controller) ResolveActiveSession(ctx context.Context, meta *types.Messag
 }
 
 func (s Controller) resolveSession(ctx context.Context, meta *types.MessageContext, create bool) error {
-	if s.Deps.Catalog == nil {
-		return nil
-	}
-
 	if s.Deps.MetadataRepo == nil {
 		return errors.New("resolve active session: session metadata repository is unavailable")
 	}
@@ -199,8 +191,7 @@ func (s Controller) resetSession(ctx context.Context, meta *types.MessageContext
 		return errors.New("reset requires a resolved managed session")
 	}
 
-	keys := meta.SessionKeyArgs()
-	if err := s.Deps.Sessions.Reset(ctx, keys.RoomID, keys.ThreadID, keys.UserID); err != nil {
+	if err := s.Deps.Sessions.Reset(ctx, meta.ActiveSessionID); err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("session_reset_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
@@ -208,7 +199,7 @@ func (s Controller) resetSession(ctx context.Context, meta *types.MessageContext
 		return fmt.Errorf("reset session store: %w", err)
 	}
 
-	if meta.ActiveSessionID != "" && s.Deps.MetadataRepo != nil {
+	if s.Deps.MetadataRepo != nil {
 		if resetErr := s.Deps.MetadataRepo.ResetTurnCount(ctx, meta.ActiveSessionID); resetErr != nil {
 			return fmt.Errorf("reset session metadata: %w", resetErr)
 		}

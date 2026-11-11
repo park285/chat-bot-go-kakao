@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -319,59 +318,6 @@ func TestStreamingStatusErrorsExcludeProviderBody(t *testing.T) {
 	t.Run("image", func(t *testing.T) {
 		_, err := client.runImageGenerationStream(t.Context(), nil, "gpt-test", "png")
 		assertContentFreeStatusError(t, err, providerSecret)
-	})
-}
-
-// 이미지 스트림 client에는 전체 timeout이 없으므로 오류 본문이 멈춰도 읽기 상한 뒤에는 상태 오류로 끝나야 한다.
-func TestImageStreamingStatusErrorBoundsStalledProviderBody(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const providerSecret = "provider-secret-must-not-escape"
-
-		stalled := newBlockingProviderStatusBody()
-		body := struct {
-			io.Reader
-			io.Closer
-		}{
-			Reader: io.MultiReader(strings.NewReader(`{"error":{"type":"server_error","code":"`+providerSecret), stalled),
-			Closer: stalled,
-		}
-		client := &Client{
-			streamHTTP: &http.Client{Transport: providerStatusTestTransport{body: body}},
-			baseURL:    "https://provider.test",
-			apiKey:     "test-key",
-		}
-		started := time.Now()
-		result := make(chan error, 1)
-
-		go func() {
-			_, err := client.runImageGenerationStream(t.Context(), nil, "gpt-test", "png")
-			result <- err
-		}()
-
-		select {
-		case err := <-result:
-			if elapsed := time.Since(started); elapsed < providerErrorBodyReadTimeout {
-				t.Fatalf("returned after %v, want the stalled body read to last until %v", elapsed, providerErrorBodyReadTimeout)
-			}
-
-			if !ai.IsProviderStatus(err, http.StatusBadGateway) {
-				t.Fatalf("error = %v, want provider status 502", err)
-			}
-
-			if got, want := err.Error(), "image generation streaming status 502"; !strings.HasSuffix(got, want) {
-				t.Fatalf("error = %q, want suffix %q", got, want)
-			}
-
-			if strings.Contains(err.Error(), providerSecret) || strings.Contains(err.Error(), "provider-controlled-read-error") {
-				t.Fatalf("error leaked provider body: %v", err)
-			}
-		case <-time.After(providerErrorBodyReadTimeout + time.Second):
-			if err := stalled.Close(); err != nil {
-				t.Errorf("Close() error = %v", err)
-			}
-
-			t.Fatalf("stalled error body was not bounded; result after Close = %v", <-result)
-		}
 	})
 }
 

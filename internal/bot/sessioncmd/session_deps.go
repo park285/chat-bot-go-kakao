@@ -16,6 +16,7 @@ type Controller struct {
 }
 
 type Deps struct {
+	// Catalog는 필수다. 모든 질문·그림 답변이 관리형 세션 ID를 갖는 근거이며 bot.NewService가 nil을 거절한다.
 	Catalog            Catalog
 	MetadataRepo       MetadataRepo
 	ReplyOutbox        SessionReplyDeletionCoordinator
@@ -68,7 +69,7 @@ type MetadataRepo interface {
 }
 
 type SessionStore interface {
-	Reset(ctx context.Context, roomID, threadID, userID string) error
+	Reset(ctx context.Context, sessionID string) error
 }
 
 type SessionReplyDeletionCoordinator interface {

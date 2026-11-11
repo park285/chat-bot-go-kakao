@@ -18,7 +18,7 @@ func TestNilReceiverBehavior(t *testing.T) {
 
 	var store *Store
 
-	loaded, err := store.Load(t.Context(), "room", "thread", "user")
+	loaded, err := store.Load(t.Context(), "session")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("Load() error = %v, want %v", err, errStoreUnavailable)
 	}
@@ -27,12 +27,12 @@ func TestNilReceiverBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "hi", "hello", ai.TokenUsage{}, "", "message:nil-receiver")
+	err = store.AppendTurnPairIdempotent(t.Context(), "session", "room", "user", "hi", "hello", ai.TokenUsage{}, "", "message:nil-receiver")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v, want %v", err, errStoreUnavailable)
 	}
 
-	if err := store.Reset(t.Context(), "room", "thread", "user"); !errors.Is(err, errStoreUnavailable) {
+	if err := store.Reset(t.Context(), "session"); !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("Reset() error = %v, want %v", err, errStoreUnavailable)
 	}
 }
@@ -42,7 +42,7 @@ func TestNilClientBehavior(t *testing.T) {
 
 	store := NewStore(nil, time.Minute)
 
-	loaded, err := store.Load(t.Context(), "room", "thread", "user")
+	loaded, err := store.Load(t.Context(), "session")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("Load() error = %v, want %v", err, errStoreUnavailable)
 	}
@@ -51,12 +51,12 @@ func TestNilClientBehavior(t *testing.T) {
 		t.Fatalf("Load() turns = %#v, want empty session", loaded.Turns)
 	}
 
-	err = store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "hi", "hello", ai.TokenUsage{}, "", "message:nil-client")
+	err = store.AppendTurnPairIdempotent(t.Context(), "session", "room", "user", "hi", "hello", ai.TokenUsage{}, "", "message:nil-client")
 	if !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v, want %v", err, errStoreUnavailable)
 	}
 
-	if err := store.Reset(t.Context(), "room", "thread", "user"); !errors.Is(err, errStoreUnavailable) {
+	if err := store.Reset(t.Context(), "session"); !errors.Is(err, errStoreUnavailable) {
 		t.Fatalf("Reset() error = %v, want %v", err, errStoreUnavailable)
 	}
 }
@@ -67,15 +67,15 @@ func TestAppendTurnPairIdempotentAndLoad(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); appendErr != nil {
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); appendErr != nil {
 		t.Fatalf("AppendTurnPairIdempotent(first) error = %v", appendErr)
 	}
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p2", "a2", ai.TokenUsage{}, "", "message:2"); appendErr != nil {
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p2", "a2", ai.TokenUsage{}, "", "message:2"); appendErr != nil {
 		t.Fatalf("AppendTurnPairIdempotent(second) error = %v", appendErr)
 	}
 
-	loaded, err := store.Load(ctx, "room", "thread", "user")
+	loaded, err := store.Load(ctx, "session")
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
@@ -91,11 +91,11 @@ func TestAppendTurnPairIdempotentAndLoad(t *testing.T) {
 		{role: "assistant", content: "a2"},
 	})
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p3", "a3", ai.TokenUsage{}, "", "message:3"); appendErr != nil {
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p3", "a3", ai.TokenUsage{}, "", "message:3"); appendErr != nil {
 		t.Fatalf("AppendTurnPairIdempotent(third) error = %v", appendErr)
 	}
 
-	loadedAfterThirdAppend, err := store.Load(ctx, "room", "thread", "user")
+	loadedAfterThirdAppend, err := store.Load(ctx, "session")
 	if err != nil {
 		t.Fatalf("Load(after third append) error = %v", err)
 	}
@@ -115,15 +115,15 @@ func TestAppendTurnPairIdempotentUsesCanonicalKey(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); err != nil {
+	if err := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent(first) error = %v", err)
 	}
 
-	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "changed", "changed", ai.TokenUsage{}, "", "message:1"); err != nil {
+	if err := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "changed", "changed", ai.TokenUsage{}, "", "message:1"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent(retry) error = %v", err)
 	}
 
-	loaded, err := store.Load(ctx, "room", "thread", "user")
+	loaded, err := store.Load(ctx, "session")
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
@@ -138,50 +138,77 @@ func TestIdempotentAppendRejectsEmptyKey(t *testing.T) {
 
 	store := newTestStore(t)
 
-	for name, appendTurn := range map[string]func() error{
-		"scoped": func() error {
-			return store.AppendTurnPairIdempotent(t.Context(), "room", "thread", "user", "prompt", "answer", ai.TokenUsage{}, "model", "  ")
-		},
-		"managed": func() error {
-			return store.AppendTurnPairManagedIdempotent(t.Context(), "session", "room", "user", "prompt", "answer", ai.TokenUsage{}, "model", "")
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			if err := appendTurn(); !errors.Is(err, errIdempotencyKeyRequired) {
-				t.Fatalf("append error = %v, want %v", err, errIdempotencyKeyRequired)
-			}
-		})
+	for _, key := range []string{"", "  "} {
+		if err := store.AppendTurnPairIdempotent(t.Context(), "session", "room", "user", "prompt", "answer", ai.TokenUsage{}, "model", key); !errors.Is(err, errIdempotencyKeyRequired) {
+			t.Fatalf("AppendTurnPairIdempotent(key=%q) error = %v, want %v", key, err, errIdempotencyKeyRequired)
+		}
 	}
 }
 
-func TestRemoveAppliedExchangeWrappersUseMatchingSessionScope(t *testing.T) {
+func TestRemoveAppliedExchangeRemovesOnlyMatchingSessionMarker(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if err := store.AppendTurnPairIdempotent(ctx, "room", "thread", "user", "p1", "a1", ai.TokenUsage{}, "", "message:scoped"); err != nil {
-		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
+	if err := store.AppendTurnPairIdempotent(ctx, "session-a", "room", "user", "p1", "a1", ai.TokenUsage{}, "", "message:shared"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent(session-a) error = %v", err)
 	}
 
-	if err := store.AppendTurnPairManagedIdempotent(ctx, "managed-session", "room", "user", "p2", "a2", ai.TokenUsage{}, "", "message:managed"); err != nil {
-		t.Fatalf("AppendTurnPairManagedIdempotent() error = %v", err)
+	if err := store.AppendTurnPairIdempotent(ctx, "session-b", "room", "user", "p2", "a2", ai.TokenUsage{}, "", "message:shared"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent(session-b) error = %v", err)
 	}
 
-	if err := store.RemoveAppliedExchange(ctx, "room", "thread", "user", "message:scoped"); err != nil {
+	if err := store.RemoveAppliedExchange(ctx, " session-a ", "message:shared"); err != nil {
 		t.Fatalf("RemoveAppliedExchange() error = %v", err)
 	}
 
-	assertStoreAppliedExchangeMembership(t, store, sessionScopeID("room", "thread", "user"), "message:scoped", false)
-	assertStoreAppliedExchangeMembership(t, store, sessionScopeID("managed-session", "", ""), "message:managed", true)
+	assertStoreAppliedExchangeMembership(t, store, "session-a", "message:shared", false)
+	assertStoreAppliedExchangeMembership(t, store, "session-b", "message:shared", true)
+}
 
-	if err := store.RemoveManagedAppliedExchange(ctx, "managed-session", "message:managed"); err != nil {
-		t.Fatalf("RemoveManagedAppliedExchange() error = %v", err)
+func TestStoreRejectsEmptySessionID(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	ctx := t.Context()
+
+	if err := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent(session) error = %v", err)
 	}
 
-	assertStoreAppliedExchangeMembership(t, store, sessionScopeID("managed-session", "", ""), "message:managed", false)
+	for _, sessionID := range []string{"", "  "} {
+		if _, err := store.Load(ctx, sessionID); !errors.Is(err, errSessionIDRequired) {
+			t.Fatalf("Load(%q) error = %v, want %v", sessionID, err, errSessionIDRequired)
+		}
+
+		if err := store.AppendTurnPairIdempotent(ctx, sessionID, "room", "user", "p", "a", ai.TokenUsage{}, "", "message:empty"); !errors.Is(err, errSessionIDRequired) {
+			t.Fatalf("AppendTurnPairIdempotent(%q) error = %v, want %v", sessionID, err, errSessionIDRequired)
+		}
+
+		if err := store.Reset(ctx, sessionID); !errors.Is(err, errSessionIDRequired) {
+			t.Fatalf("Reset(%q) error = %v, want %v", sessionID, err, errSessionIDRequired)
+		}
+
+		if err := store.RemoveAppliedExchange(ctx, sessionID, "message:1"); !errors.Is(err, errSessionIDRequired) {
+			t.Fatalf("RemoveAppliedExchange(%q) error = %v, want %v", sessionID, err, errSessionIDRequired)
+		}
+
+		if _, err := store.CompactBeforeGeneration(ctx, sessionID, "", 1, false); !errors.Is(err, errSessionIDRequired) {
+			t.Fatalf("CompactBeforeGeneration(%q) error = %v, want %v", sessionID, err, errSessionIDRequired)
+		}
+	}
+
+	assertStoreAppliedExchangeMembership(t, store, "", "message:empty", false)
+
+	loaded, err := store.Load(ctx, "session")
+	if err != nil {
+		t.Fatalf("Load(session) error = %v", err)
+	}
+
+	if len(loaded.Turns) != 2 {
+		t.Fatalf("len(loaded.Turns) = %d, want the session untouched by rejected calls", len(loaded.Turns))
+	}
 }
 
 func assertStoreAppliedExchangeMembership(t *testing.T, store *Store, sid, idempotencyKey string, want bool) {
@@ -197,29 +224,29 @@ func assertStoreAppliedExchangeMembership(t *testing.T, store *Store, sid, idemp
 	}
 }
 
-func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
+func TestResetClearsOnlyMatchingSession(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread-a", "user-1", "p1", "a1", ai.TokenUsage{}, "", "message:thread-a"); appendErr != nil {
-		t.Fatalf("AppendTurnPairIdempotent(thread-a) error = %v", appendErr)
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "session-a", "room", "user-1", "p1", "a1", ai.TokenUsage{}, "", "message:session-a"); appendErr != nil {
+		t.Fatalf("AppendTurnPairIdempotent(session-a) error = %v", appendErr)
 	}
 
-	if appendErr := store.AppendTurnPairIdempotent(ctx, "room", "thread-b", "user-1", "p2", "a2", ai.TokenUsage{}, "", "message:thread-b"); appendErr != nil {
-		t.Fatalf("AppendTurnPairIdempotent(thread-b) error = %v", appendErr)
+	if appendErr := store.AppendTurnPairIdempotent(ctx, "session-b", "room", "user-1", "p2", "a2", ai.TokenUsage{}, "", "message:session-b"); appendErr != nil {
+		t.Fatalf("AppendTurnPairIdempotent(session-b) error = %v", appendErr)
 	}
 
-	if resetErr := store.Reset(ctx, "room", " thread-a ", "user-1"); resetErr != nil {
+	if resetErr := store.Reset(ctx, " session-a "); resetErr != nil {
 		t.Fatalf("Reset() error = %v", resetErr)
 	}
 
-	if resetErr := store.Reset(ctx, "room", " thread-a ", "user-1"); resetErr != nil {
+	if resetErr := store.Reset(ctx, " session-a "); resetErr != nil {
 		t.Fatalf("Reset(second) error = %v", resetErr)
 	}
 
-	cleared, err := store.Load(ctx, "room", "thread-a", "user-1")
+	cleared, err := store.Load(ctx, "session-a")
 	if err != nil {
 		t.Fatalf("Load(cleared) error = %v", err)
 	}
@@ -228,7 +255,7 @@ func TestResetClearsOnlyMatchingScopedSession(t *testing.T) {
 		t.Fatalf("len(cleared.Turns) = %d, want 0", len(cleared.Turns))
 	}
 
-	kept, err := store.Load(ctx, "room", "thread-b", "user-1")
+	kept, err := store.Load(ctx, "session-b")
 	if err != nil {
 		t.Fatalf("Load(kept) error = %v", err)
 	}

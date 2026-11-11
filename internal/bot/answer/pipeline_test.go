@@ -191,7 +191,6 @@ func TestRunPipeline_PreparationNoticeUsesDurableDeliveryWithoutGenerationEffect
 	assert.False(t, runtime.mentionSent)
 	assert.False(t, runtime.responseMentionSent)
 	assert.Zero(t, sessions.appendCalls)
-	assert.Zero(t, sessions.managedCalls)
 	assert.Zero(t, sessions.cleanupCalls)
 	assert.Equal(t, 1, runtime.clearCalls)
 }

@@ -57,7 +57,7 @@ type botBuildInput struct {
 	AdminAuthorizer *admin.Authorizer
 	AdminAudit      *audit.ValkeyAuditLog
 	SessionStore    *session.Store
-	Catalog         *session.ValkeySessionCatalog // nil이면 세션 관리 비활성화
+	Catalog         *session.ValkeySessionCatalog // 필수: nil이면 bot.NewService가 거절한다
 	MetadataRepo    *session.PGMetadataRepo       // nil이면 메타데이터 비활성화
 	MetadataPool    *pgxpool.Pool
 	MsgProvider     *messageprovider.Provider
