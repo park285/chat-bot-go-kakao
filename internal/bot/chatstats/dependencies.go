@@ -8,7 +8,6 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
-	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
@@ -37,10 +36,6 @@ type CursorStore interface {
 	Rebase(ctx context.Context, scope Scope, cursor int64) error
 }
 
-type TaskQueue interface {
-	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
-}
-
 type Generator interface {
 	Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error)
 }
@@ -60,7 +55,6 @@ type ProfileHistoryLookup interface {
 type Deps struct {
 	Analytics       Analytics
 	Cursors         CursorStore
-	SummaryPool     TaskQueue
 	Generator       Generator
 	Guard           PromptGuard
 	Messages        *messageprovider.Provider
@@ -73,6 +67,7 @@ type Deps struct {
 	MaxQueueAge     time.Duration
 	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 
+	EnqueueSummaryJob             func(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool
 	SendReplyWithPolicy           func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
 	SendChatAnalyticsError        func(ctx context.Context, meta *types.MessageContext, detail string)
 	HandleAnswerBlocked           func(ctx context.Context, meta *types.MessageContext, err error)

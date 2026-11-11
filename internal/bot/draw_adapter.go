@@ -9,16 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
-	if meta == nil {
-		return &types.MessageContext{}
-	}
-
-	cloned := *meta
-
-	return &cloned
-}
-
 func imageReplyCommandWithMIME(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
 	if meta == nil {
 		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
@@ -48,6 +38,10 @@ func (r serviceRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.Mes
 	notifyQueueFull(ctx, r.Service, meta, "bot.draw.queue_full", failureLog)
 }
 
+func (r serviceRuntime) EnqueueDrawJob(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
+	return submitManagedChildJob(ctx, r.drawPool, meta, job)
+}
+
 func (r serviceRuntime) IsImageQuotaExemptRoom(meta *types.MessageContext) bool {
 	return isImageQuotaExemptRoom(r.imageQuotaExemptRooms, meta)
 }
@@ -74,7 +68,6 @@ func drawDepsVal(s *Service) draw.Deps {
 		Prompts:      s.prompts,
 		Metrics:      s.metrics,
 		Logger:       s.logger,
-		DrawPool:     s.drawPool,
 		DrawStates:   s.drawStates,
 		Operations:   s.quotaEnforcer,
 		AcquirePaidWork: func(ctx context.Context, meta *types.MessageContext) (func(), bool) {

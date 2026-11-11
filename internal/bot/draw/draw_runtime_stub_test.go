@@ -66,6 +66,10 @@ func (r drawRuntimeStub) NotifyDrawQueueFull(ctx context.Context, meta *types.Me
 	r.h.sendReplyWithPolicy(ctx, meta, r.h.ctrl.Deps.Messages.Get("bot.draw.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
 }
 
+func (r drawRuntimeStub) EnqueueDrawJob(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
+	return r.h.queue.submit(ctx, meta, job)
+}
+
 func (r drawRuntimeStub) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	r.h.sendResponseMention(ctx, meta, failureLog)
 }

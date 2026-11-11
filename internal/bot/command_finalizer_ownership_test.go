@@ -83,18 +83,6 @@ func TestEnqueueCommandJobRejectedFinalizerOwnership(t *testing.T) {
 	}
 }
 
-func TestServiceChatSummaryQueuePropagatesFinalizerOwnership(t *testing.T) {
-	t.Parallel()
-
-	want := workerpool.ManagedSubmitResult{FinalizerClaimed: true}
-	queue := &commandOwnershipQueue{result: want}
-	service := &Service{serviceAsyncDeps: &serviceAsyncDeps{chatSummaryPool: queue}}
-
-	if got := (serviceChatSummaryQueue{s: service}).TrySubmitResult(workerpool.JobSpec{}); got != want {
-		t.Fatalf("TrySubmitResult() = %+v, want %+v", got, want)
-	}
-}
-
 func assertImmediateReleaseSignal(t *testing.T, released <-chan struct{}, want bool) {
 	t.Helper()
 

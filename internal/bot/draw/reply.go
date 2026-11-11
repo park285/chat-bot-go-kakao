@@ -16,16 +16,6 @@ import (
 
 type drawOperationContextKey struct{}
 
-func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
-	if meta == nil {
-		return &types.MessageContext{}
-	}
-
-	cloned := *meta
-
-	return &cloned
-}
-
 func (s Controller) generateDrawImage(ctx context.Context, request drawGenerationRequest) (*DrawImageResult, error) {
 	if request.edit == nil {
 		result, err := s.Deps.ImageCreator.GenerateImage(ctx, request.prompt, request.systemInstruction)

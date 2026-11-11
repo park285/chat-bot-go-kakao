@@ -1,24 +1,15 @@
-package chatstats
+package bot
 
 import (
+	"context"
 	"sync/atomic"
 	"testing"
 
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
-
-type summaryOwnershipQueue struct {
-	result workerpool.ManagedSubmitResult
-	job    workerpool.JobSpec
-}
-
-func (q *summaryOwnershipQueue) TrySubmitResult(job workerpool.JobSpec) workerpool.ManagedSubmitResult {
-	q.job = job
-
-	return q.result
-}
 
 func TestEnqueueChatSummaryRejectedFinalizerOwnership(t *testing.T) {
 	t.Parallel()
@@ -36,19 +27,28 @@ func TestEnqueueChatSummaryRejectedFinalizerOwnership(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			queue := &summaryOwnershipQueue{result: workerpool.ManagedSubmitResult{
+			queue := &commandOwnershipQueue{result: workerpool.ManagedSubmitResult{
 				FinalizerClaimed: tt.finalizerClaimed,
 			}}
-			controller := Controller{Deps: Deps{SummaryPool: queue}}
+			svc := newPartialServiceForTest(partialServiceForTest{})
+
+			svc.chatSummaryPool = queue
 
 			var releaseCalls atomic.Int32
 
 			released := make(chan struct{}, 2)
 
-			accepted := controller.enqueueChatSummary(t.Context(), &types.MessageContext{}, func() {
-				releaseCalls.Add(1)
+			accepted := chatstatsDepsVal(svc).EnqueueSummaryJob(t.Context(), &types.MessageContext{}, types.ManagedChildJob{
+				Kind: config.WorkerSummary,
+				Release: func() {
+					releaseCalls.Add(1)
 
-				released <- struct{}{}
+					released <- struct{}{}
+				},
+				Run: func(context.Context, *types.MessageContext) {},
+				Settle: func(_ context.Context, _ *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
+					return outcome
+				},
 			})
 			if accepted {
 				t.Fatal("enqueueChatSummary() = true, want false")
@@ -58,7 +58,7 @@ func TestEnqueueChatSummaryRejectedFinalizerOwnership(t *testing.T) {
 				t.Fatalf("release calls before pool finalization = %d, want %d", got, tt.wantImmediateCall)
 			}
 
-			assertSummaryImmediateReleaseSignal(t, released, tt.wantImmediateCall == 1)
+			assertImmediateReleaseSignal(t, released, tt.wantImmediateCall == 1)
 
 			if queue.job.Finalize == nil {
 				t.Fatal("submitted job Finalize is nil")
@@ -71,20 +71,5 @@ func TestEnqueueChatSummaryRejectedFinalizerOwnership(t *testing.T) {
 				t.Fatalf("release calls after duplicate pool finalization = %d, want 1", got)
 			}
 		})
-	}
-}
-
-func assertSummaryImmediateReleaseSignal(t *testing.T, released <-chan struct{}, want bool) {
-	t.Helper()
-
-	select {
-	case <-released:
-		if !want {
-			t.Fatal("release signaled before claimed finalization")
-		}
-	default:
-		if want {
-			t.Fatal("release was not signaled by unclaimed fallback")
-		}
 	}
 }

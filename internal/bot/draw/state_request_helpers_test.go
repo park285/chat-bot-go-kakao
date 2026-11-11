@@ -79,6 +79,10 @@ func (r *drawTestRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.M
 	r.SendReplyWithPolicy(ctx, meta, "bot.draw.queue_full", types.ReplyPolicy{FailureLog: failureLog})
 }
 
+func (r *drawTestRuntime) EnqueueDrawJob(context.Context, *types.MessageContext, types.ManagedChildJob) bool {
+	return false
+}
+
 func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
 	if r.sendResponseMention != nil {
 		r.sendResponseMention(ctx, meta, failureLog)

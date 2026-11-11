@@ -30,6 +30,8 @@ func (rejectingUnclaimedDrawQueue) TrySubmitResult(workerpool.JobSpec) workerpoo
 	return workerpool.ManagedSubmitResult{Accepted: false, FinalizerClaimed: false}
 }
 
+func (rejectingUnclaimedDrawQueue) CloseContext(context.Context) error { return nil }
+
 type exhaustedDrawOperations struct {
 	quota.DrawOperations
 
@@ -158,12 +160,9 @@ func newRejectedDrawController(t *testing.T, pool *pgxpool.Pool, locker userlock
 	quotaRepo := quota.NewPostgresRepo(pool)
 
 	svc.quotaEnforcer = quota.NewEnforcer(quotaRepo, quotaRepo, 5)
+	svc.drawPool = rejectingUnclaimedDrawQueue{}
 
-	controller := newDrawPackageController(svc)
-
-	controller.Deps.DrawPool = rejectingUnclaimedDrawQueue{}
-
-	return controller, creator
+	return newDrawPackageController(svc), creator
 }
 
 func newDrawSettlementPool(t *testing.T) *pgxpool.Pool {

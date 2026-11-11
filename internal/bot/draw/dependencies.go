@@ -7,7 +7,6 @@ import (
 	"time"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
-	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -63,10 +62,6 @@ func checkDrawGuard(guard PromptGuard, text string, source promptguard.Source, e
 	return nil
 }
 
-type TaskQueue interface {
-	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
-}
-
 type Metrics interface {
 	ObserveBotAskAccepted()
 	ObserveBotGenerationFailure()
@@ -84,6 +79,7 @@ type Runtime interface {
 	ObserveIgnoredCommand()
 	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
 	NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	EnqueueDrawJob(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool
 	SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
 	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool
@@ -103,7 +99,6 @@ type Deps struct {
 	Prompts         *prompt.Store
 	Metrics         Metrics
 	Logger          *slog.Logger
-	DrawPool        TaskQueue
 	DrawStates      StateRepository
 	Operations      quota.DrawOperations
 	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)

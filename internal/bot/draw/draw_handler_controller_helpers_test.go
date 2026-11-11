@@ -102,26 +102,29 @@ type asyncTaskQueue struct {
 	wg     sync.WaitGroup
 }
 
-func (q *asyncTaskQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
-	if q.reject {
-		if task.Finalize != nil {
-			task.Finalize(context.Background(), workerpool.JobOutcomeRejected)
+// submit은 core EnqueueDrawJob 계약대로 복제한 meta로 작업을 실행하고 Release → Settle을 한 번 호출한다.
+func (q *asyncTaskQueue) submit(ctx context.Context, meta *bottypes.MessageContext, job bottypes.ManagedChildJob) bool {
+	jobMeta := *meta
+	settle := func(outcome workerpool.JobOutcome) {
+		if job.Release != nil {
+			job.Release()
 		}
 
-		return workerpool.ManagedSubmitResult{FinalizerClaimed: task.Finalize != nil}
+		job.Settle(context.WithoutCancel(ctx), &jobMeta, outcome)
+	}
+
+	if q.reject {
+		settle(workerpool.JobOutcomeRejected)
+
+		return false
 	}
 
 	q.wg.Go(func() {
-		base := task.Context
-		if base == nil {
-			base = context.Background()
-		}
-
-		jobCtx := context.WithoutCancel(base)
+		jobCtx := context.WithoutCancel(ctx)
 		cancel := func() {}
 
-		if task.Timeout > 0 {
-			jobCtx, cancel = context.WithTimeout(jobCtx, task.Timeout)
+		if job.Timeout > 0 {
+			jobCtx, cancel = context.WithTimeout(jobCtx, job.Timeout)
 		}
 
 		defer cancel()
@@ -135,15 +138,13 @@ func (q *asyncTaskQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.Man
 				}
 			}()
 
-			task.Run(jobCtx)
+			job.Run(jobCtx, &jobMeta)
 		}()
 
-		if task.Finalize != nil {
-			task.Finalize(context.Background(), outcome)
-		}
+		settle(outcome)
 	})
 
-	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
+	return true
 }
 
 func (q *asyncTaskQueue) wait(t *testing.T) {

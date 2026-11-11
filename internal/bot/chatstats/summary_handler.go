@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sync"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
@@ -13,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 const (
@@ -53,26 +51,19 @@ func releaseSummaryLock(release func()) {
 }
 
 func (c Controller) enqueueChatSummary(ctx context.Context, meta *types.MessageContext, release func()) bool {
-	if c.Deps.SummaryPool == nil {
-		releaseSummaryLock(release)
-
-		return false
-	}
-
-	jobMeta := cloneMessageMeta(meta)
 	state := &summaryJobState{}
-	finishInbox := webhookinbox.BeginManagedChild(ctx)
 
-	var finalizeOnce sync.Once
-
-	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
-		finalizeOnce.Do(func() {
-			defer finishInbox(outcome)
-
-			releaseSummaryLock(release)
-
+	return c.Deps.EnqueueSummaryJob(ctx, meta, types.ManagedChildJob{
+		Kind:        config.WorkerSummary,
+		Timeout:     c.Deps.JobTimeout,
+		MaxQueueAge: c.Deps.MaxQueueAge,
+		Release:     release,
+		Run: func(jobCtx context.Context, jobMeta *types.MessageContext) {
+			c.runQueuedChatSummary(jobCtx, jobMeta, state)
+		},
+		Settle: func(cleanupCtx context.Context, jobMeta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
 			if state.failureReported || outcome == workerpool.JobOutcomeRejected || outcome == workerpool.JobOutcomeShutdown {
-				return
+				return outcome
 			}
 
 			detail := state.failureDetail
@@ -83,25 +74,10 @@ func (c Controller) enqueueChatSummary(ctx context.Context, meta *types.MessageC
 			if detail != "" {
 				c.Deps.SendChatAnalyticsError(cleanupCtx, jobMeta, detail)
 			}
-		})
-	}
-	job := workerpool.JobSpec{
-		Context:     ctx,
-		Kind:        config.WorkerSummary,
-		Timeout:     c.Deps.JobTimeout,
-		MaxQueueAge: c.Deps.MaxQueueAge,
-		Run: func(jobCtx context.Context) {
-			c.runQueuedChatSummary(jobCtx, jobMeta, state)
+
+			return outcome
 		},
-		Finalize: finalize,
-	}
-
-	result := c.Deps.SummaryPool.TrySubmitResult(job)
-	if !result.Accepted && !result.FinalizerClaimed {
-		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
-	}
-
-	return result.Accepted
+	})
 }
 
 func (c Controller) runQueuedChatSummary(ctx context.Context, meta *types.MessageContext, state *summaryJobState) {
@@ -244,14 +220,4 @@ func (c Controller) HandleChatVolumeCommand(ctx context.Context, meta *types.Mes
 	}
 
 	c.Deps.SendReplyWithPolicy(ctx, meta, renderChatVolumeReply(resp), types.ReplyPolicy{FailureLog: "send_chat_volume_reply_failed"})
-}
-
-func cloneMessageMeta(meta *types.MessageContext) *types.MessageContext {
-	if meta == nil {
-		return &types.MessageContext{}
-	}
-
-	cloned := *meta
-
-	return &cloned
 }

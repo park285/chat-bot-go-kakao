@@ -12,16 +12,18 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-type synchronousSummaryPool struct{}
+func enqueueSummarySynchronously(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
+	jobCtx := context.WithoutCancel(ctx)
 
-func (synchronousSummaryPool) TrySubmitResult(job workerpool.JobSpec) workerpool.ManagedSubmitResult {
-	job.Run(context.Background())
+	job.Run(jobCtx, meta)
 
-	if job.Finalize != nil {
-		job.Finalize(context.Background(), workerpool.JobOutcomeSuccess)
+	if job.Release != nil {
+		job.Release()
 	}
 
-	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: job.Finalize != nil}
+	job.Settle(jobCtx, meta, workerpool.JobOutcomeSuccess)
+
+	return true
 }
 
 type orderingSummaryAnalytics struct {
@@ -89,10 +91,10 @@ func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalyt
 	t.Helper()
 
 	return Controller{Deps: Deps{
-		Analytics:   analytics,
-		SummaryPool: synchronousSummaryPool{},
-		Cursors:     newFakeCursorStore(),
-		Messages:    testSummaryMessages(t),
+		Analytics:         analytics,
+		EnqueueSummaryJob: enqueueSummarySynchronously,
+		Cursors:           newFakeCursorStore(),
+		Messages:          testSummaryMessages(t),
 		SendReplyWithPolicy: func(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 			if message == "summary_progress" {
 				analytics.record("progress")

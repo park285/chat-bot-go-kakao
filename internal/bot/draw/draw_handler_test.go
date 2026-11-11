@@ -107,7 +107,6 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		Prompts:      testDrawPrompts(t),
 		Metrics:      h.metrics,
 		Logger:       h.logger,
-		DrawPool:     h.queue,
 		DrawStates:   h.drawStates,
 	}}
 

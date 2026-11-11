@@ -3,8 +3,6 @@ package bot
 import (
 	"context"
 
-	"github.com/park285/shared-go/v2/pkg/workerpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -14,7 +12,6 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 	return chatstats.Deps{
 		Analytics:      s.chatAnalytics,
 		Cursors:        s.chatSummaryCursors,
-		SummaryPool:    serviceChatSummaryQueue{s: s},
 		Generator:      s.generator,
 		Guard:          s.guard,
 		Messages:       s.messages,
@@ -27,6 +24,9 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		MaxQueueAge:    s.workerPolicy.chatSummaryMaxQueueAge,
 		AcquirePaidWork: func(ctx context.Context, meta *types.MessageContext) (func(), bool) {
 			return acquirePaidWork(ctx, s, meta, types.ExecutionLaneStandard)
+		},
+		EnqueueSummaryJob: func(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
+			return submitManagedChildJob(ctx, s.chatSummaryPool, meta, job)
 		},
 		SendReplyWithPolicy: func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
 			return s.sendReplyWithPolicy(ctx, meta, message, policy)
@@ -41,16 +41,4 @@ func chatstatsDepsVal(s *Service) chatstats.Deps {
 		NewGenerationContext:          s.newGenerationContext,
 		MentionTargetsWithPromptNames: mentions.TargetsWithPromptNames,
 	}
-}
-
-type serviceChatSummaryQueue struct {
-	s *Service
-}
-
-func (q serviceChatSummaryQueue) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
-	if q.s == nil || q.s.chatSummaryPool == nil {
-		return workerpool.ManagedSubmitResult{}
-	}
-
-	return q.s.chatSummaryPool.TrySubmitResult(task)
 }

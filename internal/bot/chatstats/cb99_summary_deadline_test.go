@@ -46,27 +46,27 @@ func (g *deadlineRecordingGenerator) snapshot() (int, time.Time, bool) {
 	return g.calls, g.deadline, g.hasDeadline
 }
 
-type asyncSummaryPool struct{}
-
-func (asyncSummaryPool) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
+func enqueueSummaryAsync(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
 	go func() {
-		jobCtx := context.WithoutCancel(task.Context)
+		jobCtx := context.WithoutCancel(ctx)
 		cancel := func() {}
 
-		if task.Timeout > 0 {
-			jobCtx, cancel = context.WithTimeout(jobCtx, task.Timeout)
+		if job.Timeout > 0 {
+			jobCtx, cancel = context.WithTimeout(jobCtx, job.Timeout)
 		}
 
 		defer cancel()
 
-		task.Run(jobCtx)
+		job.Run(jobCtx, meta)
 
-		if task.Finalize != nil {
-			task.Finalize(context.Background(), workerpool.JobOutcomeSuccess)
+		if job.Release != nil {
+			job.Release()
 		}
+
+		job.Settle(context.WithoutCancel(ctx), meta, workerpool.JobOutcomeSuccess)
 	}()
 
-	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
+	return true
 }
 
 type noopSummaryMetrics struct{}
@@ -137,7 +137,7 @@ func newSummaryDeadlineController(t *testing.T, gen *deadlineRecordingGenerator,
 	return Controller{Deps: Deps{
 		Analytics:               stubSummaryAnalytics{},
 		Cursors:                 stubSummaryCursors{},
-		SummaryPool:             asyncSummaryPool{},
+		EnqueueSummaryJob:       enqueueSummaryAsync,
 		Generator:               gen,
 		Guard:                   &summaryTestGuard{},
 		Messages:                testSummaryMessages(t),

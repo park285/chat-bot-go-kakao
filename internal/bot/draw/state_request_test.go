@@ -307,8 +307,4 @@ func TestDrawRequestAndReplyHelpers(t *testing.T) {
 	if !bytes.Equal(command.ImageData, []byte("image")) {
 		t.Fatalf("imageReplyCommand() image data = %q, want copied image", command.ImageData)
 	}
-
-	if got := cloneMessageContext(nil); got == nil || !reflect.DeepEqual(*got, types.MessageContext{}) {
-		t.Fatalf("cloneMessageContext(nil) = %#v, want empty meta", got)
-	}
 }

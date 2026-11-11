@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"strings"
-	"sync"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
@@ -125,13 +124,6 @@ func (s Controller) enqueueDrawJob(
 	acceptedMessageKey string,
 	release func(),
 ) bool {
-	if s.Deps.DrawPool == nil {
-		releaseDrawLock(release)
-
-		return false
-	}
-
-	jobMeta := cloneMessageContext(meta)
 	jobRequest := cloneDrawGenerationRequest(request)
 	reservation, ok := s.reserveDrawQuota(ctx, meta)
 
@@ -152,35 +144,19 @@ func (s Controller) enqueueDrawJob(
 	}
 
 	state := &drawJobState{operation: reservation}
-	finishInbox := webhookinbox.BeginManagedChild(ctx)
 
-	var finalizeOnce sync.Once
-
-	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
-		finalizeOnce.Do(func() {
-			durableOutcome := s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, release, outcome)
-			finishInbox(durableOutcome)
-		})
-	}
-	job := workerpool.JobSpec{
-		Context:     ctx,
+	return s.Deps.Runtime.EnqueueDrawJob(ctx, meta, types.ManagedChildJob{
 		Kind:        drawJobKind(jobRequest),
 		Timeout:     s.Deps.JobTimeout,
 		MaxQueueAge: s.Deps.MaxQueueAge,
-		Run: func(jobCtx context.Context) {
+		Run: func(jobCtx context.Context, jobMeta *types.MessageContext) {
 			s.executeDrawJob(jobCtx, jobMeta, promptText, jobRequest, acceptedMessageKey, state)
 		},
-		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
-			finalize(cleanupCtx, outcome)
+		// draw 잠금은 quota 정산이 끝난 뒤에 풀어야 하므로 Release를 비우고 finalizeDrawJob이 푼다.
+		Settle: func(cleanupCtx context.Context, jobMeta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
+			return s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, release, outcome)
 		},
-	}
-
-	result := s.Deps.DrawPool.TrySubmitResult(job)
-	if !result.Accepted && !result.FinalizerClaimed {
-		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
-	}
-
-	return result.Accepted
+	})
 }
 
 func (s Controller) executeDrawJob(

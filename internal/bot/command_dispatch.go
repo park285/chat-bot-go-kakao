@@ -201,16 +201,12 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	}
 
 	ceiling := commandJobTimeout(s, commandKind)
-	releaseOnce := sync.OnceFunc(func() { releaseCommandLock(release) })
-
 	if ceiling <= 0 {
-		releaseOnce()
+		releaseCommandLock(release)
 
 		return false
 	}
 
-	jobMeta := cloneMessageContext(meta)
-	finishInbox := webhookinbox.BeginManagedChild(ctx)
 	replyStageStarted := new(atomic.Bool)
 
 	ctx = question.WithReplyStageObserver(ctx, replyStageStarted)
@@ -219,41 +215,77 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 
 	ctx = withCommandSideEffectObserver(ctx, sideEffectStarted)
 
-	var finalizeOnce sync.Once
-
-	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
-		finalizeOnce.Do(func() {
-			releaseOnce()
-
+	return submitManagedChildJob(ctx, s.commandPool, meta, types.ManagedChildJob{
+		Kind:        commandKind,
+		Timeout:     ceiling,
+		MaxQueueAge: s.workerPolicy.commandMaxQueueAge,
+		Release:     release,
+		Run: func(jobCtx context.Context, jobMeta *types.MessageContext) {
+			runPaidCommandJob(jobCtx, s, jobMeta, run)
+		},
+		Settle: func(cleanupCtx context.Context, jobMeta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
 			if outcome == workerpool.JobOutcomeRejected {
 				s.observeCommandQueueFull(commandKind, meta)
 			}
 
 			if settled, ok := startedCommandTimeoutOutcome(outcome, replyStageStarted.Load(), sideEffectStarted.Load()); ok {
-				finishInbox(settled)
-
-				return
+				return settled
 			}
 
-			finishInbox(commandInboxOutcome(cleanupCtx, s, commandKind, jobMeta, outcome))
+			return commandInboxOutcome(cleanupCtx, s, commandKind, jobMeta, outcome)
+		},
+	})
+}
+
+// submitManagedChildJob은 현재 inbox 처리에 자식 작업 하나를 등록하고 pool에 제출한다.
+// 제출이 finalizer 예약 없이 거절되면(pool 없음 포함) 요청 context의 취소만 떼어 여기서 바로 정산한다.
+// 정산은 작업당 한 번이며 Release → Settle → inbox 완료 순서를 지킨다.
+func submitManagedChildJob(ctx context.Context, pool managedTaskQueue, meta *types.MessageContext, job types.ManagedChildJob) bool {
+	jobMeta := cloneMessageContext(meta)
+	finishInbox := webhookinbox.BeginManagedChild(ctx)
+
+	var finalizeOnce sync.Once
+
+	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
+		finalizeOnce.Do(func() {
+			if job.Release != nil {
+				job.Release()
+			}
+
+			finishInbox(job.Settle(cleanupCtx, jobMeta, outcome))
 		})
 	}
-	result := s.commandPool.TrySubmitResult(workerpool.JobSpec{
-		Context:     ctx,
-		Kind:        commandKind,
-		Timeout:     ceiling,
-		MaxQueueAge: s.workerPolicy.commandMaxQueueAge,
-		Run: func(jobCtx context.Context) {
-			runPaidCommandJob(jobCtx, s, jobMeta, run)
-		},
-		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) { finalize(cleanupCtx, outcome) },
-	})
+
+	var result workerpool.ManagedSubmitResult
+
+	if pool != nil {
+		result = pool.TrySubmitResult(workerpool.JobSpec{
+			Context:     ctx,
+			Kind:        job.Kind,
+			Timeout:     job.Timeout,
+			MaxQueueAge: job.MaxQueueAge,
+			Run: func(jobCtx context.Context) {
+				job.Run(jobCtx, jobMeta)
+			},
+			Finalize: finalize,
+		})
+	}
 
 	if !result.Accepted && !result.FinalizerClaimed {
-		finalize(ctx, workerpool.JobOutcomeRejected)
+		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
 	}
 
 	return result.Accepted
+}
+
+func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
+	if meta == nil {
+		return &types.MessageContext{}
+	}
+
+	cloned := *meta
+
+	return &cloned
 }
 
 func startedCommandTimeoutOutcome(outcome workerpool.JobOutcome, replyStageStarted, sideEffectStarted bool) (workerpool.JobOutcome, bool) {

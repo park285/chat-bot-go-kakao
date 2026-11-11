@@ -1,6 +1,7 @@
-package draw
+package bot
 
 import (
+	"context"
 	"sync/atomic"
 	"testing"
 
@@ -8,17 +9,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
-
-type drawOwnershipQueue struct {
-	result workerpool.ManagedSubmitResult
-	job    workerpool.JobSpec
-}
-
-func (q *drawOwnershipQueue) TrySubmitResult(job workerpool.JobSpec) workerpool.ManagedSubmitResult {
-	q.job = job
-
-	return q.result
-}
 
 func TestEnqueueDrawRejectedFinalizerOwnership(t *testing.T) {
 	t.Parallel()
@@ -36,27 +26,29 @@ func TestEnqueueDrawRejectedFinalizerOwnership(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			h := newDrawHandlerHarness(t)
-			queue := &drawOwnershipQueue{result: workerpool.ManagedSubmitResult{
+			queue := &commandOwnershipQueue{result: workerpool.ManagedSubmitResult{
 				FinalizerClaimed: tt.finalizerClaimed,
 			}}
-
-			h.ctrl.Deps.DrawPool = queue
+			svc := &Service{serviceAsyncDeps: &serviceAsyncDeps{drawPool: queue}}
 
 			var releaseCalls atomic.Int32
 
 			released := make(chan struct{}, 2)
 
-			accepted := h.ctrl.enqueueDrawJob(
+			// draw는 quota 정산 뒤에 잠금을 풀기 위해 Release를 비우고 Settle 안에서 푼다.
+			accepted := serviceRuntime{svc}.EnqueueDrawJob(
 				t.Context(),
-				&types.MessageContext{RoomID: testRoomID, UserID: testUserID},
-				"cat",
-				drawGenerationRequest{},
-				"bot.draw.accepted",
-				func() {
-					releaseCalls.Add(1)
+				&types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID},
+				types.ManagedChildJob{
+					Kind: "draw.generate",
+					Run:  func(context.Context, *types.MessageContext) {},
+					Settle: func(_ context.Context, _ *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
+						releaseCalls.Add(1)
 
-					released <- struct{}{}
+						released <- struct{}{}
+
+						return outcome
+					},
 				},
 			)
 			if accepted {
@@ -67,7 +59,7 @@ func TestEnqueueDrawRejectedFinalizerOwnership(t *testing.T) {
 				t.Fatalf("release calls before pool finalization = %d, want %d", got, tt.wantImmediateCall)
 			}
 
-			assertDrawImmediateReleaseSignal(t, released, tt.wantImmediateCall == 1)
+			assertImmediateReleaseSignal(t, released, tt.wantImmediateCall == 1)
 
 			if queue.job.Finalize == nil {
 				t.Fatal("submitted job Finalize is nil")
@@ -80,20 +72,5 @@ func TestEnqueueDrawRejectedFinalizerOwnership(t *testing.T) {
 				t.Fatalf("release calls after duplicate pool finalization = %d, want 1", got)
 			}
 		})
-	}
-}
-
-func assertDrawImmediateReleaseSignal(t *testing.T, released <-chan struct{}, want bool) {
-	t.Helper()
-
-	select {
-	case <-released:
-		if !want {
-			t.Fatal("release signaled before claimed finalization")
-		}
-	default:
-		if want {
-			t.Fatal("release was not signaled by unclaimed fallback")
-		}
 	}
 }
