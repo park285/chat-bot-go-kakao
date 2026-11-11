@@ -20,12 +20,8 @@ const (
 	ExecutionLaneDraw ExecutionLane = "draw"
 )
 
-// ExecutionPartition은 durable inbox와 paid-work limiter가 공유하는 불변 실행 경계다.
-// 필드를 비공개로 유지해 resolver 외부에서 key를 임의 조립하지 못하게 한다.
-//
-// Resolver는 key 문자열을 미리 만들지 않는다. Webhook 변환 hot path에서는
-// 정규화된 원본 좌표만 값으로 전달하고, 실제 DB persistence 또는 외부 표현이
-// 필요한 시점에만 canonical 문자열을 materialize한다.
+// ExecutionPartition은 durable inbox와 paid-work limiter가 공유하는 불변 실행 경계다. 필드를 비공개로 두어 resolver 밖에서 key를 조립하지 못한다.
+// Webhook 변환 hot path에서는 정규화한 좌표만 값으로 전달하고, canonical 문자열은 DB 저장이나 외부 표현이 필요할 때만 만든다.
 type ExecutionPartition struct {
 	identity string
 	roomID   string

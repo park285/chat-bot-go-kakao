@@ -80,8 +80,7 @@ func TestValidateGeneratedAnswer_BlocksConfusableSecret(t *testing.T) {
 
 func TestValidateGeneratedAnswer_AllowsNormalContentAfterNormalization(t *testing.T) {
 	t.Parallel()
-	// 정규화 view 도입 후에도 정상 출력 회귀가 없어야 한다. 특히 confusables.Skeleton의
-	// 'm'->'rn' 같은 과도한 매핑을 쓰지 않으므로 정상 영어/한국어 출력이 오탐되지 않는다.
+	// confusables.Skeleton의 'm'->'rn' 같은 과도한 매핑을 쓰지 않으므로 정상 영어/한국어 출력이 오탐되지 않아야 한다.
 	assert.NoError(t, validateGeneratedAnswer("오늘 날씨가 좋습니다"))
 	assert.NoError(t, validateGeneratedAnswer("The system architecture uses microservices"))
 	assert.NoError(t, validateGeneratedAnswer("시스템 설계에 대해 설명해드리겠습니다"))

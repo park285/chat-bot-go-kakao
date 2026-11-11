@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// 재배포 helper의 실행 모드(--infra-only, --app-only)별 흐름 시험이다. fixture는 chatbotgo_redeploy_flow_test.go에 있다.
-
 func TestChatbotgoRedeployFlowInfraOnlyOnFreshHostKeepsBotMasked(t *testing.T) {
 	t.Parallel()
 

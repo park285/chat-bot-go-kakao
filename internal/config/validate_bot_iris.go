@@ -19,7 +19,7 @@ func (c *Config) validateBotIris() []string {
 	return problems
 }
 
-// Iris client(iris.NewClient)도 base URL 없이는 만들어지지 않으므로 bot은 이 값 없이 기동한 적이 없다.
+// Iris client(iris.NewClient)도 base URL 없이는 만들어지지 않으므로 기동 검증에서 필수로 요구한다.
 func appendRequiredIrisBaseEndpoint(problems []string, raw string) []string {
 	if strings.TrimSpace(raw) == "" {
 		return append(problems, "IRIS_BASE_URL is required")

@@ -161,7 +161,6 @@ func TestCollectNickSearchMatchesDesignatedIsolatedByRoom(t *testing.T) {
 		},
 	}}
 
-	// 현재 방의 고정닉은 역검색된다.
 	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &types.MessageContext{RoomID: testRoomID}, testDesignatedName)
 	if !ok {
 		t.Fatal("collectNickSearchMatches() ok = false, want true")

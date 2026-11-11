@@ -14,7 +14,7 @@ import (
 // StatusSnapshot은 독립 조회한 질문 설정과 사용량의 표시값이다.
 type StatusSnapshot struct{ Thread, Image, Usage string }
 
-// RenderDashboard는 기존 template과 help 표시 규칙으로 조회 결과를 렌더링한다.
+// RenderDashboard는 template과 help 표시 규칙으로 조회 결과를 렌더링한다.
 func RenderDashboard(messages *messageprovider.Provider, meta *types.MessageContext, includeHelp bool, status StatusSnapshot) string {
 	name := SanitizedStatusName(meta)
 	help := questionhelp.Plaintext()
@@ -43,7 +43,7 @@ func RenderDashboard(messages *messageprovider.Provider, meta *types.MessageCont
 	)
 }
 
-// OnOff는 thread reply 설정의 기존 표시 문자열을 반환한다.
+// OnOff는 thread reply 설정의 표시 문자열을 반환한다.
 func OnOff(enabled bool) string {
 	if enabled {
 		return "ON"

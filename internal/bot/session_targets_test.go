@@ -414,7 +414,7 @@ func runSessionTargetDrawLifetime(t *testing.T, entry string) {
 	jobCtx := fixture.prepareDraw(t, entry, creator.started)
 	assertSessionTargetDrawBudgets(jobCtx, t, fixture.operations)
 
-	// 준비 90초는 기존 660초 TTL에 포함되지만 provider의 약 585초 예산에는 포함되지 않는다.
+	// 준비 90초를 더해 660초를 넘겨도 provider 예산(약 585초)은 준비 시간을 포함하지 않아 자식 작업이 살아 있고 Draw 잠금도 유지된다.
 	synctest.Sleep(571 * time.Second)
 
 	if err := jobCtx.Err(); err != nil {

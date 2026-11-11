@@ -11,14 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ErrMetadataNotFound는 요청한 메타데이터가 없을 때 반환한다.
 var ErrMetadataNotFound = errors.New("session metadata not found")
 
 type PGMetadataRepo struct {
 	pool *pgxpool.Pool
 }
 
-// NewPGMetadataRepo는 PostgreSQL metadata repo를 생성한다.
 func NewPGMetadataRepo(pool *pgxpool.Pool) *PGMetadataRepo {
 	return &PGMetadataRepo{pool: pool}
 }

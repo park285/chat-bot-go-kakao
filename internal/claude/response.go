@@ -25,8 +25,7 @@ var (
 	ErrRefused = errors.New("claude declined the request")
 )
 
-// maxPauseContinuations는 pause_turn 이어 받기 상한이다. 서버 측 검색 반복은 요청당 기본 10회에서 멈추고
-// pause_turn을 반환하며, 같은 대화에 그 응답을 붙여 다시 보내면 서버가 이어서 진행한다(Messages API 계약).
+// 서버 측 검색 반복은 요청당 기본 10회에서 pause_turn을 반환하며, 그 응답을 같은 대화에 붙여 다시 보내면 서버가 이어서 진행한다(Messages API 계약).
 // 상한을 넘으면 pause_turn이 종료 사유로 남아 요청 실패가 된다.
 const maxPauseContinuations = 5
 

@@ -43,7 +43,6 @@ func TestDefaultOptionsPreserveProfileOwnedCapacity(t *testing.T) {
 func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	t.Parallel()
 
-	// blockingGenerator는 started 채널에 신호를 보낸 뒤 unblock 채널이 닫힐 때까지 대기
 	started := make(chan struct{})
 	unblock := make(chan struct{})
 	gen := &blockingGenerator{reply: testActionAnswer, started: started, unblock: unblock}
@@ -51,7 +50,6 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, gen, replier, allowGuard{}, metrics, Options{})
 
-	// goroutine에서 첫 번째 질문 처리 시작 (blocking)
 	done := make(chan struct{})
 
 	go func() {
@@ -64,10 +62,8 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 		})
 	}()
 
-	// 첫 번째 질문이 generator에 도달할 때까지 대기
 	<-started
 
-	// 같은 유저의 두 번째 질문 → "처리 중" 응답
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 second",
 		Room: captureTestRoomID,
@@ -82,7 +78,6 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 		t.Fatalf("messages = %#v, want [already_processing]", replier.messages)
 	}
 
-	// 첫 번째 질문 완료
 	close(unblock)
 	<-done
 
@@ -90,7 +85,6 @@ func TestServiceRejectsAskWhenUserAlreadyProcessing(t *testing.T) {
 		t.Fatalf("askAccepted = %d, want 1", metrics.askAccepted)
 	}
 
-	// 락 해제 후 같은 유저의 새 질문 정상 처리 확인
 	if gen.calls != 1 {
 		t.Fatalf("generator.calls = %d, want 1", gen.calls)
 	}
@@ -120,7 +114,6 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 
 	<-started
 
-	// 다른 유저의 질문 → 락 없이 정상 처리
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 concurrent",
 		Room: captureTestRoomID,
@@ -131,8 +124,6 @@ func TestServiceAllowsDifferentUserWhileProcessing(t *testing.T) {
 		t.Fatalf("alreadyProcessing = %d, want 0", metrics.alreadyProcessing)
 	}
 
-	// user-2는 blockingGenerator가 아닌 새 호출이므로 started/unblock 채널 재사용 안됨
-	// blockingGenerator의 calls는 2 (user-1 + user-2 각 1회)
 	if gen.calls != 2 {
 		t.Fatalf("generator.calls = %d, want 2", gen.calls)
 	}

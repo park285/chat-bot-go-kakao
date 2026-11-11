@@ -96,7 +96,6 @@ func parseBucketLine(t *testing.T, exp *histogramExposition, line, bucketPrefix 
 func assertHistogramInvariants(t *testing.T, exp histogramExposition, total uint64, wantSum float64) {
 	t.Helper()
 
-	// 불변조건 1: 버킷 카운트는 le 순서로 단조 비감소한다.
 	for i := 1; i < len(exp.buckets.count); i++ {
 		if exp.buckets.le[i] <= exp.buckets.le[i-1] {
 			t.Fatalf("le not ascending at %d: %g after %g", i, exp.buckets.le[i], exp.buckets.le[i-1])
@@ -108,7 +107,6 @@ func assertHistogramInvariants(t *testing.T, exp histogramExposition, total uint
 		}
 	}
 
-	// 불변조건 2: +Inf 버킷 == _count == 전체 관측 수.
 	if exp.infBucket != total {
 		t.Fatalf("+Inf bucket = %d, want total %d", exp.infBucket, total)
 	}
@@ -122,7 +120,6 @@ func assertHistogramInvariants(t *testing.T, exp histogramExposition, total uint
 		t.Fatalf("last finite bucket %d exceeds +Inf %d", exp.buckets.count[n-1], exp.infBucket)
 	}
 
-	// 불변조건 4: _sum은 허용 오차 내에서 관측값의 합과 같다.
 	if math.Abs(exp.sum-wantSum) > 1e-9 {
 		t.Fatalf("_sum = %g, want %g (delta %g)", exp.sum, wantSum, math.Abs(exp.sum-wantSum))
 	}

@@ -12,9 +12,8 @@ import (
 	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// chatStatsEventPayload는 Iris room event payload에서 통계에 쓰는 본문 필드만 읽는다. 이벤트 종류와 시각은
-// payload가 아니라 record의 eventType·createdAtMs가 정본이다(Iris sqlite/read_model/event_payload.rs는 payload에
-// 시각 키를 싣지 않는다).
+// 이벤트 종류와 시각은 payload가 아니라 record의 eventType·createdAtMs가 정본이다.
+// Iris sqlite/read_model/event_payload.rs는 payload에 시각 키를 싣지 않는다.
 type chatStatsEventPayload struct {
 	Text       string  `json:"text"`
 	Attachment *string `json:"attachment"`

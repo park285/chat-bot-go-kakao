@@ -73,8 +73,7 @@ func (c *Client) applyStreamPromptCacheOptionsPayload(payload map[string]any, ca
 		return
 	}
 
-	// implicit mode는 GPT-5.6부터 최신 메시지(가변)에 breakpoint를 놓아
-	// 매 호출 전체 입력을 1.25배 요금으로 재기록만 하고 적중은 없다.
+	// GPT-5.6부터 implicit mode는 가변인 최신 메시지에 breakpoint를 놓아 매 호출 전체 입력을 1.25배 요금으로 재기록만 하고 적중하지 않는다.
 	// explicit로 고정해 breakpoint 없는 요청은 캐시 미사용(무과금)으로 만든다.
 	payload[payloadFieldPromptCacheOpts] = map[string]any{payloadFieldMode: promptCacheModeExplicit}
 }

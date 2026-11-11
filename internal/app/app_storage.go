@@ -32,7 +32,6 @@ func openRuntimePool(ctx context.Context, databaseURL string, maxConns int, pool
 			ConnMaxIdleTime:    cfg.DatabaseConnMaxIdleTime,
 			AcquirePingTimeout: time.Second,
 		},
-		// 기동 ping 기한은 shared-go v2.18.0 이전의 숨은 기본값 5초를 명시한 값이다.
 		Ping: pgxdb.PingConfig{PingTimeout: 5 * time.Second},
 		RuntimeParams: map[string]string{
 			"statement_timeout": runtimeStatementTimeout,

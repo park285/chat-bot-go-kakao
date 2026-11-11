@@ -30,7 +30,6 @@ func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.Me
 		return
 	}
 
-	// 1. 세션 변경 락 (room:user 단위)
 	releaseSession, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return
@@ -292,7 +291,6 @@ func (s Controller) HandleSessionNewCommand(ctx context.Context, meta *types.Mes
 		return
 	}
 
-	// 세션 변경 락 획득
 	releaseSession, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return

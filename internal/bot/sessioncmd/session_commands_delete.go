@@ -31,7 +31,6 @@ func (s Controller) HandleSessionDeleteCommand(ctx context.Context, meta *types.
 		return
 	}
 
-	// 세션 변경 락 획득
 	releaseSession, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return

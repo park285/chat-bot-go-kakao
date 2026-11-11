@@ -235,7 +235,6 @@ type ObservabilityConfig struct {
 	ReadyTimeout         time.Duration
 
 	// MetricsListenAddr: Prometheus scrape용 평문 HTTP/1.1 /metrics 전용 리스너 주소.
-	// 운영 표면이 H3 전용이라 Prometheus가 직접 scrape하지 못해 분리한다.
 	// 빈 값이면 비활성. Quadlet unit(chatbotgo-bot.container)이 127.0.0.1로만 publish한다.
 	MetricsListenAddr       string
 	MetricsAllowNonLoopback bool
@@ -354,7 +353,6 @@ type Config struct {
 	NicknameHistoryDisplayLimits map[string]int
 }
 
-// SessionConfig는 세션 관리 및 자동 압축 설정을 그룹화한다.
 type SessionConfig struct {
 	TTL                time.Duration // SESSION_TTL (기본 24h)
 	MaxCount           int           // SESSION_MAX_COUNT (기본 50)

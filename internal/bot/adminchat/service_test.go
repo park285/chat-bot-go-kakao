@@ -16,8 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// --- 테스트 stub ---
-
 type stubAuditLogger struct {
 	appendCalls []audit.AuditEntry
 	appendErr   error
@@ -53,8 +51,6 @@ func (s *stubSessionStore) Reset(_ context.Context, _, _, _ string) error {
 	return s.resetErr
 }
 
-// --- 헬퍼 ---
-
 type replyCapture struct {
 	messages []string
 }
@@ -83,8 +79,6 @@ func newTestController(chat *Chat, sessions SessionStore, auditLog AuditLogger, 
 		Replier:  reply,
 	})
 }
-
-// --- HandleAdminCommand 진입 게이트 ---
 
 func TestHandleAdminCommand_NilCommand_SendsInvalidMessage(t *testing.T) {
 	t.Parallel()
@@ -157,8 +151,6 @@ func TestHandleAdminCommand_UnknownAction_SendsUsage(t *testing.T) {
 	assert.Contains(t, reply.messages[0], "bot.admin.usage")
 }
 
-// --- 상태 ---
-
 func TestHandleAdminCommand_Status_NoDependencyStatus(t *testing.T) {
 	t.Parallel()
 
@@ -194,8 +186,6 @@ func TestHandleAdminCommand_Status_WithDeps(t *testing.T) {
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "관리자 상태: ready")
 }
-
-// --- 감사 ---
 
 func TestHandleAdminCommand_Audit_Success(t *testing.T) {
 	t.Parallel()
@@ -260,8 +250,6 @@ func TestHandleAdminCommand_Audit_ListError(t *testing.T) {
 	assert.Contains(t, reply.messages[0], "감사 로그 조회 실패")
 }
 
-// --- 세션 ---
-
 func TestHandleAdminCommand_Session_MissingRoomID(t *testing.T) {
 	t.Parallel()
 
@@ -299,8 +287,6 @@ func TestHandleAdminCommand_Session_Success(t *testing.T) {
 	require.Len(t, reply.messages, 1)
 	assert.Contains(t, reply.messages[0], "세션 조회")
 }
-
-// --- 세션리셋 ---
 
 func TestHandleAdminCommand_SessionReset_ViewerDenied(t *testing.T) {
 	t.Parallel()
@@ -363,8 +349,6 @@ func TestHandleAdminCommand_SessionReset_MissingRoomID(t *testing.T) {
 	assert.Contains(t, reply.messages[0], "roomId is required")
 }
 
-// --- usage 액션 ---
-
 func TestHandleAdminCommand_UsageAction(t *testing.T) {
 	t.Parallel()
 
@@ -383,8 +367,6 @@ func TestHandleAdminCommand_UsageAction(t *testing.T) {
 	assert.Contains(t, reply.messages[0], "bot.admin.usage")
 }
 
-// --- adminMessage 폴백 ---
-
 func TestAdminMessage_NilMessagesProvider(t *testing.T) {
 	t.Parallel()
 
@@ -393,8 +375,6 @@ func TestAdminMessage_NilMessagesProvider(t *testing.T) {
 	assert.Contains(t, ctrl.adminErrorMessage("forbidden"), "bot.admin.errors.forbidden")
 	assert.Contains(t, ctrl.adminInvalidMessage(), "bot.admin.errors.invalid")
 }
-
-// --- executeAdminCommand 전체 action 커버리지 (dispatch 확인) ---
 
 type adminDispatchCase struct {
 	action  parse.AdminAction
@@ -467,8 +447,6 @@ func TestExecuteAdminCommand_AllActions_Dispatch(t *testing.T) {
 		})
 	}
 }
-
-// --- 에러 전파 확인 ---
 
 type adminErrorPropagationCase struct {
 	name    string

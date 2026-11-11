@@ -262,7 +262,7 @@ func TestValidateIrisTransportAcceptsOnlySDKVocabulary(t *testing.T) {
 		}
 	}
 
-	// 퇴역 별칭은 SDK 생성에서 거절되므로 기동 검증에서 먼저 거절해야 한다.
+	// 정본 어휘(h3·http1)가 아닌 별칭은 SDK 생성에서 거절되므로 기동 검증에서 먼저 거절해야 한다.
 	for _, transport := range []string{"", testUnsupportedIrisTransport, "quic", "http3", "http/3", "http", "http/1.1"} {
 		if problems := validateIrisTransport(transport); len(problems) != 1 {
 			t.Fatalf("validateIrisTransport(%q) problems = %#v, want one", transport, problems)

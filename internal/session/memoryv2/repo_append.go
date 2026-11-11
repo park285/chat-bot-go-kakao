@@ -207,12 +207,9 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 	return recentLen, nil
 }
 
-// append 본문은 이미 커밋된 뒤라 여기서 실패를 에러로 올리면 호출부가 append
-// 실패로 오집계하고 managed metadata 증가를 스킵한다. 실패는 warn으로만 남기고,
-// index score/active TTL은 다음 append가 같은 갱신을 재시도해 치유된다.
-// 성공 시각만 기록해 interval 내 재호출을 건너뛴다(RTT 절감). 실패는 기록하지 않는다.
-// 다음 append가 즉시 재시도하고, interval은 TTL/4를 넘지 않아 active
-// pointer touch가 굶지 않는다.
+// append 본문은 이미 커밋됐으므로 실패를 돌려주면 호출부가 append 실패로 오집계해 managed metadata 증가를 건너뛴다.
+// 실패는 warn만 남기고 throttle에 기록하지 않아 다음 append가 즉시 재시도한다.
+// 성공 시각만 기록해 interval 안의 재호출을 건너뛰며, interval은 TTL/4 이하라 active pointer touch가 굶지 않는다.
 func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client valkey.Client, params AppendParams, now time.Time) {
 	throttleKey := params.RoomID + "\x00" + params.UserID + "\x00" + params.SID
 

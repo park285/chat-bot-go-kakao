@@ -15,10 +15,8 @@ func RenderPlain(input string) string {
 	return kakaoformat.Render(input)
 }
 
-// RenderPlainAfterMention은 첫 줄이 "@"+nickname인 멘션 답변에서 멘션 줄을 원문 그대로 두고 나머지 본문만
-// RenderPlain으로 바꾼다. Iris는 전송 data의 @nickname 원문으로 멘션 위치를 검증하므로(Iris admission의
-// mention_ordinals) 닉네임 안의 Markdown 문자(백슬래시 이스케이프, 강조 표시)가 렌더링으로 바뀌면 요청이 거절된다.
-// 멘션 줄이 없는 입력은 RenderPlain과 같다.
+// RenderPlainAfterMention은 첫 줄 "@"+nickname을 원문으로 두고 나머지만 RenderPlain으로 바꾼다. Iris admission(mention_ordinals)은
+// @nickname 원문으로 멘션 위치를 검증하므로 닉네임 속 Markdown 문자가 렌더링으로 바뀌면 요청이 거절된다.
 func RenderPlainAfterMention(input, nickname string) string {
 	mentionLine := "@" + nickname + "\n\n"
 
@@ -30,7 +28,6 @@ func RenderPlainAfterMention(input, nickname string) string {
 	return mentionLine + RenderPlain(body)
 }
 
-// RenderKakao는 수식 변환 후 Markdown 서식 변환을 적용한다.
 func RenderKakao(input string) string {
 	return RenderMarkdown(RenderMathMarkdown(input))
 }

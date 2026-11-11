@@ -114,8 +114,8 @@ func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution 
 	return genai.MediaResolutionLow
 }
 
-// agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리는 두 공급자 모두 기본값이라 필드를 생략하며, Vertex v1 Part에는 이 필드가 없어 static
-// 요청은 기존 v1 요청과 같게 유지된다. 양수 fps와 재생 구간은 static 영상의 part 단위 videoMetadata로만 보낸다. 공급자는 둘 다 static 처리에서만 지원한다.
+// agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리(static)는 두 공급자 기본값이고 Vertex v1 Part에는 이 필드가 없어 생략한다.
+// 양수 fps와 재생 구간은 공급자가 static 처리에서만 지원하므로 static 영상의 part 단위 videoMetadata로만 보낸다.
 func appendVideoInputs(contents []*genai.Content, req *ai.CompletionRequest) (videoInputs, error) {
 	inputs, err := canonicalVideoInputs(req.InputVideoURLs, req.InputVideoProcessing)
 	if err != nil || len(inputs) == 0 {

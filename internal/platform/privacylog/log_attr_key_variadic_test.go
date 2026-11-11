@@ -5,9 +5,8 @@ import (
 	"go/token"
 )
 
-// `args := []any{"nickname", v}; logger.Warn("evt", args...)`는 호출 지점에 key 리터럴이
-// 없어 두 게이트 모두 침묵했다. 같은 파일에서 슬라이스를 복원하고, 복원되지 않으면
-// unresolved로 남겨 static-key 게이트가 잡게 한다.
+// `args := []any{"nickname", v}; logger.Warn("evt", args...)`는 호출 지점에 key 리터럴이 없다.
+// 같은 파일에서 슬라이스를 복원하고, 복원되지 않으면 unresolved로 남겨 static-key 게이트가 잡게 한다.
 func (s *keyScanner) scanSpreadArg(spread ast.Expr) {
 	elements, ok := s.resolveVariadicElements(spread)
 	if !ok {

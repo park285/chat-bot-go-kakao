@@ -18,9 +18,8 @@ import (
 )
 
 const (
-	testInboxMessage = "hello"
-	testInboxRoom    = "room"
-	// 대기 상태를 뜻하는 iris_webhook_inbox.status 값이다.
+	testInboxMessage       = "hello"
+	testInboxRoom          = "room"
 	testInboxStatusPending = "pending"
 )
 

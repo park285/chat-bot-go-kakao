@@ -309,8 +309,7 @@ func classifyTransitionFailure(err error) TransitionKind {
 }
 
 // refreshBacklogIfDue는 active(5초)와 terminal(1분) backlog를 독립 주기로 갱신한다.
-// 두 조회를 합친 단일 스냅샷 경로는 두지 않는다. 합치면 5초마다 manual_review 행까지
-// 다시 집계하게 된다.
+// 두 조회를 한 스냅샷으로 합치면 5초마다 manual_review 행까지 다시 집계하게 된다.
 func (r *Runtime) refreshBacklogIfDue(ctx context.Context, now time.Time) {
 	r.refreshActiveBacklogIfDue(ctx, now)
 	r.refreshTerminalBacklogIfDue(ctx, now)

@@ -164,8 +164,6 @@ func TestHandleSessionLoadCommand_MetadataRepoUnavailable(t *testing.T) {
 	}
 }
 
-// --- Phase 4: !세션 새로 / !세션 삭제 / !리셋 확장 테스트 ---
-
 func TestHandleSessionNewCommand_Success(t *testing.T) {
 	catalog := &stubCatalogForNew{}
 	repo := &stubMetadataRepoForNew{nextSeqVal: 4}
@@ -212,8 +210,6 @@ func TestHandleSessionNewCommand_MetadataRepoUnavailable(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "session_unavailable")
 }
-
-// --- 삭제 테스트 스텁 ---
 
 func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 	catalog := &stubCatalogForDelete{}
@@ -390,8 +386,6 @@ func TestParseDeleteSeqs(t *testing.T) {
 	}
 }
 
-// --- resetSession 메타데이터 확장 테스트 ---
-
 func TestResetSession_MetadataTurnCountReset(t *testing.T) {
 	sessions := &stubSessionStore{}
 	repo := &stubMetadataRepoForReset{}
@@ -435,8 +429,6 @@ func TestResetSession_NoMetadataWhenInactive(t *testing.T) {
 		t.Fatal("ResetTurnCount should not be called when activeSessionID is empty")
 	}
 }
-
-// --- Phase 5: !세션 핀/핀해제 테스트 ---
 
 func TestHandleSessionPinCommand_Success(t *testing.T) {
 	catalog := &stubCatalogForPin{}
@@ -558,5 +550,3 @@ func TestHandleSessionUnpinCommand_Success(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "unpinned 2")
 }
-
-// --- Phase 6: model/temperature 테스트 스텁 ---

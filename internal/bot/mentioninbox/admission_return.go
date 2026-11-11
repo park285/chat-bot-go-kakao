@@ -9,10 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// claim ID는 (room, target, return_message)의 결정적 해시여서, 같은 복귀 웹훅이 재전달되면
-// 이미 terminal(delivered/failed)이 된 claim과 PK가 충돌한다. 그 claim은 되살릴 수 없고 항목을
-// 거기에 붙이면 이후 어느 전환도 회수하지 못하므로, 삽입이 밀리면 due 항목을 pending으로
-// 남긴 채 빠져나와 다음 복귀 메시지가 새 claim으로 가져가게 한다.
+// claim ID는 (room, target, return_message)의 결정적 해시라 재전달된 복귀 웹훅은 이미 terminal인 claim과 PK가 충돌한다.
+// 그 claim에 붙인 항목은 회수할 수 없으므로 삽입이 밀리면 due 항목을 pending으로 남겨 다음 복귀 메시지의 새 claim이 가져가게 한다.
 var errClaimAlreadyRecorded = errors.New("mention digest claim already recorded")
 
 type returnWindow struct {

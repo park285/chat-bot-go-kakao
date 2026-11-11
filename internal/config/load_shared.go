@@ -69,9 +69,8 @@ func applySharedBaseEnvConfig(cfg *Config) error {
 		loadEnvInto(envutil.BoolE, "CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", false, &cfg.MetricsAllowNonLoopback),
 		loadEnvInto(envutil.BoolE, "CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK", false, &cfg.PprofAllowNonLoopback),
 		loadEnvInto(envutil.BoolE, "READY_RUNTIME_PUBLIC", false, &cfg.ReadyRuntimePublic),
-		// warmer는 TTL/2마다 Valkey·Iris /ready·DB 두 풀을 확인한다. 1초 기본값은 유휴 상태에서도 초당 약 4회의
-		// DB ping과 2회의 Iris 호출을 만들었고, 실패 평가가 READY_TIMEOUT(4초)까지 걸리면 TTL보다 길어 캐시가
-		// 다음 저장 전에 만료된다. 10초는 평가 시간 예산을 담고도 readiness 지연을 수 초로 유지한다.
+		// warmer는 TTL/2마다 Valkey·Iris /ready·DB 두 풀을 확인하므로 TTL이 짧으면 유휴 상태에도 호출이 늘고, 평가가
+		// READY_TIMEOUT(4초)까지 걸리면 캐시가 다음 저장 전에 만료된다. 10초는 이 예산을 담고 readiness 지연을 수 초로 유지한다.
 		loadEnvInto(envutil.DurationE, "READY_CACHE_TTL", 10*time.Second, &cfg.ReadyCacheTTL),
 		loadEnvInto(envutil.DurationE, "READY_TIMEOUT", 4*time.Second, &cfg.ReadyTimeout),
 	); err != nil {

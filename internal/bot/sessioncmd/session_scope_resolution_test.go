@@ -73,8 +73,6 @@ func TestUserLockKey_AskLegacy(t *testing.T) {
 	}
 }
 
-// --- ResolveActiveSession 테스트 ---
-
 func TestResolveActiveSession_ExistingActive(t *testing.T) {
 	catalog := &stubCatalogForResolve{activeSessionID: testSessionIDExist}
 	repo := &stubMetadataRepoForResolve{
@@ -345,5 +343,3 @@ func TestResolveActiveSession_NewThreadCreatesFreshSessionWithoutThreadScope(t *
 		UserID:           testUserID,
 	})
 }
-
-// --- HandleSessionLoadCommand 테스트 ---

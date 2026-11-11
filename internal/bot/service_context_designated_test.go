@@ -32,12 +32,10 @@ func TestNormalizeRoomScopedUserNames(t *testing.T) {
 		t.Fatalf("room1/userB = %q, want 영희 (trimmed)", got)
 	}
 
-	// 같은 userA라도 방마다 다른 고정닉
 	if got := out["room2"]["userA"]; got != "카푸치노" {
 		t.Fatalf("room2/userA = %q, want 카푸치노", got)
 	}
 
-	// roomID/userID 키도 트림된다.
 	if got := out["room3"]["userC"]; got != "공백정리" {
 		t.Fatalf("room3/userC = %q, want 공백정리 (trimmed key)", got)
 	}

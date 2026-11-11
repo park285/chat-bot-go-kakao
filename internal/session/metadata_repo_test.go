@@ -74,7 +74,7 @@ func TestPGMetadataRepoResolveThreadUsesExactConversationScope(t *testing.T) {
 func TestPGMetadataRepo_GetBySessionIDs_EmptySlice(t *testing.T) {
 	t.Parallel()
 
-	// nil pool — empty input short-circuits before pool 접근
+	// 빈 입력은 pool에 접근하기 전에 반환하므로 nil pool로 확인한다.
 	repo := NewPGMetadataRepo(nil)
 
 	got, err := repo.GetBySessionIDs(t.Context(), nil)

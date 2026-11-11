@@ -16,12 +16,9 @@ import (
 )
 
 const (
-	testModel = "claude-test-model"
-	// 테스트 스키마·이벤트 map에서 쓰는 JSON "type" 키다.
-	typeKey = "type"
-	// Text block과 테스트 스키마의 JSON "text" 키다.
-	textKey = "text"
-	// Assistant 대화 역할 값이다.
+	testModel     = "claude-test-model"
+	typeKey       = "type"
+	textKey       = "text"
 	roleAssistant = "assistant"
 )
 

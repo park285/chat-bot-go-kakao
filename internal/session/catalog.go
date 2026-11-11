@@ -50,7 +50,6 @@ type ValkeySessionCatalog struct {
 	sessionLocks *memoryv2.SessionLocker
 }
 
-// NewValkeySessionCatalog는 Valkey 세션 카탈로그를 생성한다.
 func NewValkeySessionCatalog(client valkey.Client, sessionTTL time.Duration) *ValkeySessionCatalog {
 	return &ValkeySessionCatalog{client: client, sessionTTL: sessionTTL, sessionLocks: memoryv2.DefaultSessionLocker()}
 }
