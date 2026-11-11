@@ -191,7 +191,6 @@ func TestHandleAskQueueFailureReleasesResolvedAskLock(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker, Catalog: catalog, MetadataRepo: metadata,
 	})
-	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-queue"}

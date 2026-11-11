@@ -143,7 +143,6 @@ func TestHandleAskCommandQueueFullNoticeSuppressedWithinWindow(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
 	first := incomingMessageFromIris(&webhook.Message{
@@ -187,7 +186,6 @@ func TestHandleAskCommandQueueFullNoticeRetriesAfterSendFailure(t *testing.T) {
 	replier := &stubReplier{err: errors.New("send failed")}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
 	first := incomingMessageFromIris(&webhook.Message{

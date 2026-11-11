@@ -81,7 +81,7 @@ func (c *Client) countChatCompletionInputTokens(req *ai.CompletionRequest) (int,
 		return estimateChatCompletionInputTokens(nil), nil
 	}
 
-	adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+	adaptedMessages, err := ai.AdaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
 	if err != nil {
 		return 0, fmt.Errorf("adapt chat completion instruction messages: %w", err)
 	}

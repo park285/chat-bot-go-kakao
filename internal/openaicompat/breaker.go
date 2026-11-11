@@ -65,7 +65,6 @@ type responseBreaker struct {
 	halfOpenMaxRequests  uint32
 	state                responseBreakerState
 	consecutiveFailures  uint32
-	halfOpenRequests     uint32
 	failedProbeWatermark uint64
 	generation           uint64
 	nextPermitID         uint64
@@ -155,7 +154,7 @@ func (b *responseBreaker) beforeExecute() (breakerExecutionToken, error) {
 }
 
 func (b *responseBreaker) beforeHalfOpenExecute(now time.Time) (breakerExecutionToken, error) {
-	if b.halfOpenRequests >= b.halfOpenMaxRequests {
+	if len(b.halfOpenPermits) >= int(b.halfOpenMaxRequests) {
 		if b.openTimeout > 0 && now.Sub(b.halfOpenedAt) >= b.openTimeout {
 			b.openedAt = now
 
@@ -172,27 +171,11 @@ func (b *responseBreaker) beforeHalfOpenExecute(now time.Time) (breakerExecution
 	}
 
 	b.halfOpenPermits[b.nextPermitID] = struct{}{}
-	b.syncHalfOpenRequests()
 
 	return breakerExecutionToken{
 		generation: b.generation,
 		permitID:   b.nextPermitID,
 	}, nil
-}
-
-func (b *responseBreaker) syncHalfOpenRequests() {
-	count := int64(len(b.halfOpenPermits))
-	limit := int64(b.halfOpenMaxRequests)
-
-	if count < 0 {
-		count = 0
-	}
-
-	if count > limit {
-		count = limit
-	}
-
-	b.halfOpenRequests = uint32(count)
 }
 
 func (b *responseBreaker) enterHalfOpen(now time.Time) {
@@ -229,8 +212,6 @@ func (b *responseBreaker) afterExecute(ctx context.Context, executionToken break
 		}
 
 		delete(b.halfOpenPermits, executionToken.permitID)
-
-		b.syncHalfOpenRequests()
 	} else if b.state != responseBreakerStateClosed {
 		return
 	}
@@ -293,7 +274,7 @@ func (b *responseBreaker) transitionState(next responseBreakerState) {
 		b.generation++
 	}
 
-	b.clearHalfOpenPermits()
+	clear(b.halfOpenPermits)
 
 	if next == responseBreakerStateClosed {
 		clear(b.retainedPermits)

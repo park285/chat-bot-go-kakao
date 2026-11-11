@@ -8,7 +8,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -19,16 +18,6 @@ func sendStagedArtifactConfirmed(
 	meta *types.MessageContext,
 	staged contracts.StagedReply,
 ) (contracts.DeliveryOutcome, bool) {
-	sender, ok := s.irisClient.(interface {
-		SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error)
-	})
-	if !ok || reflectutil.IsNil(sender) {
-		s.metrics.ObserveBotReplyFailure()
-		observeArtifactReply(s.metrics, staged.Artifact.Format, "unavailable")
-
-		return contracts.DeliveryUnknown, false
-	}
-
 	companion := staged
 
 	companion.Artifact = nil
@@ -49,17 +38,17 @@ func sendStagedArtifactConfirmed(
 		ByteLength: int64(len(staged.Artifact.Content)), ReaderAt: bytes.NewReader(staged.Artifact.Content),
 		ClientRequestID: staged.ClientRequestID, ThreadID: staged.ThreadID,
 	}
-	outcome, err := sender.SendFileReplyConfirmed(ctx, command)
+	outcome, err := s.irisClient.SendFileReplyConfirmed(ctx, command)
 	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
 
 	if err != nil || !confirmed {
 		s.metrics.ObserveBotReplyFailure()
-		observeArtifactReply(s.metrics, staged.Artifact.Format, artifactDeliveryStatus(outcome, err))
+		s.metrics.ObserveBotArtifactReply(string(staged.Artifact.Format), artifactDeliveryStatus(outcome, err))
 
 		return mapDeliveryOutcome(outcome), false
 	}
 
-	observeArtifactReply(s.metrics, staged.Artifact.Format, artifactDeliveryStatus(outcome, err))
+	s.metrics.ObserveBotArtifactReply(string(staged.Artifact.Format), artifactDeliveryStatus(outcome, err))
 
 	if !hasCompanion {
 		s.metrics.ObserveBotAnswerReply()
@@ -81,12 +70,6 @@ func sendStagedArtifactConfirmed(
 
 type artifactReplyMetrics interface {
 	ObserveBotArtifactReply(format, status string)
-}
-
-func observeArtifactReply(metrics botMetrics, format artifact.Format, status string) {
-	if observer, ok := metrics.(artifactReplyMetrics); ok {
-		observer.ObserveBotArtifactReply(string(format), status)
-	}
 }
 
 func artifactDeliveryStatus(outcome irisreply.DeliveryOutcome, err error) string {

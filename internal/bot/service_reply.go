@@ -139,10 +139,6 @@ func sendAnswerConfirmedWithMention(ctx context.Context, s *Service, meta *types
 }
 
 func (s *Service) renderAnswerOutput(answer string) string {
-	if s == nil || s.answerRenderer == nil {
-		return answer
-	}
-
 	return s.answerRenderer(answer)
 }
 

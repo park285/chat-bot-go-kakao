@@ -40,10 +40,5 @@ func questionUsageObserver(s *Service) question.PruneSaturationObserver {
 		return nil
 	}
 
-	observer, ok := s.metrics.(question.PruneSaturationObserver)
-	if !ok {
-		return nil
-	}
-
-	return observer
+	return s.metrics
 }

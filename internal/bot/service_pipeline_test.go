@@ -170,32 +170,6 @@ func TestServiceFinalizeAnswerUsesDetachedSessionAppendContext(t *testing.T) {
 	assertSingleReply(t, replier.messages, testActionAnswer)
 }
 
-func TestServiceNewSessionAppendContextRemainsChildOfJob(t *testing.T) {
-	t.Parallel()
-
-	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
-
-	parentCtx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	appendCtx, appendCancel := svc.newSessionAppendContext(parentCtx)
-	defer appendCancel()
-
-	if err := appendCtx.Err(); err != context.Canceled {
-		t.Fatalf("appendCtx.Err() = %v, want context.Canceled inherited from job", err)
-	}
-
-	deadline, ok := appendCtx.Deadline()
-	if !ok {
-		t.Fatal("appendCtx.Deadline() missing")
-	}
-
-	remaining := time.Until(deadline)
-	if remaining <= 0 || remaining > 3200*time.Millisecond {
-		t.Fatalf("session append timeout remaining = %v, want 0 < remaining <= 3.2s", remaining)
-	}
-}
-
 func TestServiceLogsQuestionMetadataWithoutContentOrHash(t *testing.T) {
 	t.Parallel()
 

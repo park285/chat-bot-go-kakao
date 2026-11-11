@@ -8,13 +8,12 @@ import (
 
 	"github.com/park285/iris-client-go/v5/webhook"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
-	maxReferencedImages = image.MaxReferencedImageCount
+	maxReferencedImages = media.MaxMediaCount
 )
 
 type referencedReplyContext struct {

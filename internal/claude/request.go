@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
-	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
@@ -96,65 +95,44 @@ func buildMessages(
 	messages []ai.Message,
 	images []ai.ImageGenerationInputImage,
 ) ([]anthropic.TextBlockParam, []anthropic.MessageParam, error) {
-	canonical := make([]sharedllm.Message, len(messages))
-	for i, message := range messages {
-		canonical[i] = sharedllm.Message{
-			Role:            message.Role,
-			Content:         message.Content,
-			CacheBreakpoint: message.CacheBreakpoint,
-		}
-	}
-
-	adapted, err := sharedllm.AdaptInstructionMessages(canonical, sharedllm.InstructionProfileSingleSystem)
+	systemMessage, turns, err := ai.SingleSystemConversation(messages)
 	if err != nil {
-		return nil, nil, fmt.Errorf("adapt layered instructions: %w", err)
+		return nil, nil, fmt.Errorf("normalize conversation: %w", err)
 	}
 
-	var (
-		system      []anthropic.TextBlockParam
-		out         = make([]anthropic.MessageParam, 0, len(adapted))
-		breakpoints int
-	)
-
-	for _, message := range adapted {
-		text := strings.TrimSpace(message.Content)
-		if text == "" {
-			continue
-		}
-
-		block := anthropic.TextBlockParam{Text: text}
+	breakpoints := 0
+	textBlock := func(message ai.Message) anthropic.TextBlockParam {
+		block := anthropic.TextBlockParam{Text: message.Content}
 
 		if message.CacheBreakpoint {
 			block.CacheControl = anthropic.NewCacheControlEphemeralParam()
 			breakpoints++
 		}
 
-		switch strings.ToLower(strings.TrimSpace(message.Role)) {
-		case ai.MessageRoleSystem:
-			if system != nil {
-				return nil, nil, errors.New("multiple claude system prompts are not supported")
-			}
+		return block
+	}
 
-			system = []anthropic.TextBlockParam{block}
-		case ai.MessageRoleUser:
-			out = append(out, anthropic.NewUserMessage(anthropic.ContentBlockParamUnion{OfText: &block}))
-		case "assistant":
-			out = append(out, anthropic.NewAssistantMessage(anthropic.ContentBlockParamUnion{OfText: &block}))
-		default:
-			return nil, nil, fmt.Errorf("unsupported claude message role %q", message.Role)
+	var system []anthropic.TextBlockParam
+
+	if systemMessage.Content != "" {
+		system = []anthropic.TextBlockParam{textBlock(systemMessage)}
+	}
+
+	out := make([]anthropic.MessageParam, len(turns))
+
+	for i, turn := range turns {
+		block := textBlock(turn)
+		content := anthropic.ContentBlockParamUnion{OfText: &block}
+
+		if turn.Role == ai.MessageRoleUser {
+			out[i] = anthropic.NewUserMessage(content)
+		} else {
+			out[i] = anthropic.NewAssistantMessage(content)
 		}
 	}
 
 	if breakpoints > maxCacheBreakpoints {
 		return nil, nil, fmt.Errorf("claude request has %d cache breakpoints, limit is %d", breakpoints, maxCacheBreakpoints)
-	}
-
-	if len(out) == 0 {
-		return nil, nil, errors.New("claude request has no user/assistant messages")
-	}
-
-	if out[len(out)-1].Role != anthropic.MessageParamRoleUser {
-		return nil, nil, errors.New("claude request must end with a user message")
 	}
 
 	if err := appendImages(out, images); err != nil {
@@ -173,16 +151,12 @@ func appendImages(messages []anthropic.MessageParam, images []ai.ImageGeneration
 	last := &messages[len(messages)-1]
 
 	for i, image := range images {
-		if len(image.Data) == 0 {
-			return fmt.Errorf("claude image input %d requires inline data", i)
+		mimeType, err := ai.InlineImageMIMEType(image)
+		if err != nil {
+			return fmt.Errorf("claude image input %d: %w", i, err)
 		}
 
-		mimeType := strings.ToLower(strings.TrimSpace(image.MIMEType))
-		if !strings.HasPrefix(mimeType, "image/") {
-			return fmt.Errorf("claude image input %d has invalid MIME type", i)
-		}
-
-		last.Content = append(last.Content, anthropic.NewImageBlockBase64(mimeType, base64.StdEncoding.EncodeToString(image.Data)))
+		last.Content = append(last.Content, anthropic.NewImageBlockBase64(strings.ToLower(mimeType), base64.StdEncoding.EncodeToString(image.Data)))
 	}
 
 	return nil

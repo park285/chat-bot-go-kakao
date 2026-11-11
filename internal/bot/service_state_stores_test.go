@@ -187,9 +187,14 @@ func TestNewServiceRejectsNonPositiveBudgets(t *testing.T) {
 	t.Parallel()
 
 	for name, mutate := range map[string]func(*Options){
-		"generation timeout":     func(o *Options) { o.GenerationTimeout = -time.Second },
-		"session append timeout": func(o *Options) { o.SessionAppendTimeout = -time.Second },
-		"usage retention days":   func(o *Options) { o.AIUsageRetentionDays = -1 },
+		"generation timeout":         func(o *Options) { o.GenerationTimeout = -time.Second },
+		"session append timeout":     func(o *Options) { o.SessionAppendTimeout = -time.Second },
+		"usage retention days":       func(o *Options) { o.AIUsageRetentionDays = -1 },
+		"stream notify first delay":  func(o *Options) { o.StreamNotifyFirstDelay = 0 },
+		"stream notify second delay": func(o *Options) { o.StreamNotifySecondDelay = 0 },
+		"session max count":          func(o *Options) { o.Catalog, o.SessionMaxCount = &stubCatalogForResolve{}, 0 },
+		"session max list size":      func(o *Options) { o.Catalog, o.SessionMaxListSize = &stubCatalogForResolve{}, 0 },
+		"session max pinned":         func(o *Options) { o.Catalog, o.SessionMaxPinned = &stubCatalogForResolve{}, 0 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

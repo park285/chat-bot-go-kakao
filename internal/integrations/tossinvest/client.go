@@ -69,10 +69,6 @@ type apiErrorResponse struct {
 }
 
 func NewClient(clientID, clientSecret string, options *ClientOptions) (*Client, error) {
-	if _, err := loadOpenAPIProvenance(); err != nil {
-		return nil, fmt.Errorf("validate tossinvest runtime operation contract: %w", err)
-	}
-
 	clientID = strings.TrimSpace(clientID)
 	clientSecret = strings.TrimSpace(clientSecret)
 
@@ -297,7 +293,7 @@ func (c *Client) doGet[T any](ctx context.Context, id operationID, operation str
 		return zero, fmt.Errorf("authorize %s request: %w", operation, err)
 	}
 
-	status, header, body, err := c.execute(ctx, contract.contract.Method, contract.contract.Path, query, nil, token)
+	status, header, body, err := c.execute(ctx, contract, query, nil, token)
 	if err != nil {
 		return zero, fmt.Errorf("execute %s request: %w", operation, err)
 	}
@@ -310,7 +306,7 @@ func (c *Client) doGet[T any](ctx context.Context, id operationID, operation str
 			return zero, fmt.Errorf("reauthorize %s request: %w", operation, err)
 		}
 
-		status, header, body, err = c.execute(ctx, contract.contract.Method, contract.contract.Path, query, nil, token)
+		status, header, body, err = c.execute(ctx, contract, query, nil, token)
 		if err != nil {
 			return zero, fmt.Errorf("repeat %s request after unauthorized response: %w", operation, err)
 		}
@@ -352,7 +348,7 @@ func (c *Client) token(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("resolve oauth2 token operation: %w", err)
 	}
 
-	status, header, body, err := c.execute(ctx, operation.contract.Method, operation.contract.Path, nil, form, "")
+	status, header, body, err := c.execute(ctx, operation, nil, form, "")
 	if err != nil {
 		return "", fmt.Errorf("execute oauth2 token request: %w", err)
 	}
@@ -396,16 +392,11 @@ func (c *Client) invalidateToken(token string) {
 
 func (c *Client) execute(
 	ctx context.Context,
-	method, path string,
+	operation runtimeOperation,
 	query url.Values,
 	form url.Values,
 	token string,
 ) (int, http.Header, []byte, error) {
-	operation, err := c.authorizeExecution(method, path, query, form, token)
-	if err != nil {
-		return 0, nil, nil, fmt.Errorf("authorize tossinvest operation: %w", err)
-	}
-
 	limiter := c.limiters[operation.group]
 	if limiter != nil {
 		if waitErr := limiter.Wait(ctx); waitErr != nil {
@@ -422,13 +413,13 @@ func (c *Client) execute(
 		return 0, nil, nil, errors.New("clone tossinvest base URL")
 	}
 
-	endpoint.Path += path
+	endpoint.Path += operation.contract.Path
 
 	if query != nil {
 		endpoint.RawQuery = query.Encode()
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), encodedForm(form))
+	req, err := http.NewRequestWithContext(ctx, operation.contract.Method, endpoint.String(), encodedForm(form))
 	if err != nil {
 		return 0, nil, nil, fmt.Errorf("build tossinvest request: %w", err)
 	}
@@ -465,60 +456,12 @@ func (c *Client) execute(
 	return resp.StatusCode, resp.Header.Clone(), responseBody, nil
 }
 
-func (c *Client) authorizeExecution(
-	method, path string,
-	query, form url.Values,
-	token string,
-) (runtimeOperation, error) {
-	operation, err := runtimeOperationFor(method, path)
-	if err != nil {
-		return runtimeOperation{}, fmt.Errorf("resolve operation contract: %w", err)
-	}
-
-	if authErr := c.validateOperationAuth(operation, query, form, token); authErr != nil {
-		return runtimeOperation{}, fmt.Errorf("validate operation authorization: %w", authErr)
-	}
-
-	return operation, nil
-}
-
 func encodedForm(form url.Values) io.Reader {
 	if form == nil {
 		return nil
 	}
 
 	return strings.NewReader(form.Encode())
-}
-
-func (c *Client) validateOperationAuth(
-	operation runtimeOperation,
-	query, form url.Values,
-	token string,
-) error {
-	switch operation.contract.Auth {
-	case tokenAuthorization:
-		if len(query) != 0 || token != "" || !c.isClientCredentialsForm(form) {
-			return errors.New("tossinvest oauth operation requires exact client credentials form")
-		}
-	case readAuthorization:
-		if len(form) != 0 || token == "" {
-			return errors.New("tossinvest business operation requires bearer authorization")
-		}
-	default:
-		return errors.New("tossinvest operation auth contract is invalid")
-	}
-
-	return nil
-}
-
-func (c *Client) isClientCredentialsForm(form url.Values) bool {
-	if len(form) != 3 {
-		return false
-	}
-
-	return len(form["grant_type"]) == 1 && form.Get("grant_type") == tokenAuthorization &&
-		len(form["client_id"]) == 1 && form.Get("client_id") == c.clientID &&
-		len(form["client_secret"]) == 1 && form.Get("client_secret") == c.clientSecret
 }
 
 func readResponseBody(resp *http.Response) ([]byte, error) {

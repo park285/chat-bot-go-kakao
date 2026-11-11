@@ -177,7 +177,7 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 		return
 	}
 
-	if !dispatchCommand(ctx, s, meta, parsed) {
+	if !s.commands.dispatch(ctx, meta, parsed) {
 		s.observeIgnoredCommand()
 
 		return

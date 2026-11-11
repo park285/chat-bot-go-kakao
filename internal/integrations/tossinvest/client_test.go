@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,10 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const (
-	testOrdersPath    = "/api/v1/orders"
-	testSamsungSymbol = "005930"
-)
+const testSamsungSymbol = "005930"
 
 func TestClientReadFlowReusesToken(t *testing.T) {
 	t.Parallel()
@@ -69,61 +65,15 @@ func TestClientReadFlowReusesToken(t *testing.T) {
 	assert.EqualValues(t, 1, tokenCalls.Load())
 }
 
-func TestClientRejectsUnpinnedOperationsBeforeLimiterAndNetwork(t *testing.T) {
+func TestClientRejectsNonReadOperationsBeforeLimiterAndNetwork(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		method string
-		path   string
+		name string
+		id   operationID
 	}{
-		{method: http.MethodGet, path: testOrdersPath},
-		{method: http.MethodPost, path: testOrdersPath},
-		{method: http.MethodPut, path: testOrdersPath},
-		{method: http.MethodPatch, path: testOrdersPath},
-		{method: http.MethodDelete, path: testOrdersPath},
-		{method: http.MethodPost, path: operationPath(t, operationPrices)},
-	}
-
-	for _, test := range tests {
-		t.Run(test.method+" "+test.path, func(t *testing.T) {
-			t.Parallel()
-
-			var (
-				limiterCalls atomic.Int32
-				networkCalls atomic.Int32
-			)
-
-			client := newContractTestClient(t, &networkCalls)
-			armContractTestLimiters(client, &limiterCalls)
-
-			_, _, _, err := client.execute(t.Context(), test.method, test.path, nil, nil, "token")
-			require.ErrorIs(t, err, errOperationNotAllowed)
-			assert.Zero(t, limiterCalls.Load())
-			assert.Zero(t, networkCalls.Load())
-		})
-	}
-}
-
-func TestClientAllowsOnlyExactOAuthClientCredentialsRequest(t *testing.T) {
-	t.Parallel()
-
-	exactForm := url.Values{
-		"grant_type":    {tokenAuthorization},
-		"client_id":     {"client-id"},
-		"client_secret": {"client-secret"},
-	}
-
-	tests := []struct {
-		name  string
-		query url.Values
-		form  url.Values
-		token string
-	}{
-		{name: "missing form"},
-		{name: "unexpected query", query: url.Values{"scope": {"read"}}, form: exactForm},
-		{name: "unexpected bearer", form: exactForm, token: "token"},
-		{name: "wrong grant", form: url.Values{"grant_type": {"password"}, "client_id": {"client-id"}, "client_secret": {"client-secret"}}},
-		{name: "extra field", form: url.Values{"grant_type": {tokenAuthorization}, "client_id": {"client-id"}, "client_secret": {"client-secret"}, "scope": {"read"}}},
+		{name: "oauth token", id: operationToken},
+		{name: "unlisted", id: operationID(len(runtimeOperations))},
 	}
 
 	for _, test := range tests {
@@ -138,20 +88,12 @@ func TestClientAllowsOnlyExactOAuthClientCredentialsRequest(t *testing.T) {
 			client := newContractTestClient(t, &networkCalls)
 			armContractTestLimiters(client, &limiterCalls)
 
-			_, _, _, err := client.execute(t.Context(), http.MethodPost, operationPath(t, operationToken), test.query, test.form, test.token)
-			require.Error(t, err)
+			_, err := client.doGet[struct{}](t.Context(), test.id, "orders", nil)
+			require.ErrorIs(t, err, errOperationNotAllowed)
 			assert.Zero(t, limiterCalls.Load())
 			assert.Zero(t, networkCalls.Load())
 		})
 	}
-
-	var networkCalls atomic.Int32
-
-	client := newContractTestClient(t, &networkCalls)
-	status, _, _, err := client.execute(t.Context(), http.MethodPost, operationPath(t, operationToken), nil, exactForm, "")
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, status)
-	assert.EqualValues(t, 1, networkCalls.Load())
 }
 
 func TestClientAllowsEveryPinnedBusinessOperation(t *testing.T) {
@@ -170,7 +112,7 @@ func TestClientAllowsEveryPinnedBusinessOperation(t *testing.T) {
 
 		businessOperations++
 
-		status, _, _, err := client.execute(t.Context(), operation.contract.Method, operation.contract.Path, nil, nil, "token")
+		status, _, _, err := client.execute(t.Context(), operation, nil, nil, "token")
 		require.NoErrorf(t, err, "%s %s", operation.contract.Method, operation.contract.Path)
 		assert.Equal(t, http.StatusOK, status)
 	}

@@ -156,6 +156,33 @@ func TestCompletedResponseFailedImageCallReturnsNoImage(t *testing.T) {
 	}
 }
 
+func TestCompletedResponseClassifiesImageCallAfterOutputItemImage(t *testing.T) {
+	doneEvent := `{"type":"response.output_item.done","item":{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="}}`
+
+	for _, test := range []struct {
+		name string
+		item string
+	}{
+		{name: "received result marked failed", item: `{"id":"img-1","type":"image_generation_call","status":"failed","result":"aGVsbG8="}`},
+		{name: "different invalid base64", item: `{"id":"img-2","type":"image_generation_call","status":"completed","result":"%%%"}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state := &imageGenerationStreamState{}
+
+			if err := processKnownImageGenerationSSEEvent(state, "response.output_item.done", doneEvent, "png"); err != nil {
+				t.Fatalf("output item done event error = %v", err)
+			}
+
+			completedEvent := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[` + test.item + `]}}`
+
+			err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, completedEvent, "png")
+			if !errors.Is(err, ai.ErrMalformedProviderEnvelope) {
+				t.Fatalf("completed event error = %v, want %v", err, ai.ErrMalformedProviderEnvelope)
+			}
+		})
+	}
+}
+
 func TestCB02IncompleteStreamErrorIsDistinct_46d97e36(t *testing.T) {
 	if errors.Is(ai.ErrIncompleteImageStream, ai.ErrNoGeneratedImage) {
 		t.Fatal("ErrIncompleteImageStream must be distinct from ErrNoGeneratedImage")

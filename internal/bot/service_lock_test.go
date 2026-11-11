@@ -13,7 +13,7 @@ import (
 func TestDefaultOptionsPreserveProfileOwnedCapacity(t *testing.T) {
 	t.Parallel()
 
-	got := withDefaultOptions(&Options{})
+	got := cloneServiceOptions(&Options{})
 
 	if got.CommandWorkers != 0 {
 		t.Fatalf("CommandWorkers = %d, want profile-owned zero preserved", got.CommandWorkers)
@@ -197,7 +197,7 @@ func TestHandleAskCommandReturnsWhileAnswerJobRuns(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, gen, replier, allowGuard{}, nil, Options{})
 
-	svc.inlineCommandJobs = false
+	submitCommandJobsWithoutWaiting(t, svc)
 
 	defer func() {
 		close(unblock)
@@ -281,7 +281,7 @@ func TestCloseDropsQueuedCommandJobs(t *testing.T) {
 
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, nil, Options{})
 
-	svc.inlineCommandJobs = false
+	submitCommandJobsWithoutWaiting(t, svc)
 
 	svc.handleAskCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}, parse.ParsedCommand{Prompt: testHello})
 

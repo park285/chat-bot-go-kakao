@@ -40,7 +40,7 @@ func TestAppendExchangeRefreshesCompactedStateTTL(t *testing.T) {
 		}
 	}
 
-	if _, err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 10}, "질문", "답변"); err != nil {
+	if err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 10}, "질문", "답변"); err != nil {
 		t.Fatalf("AppendExchange() error = %v", err)
 	}
 
@@ -72,9 +72,13 @@ func TestAppendExchangeKeepsResultWhenOverflowFlagFails(t *testing.T) {
 	repo.recentEmergencyCeiling = 1
 	repo.client = overflowFlagFailingClient{Client: client}
 
-	meta, err := appendExchangeForRepoTest(t, repo, "sid-overflow-flag-fail", memtypes.RequestUsage{}, "질문", "답변")
-	if err != nil {
+	if err := appendExchangeForRepoTest(t, repo, "sid-overflow-flag-fail", memtypes.RequestUsage{}, "질문", "답변"); err != nil {
 		t.Fatalf("AppendExchange() error = %v, want nil despite overflow flag failure", err)
+	}
+
+	meta, err := repo.LoadRecentMeta(t.Context(), "sid-overflow-flag-fail")
+	if err != nil {
+		t.Fatalf("LoadRecentMeta() error = %v", err)
 	}
 
 	if meta.TurnSeq != 2 || meta.ExchangeSeq != 1 {
@@ -163,7 +167,7 @@ func TestAppendExchangeIndexesOnlyManagedSessions(t *testing.T) {
 			t.Parallel()
 
 			repo, _, client := newTestRepository(t)
-			if _, err := repo.AppendExchange(t.Context(), AppendParams{
+			if err := repo.AppendExchange(t.Context(), AppendParams{
 				SID: testCase.sid, RoomID: appendTestRoomID, UserID: appendTestUserID,
 				ManagedSession: testCase.managed,
 				UserTurn:       memtypes.Turn{Content: "질문", Role: memtypes.RoleUser},

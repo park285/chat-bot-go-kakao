@@ -12,7 +12,6 @@ var queryFS embed.FS
 var (
 	getUsageSQL         = sqlutil.MustQuery(queryFS, "queries/get_usage.sql")
 	reserveUsageSQL     = sqlutil.MustQuery(queryFS, "queries/reserve_usage.sql")
-	releaseUsageSQL     = sqlutil.MustQuery(queryFS, "queries/release_usage.sql")
 	insertDrawSQL       = sqlutil.MustQuery(queryFS, "queries/insert_draw.sql")
 	readDrawSQL         = sqlutil.MustQuery(queryFS, "queries/read_draw.sql")
 	setDrawRemainingSQL = sqlutil.MustQuery(queryFS, "queries/set_draw_remaining.sql")

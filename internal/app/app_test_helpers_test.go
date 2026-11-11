@@ -230,6 +230,9 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		AITimeout:            5 * time.Second,
 		AIStreamTimeout:      3 * time.Minute,
 
+		StreamNotifyFirstDelay:  10 * time.Second,
+		StreamNotifySecondDelay: 40 * time.Second,
+
 		AIDialTimeout:               time.Second,
 		AIResponseHeaderTimeout:     2 * time.Second,
 		AIIdleConnTimeout:           90 * time.Second,
@@ -242,7 +245,7 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		QuestionStatusLookupTimeout: 2 * time.Second,
 		AIUsageWriteTimeout:         2 * time.Second,
 		AIUsagePruneTimeout:         5 * time.Second,
-		Session:                     config.SessionConfig{AppendTimeout: 3 * time.Second},
+		Session:                     config.SessionConfig{AppendTimeout: 3 * time.Second, MaxCount: 50, MaxPinned: 10, MaxListSize: 20},
 		MessagesPath:                paths.messagesPath,
 		PromptsPath:                 paths.promptsPath,
 		PersonasPath:                paths.personasPath,

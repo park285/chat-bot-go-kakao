@@ -149,14 +149,6 @@ func TestDeepSeekClientCapabilities(t *testing.T) {
 		t.Fatal("usesChatCompletions() = false, want true")
 	}
 
-	if !client.provider.supportsStrictStructuredOutputs() == false {
-		t.Fatal("provider must not claim strict json_schema support (rejected upstream with 400)")
-	}
-
-	if !client.SupportsStructuredOutputs() {
-		t.Fatal("SupportsStructuredOutputs() = false, want true via json_object + prompt schema")
-	}
-
 	if client.SupportsImageGeneration() {
 		t.Fatal("SupportsImageGeneration() = true, want false")
 	}

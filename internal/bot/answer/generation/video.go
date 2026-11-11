@@ -58,10 +58,6 @@ func (e Engine) prepareVideoInputs(req *ai.CompletionRequest, promptText string)
 		return nil, errors.New("video input requires token preflight")
 	}
 
-	if _, ok := e.Deps.Sessions.(contracts.GenerationBudgetCompactor); !ok {
-		return nil, errors.New("video input requires a session token budget")
-	}
-
 	req.InputVideoURLs = videos
 	req.DisableRetries = true
 
@@ -258,12 +254,7 @@ func (e Engine) fitVideoFramesToAdmission(
 		return defaultTokens, nil
 	}
 
-	admission, ok := e.Deps.Sessions.(contracts.GenerationInputAdmission)
-	if !ok {
-		return defaultTokens, nil
-	}
-
-	limit := admission.InputAdmissionLimit(req.Model)
+	limit := e.Deps.Sessions.InputAdmissionLimit(req.Model)
 	if limit <= 0 || defaultTokens < limit {
 		return defaultTokens, nil
 	}

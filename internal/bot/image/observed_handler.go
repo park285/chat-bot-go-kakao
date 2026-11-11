@@ -110,15 +110,6 @@ func (c Controller) RememberObservedSources(ctx context.Context, meta *types.Mes
 	return nil
 }
 
-func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageContext) (string, bool) {
-	sources, ok := c.observedImageSources(ctx, meta)
-	if !ok {
-		return "", false
-	}
-
-	return singleURLSource(sources)
-}
-
 func (c Controller) observedImageSources(ctx context.Context, meta *types.MessageContext) ([]media.ImageSource, bool) {
 	if c.Deps.ObservedImages == nil {
 		return nil, false
@@ -127,7 +118,7 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	sources, ok, err := c.loadObservedImageSources(loadCtx, meta)
+	sources, ok, err := c.Deps.ObservedImages.GetSources(loadCtx, meta)
 	if err != nil {
 		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_lookup_failed",
@@ -148,16 +139,4 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 	}
 
 	return media.CloneImageSources(sources), true
-}
-
-func (c Controller) loadObservedImageSources(
-	ctx context.Context,
-	meta *types.MessageContext,
-) ([]media.ImageSource, bool, error) {
-	sources, ok, err := c.Deps.ObservedImages.GetSources(ctx, meta)
-	if err != nil {
-		return nil, false, fmt.Errorf("get observed source records: %w", err)
-	}
-
-	return sources, ok, nil
 }

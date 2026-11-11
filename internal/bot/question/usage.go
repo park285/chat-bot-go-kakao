@@ -223,12 +223,7 @@ func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types
 }
 
 func (d *State) usageWriteContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	timeout := d.WriteTimeout
-	if timeout <= 0 {
-		timeout = d.LookupTimeout
-	}
-
-	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	return context.WithTimeout(context.WithoutCancel(ctx), d.WriteTimeout)
 }
 
 func logUsageFailure(logger *slog.Logger, meta *types.MessageContext, err error) {

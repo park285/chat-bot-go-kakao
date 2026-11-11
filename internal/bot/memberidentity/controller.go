@@ -79,24 +79,6 @@ func (d *NicknameEventDeduper) markUnseen(chatID, sourceLogID int64) bool {
 	return true
 }
 
-func (d *NicknameEventDeduper) size() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	return len(d.seen)
-}
-
-func (d *NicknameEventDeduper) contains(chatID, sourceLogID int64) bool {
-	key := strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(sourceLogID, 10)
-
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	_, ok := d.seen[key]
-
-	return ok
-}
-
 func (c Controller) HandleMemberIdentityEvent(ctx context.Context, msgType, msgText string, meta *types.MessageContext) bool {
 	meta = ensureMeta(meta)
 

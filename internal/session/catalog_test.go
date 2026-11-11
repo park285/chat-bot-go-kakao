@@ -381,7 +381,7 @@ func TestPinSessionPersistsMemoryV2BundleTTL(t *testing.T) {
 		t.Fatalf("PinSession() error = %v", err)
 	}
 
-	for _, key := range sessionLifecycleKeys(sessionID) {
+	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl > 0 {
 			t.Fatalf("TTL(%s) = %v, want persisted lifecycle key without ttl", key, ttl)
 		}
@@ -404,7 +404,7 @@ func TestUnpinSessionReappliesTTLToMemoryV2Bundle(t *testing.T) {
 
 	assertKeyMissing(ctx, t, client, testPinnedSessionKey(sessionID))
 
-	for _, key := range sessionLifecycleKeys(sessionID) {
+	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl <= 0 {
 			t.Fatalf("TTL(%s) = %v, want positive lifecycle ttl after unpin", key, ttl)
 		}
@@ -425,7 +425,7 @@ func TestGhostPruneRemovesOrphanedMembers(t *testing.T) {
 	seedSessionIndex(ctx, t, client, pruneA, now)
 	seedSessionIndex(ctx, t, client, pruneB, now)
 
-	pruned, err := catalog.GhostPrune(ctx, "room", "user", []string{keepID, pruneA, pruneB}, map[string]struct{}{keepID: {}})
+	pruned, err := catalog.GhostPrune(ctx, memoryv2.SessionIndexKey("room", "user"), []string{keepID, pruneA, pruneB}, map[string]struct{}{keepID: {}})
 	if err != nil {
 		t.Fatalf("GhostPrune() error = %v", err)
 	}

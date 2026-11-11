@@ -2,6 +2,7 @@ package memberidentity
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -127,6 +128,24 @@ func TestHandleMemberNicknameUpdatedSuppressesDuplicateDelivery(t *testing.T) {
 	if runtime.calls != 1 {
 		t.Fatalf("notification calls = %d, want 1 (duplicate (chatId, sourceLogId) must be suppressed)", runtime.calls)
 	}
+}
+
+func (d *NicknameEventDeduper) size() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	return len(d.seen)
+}
+
+func (d *NicknameEventDeduper) contains(chatID, sourceLogID int64) bool {
+	key := strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(sourceLogID, 10)
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	_, ok := d.seen[key]
+
+	return ok
 }
 
 func TestNicknameEventDeduperBoundsSize(t *testing.T) {

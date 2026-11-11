@@ -100,3 +100,29 @@ func TestPaidWorkLimiterReclaimsIdleSlots(t *testing.T) {
 		t.Fatalf("active slots after sequential release = %d, want 0", slots)
 	}
 }
+
+func (l *paidWorkLimiter) waiterCount(partitionKey types.ExecutionPartitionKey) int {
+	shard := l.shardFor(partitionKey)
+	shard.mu.Lock()
+	defer shard.mu.Unlock()
+
+	if slot := shard.slots[partitionKey]; slot != nil {
+		return slot.waiters
+	}
+
+	return 0
+}
+
+func (l *paidWorkLimiter) activeSlotCount() int {
+	total := 0
+
+	for index := range l.shards {
+		shard := &l.shards[index]
+		shard.mu.Lock()
+
+		total += len(shard.slots)
+		shard.mu.Unlock()
+	}
+
+	return total
+}

@@ -26,17 +26,25 @@ func TestAppendExchangeSkipsDuplicateIdempotencyKeyAndAppendsDistinctKey(t *test
 		TTLSeconds: 120, Model: testModelGPT54,
 	}
 
-	first, err := repo.AppendExchange(t.Context(), params)
-	if err != nil {
+	if err := repo.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(first) error = %v", err)
+	}
+
+	first, err := repo.LoadRecentMeta(t.Context(), sid)
+	if err != nil {
+		t.Fatalf("LoadRecentMeta(first) error = %v", err)
 	}
 
 	params.UserTurn.Content = "중복 질문"
 	params.AssistTurn.Content = "중복 답변"
 
-	duplicate, err := repo.AppendExchange(t.Context(), params)
-	if err != nil {
+	if err = repo.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(duplicate) error = %v", err)
+	}
+
+	duplicate, err := repo.LoadRecentMeta(t.Context(), sid)
+	if err != nil {
+		t.Fatalf("LoadRecentMeta(duplicate) error = %v", err)
 	}
 
 	if duplicate.TurnSeq != first.TurnSeq || duplicate.ExchangeSeq != first.ExchangeSeq {
@@ -47,7 +55,7 @@ func TestAppendExchangeSkipsDuplicateIdempotencyKeyAndAppendsDistinctKey(t *test
 	params.UserTurn.Content = "둘째 질문"
 	params.AssistTurn.Content = "둘째 답변"
 
-	if _, err = repo.AppendExchange(t.Context(), params); err != nil {
+	if err = repo.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(distinct) error = %v", err)
 	}
 
@@ -67,12 +75,12 @@ func TestAppendExchangeRecognizesAppliedKeyAfterRepositoryRestart(t *testing.T) 
 		TTLSeconds: 120, Model: testModelGPT54,
 	}
 
-	if _, err := repo.AppendExchange(t.Context(), params); err != nil {
+	if err := repo.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(first) error = %v", err)
 	}
 
 	restarted := NewValkeyRepository(client, RoughEstimator{}, DefaultRecentEmergencyCeiling)
-	if _, err := restarted.AppendExchange(t.Context(), params); err != nil {
+	if err := restarted.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(restart retry) error = %v", err)
 	}
 
@@ -94,7 +102,7 @@ func TestAppendExchangeAppliedMarkerFollowsTTLAndPinnedState(t *testing.T) {
 			TTLSeconds: 120, Model: testModelGPT54,
 		}
 
-		if _, err := repo.AppendExchange(t.Context(), params); err != nil {
+		if err := repo.AppendExchange(t.Context(), params); err != nil {
 			t.Fatalf("AppendExchange() error = %v", err)
 		}
 
@@ -117,7 +125,7 @@ func TestAppendExchangeAppliedMarkerFollowsTTLAndPinnedState(t *testing.T) {
 			t.Fatalf("Set(pinned) error = %v", err)
 		}
 
-		if _, err := repo.AppendExchange(t.Context(), params); err != nil {
+		if err := repo.AppendExchange(t.Context(), params); err != nil {
 			t.Fatalf("AppendExchange() error = %v", err)
 		}
 

@@ -65,13 +65,12 @@ func TestQuestionHelpCommandsSendCompactStatusAndEmbeddedCards(t *testing.T) {
 				t.Fatalf("NewFromPath() error = %v", err)
 			}
 
-			quotaRepo := &statusQuotaRepo{used: 1}
 			imageReplies := &statusImageReplier{}
 			textReplies := &stubReplier{}
 			generator := &stubGenerator{reply: "must not run"}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, textReplies, allowGuard{}, nil, Options{
 				ImageReplier:  imageReplies,
-				QuotaEnforcer: quota.NewEnforcer(quotaRepo, 3, nil),
+				QuotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 1}, nil, 3),
 			})
 
 			svc.messages = messages
@@ -86,8 +85,8 @@ func TestQuestionHelpCommandsSendCompactStatusAndEmbeddedCards(t *testing.T) {
 			}
 			svc.HandleIncoming(t.Context(), incoming)
 
-			if generator.calls != 0 || quotaRepo.reserves != 0 {
-				t.Fatalf("generation calls = %d, quota reservations = %d, want zero", generator.calls, quotaRepo.reserves)
+			if generator.calls != 0 {
+				t.Fatalf("generation calls = %d, want zero", generator.calls)
 			}
 
 			if len(textReplies.commands) != 1 || strings.Contains(textReplies.commands[0].Message, "사용 가능한 명령:") {

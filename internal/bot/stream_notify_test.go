@@ -190,6 +190,10 @@ func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, g
 		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}
 	}
 
+	if opts.AnswerRenderer == nil {
+		opts.AnswerRenderer = identityAnswerRenderer
+	}
+
 	msgs := testMessages(t)
 
 	svc, err := NewService(
@@ -207,6 +211,8 @@ func newMinimalServiceWithStreamGenOptions(t *testing.T, replier *stubReplier, g
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
+
+	svc.commandPool = finalizeAwaitingCommandPool{managedTaskQueue: svc.commandPool}
 
 	return svc
 }

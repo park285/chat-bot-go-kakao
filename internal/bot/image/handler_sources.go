@@ -51,7 +51,7 @@ func (c Controller) downloadImageSources(
 
 	for _, source := range sources {
 		failedURL := strings.TrimSpace(source.URL)
-		remainingBytes := MaxImageDownloadSize - totalBytes
+		remainingBytes := media.MaxImageBytes - totalBytes
 
 		if remainingBytes <= 0 {
 			return nil, 0, failedURL, errReferencedImagesTooLarge
@@ -67,7 +67,7 @@ func (c Controller) downloadImageSources(
 		}
 
 		totalBytes += len(result.Data)
-		if totalBytes > MaxImageDownloadSize {
+		if totalBytes > media.MaxImageBytes {
 			return nil, 0, failedURL, errReferencedImagesTooLarge
 		}
 
@@ -184,11 +184,7 @@ func URLSources(imageURLs []string) []media.ImageSource {
 }
 
 func validVisionSources(sources []media.ImageSource) bool {
-	if len(sources) > MaxReferencedImageCount || media.ValidateImageSourceSet(sources) != nil {
-		return false
-	}
-
-	return true
+	return media.ValidateImageSourceSet(sources) == nil
 }
 
 func singleURLSource(sources []media.ImageSource) (string, bool) {

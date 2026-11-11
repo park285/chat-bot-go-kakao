@@ -63,24 +63,6 @@ func TestWriterManagedMetadataSharesRemainingAppendBudget(t *testing.T) {
 	require.NoError(t, parent.Err())
 }
 
-func TestWriterNonpositiveTimeoutDoesNotCancelParent(t *testing.T) {
-	t.Parallel()
-
-	for _, timeout := range []time.Duration{0, -time.Second} {
-		t.Run(timeout.String(), func(t *testing.T) {
-			t.Parallel()
-
-			parent := t.Context()
-			appender := &recordingAppender{}
-			writer := New(appender, nil, nil, nil, timeout)
-
-			require.True(t, writer.FinalizeStaged(parent, writerStagedReply(), writerPrompt))
-			require.Same(t, parent, appender.contexts[0])
-			require.NoError(t, parent.Err())
-		})
-	}
-}
-
 func TestWriterParentCancellationStopsMetadata(t *testing.T) {
 	t.Parallel()
 

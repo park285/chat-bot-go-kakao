@@ -36,12 +36,3 @@ func New(sessions SessionAppender, metadata contracts.SessionMetadataRepo, metri
 		logger: logger, appendTimeout: appendTimeout,
 	}
 }
-
-func (w Writer) newSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	// 기존 child-timeout 정책을 유지하며 Service를 캡처하는 메서드 값을 보관하지 않는다.
-	if w.appendTimeout <= 0 {
-		return ctx, func() {}
-	}
-
-	return context.WithTimeout(ctx, w.appendTimeout)
-}

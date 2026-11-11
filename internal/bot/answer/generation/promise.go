@@ -12,7 +12,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
 )
@@ -70,7 +69,7 @@ func (e Engine) CorrectPromiseOnly(
 	}
 
 	if req == nil || e.Deps.Generator == nil || req.AllowWebSearch || len(req.InputVideoURLs) > 0 {
-		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
+		e.Deps.Metrics.ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
 		return ai.CompletionResult{}, nil, ErrPromiseOnlyAnswer
 	}
@@ -86,7 +85,7 @@ func (e Engine) CorrectPromiseOnly(
 
 	correctedProtection, err := bottypes.NewGenerationProtection(correctedReq.Messages)
 	if err != nil {
-		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
+		e.Deps.Metrics.ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: answermetrics.PromiseCorrectionStatusUnavailable})
 
 		return ai.CompletionResult{}, nil, fmt.Errorf("protect corrective answer request: %w", err)
 	}
@@ -96,7 +95,7 @@ func (e Engine) CorrectPromiseOnly(
 	duration := time.Since(startedAt)
 
 	if err != nil {
-		e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{
+		e.Deps.Metrics.ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation{
 			Status: answermetrics.PromiseCorrectionStatusCallError, Called: true, Duration: duration,
 		})
 
@@ -104,7 +103,7 @@ func (e Engine) CorrectPromiseOnly(
 	}
 
 	status, checkErr := checkCorrectedAnswer(correctedProtection, corrected.Text)
-	e.observePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: status, Called: true, Duration: duration})
+	e.Deps.Metrics.ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation{Status: status, Called: true, Duration: duration})
 
 	if checkErr != nil {
 		return ai.CompletionResult{}, nil, checkErr
@@ -126,10 +125,4 @@ func checkCorrectedAnswer(protection bottypes.GenerationProtection, text string)
 	}
 
 	return answermetrics.PromiseCorrectionStatusSuccess, nil
-}
-
-func (e Engine) observePromiseCorrection(observation answermetrics.PromiseCorrectionObservation) {
-	if metrics, ok := e.Deps.Metrics.(contracts.PromiseCorrectionMetrics); ok {
-		metrics.ObservePromiseCorrection(observation)
-	}
 }

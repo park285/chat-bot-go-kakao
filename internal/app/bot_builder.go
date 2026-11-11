@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
@@ -71,11 +70,6 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 }
 
 func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*bot.Service, error) {
-	// 질문 답변과 memoryv2 patch에 필요한 structured output을 지원하지 않으면 기동을 거절한다.
-	if err := requireStructuredOutputProvider(deps.Boundary.Generator); err != nil {
-		return nil, fmt.Errorf("chat provider %q model %q: %w", in.Cfg.ChatProvider, in.Cfg.ChatModel, err)
-	}
-
 	soRuntime, err := buildStructuredOutputRuntime(in.Cfg)
 	if err != nil {
 		return nil, fmt.Errorf("build structured output runtime: %w", err)
@@ -120,17 +114,6 @@ func buildBotCore(ctx context.Context, in *botBuildInput, deps *botCoreDeps) (*b
 	}
 
 	return service, nil
-}
-
-var errStructuredOutputsUnsupported = errors.New("chat generator does not support structured outputs")
-
-func requireStructuredOutputProvider(generator chatGenerator) error {
-	capability, ok := generator.(interface{ SupportsStructuredOutputs() bool })
-	if !ok || !capability.SupportsStructuredOutputs() {
-		return errStructuredOutputsUnsupported
-	}
-
-	return nil
 }
 
 type structuredOutputRuntime struct {

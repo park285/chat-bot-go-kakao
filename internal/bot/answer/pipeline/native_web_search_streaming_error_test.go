@@ -23,7 +23,7 @@ func TestHandleAskNativeStreamingErrorStillObservesWebSearchCalls(t *testing.T) 
 	}}}
 	ctrl := Controller{Deps: contracts.Deps{
 		Runtime: runtime, Sessions: &stubSessionStore{}, Generator: generator,
-		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: metrics, WebSearchMetrics: metrics, Logger: testLogger(),
+		Guard: &stubGuard{}, Messages: testMessages(t), Metrics: metrics, Logger: testLogger(),
 		ChatModel: nativeWebSearchTestModel, NativeWebSearchEnabled: true,
 		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
 	}}

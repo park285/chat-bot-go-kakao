@@ -95,14 +95,14 @@ func TestHandleAsk_SkipsInputTokenFallbackWhenGenerationUsagePresent(t *testing.
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
 
-	require.Equal(t, 0, generator.countCalls)
+	require.Equal(t, 1, generator.countCalls, "only the pre-generation preflight may count")
 	require.Equal(t, 1, sessions.appendCalls)
 	assert.Equal(t, 77, sessions.lastUsage.InputTokens)
 	assert.Equal(t, 5, sessions.lastUsage.OutputTokens)
 	assert.Equal(t, 2, sessions.lastUsage.CachedInput)
 	assert.Equal(t, 77, metrics.llmInputTokens)
 	assert.NotContains(t, runtime.logStages, "input_tokens_fallback_counted")
-	assert.Empty(t, metrics.inputTokenPreflights)
+	assert.Equal(t, []llmmetrics.InputTokenPreflightOutcome{llmmetrics.InputTokenPreflightCounted}, metrics.inputTokenPreflights)
 }
 
 func TestHandleAsk_InputTokenFallbackFillsMissingGenerationUsage(t *testing.T) {
@@ -135,14 +135,14 @@ func TestHandleAsk_InputTokenFallbackFillsMissingGenerationUsage(t *testing.T) {
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
 
-	require.Equal(t, 1, generator.countCalls)
+	require.Equal(t, 2, generator.countCalls, "preflight and fallback each count once")
 	require.Equal(t, 1, sessions.appendCalls)
 	assert.Equal(t, 1234, sessions.lastUsage.InputTokens)
 	assert.Equal(t, 5, sessions.lastUsage.OutputTokens)
 	assert.Equal(t, 2, sessions.lastUsage.CachedInput)
 	assert.Equal(t, 1234, metrics.llmInputTokens)
 	assert.Contains(t, runtime.logStages, "input_tokens_fallback_counted")
-	assert.Empty(t, metrics.inputTokenPreflights)
+	assert.Equal(t, []llmmetrics.InputTokenPreflightOutcome{llmmetrics.InputTokenPreflightCounted}, metrics.inputTokenPreflights)
 }
 
 func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) {
@@ -158,7 +158,7 @@ func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) 
 			Model: testModel,
 			Usage: ai.TokenUsage{OutputTokens: 5},
 		},
-		countErr: countErr,
+		countErrs: []error{nil, countErr},
 	}
 
 	ctrl := Controller{Deps: contracts.Deps{
@@ -173,12 +173,12 @@ func TestHandleAsk_InputTokenFallbackFailureKeepsGenerationResult(t *testing.T) 
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "test question")
 
-	require.Equal(t, 1, generator.countCalls)
+	require.Equal(t, 2, generator.countCalls, "the preflight succeeds and the fallback fails")
 	require.Len(t, runtime.answerSent, 1)
 	require.Equal(t, 1, sessions.appendCalls)
 	assert.Equal(t, 0, sessions.lastUsage.InputTokens)
 	assert.Contains(t, runtime.logStages, "input_tokens_fallback_count_failed")
-	assert.Empty(t, metrics.inputTokenPreflights)
+	assert.Equal(t, []llmmetrics.InputTokenPreflightOutcome{llmmetrics.InputTokenPreflightCounted}, metrics.inputTokenPreflights)
 }
 
 func TestHandleAsk_PreGenerationCompactionRecomposesBeforeGeneration(t *testing.T) {

@@ -24,6 +24,28 @@ func testDB(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+// reserveTestUsage는 ReserveDraw가 transaction 안에서 실행하는 예약 SQL을 단독으로 실행한다.
+func reserveTestUsage(t *testing.T, db *pgxpool.Pool, userID string, date time.Time, limit int) ReserveResult {
+	t.Helper()
+
+	result, err := tryReserveTestUsage(t, db, userID, date, limit)
+	if err != nil {
+		t.Fatalf("reserve usage (limit=%d): %v", limit, err)
+	}
+
+	return result
+}
+
+func tryReserveTestUsage(t *testing.T, db *pgxpool.Pool, userID string, date time.Time, limit int) (ReserveResult, error) {
+	t.Helper()
+
+	var result ReserveResult
+
+	err := db.QueryRow(t.Context(), reserveUsageSQL, userID, date, limit).Scan(&result.Allowed, &result.Used)
+
+	return result, err
+}
+
 func TestPostgresRepo_ReserveAndGet(t *testing.T) {
 	db := testDB(t)
 	ctx := t.Context()
@@ -41,20 +63,12 @@ func TestPostgresRepo_ReserveAndGet(t *testing.T) {
 		t.Errorf("usage = %d, want 0", usage)
 	}
 
-	first, err := repo.Reserve(ctx, "user1", today, 5)
-	if err != nil {
-		t.Fatalf("Reserve() error = %v", err)
-	}
-
+	first := reserveTestUsage(t, db, "user1", today, 5)
 	if !first.Allowed || first.Used != 1 {
 		t.Fatalf("first reserve = %#v, want allowed used=1", first)
 	}
 
-	second, err := repo.Reserve(ctx, "user1", today, 5)
-	if err != nil {
-		t.Fatalf("Reserve() error = %v", err)
-	}
-
+	second := reserveTestUsage(t, db, "user1", today, 5)
 	if !second.Allowed || second.Used != 2 {
 		t.Fatalf("second reserve = %#v, want allowed used=2", second)
 	}
@@ -68,11 +82,7 @@ func TestPostgresRepo_ReserveAndGet(t *testing.T) {
 		t.Errorf("usage = %d, want 2", usage)
 	}
 
-	third, err := repo.Reserve(ctx, "user1", today, 2)
-	if err != nil {
-		t.Fatalf("Reserve() error = %v", err)
-	}
-
+	third := reserveTestUsage(t, db, "user1", today, 2)
 	if third.Allowed || third.Used != 2 {
 		t.Fatalf("third reserve = %#v, want denied used=2", third)
 	}
@@ -97,7 +107,7 @@ func TestPostgresRepo_ReserveIsAtomic(t *testing.T) {
 
 	for range totalCalls {
 		wg.Go(func() {
-			reserve, reserveErr := repo.Reserve(ctx, "user-atomic", today, limit)
+			reserve, reserveErr := tryReserveTestUsage(t, db, "user-atomic", today, limit)
 			if reserveErr != nil {
 				errs <- reserveErr
 				return
@@ -145,11 +155,7 @@ func TestPostgresRepo_ReserveZeroLimitDenied(t *testing.T) {
 	today := kstToday(time.Now())
 
 	for _, limit := range []int{0, -1} {
-		result, err := repo.Reserve(ctx, "user-zero-limit", today, limit)
-		if err != nil {
-			t.Fatalf("Reserve(limit=%d) error = %v", limit, err)
-		}
-
+		result := reserveTestUsage(t, db, "user-zero-limit", today, limit)
 		if result.Allowed {
 			t.Fatalf("Reserve(limit=%d) = %#v, want denied (insert path must honor limit)", limit, result)
 		}
@@ -162,51 +168,5 @@ func TestPostgresRepo_ReserveZeroLimitDenied(t *testing.T) {
 
 	if usage != 0 {
 		t.Fatalf("usage = %d, want 0 (no row created for zero limit)", usage)
-	}
-}
-
-func TestPostgresRepo_ReleaseDecrementsAndFloorsAtZero(t *testing.T) {
-	db := testDB(t)
-	ctx := t.Context()
-
-	repo := NewPostgresRepo(db)
-	today := kstToday(time.Now())
-
-	for range 2 {
-		if _, err := repo.Reserve(ctx, "user-release", today, 5); err != nil {
-			t.Fatalf("Reserve() error = %v", err)
-		}
-	}
-
-	if err := repo.Release(ctx, "user-release", today); err != nil {
-		t.Fatalf("Release() error = %v", err)
-	}
-
-	usage, err := repo.GetUsage(ctx, "user-release", today)
-	if err != nil {
-		t.Fatalf("GetUsage() error = %v", err)
-	}
-
-	if usage != 1 {
-		t.Fatalf("usage after release = %d, want 1", usage)
-	}
-
-	for range 3 {
-		if releaseErr := repo.Release(ctx, "user-release", today); releaseErr != nil {
-			t.Fatalf("Release() error = %v", releaseErr)
-		}
-	}
-
-	usage, err = repo.GetUsage(ctx, "user-release", today)
-	if err != nil {
-		t.Fatalf("GetUsage() error = %v", err)
-	}
-
-	if usage != 0 {
-		t.Fatalf("usage after over-release = %d, want floored at 0", usage)
-	}
-
-	if err := repo.Release(ctx, "user-release-missing", today); err != nil {
-		t.Fatalf("Release(missing row) error = %v, want nil no-op", err)
 	}
 }

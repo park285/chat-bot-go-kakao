@@ -23,9 +23,7 @@ import (
 )
 
 type runtimeFileReplier interface {
-	SendFileReply(context.Context, types.FileReplyCommand) error
 	SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error)
-	SendFilePathReply(context.Context, types.FilePathReplyCommand) error
 }
 
 func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
@@ -66,7 +64,7 @@ func TestBuildReplyRuntimeExposesIrisFileCapability(t *testing.T) {
 	fileReplier, ok := replies.ReplySender.(runtimeFileReplier)
 	require.True(t, ok, "production reply sender must expose the optional Iris file capability")
 
-	err = fileReplier.SendFileReply(t.Context(), types.FileReplyCommand{
+	_, err = fileReplier.SendFileReplyConfirmed(t.Context(), types.FileReplyCommand{
 		RoomID:          testRoomID,
 		FileName:        "runtime.bin",
 		ContentType:     "application/octet-stream",

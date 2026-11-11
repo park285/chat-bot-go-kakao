@@ -14,7 +14,7 @@ import (
 // ErrMetadataNotFound는 요청한 메타데이터가 없을 때 반환한다.
 var ErrMetadataNotFound = errors.New("session metadata not found")
 
-// PGMetadataRepo는 PostgreSQL 기반 MetadataRepo 구현이다.
+// PGMetadataRepo는 PostgreSQL에 세션 메타데이터를 읽고 쓴다.
 type PGMetadataRepo struct {
 	pool *pgxpool.Pool
 }

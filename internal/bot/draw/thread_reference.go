@@ -150,7 +150,7 @@ func (h ThreadReferenceHandler) buildSnapshot(
 
 	defer release()
 
-	state, hasState := s.loadPreviousDrawState(ctx, meta)
+	state, hasState := s.LoadPreviousDrawState(ctx, meta)
 	if !hasState {
 		state = nil
 	}

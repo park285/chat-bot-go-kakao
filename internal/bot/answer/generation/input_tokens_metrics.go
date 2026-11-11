@@ -22,9 +22,7 @@ func (e Engine) observeInputTokenPreflight(err error) {
 
 	reason := inputTokenPreflightReason(err)
 
-	if metrics := llmMetrics(e.Deps); metrics != nil {
-		metrics.ObserveInputTokenPreflight(outcome, reason)
-	}
+	e.Deps.Metrics.ObserveInputTokenPreflight(outcome, reason)
 }
 
 func inputTokenPreflightReason(err error) llmmetrics.InputTokenPreflightReason {

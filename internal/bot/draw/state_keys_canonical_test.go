@@ -10,8 +10,6 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestDrawStateStoresFailClosedWhenCanonicalCandidateIsInvalid(t *testing.T) {
@@ -19,7 +17,7 @@ func TestDrawStateStoresFailClosedWhenCanonicalCandidateIsInvalid(t *testing.T) 
 
 	meta := openChatObservedThreadMeta()
 
-	taggedKeys, err := drawStateTaggedScopes(meta)
+	taggedKeys, err := drawStateKeys(meta)
 	if err != nil {
 		t.Fatalf("resolve tagged keys: %v", err)
 	}
@@ -50,22 +48,13 @@ func TestDrawStateStoreAndLookupUseTaggedKeysOnly(t *testing.T) {
 		"bot:draw:state:{open-room:open-user}:anchor:observed-thread:open-user",
 	}
 
-	for name, resolve := range map[string]func(*types.MessageContext) ([]string, error){
-		"store":  drawStateStoreKeys,
-		"lookup": drawStateLookupScopes,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	keys, err := drawStateKeys(meta)
+	if err != nil {
+		t.Fatalf("resolve keys: %v", err)
+	}
 
-			keys, err := resolve(meta)
-			if err != nil {
-				t.Fatalf("resolve keys: %v", err)
-			}
-
-			if !reflect.DeepEqual(keys, want) {
-				t.Fatalf("keys = %#v, want %#v", keys, want)
-			}
-		})
+	if !reflect.DeepEqual(keys, want) {
+		t.Fatalf("keys = %#v, want %#v", keys, want)
 	}
 }
 
@@ -127,7 +116,7 @@ func TestDrawStateCapacityScanIgnoresUntaggedKey(t *testing.T) {
 func TestDrawStateTaggedAliasesShareClusterHashTag(t *testing.T) {
 	t.Parallel()
 
-	keys, err := drawStateStoreKeys(openChatObservedThreadMeta())
+	keys, err := drawStateKeys(openChatObservedThreadMeta())
 	if err != nil {
 		t.Fatalf("resolve store keys: %v", err)
 	}
@@ -156,7 +145,7 @@ func TestDrawStateTaggedAliasesShareClusterHashTag(t *testing.T) {
 func TestDrawStateCanonicalClusterBindingKeyUsesFirstAlias(t *testing.T) {
 	t.Parallel()
 
-	keys, err := drawStateStoreKeys(openChatObservedThreadMeta())
+	keys, err := drawStateKeys(openChatObservedThreadMeta())
 	if err != nil {
 		t.Fatalf("resolve store keys: %v", err)
 	}
@@ -210,7 +199,7 @@ func TestValkeyDrawStateStoreScansAllKnownNodesWithoutDoubleCountingCanonicalKey
 	clientA := newCanonicalDrawStateNodeTestClient(t, miniredis.RunT(t))
 	clientB := newCanonicalDrawStateNodeTestClient(t, miniredis.RunT(t))
 
-	keys, err := drawStateStoreKeys(openChatObservedThreadMeta())
+	keys, err := drawStateKeys(openChatObservedThreadMeta())
 	if err != nil {
 		t.Fatalf("resolve state store keys: %v", err)
 	}

@@ -24,10 +24,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-type commandDispatcher interface {
-	dispatch(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool
-}
-
 type commandHandler func(*commandRouter, context.Context, *types.MessageContext, parse.ParsedCommand)
 
 type commandRouter struct {
@@ -57,10 +53,6 @@ func buildCommandControllers(service *Service) commandControllers {
 
 func newCommandRouter(service *Service) *commandRouter {
 	return &commandRouter{service: service, handlers: commandHandlers}
-}
-
-func dispatchCommand(ctx context.Context, s *Service, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
-	return s != nil && s.commands != nil && s.commands.dispatch(ctx, meta, parsed)
 }
 
 func (r *commandRouter) dispatch(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
@@ -207,12 +199,6 @@ func contextIDCommandReply(meta *types.MessageContext, value string) string {
 	return contextIDDirectChatOnlyReply
 }
 
-type inlineCommandJobsContextKey struct{}
-
-func withInlineCommandJobs(ctx context.Context) context.Context {
-	return context.WithValue(ctx, inlineCommandJobsContextKey{}, true)
-}
-
 func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool {
 	if s == nil || s.commandPool == nil || run == nil {
 		return false
@@ -228,18 +214,6 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	}
 
 	jobMeta := cloneMessageContext(meta)
-
-	if s.inlineCommandJobs || inlineCommandJobs(ctx) {
-		jobCtx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), ceiling, workerpool.ErrJobTimeout)
-
-		defer cancel()
-		defer releaseOnce()
-
-		runPaidCommandJob(jobCtx, s, jobMeta, run)
-
-		return true
-	}
-
 	finishInbox := webhookinbox.BeginManagedChild(ctx)
 	replyStageStarted := new(atomic.Bool)
 
@@ -317,12 +291,6 @@ func (s *Service) observeCommandQueueFull(commandKind string, meta *types.Messag
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", privacylog.Ref(meta.UserID)),
 	)
-}
-
-func inlineCommandJobs(ctx context.Context) bool {
-	inline, ok := ctx.Value(inlineCommandJobsContextKey{}).(bool)
-
-	return ok && inline
 }
 
 func releaseCommandLock(release func()) {

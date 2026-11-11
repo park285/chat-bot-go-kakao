@@ -148,16 +148,16 @@ func (s *Store) runMemoryV2PreGenerationCompactionPass(
 }
 
 func (s *Store) maybeCompactMemoryV2ForCurrentInput(ctx context.Context, sid, model string, inputTokens int) (bool, error) {
-	snapshot, err := s.memoryV2.repo.Load(ctx, sid)
+	recentMeta, err := s.memoryV2.repo.LoadRecentMeta(ctx, sid)
 	if err != nil {
-		return false, fmt.Errorf("load snapshot for pre-generation compaction: %w", err)
+		return false, fmt.Errorf("load recent meta for pre-generation compaction: %w", err)
 	}
 
-	decision := memoryv2.ShouldCompactCurrentInput(&s.memoryV2.budget, &snapshot.RecentMeta, firstNonEmptyString(model, s.memoryV2.defaultModel), inputTokens, s.memoryV2.contextWindows)
+	decision := memoryv2.ShouldCompactCurrentInput(&s.memoryV2.budget, &recentMeta, firstNonEmptyString(model, s.memoryV2.defaultModel), inputTokens, s.memoryV2.contextWindows)
 
-	compacted, err := s.compactMemoryV2SnapshotWithDecision(ctx, sid, &snapshot, decision)
+	compacted, err := s.compactMemoryV2WithDecision(ctx, sid, decision)
 	if err != nil {
-		return false, fmt.Errorf("compact current input memoryv2 snapshot: %w", err)
+		return false, fmt.Errorf("compact current input memoryv2: %w", err)
 	}
 
 	if !compacted && decision.AdmissionLimit > 0 && inputTokens >= decision.AdmissionLimit {

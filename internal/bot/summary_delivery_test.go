@@ -17,6 +17,8 @@ import (
 )
 
 type summaryDeduplicatingReplier struct {
+	fileReplyUnsupported
+
 	accepted       map[string]types.ReplyCommand
 	delivered      []types.ReplyCommand
 	conflicts      int

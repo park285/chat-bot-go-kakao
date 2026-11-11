@@ -12,10 +12,6 @@ import (
 )
 
 func (s *Service) SessionTargets() admin.SessionManager {
-	if s == nil {
-		return nil
-	}
-
 	return sessionTargets{service: s}
 }
 

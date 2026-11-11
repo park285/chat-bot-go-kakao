@@ -12,14 +12,10 @@ import (
 )
 
 type recordedFirstProgressMetrics struct {
+	contracts.Metrics
+
 	observations []answermetrics.FirstProgressObservation
 }
-
-func (*recordedFirstProgressMetrics) ObserveBotAskAccepted()          {}
-func (*recordedFirstProgressMetrics) ObserveBotTemplateFailure()      {}
-func (*recordedFirstProgressMetrics) ObserveBotGenerationFailure()    {}
-func (*recordedFirstProgressMetrics) ObserveBotSafetyBlocked()        {}
-func (*recordedFirstProgressMetrics) ObserveBotSessionAppendFailure() {}
 
 func (m *recordedFirstProgressMetrics) ObserveQuestionFirstProgress(
 	observation answermetrics.FirstProgressObservation,

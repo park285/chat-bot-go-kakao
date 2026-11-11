@@ -73,9 +73,7 @@ func (r serviceRuntime) HandleQuestionReplyError(ctx context.Context, meta *type
 func (r serviceRuntime) reportThreadBindingPermanentFailure(meta *types.MessageContext, err error) {
 	sqlState := session.ThreadBindingSQLState(err)
 
-	if metrics, ok := r.metrics.(sessionThreadBindingMetrics); ok {
-		metrics.ObserveSessionThreadBindingFailure(sqlState)
-	}
+	r.metrics.ObserveSessionThreadBindingFailure(sqlState)
 
 	if r.logger != nil {
 		r.logger.Warn("question_thread_binding_permanent_failure",

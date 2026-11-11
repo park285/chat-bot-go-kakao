@@ -55,7 +55,7 @@ func (w Writer) finalizeForTarget(ctx context.Context, target answerSideEffectTa
 		return false
 	}
 
-	appendCtx, cancel := w.newSessionAppendContext(ctx)
+	appendCtx, cancel := context.WithTimeout(ctx, w.appendTimeout)
 	defer cancel()
 
 	appendErr := w.appendSession(appendCtx, target, promptText, answer, usage, model)
@@ -110,7 +110,7 @@ func (w Writer) CleanupStagedMarker(ctx context.Context, staged contracts.Staged
 		return errors.New("session idempotency cleanup capability unavailable")
 	}
 
-	cleanupCtx, cancel := w.newSessionAppendContext(ctx)
+	cleanupCtx, cancel := context.WithTimeout(ctx, w.appendTimeout)
 	defer cancel()
 
 	if staged.ActiveSessionID != "" {

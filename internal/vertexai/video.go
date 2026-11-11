@@ -74,7 +74,7 @@ func (c *Client) EstimateVideoDurations(ctx context.Context, req *ai.CompletionR
 
 	for i, url := range unique {
 		wg.Go(func() {
-			tokens[i], errs[i] = c.countStaticVideoTokens(ctx, model, url, req.InputVideoClip, req.DisableRetries)
+			tokens[i], errs[i] = c.countStaticVideoTokens(ctx, model, url, req.InputVideoClip)
 		})
 	}
 
@@ -123,8 +123,7 @@ func distinctVideoURLs(rawURLs []string) (canonical, unique []string, err error)
 
 // countStaticVideoTokens는 생성 요청과 같은 영상 해상도·재생 구간으로 영상 part 하나의 static 토큰 수를 센다.
 // 처리 방식 필드는 생략해 Vertex v1에서도 받는 기본(static) 처리로 센다.
-// SDK CountTokens가 HTTPOptions.Headers를 채워 넣으므로 동시 호출마다 옵션 객체를 새로 만든다.
-func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, clip ai.VideoClip, disableRetries bool) (int, error) {
+func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, clip ai.VideoClip) (int, error) {
 	part := &genai.Part{FileData: &genai.FileData{FileURI: url, MIMEType: "video/mp4"}}
 
 	if !clip.IsZero() {
@@ -132,7 +131,7 @@ func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, 
 	}
 
 	contents := []*genai.Content{{Role: genai.RoleUser, Parts: []*genai.Part{part}}}
-	config := &genai.CountTokensConfig{HTTPOptions: c.requestHTTPOptions(disableRetries, false)}
+	config := &genai.CountTokensConfig{}
 
 	// Gemini API countTokens는 generationConfig를 받지 않으며 영상 기본 해상도가 이미 저해상도다.
 	if !c.countContentsOnly {

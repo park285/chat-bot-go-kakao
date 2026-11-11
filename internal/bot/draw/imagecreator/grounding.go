@@ -62,15 +62,6 @@ func (a *Creator) groundImagePrompt(ctx context.Context, userPrompt string) (str
 	return composeGroundedImagePrompt(userPrompt, brief), nil
 }
 
-func (a *Creator) GroundPrompt(ctx context.Context, userPrompt string) (string, error) {
-	prompt, err := a.groundImagePrompt(ctx, userPrompt)
-	if err != nil {
-		return "", fmt.Errorf("ground image prompt: %w", err)
-	}
-
-	return prompt, nil
-}
-
 func imageGroundingRequestError(err error) error {
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled

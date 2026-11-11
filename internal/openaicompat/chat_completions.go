@@ -56,7 +56,7 @@ func (c *Client) buildChatCompletionParams(req *ai.CompletionRequest) (openai.Ch
 	)
 
 	if req != nil {
-		adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+		adaptedMessages, err := ai.AdaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
 		if err != nil {
 			return openai.ChatCompletionNewParams{}, fmt.Errorf("adapt instruction messages: %w", err)
 		}

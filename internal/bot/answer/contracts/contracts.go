@@ -8,6 +8,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -22,15 +23,13 @@ import (
 type Deps struct {
 	Runtime Runtime
 
-	Sessions         SessionStore
-	Generator        Generator
-	Guard            PromptGuard
-	Messages         *messageprovider.Provider
-	Prompts          *prompt.Store
-	Metrics          BotMetrics
-	LLMMetrics       BotLLMMetrics
-	WebSearchMetrics WebSearchCallMetrics
-	Logger           *slog.Logger
+	Sessions  SessionStore
+	Generator Generator
+	Guard     PromptGuard
+	Messages  *messageprovider.Provider
+	Prompts   *prompt.Store
+	Metrics   Metrics
+	Logger    *slog.Logger
 
 	MetadataRepo SessionMetadataRepo
 
@@ -44,11 +43,6 @@ type Deps struct {
 
 	WebSearchGrounder         websearch.Grounder
 	WebSearchGroundingTimeout time.Duration
-}
-
-// WebSearchGroundingMetrics는 PromiseCorrectionMetrics처럼 선택적으로 구현되는 계측 확장이다.
-type WebSearchGroundingMetrics interface {
-	ObserveWebSearchGrounding(status string)
 }
 
 type DeliveryOutcome uint8
@@ -153,15 +147,21 @@ type AgenticVideoEstimator interface {
 
 type GenerationBudgetCompactor interface {
 	CompactBeforeGeneration(ctx context.Context, roomID, threadID, userID, model string, inputTokens int, requireBudget bool) (bool, error)
-}
-
-// GenerationInputAdmission은 GenerationBudgetCompactor가 압축 후에도 거절하는 입력 상한을 알려 준다. 0은 상한을 모른다는 뜻이다.
-type GenerationInputAdmission interface {
+	// InputAdmissionLimit은 CompactBeforeGeneration이 압축 후에도 거절하는 입력 상한이다. 0은 상한을 모른다는 뜻이다.
 	InputAdmissionLimit(model string) int
 }
 
 type PromptGuard interface {
 	Check(req promptguard.CheckRequest) (promptguard.Evaluation, error)
+}
+
+// Metrics는 답변 경로가 관측하는 계측 계약이며 역할별 인터페이스의 합이다.
+type Metrics interface {
+	BotMetrics
+	BotLLMMetrics
+	WebSearchMetrics
+	PromiseCorrectionMetrics
+	AnswerLatencyMetrics
 }
 
 type BotMetrics interface {
@@ -180,13 +180,19 @@ type FirstProgressMetrics interface {
 	ObserveQuestionFirstProgress(observation answermetrics.FirstProgressObservation)
 }
 
+type AnswerLatencyMetrics interface {
+	FirstProgressMetrics
+	deliverylatency.Observer
+}
+
 type BotLLMMetrics interface {
 	ObserveLLMGeneration(d time.Duration, inputTokens, cachedInputTokens, cacheWriteTokens int)
 	ObserveInputTokenPreflight(outcome llmmetrics.InputTokenPreflightOutcome, reason llmmetrics.InputTokenPreflightReason)
 }
 
-type WebSearchCallMetrics interface {
+type WebSearchMetrics interface {
 	ObserveWebSearchCalls(calls int)
+	ObserveWebSearchGrounding(status string)
 }
 
 type SessionStore interface {
@@ -194,6 +200,7 @@ type SessionStore interface {
 	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
 	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
 	Reset(ctx context.Context, roomID, threadID, userID string) error
+	GenerationBudgetCompactor
 }
 
 type SessionIdempotencyCleaner interface {

@@ -4,14 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
-	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
-
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
 func kstToday(now time.Time) time.Time {
@@ -37,8 +32,6 @@ func (e *ExceededError) Error() string {
 func (e *ExceededError) Unwrap() error { return ErrExceeded }
 
 type Repo interface {
-	Reserve(ctx context.Context, userID string, date time.Time, limit int) (ReserveResult, error)
-	Release(ctx context.Context, userID string, date time.Time) error
 	GetUsage(ctx context.Context, userID string, date time.Time) (int, error)
 }
 
@@ -47,30 +40,26 @@ type ReserveResult struct {
 	Used    int
 }
 
-type Reservation struct {
-	Remaining int
-	UsedDate  time.Time
-}
-
 type Snapshot struct {
 	Used     int
 	Limit    int
 	UsedDate time.Time
 }
 
+// Enforcer는 사용량을 usage로 읽고, transaction이 필요한 draw operation은 draws로 실행한다. 운영에서는 둘이 같은 저장소다.
 type Enforcer struct {
-	repo   Repo
-	limit  int
-	now    func() time.Time
-	logger *slog.Logger
+	usage Repo
+	draws *PostgresRepo
+	limit int
+	now   func() time.Time
 }
 
-func NewEnforcer(repo Repo, limit int, logger *slog.Logger) *Enforcer {
+func NewEnforcer(usage Repo, draws *PostgresRepo, limit int) *Enforcer {
 	return &Enforcer{
-		repo:   repo,
-		limit:  limit,
-		now:    time.Now,
-		logger: logger,
+		usage: usage,
+		draws: draws,
+		limit: limit,
+		now:   time.Now,
 	}
 }
 
@@ -78,66 +67,16 @@ func (e *Enforcer) Limit() int { return e.limit }
 
 // Snapshot은 예약을 만들지 않고 오늘의 KST 사용량만 읽는다.
 func (e *Enforcer) Snapshot(ctx context.Context, userID string) (Snapshot, error) {
-	if e == nil || e.repo == nil {
+	if e == nil || e.usage == nil {
 		return Snapshot{}, ErrUnavailable
 	}
 
 	today := kstToday(e.now())
 
-	used, err := e.repo.GetUsage(ctx, userID, today)
+	used, err := e.usage.GetUsage(ctx, userID, today)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("get image quota snapshot: %w", err)
 	}
 
 	return Snapshot{Used: used, Limit: e.limit, UsedDate: today}, nil
-}
-
-func (e *Enforcer) Reserve(ctx context.Context, userID string) (Reservation, error) {
-	if e == nil {
-		return Reservation{Remaining: -1}, nil
-	}
-
-	if e.repo == nil {
-		return Reservation{Remaining: -1}, ErrUnavailable
-	}
-
-	today := kstToday(e.now())
-
-	reserved, err := e.repo.Reserve(ctx, userID, today, e.limit)
-	if err != nil {
-		if e.logger != nil {
-			e.logger.LogAttrs(ctx, slog.LevelWarn, "quota_reserve_failed",
-				slog.String("user_id", privacylog.Ref(userID)),
-				slog.String("error", err.Error()))
-		}
-
-		return Reservation{Remaining: -1}, fmt.Errorf("reserve image quota: %w", err)
-	}
-
-	if !reserved.Allowed {
-		return Reservation{Remaining: 0}, &ExceededError{Used: reserved.Used, Limit: e.limit}
-	}
-
-	return Reservation{Remaining: e.limit - reserved.Used, UsedDate: today}, nil
-}
-
-func (e *Enforcer) Release(ctx context.Context, userID string, usedDate time.Time) bool {
-	if e == nil || e.repo == nil {
-		return false
-	}
-
-	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), workerbudget.QuotaReleaseTimeout)
-	defer cancel()
-
-	if err := e.repo.Release(pgxdb.WithControlAcquire(releaseCtx), userID, usedDate); err != nil {
-		if e.logger != nil {
-			e.logger.LogAttrs(releaseCtx, slog.LevelWarn, "quota_release_failed",
-				slog.String("user_id", privacylog.Ref(userID)),
-				slog.String("error", err.Error()))
-		}
-
-		return false
-	}
-
-	return true
 }

@@ -26,14 +26,6 @@ func (r serviceRuntime) PrepareAnswerOutput(ctx context.Context, meta *types.Mes
 	return out, nil
 }
 
-func (r serviceRuntime) ValidateGeneratedAnswer(answerText string) error {
-	if err := validateGeneratedAnswer(answerText); err != nil {
-		return fmt.Errorf("validate generated answer: %w", err)
-	}
-
-	return nil
-}
-
 func (r serviceRuntime) NewStructuredPromptComposer(meta *types.MessageContext, prompts *prompt.Store, guard contracts.PromptGuard, logger *slog.Logger) contracts.PromptComposer {
 	return promptcomposer.NewStructuredComposer(prompts, guard, logger).
 		WithClock(r.currentTime).
@@ -45,15 +37,13 @@ func answerDepsVal(s *Service) contracts.Deps {
 	return contracts.Deps{
 		Runtime: serviceRuntime{s},
 
-		Sessions:         s.sessions,
-		Generator:        s.generator,
-		Guard:            s.guard,
-		Messages:         s.messages,
-		Prompts:          s.prompts,
-		Metrics:          s.metrics,
-		LLMMetrics:       s.metrics,
-		WebSearchMetrics: s.metrics,
-		Logger:           s.logger,
+		Sessions:  s.sessions,
+		Generator: s.generator,
+		Guard:     s.guard,
+		Messages:  s.messages,
+		Prompts:   s.prompts,
+		Metrics:   s.metrics,
+		Logger:    s.logger,
 
 		MetadataRepo: s.metadataRepo,
 

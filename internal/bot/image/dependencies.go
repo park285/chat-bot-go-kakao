@@ -42,7 +42,6 @@ type PrepareAnswerImages func(context.Context) AnswerImagesPreparation
 type AnswerBridge interface {
 	// RunImageAnswerPipeline은 저장된 답변을 우선 복원하고, 없을 때만 prepare를 실행한다.
 	RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, prepare PrepareAnswerImages)
-	SupportsVision() bool
 }
 
 //nolint:interfacebloat // 이미지 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.

@@ -70,11 +70,6 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 		return false, nil
 	}
 
-	compactor, ok := e.Deps.Sessions.(contracts.GenerationBudgetCompactor)
-	if !ok || compactor == nil {
-		return false, nil
-	}
-
 	startedAt := time.Now()
 
 	inputTokens, err := counter.CountInputTokens(ctx, req)
@@ -97,7 +92,7 @@ func (e Engine) compactBeforeGenerationIfNeeded(
 	keys := meta.SessionKeyArgs()
 	compactStartedAt := time.Now()
 
-	compacted, err := compactor.CompactBeforeGeneration(ctx, keys.RoomID, keys.ThreadID, keys.UserID, req.Model, inputTokens, len(req.InputVideoURLs) > 0)
+	compacted, err := e.Deps.Sessions.CompactBeforeGeneration(ctx, keys.RoomID, keys.ThreadID, keys.UserID, req.Model, inputTokens, len(req.InputVideoURLs) > 0)
 	if err != nil {
 		e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "pre_generation_compaction_failed", []slog.Attr{
 			slog.Duration("elapsed", time.Since(compactStartedAt)),

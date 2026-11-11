@@ -21,18 +21,9 @@ import (
 )
 
 type statusQuotaRepo struct {
-	used     int
-	err      error
-	reserves int
+	used int
+	err  error
 }
-
-func (r *statusQuotaRepo) Reserve(context.Context, string, time.Time, int) (quota.ReserveResult, error) {
-	r.reserves++
-
-	return quota.ReserveResult{}, nil
-}
-
-func (*statusQuotaRepo) Release(context.Context, string, time.Time) error { return nil }
 
 func (r *statusQuotaRepo) GetUsage(context.Context, string, time.Time) (int, error) {
 	return r.used, r.err
@@ -250,7 +241,7 @@ func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
 func TestImageStatusUsesRuntimeLimitAndExemption(t *testing.T) {
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	svc := &Service{
-		quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, 7, nil),
+		quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, nil, 7),
 		serviceRuntimeConfig: &serviceRuntimeConfig{
 			imageQuotaExemptUsers: map[string]struct{}{},
 		},

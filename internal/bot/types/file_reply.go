@@ -11,11 +11,3 @@ type FileReplyCommand struct {
 	ClientRequestID string
 	ThreadID        string
 }
-
-type FilePathReplyCommand struct {
-	RoomID          string
-	Path            string
-	ContentType     string
-	ClientRequestID string
-	ThreadID        string
-}

@@ -72,7 +72,7 @@ func TestLongQuestionReachesModelOnlyAfterCompleteSourceRestoration(t *testing.T
 				Text: preview, RoomID: "1", UserID: "7", Type: "1", ChatLogID: "log-100",
 				SourceLogID: new(int64(100)), RawSourceLogID: new(int64(50)), SourceGenerationID: new(int64(3)), CanonicalMessageID: "long-question",
 			}
-			service.HandleIncoming(withInlineCommandJobs(t.Context()), incoming)
+			service.HandleIncoming(t.Context(), incoming)
 			require.Equal(t, preview, incoming.Text, "caller-owned webhook must remain unchanged")
 
 			if !test.wantGeneration {

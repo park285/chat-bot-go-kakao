@@ -235,6 +235,24 @@ func TestConsumeSSEStreamRejectsOpaqueHeaderFailurePayloadAfterDelta(t *testing.
 	}
 }
 
+func TestConsumeSSEStreamRejectsHeaderOnlyNonJSONOpaqueEvent(t *testing.T) {
+	client := newGoldenStreamClient(t)
+
+	raw := strings.Join([]string{
+		"event: response.created",
+		"data: not json",
+		"",
+		goldenCompletedEventLine,
+		goldenCompletedDataLine,
+		"",
+	}, "\n")
+
+	_, err := runGoldenSSE(t, client, raw)
+	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) {
+		t.Fatalf("error = %v, want %v for header-only non-JSON opaque event", err, ai.ErrMalformedProviderEnvelope)
+	}
+}
+
 func TestConsumeSSEStreamRejectsTextPastByteLimit(t *testing.T) {
 	client := newGoldenStreamClient(t)
 

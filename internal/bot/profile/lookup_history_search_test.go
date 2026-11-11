@@ -148,10 +148,6 @@ func TestSearchNicknameByExactUsesIrisSearchFastPath(t *testing.T) {
 				t.Fatalf("search calls = %d, want 1 (fast path)", stub.searchCalls)
 			}
 
-			if len(stub.byTypeEventType) != 0 {
-				t.Fatalf("fast path fell back to event scan: byType=%#v", stub.byTypeEventType)
-			}
-
 			assertNicknameLookupResultsEqual(t, got, tt.wantResults)
 		})
 	}
@@ -173,29 +169,5 @@ func TestSearchNicknameByExactFastPathPassesTrimmedNameAndLimit(t *testing.T) {
 
 	if stub.gotLimit != nicknameExactSearchLimit {
 		t.Fatalf("search limit = %d, want %d", stub.gotLimit, nicknameExactSearchLimit)
-	}
-}
-
-func TestSearchNicknameByExactRequiresIrisSearchAPI(t *testing.T) {
-	t.Parallel()
-
-	client := &stubIrisRoomClient{
-		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, testInitialNick, testCurrentNick, 1778226335),
-		},
-	}
-	lookup := requireIrisProfileLookup(t, client)
-
-	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
-	if !errors.Is(err, ErrProfileLookupUnavailable) {
-		t.Fatalf("SearchNicknameByExact() error = %v, want ErrProfileLookupUnavailable", err)
-	}
-
-	if got != nil {
-		t.Fatalf("SearchNicknameByExact() = %#v, want nil on unsupported native API", got)
-	}
-
-	if len(client.byTypeEventType) != 0 {
-		t.Fatalf("unsupported native API fell back to GetRoomEventsByType: %#v", client.byTypeEventType)
 	}
 }

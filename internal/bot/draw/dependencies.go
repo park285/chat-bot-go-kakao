@@ -4,10 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
-	"github.com/park285/iris-client-go/v5/webhook"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
@@ -34,19 +32,6 @@ type DrawImageEditRequest struct {
 	PreviousPrompt    string
 	EditCount         int
 	Refresh           bool
-}
-
-func isOpenChat(meta *types.MessageContext) bool {
-	if meta == nil {
-		return false
-	}
-
-	roomType := strings.TrimSpace(meta.RoomType)
-	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), webhook.OpenChatRoomTypePrefix) {
-		return true
-	}
-
-	return strings.TrimSpace(meta.RoomLinkID) != ""
 }
 
 type ImageCreator interface {
@@ -92,7 +77,6 @@ type Metrics interface {
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
 	DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
-	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration

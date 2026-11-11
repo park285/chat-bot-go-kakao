@@ -9,7 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/vertexai"
 )
 
-func TestBuildChatGeneratorSelectsClaudeWithStructuredOutputs(t *testing.T) {
+func TestBuildChatGeneratorSelectsClaude(t *testing.T) {
 	t.Parallel()
 
 	in := &botBuildInput{Cfg: &config.Config{
@@ -27,10 +27,6 @@ func TestBuildChatGeneratorSelectsClaudeWithStructuredOutputs(t *testing.T) {
 	if _, ok := got.(*claude.Client); !ok {
 		t.Fatalf("generator = %T, want *claude.Client", got)
 	}
-
-	if err := requireStructuredOutputProvider(got); err != nil {
-		t.Fatalf("requireStructuredOutputProvider() error = %v", err)
-	}
 }
 
 func TestBuildChatGeneratorRejectsClaudeWithoutKey(t *testing.T) {
@@ -46,7 +42,7 @@ func TestBuildChatGeneratorRejectsClaudeWithoutKey(t *testing.T) {
 	}
 }
 
-func TestBuildChatGeneratorSelectsGeminiAPIWithStructuredOutputs(t *testing.T) {
+func TestBuildChatGeneratorSelectsGeminiAPI(t *testing.T) {
 	t.Parallel()
 
 	in := &botBuildInput{Cfg: &config.Config{
@@ -63,9 +59,5 @@ func TestBuildChatGeneratorSelectsGeminiAPIWithStructuredOutputs(t *testing.T) {
 
 	if _, ok := got.(*vertexai.Client); !ok {
 		t.Fatalf("generator = %T, want *vertexai.Client", got)
-	}
-
-	if err := requireStructuredOutputProvider(got); err != nil {
-		t.Fatalf("requireStructuredOutputProvider() error = %v", err)
 	}
 }

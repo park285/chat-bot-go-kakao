@@ -21,11 +21,11 @@ func hasReusableDrawStateScope(meta *types.MessageContext) bool {
 		return true
 	}
 
-	return isOpenChat(meta) && strings.TrimSpace(meta.ChatLogID) != ""
+	return types.IsOpenChatContext(meta) && strings.TrimSpace(meta.ChatLogID) != ""
 }
 
-func (s Controller) loadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (*ImageState, bool) {
-	if s.Deps.DrawStates == nil || !hasReusableDrawStateScope(meta) {
+func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (*ImageState, bool) {
+	if !hasReusableDrawStateScope(meta) {
 		return nil, false
 	}
 
@@ -57,8 +57,4 @@ func (s Controller) loadPreviousDrawState(ctx context.Context, meta *types.Messa
 	}
 
 	return state, true
-}
-
-func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (*ImageState, bool) {
-	return s.loadPreviousDrawState(ctx, meta)
 }

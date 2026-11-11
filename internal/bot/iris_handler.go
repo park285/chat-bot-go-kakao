@@ -101,9 +101,7 @@ func (a *irisMessageHandlerAdapter) observeRejectedRoute(route string) {
 		)
 	}
 
-	if metrics, ok := core.metrics.(irisWebhookRouteMetrics); ok {
-		metrics.ObserveIrisWebhookRouteRejected()
-	}
+	core.metrics.ObserveIrisWebhookRouteRejected()
 }
 
 func canonicalMessageIDFromIrisContext(ctx context.Context) string {

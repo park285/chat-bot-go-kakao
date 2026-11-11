@@ -10,30 +10,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func positiveDuration(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-
-	return fallback
-}
-
-func withChildTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if timeout <= 0 {
-		return ctx, func() {}
-	}
-
-	return context.WithTimeout(ctx, timeout)
-}
-
 func withDetachedCleanupTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	base := context.WithoutCancel(ctx)
-
-	if timeout <= 0 {
-		return base, func() {}
-	}
-
-	return context.WithTimeout(base, timeout)
+	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
 }
 
 func (s *Service) sendLoggedFailureReply(ctx context.Context, meta *types.MessageContext, logKey, detail, messageKey, failureLog string) {

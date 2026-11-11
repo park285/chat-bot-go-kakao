@@ -5,7 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
@@ -20,7 +19,6 @@ func startGhostPruneLoopIfEnabled(
 	cfg *config.Config,
 	catalog *session.ValkeySessionCatalog,
 	repo *session.PGMetadataRepo,
-	valkeyClient valkey.Client,
 	logger *slog.Logger,
 	metrics *observability.Metrics,
 ) {
@@ -36,7 +34,6 @@ func startGhostPruneLoopIfEnabled(
 	loop := ghostprune.Loop{
 		Catalog:      catalog,
 		MetadataRepo: repo,
-		ValkeyClient: valkeyClient,
 		Metrics:      metrics,
 		Logger:       logger,
 		Interval:     cfg.Session.IndexPruneInterval,

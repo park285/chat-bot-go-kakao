@@ -86,13 +86,13 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	app.workerRegistry = workerRegistry
 	app.startWorkerProfileChecker(ctx, checker)
-	startAppBackgroundLoops(ctx, app, cfg, bundle, valkeyClient, logger, metrics)
+	startAppBackgroundLoops(ctx, app, cfg, bundle, logger, metrics)
 
 	return app, nil
 }
 
-func startAppBackgroundLoops(ctx context.Context, app *App, cfg *config.Config, bundle botInitBundle, valkeyClient valkey.Client, logger *slog.Logger, metrics *observability.Metrics) {
-	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, valkeyClient, logger, metrics)
+func startAppBackgroundLoops(ctx context.Context, app *App, cfg *config.Config, bundle botInitBundle, logger *slog.Logger, metrics *observability.Metrics) {
+	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, logger, metrics)
 	app.startReadyCacheWarmer(ctx)
 	app.startValkeySampler(ctx)
 }

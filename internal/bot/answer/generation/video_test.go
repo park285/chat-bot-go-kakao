@@ -44,7 +44,7 @@ func TestVideoCannotSkipFailedOrOverBudgetPreflight(t *testing.T) {
 			t.Parallel()
 
 			generator := &videoBudgetGenerator{countErr: countErr}
-			engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: &videoBudgetSessions{}, Generator: generator, NativeWebSearchEnabled: true}}
+			engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: &videoBudgetSessions{}, Generator: generator, Metrics: noopMetrics{}, NativeWebSearchEnabled: true}}
 			question := "https://youtu.be/J-uSa6gguww 이 영상 전체를 요약해줘"
 			messages := []ai.Message{{Role: ai.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: ai.MessageRoleUser, Content: question}}
 			_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, question, messages)
@@ -65,7 +65,7 @@ func TestVideoPromiseCannotTriggerAnotherPaidGeneration(t *testing.T) {
 	t.Parallel()
 
 	generator := &groundingRequestGenerator{}
-	engine := Engine{Deps: contracts.Deps{Generator: generator}}
+	engine := Engine{Deps: contracts.Deps{Generator: generator, Metrics: noopMetrics{}}}
 	_, _, err := engine.CorrectPromiseOnly(t.Context(), &ai.CompletionRequest{InputVideoURLs: []string{"https://www.youtube.com/watch?v=J-uSa6gguww"}}, ai.CompletionResult{Text: "확인해 볼게요."})
 
 	if !errors.Is(err, ErrPromiseOnlyAnswer) || generator.completeCalls != 0 {
@@ -77,7 +77,7 @@ func TestUnsupportedGeneratorDoesNotDowngradeVideoToText(t *testing.T) {
 	t.Parallel()
 
 	generator := &groundingRequestGenerator{}
-	engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: &groundingRequestSessions{}, Generator: generator}}
+	engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: &groundingRequestSessions{}, Generator: generator, Metrics: noopMetrics{}}}
 	_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, "https://youtu.be/J-uSa6gguww 요약", groundingTestMessages())
 
 	if !errors.Is(err, ai.ErrVideoInputUnsupported) || generator.completeCalls != 0 || len(generator.counted) != 0 {
@@ -146,7 +146,7 @@ func TestLongVideoFramesFitInputAdmission(t *testing.T) {
 
 			generator := &linearVideoGenerator{fixed: 3000 + 31*tc.seconds, perFPS: 65 * tc.seconds}
 			sessions := &admissionSessions{limit: limit}
-			engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, NativeWebSearchEnabled: true}}
+			engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, Metrics: noopMetrics{}, NativeWebSearchEnabled: true}}
 			question := "https://youtu.be/J-uSa6gguww 이 영상 전체를 요약해줘"
 			messages := []ai.Message{{Role: ai.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: ai.MessageRoleUser, Content: question}}
 
@@ -218,7 +218,7 @@ func (g *agenticVideoGenerator) CountInputTokens(_ context.Context, req *ai.Comp
 func askVideoQuestion(t *testing.T, generator *agenticVideoGenerator, sessions contracts.SessionStore, question string) error {
 	t.Helper()
 
-	engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, NativeWebSearchEnabled: true}}
+	engine := Engine{Deps: contracts.Deps{Runtime: &groundingRequestRuntime{}, Sessions: sessions, Generator: generator, Metrics: noopMetrics{}, NativeWebSearchEnabled: true}}
 	messages := []ai.Message{{Role: ai.MessageRoleSystem, Content: "Trusted generation instructions."}, {Role: ai.MessageRoleUser, Content: question}}
 	_, err := engine.GenerateAsk(t.Context(), &types.MessageContext{}, question, messages)
 

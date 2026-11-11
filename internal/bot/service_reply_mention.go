@@ -85,10 +85,6 @@ func mentionTargetFromContext(meta *types.MessageContext, canonicalNickname stri
 }
 
 func (s *Service) sendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	if s == nil || s.irisClient == nil {
-		return
-	}
-
 	cmd, ok := mentionReplyCommand(meta, canonicalSenderNickname(ctx, s.profileLookup, meta))
 	if !ok {
 		return

@@ -1,36 +1,34 @@
-package generation
+package draw
 
 import (
 	"context"
 	"fmt"
 	"time"
-
-	draw "github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
 const imageAttemptHandoffSlack = 10 * time.Millisecond
 
-type chainedImageCreator struct {
-	primary        draw.ImageCreator
+type budgetedImageCreator struct {
+	primary        ImageCreator
 	primaryTimeout time.Duration
 	cleanupReserve time.Duration
 }
 
-// NewChainedImageCreatorWithReserves는 primary 시도와 cleanup 예산을 parent job deadline 안에서 분리한다.
+// NewBudgetedImageCreator는 primary 시도와 cleanup 예산을 parent job deadline 안에서 분리한다.
 //
 //nolint:revive // 호출자는 ImageCreator 인터페이스를 쓰며, 구체 타입은 내부 배선을 위해 의도된 것이다.
-func NewChainedImageCreatorWithReserves(
-	primary draw.ImageCreator,
+func NewBudgetedImageCreator(
+	primary ImageCreator,
 	primaryTimeout, cleanupReserve time.Duration,
-) *chainedImageCreator {
-	return &chainedImageCreator{
+) *budgetedImageCreator {
+	return &budgetedImageCreator{
 		primary:        primary,
 		primaryTimeout: primaryTimeout,
 		cleanupReserve: cleanupReserve,
 	}
 }
 
-func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*draw.DrawImageResult, error) {
+func (c *budgetedImageCreator) GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error) {
 	primaryCtx, cancel, ok := c.primaryContext(ctx)
 	if !ok {
 		return nil, imageBudgetError(ctx)
@@ -46,10 +44,10 @@ func (c *chainedImageCreator) GenerateImage(ctx context.Context, prompt, systemI
 	return result, nil
 }
 
-func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *draw.DrawImageEditRequest) (*draw.DrawImageResult, error) {
-	primaryEditor, ok := c.primary.(draw.ImageEditor)
+func (c *budgetedImageCreator) GenerateImageEdit(ctx context.Context, req *DrawImageEditRequest) (*DrawImageResult, error) {
+	primaryEditor, ok := c.primary.(ImageEditor)
 	if !ok {
-		return nil, draw.ErrImageEditUnsupported
+		return nil, ErrImageEditUnsupported
 	}
 
 	result, err := c.generateImageEditWithPrimaryEditor(ctx, primaryEditor, req)
@@ -60,7 +58,7 @@ func (c *chainedImageCreator) GenerateImageEdit(ctx context.Context, req *draw.D
 	return result, nil
 }
 
-func (c *chainedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Context, primaryEditor draw.ImageEditor, req *draw.DrawImageEditRequest) (*draw.DrawImageResult, error) {
+func (c *budgetedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Context, primaryEditor ImageEditor, req *DrawImageEditRequest) (*DrawImageResult, error) {
 	primaryCtx, cancel, ok := c.primaryContext(ctx)
 	if !ok {
 		return nil, fmt.Errorf("create primary image edit context: %w", imageBudgetError(ctx))
@@ -76,7 +74,7 @@ func (c *chainedImageCreator) generateImageEditWithPrimaryEditor(ctx context.Con
 	return result, nil
 }
 
-func (c *chainedImageCreator) primaryContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+func (c *budgetedImageCreator) primaryContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	budget, ok := c.primaryBudget(ctx)
 	if !ok {
 		return nil, func() {}, false
@@ -91,7 +89,7 @@ func (c *chainedImageCreator) primaryContext(ctx context.Context) (context.Conte
 	return primaryCtx, cancel, true
 }
 
-func (c *chainedImageCreator) primaryBudget(ctx context.Context) (time.Duration, bool) {
+func (c *budgetedImageCreator) primaryBudget(ctx context.Context) (time.Duration, bool) {
 	budget := c.primaryTimeout
 	deadline, ok := ctx.Deadline()
 
@@ -123,5 +121,5 @@ func imageBudgetError(ctx context.Context) error {
 		return fmt.Errorf("image budget context done: %w", cause)
 	}
 
-	return draw.ErrInsufficientImageBudget
+	return ErrInsufficientImageBudget
 }

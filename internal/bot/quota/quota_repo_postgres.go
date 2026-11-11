@@ -32,21 +32,3 @@ func (r *PostgresRepo) GetUsage(ctx context.Context, userID string, date time.Ti
 
 	return count, nil
 }
-
-func (r *PostgresRepo) Release(ctx context.Context, userID string, date time.Time) error {
-	if _, err := r.db.Exec(ctx, releaseUsageSQL, userID, date); err != nil {
-		return fmt.Errorf("release image quota: %w", err)
-	}
-
-	return nil
-}
-
-func (r *PostgresRepo) Reserve(ctx context.Context, userID string, date time.Time, limit int) (ReserveResult, error) {
-	var result ReserveResult
-
-	if err := r.db.QueryRow(ctx, reserveUsageSQL, userID, date, limit).Scan(&result.Allowed, &result.Used); err != nil {
-		return ReserveResult{}, fmt.Errorf("reserve image quota: %w", err)
-	}
-
-	return result, nil
-}

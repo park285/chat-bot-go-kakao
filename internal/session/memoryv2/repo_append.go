@@ -17,10 +17,10 @@ import (
 
 const defaultCatalogRefreshInterval = 30 * time.Second
 
-func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendParams) (memtypes.RecentMeta, error) {
+func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendParams) error {
 	client, err := r.clientOrError()
 	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("append repository client: %w", err)
+		return fmt.Errorf("append repository client: %w", err)
 	}
 
 	r.sessionLocks.Lock(params.SID)
@@ -28,42 +28,32 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 
 	params.IdempotencyKey = strings.TrimSpace(params.IdempotencyKey)
 
-	appliedMeta, applied, err := r.loadAppliedExchangeMeta(ctx, client, params.SID, params.IdempotencyKey)
+	precheck, err := r.loadAppendPrecheck(ctx, client, params.SID, params.IdempotencyKey)
 	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("load applied exchange marker: %w", err)
+		return fmt.Errorf("load session before append: %w", err)
 	}
 
-	if applied {
-		return appliedMeta, nil
+	if precheck.applied {
+		return nil
 	}
 
-	snapshot, err := r.Load(ctx, params.SID)
-	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("load session before append: %w", err)
-	}
-
-	userTurn, assistTurn := r.completeExchangeTurns(snapshot.RecentMeta, params)
+	userTurn, assistTurn := r.completeExchangeTurns(precheck.recentMeta, params)
 
 	userJSON, err := jsonv2.Marshal(userTurn)
 	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("marshal user turn: %w", err)
+		return fmt.Errorf("marshal user turn: %w", err)
 	}
 
 	assistJSON, err := jsonv2.Marshal(assistTurn)
 	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("marshal assistant turn: %w", err)
+		return fmt.Errorf("marshal assistant turn: %w", err)
 	}
 
 	now := r.now()
 
-	pinned, err := r.sessionPinned(ctx, client, params.SID)
+	recentLen, err := r.runAppendExchangeTransaction(ctx, client, params, userTurn, assistTurn, userJSON, assistJSON, now, precheck.pinned)
 	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("load pinned state before append: %w", err)
-	}
-
-	recentLen, err := r.runAppendExchangeTransaction(ctx, client, params, userTurn, assistTurn, userJSON, assistJSON, now, pinned)
-	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("run append exchange transaction: %w", err)
+		return fmt.Errorf("run append exchange transaction: %w", err)
 	}
 
 	if recentLen > int64(r.recentEmergencyCeiling) {
@@ -75,12 +65,86 @@ func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendPara
 
 	r.refreshAppendCatalogKeys(ctx, client, params, now)
 
-	recentMeta, err := r.loadRecentMeta(ctx, client, params.SID)
-	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("reload recent meta after append: %w", err)
+	return nil
+}
+
+type appendPrecheck struct {
+	applied    bool
+	recentMeta memtypes.RecentMeta
+	pinned     bool
+}
+
+// loadAppendPrecheck는 멱등 marker, 순번, 번들 형태, pin 여부를 한 번의 왕복으로 읽는다.
+// 멱등 판정은 process-local session lock과 단일 writer guard를 전제로 한다.
+// 여러 writer가 생기면 원자적 compare-and-append 프로토콜로 다시 설계해야 한다.
+func (r *ValkeyRepository) loadAppendPrecheck(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (appendPrecheck, error) {
+	commands := make([]valkey.Completed, 0, 5)
+
+	if idempotencyKey != "" {
+		commands = append(commands, client.B().Sismember().Key(AppliedExchangesKey(sid)).Member(idempotencyKey).Build())
 	}
 
-	return recentMeta, nil
+	commands = append(commands,
+		client.B().Hgetall().Key(RecentMetaKey(sid)).Build(),
+		client.B().Llen().Key(RecentKey(sid)).Build(),
+		client.B().Exists().Key(StateKey(sid)).Build(),
+		client.B().Exists().Key(PinnedKey(sid)).Build(),
+	)
+
+	results := client.DoMulti(ctx, commands...)
+	if len(results) != len(commands) {
+		return appendPrecheck{}, fmt.Errorf("validate append precheck responses: %w", resultCountError("append precheck", len(results), len(commands)))
+	}
+
+	if idempotencyKey == "" {
+		return decodeAppendBundlePrecheck(results)
+	}
+
+	applied, err := results[0].AsBool()
+	if err != nil {
+		return appendPrecheck{}, fmt.Errorf("read applied exchanges: %w", err)
+	}
+
+	if applied {
+		return appendPrecheck{applied: true}, nil
+	}
+
+	return decodeAppendBundlePrecheck(results[1:])
+}
+
+// decodeAppendBundlePrecheck는 state와 recent_meta 없이 recent만 있는 번들을 Load와 같은 기준으로 거절한다.
+// 턴과 state 본문은 읽지 않으므로 그 손상은 Load가 잡는다.
+func decodeAppendBundlePrecheck(results []valkey.ValkeyResult) (appendPrecheck, error) {
+	recentMetaValues, err := results[0].AsStrMap()
+	if err != nil && !valkey.IsValkeyNil(err) {
+		return appendPrecheck{}, fmt.Errorf("load recent meta hash: %w", err)
+	}
+
+	recentMeta, err := decodeRecentMetaMap(recentMetaValues)
+	if err != nil {
+		return appendPrecheck{}, fmt.Errorf("decode recent meta hash: %w", err)
+	}
+
+	recentLen, err := results[1].AsInt64()
+	if err != nil {
+		return appendPrecheck{}, fmt.Errorf("load recent length: %w", err)
+	}
+
+	stateExists, err := results[2].AsInt64()
+	if err != nil {
+		return appendPrecheck{}, fmt.Errorf("load state key: %w", err)
+	}
+
+	if recentLen > 0 && stateExists == 0 && len(recentMetaValues) == 0 {
+		return appendPrecheck{}, errUnsupportedSessionMemorySnapshot
+	}
+
+	pinned, err := results[3].AsInt64()
+	if err != nil {
+		return appendPrecheck{}, fmt.Errorf("load pinned key: %w", err)
+	}
+
+	return appendPrecheck{recentMeta: recentMeta, pinned: pinned > 0}, nil
 }
 
 func (r *ValkeyRepository) runAppendExchangeTransaction(
@@ -142,44 +206,6 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 	}
 
 	return recentLen, nil
-}
-
-func (r *ValkeyRepository) loadAppliedExchangeMeta(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (memtypes.RecentMeta, bool, error) {
-	if idempotencyKey == "" {
-		return memtypes.RecentMeta{}, false, nil
-	}
-
-	// 이 사전 확인은 process-local session lock과 단일 writer guard를 전제로 한다.
-	// 여러 writer가 생기면 원자적 compare-and-append 프로토콜로 다시 설계해야 한다.
-	applied, err := r.exchangeAlreadyApplied(ctx, client, sid, idempotencyKey)
-	if err != nil {
-		return memtypes.RecentMeta{}, false, fmt.Errorf("check applied exchange before append: %w", err)
-	}
-
-	if !applied {
-		return memtypes.RecentMeta{}, false, nil
-	}
-
-	recentMeta, err := r.loadRecentMeta(ctx, client, sid)
-	if err != nil {
-		return memtypes.RecentMeta{}, false, fmt.Errorf("load recent meta for applied exchange: %w", err)
-	}
-
-	return recentMeta, true, nil
-}
-
-func (r *ValkeyRepository) exchangeAlreadyApplied(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (bool, error) {
-	resp := client.Do(ctx, client.B().Sismember().Key(AppliedExchangesKey(sid)).Member(idempotencyKey).Build())
-	if err := resp.Error(); err != nil {
-		return false, fmt.Errorf("read applied exchanges: %w", err)
-	}
-
-	applied, err := resp.AsBool()
-	if err != nil {
-		return false, fmt.Errorf("decode applied exchange membership: %w", err)
-	}
-
-	return applied, nil
 }
 
 // append 본문은 이미 커밋된 뒤라 여기서 실패를 에러로 올리면 호출부가 append
@@ -293,24 +319,6 @@ func (r *ValkeyRepository) completeExchangeTurns(recentMeta memtypes.RecentMeta,
 	}
 
 	return userTurn, assistTurn
-}
-
-func (r *ValkeyRepository) loadRecentMeta(ctx context.Context, client valkey.Client, sid string) (memtypes.RecentMeta, error) {
-	resp := client.Do(ctx, client.B().Hgetall().Key(RecentMetaKey(sid)).Build())
-	if err := resp.Error(); err != nil && !valkey.IsValkeyNil(err) {
-		return memtypes.RecentMeta{}, fmt.Errorf("load recent meta hash: %w", err)
-	}
-
-	meta, err := decodeRecentMeta(resp)
-	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("decode recent meta hash: %w", err)
-	}
-
-	if meta.UpdatedAt.IsZero() {
-		meta.UpdatedAt = time.Time{}
-	}
-
-	return meta, nil
 }
 
 func (r *ValkeyRepository) sessionPinned(ctx context.Context, client valkey.Client, sid string) (bool, error) {

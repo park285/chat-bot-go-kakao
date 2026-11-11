@@ -1,7 +1,6 @@
 package memoryv2
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"time"
@@ -12,14 +11,6 @@ import (
 )
 
 var errRepositoryUnavailable = errors.New("session memory v2 repository unavailable")
-
-type Repository interface {
-	Load(ctx context.Context, sid string) (memtypes.Snapshot, error)
-	AppendExchange(ctx context.Context, params AppendParams) (memtypes.RecentMeta, error)
-	RemoveAppliedExchange(ctx context.Context, sid, idempotencyKey string) error
-	CommitCompaction(ctx context.Context, params CommitParams) (memtypes.Snapshot, error)
-	DeleteSessionBundle(ctx context.Context, sid string) error
-}
 
 type AppendParams struct {
 	SID            string
@@ -97,22 +88,6 @@ func NewValkeyRepository(client valkey.Client, estimator TokenEstimator, recentE
 func (r *ValkeyRepository) clientOrError() (valkey.Client, error) {
 	if r == nil || r.client == nil {
 		return nil, errRepositoryUnavailable
-	}
-
-	if r.estimator == nil {
-		r.estimator = RoughEstimator{}
-	}
-
-	if r.now == nil {
-		r.now = func() time.Time { return time.Now().UTC() }
-	}
-
-	if r.recentEmergencyCeiling <= 0 {
-		r.recentEmergencyCeiling = DefaultRecentEmergencyCeiling
-	}
-
-	if r.sessionLocks == nil {
-		r.sessionLocks = DefaultSessionLocker()
 	}
 
 	return r.client, nil

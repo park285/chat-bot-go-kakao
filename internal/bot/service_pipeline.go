@@ -19,14 +19,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
+// dependencyCallTimeout은 생성 전 저장소·외부 조회 한 번의 상한이다.
+const dependencyCallTimeout = 10 * time.Second
+
 func (s *Service) newDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	timeout := 10 * time.Second
-
-	if s.generationTimeout > 0 && s.generationTimeout < timeout {
-		timeout = s.generationTimeout
-	}
-
-	return withChildTimeout(ctx, timeout)
+	return context.WithTimeout(ctx, min(s.generationTimeout, dependencyCallTimeout))
 }
 
 // generation_started의 elapsed_before_generation이 이 구간들의 소요 시간을 요약하므로 INFO에서는 잉여다.
@@ -74,11 +71,7 @@ func (s *Service) handleAnswerBlocked(ctx context.Context, meta *types.MessageCo
 }
 
 func (s *Service) newGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return withChildTimeout(ctx, timeout)
-}
-
-func (s *Service) newSessionAppendContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return withChildTimeout(ctx, s.sessionAppendTimeout)
+	return context.WithTimeout(ctx, timeout)
 }
 
 func (s *Service) handleGenerationError(ctx context.Context, meta *types.MessageContext, promptText string, generationTimeout time.Duration, err error) {

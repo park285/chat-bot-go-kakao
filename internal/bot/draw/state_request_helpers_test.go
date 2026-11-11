@@ -49,10 +49,6 @@ func (r *drawTestRuntime) ReleaseQuota(ctx context.Context, userID string, reser
 	return true
 }
 
-func (r *drawTestRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, timeout)
-}
-
 func (r *drawTestRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithCancel(ctx)
 }
@@ -251,7 +247,8 @@ func TestFinalizeDrawLogsSessionFinalizeFailure(t *testing.T) {
 				return false
 			},
 		},
-		Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		DrawStates: fixedDrawStateRepository{},
+		Logger:     slog.New(slog.NewJSONHandler(&logs, nil)),
 	}}
 	result := &DrawImageResult{Text: "saved", ImageData: []byte("image"), MIMEType: testImageMimePng}
 

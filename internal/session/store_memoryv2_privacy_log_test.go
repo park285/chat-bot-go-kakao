@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
-	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 const (
@@ -30,14 +29,13 @@ func TestContextWindowFallbackLogOmitsScopeSessionID(t *testing.T) {
 		t.Fatalf("sessionScopeID() = %q, want the composite Kakao scope id", scopeSID)
 	}
 
-	compacted, err := store.compactMemoryV2SnapshotWithDecision(
+	compacted, err := store.compactMemoryV2WithDecision(
 		t.Context(),
 		scopeSID,
-		&memtypes.Snapshot{},
 		memoryv2.TriggerDecision{UsedFallbackWindow: true, Model: "gpt-test", ContextWindow: 8, ProjectedNextInput: 9},
 	)
 	if err != nil || compacted {
-		t.Fatalf("compactMemoryV2SnapshotWithDecision() = (%v, %v), want (false, nil)", compacted, err)
+		t.Fatalf("compactMemoryV2WithDecision() = (%v, %v), want (false, nil)", compacted, err)
 	}
 
 	logs := buf.String()

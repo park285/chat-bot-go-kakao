@@ -1,12 +1,10 @@
-package generation
+package draw
 
 import (
 	"context"
 	"errors"
 	"testing"
 	"time"
-
-	draw "github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 )
 
 func assertAttemptReserve(t *testing.T, parentDeadline, attemptDeadline time.Time, cleanupReserve time.Duration) {
@@ -32,11 +30,11 @@ func assertAttemptReserve(t *testing.T, parentDeadline, attemptDeadline time.Tim
 	}
 }
 
-func testChainedPrimaryAttemptPreservesReserve(t *testing.T) {
+func testBudgetedPrimaryAttemptPreservesReserve(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageCreator{result: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, 2*time.Second, 40*time.Millisecond)
+	creator := NewBudgetedImageCreator(primary, 2*time.Second, 40*time.Millisecond)
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
@@ -46,7 +44,7 @@ func testChainedPrimaryAttemptPreservesReserve(t *testing.T) {
 		t.Fatal("parent context has no deadline")
 	}
 
-	got, err := chain.GenerateImage(ctx, "p", "s")
+	got, err := creator.GenerateImage(ctx, "p", "s")
 	if err != nil {
 		t.Fatalf("GenerateImage() error = %v", err)
 	}
@@ -58,32 +56,32 @@ func testChainedPrimaryAttemptPreservesReserve(t *testing.T) {
 	assertAttemptReserve(t, parentDeadline, primary.deadline, 40*time.Millisecond)
 }
 
-func testChainedParentDeadlinePropagatesToGenerate(t *testing.T) {
+func testBudgetedParentDeadlinePropagatesToGenerate(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageCreator{delay: 200 * time.Millisecond, result: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 0)
+	creator := NewBudgetedImageCreator(primary, time.Second, 0)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
 	defer cancel()
 
-	_, err := chain.GenerateImage(ctx, "p", "s")
+	_, err := creator.GenerateImage(ctx, "p", "s")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("GenerateImage() error = %v, want parent deadline", err)
 	}
 }
 
-func testChainedInsufficientReserveSkipsAttempt(t *testing.T) {
+func testBudgetedInsufficientReserveSkipsAttempt(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageCreator{result: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 90*time.Millisecond)
+	creator := NewBudgetedImageCreator(primary, time.Second, 90*time.Millisecond)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 
-	_, err := chain.GenerateImage(ctx, "p", "s")
-	if !errors.Is(err, draw.ErrInsufficientImageBudget) {
+	_, err := creator.GenerateImage(ctx, "p", "s")
+	if !errors.Is(err, ErrInsufficientImageBudget) {
 		t.Fatalf("GenerateImage() error = %v, want ErrInsufficientImageBudget", err)
 	}
 
@@ -92,11 +90,11 @@ func testChainedInsufficientReserveSkipsAttempt(t *testing.T) {
 	}
 }
 
-func testChainedEditPrimaryAttemptPreservesReserve(t *testing.T) {
+func testBudgetedEditPrimaryAttemptPreservesReserve(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageEditor{editResult: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, 2*time.Second, 40*time.Millisecond)
+	creator := NewBudgetedImageCreator(primary, 2*time.Second, 40*time.Millisecond)
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
@@ -106,7 +104,7 @@ func testChainedEditPrimaryAttemptPreservesReserve(t *testing.T) {
 		t.Fatal("parent context has no deadline")
 	}
 
-	got, err := chain.GenerateImageEdit(ctx, &draw.DrawImageEditRequest{Prompt: testActionEdit})
+	got, err := creator.GenerateImageEdit(ctx, &DrawImageEditRequest{Prompt: testActionEdit})
 	if err != nil {
 		t.Fatalf("GenerateImageEdit() error = %v", err)
 	}
@@ -118,32 +116,32 @@ func testChainedEditPrimaryAttemptPreservesReserve(t *testing.T) {
 	assertAttemptReserve(t, parentDeadline, primary.editDeadline, 40*time.Millisecond)
 }
 
-func testChainedParentDeadlinePropagatesToEdit(t *testing.T) {
+func testBudgetedParentDeadlinePropagatesToEdit(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageEditor{editDelay: 200 * time.Millisecond, editResult: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 0)
+	creator := NewBudgetedImageCreator(primary, time.Second, 0)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
 	defer cancel()
 
-	_, err := chain.GenerateImageEdit(ctx, &draw.DrawImageEditRequest{Prompt: testActionEdit})
+	_, err := creator.GenerateImageEdit(ctx, &DrawImageEditRequest{Prompt: testActionEdit})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("GenerateImageEdit() error = %v, want parent deadline", err)
 	}
 }
 
-func testChainedInsufficientReserveSkipsEdit(t *testing.T) {
+func testBudgetedInsufficientReserveSkipsEdit(t *testing.T) {
 	t.Helper()
 
 	primary := &controllableImageEditor{editResult: newTestResult()}
-	chain := NewChainedImageCreatorWithReserves(primary, time.Second, 90*time.Millisecond)
+	creator := NewBudgetedImageCreator(primary, time.Second, 90*time.Millisecond)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 
-	_, err := chain.GenerateImageEdit(ctx, &draw.DrawImageEditRequest{Prompt: testActionEdit})
-	if !errors.Is(err, draw.ErrInsufficientImageBudget) {
+	_, err := creator.GenerateImageEdit(ctx, &DrawImageEditRequest{Prompt: testActionEdit})
+	if !errors.Is(err, ErrInsufficientImageBudget) {
 		t.Fatalf("GenerateImageEdit() error = %v, want ErrInsufficientImageBudget", err)
 	}
 

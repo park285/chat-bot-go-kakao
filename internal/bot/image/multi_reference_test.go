@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -23,7 +24,7 @@ func TestProcessImageQuestionsPassesAllImagesInOrder(t *testing.T) {
 		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
 	}
 
-	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
+	h.controller().ProcessImageSources(t.Context(), testImageMeta(), URLSources([]string{firstReferencedImage, secondReferencedImage}), testPromptWhatImage)
 
 	calls := h.answer.snapshotCalls()
 	if len(calls) != 1 || len(calls[0].images) != 2 {
@@ -46,7 +47,7 @@ func TestProcessImageQuestionsFailsClosedOnPartialDownload(t *testing.T) {
 		return &types.ImageDownloadResult{Data: []byte(firstReferencedImage), MIMEType: testMIMEImagePNG}, nil
 	}
 
-	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
+	h.controller().ProcessImageSources(t.Context(), testImageMeta(), URLSources([]string{firstReferencedImage, secondReferencedImage}), testPromptWhatImage)
 
 	if len(h.answer.snapshotCalls()) != 0 {
 		t.Fatal("answer pipeline ran with a partial image set")
@@ -63,7 +64,7 @@ func TestProcessImageQuestionsEnforcesCumulativeByteLimit(t *testing.T) {
 		return &types.ImageDownloadResult{Data: large, MIMEType: testMIMEImagePNG}, nil
 	}
 
-	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
+	h.controller().ProcessImageSources(t.Context(), testImageMeta(), URLSources([]string{firstReferencedImage, secondReferencedImage}), testPromptWhatImage)
 
 	if len(h.answer.snapshotCalls()) != 0 {
 		t.Fatal("answer pipeline ran above the cumulative byte limit")
@@ -94,7 +95,7 @@ func TestProcessImageQuestionsSharesPhaseDeadlineAndShrinksReadLimit(t *testing.
 		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImagePNG}, nil
 	}
 
-	h.controller().ProcessImageQuestions(t.Context(), testImageMeta(), []string{firstReferencedImage, secondReferencedImage}, testPromptWhatImage)
+	h.controller().ProcessImageSources(t.Context(), testImageMeta(), URLSources([]string{firstReferencedImage, secondReferencedImage}), testPromptWhatImage)
 
 	if len(deadlines) != 2 || !deadlines[0].Equal(deadlines[1]) {
 		t.Fatalf("download deadlines = %#v, want one shared phase deadline", deadlines)
@@ -106,7 +107,7 @@ func TestProcessImageQuestionsSharesPhaseDeadlineAndShrinksReadLimit(t *testing.
 		}
 	}
 
-	wantLimits := []int{MaxImageDownloadSize, MaxImageDownloadSize - len(firstReferencedImage)}
+	wantLimits := []int{media.MaxImageBytes, media.MaxImageBytes - len(firstReferencedImage)}
 	if len(byteLimits) != len(wantLimits) || byteLimits[0] != wantLimits[0] || byteLimits[1] != wantLimits[1] {
 		t.Fatalf("download byte limits = %#v, want %#v", byteLimits, wantLimits)
 	}

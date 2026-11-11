@@ -322,12 +322,7 @@ type stubImageAnswerBridge struct {
 	calls      []imageAnswerCall
 	started    chan struct{}
 	block      chan struct{}
-	noVision   bool
 	sendNotice func(string)
-}
-
-func (a *stubImageAnswerBridge) SupportsVision() bool {
-	return !a.noVision
 }
 
 func (a *stubImageAnswerBridge) RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, prepare PrepareAnswerImages) {

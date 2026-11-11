@@ -196,8 +196,8 @@ func TestHandleAskFillsUsageForCorrectedAnswer(t *testing.T) {
 		t.Fatalf("stored usage = %#v, want %#v, append calls=%d", sessions.lastUsage, want, sessions.appendCalls)
 	}
 
-	// 입력 토큰은 실제로 마지막에 보낸 교정 요청으로 센다.
-	if len(counted) != 1 || !messagesContain(counted[0].Messages, "이전 출력은 미래 행동 약속뿐") {
-		t.Fatalf("counted requests = %#v, want the corrective request", counted)
+	// 생성 전 preflight가 한 번 세고, 입력 토큰은 실제로 마지막에 보낸 교정 요청으로 센다.
+	if len(counted) != 2 || !messagesContain(counted[1].Messages, "이전 출력은 미래 행동 약속뿐") {
+		t.Fatalf("counted requests = %#v, want the preflight and then the corrective request", counted)
 	}
 }

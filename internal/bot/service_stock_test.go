@@ -29,7 +29,7 @@ func TestStockCommandSendsSingleSummaryImageToRoot(t *testing.T) {
 	textReplies := &stubReplier{}
 	service := newStockTestService(t, textReplies, imageReplies, cards)
 
-	service.HandleIncoming(withInlineCommandJobs(t.Context()), stockTestMessage("!주식 삼성전자"))
+	service.HandleIncoming(t.Context(), stockTestMessage("!주식 삼성전자"))
 
 	assert.Equal(t, []string{"삼성전자"}, cards.queries)
 	assert.Equal(t, 1, imageReplies.batchCalls)
@@ -51,7 +51,7 @@ func TestStockCommandRejectsUnexpectedImageCounts(t *testing.T) {
 		textReplies := &stubReplier{}
 		service := newStockTestService(t, textReplies, imageReplies, cards)
 
-		service.HandleIncoming(withInlineCommandJobs(t.Context()), stockTestMessage("!주식 삼성전자"))
+		service.HandleIncoming(t.Context(), stockTestMessage("!주식 삼성전자"))
 
 		assert.Zero(t, imageReplies.batchCalls)
 		assert.Empty(t, imageReplies.commands)
@@ -91,7 +91,7 @@ func TestStockCommandBuildFailureSendsNoImages(t *testing.T) {
 	textReplies := &stubReplier{}
 	service := newStockTestService(t, textReplies, imageReplies, cards)
 
-	service.HandleIncoming(withInlineCommandJobs(t.Context()), stockTestMessage("!주식 없는종목"))
+	service.HandleIncoming(t.Context(), stockTestMessage("!주식 없는종목"))
 
 	assert.Zero(t, imageReplies.batchCalls)
 	assert.Empty(t, imageReplies.commands)
@@ -106,7 +106,7 @@ func TestStockCommandDoesNotFallBackToSeparateImageSends(t *testing.T) {
 	textReplies := &stubReplier{}
 	service := newStockTestService(t, textReplies, imageReplies, cards)
 
-	service.HandleIncoming(withInlineCommandJobs(t.Context()), stockTestMessage("!주식 IREN"))
+	service.HandleIncoming(t.Context(), stockTestMessage("!주식 IREN"))
 
 	assert.Empty(t, imageReplies.commands)
 	require.Len(t, textReplies.commands, 1)
@@ -132,7 +132,7 @@ func TestStockCommandUsageAndDisabledMessages(t *testing.T) {
 
 			textReplies := &stubReplier{}
 			service := newStockTestService(t, textReplies, &statusImageReplier{}, test.cards)
-			service.HandleIncoming(withInlineCommandJobs(t.Context()), stockTestMessage(test.input))
+			service.HandleIncoming(t.Context(), stockTestMessage(test.input))
 			require.Len(t, textReplies.commands, 1)
 			assert.Contains(t, textReplies.commands[0].Message, test.message)
 			assert.Empty(t, textReplies.commands[0].ThreadID)
@@ -166,7 +166,7 @@ func TestStockCommandMapsBoundedDomainAndProviderErrors(t *testing.T) {
 
 			textReplies := &stubReplier{}
 			service := newStockTestService(t, textReplies, &statusImageReplier{}, &stockCardGeneratorStub{err: test.err})
-			service.HandleIncoming(withInlineCommandJobs(t.Context()), stockTestMessage("!주식 삼성전자"))
+			service.HandleIncoming(t.Context(), stockTestMessage("!주식 삼성전자"))
 			require.Len(t, textReplies.commands, 1)
 			assert.Contains(t, textReplies.commands[0].Message, test.message)
 		})
@@ -249,8 +249,6 @@ func TestStockCommandInboxOutcomeAfterImageSendStarts(t *testing.T) {
 					t.Errorf("close service: %v", err)
 				}
 			})
-
-			service.inlineCommandJobs = false
 
 			queue := &timeoutContractQueue{jobs: make(chan workerpool.JobSpec, 1)}
 

@@ -65,7 +65,7 @@ Rules:
 - The endpoint should be bounded by `limit`; add pagination before any caller depends on unbounded results.
 - Add Iris indexes for `(chat_id, previous_display_name, source_log_id)` and `(chat_id, current_display_name, source_log_id)` or an equivalent query shape.
 
-ChatBotGo should consume this API through iris-client-go and keep the old `GetRoomEventsByType` path only as compatibility fallback while deployed Iris versions catch up.
+ChatBotGo consumes this API through iris-client-go. The old `GetRoomEventsByType` compatibility fallback has been removed; `IrisRoomClient` requires the nickname history search API.
 
 ## P1: Validated ChatBotGo Cache
 

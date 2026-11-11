@@ -20,10 +20,12 @@ import (
 )
 
 type imageGenerationStreamState struct {
-	usage            ai.TokenUsage
-	usageReported    bool
-	text             boundedTextAccumulator
-	imageData        []byte
+	usage         ai.TokenUsage
+	usageReported bool
+	text          boundedTextAccumulator
+	imageData     []byte
+	// imageResult는 imageData로 푼 base64 원문이다. completed 응답이 같은 원문을 다시 실어 오면 또 풀지 않는다.
+	imageResult      string
 	partialImageData []byte
 	mimeType         string
 	model            string
@@ -76,7 +78,7 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 		Usage:         state.usage,
 		UsageReported: state.usageReported,
 		Text:          strings.TrimSpace(state.text.String()),
-		ImageData:     append([]byte(nil), state.imageData...),
+		ImageData:     state.imageData,
 		MIMEType:      state.mimeType,
 		Model:         strings.TrimSpace(state.model),
 	}, nil
@@ -322,7 +324,7 @@ func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, 
 		}
 	}
 
-	imageData, mimeType, err := extractGeneratedImage(response, outputFormat)
+	imageData, mimeType, err := extractGeneratedImage(response, outputFormat, state.imageResult)
 	if err != nil {
 		if errors.Is(err, ai.ErrNoGeneratedImage) {
 			return nil
@@ -342,16 +344,18 @@ func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, 
 func consumeImageGenerationOutputItem(state *imageGenerationStreamState, item *responses.ResponseOutputItemUnion, outputFormat string) error {
 	switch item.Type {
 	case "image_generation_call":
-		if !hasFinalGeneratedImageResult(item.AsImageGenerationCall()) {
+		imageCall := item.AsImageGenerationCall()
+		if !hasFinalGeneratedImageResult(imageCall) {
 			return nil
 		}
 
-		imageData, mimeType, err := extractGeneratedImageFromOutputItem(item, outputFormat)
+		imageData, mimeType, err := extractGeneratedImageFromOutputItem(imageCall, outputFormat)
 		if err != nil {
 			return fmt.Errorf("extract generated image from output item: %w", err)
 		}
 
 		state.imageData = imageData
+		state.imageResult = imageCall.Result
 		state.mimeType = mimeType
 	case payloadTypeMessage:
 		if state.text.Len() == 0 {

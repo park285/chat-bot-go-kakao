@@ -31,9 +31,9 @@ var orderedPhases = [...]answermetrics.DeliveryPhase{
 	answermetrics.DeliveryPhaseOutboxMarkDelivered,
 }
 
-func Start(ctx context.Context, candidate any) context.Context {
+func Start(ctx context.Context, observer Observer) context.Context {
 	value := &tracker{
-		observer:  observerFrom(candidate),
+		observer:  observer,
 		startedAt: time.Now(),
 		phases:    make(map[answermetrics.DeliveryPhase]time.Duration, len(orderedPhases)),
 	}
@@ -109,15 +109,6 @@ func fromContext(ctx context.Context) *tracker {
 	}
 
 	return value
-}
-
-func observerFrom(candidate any) Observer {
-	observer, ok := candidate.(Observer)
-	if !ok {
-		return nil
-	}
-
-	return observer
 }
 
 func validPhase(phase answermetrics.DeliveryPhase) bool {

@@ -101,7 +101,7 @@ func TestServiceMutedImageQuestionsHaveNoSideEffects(t *testing.T) {
 
 			configureMutedImageRoute(message, outbox, route)
 
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+			svc.HandleIncoming(t.Context(), message)
 
 			if generator.calls != 0 || downloads != 0 || client.calls != 0 || len(replier.messages) != 0 {
 				t.Errorf("muted side effects: vision=%d download=%d media=%d replies=%v", generator.calls, downloads, client.calls, replier.messages)
@@ -322,19 +322,6 @@ func TestEscalationControllerCountsFailOpenPerStage(t *testing.T) {
 	}
 }
 
-func TestEscalationControllerIgnoresMetricsWithoutFailOpenSupport(t *testing.T) {
-	t.Parallel()
-
-	ctl := newEscalationController(failingTracker{}, noopBotMetrics{}, nil)
-	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
-
-	if ctl.rejectIfMuted(t.Context(), meta) {
-		t.Fatal("rejectIfMuted = true, want fail-open false on tracker error")
-	}
-
-	ctl.recordViolation(t.Context(), meta)
-}
-
 type familyMarkerGuard struct{ marker string }
 
 func (g familyMarkerGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
@@ -356,7 +343,7 @@ func handleThreadQuotedQuestion(t *testing.T, tracker *fakeTracker, questionText
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier,
 		familyMarkerGuard{marker: "blocked-marker"}, nil, Options{AsyncOptions: AsyncOptions{}, EscalationTracker: tracker})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:               "!질문 " + questionText,
 		RoomID:             captureTestRoomID,
 		UserID:             captureTestUserID,
@@ -392,7 +379,7 @@ func TestServiceAttributesExplicitReplyQuoteBlock(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{},
 		familyMarkerGuard{marker: "blocked-marker"}, nil, Options{AsyncOptions: AsyncOptions{}, EscalationTracker: tracker})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:               "!질문 요약해줘",
 		RoomID:             captureTestRoomID,
 		UserID:             captureTestUserID,

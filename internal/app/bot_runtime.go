@@ -78,6 +78,7 @@ type boundaryClients struct {
 type replyRuntime struct {
 	ReplySender interface {
 		SendReplyConfirmed(context.Context, types.ReplyCommand) (irisreply.DeliveryOutcome, error)
+		SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error)
 	}
 	ImageReplier interface {
 		SendImageReply(context.Context, types.ImageReplyCommand) error

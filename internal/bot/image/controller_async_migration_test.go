@@ -9,7 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
+func TestHandleIncomingImageSourcesCommandReturnsWhileVisionJobRuns(t *testing.T) {
 	t.Parallel()
 
 	started := make(chan struct{}, 1)
@@ -35,7 +35,7 @@ func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		h.controller().HandleIncomingImageCommand(t.Context(), testImageMeta(), "https://example.test/image.png", parse.ParsedCommand{
+		h.controller().HandleIncomingImageSourcesCommand(t.Context(), testImageMeta(), URLSources([]string{"https://example.test/image.png"}), parse.ParsedCommand{
 			Accepted: true,
 			Kind:     parse.CommandAsk,
 			Prompt:   "what is this",
@@ -45,7 +45,7 @@ func TestHandleIncomingImageCommandReturnsWhileVisionJobRuns(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(200 * time.Millisecond):
-		t.Fatal("HandleIncomingImageCommand did not return while vision job was still running")
+		t.Fatal("HandleIncomingImageSourcesCommand did not return while vision job was still running")
 	}
 
 	select {
@@ -76,13 +76,13 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 		h.waitForJobs(t)
 	})
 
-	ok := h.controller().HandleIncomingImageCommand(t.Context(), testImageMeta(), "https://example.test/image.png", parse.ParsedCommand{
+	ok := h.controller().HandleIncomingImageSourcesCommand(t.Context(), testImageMeta(), URLSources([]string{"https://example.test/image.png"}), parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
 		Prompt:   "what is this",
 	})
 	if !ok {
-		t.Fatal("HandleIncomingImageCommand() = false, want true")
+		t.Fatal("HandleIncomingImageSourcesCommand() = false, want true")
 	}
 
 	select {
@@ -91,9 +91,9 @@ func TestImageQuestionBlocksSameSessionAskWhileVisionJobRuns(t *testing.T) {
 		t.Fatal("vision job did not start")
 	}
 
-	second := h.controller().EnqueueImageQuestion(t.Context(), testImageMeta(), "https://example.test/second.png", "second")
+	second := h.controller().EnqueueImageSources(t.Context(), testImageMeta(), URLSources([]string{"https://example.test/second.png"}), "second")
 	if second {
-		t.Fatal("second EnqueueImageQuestion() = true, want false while first image job holds locks")
+		t.Fatal("second EnqueueImageSources() = true, want false while first image job holds locks")
 	}
 
 	assertSingleImageReply(t, h.replies, "already_processing")

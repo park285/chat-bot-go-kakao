@@ -12,9 +12,6 @@ const (
 	pendingScopeThread   = "thread:"
 	pendingScopeAnchor   = "anchor:"
 	pendingScopeRoomRoot = "room-root"
-
-	messageRoleUser      = "user"
-	messageRoleAssistant = "assistant"
 )
 
 func imageReplyRequestID(meta *types.MessageContext, payload string) string {

@@ -79,7 +79,7 @@ func TestSendFileReplyUsesMultipartThreadAndReplyStatusContracts(t *testing.T) {
 	sender.pollInterval = time.Millisecond
 	sender.pollTimeout = time.Second
 
-	err := sender.SendFileReply(t.Context(), bottypes.FileReplyCommand{
+	_, err := sender.SendFileReplyConfirmed(t.Context(), bottypes.FileReplyCommand{
 		RoomID:          captureTestRoomID,
 		FileName:        "report.pdf",
 		ContentType:     "application/pdf",
@@ -116,7 +116,7 @@ func TestSendFileReplyDowngradesInvalidThreadToRoomRoot(t *testing.T) {
 	client := testutil.NewIrisClient(t, server, "bot-token")
 	sender := NewSender(client)
 
-	err := sender.SendFileReply(t.Context(), bottypes.FileReplyCommand{
+	_, err := sender.SendFileReplyConfirmed(t.Context(), bottypes.FileReplyCommand{
 		RoomID: captureTestRoomID, FileName: "artifact.html", ContentType: "text/html",
 		ByteLength: int64(len(payload)), ReaderAt: bytes.NewReader(payload),
 		ClientRequestID: "chatbotgo:file:invalid-thread", ThreadID: "thread-alpha",
@@ -187,7 +187,7 @@ func assertFileReplyRejectedBeforeNetwork(
 	client := testutil.NewIrisClient(t, server, "bot-token")
 	sender := NewSender(client)
 
-	err := sender.SendFileReply(ctx, command)
+	_, err := sender.SendFileReplyConfirmed(ctx, command)
 
 	require.Error(t, err)
 	assert.Zero(t, networkCalls.Load())

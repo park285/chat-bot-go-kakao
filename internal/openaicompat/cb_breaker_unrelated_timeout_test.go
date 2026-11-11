@@ -26,11 +26,11 @@ func TestBreaker_UnrelatedTimeout_4ed67a8d(t *testing.T) {
 
 		b.mu.Lock()
 
-		occupied := b.halfOpenRequests
+		occupied := len(b.halfOpenPermits)
 		b.mu.Unlock()
 
 		if occupied != 1 {
-			t.Fatalf("halfOpenRequests = %d, want 1 after probe acquired", occupied)
+			t.Fatalf("half-open permits = %d, want 1 after probe acquired", occupied)
 		}
 
 		unrelatedToken, err := b.beforeExecute()
@@ -46,22 +46,22 @@ func TestBreaker_UnrelatedTimeout_4ed67a8d(t *testing.T) {
 
 		b.mu.Lock()
 
-		after := b.halfOpenRequests
+		after := len(b.halfOpenPermits)
 		b.mu.Unlock()
 
 		if after != 1 {
-			t.Fatalf("halfOpenRequests = %d after unrelated timeout, want 1 (probe slot must not be released by a non-probe request)", after)
+			t.Fatalf("half-open permits = %d after unrelated timeout, want 1 (probe slot must not be released by a non-probe request)", after)
 		}
 
 		b.afterExecute(t.Context(), probeToken, context.DeadlineExceeded)
 
 		b.mu.Lock()
 
-		released := b.halfOpenRequests
+		released := len(b.halfOpenPermits)
 		b.mu.Unlock()
 
 		if released != 0 {
-			t.Fatalf("halfOpenRequests = %d after probe holder timeout, want 0 (probe holder must release its own slot)", released)
+			t.Fatalf("half-open permits = %d after probe holder timeout, want 0 (probe holder must release its own slot)", released)
 		}
 	})
 }

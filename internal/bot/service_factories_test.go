@@ -17,7 +17,7 @@ func TestManagedPoolSatisfiesManagedTaskQueue(t *testing.T) {
 func TestNewDrawPoolUsesManagedRuntime(t *testing.T) {
 	t.Parallel()
 
-	opts := withDefaultOptions(&Options{})
+	opts := cloneServiceOptions(&Options{})
 	applyTestWorkerOptions(opts)
 
 	pool, err := newDrawPool(opts)
@@ -43,7 +43,7 @@ func TestNewDrawPoolUsesManagedRuntime(t *testing.T) {
 func TestNewChatSummaryPoolUsesManagedRuntime(t *testing.T) {
 	t.Parallel()
 
-	opts := withDefaultOptions(&Options{})
+	opts := cloneServiceOptions(&Options{})
 	applyTestWorkerOptions(opts)
 
 	pool, err := newChatSummaryPool(opts)

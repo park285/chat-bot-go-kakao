@@ -21,11 +21,7 @@ func loadUserPreferences(ctx context.Context, s *Service, meta *types.MessageCon
 		return
 	}
 
-	if s == nil || s.userPreferences == nil {
-		return
-	}
-
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, s.questionStatus.LookupTimeout)
 	defer cancel()
 
 	prefs, err := s.userPreferences.Preferences(lookupCtx, meta.UserID)
@@ -61,17 +57,13 @@ func logUserPreferenceLookupFailure(s *Service, meta *types.MessageContext, err 
 }
 
 func handleThreadReplyToggle(ctx context.Context, s *Service, meta *types.MessageContext, enabled bool) {
-	if s == nil {
-		return
-	}
-
-	if s.userPreferences == nil || meta == nil {
+	if meta == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.thread.toggle_failed"), types.ReplyPolicy{FailureLog: "send_thread_toggle_failure_message_failed"})
 
 		return
 	}
 
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, s.questionStatus.LookupTimeout)
 	err := s.userPreferences.SetThreadRepliesEnabled(lookupCtx, meta.UserID, enabled)
 
 	cancel()
@@ -116,7 +108,7 @@ func questionStatusCompactDashboard(ctx context.Context, s *Service, meta *types
 
 func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *types.MessageContext, includeHelp bool) string {
 	status := question.StatusSnapshot{Thread: question.StatusUnavailable, Image: question.StatusUnavailable, Usage: question.StatusUnavailable}
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, s.questionStatus.LookupTimeout)
 
 	defer cancel()
 
@@ -144,10 +136,6 @@ func renderQuestionStatusDashboard(ctx context.Context, s *Service, meta *types.
 
 func threadStatus(ctx context.Context, s *Service, meta *types.MessageContext) string {
 	if meta == nil {
-		return question.StatusUnavailable
-	}
-
-	if s == nil || s.userPreferences == nil {
 		return question.StatusUnavailable
 	}
 

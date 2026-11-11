@@ -17,14 +17,14 @@ func TestGenerateDrawImageDirectPaths(t *testing.T) {
 	editor := &controllableImageEditor{editResult: newTestResult()}
 
 	ctrl = Controller{Deps: Deps{ImageCreator: editor}}
-	got, err = ctrl.generateDrawImage(t.Context(), newGenerationRequestForEdit(&DrawImageEditRequest{Prompt: testActionEdit}))
+	got, err = ctrl.generateDrawImage(t.Context(), drawGenerationRequest{edit: &DrawImageEditRequest{Prompt: testActionEdit}})
 
 	if err != nil || got == nil || editor.editCalls != 1 {
 		t.Fatalf("generateDrawImage(edit) = (%#v, %v), edit calls %d; want edit image", got, err, editor.editCalls)
 	}
 
 	ctrl = Controller{Deps: Deps{ImageCreator: creator}}
-	if _, err := ctrl.generateDrawImage(t.Context(), newGenerationRequestForEdit(&DrawImageEditRequest{Prompt: testActionEdit})); !errors.Is(err, ErrImageEditUnsupported) {
+	if _, err := ctrl.generateDrawImage(t.Context(), drawGenerationRequest{edit: &DrawImageEditRequest{Prompt: testActionEdit}}); !errors.Is(err, ErrImageEditUnsupported) {
 		t.Fatalf("generateDrawImage(unsupported edit) = %v, want ErrImageEditUnsupported", err)
 	}
 

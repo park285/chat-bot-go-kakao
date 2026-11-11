@@ -155,8 +155,6 @@ func TestStageCommitUncertaintyKeepsInboxRecoveryUntilExactReplyIsVisible(t *tes
 		}
 	})
 
-	service.inlineCommandJobs = false
-
 	queue := &timeoutContractQueue{jobs: make(chan workerpool.JobSpec, 2)}
 
 	service.commandPool = queue

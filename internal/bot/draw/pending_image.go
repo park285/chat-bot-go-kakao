@@ -26,7 +26,7 @@ var (
 	errDrawImageDownloadNoResult = errors.New("draw image download returned no result")
 )
 
-func (s Controller) handleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string, observeAccepted bool) {
+func (s Controller) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string, observeAccepted bool) {
 	s.handleIncomingDrawImageEditWithLoader(ctx, meta, promptText, observeAccepted, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		result, err := s.Deps.Runtime.DownloadDrawImage(loadCtx, imageURL)
 		if err != nil {
@@ -109,10 +109,6 @@ func (s Controller) handleIncomingDrawImageEditWithLoader(
 	}
 }
 
-func (s Controller) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, promptText string, observeAccepted bool) {
-	s.handleIncomingDrawImageEdit(ctx, meta, imageURL, promptText, observeAccepted)
-}
-
 func (s Controller) HandleIncomingDrawImageEditBlob(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -189,7 +185,7 @@ func (s Controller) loadDrawEditBaseImage(ctx context.Context, meta *types.Messa
 		)
 	}
 
-	if err := validateGeneratedDrawImage(&DrawImageResult{ImageData: result.Data}, defaultDrawStateLimits()); err != nil {
+	if err := validateGeneratedDrawImage(&DrawImageResult{ImageData: result.Data}); err != nil {
 		if validationAsGenerationFailure {
 			s.handleDrawGenerationError(ctx, meta, err)
 		} else {

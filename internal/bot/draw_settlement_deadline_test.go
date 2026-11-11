@@ -154,7 +154,10 @@ func newRejectedDrawController(t *testing.T, pool *pgxpool.Pool, locker userlock
 
 	svc.imageCreator = creator
 	svc.imageReplier = quotaDrawImageReplier{}
-	svc.quotaEnforcer = quota.NewEnforcer(quota.NewPostgresRepo(pool), 5, svc.logger)
+
+	quotaRepo := quota.NewPostgresRepo(pool)
+
+	svc.quotaEnforcer = quota.NewEnforcer(quotaRepo, quotaRepo, 5)
 
 	controller := newDrawPackageController(svc)
 

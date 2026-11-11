@@ -34,7 +34,7 @@ bot:
 
 	replier := &stubReplier{}
 	metrics := &stubMetrics{}
-	opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}}
+	opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}, AnswerRenderer: identityAnswerRenderer}
 	applyTestWorkerOptions(opts)
 	applyTestStateStores(t, opts)
 	applyStructuredOutputTestOptions(t, opts)
@@ -127,29 +127,6 @@ func TestServiceRendersGeneratedAnswerBeforeReplyAndPersist(t *testing.T) {
 	}
 
 	if got := replier.messages[0]; got != "# 제목\n- 강조\n$\\frac{x+1}{2}$" {
-		t.Fatalf("reply = %q", got)
-	}
-}
-
-func TestServiceLeavesGeneratedAnswerUntouchedWithoutAnswerRenderer(t *testing.T) {
-	t.Parallel()
-
-	sessions := &stubSessionStore{}
-	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조**\n$\\frac{x+1}{2}$")}
-	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-
-	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
-
-	if len(replier.messages) != 1 {
-		t.Fatalf("reply count = %d, want 1", len(replier.messages))
-	}
-
-	if got := replier.messages[0]; got != sessions.appendedAnswer {
-		t.Fatalf("reply/persist mismatch: reply=%q persisted=%q", got, sessions.appendedAnswer)
-	}
-
-	if got := replier.messages[0]; got != "# 제목\n- **강조**\n$\\frac{x+1}{2}$" {
 		t.Fatalf("reply = %q", got)
 	}
 }
@@ -287,6 +264,8 @@ func TestServiceAskDoesNotDuplicateAnswerWhenMentionedDeliveryFails(t *testing.T
 }
 
 type mentionFailingReplier struct {
+	fileReplyUnsupported
+
 	commands   []types.ReplyCommand
 	messages   []string
 	mentionErr error

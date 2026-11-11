@@ -12,17 +12,13 @@ import (
 )
 
 func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageContext) {
-	if s == nil {
-		return
-	}
-
-	if s.userPreferences == nil || meta == nil {
+	if meta == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), types.ReplyPolicy{FailureLog: "send_persona_status_failure_message_failed"})
 
 		return
 	}
 
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, s.questionStatus.LookupTimeout)
 	prefs, err := s.userPreferences.Preferences(lookupCtx, meta.UserID)
 
 	cancel()
@@ -47,11 +43,7 @@ func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageCon
 }
 
 func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s == nil {
-		return
-	}
-
-	if s.userPreferences == nil || meta == nil {
+	if meta == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), types.ReplyPolicy{FailureLog: "send_persona_change_failure_message_failed"})
 
 		return
@@ -66,7 +58,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 		return
 	}
 
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, s.questionStatus.LookupTimeout)
 	err := s.userPreferences.SetPersonaID(lookupCtx, meta.UserID, personaID)
 
 	cancel()

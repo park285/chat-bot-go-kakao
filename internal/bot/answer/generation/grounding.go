@@ -7,7 +7,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contextmessages"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
@@ -138,9 +137,7 @@ func (g askGrounding) applyTo(req *ai.CompletionRequest) {
 func (e Engine) finishGrounding(ctx context.Context, meta *types.MessageContext, stage, status string, attrs []slog.Attr) {
 	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, parse.CommandAsk, stage, attrs)
 
-	if metrics, ok := e.Deps.Metrics.(contracts.WebSearchGroundingMetrics); ok {
-		metrics.ObserveWebSearchGrounding(status)
-	}
+	e.Deps.Metrics.ObserveWebSearchGrounding(status)
 }
 
 func (g askGrounding) overlay(answer *ai.CompletionResult) {

@@ -34,7 +34,7 @@ func storeDrawStateTransaction(
 		)
 	}
 
-	if startErr := validateDrawStateTransactionStart(responses, len(commands)); startErr != nil {
+	if startErr := validateDrawStateTransactionStart(responses); startErr != nil {
 		return fmt.Errorf("validate draw state transaction start: %w", startErr)
 	}
 
@@ -49,11 +49,7 @@ func storeDrawStateTransaction(
 	return nil
 }
 
-func validateDrawStateTransactionStart(responses []valkey.ValkeyResult, commandCount int) error {
-	if len(responses) != commandCount {
-		return fmt.Errorf("draw state transaction response count %d, want %d", len(responses), commandCount)
-	}
-
+func validateDrawStateTransactionStart(responses []valkey.ValkeyResult) error {
 	if startErr := responses[0].Error(); startErr != nil {
 		return fmt.Errorf("start draw state transaction: %w", startErr)
 	}
@@ -71,14 +67,6 @@ func validateDrawStateTransactionStart(responses []valkey.ValkeyResult, commandC
 }
 
 func validateDrawStateTransactionQueue(responses []valkey.ValkeyResult, keys []string) error {
-	if responses == nil {
-		return fmt.Errorf("draw state transaction response count 0, want at least %d", len(keys)+2)
-	}
-
-	if len(responses) < len(keys)+2 {
-		return fmt.Errorf("draw state transaction response count %d, want at least %d", len(responses), len(keys)+2)
-	}
-
 	for i, key := range keys {
 		response := responses[i+1]
 		if responseErr := response.Error(); responseErr != nil {

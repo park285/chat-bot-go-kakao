@@ -86,9 +86,9 @@ func TestCB06BreakerHalfOpenTimeoutFallsBackToOpen_b0e9f218(t *testing.T) {
 
 		b.mu.Lock()
 
-		if b.state != responseBreakerStateHalfOpen || b.halfOpenRequests != 1 {
+		if b.state != responseBreakerStateHalfOpen || len(b.halfOpenPermits) != 1 {
 			b.mu.Unlock()
-			t.Fatalf("not in half-open after probe: state=%q halfOpen=%d", b.state, b.halfOpenRequests)
+			t.Fatalf("not in half-open after probe: state=%q halfOpen=%d", b.state, len(b.halfOpenPermits))
 		}
 
 		b.mu.Unlock()

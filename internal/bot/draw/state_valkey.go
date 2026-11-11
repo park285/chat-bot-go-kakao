@@ -15,8 +15,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-var errDrawStateBackendUnavailable = errors.New("draw state backend unavailable")
-
 type ValkeyDrawStateStore struct {
 	mu     sync.Mutex
 	client valkey.Client
@@ -52,11 +50,7 @@ func NewValkeyDrawStateStore(client valkey.Client, ttl time.Duration, logger *sl
 }
 
 func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, meta *types.MessageContext) error {
-	if s == nil || s.client == nil {
-		return errDrawStateBackendUnavailable
-	}
-
-	limits := normalizeDrawStateLimits(s.limits)
+	limits := s.limits
 
 	prepared, err := prepareDrawStateRecord(state, meta, s.now(), s.ttl, limits)
 	if err != nil {
@@ -243,16 +237,12 @@ func drawStateClusterBindingKey(mode valkey.ClientMode, keys []string) string {
 
 //nolint:nilnil // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
 func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *types.MessageContext) (*ImageState, bool, error) {
-	keys, err := drawStateLookupScopes(meta)
+	keys, err := drawStateKeys(meta)
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve draw state scopes: %w", err)
 	}
 
-	if s == nil || s.client == nil {
-		return nil, false, errDrawStateBackendUnavailable
-	}
-
-	limits := normalizeDrawStateLimits(s.limits)
+	limits := s.limits
 	if err := validateDrawStateTTL(s.ttl, limits); err != nil {
 		return nil, false, fmt.Errorf("validate draw state TTL: %w", err)
 	}
@@ -338,9 +328,6 @@ func decodeValkeyDrawStateCandidate(
 	if err := validateDrawStateRecord(&record, limits); err != nil {
 		return decodedValkeyDrawStateCandidate{}, fmt.Errorf("validate draw state record: %w", err)
 	}
-
-	record.encodedBytes = len(raw)
-	record.userKey = strings.TrimSpace(record.Meta.UserID)
 
 	return decodedValkeyDrawStateCandidate{
 		record:      &record,

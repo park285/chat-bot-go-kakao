@@ -71,7 +71,7 @@ func (d *userLockDeps) acquire(ctx context.Context, meta *types.MessageContext, 
 		return d.rejectFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
 	}
 
-	lockTTL := positiveDuration(ttl, time.Minute)
+	lockTTL := ttl
 
 	if scope == types.LockScopeSession || scope == types.LockScopeDraw {
 		// 세션 변경과 draw는 준비/자식 작업의 실제 종료 후 release까지 소유권을 유지한다.

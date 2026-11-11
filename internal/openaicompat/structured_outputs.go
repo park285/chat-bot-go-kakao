@@ -13,10 +13,6 @@ const promptSchemaInstructionHeader = "응답은 반드시 아래 JSON Schema를
 	"required 필드는 모두 채우고 enum·minLength·maxLength·maxItems·additionalProperties 제약을 그대로 지키며, " +
 	"minLength가 있는 문자열 필드를 빈 문자열로 두지 않는다. 설명, 마크다운, 코드 펜스를 덧붙이지 않는다."
 
-func (p provider) supportsStrictStructuredOutputs() bool {
-	return p == providerOpenAIResponses
-}
-
 func (p provider) usesChatCompletions() bool {
 	return p == providerDeepSeekChatCompletions
 }

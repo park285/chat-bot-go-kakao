@@ -50,7 +50,6 @@ type drawHandlerHarness struct {
 	releaseQuota         func(context.Context, string, QuotaReservation) bool
 	resolveActiveSession func(context.Context, *types.MessageContext) bool
 	newDependencyContext func(context.Context) (context.Context, context.CancelFunc)
-	newGenerationContext func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 type drawFinalizedAnswer struct {
@@ -74,6 +73,7 @@ func newDrawHandlerHarness(t *testing.T, opts ...func(*drawHandlerHarness)) *dra
 		heldLocks:     map[string]bool{},
 		blockedScopes: map[types.LockScope]bool{},
 		bannedUsers:   map[string]bool{},
+		drawStates:    fixedDrawStateRepository{},
 		downloadImage: func(context.Context, string) (*types.ImageDownloadResult, error) {
 			return &types.ImageDownloadResult{Data: []byte("downloaded-image"), MIMEType: "image/jpeg"}, nil
 		},

@@ -18,12 +18,12 @@ type firstProgressRecorder struct {
 	finished bool
 }
 
-func newFirstProgressRecorderWithMetrics(meta *types.MessageContext, candidate any) *firstProgressRecorder {
+func newFirstProgressRecorderWithMetrics(meta *types.MessageContext, observer contracts.FirstProgressMetrics) *firstProgressRecorder {
 	if meta == nil || !meta.QuestionProgressEligible {
 		return nil
 	}
 
-	return &firstProgressRecorder{observer: firstProgressMetrics(candidate)}
+	return &firstProgressRecorder{observer: observer}
 }
 
 func (r *firstProgressRecorder) finish(observation answermetrics.FirstProgressObservation) {
@@ -87,16 +87,6 @@ func sentFirstProgressObservation(
 		E2EDuration: total,
 		Phases:      phases,
 	}, true
-}
-
-func firstProgressMetrics(candidate any) contracts.FirstProgressMetrics {
-	observer, ok := candidate.(contracts.FirstProgressMetrics)
-
-	if !ok {
-		return nil
-	}
-
-	return observer
 }
 
 func durationAbs(duration time.Duration) time.Duration {

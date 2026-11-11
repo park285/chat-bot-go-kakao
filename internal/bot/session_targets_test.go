@@ -14,7 +14,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -404,7 +403,7 @@ func runSessionTargetDrawLifetime(t *testing.T, entry string) {
 
 	creator := sessionTargetDrawCreator{started: make(chan context.Context, 1), finish: providerFinish}
 
-	fixture.controller.Deps.ImageCreator = generation.NewChainedImageCreatorWithReserves(creator, 600*time.Second, 15*time.Second)
+	fixture.controller.Deps.ImageCreator = draw.NewBudgetedImageCreator(creator, 600*time.Second, 15*time.Second)
 	fixture.operations.finalizing = make(chan context.Context, 1)
 	fixture.operations.finish = finalizerFinish
 

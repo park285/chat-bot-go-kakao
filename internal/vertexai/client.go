@@ -94,12 +94,10 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	}
 
 	sdkClient, err := genai.NewClient(ctx, &genai.ClientConfig{
-		Backend:  genai.BackendVertexAI,
-		Project:  project,
-		Location: location,
-		HTTPOptions: genai.HTTPOptions{
-			APIVersion: vertexAPIVersion,
-		},
+		Backend:     genai.BackendVertexAI,
+		Project:     project,
+		Location:    location,
+		HTTPOptions: clientHTTPOptions("", vertexAPIVersion),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create vertex ai client with ADC: %w", err)
@@ -112,6 +110,17 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	client.thinkingLevel = thinkingLevel
 
 	return client, nil
+}
+
+// clientHTTPOptions는 두 백엔드의 client 단위 SDK 옵션이다. 빈 baseURL은 SDK 기본 endpoint다.
+// SDK HTTP 재시도를 시도 1회로 고정해 생성·countTokens 요청을 재전송하지 않는다.
+// 고정한 SDK는 RetryOptions가 없어도 한 번만 시도하지만 SDK 기본값이 바뀌어도 유지되도록 명시한다.
+func clientHTTPOptions(baseURL, apiVersion string) genai.HTTPOptions {
+	return genai.HTTPOptions{
+		BaseURL:      baseURL,
+		APIVersion:   apiVersion,
+		RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(1))},
+	}
 }
 
 func newClient(models modelService, model string) *Client {
@@ -134,10 +143,6 @@ func parseThinkingLevel(value string) (genai.ThinkingLevel, error) {
 	default:
 		return "", errors.New("vertex ai thinking level must be low, medium, or high")
 	}
-}
-
-func (*Client) SupportsStructuredOutputs() bool {
-	return true
 }
 
 // SupportsVideoInput은 네이티브 YouTube 영상 전체 입력의 지원 여부를 반환한다.
@@ -164,12 +169,9 @@ func NewGeminiAPIClient(ctx context.Context, cfg GeminiAPIConfig) (*Client, erro
 	}
 
 	sdkClient, err := genai.NewClient(ctx, &genai.ClientConfig{
-		Backend: genai.BackendGeminiAPI,
-		APIKey:  apiKey,
-		HTTPOptions: genai.HTTPOptions{
-			BaseURL:    geminiAPIBaseURL,
-			APIVersion: geminiAPIVersion,
-		},
+		Backend:     genai.BackendGeminiAPI,
+		APIKey:      apiKey,
+		HTTPOptions: clientHTTPOptions(geminiAPIBaseURL, geminiAPIVersion),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create gemini api client: %w", err)

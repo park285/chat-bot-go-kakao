@@ -15,6 +15,7 @@ func TestServiceDisabledDrawHasNoExecutorOrAdmission(t *testing.T) {
 	replier := &stubReplier{}
 	opts := Options{
 		MarkdownReplier: &stubMarkdownReplier{},
+		AnswerRenderer:  identityAnswerRenderer,
 		ImageCreator:    failingQuotaDrawCreator{},
 		ImageReplier:    quotaDrawImageReplier{},
 	}

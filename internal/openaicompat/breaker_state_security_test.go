@@ -116,7 +116,7 @@ func TestBreakerOldGenerationTimeoutCannotReleaseCurrentPermit(t *testing.T) {
 
 	breaker.mu.Lock()
 
-	requestsAfterOldTimeout := breaker.halfOpenRequests
+	requestsAfterOldTimeout := len(breaker.halfOpenPermits)
 	_, currentOutstanding := breaker.halfOpenPermits[currentToken.permitID]
 	breaker.mu.Unlock()
 
@@ -131,7 +131,7 @@ func TestBreakerOldGenerationTimeoutCannotReleaseCurrentPermit(t *testing.T) {
 	breaker.afterExecute(t.Context(), currentToken, context.DeadlineExceeded)
 	breaker.mu.Lock()
 
-	requestsAfterOwnerRelease := breaker.halfOpenRequests
+	requestsAfterOwnerRelease := len(breaker.halfOpenPermits)
 	breaker.mu.Unlock()
 
 	if requestsAfterOwnerRelease != 0 {

@@ -10,7 +10,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func TestHandleIncomingImageCommand_WithQuestionCommandRunsAnswerBridge(t *testing.T) {
+func TestHandleIncomingImageSourcesCommand_WithQuestionCommandRunsAnswerBridge(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
@@ -18,13 +18,13 @@ func TestHandleIncomingImageCommand_WithQuestionCommandRunsAnswerBridge(t *testi
 
 	meta.CanonicalMessageID = "message:attached"
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), meta, URLSources([]string{testImageURL}), parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
 		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
-		t.Fatal("HandleIncomingImageCommand() = false, want true")
+		t.Fatal("HandleIncomingImageSourcesCommand() = false, want true")
 	}
 
 	call := assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
@@ -41,24 +41,24 @@ func TestHandleIncomingImageCommand_WithQuestionCommandRunsAnswerBridge(t *testi
 	}
 }
 
-func TestHandleIncomingImageCommand_WithAskImageCommandRunsAnswerBridge(t *testing.T) {
+func TestHandleIncomingImageSourcesCommand_WithAskImageCommandRunsAnswerBridge(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), testImageMeta(), "https://example.test/image.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), testImageMeta(), URLSources([]string{testImageURL}), parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
 		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
-		t.Fatal("HandleIncomingImageCommand() = false, want true")
+		t.Fatal("HandleIncomingImageSourcesCommand() = false, want true")
 	}
 
 	assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
 }
 
-func TestHandleIncomingReferencedImageCommand_WithImageCommandRunsAnswerBridge(t *testing.T) {
+func TestHandleIncomingReferencedImagesCommand_WithImageCommandRunsAnswerBridge(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
@@ -68,13 +68,13 @@ func TestHandleIncomingReferencedImageCommand_WithImageCommandRunsAnswerBridge(t
 
 	h.downloadResult = &types.ImageDownloadResult{Data: []byte("referenced-image"), MIMEType: "image/jpeg"}
 
-	handled := h.controller().HandleIncomingReferencedImageCommand(t.Context(), meta, "https://example.test/problem.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingReferencedImagesCommand(t.Context(), meta, []string{"https://example.test/problem.jpg"}, parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
 		Prompt:   "이 문제 풀이를 설명해줘",
-	})
+	}, false)
 	if !handled {
-		t.Fatal("HandleIncomingReferencedImageCommand() = false, want true")
+		t.Fatal("HandleIncomingReferencedImagesCommand() = false, want true")
 	}
 
 	call := assertSingleAnswerCall(t, h, "이 문제 풀이를 설명해줘", "referenced-image", "image/jpeg")
@@ -132,7 +132,7 @@ func TestHandleIncomingObservedImageCommand_UsesObservedRootImage(t *testing.T) 
 	}
 }
 
-func TestHandleIncomingImageCommand_UsesResolvedActiveSessionMeta(t *testing.T) {
+func TestHandleIncomingImageSourcesCommand_UsesResolvedActiveSessionMeta(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
@@ -144,13 +144,13 @@ func TestHandleIncomingImageCommand_UsesResolvedActiveSessionMeta(t *testing.T) 
 		return true
 	}
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), testImageMeta(), "https://example.test/image.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), testImageMeta(), URLSources([]string{testImageURL}), parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
 		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
-		t.Fatal("HandleIncomingImageCommand() = false, want true")
+		t.Fatal("HandleIncomingImageSourcesCommand() = false, want true")
 	}
 
 	call := assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
@@ -159,7 +159,7 @@ func TestHandleIncomingImageCommand_UsesResolvedActiveSessionMeta(t *testing.T) 
 	}
 }
 
-func TestHandleIncomingImageCommand_PreservesSenderMetaForAnswerBridge(t *testing.T) {
+func TestHandleIncomingImageSourcesCommand_PreservesSenderMetaForAnswerBridge(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
@@ -167,13 +167,13 @@ func TestHandleIncomingImageCommand_PreservesSenderMetaForAnswerBridge(t *testin
 
 	meta.SenderName = "홍길동"
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), meta, URLSources([]string{testImageURL}), parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
 		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
-		t.Fatal("HandleIncomingImageCommand() = false, want true")
+		t.Fatal("HandleIncomingImageSourcesCommand() = false, want true")
 	}
 
 	call := assertSingleAnswerCall(t, h, testPromptDescribeImage, "image-bytes", "image/jpeg")
@@ -189,7 +189,7 @@ func TestProcessImageQuestion_UnsafePromptSkipsDownload(t *testing.T) {
 
 	h.guardErr = errGuardBlocked
 
-	h.controller().ProcessImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", "unsafe prompt")
+	h.controller().ProcessImageSources(t.Context(), testImageMeta(), URLSources([]string{testImageURL}), "unsafe prompt")
 
 	assertSingleImageReply(t, h.replies, "safety_blocked")
 
@@ -209,7 +209,7 @@ func TestProcessImageQuestion_DownloadFailureSendsFailureReply(t *testing.T) {
 
 	h.downloadErr = errors.New("boom")
 
-	h.controller().ProcessImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", testPromptWhatImage)
+	h.controller().ProcessImageSources(t.Context(), testImageMeta(), URLSources([]string{testImageURL}), testPromptWhatImage)
 
 	assertSingleImageReply(t, h.replies, "image_download_failed")
 
@@ -229,9 +229,9 @@ func TestEnqueueImageQuestion_QueueFullSendsQueueFullMessage(t *testing.T) {
 
 	h.queueReject = true
 
-	ok := h.controller().EnqueueImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", testPromptWhatImage)
+	ok := h.controller().EnqueueImageSources(t.Context(), testImageMeta(), URLSources([]string{testImageURL}), testPromptWhatImage)
 	if ok {
-		t.Fatal("EnqueueImageQuestion() = true, want false")
+		t.Fatal("EnqueueImageSources() = true, want false")
 	}
 
 	assertSingleImageReply(t, h.replies, "queue_full")
@@ -248,9 +248,9 @@ func TestEnqueueImageQuestion_UserLockContentionSkipsAnswer(t *testing.T) {
 
 	h.locks.fail[types.LockScopeAsk] = true
 
-	ok := h.controller().EnqueueImageQuestion(t.Context(), testImageMeta(), "https://example.test/image.jpg", testPromptWhatImage)
+	ok := h.controller().EnqueueImageSources(t.Context(), testImageMeta(), URLSources([]string{testImageURL}), testPromptWhatImage)
 	if ok {
-		t.Fatal("EnqueueImageQuestion() = true, want false")
+		t.Fatal("EnqueueImageSources() = true, want false")
 	}
 
 	assertSingleImageReply(t, h.replies, "already_processing")

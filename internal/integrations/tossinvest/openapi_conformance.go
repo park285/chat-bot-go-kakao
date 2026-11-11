@@ -24,17 +24,13 @@ const (
 var reviewedOpenAPIProvenance []byte
 
 type openAPIProvenance struct {
-	SchemaVersion          int    `json:"schemaVersion"`
-	SourceURL              string `json:"sourceURL"`
-	RetrievedAt            string `json:"retrievedAt"`
-	OpenAPIVersion         string `json:"openapiVersion"`
-	APIVersion             string `json:"apiVersion"`
-	FullSpecBytes          int    `json:"fullSpecBytes"`
-	FullSpecSHA256         string `json:"fullSpecSHA256"`
-	OperationSetEncoding   string `json:"operationSetEncoding"`
-	OperationCount         int    `json:"operationCount"`
-	BusinessOperationCount int    `json:"businessOperationCount"`
-	OperationSetSHA256     string `json:"operationSetSHA256"`
+	SchemaVersion  int    `json:"schemaVersion"`
+	SourceURL      string `json:"sourceURL"`
+	RetrievedAt    string `json:"retrievedAt"`
+	OpenAPIVersion string `json:"openapiVersion"`
+	APIVersion     string `json:"apiVersion"`
+	FullSpecBytes  int    `json:"fullSpecBytes"`
+	FullSpecSHA256 string `json:"fullSpecSHA256"`
 }
 
 type openAPIDocument struct {
@@ -123,8 +119,7 @@ func decodeOpenAPIProvenance(raw []byte) (openAPIProvenance, error) {
 
 	if provenance.SchemaVersion != 1 || provenance.SourceURL != officialOpenAPISourceURL ||
 		provenance.OpenAPIVersion == "" || provenance.APIVersion == "" || provenance.FullSpecBytes < 1 ||
-		provenance.FullSpecBytes > maxOpenAPISpecBytes || provenance.OperationSetEncoding == "" ||
-		provenance.OperationCount < 1 || provenance.BusinessOperationCount < 1 {
+		provenance.FullSpecBytes > maxOpenAPISpecBytes {
 		return openAPIProvenance{}, errors.New("toss OpenAPI provenance is incomplete")
 	}
 
@@ -132,24 +127,11 @@ func decodeOpenAPIProvenance(raw []byte) (openAPIProvenance, error) {
 		return openAPIProvenance{}, fmt.Errorf("toss OpenAPI provenance retrieval timestamp is invalid: %w", err)
 	}
 
-	if !isCanonicalSHA256(provenance.FullSpecSHA256) || !isCanonicalSHA256(provenance.OperationSetSHA256) {
+	if !isCanonicalSHA256(provenance.FullSpecSHA256) {
 		return openAPIProvenance{}, errors.New("toss OpenAPI provenance SHA-256 is not lowercase canonical hex")
 	}
 
-	if err := validateRuntimeOperations(runtimeOperations[:], provenance.operationSetBinding()); err != nil {
-		return openAPIProvenance{}, fmt.Errorf("validate Toss runtime operations: %w", err)
-	}
-
 	return provenance, nil
-}
-
-func (provenance openAPIProvenance) operationSetBinding() operationSetBinding {
-	return operationSetBinding{
-		encoding:      provenance.OperationSetEncoding,
-		totalCount:    provenance.OperationCount,
-		businessCount: provenance.BusinessOperationCount,
-		sha256:        provenance.OperationSetSHA256,
-	}
 }
 
 func isCanonicalSHA256(value string) bool {

@@ -196,7 +196,6 @@ func TestAgenticVideoRequestWire(t *testing.T) {
 			req := mixedVideoRequest(tc.processing...)
 
 			req.InputVideoFPS = 0.5
-			req.DisableRetries = true
 
 			if _, err := client.CountInputTokens(t.Context(), req); err != nil {
 				t.Fatalf("CountInputTokens() error = %v", err)
@@ -297,7 +296,6 @@ func TestEstimateVideoDurationsCountsEachVideoAlone(t *testing.T) {
 			req := &ai.CompletionRequest{
 				Model:          "gemini-4-argon",
 				InputVideoURLs: []string{"https://youtu.be/J-uSa6gguww?t=30", testSecondVideoURL, testVideoURL},
-				DisableRetries: true,
 			}
 
 			durations, err := client.EstimateVideoDurations(t.Context(), req)
@@ -320,7 +318,7 @@ func TestEstimateVideoDurationsCountsEachVideoAlone(t *testing.T) {
 	}
 }
 
-// 재시도를 끈 운영 영상 요청과 같은 조건에서 -race로 확인한다.
+// 운영 영상 요청과 같은 동시 집계를 -race로 확인한다.
 func TestEstimateVideoDurationsConcurrentSDKCounts(t *testing.T) {
 	t.Parallel()
 
@@ -328,7 +326,6 @@ func TestEstimateVideoDurationsConcurrentSDKCounts(t *testing.T) {
 	client := newClient(sdk.Models, testVertexModel)
 	req := &ai.CompletionRequest{
 		InputVideoURLs: []string{testVideoURL, testSecondVideoURL, "https://youtu.be/00000000000"},
-		DisableRetries: true,
 	}
 
 	durations, err := client.EstimateVideoDurations(t.Context(), req)
@@ -362,8 +359,8 @@ func assertStaticVideoCount(t *testing.T, client *Client, call countCall) {
 		t.Fatalf("video length count part = %+v, want default static processing", part)
 	}
 
-	if call.config == nil || call.config.HTTPOptions == nil || call.config.HTTPOptions.RetryOptions == nil || *call.config.HTTPOptions.RetryOptions.Attempts != 1 {
-		t.Fatal("video length count retries despite DisableRetries")
+	if call.config == nil {
+		t.Fatal("video length count config is nil")
 	}
 
 	var resolution genai.MediaResolution

@@ -20,10 +20,9 @@ type escalationFailOpenMetrics interface {
 }
 
 type escalationController struct {
-	tracker  abuse.Tracker
-	metrics  botMetrics
-	failOpen escalationFailOpenMetrics
-	logger   *slog.Logger
+	tracker abuse.Tracker
+	metrics botMetrics
+	logger  *slog.Logger
 }
 
 func newEscalationController(tracker abuse.Tracker, metrics botMetrics, logger *slog.Logger) escalationController {
@@ -31,18 +30,7 @@ func newEscalationController(tracker abuse.Tracker, metrics botMetrics, logger *
 		tracker = abuse.NoopTracker{}
 	}
 
-	controller := escalationController{tracker: tracker, metrics: metrics, logger: logger}
-	if failOpen, ok := metrics.(escalationFailOpenMetrics); ok {
-		controller.failOpen = failOpen
-	}
-
-	return controller
-}
-
-func (e escalationController) observeFailOpen(stage string) {
-	if e.failOpen != nil {
-		e.failOpen.ObserveGuardEscalationFailOpen(stage)
-	}
+	return escalationController{tracker: tracker, metrics: metrics, logger: logger}
 }
 
 // 사용자를 특정할 수 없으면 빈 문자열을 돌려 에스컬레이션을 건너뛴다.
@@ -78,7 +66,7 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.Mes
 
 	muted, err := e.tracker.Muted(ctx, key)
 	if err != nil {
-		e.observeFailOpen(escalationStageMutedCheck)
+		e.metrics.ObserveGuardEscalationFailOpen(escalationStageMutedCheck)
 
 		if e.logger != nil {
 			e.logger.Warn("guard_escalation_check_failed", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)), slog.Any("error", err))
@@ -115,7 +103,7 @@ func (e escalationController) recordViolation(ctx context.Context, meta *types.M
 
 	result, err := e.tracker.Record(ctx, key)
 	if err != nil {
-		e.observeFailOpen(escalationStageRecord)
+		e.metrics.ObserveGuardEscalationFailOpen(escalationStageRecord)
 
 		if e.logger != nil {
 			e.logger.Warn("guard_escalation_record_failed", slog.String("room", meta.RoomID), slog.String("user_id", privacylog.Ref(meta.UserID)), slog.Any("error", err))

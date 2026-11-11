@@ -81,6 +81,12 @@ func (s *stubSessionStore) Reset(_ context.Context, _, _, _ string) error {
 	return nil
 }
 
+func (s *stubSessionStore) CompactBeforeGeneration(context.Context, string, string, string, string, int, bool) (bool, error) {
+	return false, nil
+}
+
+func (s *stubSessionStore) InputAdmissionLimit(string) int { return 0 }
+
 func (s *stubSessionStore) RemoveAppliedExchange(_ context.Context, roomID, threadID, userID, idempotencyKey string) error {
 	s.cleanupCalls++
 

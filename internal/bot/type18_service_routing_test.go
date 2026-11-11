@@ -38,7 +38,7 @@ func TestServiceRoutesType18ImageCapabilityThroughDirectAndReferencedPaths(t *te
 			testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
 			message := type18ServiceMessage(test.referenced)
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+			svc.HandleIncoming(t.Context(), message)
 
 			if generator.calls != 1 || len(generator.input.InputImages) != 1 {
 				t.Fatalf("generator calls/images = %d/%d, want 1/1", generator.calls, len(generator.input.InputImages))
@@ -86,7 +86,7 @@ func TestServiceRejectsType18NonImageWithoutLLMForDirectAndReferencedPaths(t *te
 			message := type18ServiceMessage(test.referenced)
 
 			message.CanonicalMessageID = "message:type18-notice:" + test.name
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+			svc.HandleIncoming(t.Context(), message)
 
 			if generator.calls != 0 {
 				t.Fatalf("generator calls = %d, want 0", generator.calls)

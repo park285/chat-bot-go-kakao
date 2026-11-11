@@ -9,13 +9,9 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
-)
-
-const (
-	MaxImageDownloadSize    = 20 << 20 // 20 MB (Gemini InlineData 상한)
-	MaxReferencedImageCount = workerbudget.MaxReferencedImageCount
 )
 
 const ImageDownloadTimeout = workerbudget.ReferencedImageDownloadTimeout
@@ -44,7 +40,7 @@ type imageDownloadByteLimitContextKey struct{}
 // WithDownloadByteLimit은 미디어 다운로드에 기본 20 MiB보다 작은 양의 바이트 상한을 적용한다.
 // 범위 밖 값은 기존 기본 상한을 유지하며, 반환 context는 다운로드 요청에 전달해야 한다.
 func WithDownloadByteLimit(ctx context.Context, maxBytes int) context.Context {
-	if maxBytes <= 0 || maxBytes >= MaxImageDownloadSize {
+	if maxBytes <= 0 || maxBytes >= media.MaxImageBytes {
 		return ctx
 	}
 
@@ -53,12 +49,12 @@ func WithDownloadByteLimit(ctx context.Context, maxBytes int) context.Context {
 
 func imageDownloadByteLimit(ctx context.Context) int {
 	if ctx != nil {
-		if maxBytes, ok := ctx.Value(imageDownloadByteLimitContextKey{}).(int); ok && maxBytes > 0 && maxBytes < MaxImageDownloadSize {
+		if maxBytes, ok := ctx.Value(imageDownloadByteLimitContextKey{}).(int); ok && maxBytes > 0 && maxBytes < media.MaxImageBytes {
 			return maxBytes
 		}
 	}
 
-	return MaxImageDownloadSize
+	return media.MaxImageBytes
 }
 
 func ValidateImageDownloadURL(rawURL string) (*url.URL, error) {
@@ -118,15 +114,6 @@ func DownloadMedia(ctx context.Context, mediaURL string, resolve ContentTypeReso
 	result, err := DownloadMediaWithClient(ctx, mediaURL, ImageHTTPClient, resolve)
 	if err != nil {
 		return nil, fmt.Errorf("download image with default client: %w", err)
-	}
-
-	return result, nil
-}
-
-func DownloadImageWithClient(ctx context.Context, imageURL string, client *http.Client) (*types.ImageDownloadResult, error) {
-	result, err := DownloadMediaWithClient(ctx, imageURL, client, ImageContentType)
-	if err != nil {
-		return nil, fmt.Errorf("download image with client: %w", err)
 	}
 
 	return result, nil

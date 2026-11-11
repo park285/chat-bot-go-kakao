@@ -43,10 +43,6 @@ func (c Controller) HandleAskImageTipCommand(ctx context.Context, meta *types.Me
 	})
 }
 
-func (c Controller) HandleIncomingImageCommand(ctx context.Context, meta *types.MessageContext, imageURL string, parsed parse.ParsedCommand) bool {
-	return c.HandleIncomingImageSourcesCommand(ctx, meta, URLSources([]string{imageURL}), parsed)
-}
-
 func (c Controller) HandleIncomingImageSourcesCommand(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -70,10 +66,6 @@ func (c Controller) HandleIncomingImageSourcesCommand(
 	}
 
 	return c.handleImageQuestionSources(ctx, meta, sources, parsed.Prompt)
-}
-
-func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, meta *types.MessageContext, imageURL string, parsed parse.ParsedCommand) bool {
-	return c.HandleIncomingReferencedImagesCommand(ctx, meta, []string{imageURL}, parsed, false)
 }
 
 func (c Controller) HandleIncomingReferencedImagesCommand(
@@ -236,15 +228,6 @@ func (c Controller) handleImageQuestionSources(
 	return true
 }
 
-func (c Controller) HandleIncomingThreadReferencedImageCommand(
-	ctx context.Context,
-	meta *types.MessageContext,
-	imageURL string,
-	parsed parse.ParsedCommand,
-) bool {
-	return c.HandleIncomingReferencedImagesCommand(ctx, meta, []string{imageURL}, parsed, true)
-}
-
 func (c Controller) HandleUnavailableReferencedImageCommand(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -304,14 +287,6 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 	return true
 }
 
-func (c Controller) ProcessImageQuestion(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
-	c.ProcessImageQuestions(ctx, meta, []string{imageURL}, prompt)
-}
-
-func (c Controller) ProcessImageQuestions(ctx context.Context, meta *types.MessageContext, imageURLs []string, prompt string) {
-	c.ProcessImageSources(ctx, meta, URLSources(imageURLs), prompt)
-}
-
 func (c Controller) ProcessImageSources(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource, prompt string) {
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
@@ -341,10 +316,6 @@ func (c Controller) ProcessImageSources(ctx context.Context, meta *types.Message
 }
 
 func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) AnswerImagesPreparation {
-	if !c.Deps.Answer.SupportsVision() {
-		return AnswerImagesPreparation{ReplyText: c.visionUnavailableReply(meta)}
-	}
-
 	userID := strings.TrimSpace(meta.UserID)
 
 	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.

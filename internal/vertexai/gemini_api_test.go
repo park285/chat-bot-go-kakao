@@ -30,7 +30,6 @@ func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
 			{Role: ai.MessageRoleUser, Content: "user question"},
 		},
 		AllowWebSearch: true,
-		DisableRetries: true,
 		ResponseFormat: &ai.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true},
 	}
 
@@ -40,8 +39,8 @@ func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
 	}
 
 	// SDK의 Gemini API 변환기는 이 세 필드가 있으면 요청 전에 오류를 낸다.
-	if cfg := models.countCfg; cfg == nil || cfg.SystemInstruction != nil || cfg.Tools != nil || cfg.GenerationConfig != nil || cfg.HTTPOptions == nil {
-		t.Fatalf("count config = %#v, want only HTTP options", models.countCfg)
+	if cfg := models.countCfg; cfg == nil || cfg.SystemInstruction != nil || cfg.Tools != nil || cfg.GenerationConfig != nil {
+		t.Fatalf("count config = %#v, want none of the rejected fields", models.countCfg)
 	}
 
 	if len(models.contents) != 2 || models.contents[0].Role != genai.RoleUser || !strings.HasSuffix(models.contents[0].Parts[0].Text, "system rules") || models.contents[1].Parts[0].Text != "user question" {
@@ -150,8 +149,6 @@ func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 			client, calls := newGeminiAPISDKFixture(t, tc.chunks)
 			req := textRequest()
 
-			req.DisableRetries = true
-
 			result, err := client.Complete(t.Context(), req)
 			if !errors.Is(err, tc.want) || calls.Load() != 1 {
 				t.Fatalf("error=%v, HTTP attempts=%d; want %v after one attempt", err, calls.Load(), tc.want)
@@ -189,10 +186,7 @@ func newGeminiAPISDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int
 
 	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
 		Backend: genai.BackendGeminiAPI, APIKey: testGeminiAPIKey, HTTPClient: server.Client(),
-		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL, APIVersion: geminiAPIVersion,
-			RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(2)), InitialDelay: new(0.001)},
-		},
+		HTTPOptions: clientHTTPOptions(server.URL, geminiAPIVersion),
 	})
 	if err != nil {
 		t.Fatal(err)

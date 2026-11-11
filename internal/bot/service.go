@@ -34,10 +34,9 @@ type Service struct {
 
 	mentionInboxDelivery *mentiondelivery.Controller
 	escalationCtl        escalationController
-	commands             commandDispatcher
+	commands             *commandRouter
 	controllers          commandControllers
 	downloadImageFn      func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
-	inlineCommandJobs    bool
 	nicknameEvents       *memberidentity.NicknameEventDeduper
 	paidWork             *paidWorkLimiter
 	queueFullNotices     *queueFullNoticeGate
@@ -65,7 +64,7 @@ func NewService(
 		return nil, fmt.Errorf("validate service dependencies: %w", err)
 	}
 
-	opts = withDefaultOptions(opts)
+	opts = cloneServiceOptions(opts)
 	if err := validateServiceOptions(opts); err != nil {
 		return nil, fmt.Errorf("validate service options: %w", err)
 	}

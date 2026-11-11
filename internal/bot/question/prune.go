@@ -79,12 +79,7 @@ func (d *State) ExecutePrunePass(parent context.Context, now time.Time, logger *
 		return nil
 	}
 
-	timeout := d.PruneTimeout
-	if timeout <= 0 {
-		timeout = d.LookupTimeout
-	}
-
-	passCtx, cancel := context.WithTimeout(parent, timeout)
+	passCtx, cancel := context.WithTimeout(parent, d.PruneTimeout)
 	defer cancel()
 
 	before := now.AddDate(0, 0, -d.RetentionDays)

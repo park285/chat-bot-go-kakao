@@ -93,12 +93,16 @@ func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 	var overflow bool
 
 	for range 1000 {
-		meta, err := store.memoryV2.repo.AppendExchange(t.Context(), memoryv2.AppendParams{
+		if err := store.memoryV2.repo.AppendExchange(t.Context(), memoryv2.AppendParams{
 			SID: sid, RoomID: "room", UserID: "user",
 			UserTurn:   memtypes.Turn{Role: memtypes.RoleUser, Content: "a", ReplayTokensEst: 1},
 			AssistTurn: memtypes.Turn{Role: memtypes.RoleAssistant, Content: "b", ReplayTokensEst: 1},
 			Model:      "gemini-4-argon", TTLSeconds: store.memoryV2.ttlSeconds,
-		})
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		meta, err := store.memoryV2.repo.LoadRecentMeta(t.Context(), sid)
 		if err != nil {
 			t.Fatal(err)
 		}

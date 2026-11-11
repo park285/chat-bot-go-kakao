@@ -189,10 +189,6 @@ func marshalJSON(value any) (string, error) {
 	return string(raw), nil
 }
 
-type PatchGenerator interface {
-	GeneratePatch(in PatchGenInput) (memtypes.Patch, error)
-}
-
 type PatchGenInput struct {
 	ExistingState memtypes.CanonicalState
 	ExistingIndex memtypes.ExistingIndex

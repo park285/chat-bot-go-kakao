@@ -34,14 +34,6 @@ func (r drawRuntimeStub) ReleaseQuota(ctx context.Context, userID string, reserv
 	return true
 }
 
-func (r drawRuntimeStub) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if r.h.newGenerationContext != nil {
-		return r.h.newGenerationContext(ctx, timeout)
-	}
-
-	return context.WithTimeout(ctx, timeout)
-}
-
 func (r drawRuntimeStub) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if r.h.newDependencyContext != nil {
 		return r.h.newDependencyContext(ctx)

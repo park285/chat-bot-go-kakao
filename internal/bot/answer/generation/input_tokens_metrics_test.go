@@ -16,12 +16,12 @@ import (
 )
 
 type preflightMetrics struct {
+	noopMetrics
+
 	calls   int
 	outcome llmmetrics.InputTokenPreflightOutcome
 	reason  llmmetrics.InputTokenPreflightReason
 }
-
-func (*preflightMetrics) ObserveLLMGeneration(time.Duration, int, int, int) {}
 
 func (m *preflightMetrics) ObserveInputTokenPreflight(outcome llmmetrics.InputTokenPreflightOutcome, reason llmmetrics.InputTokenPreflightReason) {
 	m.calls++
@@ -61,7 +61,7 @@ func TestInputTokenPreflightHTTPFailuresKeepPolicyAndExposeBoundedReasons(t *tes
 			client := openaicompattest.NewClient(t, server.URL+"/v1", "test-key", "test-model", "low", &openaicompat.ClientOptions{Timeout: time.Second})
 			_, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{})
 			metrics := &preflightMetrics{}
-			engine := Engine{Deps: contracts.Deps{LLMMetrics: metrics}}
+			engine := Engine{Deps: contracts.Deps{Metrics: metrics}}
 			engine.observeInputTokenPreflight(err)
 
 			if metrics.calls != 1 || metrics.outcome != tc.outcome || metrics.reason != tc.reason {

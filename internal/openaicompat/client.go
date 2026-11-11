@@ -244,14 +244,6 @@ func (c *Client) SupportsImageGeneration() bool {
 	return c != nil && c.provider == providerOpenAIResponses
 }
 
-func (c *Client) SupportsStructuredOutputs() bool {
-	if c == nil {
-		return true
-	}
-
-	return c.provider.supportsStrictStructuredOutputs() || c.provider.supportsPromptSchemaStructuredOutputs()
-}
-
 func (c *Client) SupportsNativeWebSearch() bool {
 	return c != nil && c.provider == providerOpenAIResponses
 }

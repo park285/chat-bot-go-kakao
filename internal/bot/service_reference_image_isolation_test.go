@@ -75,7 +75,7 @@ func TestCanonicalOpenThreadSourceImageRoutesQuestionImage(t *testing.T) {
 	rawSourceLogID := int64(101)
 	sourceLogID := int64(202)
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:               "!질문 이 이미지 보여?",
 		RoomID:             "505",
 		UserID:             captureTestUserID,

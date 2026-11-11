@@ -33,7 +33,7 @@ func TestBannedRoom_AllCommands_4ad2f768(t *testing.T) {
 
 			meta := &types.MessageContext{RoomID: testBannedRoom, UserID: "user-allowed"}
 
-			handled := newCommandRouter(svc).dispatch(withInlineCommandJobs(t.Context()), meta, tc.parsed)
+			handled := newCommandRouter(svc).dispatch(t.Context(), meta, tc.parsed)
 			if !handled {
 				t.Fatalf("dispatch(%s) returned not-handled; banned gate must consume the command", tc.name)
 			}

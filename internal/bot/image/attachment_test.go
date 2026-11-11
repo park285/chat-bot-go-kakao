@@ -114,7 +114,7 @@ func TestDownloadImage_ClientTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := DownloadImageWithClient(t.Context(), server.URL+"/slow.jpg", &http.Client{Timeout: 50 * time.Millisecond})
+	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/slow.jpg", &http.Client{Timeout: 50 * time.Millisecond}, ImageContentType)
 	if err == nil {
 		t.Fatal("expected timeout error from HTTP client")
 	}
@@ -172,7 +172,7 @@ func TestDownloadImage_RejectsRedirect(t *testing.T) {
 		return ErrImageDownloadRedirect
 	}
 
-	_, err := DownloadImageWithClient(t.Context(), server.URL+"/img.jpg", client)
+	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/img.jpg", client, ImageContentType)
 	if err == nil {
 		t.Fatal("expected error for redirect response")
 	}
@@ -192,7 +192,7 @@ func TestDownloadImage_RejectsNonImageContentType(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := DownloadImageWithClient(t.Context(), server.URL+"/page.html", &http.Client{Timeout: 5 * time.Second})
+	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/page.html", &http.Client{Timeout: 5 * time.Second}, ImageContentType)
 	if err == nil {
 		t.Fatal("expected error for non-image content type")
 	}
@@ -212,7 +212,7 @@ func TestDownloadImage_RejectsOctetStreamContentType(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := DownloadImageWithClient(t.Context(), server.URL+"/img.jpg", &http.Client{Timeout: 5 * time.Second})
+	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/img.jpg", &http.Client{Timeout: 5 * time.Second}, ImageContentType)
 	if err == nil {
 		t.Fatal("expected error for non-image content type")
 	}
@@ -222,7 +222,7 @@ func TestDownloadImage_RejectsOctetStreamContentType(t *testing.T) {
 	}
 }
 
-func TestDownloadImageWithClient_AcceptsImageContentType(t *testing.T) {
+func TestDownloadMediaWithClient_AcceptsImageContentType(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -232,7 +232,7 @@ func TestDownloadImageWithClient_AcceptsImageContentType(t *testing.T) {
 	}))
 	defer server.Close()
 
-	result, err := DownloadImageWithClient(t.Context(), server.URL+"/img.png", &http.Client{Timeout: 5 * time.Second})
+	result, err := DownloadMediaWithClient(t.Context(), server.URL+"/img.png", &http.Client{Timeout: 5 * time.Second}, ImageContentType)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestDownloadImageWithClient_AcceptsImageContentType(t *testing.T) {
 	}
 }
 
-func TestDownloadImageWithClient_RespectsContextByteLimit(t *testing.T) {
+func TestDownloadMediaWithClient_RespectsContextByteLimit(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -257,9 +257,9 @@ func TestDownloadImageWithClient_RespectsContextByteLimit(t *testing.T) {
 	defer server.Close()
 
 	ctx := WithDownloadByteLimit(t.Context(), 5)
-	_, err := DownloadImageWithClient(ctx, server.URL+"/img.png", &http.Client{Timeout: 5 * time.Second})
+	_, err := DownloadMediaWithClient(ctx, server.URL+"/img.png", &http.Client{Timeout: 5 * time.Second}, ImageContentType)
 
 	if err == nil || !strings.Contains(err.Error(), "image exceeds 5 bytes") {
-		t.Fatalf("DownloadImageWithClient() error = %v, want context byte limit", err)
+		t.Fatalf("DownloadMediaWithClient() error = %v, want context byte limit", err)
 	}
 }

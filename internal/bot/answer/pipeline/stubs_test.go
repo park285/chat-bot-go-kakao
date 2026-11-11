@@ -166,6 +166,7 @@ type stubCountingGenerator struct {
 	count         int
 	counts        []int
 	countErr      error
+	countErrs     []error
 	countCalls    int
 	completeCalls int
 	countRequests [][]ai.Message
@@ -200,16 +201,21 @@ func (s *stubCountingGenerator) CountInputTokens(_ context.Context, req *ai.Comp
 		s.countRequests = append(s.countRequests, append([]ai.Message(nil), req.Messages...))
 	}
 
+	countErr := s.countErr
+	if len(s.countErrs) > 0 {
+		countErr = s.countErrs[min(s.countCalls, len(s.countErrs))-1]
+	}
+
 	if len(s.counts) > 0 {
 		index := s.countCalls - 1
 		if index >= len(s.counts) {
 			index = len(s.counts) - 1
 		}
 
-		return s.counts[index], s.countErr
+		return s.counts[index], countErr
 	}
 
-	return s.count, s.countErr
+	return s.count, countErr
 }
 
 var (
@@ -247,10 +253,7 @@ func (s *stubCompactingSessionStore) CompactBeforeGeneration(_ context.Context, 
 	return s.results[index], nil
 }
 
-var (
-	_ contracts.SessionStore              = (*stubCompactingSessionStore)(nil)
-	_ contracts.GenerationBudgetCompactor = (*stubCompactingSessionStore)(nil)
-)
+var _ contracts.SessionStore = (*stubCompactingSessionStore)(nil)
 
 type stubGuard struct {
 	err error
@@ -304,7 +307,15 @@ func (s *stubMetrics) ObserveWebSearchCalls(calls int) {
 	s.webSearchCalls += calls
 }
 
-var _ contracts.BotMetrics = (*stubMetrics)(nil)
+func (s *stubMetrics) ObserveWebSearchGrounding(string) {}
+
+func (s *stubMetrics) ObserveQuestionFirstProgress(answermetrics.FirstProgressObservation) {}
+
+func (s *stubMetrics) ObserveAnswerPostGeneration(time.Duration) {}
+
+func (s *stubMetrics) ObserveAnswerDeliveryPhase(answermetrics.DeliveryPhase, time.Duration) {}
+
+var _ contracts.Metrics = (*stubMetrics)(nil)
 
 type stubComposer struct {
 	messages []ai.Message

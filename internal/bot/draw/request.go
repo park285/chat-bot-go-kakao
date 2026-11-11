@@ -28,18 +28,6 @@ type drawGenerationRequest struct {
 	previousState     *ImageState
 }
 
-func newGenerationRequestForEdit(edit *DrawImageEditRequest) drawGenerationRequest {
-	return drawGenerationRequest{edit: edit}
-}
-
-func (r drawGenerationRequest) Edit() *DrawImageEditRequest {
-	return r.edit
-}
-
-func (r drawGenerationRequest) Prompt() string {
-	return r.prompt
-}
-
 func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest) quota.DrawState {
 	result, err := s.generateDrawImage(ctx, request)
 	if err != nil {
@@ -60,7 +48,7 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageCo
 		return quota.DrawFailed
 	}
 
-	if err := validateGeneratedDrawImage(result, defaultDrawStateLimits()); err != nil {
+	if err := validateGeneratedDrawImage(result); err != nil {
 		s.handleDrawGenerationError(ctx, meta, err)
 
 		return quota.DrawFailed
@@ -76,7 +64,7 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageCo
 }
 
 func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *types.MessageContext, promptText, systemInstruction string) (drawGenerationRequest, error) {
-	state, ok := s.loadPreviousDrawState(ctx, meta)
+	state, ok := s.LoadPreviousDrawState(ctx, meta)
 	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
 
 	if !ok {
@@ -128,15 +116,6 @@ func (s Controller) buildDrawGenerationRequestFromState(
 		PreviousPrompt: state.Prompt,
 		EditCount:      state.EditCount,
 		Refresh:        refresh,
-	}
-
-	return request, nil
-}
-
-func (s Controller) buildDrawGenerationRequestForTest(ctx context.Context, meta *types.MessageContext, promptText string) (drawGenerationRequest, error) {
-	request, err := s.buildDrawGenerationRequest(ctx, meta, promptText, "system")
-	if err != nil {
-		return drawGenerationRequest{}, fmt.Errorf("build draw generation request: %w", err)
 	}
 
 	return request, nil

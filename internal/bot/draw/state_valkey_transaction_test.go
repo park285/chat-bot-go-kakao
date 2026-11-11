@@ -19,7 +19,7 @@ func TestValkeyDrawStateStoreStoreOpenChatAliasesCommitIdenticalRecordWithTTL(t 
 	store, client := newTransactionTestStore(t, mini)
 	meta := openChatObservedThreadMeta()
 
-	keys, err := drawStateStoreKeys(meta)
+	keys, err := drawStateKeys(meta)
 	if err != nil {
 		t.Fatalf("resolve state keys: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestValkeyDrawStateStoreStoreOpenChatAliasesCapacityDenialDoesNotMutateAlia
 
 	meta := openChatObservedThreadMeta()
 
-	keys, err := drawStateStoreKeys(meta)
+	keys, err := drawStateKeys(meta)
 	if err != nil {
 		t.Fatalf("resolve state keys: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestValkeyDrawStateStoreStoreOpenChatAliasesTransactionAbortDoesNotMutateAl
 	store, _ := newTransactionTestStore(t, mini)
 	meta := openChatObservedThreadMeta()
 
-	keys, err := drawStateStoreKeys(meta)
+	keys, err := drawStateKeys(meta)
 	if err != nil {
 		t.Fatalf("resolve state keys: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestValkeyDrawStateStoreStoreSecondAliasQueueFailureDoesNotMutateAliases(t 
 	store, _ := newTransactionTestStore(t, mini)
 	meta := openChatObservedThreadMeta()
 
-	keys, err := drawStateStoreKeys(meta)
+	keys, err := drawStateKeys(meta)
 	if err != nil {
 		t.Fatalf("resolve state keys: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestValkeyDrawStateStoreStoreRejectsMalformedOrFailedExecResults(t *testing
 			store, _ := newTransactionTestStore(t, mini)
 			meta := openChatObservedThreadMeta()
 
-			keys, err := drawStateStoreKeys(meta)
+			keys, err := drawStateKeys(meta)
 			if err != nil {
 				t.Fatalf("resolve state keys: %v", err)
 			}
@@ -239,16 +239,6 @@ func TestValkeyDrawStateStoreStoreRejectsMalformedOrFailedExecResults(t *testing
 				}
 			}
 		})
-	}
-}
-
-func TestValidateDrawStateTransactionResponsesRejectShortSlices(t *testing.T) {
-	if err := validateDrawStateTransactionStart(nil, 2); err == nil {
-		t.Fatal("validateDrawStateTransactionStart(nil) error = nil, want response count error")
-	}
-
-	if err := validateDrawStateTransactionQueue(nil, []string{"first"}); err == nil {
-		t.Fatal("validateDrawStateTransactionQueue(nil) error = nil, want response count error")
 	}
 }
 

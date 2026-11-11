@@ -50,10 +50,7 @@ func (h *kakaoFeedEventHandler) HandleMessage(ctx context.Context, msg *webhook.
 }
 
 func (h *kakaoFeedEventHandler) observeFeedEvent(mc webhook.MessageContext) {
-	metrics, hasMetrics := h.metrics.(kakaoFeedEventMetrics)
-	if hasMetrics {
-		metrics.ObserveKakaoFeedEvent()
-	}
+	h.metrics.ObserveKakaoFeedEvent()
 
 	status := mc.EventStatus()
 	schemaVersion, hasSchemaVersion := mc.EventSchemaVersion()
@@ -64,8 +61,8 @@ func (h *kakaoFeedEventHandler) observeFeedEvent(mc webhook.MessageContext) {
 		return
 	}
 
-	if hasMetrics && isDegradedKakaoFeedStatus(status) {
-		metrics.ObserveKakaoFeedEventDegraded(status)
+	if isDegradedKakaoFeedStatus(status) {
+		h.metrics.ObserveKakaoFeedEventDegraded(status)
 	}
 }
 
@@ -97,9 +94,7 @@ func (h *kakaoFeedEventHandler) observeRejectedFeedRoute(route string) {
 		)
 	}
 
-	if metrics, ok := h.metrics.(irisWebhookRouteMetrics); ok {
-		metrics.ObserveIrisWebhookRouteRejected()
-	}
+	h.metrics.ObserveIrisWebhookRouteRejected()
 }
 
 func kakaoFeedTypeFromPayload(payload []byte) (int64, bool) {

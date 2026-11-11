@@ -188,7 +188,7 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 func TestNewCommandPoolUsesManagedRuntime(t *testing.T) {
 	t.Parallel()
 
-	opts := withDefaultOptions(&Options{})
+	opts := cloneServiceOptions(&Options{})
 	applyTestWorkerOptions(opts)
 
 	pool, err := newCommandPool(opts)
@@ -220,8 +220,6 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 		CommandAskJobTimeout:    10*time.Minute + 15*time.Second,
 		StreamGenerationTimeout: 10 * time.Minute,
 	})
-
-	svc.inlineCommandJobs = false
 
 	pool := newManagedPoolForTest(t)
 
@@ -258,8 +256,6 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 		GenerationTimeout:       45 * time.Second,
 		StreamGenerationTimeout: 3 * time.Minute,
 	})
-
-	svc.inlineCommandJobs = false
 
 	pool := newManagedPoolForTest(t)
 
@@ -310,8 +306,6 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout: 45 * time.Second,
 	})
-
-	svc.inlineCommandJobs = false
 
 	pool := newManagedPoolForTest(t)
 

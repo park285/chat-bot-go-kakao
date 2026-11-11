@@ -72,10 +72,6 @@ func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, m
 	a.s.runImageAnswer(ctx, &imageAnswerRequest{prompt: prompt, meta: *meta}, prepare)
 }
 
-func (a *imageAnswerBridgeAdapter) SupportsVision() bool {
-	return a.s != nil && a.s.generator != nil
-}
-
 type imageAnswerRequest struct {
 	prompt string
 	meta   types.MessageContext
@@ -201,7 +197,6 @@ func newImagePackageController(s *Service) image.Controller {
 }
 
 type serviceImageDeps struct {
-	imageGen       ImageGenerator
 	observedImages imageobserved.Repository
 	mediaAssembler *media.Assembler
 	drawStates     draw.StateRepository
@@ -229,7 +224,6 @@ func newServiceImageDeps(opts *Options) (serviceImageDeps, error) {
 	}
 
 	return serviceImageDeps{
-		imageGen:       opts.ImageGen,
 		observedImages: opts.ObservedImageStore,
 		mediaAssembler: mediaAssembler,
 		drawStates:     opts.DrawStateStore,

@@ -102,9 +102,14 @@ type responseCompletedResponse struct {
 	Output      []responses.ResponseOutputItemUnion `json:"output"`
 }
 
-type responseDeltaEvent struct {
-	Type  string `json:"type"`
-	Delta string `json:"delta"`
+// responseStreamEnvelope은 이벤트마다 한 번만 푸는 공통 부분이다. 이벤트의 delta는 output_text.delta가 아니면
+// 문자열이 아닐 수 있어 원문으로 받는다.
+type responseStreamEnvelope struct {
+	Type  string         `json:"type"`
+	Delta jsontext.Value `json:"delta"`
+
+	// 풀지 못한 payload를 header type으로만 정한 이벤트는 false다.
+	decoded bool
 }
 
 type sseStreamPhase uint8
@@ -206,14 +211,14 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 		return fmt.Errorf("semantic event after stream terminal state: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
-	effectiveType, err := resolveResponseStreamEventType(eventType, payload)
+	effectiveType, envelope, err := resolveResponseStreamEvent(eventType, payload)
 	if err != nil {
 		return fmt.Errorf("resolve response stream event type: %w", err)
 	}
 
 	switch effectiveType {
 	case "response.output_text.delta":
-		if err := decodeOutputTextDelta(state, payload); err != nil {
+		if err := decodeOutputTextDelta(state, envelope); err != nil {
 			return fmt.Errorf("output_text.delta event: %w", err)
 		}
 
@@ -234,7 +239,7 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 
 		return nil
 	default:
-		if err := decodeOpaqueStreamEvent(state, payload); err != nil {
+		if err := decodeOpaqueStreamEvent(payload); err != nil {
 			return fmt.Errorf("opaque stream event: %w", err)
 		}
 
@@ -242,44 +247,52 @@ func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLi
 	}
 }
 
-func resolveResponseStreamEventType(eventType, payload string) (string, error) {
-	var envelope struct {
-		Type string `json:"type"`
-	}
+// resolveResponseStreamEvent는 payload를 한 번 풀어 이벤트 type을 정한다.
+// 풀지 못한 payload도 header type이 있으면 그 type으로 정하고 decoded가 false인 envelope을 돌려준다.
+func resolveResponseStreamEvent(eventType, payload string) (string, responseStreamEnvelope, error) {
+	var envelope responseStreamEnvelope
 
 	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {
 		if headerType := strings.TrimSpace(eventType); headerType != "" {
-			return headerType, nil
+			return headerType, responseStreamEnvelope{}, nil
 		}
 
-		return "", fmt.Errorf("decode response stream envelope: %w", ai.ErrMalformedProviderEnvelope)
+		return "", responseStreamEnvelope{}, fmt.Errorf("decode response stream envelope: %w", ai.ErrMalformedProviderEnvelope)
 	}
+
+	envelope.decoded = true
 
 	payloadType := strings.TrimSpace(envelope.Type)
 	if payloadType == "" {
-		return "", fmt.Errorf("missing response stream event type: %w", ai.ErrMalformedProviderEnvelope)
+		return "", responseStreamEnvelope{}, fmt.Errorf("missing response stream event type: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
 	headerType := strings.TrimSpace(eventType)
 	if headerType != "" && headerType != payloadType {
-		return "", fmt.Errorf("response stream event type mismatch: %w", ai.ErrMalformedProviderEnvelope)
+		return "", responseStreamEnvelope{}, fmt.Errorf("response stream event type mismatch: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
-	return payloadType, nil
+	return payloadType, envelope, nil
 }
 
-func decodeOutputTextDelta(state *sseStreamState, payload string) error {
-	var event responseDeltaEvent
-
-	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil {
+func decodeOutputTextDelta(state *sseStreamState, envelope responseStreamEnvelope) error {
+	if !envelope.decoded {
 		return fmt.Errorf("decode output_text.delta: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
-	if event.Type != "response.output_text.delta" {
+	var delta string
+
+	if len(envelope.Delta) > 0 {
+		if err := jsonv2.Unmarshal(envelope.Delta, &delta); err != nil {
+			return fmt.Errorf("decode output_text.delta: %w", ai.ErrMalformedProviderEnvelope)
+		}
+	}
+
+	if envelope.Type != "response.output_text.delta" {
 		return fmt.Errorf("validate output_text.delta type: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
-	if err := state.buf.writeDelta(event.Delta); err != nil {
+	if err := state.buf.writeDelta(delta); err != nil {
 		return fmt.Errorf("append output_text.delta: %w", err)
 	}
 
@@ -359,7 +372,7 @@ func (state *sseStreamState) captureResponseBilling(response *responseCompletedR
 	}
 }
 
-func decodeOpaqueStreamEvent(_ *sseStreamState, payload string) error {
+func decodeOpaqueStreamEvent(payload string) error {
 	var envelope map[string]any
 
 	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {

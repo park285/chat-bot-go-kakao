@@ -95,7 +95,7 @@ func (e Engine) Generate(
 	e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_started", attrs)
 
 	answer, err := e.Execute(generationCtx, messages, generate)
-	e.observeWebSearchCalls(answer.WebSearchCalls)
+	e.Deps.Metrics.ObserveWebSearchCalls(answer.WebSearchCalls)
 
 	if err != nil {
 		if e.handleBlockedGenerationOutput(ctx, meta, commandKind, generateStartedAt, err) {
@@ -119,9 +119,7 @@ func (e Engine) Generate(
 	}, usageAttrs(answer.Usage)...))
 
 	// 성공 경로만 관측한다. 실패·취소·시간 초과는 HandleGenerationError의 실패 counter, 차단은 HandleAnswerBlocked가 맡는다.
-	if metrics := llmMetrics(e.Deps); metrics != nil {
-		metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput, answer.Usage.CacheWrite)
-	}
+	e.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput, answer.Usage.CacheWrite)
 
 	return answer, nil
 }
@@ -134,12 +132,6 @@ func usageAttrs(usage ai.TokenUsage) []slog.Attr {
 		slog.Int("tool_use_input_tokens", usage.ToolUseInput),
 		slog.Int("reasoning_tokens", usage.ReasoningOutput),
 		slog.Int("output_tokens", usage.OutputTokens),
-	}
-}
-
-func (e Engine) observeWebSearchCalls(calls int) {
-	if e.Deps.WebSearchMetrics != nil {
-		e.Deps.WebSearchMetrics.ObserveWebSearchCalls(calls)
 	}
 }
 
@@ -162,18 +154,6 @@ func (e Engine) handleBlockedGenerationOutput(
 	e.Deps.Runtime.HandleAnswerBlocked(ctx, meta, fmt.Errorf("validate generated answer: %w", err))
 
 	return true
-}
-
-func llmMetrics(d contracts.Deps) contracts.BotLLMMetrics {
-	if d.LLMMetrics != nil {
-		return d.LLMMetrics
-	}
-
-	if metrics, ok := d.Metrics.(contracts.BotLLMMetrics); ok {
-		return metrics
-	}
-
-	return nil
 }
 
 func (e Engine) EnsureRequestBudget(ctx context.Context, commandKind parse.CommandKind) error {

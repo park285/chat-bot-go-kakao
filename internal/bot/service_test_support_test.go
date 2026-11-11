@@ -12,6 +12,7 @@ import (
 
 	"github.com/park285/iris-client-go/v5/webhook"
 	"github.com/park285/shared-go/v2/pkg/httputil"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -98,6 +99,10 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}
 	}
 
+	if opts.AnswerRenderer == nil {
+		opts.AnswerRenderer = identityAnswerRenderer
+	}
+
 	svc, err := NewService(sessions, preferences, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
@@ -106,11 +111,50 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 	// 테스트에서는 URL 신뢰 경계 검증을 우회하여 HTTP 테스트 서버에 접근한다.
 	// URL 검증 자체는 attachment_test.go에서 별도로 보호한다.
 	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-		return image.DownloadImageWithClient(ctx, imageURL, nil)
+		return image.DownloadMediaWithClient(ctx, imageURL, nil, image.ImageContentType)
 	}
-	svc.inlineCommandJobs = true
+	svc.commandPool = finalizeAwaitingCommandPool{managedTaskQueue: svc.commandPool}
 
 	return svc
+}
+
+func identityAnswerRenderer(answer string) string { return answer }
+
+// finalizeAwaitingCommandPool은 실제 command pool에 제출한 뒤 그 작업의 finalizer가 반환할 때까지 제출자를 붙잡는다.
+// 작업과 finalizer는 pool goroutine에서 실행되고, 제출 호출이 돌아온 뒤에는 작업이 남긴 결과를 동기화 없이 읽을 수 있다.
+// 작업 안에서 t.FailNow를 부르면 worker가 finalizer 없이 끝나 제출자가 깨어나지 않는다.
+type finalizeAwaitingCommandPool struct {
+	managedTaskQueue
+}
+
+func (p finalizeAwaitingCommandPool) TrySubmitResult(spec workerpool.JobSpec) workerpool.ManagedSubmitResult {
+	finalize := spec.Finalize
+	finalized := make(chan struct{})
+
+	spec.Finalize = func(ctx context.Context, outcome workerpool.JobOutcome) {
+		defer close(finalized)
+
+		finalize(ctx, outcome)
+	}
+
+	result := p.managedTaskQueue.TrySubmitResult(spec)
+	if result.FinalizerClaimed {
+		<-finalized
+	}
+
+	return result
+}
+
+// submitCommandJobsWithoutWaiting은 실행 중인 작업을 테스트가 직접 관측하도록 제출 대기를 걷어 낸다.
+func submitCommandJobsWithoutWaiting(t *testing.T, svc *Service) {
+	t.Helper()
+
+	awaiting, ok := svc.commandPool.(finalizeAwaitingCommandPool)
+	if !ok {
+		t.Fatalf("command pool = %T, want finalizeAwaitingCommandPool", svc.commandPool)
+	}
+
+	svc.commandPool = awaiting.managedTaskQueue
 }
 
 func applyTestWorkerOptions(opts *Options) {
@@ -132,6 +176,8 @@ func applyTestServiceBudgets(opts *Options) {
 		{&opts.QuestionStatusLookupTimeout, 2 * time.Second},
 		{&opts.AIUsageWriteTimeout, 2 * time.Second},
 		{&opts.AIUsagePruneTimeout, 5 * time.Second},
+		{&opts.StreamNotifyFirstDelay, 10 * time.Second},
+		{&opts.StreamNotifySecondDelay, 40 * time.Second},
 	} {
 		if *budget.value == 0 {
 			*budget.value = budget.def
@@ -140,6 +186,19 @@ func applyTestServiceBudgets(opts *Options) {
 
 	if opts.AIUsageRetentionDays == 0 {
 		opts.AIUsageRetentionDays = 30
+	}
+
+	for _, limit := range []struct {
+		value *int
+		def   int
+	}{
+		{&opts.SessionMaxCount, 50},
+		{&opts.SessionMaxListSize, 20},
+		{&opts.SessionMaxPinned, 10},
+	} {
+		if *limit.value == 0 {
+			*limit.value = limit.def
+		}
 	}
 
 	if opts.WebSearchGrounder != nil && opts.WebSearchGroundingTimeout == 0 {

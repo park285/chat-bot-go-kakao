@@ -22,7 +22,7 @@ const (
 	lockSlack                  = 15 * time.Second
 )
 
-func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 	if s.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -80,10 +80,6 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 
 		return
 	}
-}
-
-func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	s.handleDrawImageCommand(ctx, meta, parsed)
 }
 
 func drawAcceptedMessageKey(request drawGenerationRequest) string {
@@ -313,7 +309,7 @@ func logDrawQueueFull(logger *slog.Logger, meta *types.MessageContext) {
 	)
 }
 
-func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
+func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if s.Deps.Runtime.RejectIfBanned(meta) {
 		return
 	}
@@ -321,10 +317,6 @@ func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *types.M
 	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.usage"), types.ReplyPolicy{
 		FailureLog: "send_draw_usage_message_failed",
 	})
-}
-
-func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	s.handleDrawImageTipCommand(ctx, meta, parsed)
 }
 
 func (s Controller) acquireDrawSnapshotLock(ctx context.Context, meta *types.MessageContext) (func(), bool) {

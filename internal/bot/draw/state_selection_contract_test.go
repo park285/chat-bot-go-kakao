@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -23,7 +24,7 @@ func (r fixedDrawStateRepository) Get(context.Context, *types.MessageContext) (*
 func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {
 	t.Parallel()
 
-	controller := Controller{Deps: Deps{Runtime: &drawTestRuntime{}}}
+	controller := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: fixedDrawStateRepository{}}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	for _, prompt := range []string{
@@ -36,13 +37,13 @@ func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {
 		t.Run(prompt, func(t *testing.T) {
 			t.Parallel()
 
-			request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, prompt)
+			request, err := controller.buildDrawGenerationRequest(t.Context(), meta, prompt, "system")
 			if err != nil {
-				t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
+				t.Fatalf("buildDrawGenerationRequest() error = %v", err)
 			}
 
-			if request.Edit() != nil {
-				t.Fatalf("keyword-only request edit = %#v, want fresh generation", request.Edit())
+			if request.edit != nil {
+				t.Fatalf("keyword-only request edit = %#v, want fresh generation", request.edit)
 			}
 		})
 	}
@@ -60,13 +61,13 @@ func TestDrawStateWithoutImageBytesIsNotEditEvidence(t *testing.T) {
 	}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "이 이미지를 변경해줘")
+	request, err := controller.buildDrawGenerationRequest(t.Context(), meta, "이 이미지를 변경해줘", "system")
 	if err != nil {
-		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
+		t.Fatalf("buildDrawGenerationRequest() error = %v", err)
 	}
 
-	if request.Edit() != nil {
-		t.Fatalf("metadata-only draw state edit = %#v, want fresh generation", request.Edit())
+	if request.edit != nil {
+		t.Fatalf("metadata-only draw state edit = %#v, want fresh generation", request.edit)
 	}
 }
 
@@ -77,7 +78,7 @@ func TestOversizedDrawStateIsRejectedBeforeEditRequestCopy(t *testing.T) {
 			state: &ImageState{
 				Prompt: stateTestOldPrompt,
 				Image: types.ImageDownloadResult{
-					Data:     make([]byte, drawStateMaxImageBytes+1),
+					Data:     make([]byte, media.MaxImageBytes+1),
 					MIMEType: testImageMimePng,
 				},
 				EditCount: 2,
@@ -87,13 +88,13 @@ func TestOversizedDrawStateIsRejectedBeforeEditRequestCopy(t *testing.T) {
 	}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "밝게 바꿔줘")
+	request, err := controller.buildDrawGenerationRequest(t.Context(), meta, "밝게 바꿔줘", "system")
 	if err != nil {
-		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
+		t.Fatalf("buildDrawGenerationRequest() error = %v", err)
 	}
 
-	if request.Edit() != nil {
-		t.Fatalf("oversized state edit = %#v, want fresh generation", request.Edit())
+	if request.edit != nil {
+		t.Fatalf("oversized state edit = %#v, want fresh generation", request.edit)
 	}
 }
 
@@ -113,12 +114,12 @@ func TestThreadDrawStateWithImageBytesIsEditEvidence(t *testing.T) {
 	}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 
-	request, err := controller.buildDrawGenerationRequestForTest(t.Context(), meta, "밝게 바꿔줘")
+	request, err := controller.buildDrawGenerationRequest(t.Context(), meta, "밝게 바꿔줘", "system")
 	if err != nil {
-		t.Fatalf("buildDrawGenerationRequestForTest() error = %v", err)
+		t.Fatalf("buildDrawGenerationRequest() error = %v", err)
 	}
 
-	if request.Edit() == nil {
+	if request.edit == nil {
 		t.Fatal("thread draw state with image bytes produced a fresh generation, want edit")
 	}
 }

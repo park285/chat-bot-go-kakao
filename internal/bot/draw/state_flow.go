@@ -15,7 +15,7 @@ func (s Controller) finalizeDraw(ctx context.Context, meta *types.MessageContext
 }
 
 func (s Controller) storeDrawState(ctx context.Context, meta *types.MessageContext, promptText string, result *DrawImageResult, request drawGenerationRequest) {
-	if s.Deps.DrawStates == nil || result == nil || len(result.ImageData) == 0 {
+	if result == nil || len(result.ImageData) == 0 {
 		return
 	}
 

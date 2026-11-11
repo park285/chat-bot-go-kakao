@@ -66,27 +66,3 @@ func closeManagedTaskQueue(pool managedTaskQueue, name string, logger *slog.Logg
 		logger.Warn("worker_pool_close_failed", slog.String("pool", name), slog.Any("error", err))
 	}
 }
-
-func defaultSessionMaxListSize(n int) int {
-	if n <= 0 {
-		return 20
-	}
-
-	return n
-}
-
-func defaultSessionMaxCount(n int) int {
-	if n <= 0 {
-		return 50
-	}
-
-	return n
-}
-
-func defaultSessionMaxPinned(n int) int {
-	if n <= 0 {
-		return 10
-	}
-
-	return n
-}

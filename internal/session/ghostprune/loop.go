@@ -5,18 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
-
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
-// Catalog는 세션 인덱스의 ghost entry 제거 기능만 요구한다.
+// Catalog는 세션 인덱스 순회와 ghost entry 제거 기능만 요구한다. 인덱스 키는 Catalog가 돌려준 값을 그대로 되넘긴다.
 type Catalog interface {
-	GhostPrune(ctx context.Context, roomID, userID string, candidateSessionIDs []string, validSessionIDs map[string]struct{}) (int, error)
+	ScanSessionIndexKeys(ctx context.Context, cursor uint64, count int64) (indexKeys []string, next uint64, err error)
+	SessionIndexMembers(ctx context.Context, indexKey string) (sessionIDs []string, exists bool, err error)
+	GhostPrune(ctx context.Context, indexKey string, candidateSessionIDs []string, validSessionIDs map[string]struct{}) (int, error)
 }
 
 // MetadataRepo는 ghost prune 검증에 필요한 세션 메타데이터 조회만 요구한다.
@@ -41,7 +41,6 @@ type Summary struct {
 type Loop struct {
 	Catalog      Catalog
 	MetadataRepo MetadataRepo
-	ValkeyClient valkey.Client
 	Metrics      Metrics
 	Logger       *slog.Logger
 	Interval     time.Duration
@@ -53,25 +52,10 @@ type Loop struct {
 	yielded      bool
 }
 
-type pruneDeps struct {
-	catalog      Catalog
-	repo         MetadataRepo
-	valkeyClient valkey.Client
-	logger       *slog.Logger
-	scanCount    int64
-}
-
-type sessionIndexKey struct {
-	roomID string
-	userID string
-}
-
 const (
-	ghostPruneScanPattern        = "chatbot:session-index:*"
 	defaultGhostPruneScanCount   = int64(100)
 	defaultGhostPruneMaxKeys     = 100
 	defaultGhostPruneMaxDuration = 5 * time.Second
-	ghostPruneSessionIndexPrefix = "chatbot:session-index:{"
 )
 
 func (l *Loop) Run(ctx context.Context) {
@@ -127,8 +111,6 @@ func (l *Loop) RunOnce(ctx context.Context) (Summary, error) {
 func (l *Loop) runOnce(ctx context.Context) (Summary, error) {
 	l.yielded = false
 
-	deps := l.pruneDeps()
-
 	budgetCtx, cancel := context.WithTimeout(ctx, l.maxDuration())
 	defer cancel()
 
@@ -148,7 +130,7 @@ func (l *Loop) runOnce(ctx context.Context) (Summary, error) {
 			break
 		}
 
-		key, found, scanErr := l.nextKey(budgetCtx, deps.scanCount)
+		key, found, scanErr := l.nextKey(budgetCtx)
 		if scanErr != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return summary, fmt.Errorf("ghost prune canceled: %w", ctxErr)
@@ -168,7 +150,7 @@ func (l *Loop) runOnce(ctx context.Context) (Summary, error) {
 			break
 		}
 
-		pruneErr := l.prunePendingKey(ctx, budgetCtx, deps, key, &summary)
+		pruneErr := l.prunePendingKey(ctx, budgetCtx, key, &summary)
 
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return summary, fmt.Errorf("ghost prune canceled: %w", ctxErr)
@@ -198,18 +180,8 @@ func (l *Loop) runOnce(ctx context.Context) (Summary, error) {
 	return summary, nil
 }
 
-func (l *Loop) pruneDeps() *pruneDeps {
-	return &pruneDeps{
-		catalog:      l.Catalog,
-		repo:         l.MetadataRepo,
-		valkeyClient: l.ValkeyClient,
-		logger:       l.logger(),
-		scanCount:    l.scanCount(),
-	}
-}
-
-func (l *Loop) prunePendingKey(parent, ctx context.Context, deps *pruneDeps, key string, summary *Summary) error {
-	pruned, pruneErr := deps.pruneKey(ctx, key)
+func (l *Loop) prunePendingKey(parent, ctx context.Context, key string, summary *Summary) error {
+	pruned, pruneErr := l.pruneKey(ctx, key)
 
 	summary.Pruned += pruned
 
@@ -223,19 +195,19 @@ func (l *Loop) prunePendingKey(parent, ctx context.Context, deps *pruneDeps, key
 	if pruneErr != nil {
 		summary.PartialFailures++
 
-		deps.logger.Warn("session_index_ghost_prune_key_failed", slog.String("key_ref", privacylog.Ref(key)), slog.Any("error", pruneErr))
+		l.logger().Warn("session_index_ghost_prune_key_failed", slog.String("key_ref", privacylog.Ref(key)), slog.Any("error", pruneErr))
 	}
 
 	return pruneErr
 }
 
-func (l *Loop) nextKey(ctx context.Context, count int64) (string, bool, error) {
+func (l *Loop) nextKey(ctx context.Context) (string, bool, error) {
 	for {
 		if len(l.pending) != 0 {
 			return l.pending[0], true, nil
 		}
 
-		if err := l.scanNextPage(ctx, count); err != nil {
+		if err := l.scanNextPage(ctx); err != nil {
 			return "", false, err
 		}
 
@@ -245,14 +217,14 @@ func (l *Loop) nextKey(ctx context.Context, count int64) (string, bool, error) {
 	}
 }
 
-func (l *Loop) scanNextPage(ctx context.Context, count int64) error {
-	scan, err := l.ValkeyClient.Do(ctx, l.ValkeyClient.B().Scan().Cursor(l.cursor).Match(ghostPruneScanPattern).Count(count).Build()).AsScanEntry()
+func (l *Loop) scanNextPage(ctx context.Context) error {
+	keys, cursor, err := l.Catalog.ScanSessionIndexKeys(ctx, l.cursor, l.scanCount())
 	if err != nil {
-		return fmt.Errorf("scan session indexes: %w", err)
+		return fmt.Errorf("scan session index page: %w", err)
 	}
 
-	l.cursor = scan.Cursor
-	l.pending = scan.Elements
+	l.cursor = cursor
+	l.pending = keys
 
 	return nil
 }
@@ -263,8 +235,6 @@ func (l *Loop) validate() error {
 		return errors.New("ghost prune catalog is required")
 	case l.MetadataRepo == nil:
 		return errors.New("ghost prune metadata repo is required")
-	case l.ValkeyClient == nil:
-		return errors.New("ghost prune Valkey client is required")
 	default:
 		return nil
 	}
@@ -329,15 +299,13 @@ func (l *Loop) maxDuration() time.Duration {
 	return defaultGhostPruneMaxDuration
 }
 
-func (d *pruneDeps) pruneKey(ctx context.Context, key string) (int, error) {
+func (l *Loop) pruneKey(ctx context.Context, key string) (int, error) {
 	keyRef := privacylog.Ref(key)
-	parsed, ok := parseSessionIndexKey(key)
-
-	if !ok {
+	if !memoryv2.IsSessionIndexKey(key) {
 		return 0, fmt.Errorf("parse session index key ref=%s", keyRef)
 	}
 
-	sessionIDs, exists, err := d.loadSessionIDs(ctx, key)
+	sessionIDs, exists, err := l.Catalog.SessionIndexMembers(ctx, key)
 	if err != nil {
 		return 0, fmt.Errorf("list sessions for index ref=%s: %w", keyRef, err)
 	}
@@ -346,17 +314,17 @@ func (d *pruneDeps) pruneKey(ctx context.Context, key string) (int, error) {
 		return 0, nil
 	}
 
-	validSessionIDs, err := d.loadValidSessionIDs(ctx, sessionIDs)
+	validSessionIDs, err := l.loadValidSessionIDs(ctx, sessionIDs)
 	if err != nil {
 		return 0, fmt.Errorf("lookup metadata for index ref=%s: %w", keyRef, err)
 	}
 
-	pruned, err := d.catalog.GhostPrune(ctx, parsed.roomID, parsed.userID, sessionIDs, validSessionIDs)
+	pruned, err := l.Catalog.GhostPrune(ctx, key, sessionIDs, validSessionIDs)
 	if err != nil {
 		return pruned, fmt.Errorf("prune catalog for index ref=%s: %w", keyRef, err)
 	}
 
-	d.logger.Debug(
+	l.logger().Debug(
 		"session_index_ghost_prune_completed",
 		slog.String("key_ref", keyRef),
 		slog.Int("session_count", len(sessionIDs)),
@@ -367,41 +335,8 @@ func (d *pruneDeps) pruneKey(ctx context.Context, key string) (int, error) {
 	return pruned, nil
 }
 
-func parseSessionIndexKey(key string) (sessionIndexKey, bool) {
-	trimmed := strings.TrimPrefix(key, ghostPruneSessionIndexPrefix)
-	parts := strings.SplitN(trimmed, "}:", 2)
-
-	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
-		return sessionIndexKey{}, false
-	}
-
-	return sessionIndexKey{roomID: parts[0], userID: parts[1]}, true
-}
-
-func (d *pruneDeps) loadSessionIDs(ctx context.Context, key string) ([]string, bool, error) {
-	resp := d.valkeyClient.Do(ctx, d.valkeyClient.B().Zrange().Key(key).Min("0").Max("-1").Build())
-	if respErr := resp.Error(); respErr != nil {
-		if valkey.IsValkeyNil(respErr) {
-			return nil, false, nil
-		}
-
-		return nil, false, fmt.Errorf("read session index members: %w", respErr)
-	}
-
-	sessionIDs, err := resp.AsStrSlice()
-	if err != nil {
-		if valkey.IsValkeyNil(err) {
-			return nil, false, nil
-		}
-
-		return nil, false, fmt.Errorf("decode session index members: %w", err)
-	}
-
-	return sessionIDs, true, nil
-}
-
-func (d *pruneDeps) loadValidSessionIDs(ctx context.Context, sessionIDs []string) (map[string]struct{}, error) {
-	metas, err := d.repo.GetBySessionIDs(ctx, sessionIDs)
+func (l *Loop) loadValidSessionIDs(ctx context.Context, sessionIDs []string) (map[string]struct{}, error) {
+	metas, err := l.MetadataRepo.GetBySessionIDs(ctx, sessionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("get session metadata: %w", err)
 	}

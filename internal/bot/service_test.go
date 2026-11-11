@@ -108,6 +108,12 @@ func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID str
 	return s.resetErr
 }
 
+func (s *stubSessionStore) CompactBeforeGeneration(context.Context, string, string, string, string, int, bool) (bool, error) {
+	return false, nil
+}
+
+func (s *stubSessionStore) InputAdmissionLimit(string) int { return 0 }
+
 type stubUserPreferences struct {
 	threadReplies    bool
 	threadRepliesSet bool
@@ -322,7 +328,16 @@ func (g *ctxAwareGenerator) Complete(ctx context.Context, _ *ai.CompletionReques
 	return ai.CompletionResult{Text: g.reply}, nil
 }
 
+// fileReplyUnsupported는 파일 전송을 다루지 않는 replier 대역이 embed한다.
+type fileReplyUnsupported struct{}
+
+func (fileReplyUnsupported) SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error) {
+	return irisreply.DeliveryUnknown, errors.New("stub replier does not send files")
+}
+
 type stubReplier struct {
+	fileReplyUnsupported
+
 	calls    int
 	messages []string
 	commands []types.ReplyCommand
@@ -442,7 +457,7 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 		ctx = types.WithCanonicalMessageID(ctx, "message:"+msg.JSON.MessageID)
 	}
 
-	NewIrisMessageHandler(svc).HandleMessage(withInlineCommandJobs(ctx), msg)
+	NewIrisMessageHandler(svc).HandleMessage(ctx, msg)
 }
 
 type blockedGuard struct{}

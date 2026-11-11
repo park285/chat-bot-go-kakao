@@ -35,7 +35,8 @@ func TestQuotaControlSettlesWhileOrdinaryTransactionSaturatesPool(t *testing.T) 
 
 	state := question.State{Usage: repository, WriteTimeout: time.Second}
 	meta := &types.MessageContext{CanonicalMessageID: staged.CanonicalMessageID, UserID: staged.UserID, RoomID: staged.RoomID}
-	enforcer := quota.NewEnforcer(quota.NewPostgresRepo(pool), 10, logger)
+	quotaRepo := quota.NewPostgresRepo(pool)
+	enforcer := quota.NewEnforcer(quotaRepo, quotaRepo, 10)
 
 	op, err := enforcer.ReserveDraw(t.Context(), meta, false, time.Minute)
 	if err != nil {

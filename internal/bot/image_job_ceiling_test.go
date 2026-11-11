@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
@@ -16,8 +17,6 @@ func TestEnqueueImageQuestionDownloadBudgetSurvivesExpiredInboundDeadline(t *tes
 		GenerationTimeout:  45 * time.Second,
 		ImageVisionTimeout: 90 * time.Second,
 	})
-
-	svc.inlineCommandJobs = false
 
 	pool := newManagedPoolForTest(t)
 
@@ -45,8 +44,8 @@ func TestEnqueueImageQuestionDownloadBudgetSurvivesExpiredInboundDeadline(t *tes
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
-	if ok := newImagePackageController(svc).EnqueueImageQuestion(expired, meta, "https://example.test/image.png", "이 사진 뭐야?"); !ok {
-		t.Fatal("EnqueueImageQuestion() = false, want true")
+	if ok := newImagePackageController(svc).EnqueueImageSources(expired, meta, image.URLSources([]string{"https://example.test/image.png"}), "이 사진 뭐야?"); !ok {
+		t.Fatal("EnqueueImageSources() = false, want true")
 	}
 
 	want := workerbudget.ReferencedImageDownloadBudget

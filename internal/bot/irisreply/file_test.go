@@ -65,7 +65,7 @@ func TestSendFileReplyRejectsMissingCapability(t *testing.T) {
 	t.Parallel()
 
 	sender := NewSender(&fakeIrisClient{})
-	err := sender.SendFileReply(t.Context(), validFileReplyCommand())
+	_, err := sender.SendFileReplyConfirmed(t.Context(), validFileReplyCommand())
 
 	require.ErrorIs(t, err, ErrFileReplyCapabilityUnavailable)
 }
@@ -79,7 +79,7 @@ func TestSendFileReplyRequiresClientRequestID(t *testing.T) {
 
 	command.ClientRequestID = ""
 
-	err := sender.SendFileReply(t.Context(), command)
+	_, err := sender.SendFileReplyConfirmed(t.Context(), command)
 
 	require.ErrorIs(t, err, ErrFileReplyClientRequestIDRequired)
 	assert.Zero(t, client.fileCalls)
@@ -96,7 +96,7 @@ func TestSendFileReplyRejectsTypedNilReaderAt(t *testing.T) {
 
 	command.ReaderAt = source
 
-	err := sender.SendFileReply(t.Context(), command)
+	_, err := sender.SendFileReplyConfirmed(t.Context(), command)
 
 	require.ErrorContains(t, err, "ReaderAt is required")
 	assert.Zero(t, client.fileCalls)
@@ -112,7 +112,9 @@ func TestSendFileReplyPreservesCallerOwnedReader(t *testing.T) {
 
 	command.ReaderAt = source
 
-	require.NoError(t, sender.SendFileReply(t.Context(), command))
+	_, err := sender.SendFileReplyConfirmed(t.Context(), command)
+
+	require.NoError(t, err)
 	assert.False(t, source.closed.Load())
 	assert.Equal(t, "report.pdf", client.lastFile.FileName)
 	assert.Equal(t, "application/pdf", client.lastFile.ContentType)
@@ -137,7 +139,7 @@ func TestSendFileReplyRetriesTransientAdmissionErrors(t *testing.T) {
 
 			sender.retry = retryPolicy{maxAttempts: 2}
 
-			err := sender.SendFileReply(t.Context(), validFileReplyCommand())
+			_, err := sender.SendFileReplyConfirmed(t.Context(), validFileReplyCommand())
 
 			require.NoError(t, err)
 			assert.Equal(t, 2, client.fileCalls)
@@ -154,7 +156,7 @@ func TestSendFileReplyRejectsMissingAcceptedResponse(t *testing.T) {
 
 	sender := NewSender(client)
 
-	err := sender.SendFileReply(t.Context(), validFileReplyCommand())
+	_, err := sender.SendFileReplyConfirmed(t.Context(), validFileReplyCommand())
 
 	require.ErrorContains(t, err, "missing accepted response")
 	assert.Equal(t, 1, client.fileCalls)

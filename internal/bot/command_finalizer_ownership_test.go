@@ -113,26 +113,22 @@ func assertImmediateReleaseSignal(t *testing.T, released <-chan struct{}, want b
 func TestCommandAdmissionRejectsMissingFiniteBudget(t *testing.T) {
 	t.Parallel()
 
-	for _, inline := range []bool{false, true} {
-		for _, budget := range []time.Duration{0, -time.Millisecond} {
-			for _, kind := range []string{string(parse.CommandAsk), "image", "stock", "unknown"} {
-				queue := &commandOwnershipQueue{result: workerpool.ManagedSubmitResult{Accepted: true}}
-				svc := &Service{
-					serviceCoreDeps:  &serviceCoreDeps{metrics: &stubMetrics{}},
-					serviceAsyncDeps: &serviceAsyncDeps{commandPool: queue},
-					serviceRuntimeConfig: &serviceRuntimeConfig{workerPolicy: managedWorkerPolicy{
-						commandAskJobTimeout: budget, commandImageJobTimeout: budget, commandStockJobTimeout: budget,
-					}},
-				}
+	for _, budget := range []time.Duration{0, -time.Millisecond} {
+		for _, kind := range []string{string(parse.CommandAsk), "image", "stock", "unknown"} {
+			queue := &commandOwnershipQueue{result: workerpool.ManagedSubmitResult{Accepted: true}}
+			svc := &Service{
+				serviceCoreDeps:  &serviceCoreDeps{metrics: &stubMetrics{}},
+				serviceAsyncDeps: &serviceAsyncDeps{commandPool: queue},
+				serviceRuntimeConfig: &serviceRuntimeConfig{workerPolicy: managedWorkerPolicy{
+					commandAskJobTimeout: budget, commandImageJobTimeout: budget, commandStockJobTimeout: budget,
+				}},
+			}
 
-				svc.inlineCommandJobs = inline
+			released, ran := 0, false
+			accepted := enqueueCommandJob(t.Context(), svc, kind, &types.MessageContext{}, func() { released++ }, func(context.Context, *types.MessageContext) { ran = true })
 
-				released, ran := 0, false
-				accepted := enqueueCommandJob(t.Context(), svc, kind, &types.MessageContext{}, func() { released++ }, func(context.Context, *types.MessageContext) { ran = true })
-
-				if accepted || ran || queue.job.Run != nil || released != 1 {
-					t.Fatalf("inline=%v kind=%s budget=%v: accepted=%v ran=%v submitted=%v releases=%d", inline, kind, budget, accepted, ran, queue.job.Run != nil, released)
-				}
+			if accepted || ran || queue.job.Run != nil || released != 1 {
+				t.Fatalf("kind=%s budget=%v: accepted=%v ran=%v submitted=%v releases=%d", kind, budget, accepted, ran, queue.job.Run != nil, released)
 			}
 		}
 	}

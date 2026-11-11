@@ -72,6 +72,8 @@ func (s *groundingRequestSessions) CompactBeforeGeneration(_ context.Context, _,
 	return s.compact && len(s.inputs) == 1, nil
 }
 
+func (*groundingRequestSessions) InputAdmissionLimit(string) int { return 0 }
+
 type groundingRequestGenerator struct {
 	counted       [][]ai.Message
 	completed     ai.CompletionRequest
@@ -170,7 +172,7 @@ func checkGroundingRequest(t *testing.T, state groundingRequestState, compact bo
 	sessions := &groundingRequestSessions{compact: compact}
 	generator := &groundingRequestGenerator{}
 	engine := Engine{Deps: contracts.Deps{
-		Runtime: runtime, Sessions: sessions, Generator: generator,
+		Runtime: runtime, Sessions: sessions, Generator: generator, Metrics: noopMetrics{},
 		WebSearchGrounder: grounder, ChatModel: "same-provider-model",
 		NativeWebSearchEnabled: true,
 		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,

@@ -12,6 +12,7 @@ const (
 	MessageRoleSystem    = "system"
 	MessageRoleDeveloper = "developer"
 	MessageRoleUser      = "user"
+	MessageRoleAssistant = "assistant"
 )
 
 type Message struct {
@@ -172,7 +173,3 @@ var ErrMalformedModelOutput = errors.New("provider model output is malformed")
 var ErrInputTokenCountUnsupported = errors.New("provider input token count unavailable")
 
 var ErrVideoInputUnsupported = errors.New("provider does not support native video input")
-
-// ErrStructuredOutputsUnsupported는 strict·prompt-schema 구조화 출력을 모두 지원하지 않는 provider에 응답 형식을
-// 요청했을 때 전송 전에 반환한다. 응답 형식을 낮춰 보내는 경로는 없다.
-var ErrStructuredOutputsUnsupported = errors.New("provider provider does not support structured outputs")

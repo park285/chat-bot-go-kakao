@@ -5,9 +5,5 @@
   "openapiVersion": "3.1.0",
   "apiVersion": "1.2.14",
   "fullSpecBytes": 417769,
-  "fullSpecSHA256": "a7b32ba754401d13fa649ba91eebd212420eb1afab28e9c2c0d6ea8d43055fed",
-  "operationSetEncoding": "id-method-path-auth-group-sorted-tab-lines-v1",
-  "operationCount": 7,
-  "businessOperationCount": 6,
-  "operationSetSHA256": "54baa9f8c03db9a5421e54a11a3225518e7b6483245f93b4d54ad7f8c5a3662c"
+  "fullSpecSHA256": "a7b32ba754401d13fa649ba91eebd212420eb1afab28e9c2c0d6ea8d43055fed"
 }

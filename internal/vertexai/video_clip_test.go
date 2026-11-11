@@ -35,7 +35,6 @@ func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 			req := mixedVideoRequest(ai.VideoProcessingStatic)
 
 			req.InputVideoClip = clip
-			req.DisableRetries = true
 
 			if _, err := client.EstimateVideoDurations(t.Context(), req); err != nil {
 				t.Fatalf("EstimateVideoDurations() error = %v", err)

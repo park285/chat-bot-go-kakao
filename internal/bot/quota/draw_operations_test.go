@@ -20,7 +20,7 @@ const (
 func TestDrawOperationsAtomicCanonicalReservation(t *testing.T) {
 	db := testDB(t)
 	repo := NewPostgresRepo(db)
-	e := NewEnforcer(repo, 5, nil)
+	e := NewEnforcer(repo, repo, 5)
 	meta := &types.MessageContext{CanonicalMessageID: "canonical-one", RoomID: drawOperationRoomID, UserID: drawOperationUserID, ActiveSessionID: "session"}
 	results := make(chan DrawOperation, 8)
 	errs := make(chan error, 8)
@@ -129,7 +129,7 @@ func assertExpiredDrawClaim(t *testing.T, started bool) {
 
 	db := testDB(t)
 	repo := NewPostgresRepo(db)
-	e := NewEnforcer(repo, 5, nil)
+	e := NewEnforcer(repo, repo, 5)
 	meta := &types.MessageContext{CanonicalMessageID: "crash", RoomID: drawOperationRoomID, UserID: drawOperationUserID}
 
 	op, err := e.ReserveDraw(t.Context(), meta, false, time.Minute)
@@ -192,11 +192,9 @@ func assertDrawClaimLost(t *testing.T, e *Enforcer, op DrawOperation) {
 func TestDrawOperationsMissingIdentityAndDeniedQuotaAreAtomic(t *testing.T) {
 	db := testDB(t)
 	repo := NewPostgresRepo(db)
-	e := NewEnforcer(repo, 1, nil)
+	e := NewEnforcer(repo, repo, 1)
 
-	if _, err := repo.Reserve(t.Context(), drawOperationUserID, kstToday(time.Now()), 1); err != nil {
-		t.Fatal(err)
-	}
+	reserveTestUsage(t, db, drawOperationUserID, kstToday(time.Now()), 1)
 
 	meta := &types.MessageContext{RoomID: drawOperationRoomID, UserID: drawOperationUserID}
 	if _, err := e.ReserveDraw(t.Context(), meta, false, time.Minute); err == nil {
@@ -232,7 +230,8 @@ func TestDrawSettlementKeepsShorterCallerDeadline(t *testing.T) {
 	}
 	defer pool.Close()
 
-	enforcer := NewEnforcer(NewPostgresRepo(pool), 5, nil)
+	repo := NewPostgresRepo(pool)
+	enforcer := NewEnforcer(repo, repo, 5)
 
 	op, err := enforcer.ReserveDraw(t.Context(), &types.MessageContext{
 		CanonicalMessageID: "short-settlement", RoomID: drawOperationRoomID, UserID: drawOperationUserID,

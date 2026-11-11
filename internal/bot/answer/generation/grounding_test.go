@@ -15,6 +15,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
@@ -55,10 +57,41 @@ func (s *stubGroundingRuntime) attrKeys(stage string) []string {
 }
 
 type stubGroundingMetrics struct {
-	contracts.BotMetrics
+	noopMetrics
 
 	statuses []string
 }
+
+type noopMetrics struct{}
+
+func (noopMetrics) ObserveBotAskAccepted() {}
+
+func (noopMetrics) ObserveBotTemplateFailure() {}
+
+func (noopMetrics) ObserveBotGenerationFailure() {}
+
+func (noopMetrics) ObserveBotSafetyBlocked() {}
+
+func (noopMetrics) ObserveBotSessionAppendFailure() {}
+
+func (noopMetrics) ObserveWebSearchCalls(int) {}
+
+func (noopMetrics) ObserveWebSearchGrounding(string) {}
+
+func (noopMetrics) ObserveLLMGeneration(time.Duration, int, int, int) {}
+
+func (noopMetrics) ObserveInputTokenPreflight(llmmetrics.InputTokenPreflightOutcome, llmmetrics.InputTokenPreflightReason) {
+}
+
+func (noopMetrics) ObservePromiseCorrection(answermetrics.PromiseCorrectionObservation) {}
+
+func (noopMetrics) ObserveQuestionFirstProgress(answermetrics.FirstProgressObservation) {}
+
+func (noopMetrics) ObserveAnswerPostGeneration(time.Duration) {}
+
+func (noopMetrics) ObserveAnswerDeliveryPhase(answermetrics.DeliveryPhase, time.Duration) {}
+
+var _ contracts.Metrics = noopMetrics{}
 
 func (s *stubGroundingMetrics) ObserveWebSearchGrounding(status string) {
 	s.statuses = append(s.statuses, status)
@@ -315,26 +348,6 @@ func TestGroundAskRequestNilGrounderLeavesRequestUnchanged(t *testing.T) {
 
 	if len(runtime.stages) != 0 || len(metrics.statuses) != 0 {
 		t.Fatalf("stages = %v metrics = %v, want no observations without grounder", runtime.stages, metrics.statuses)
-	}
-}
-
-func TestGroundAskRequestMetricsWithoutGroundingObserver(t *testing.T) {
-	t.Parallel()
-
-	grounder := stubGrounder{ground: func(context.Context, string) (websearch.Result, error) {
-		return websearch.Result{}, errGroundingStub
-	}}
-
-	engine := Engine{Deps: contracts.Deps{
-		Runtime:           &stubGroundingRuntime{},
-		WebSearchGrounder: grounder,
-	}}
-	req := ai.CompletionRequest{Messages: groundingTestMessages()}
-
-	grounding := groundAndApply(t.Context(), engine, &types.MessageContext{}, &req)
-
-	if grounding.applied {
-		t.Fatal("grounding.applied = true, want false after failure with nil metrics")
 	}
 }
 

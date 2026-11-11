@@ -78,7 +78,7 @@ func (c *Client) buildResponseRequestPayload(req *ai.CompletionRequest, mode res
 	}
 
 	if req != nil {
-		adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+		adaptedMessages, err := ai.AdaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
 		if err != nil {
 			return nil, fmt.Errorf("adapt instruction messages: %w", err)
 		}

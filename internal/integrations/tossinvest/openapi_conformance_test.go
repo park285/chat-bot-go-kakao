@@ -7,133 +7,11 @@ import (
 	"encoding/hex"
 	jsonv2 "encoding/json/v2"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
-
-func TestOpenAPIProvenanceMatchesRuntimeOperations(t *testing.T) {
-	provenance, err := loadOpenAPIProvenance()
-	if err != nil {
-		t.Fatalf("loadOpenAPIProvenance() error = %v", err)
-	}
-
-	if provenance.OperationCount != len(runtimeOperations) {
-		t.Fatalf("operation count = %d, want %d", provenance.OperationCount, len(runtimeOperations))
-	}
-
-	if got := canonicalOperationSetSHA256(runtimeOperations[:]); got != provenance.OperationSetSHA256 {
-		t.Fatalf("operation-set SHA-256 = %s, want %s", got, provenance.OperationSetSHA256)
-	}
-}
-
-func TestRuntimeOperationCatalogRejectsStructuralMutations(t *testing.T) {
-	provenance, err := loadOpenAPIProvenance()
-	if err != nil {
-		t.Fatalf("loadOpenAPIProvenance() error = %v", err)
-	}
-
-	binding := provenance.operationSetBinding()
-	methods := []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
-
-	for _, method := range methods {
-		t.Run("business "+method, func(t *testing.T) {
-			operations := slices.Clone(runtimeOperations[:])
-
-			operations[operationPrices].contract.Method = method
-			assertRuntimeOperationsRejected(t, operations, binding)
-		})
-	}
-
-	for _, test := range runtimeOperationMutationCases() {
-		t.Run(test.name, func(t *testing.T) {
-			operations := test.mutate(slices.Clone(runtimeOperations[:]))
-			assertRuntimeOperationsRejected(t, operations, binding)
-		})
-	}
-}
-
-type runtimeOperationMutation struct {
-	name   string
-	mutate func([]runtimeOperation) []runtimeOperation
-}
-
-func runtimeOperationMutationCases() []runtimeOperationMutation {
-	return []runtimeOperationMutation{
-		{
-			name: "second oauth",
-			mutate: func(operations []runtimeOperation) []runtimeOperation {
-				operations[operationPrices].contract = operations[operationToken].contract
-				operations[operationPrices].group = apiGroupOAuth
-
-				return operations
-			},
-		},
-		{
-			name: "wrong business auth",
-			mutate: func(operations []runtimeOperation) []runtimeOperation {
-				operations[operationPrices].contract.Auth = tokenAuthorization
-
-				return operations
-			},
-		},
-		{
-			name: "wrong token auth",
-			mutate: func(operations []runtimeOperation) []runtimeOperation {
-				operations[operationToken].contract.Auth = readAuthorization
-
-				return operations
-			},
-		},
-		{
-			name: "missing operation",
-			mutate: func(operations []runtimeOperation) []runtimeOperation {
-				return operations[:len(operations)-1]
-			},
-		},
-		{
-			name: "extra operation",
-			mutate: func(operations []runtimeOperation) []runtimeOperation {
-				return append(operations, operations[len(operations)-1])
-			},
-		},
-		{
-			name: "wrong path",
-			mutate: func(operations []runtimeOperation) []runtimeOperation {
-				operations[operationPrices].contract.Path += "/drift"
-
-				return operations
-			},
-		},
-		{
-			name: "wrong rate group",
-			mutate: func(operations []runtimeOperation) []runtimeOperation {
-				operations[operationPrices].group = apiGroupStock
-
-				return operations
-			},
-		},
-		{
-			name: "duplicate id",
-			mutate: func(operations []runtimeOperation) []runtimeOperation {
-				operations[operationPrices].id = operationStocks
-
-				return operations
-			},
-		},
-	}
-}
-
-func assertRuntimeOperationsRejected(t *testing.T, operations []runtimeOperation, binding operationSetBinding) {
-	t.Helper()
-
-	if err := validateRuntimeOperations(operations, binding); err == nil {
-		t.Fatal("validateRuntimeOperations() error = nil")
-	}
-}
 
 func TestDecodeOpenAPIProvenanceRejectsMalformedMetadata(t *testing.T) {
 	tests := []struct {
@@ -154,12 +32,8 @@ func TestDecodeOpenAPIProvenanceRejectsMalformedMetadata(t *testing.T) {
 		{name: "uppercase full hash", mutate: func(manifest map[string]any) {
 			manifest["fullSpecSHA256"] = strings.ToUpper(fmt.Sprint(manifest["fullSpecSHA256"]))
 		}},
-		{name: "invalid operation hash", mutate: func(manifest map[string]any) { manifest["operationSetSHA256"] = "not-a-digest" }},
 		{name: "zero size", mutate: func(manifest map[string]any) { manifest["fullSpecBytes"] = 0 }},
 		{name: "oversize", mutate: func(manifest map[string]any) { manifest["fullSpecBytes"] = maxOpenAPISpecBytes + 1 }},
-		{name: "wrong count", mutate: func(manifest map[string]any) { manifest["operationCount"] = exactOperationCount + 1 }},
-		{name: "wrong business count", mutate: func(manifest map[string]any) { manifest["businessOperationCount"] = exactBusinessOperationCount - 1 }},
-		{name: "wrong operation digest", mutate: func(manifest map[string]any) { manifest["operationSetSHA256"] = strings.Repeat("0", sha256.Size*2) }},
 	}
 
 	for _, test := range tests {
