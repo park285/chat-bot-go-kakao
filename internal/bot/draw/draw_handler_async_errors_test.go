@@ -304,7 +304,7 @@ func TestHandleIncomingImageDrawEdit_DownloadFailed(t *testing.T) {
 		}
 	})
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, "https://example.invalid/image.png", "더 선명하게", true)
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{RoomID: testRoomID, UserID: testUserID}, "https://example.invalid/image.png", "더 선명하게")
 	h.wait(t)
 
 	assert.Equal(t, []string{"image_download_failed"}, h.replySnapshot())
@@ -314,7 +314,7 @@ func TestHandleIncomingImageDrawEdit_DownloadFailed(t *testing.T) {
 	assert.Contains(t, h.downloadFailures[0], "https://example.invalid/image.png")
 }
 
-func TestHandleDrawImage_PaidWorkGateDeniedRepliesFailure(t *testing.T) {
+func TestHandleDrawImage_PaidWorkGateDeniedLeavesOnlyAdmissionNotice(t *testing.T) {
 	releaseCalls := 0
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
@@ -328,14 +328,17 @@ func TestHandleDrawImage_PaidWorkGateDeniedRepliesFailure(t *testing.T) {
 		}
 	})
 
-	h.ctrl.Deps.AcquirePaidWork = func(context.Context, *types.MessageContext) (func(), bool) {
+	// core admission은 거절할 때 already_processing 안내를 직접 보낸다.
+	h.ctrl.Deps.AcquirePaidWork = func(ctx context.Context, jobMeta *types.MessageContext) (func(), bool) {
+		h.sendReplyWithPolicy(ctx, jobMeta, testAlreadyProcessing, types.ReplyPolicy{})
+
 		return nil, false
 	}
 
 	h.handleDraw(t, "cat", meta)
 	h.wait(t)
 
-	assert.Equal(t, []string{"draw_failed"}, h.replySnapshot())
+	assert.Equal(t, []string{testAlreadyProcessing}, h.replySnapshot())
 	assert.Equal(t, 0, h.creator.calls)
 	assert.Empty(t, h.replier.snapshot())
 	assert.Equal(t, 0, h.metrics.drawAccepted)
@@ -576,7 +579,7 @@ func TestHandleDrawImage_UsesTenMinuteGenerationTimeout(t *testing.T) {
 func TestHandleDrawImage_AlreadyProcessing(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 	h := newDrawHandlerHarness(t)
-	releaseDraw, ok := h.acquireUserLock(t.Context(), meta, types.LockScopeDraw, h.ctrl.Deps.JobTimeout+lockSlack)
+	releaseDraw, ok := h.acquireUserLock(t.Context(), meta, types.LockScopeDraw, 0)
 	require.True(t, ok)
 
 	defer releaseDraw()
@@ -628,20 +631,6 @@ func TestHandleDrawImage_QueueFullLogsWarn(t *testing.T) {
 	assert.Equal(t, privacylog.Ref(testUserID), entries[0]["user_id"])
 }
 
-func TestHandleDrawImage_BannedUser(t *testing.T) {
-	h := newDrawHandlerHarness(t, func(h *drawHandlerHarness) {
-		h.bannedUsers["banned"] = true
-	})
-
-	h.handleDraw(t, "cat", &types.MessageContext{RoomID: testRoomID, UserID: "banned"})
-	h.wait(t)
-
-	assert.Equal(t, 0, h.creator.calls)
-	assert.Empty(t, h.replySnapshot())
-	assert.Equal(t, 1, h.ignored)
-}
-
-// thread 이미지는 Iris graft 경로로 thread를 보존한다.
 func TestHandleDrawImage_ThreadPropagation(t *testing.T) {
 	h := newDrawHandlerHarness(t)
 

@@ -24,7 +24,7 @@ func TestQueueFullNoticeGateAllowsOncePerWindowAcrossGates(t *testing.T) {
 
 	gate, mini := newQueueFullNoticeTestGate(t)
 	// 같은 Valkey를 쓰는 두 번째 gate는 재시작하거나 인계받은 writer를 뜻한다.
-	restarted := newQueueFullNoticeGate(gate.windows, nil)
+	restarted := newQueueFullNoticeGate(gate.windows, slog.New(slog.DiscardHandler))
 
 	if _, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full"); !ok {
 		t.Fatal("first notice should be allowed")
@@ -133,7 +133,7 @@ func newQueueFullNoticeTestGate(t *testing.T) (*queueFullNoticeGate, *miniredis.
 
 	t.Cleanup(client.Close)
 
-	return newQueueFullNoticeGate(ttlwindow.NewValkeyStore(client), nil), mini
+	return newQueueFullNoticeGate(ttlwindow.NewValkeyStore(client), slog.New(slog.DiscardHandler)), mini
 }
 
 func TestHandleAskCommandQueueFullNoticeSuppressedWithinWindow(t *testing.T) {
@@ -143,20 +143,19 @@ func TestHandleAskCommandQueueFullNoticeSuppressedWithinWindow(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
 	first := incomingMessageFromIris(&webhook.Message{
 		Msg:  testAskHello,
 		Room: captureTestRoomID,
-		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID, ChatLogID: testDefaultChatLogID},
 	})
 	svc.HandleIncoming(t.Context(), &first)
 
 	second := incomingMessageFromIris(&webhook.Message{
 		Msg:  "!질문 다시",
 		Room: captureTestRoomID,
-		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID, ChatLogID: testDefaultChatLogID},
 	})
 	svc.HandleIncoming(t.Context(), &second)
 
@@ -187,7 +186,6 @@ func TestHandleAskCommandQueueFullNoticeRetriesAfterSendFailure(t *testing.T) {
 	replier := &stubReplier{err: errors.New("send failed")}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
 	first := incomingMessageFromIris(&webhook.Message{
@@ -211,7 +209,6 @@ func TestHandleAskCommandQueueFullNoticeRetriesAfterSendFailure(t *testing.T) {
 	}
 }
 
-// appliedThenLostStore는 창을 서버에 연 뒤 응답을 잃은 Reserve(결과 불명)를 흉내 낸다.
 type appliedThenLostStore struct {
 	mu     sync.Mutex
 	owners map[string]string
@@ -245,7 +242,7 @@ func TestQueueFullNoticeGateReleasesWindowOpenedByUnknownReserve(t *testing.T) {
 	t.Parallel()
 
 	store := &appliedThenLostStore{owners: map[string]string{}}
-	gate := newQueueFullNoticeGate(store, nil)
+	gate := newQueueFullNoticeGate(store, slog.New(slog.DiscardHandler))
 
 	token, ok := gate.allow(t.Context(), testRoomA, "bot.errors.queue_full")
 	if !ok {

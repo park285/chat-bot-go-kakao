@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -14,13 +15,6 @@ const (
 	HeaderAdminToken  = "X-Admin-Token"
 	HeaderAdminUserID = "X-Admin-User-Id"
 )
-
-type DependencyStatus struct {
-	Valkey   bool `json:"valkey"`
-	Postgres bool `json:"postgres"`
-	Iris     bool `json:"iris"`
-	QuotaDB  bool `json:"quotaDB"`
-}
 
 type RuntimeSummary struct {
 	MetricsEnabled        bool                       `json:"metricsEnabled"`
@@ -51,13 +45,13 @@ type DrawCountersSummary struct {
 }
 
 type StatusResponse struct {
-	Status        string           `json:"status"`
-	StartedAt     string           `json:"startedAt"`
-	UptimeSeconds int64            `json:"uptimeSeconds"`
-	AdminUserID   string           `json:"adminUserId,omitempty"`
-	AdminRole     string           `json:"adminRole,omitempty"`
-	Dependencies  DependencyStatus `json:"dependencies"`
-	Runtime       RuntimeSummary   `json:"runtime"`
+	Status        string                      `json:"status"`
+	StartedAt     string                      `json:"startedAt"`
+	UptimeSeconds int64                       `json:"uptimeSeconds"`
+	AdminUserID   string                      `json:"adminUserId,omitempty"`
+	AdminRole     string                      `json:"adminRole,omitempty"`
+	Dependencies  runtimekit.DependencyStatus `json:"dependencies"`
+	Runtime       RuntimeSummary              `json:"runtime"`
 }
 
 // ErrSessionTargetBusy는 SessionManager.Reset이 대상 잠금 점유로 아무것도 바꾸지 않고 거절했음을 뜻한다.
@@ -82,10 +76,6 @@ type Handler struct {
 }
 
 type adminPrincipalContextKey struct{}
-
-func NewHandler(token string, allowedUserIDs []string, limiter *RateLimiter, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger) *Handler {
-	return NewHandlerWithAuthorizer(NewAuthorizer(token, allowedUserIDs, nil, limiter), startedAt, build, sessions, auditLogger, nil)
-}
 
 func NewHandlerWithAuthorizer(authorizer *Authorizer, startedAt time.Time, build statusBuilder, sessions SessionManager, auditLogger audit.AuditLogger, logger *slog.Logger) *Handler {
 	return &Handler{

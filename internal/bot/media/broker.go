@@ -195,7 +195,7 @@ func (budget *BatchBudget) finish(index int, commit bool) {
 	budget.used -= total
 }
 
-// Assemble은 media ref를 순차 chunk로 읽고 검증하며 type=27에는 공유 budget을 요구한다.
+// type=27에는 공유 budget을 요구한다.
 func (assembler *Assembler) Assemble(
 	ctx context.Context,
 	ref MediaRef,
@@ -209,7 +209,6 @@ func (assembler *Assembler) Assemble(
 	return media, nil
 }
 
-// AssembleWithByteLimit은 caller가 지정한 양수 byte limit을 media type 상한과 함께 적용한다.
 func (assembler *Assembler) AssembleWithByteLimit(
 	ctx context.Context,
 	ref MediaRef,

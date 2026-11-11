@@ -22,10 +22,6 @@ func NewPostgresCursorStore(db *pgxpool.Pool) *PostgresCursorStore {
 }
 
 func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, bool, error) {
-	if s == nil || s.db == nil {
-		return 0, false, nil
-	}
-
 	scope = NormalizeScope(scope)
 	if scope.RoomID == "" || scope.UserID == "" {
 		return 0, false, nil
@@ -68,10 +64,6 @@ func (s *PostgresCursorStore) Rebase(ctx context.Context, scope Scope, cursor in
 }
 
 func (s *PostgresCursorStore) store(ctx context.Context, scope Scope, cursor int64, query, operation string) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-
 	scope = NormalizeScope(scope)
 	if scope.RoomID == "" || scope.UserID == "" || cursor <= 0 {
 		return nil

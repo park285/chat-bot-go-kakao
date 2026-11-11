@@ -7,10 +7,11 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
 type artifactCompanionReplier struct {
@@ -52,7 +53,7 @@ func TestNativeVideoArtifactDeliversReceiptBeforeMarkingAnswerComplete(t *testin
 		t.Fatal(err)
 	}
 
-	staged := contracts.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, ClientRequestID: irisreply.ArtifactClientRequestID(meta, output.Artifact), Artifact: output.Artifact, ReplyText: output.ReplyText}
+	staged := usage.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, ClientRequestID: irisreply.ArtifactClientRequestID(meta, output.Artifact), Artifact: output.Artifact, ReplyText: output.ReplyText}
 	_, delivered := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, false)
 
 	if delivered || !strings.Contains(textReply.command.Markdown, videoURL) || len(textReply.ids) != 1 {
@@ -69,14 +70,14 @@ func TestNativeVideoArtifactDeliversReceiptBeforeMarkingAnswerComplete(t *testin
 
 	outcome, delivered := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, false)
 
-	if !delivered || outcome != contracts.DeliveryFresh || len(textReply.ids) != 2 || textReply.ids[0] != textReply.ids[1] {
+	if !delivered || outcome != botanswer.DeliveryFresh || len(textReply.ids) != 2 || textReply.ids[0] != textReply.ids[1] {
 		t.Fatalf("partial delivery recovery lost stable identity: outcome=%v delivered=%t ids=%v", outcome, delivered, textReply.ids)
 	}
 
 	textReply.outcome = irisreply.DeliveryDuplicate
 	outcome, delivered = sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, false)
 
-	if !delivered || outcome != contracts.DeliveryDuplicate {
+	if !delivered || outcome != botanswer.DeliveryDuplicate {
 		t.Fatalf("confirmed replay=%v/%t", outcome, delivered)
 	}
 }

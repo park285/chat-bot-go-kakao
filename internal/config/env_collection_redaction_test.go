@@ -129,7 +129,7 @@ func TestAdminRoleProblemsRedactUserIDs(t *testing.T) {
 	cfg.AdminUserIDs = []string{knownUserID}
 	cfg.AdminUserRoles = map[string]string{knownUserID: "super", unknownUserID: "operator"}
 
-	err := cfg.Validate()
+	err := cfg.ValidateBot()
 	if err == nil {
 		t.Fatal("Validate() = nil, want ADMIN_USER_ROLES problems")
 	}
@@ -154,8 +154,6 @@ func TestAdminRoleProblemsRedactUserIDs(t *testing.T) {
 	}
 }
 
-// TestLoadSharedRoomDisplayEnvConfigRejectsLegacyGlobalKeys는 방 격리 전 전역 형식(userID:name) 항목을 조용히 버리지 않고
-// config 로드 오류로 거절하는지 고정한다. 오류에는 식별자를 싣지 않는다.
 func TestLoadSharedRoomDisplayEnvConfigRejectsLegacyGlobalKeys(t *testing.T) {
 	tests := []struct {
 		name  string

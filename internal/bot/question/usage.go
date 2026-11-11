@@ -2,6 +2,7 @@ package question
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -20,7 +21,8 @@ import (
 // StatusUnavailable은 조회하지 못한 상태를 성공 값과 구분하는 표시다.
 const StatusUnavailable = "확인 불가"
 
-// ReportProcessingFailure는 주입된 처리 실패 reporter를 호출하며, 미지정이면 durable inbox에 실패를 기록한다.
+var ErrReplyIdentityRequired = errors.New("question reply requires canonical message, user and room identity")
+
 func (d *State) ReportProcessingFailure(ctx context.Context) {
 	if d.ReportFailure != nil {
 		d.ReportFailure(ctx)
@@ -31,7 +33,6 @@ func (d *State) ReportProcessingFailure(ctx context.Context) {
 	webhookinbox.ReportProcessingFailure(ctx)
 }
 
-// UsageStatus는 저장된 일일 토큰 사용량을 표시한다. 저장소 부재나 조회 실패는 StatusUnavailable로 구분한다.
 func (d *State) UsageStatus(ctx context.Context, meta *types.MessageContext) string {
 	if d.Usage == nil || meta == nil {
 		return StatusUnavailable
@@ -51,7 +52,7 @@ func (d *State) LoadPreparationNotice(
 	logger *slog.Logger,
 	meta *types.MessageContext,
 ) (usage.StagedReply, bool, error) {
-	if d.Usage == nil || meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
+	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
 		return usage.StagedReply{}, false, nil
 	}
 
@@ -73,9 +74,8 @@ func (d *State) LoadPreparationNotice(
 	return staged, true, nil
 }
 
-// LoadReply는 정확한 저장 답변을 조회하고 일반 답변에는 세션 삭제 guard를 적용한다.
 func (d *State) LoadReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) (usage.StagedReply, bool, error) {
-	if d.Usage == nil || meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
+	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" {
 		return usage.StagedReply{}, false, nil
 	}
 
@@ -105,14 +105,10 @@ func (d *State) LoadReply(ctx context.Context, logger *slog.Logger, meta *types.
 	return staged, found, nil
 }
 
-// StageReply는 메시지 ID와 전송 대상을 확정한 답변을 저장한다. DB 호출 시작 flag는 성공 receipt가 아니다.
+// DB 호출 시작 flag는 성공 receipt가 아니다.
 func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext, staged usage.StagedReply) (usage.StagedReply, error) {
-	if meta == nil {
-		return staged, nil
-	}
-
-	if strings.TrimSpace(meta.CanonicalMessageID) == "" || strings.TrimSpace(meta.UserID) == "" || strings.TrimSpace(meta.RoomID) == "" {
-		return staged, nil
+	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" || strings.TrimSpace(meta.UserID) == "" || strings.TrimSpace(meta.RoomID) == "" {
+		return usage.StagedReply{}, ErrReplyIdentityRequired
 	}
 
 	staged.CanonicalMessageID = meta.CanonicalMessageID
@@ -133,11 +129,6 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 	if staged.Kind != usage.StagedReplyNotice {
 		staged.ActiveSessionID = meta.ActiveSessionID
 		staged.SessionThreadID = meta.SessionThreadKey()
-	}
-
-	// Usage 저장소가 구성되지 않은 런타임은 outbox 없이 미저장 답변을 그대로 전달한다.
-	if d.Usage == nil {
-		return staged, nil
 	}
 
 	writeCtx, cancel := d.usageWriteContext(ctx)
@@ -164,7 +155,7 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 
 // MarkReplyDelivered는 확인된 전송의 outbox 전달 상태와 예약 usage를 함께 확정한다. 저장소 실패는 false다.
 func (d *State) MarkReplyDelivered(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
-	if d.Usage == nil || meta == nil {
+	if meta == nil {
 		return true
 	}
 
@@ -181,9 +172,8 @@ func (d *State) MarkReplyDelivered(ctx context.Context, logger *slog.Logger, met
 	return true
 }
 
-// ClearReply는 저장된 답변의 정리 전이를 위임한다. Usage 저장소가 없으면 정리할 행이 없으므로 성공한 no-op이다.
 func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
-	if d.Usage == nil || meta == nil {
+	if meta == nil {
 		return true
 	}
 
@@ -200,7 +190,7 @@ func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types
 	return true
 }
 
-// BlockReply는 확인된 terminal conflict를 저장소에 기록한다. Usage 저장소 부재나 기록 실패는 false다.
+// Usage 저장소 부재나 기록 실패는 false다.
 func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
 	if d.Usage == nil || meta == nil {
 		return false
@@ -226,12 +216,7 @@ func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types
 }
 
 func (d *State) usageWriteContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	timeout := d.WriteTimeout
-	if timeout <= 0 {
-		timeout = d.LookupTimeout
-	}
-
-	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	return context.WithTimeout(context.WithoutCancel(ctx), d.WriteTimeout)
 }
 
 func logUsageFailure(logger *slog.Logger, meta *types.MessageContext, err error) {

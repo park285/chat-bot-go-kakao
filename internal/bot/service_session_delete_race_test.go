@@ -112,8 +112,8 @@ func TestHandleAskKeepsSessionLockUntilAskLockIsAcquired(t *testing.T) {
 		t.Fatal("ask did not finish after ask lock acquisition resumed")
 	}
 
-	if generator.calls != 1 || !sessions.appendManaged || sessions.appendSession != sessionID {
-		t.Fatalf("ask completion generator=%d managed=%v session=%q, want old session completed once", generator.calls, sessions.appendManaged, sessions.appendSession)
+	if generator.calls != 1 || sessions.appendSession != sessionID {
+		t.Fatalf("ask completion generator=%d session=%q, want old session completed once", generator.calls, sessions.appendSession)
 	}
 }
 
@@ -191,7 +191,6 @@ func TestHandleAskQueueFailureReleasesResolvedAskLock(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker, Catalog: catalog, MetadataRepo: metadata,
 	})
-	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID, ThreadID: "thread-queue"}

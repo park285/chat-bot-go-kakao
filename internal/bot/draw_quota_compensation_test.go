@@ -106,7 +106,7 @@ func TestDrawGenerationFailureConsumesReservedQuotaAfterProviderAttemptThroughPr
 	svc.drawPool = queue
 	svc.imageCreator = failingQuotaDrawCreator{}
 	svc.imageReplier = quotaDrawImageReplier{}
-	svc.quotaEnforcer = quota.NewEnforcer(repo, 5, svc.logger)
+	svc.quotaEnforcer = quota.NewEnforcer(repo, repo, 5)
 
 	userID := "quota-compensation-user"
 	controller := newDrawPackageController(svc)

@@ -11,20 +11,17 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-// validateResponsesPreset은 Responses provider가 요청을 보낼 수 있는지 기동 시점에 검사한다.
-// 요청 경로는 openaipreset.Client를 쓰지 않으므로 client를 만들지 않고 openaipreset.New가 거부하던
-// 조건(model, api key 순서)만 확인한다. 오류 문구는 기동 실패 로그 검색어라 예전 문구를 그대로 쓴다.
 func validateResponsesPreset(apiKey, defaultModel string, p provider) error {
 	if p != providerOpenAIResponses {
 		return nil
 	}
 
 	if defaultModel == "" {
-		return errors.New("create responses preset client: openaipreset: model is empty")
+		return errors.New("responses model is empty")
 	}
 
 	if apiKey == "" {
-		return errors.New("create responses preset client: open AI compatible JSON generator: llm: openai-compatible api key is empty")
+		return errors.New("responses api key is empty")
 	}
 
 	return nil

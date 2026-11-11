@@ -7,10 +7,10 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/stock"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
@@ -54,9 +54,7 @@ func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageCon
 
 	enqueueCommandJob(ctx, s, string(parse.CommandStock), meta, nil, func(jobCtx context.Context, jobMeta *types.MessageContext) {
 		if err := s.runStockCommand(jobCtx, jobMeta, query); err != nil {
-			if s.logger != nil {
-				s.logger.Warn("stock_command_delivery_failed", slog.Any("error", err), slog.String("room", stockRoomID(jobMeta)))
-			}
+			s.logger.Warn("stock_command_delivery_failed", slog.Any("error", err), slog.String("room", stockRoomID(jobMeta)))
 
 			if errors.Is(err, errStockImageDeliveryUnknown) {
 				// 이미지 전송 오류는 사용자가 카드를 받았는지 확정하지 못하므로 draw와 같이 manual_review로 보낸다.
@@ -97,7 +95,7 @@ func (s *Service) runStockCommand(ctx context.Context, meta *types.MessageContex
 
 	commands := make([]types.ImageReplyCommand, len(images))
 	for index, image := range images {
-		commands[index] = imageReplyCommandWithMIME(meta, image, "image/png")
+		commands[index] = irisreply.ImageReplyCommand(meta, image, "image/png")
 	}
 
 	markCommandSideEffectStarted(ctx)
@@ -126,25 +124,19 @@ func (s *Service) handleStockError(ctx context.Context, meta *types.MessageConte
 			messageKey = "bot.stock.ambiguous"
 			params = []messageprovider.Param{messageprovider.P("Candidates", formatStockCandidates(ambiguous.Candidates))}
 			class = "ambiguous"
-		} else if apiError, ok := errors.AsType[*tossinvest.APIError](err); ok {
-			switch apiError.Kind {
-			case tossinvest.ErrorForbidden:
+		} else if providerError, ok := errors.AsType[*stock.ProviderError](err); ok {
+			class = providerError.Class
+
+			switch {
+			case errors.Is(providerError.Category, stock.ErrProviderAccessBlocked):
 				messageKey = "bot.stock.ip_forbidden"
-				class = "ip_forbidden"
-			case tossinvest.ErrorRateLimited:
+			case errors.Is(providerError.Category, stock.ErrProviderRateLimited):
 				messageKey = "bot.stock.rate_limited"
-				class = "rate_limited"
-			case tossinvest.ErrorBadRequest, tossinvest.ErrorUnauthorized, tossinvest.ErrorNotFound, tossinvest.ErrorProvider:
-				class = "provider_" + string(apiError.Kind)
-			default:
-				class = "provider_unknown"
 			}
 		}
 	}
 
-	if s.logger != nil {
-		s.logger.Warn("stock_cards_failed", slog.String("error_class", class), slog.String("room", stockRoomID(meta)))
-	}
+	s.logger.Warn("stock_cards_failed", slog.String("error_class", class), slog.String("room", stockRoomID(meta)))
 
 	return s.sendReplyWithPolicy(ctx, meta, s.messages.Get(messageKey, params...), types.ReplyPolicy{FailureLog: "send_stock_error_failed"})
 }

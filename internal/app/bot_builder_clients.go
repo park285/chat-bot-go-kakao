@@ -93,7 +93,7 @@ func buildStockCardGenerator(cfg *config.Config) (*stock.CardGenerator, error) {
 		return nil, fmt.Errorf("create Toss Invest client: %w", err)
 	}
 
-	resolver, err := stock.NewResolver(client, nil)
+	resolver, err := stock.NewResolver(client)
 	if err != nil {
 		return nil, fmt.Errorf("create stock resolver: %w", err)
 	}
@@ -116,12 +116,8 @@ func buildStockCardGenerator(cfg *config.Config) (*stock.CardGenerator, error) {
 	return generator, nil
 }
 
-type vertexGeneratorFactory func(context.Context, vertexai.Config) (chatGenerator, error)
-
 func buildChatGenerator(ctx context.Context, in *botBuildInput, openAIClient *openaicompat.Client) (chatGenerator, error) {
-	generator, err := buildChatGeneratorWithVertexFactory(ctx, in, openAIClient, func(ctx context.Context, cfg vertexai.Config) (chatGenerator, error) {
-		return vertexai.NewClient(ctx, cfg)
-	})
+	generator, err := selectChatGenerator(ctx, in, openAIClient)
 	if err != nil {
 		return nil, fmt.Errorf("select chat generator: %w", err)
 	}
@@ -129,12 +125,7 @@ func buildChatGenerator(ctx context.Context, in *botBuildInput, openAIClient *op
 	return generator, nil
 }
 
-func buildChatGeneratorWithVertexFactory(
-	ctx context.Context,
-	in *botBuildInput,
-	openAIClient *openaicompat.Client,
-	vertexFactory vertexGeneratorFactory,
-) (chatGenerator, error) {
+func selectChatGenerator(ctx context.Context, in *botBuildInput, openAIClient *openaicompat.Client) (chatGenerator, error) {
 	provider := in.Cfg.ChatProvider
 
 	switch provider {
@@ -158,11 +149,7 @@ func buildChatGeneratorWithVertexFactory(
 
 		return client, nil
 	case config.ChatProviderVertex:
-		if vertexFactory == nil {
-			return nil, errors.New("vertex ai client factory is required")
-		}
-
-		generator, err := vertexFactory(ctx, vertexai.Config{
+		generator, err := vertexai.NewClient(ctx, vertexai.Config{
 			Project:       in.Cfg.VertexProject,
 			Location:      in.Cfg.VertexLocation,
 			Model:         in.Cfg.ChatModel,
@@ -307,14 +294,14 @@ func directAIClientOptions(in *botBuildInput, provider string) *openaicompat.Cli
 	}
 }
 
-// irisReplyRetryAttempts는 SDK의 /reply 시도 수다. 재시도는 reply outbox와 irisreply sender가 소유하므로 SDK는 한 번만 보낸다.
+// 재시도는 reply outbox와 irisreply sender가 소유하므로 SDK는 한 번만 보낸다.
 const irisReplyRetryAttempts = 1
 
 func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, error) {
 	baseURL := strings.TrimSpace(in.Cfg.IrisBaseURL)
 	botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
 
-	configOptions, err := irisClientOptionsFromConfig(
+	configOptions, err := irisClientOptions(
 		ctx,
 		in.Cfg,
 		in.Logger,
@@ -337,8 +324,7 @@ func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, e
 	return irisClient, nil
 }
 
-// aiRequestTimeout은 SSE 본문 수신까지 포함한 요청 전체 상한이다. !질문 생성도 같은 클라이언트를 쓰므로
-// AI_STREAM_TIMEOUT보다 짧으면 호출자 deadline보다 먼저 답변이 끊긴다.
+// !질문 생성도 같은 클라이언트를 쓰므로 AI_STREAM_TIMEOUT보다 짧으면 호출자 deadline보다 먼저 답변이 끊긴다.
 func aiRequestTimeout(textTimeout, imageTimeout, streamTimeout time.Duration) time.Duration {
 	return max(textTimeout, imageTimeout, streamTimeout)
 }

@@ -18,7 +18,7 @@ import (
 func irisIdentityContext(t *testing.T) context.Context {
 	t.Helper()
 
-	return types.WithCanonicalMessageID(t.Context(), "message:"+t.Name())
+	return webhookinbox.WithCanonicalMessageID(t.Context(), "message:"+t.Name())
 }
 
 func newIrisIdentityTestService(t *testing.T, sessions *stubSessionStore, generator *stubGenerator, replier *stubReplier) *Service {
@@ -31,7 +31,7 @@ func newIrisIdentityTestService(t *testing.T, sessions *stubSessionStore, genera
 }
 
 func TestCanonicalMessageIDFromIrisContextPrefersRuntimeIdentity(t *testing.T) {
-	ctx := types.WithCanonicalMessageID(t.Context(), "source:account:3:4")
+	ctx := webhookinbox.WithCanonicalMessageID(t.Context(), "source:account:3:4")
 
 	if got := canonicalMessageIDFromIrisContext(ctx); got != "source:account:3:4" {
 		t.Fatalf("canonicalMessageIDFromIrisContext() = %q, want runtime identity", got)
@@ -57,9 +57,9 @@ func TestIrisMessageHandlerSeededIdentityReachesService(t *testing.T) {
 	sessions := &stubSessionStore{}
 	replier := &stubReplier{}
 	service := newIrisIdentityTestService(t, sessions, &stubGenerator{reply: structuredAnswerPayload(t, "ok")}, replier)
-	ctx := types.WithCanonicalMessageID(t.Context(), identity)
+	ctx := webhookinbox.WithCanonicalMessageID(t.Context(), identity)
 
-	NewIrisMessageHandler(service).HandleMessage(ctx, &webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}})
+	NewIrisMessageHandler(service).HandleMessage(ctx, &webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123", ChatLogID: testDefaultChatLogID}})
 
 	if len(replier.commands) != 1 {
 		t.Fatalf("reply commands = %d, want 1", len(replier.commands))
@@ -121,10 +121,8 @@ func newIrisIdentityTestRuntime(t *testing.T, service *Service, store webhookinb
 		FinalizeCapacity:    3,
 		PollInterval:        time.Millisecond,
 		ClaimBatchSize:      2,
-		ProcessingLease:     10 * time.Second,
 		RetryBaseDelay:      time.Millisecond,
 		MaxAttempts:         6,
-		TerminalRetention:   time.Hour,
 		PruneInterval:       time.Minute,
 		PruneBatchSize:      1,
 		PruneMaxBatches:     1,

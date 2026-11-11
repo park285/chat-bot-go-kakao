@@ -6,6 +6,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -15,10 +16,10 @@ import (
 )
 
 type sessionStore interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
-	Reset(ctx context.Context, roomID, threadID, userID string) error
-	AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
-	AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error
+	Load(ctx context.Context, sessionID string) (session.Session, error)
+	Reset(ctx context.Context, sessionID string) error
+	botanswer.SessionAppender
+	botanswer.GenerationBudgetCompactor
 }
 
 type userPreferencesStore interface {
@@ -39,10 +40,6 @@ type generator interface {
 	Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error)
 }
 
-type ImageGenerator interface {
-	CompleteWithImage(ctx context.Context, req ai.ImageCompletionRequest) (string, error)
-}
-
 type markdownReplier interface {
 	SendMarkdownReplyConfirmed(ctx context.Context, command types.MarkdownReplyCommand) (irisreply.DeliveryOutcome, error)
 }
@@ -53,6 +50,7 @@ type structuredOutputRenderer interface {
 
 type replier interface {
 	SendReplyConfirmed(ctx context.Context, command types.ReplyCommand) (irisreply.DeliveryOutcome, error)
+	SendFileReplyConfirmed(ctx context.Context, command types.FileReplyCommand) (irisreply.DeliveryOutcome, error)
 }
 
 type promptGuard interface {

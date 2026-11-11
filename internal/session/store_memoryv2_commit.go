@@ -47,19 +47,6 @@ func hashStateJSON(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func sessionScopeID(roomID, threadID, userID string) string {
-	parts := []string{strings.TrimSpace(roomID)}
-	if trimmed := strings.TrimSpace(threadID); trimmed != "" {
-		parts = append(parts, trimmed)
-	}
-
-	if trimmed := strings.TrimSpace(userID); trimmed != "" {
-		parts = append(parts, trimmed)
-	}
-
-	return strings.Join(parts, ":")
-}
-
 func buildMemoryV2CommitParams(
 	sid string,
 	snapshot *memtypes.Snapshot,

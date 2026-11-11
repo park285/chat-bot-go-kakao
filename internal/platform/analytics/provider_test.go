@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// 집합 밖 provider는 저장 전에 거절돼 recordingErrors로 집계되고, console이 받는 groups에 섞이지 않는다.
 func TestObservationValidityFollowsClosedProviderSet(t *testing.T) {
 	t.Parallel()
 

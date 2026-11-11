@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
@@ -21,9 +20,7 @@ const (
 	privacyCanaryChatLogID = "4611686018427387904"
 )
 
-// newPrivacyCapturingLogger는 프로덕션의 sanitize-wrapped handler 대신 raw JSON handler를 쓴다.
-// 중앙 마스킹을 우회해 callsite가 실제로 넘긴 값을 그대로 보기 위한 것이므로, 이 파일의 단언은
-// callsite 위생만 증명하고 end-to-end 로그 파이프라인 위생은 증명하지 않는다.
+// 중앙 마스킹을 우회하는 raw JSON handler라 이 파일의 단언은 callsite 위생만 증명하고 end-to-end 로그 파이프라인 위생은 증명하지 않는다.
 func newPrivacyCapturingLogger() (*slog.Logger, *bytes.Buffer) {
 	buf := &bytes.Buffer{}
 
@@ -88,7 +85,7 @@ type historyErrProfileLookup struct {
 
 func (h *historyErrProfileLookup) ListNicknameHistory(
 	context.Context, string, string, int,
-) ([]chatstats.NicknameHistoryEntry, error) {
+) ([]NicknameHistoryEntry, error) {
 	return nil, errors.New("nickname history backend unavailable")
 }
 
@@ -151,7 +148,7 @@ func TestProfileLookupFailureLogsNoTargetUserID(t *testing.T) {
 		RoomID:    testRoomID,
 		UserID:    "requester-1",
 		ChatLogID: privacyCanaryChatLogID,
-		Mentions:  []types.IncomingMentionTarget{{UserID: privacyCanaryUserID, Nickname: privacyCanaryNickname}},
+		Mentions:  []types.IncomingMentionTarget{{UserID: privacyCanaryUserID, Nickname: privacyCanaryNickname, Len: len([]rune(privacyCanaryNickname))}},
 	}
 
 	ctrl.HandleProfileCommand(t.Context(), meta, parse.ParsedCommand{Prompt: "@" + privacyCanaryNickname})

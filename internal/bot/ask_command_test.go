@@ -88,7 +88,6 @@ func TestAskCommandRejectsBannedUserEarly(t *testing.T) {
 		BannedUserIDs: []string{testBannedUser},
 	})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
 	svc.HandleIncoming(t.Context(), askCommandMessage(testAskCommand, testBannedUser))
@@ -112,7 +111,6 @@ func TestAskCommandResolveActiveSessionFalseReturnsEarly(t *testing.T) {
 		MetadataRepo: &stubMetadataRepoForResolve{},
 	})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
@@ -139,7 +137,6 @@ func TestAskCommandUserLockNotAcquiredReturnsEarly(t *testing.T) {
 	queue := &askCommandRecordingQueue{accept: true}
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
@@ -166,7 +163,6 @@ func TestAskCommandEnqueuesJob(t *testing.T) {
 	queue := &askCommandRecordingQueue{accept: true}
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
 	svc.HandleIncoming(t.Context(), askCommandMessage(testAskCommand, captureTestUserID))
@@ -187,7 +183,6 @@ func TestAskCommandQueueFullFallbackRepliesQueueFull(t *testing.T) {
 	queue := &askCommandRecordingQueue{accept: false}
 	svc := newAskCommandTestService(t, replier, metrics, generator, Options{})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = queue
 
 	svc.HandleIncoming(t.Context(), askCommandMessage(testAskCommand, captureTestUserID))
@@ -238,6 +233,7 @@ func askCommandMessage(text, userID string) *types.IncomingMessage {
 		Text:               text,
 		RoomID:             captureTestRoomID,
 		UserID:             userID,
+		ChatLogID:          testDefaultChatLogID,
 		CanonicalMessageID: "message:ask-test",
 	}
 }

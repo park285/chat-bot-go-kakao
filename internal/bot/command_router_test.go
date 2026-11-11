@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -52,11 +51,7 @@ func TestNewServiceComposesAndReusesCommandRouter(t *testing.T) {
 	)
 	testutil.CloseOnCleanup(t, "svc.Close", svc.Close)
 
-	router, ok := svc.commands.(*commandRouter)
-	if !ok {
-		t.Fatalf("commands = %T, want *commandRouter", svc.commands)
-	}
-
+	router := svc.commands
 	if router.service != svc {
 		t.Fatal("command router was not composed for its owning service")
 	}
@@ -64,45 +59,13 @@ func TestNewServiceComposesAndReusesCommandRouter(t *testing.T) {
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	parsed := parse.ParsedCommand{Kind: parse.CommandAskUsage}
 
-	if !dispatchCommand(withInlineCommandJobs(t.Context()), svc, meta, parsed) {
-		t.Fatal("dispatchCommand() = false, want handled")
+	if !svc.commands.dispatch(t.Context(), meta, parsed) {
+		t.Fatal("dispatch() = false, want handled")
 	}
 
 	if svc.commands != router {
 		t.Fatal("service replaced its composed command router during dispatch")
 	}
-}
-
-func TestDispatchCommandUsesNarrowDispatcherSeam(t *testing.T) {
-	dispatcher := &recordingCommandDispatcher{handled: true}
-	svc := &Service{commands: dispatcher}
-	parsed := parse.ParsedCommand{Kind: parse.CommandAsk}
-
-	if !dispatchCommand(t.Context(), svc, &types.MessageContext{}, parsed) {
-		t.Fatal("dispatchCommand() = false, want injected result")
-	}
-
-	if dispatcher.calls != 1 || dispatcher.lastKind != parse.CommandAsk {
-		t.Fatalf("dispatcher = %+v, want one CommandAsk call", dispatcher)
-	}
-
-	if dispatchCommand(t.Context(), &Service{}, &types.MessageContext{}, parsed) {
-		t.Fatal("dispatchCommand() with nil dispatcher = true, want false")
-	}
-}
-
-type recordingCommandDispatcher struct {
-	calls    int
-	handled  bool
-	lastKind parse.CommandKind
-}
-
-func (d *recordingCommandDispatcher) dispatch(_ context.Context, _ *types.MessageContext, parsed parse.ParsedCommand) bool {
-	d.calls++
-
-	d.lastKind = parsed.Kind
-
-	return d.handled
 }
 
 var commandKindDeclPattern = regexp.MustCompile(`(?m)^\s*Command[A-Za-z0-9_]*\s+CommandKind\s*=\s*"([^"]*)"`)

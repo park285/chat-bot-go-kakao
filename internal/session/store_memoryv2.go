@@ -26,7 +26,7 @@ type MemoryV2Runtime struct {
 	generator      memoryV2PatchGenerator
 	budget         memtypes.BudgetPolicy
 	prune          memoryv2.PrunePolicy
-	contextWindows memoryv2.ContextWindowResolver
+	contextWindows ai.ContextWindowResolver
 	ttlSeconds     int
 	defaultModel   string
 	compactTimeout time.Duration
@@ -36,7 +36,6 @@ type MemoryV2Runtime struct {
 	compactMu          sync.Mutex
 	compactInFlight    map[string]struct{}
 	compactPending     map[string]struct{}
-	beforeIdle         func(string)
 	compactPoolMu      sync.Mutex
 	compactPool        *workerpool.ManagedPool
 	compactPoolConfig  workerpool.ManagedConfig
@@ -87,12 +86,15 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 		return errors.New("memoryv2 patch and compaction timeouts must be positive")
 	}
 
+	defaultModel := firstNonEmptyString(opts.DefaultModel, opts.PatchModel)
+	if defaultModel == "" {
+		return errors.New("memoryv2 default model is required")
+	}
+
 	s.memoryV2.logger = opts.Logger
 	s.memoryV2.guard = opts.Guard
-	s.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(opts.ModelContextWindows, opts.ModelContextWindowFallback)
+	s.memoryV2.contextWindows = ai.NewContextWindowResolver(opts.ModelContextWindows, opts.ModelContextWindowFallback)
 	s.memoryV2.repo.SetLogger(opts.Logger)
-
-	defaultModel := resolveMemoryV2DefaultModel(opts)
 
 	s.memoryV2.defaultModel = defaultModel
 
@@ -152,14 +154,13 @@ func mapRecentTurns(turns []memtypes.Turn) []Turn {
 	return mapped
 }
 
-func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid string, managed bool, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
+func (s *Store) appendMemoryV2WithKey(ctx context.Context, sid, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	model = firstNonEmptyString(strings.TrimSpace(model), s.memoryV2.defaultModel)
 
-	_, err := s.memoryV2.repo.AppendExchange(ctx, memoryv2.AppendParams{
+	err := s.memoryV2.repo.AppendExchange(ctx, memoryv2.AppendParams{
 		SID:            sid,
 		RoomID:         roomID,
 		UserID:         userID,
-		ManagedSession: managed,
 		IdempotencyKey: idempotencyKey,
 		UserTurn:       memtypes.Turn{Role: memtypes.RoleUser, Content: prompt},
 		AssistTurn:     memtypes.Turn{Role: memtypes.RoleAssistant, Content: answer},
@@ -195,14 +196,16 @@ func (s *Store) maybeCompactMemoryV2(ctx context.Context, sid string) (bool, err
 	compactedAny := false
 
 	for range maxRuns {
-		snapshot, err := s.memoryV2.repo.Load(ctx, sid)
+		recentMeta, err := s.memoryV2.repo.LoadRecentMeta(ctx, sid)
 		if err != nil {
-			return false, fmt.Errorf("reload snapshot for compaction: %w", err)
+			return false, fmt.Errorf("reload recent meta for compaction: %w", err)
 		}
 
-		compacted, err := s.compactMemoryV2Snapshot(ctx, sid, &snapshot)
+		decision := memoryv2.ShouldCompact(&s.memoryV2.budget, &recentMeta, s.memoryV2.defaultModel, s.memoryV2.contextWindows)
+
+		compacted, err := s.compactMemoryV2WithDecision(ctx, sid, decision)
 		if err != nil {
-			return false, fmt.Errorf("compact memoryv2 snapshot: %w", err)
+			return false, fmt.Errorf("compact memoryv2 with decision: %w", err)
 		}
 
 		if !compacted {
@@ -215,18 +218,8 @@ func (s *Store) maybeCompactMemoryV2(ctx context.Context, sid string) (bool, err
 	return compactedAny, nil
 }
 
-func (s *Store) compactMemoryV2Snapshot(ctx context.Context, sid string, snapshot *memtypes.Snapshot) (bool, error) {
-	decision := memoryv2.ShouldCompact(&s.memoryV2.budget, &snapshot.RecentMeta, s.memoryV2.defaultModel, s.memoryV2.contextWindows)
-
-	compacted, err := s.compactMemoryV2SnapshotWithDecision(ctx, sid, snapshot, decision)
-	if err != nil {
-		return false, fmt.Errorf("compact memoryv2 snapshot with decision: %w", err)
-	}
-
-	return compacted, nil
-}
-
-func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid string, snapshot *memtypes.Snapshot, decision memoryv2.TriggerDecision) (bool, error) {
+// 판정이 압축을 요구할 때만 세션 번들 전체를 읽는다.
+func (s *Store) compactMemoryV2WithDecision(ctx context.Context, sid string, decision memoryv2.TriggerDecision) (bool, error) {
 	if decision.UsedFallbackWindow && s.memoryV2.logger != nil {
 		s.memoryV2.logger.Warn("session_memoryv2_context_window_fallback",
 			slog.String("sid_ref", privacylog.Ref(sid)),
@@ -240,6 +233,20 @@ func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid str
 		return false, nil
 	}
 
+	snapshot, err := s.memoryV2.repo.Load(ctx, sid)
+	if err != nil {
+		return false, fmt.Errorf("load snapshot for compaction: %w", err)
+	}
+
+	compacted, err := s.compactMemoryV2Snapshot(ctx, sid, &snapshot)
+	if err != nil {
+		return false, fmt.Errorf("compact memoryv2 snapshot: %w", err)
+	}
+
+	return compacted, nil
+}
+
+func (s *Store) compactMemoryV2Snapshot(ctx context.Context, sid string, snapshot *memtypes.Snapshot) (bool, error) {
 	compact := memoryv2.ChoosePrefixToCompact(
 		snapshot.Recent,
 		s.memoryV2.budget.TargetTailExchanges,
@@ -285,7 +292,7 @@ func (s *Store) compactMemoryV2SnapshotWithDecision(ctx context.Context, sid str
 		return false, fmt.Errorf("build memoryv2 commit params: %w", err)
 	}
 
-	if _, err := s.memoryV2.repo.CommitCompaction(ctx, commitParams); err != nil {
+	if err := s.memoryV2.repo.CommitCompaction(ctx, commitParams); err != nil {
 		return false, fmt.Errorf("commit memoryv2 compaction: %w", err)
 	}
 

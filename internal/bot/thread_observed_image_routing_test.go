@@ -59,7 +59,7 @@ func TestThreadQuestionUsesObservedImageBeforeMissingTextNotice(t *testing.T) {
 				return &types.ImageDownloadResult{Data: []byte("observed-root"), MIMEType: testMIMEImagePNG}, nil
 			}
 
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+			svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 				Text: "!질문 이 이미지 설명", RoomID: test.roomID, UserID: captureTestUserID,
 				Type: "1", ThreadID: threadReferenceSourceID, ThreadScope: 3,
 				Attachment: test.attachment, CanonicalMessageID: "message:observed-thread",

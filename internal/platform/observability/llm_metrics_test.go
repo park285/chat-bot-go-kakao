@@ -34,8 +34,6 @@ func TestObserveLLMGenerationExposesDurationAndTokenCounters(t *testing.T) {
 	}
 }
 
-// TestObserveLLMGenerationResolvesTailUpToStreamBudget는 120s를 넘는 성공 생성이
-// stream 예산(600s)까지 bucket으로 구분되고, 그 위만 +Inf에 남는지 누적값으로 확인한다.
 func TestObserveLLMGenerationResolvesTailUpToStreamBudget(t *testing.T) {
 	t.Parallel()
 

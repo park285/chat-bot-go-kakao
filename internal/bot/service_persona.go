@@ -12,17 +12,13 @@ import (
 )
 
 func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageContext) {
-	if s == nil {
-		return
-	}
-
-	if s.userPreferences == nil || meta == nil {
+	if meta == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), types.ReplyPolicy{FailureLog: "send_persona_status_failure_message_failed"})
 
 		return
 	}
 
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, s.questionStatus.LookupTimeout)
 	prefs, err := s.userPreferences.Preferences(lookupCtx, meta.UserID)
 
 	cancel()
@@ -47,11 +43,7 @@ func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageCon
 }
 
 func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s == nil {
-		return
-	}
-
-	if s.userPreferences == nil || meta == nil {
+	if meta == nil {
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.change_failed"), types.ReplyPolicy{FailureLog: "send_persona_change_failure_message_failed"})
 
 		return
@@ -66,7 +58,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 		return
 	}
 
-	lookupCtx, cancel := withChildTimeout(ctx, s.questionStatus.LookupTimeout)
+	lookupCtx, cancel := context.WithTimeout(ctx, s.questionStatus.LookupTimeout)
 	err := s.userPreferences.SetPersonaID(lookupCtx, meta.UserID, personaID)
 
 	cancel()
@@ -89,7 +81,7 @@ func handlePersonaSet(ctx context.Context, s *Service, meta *types.MessageContex
 }
 
 func logPersonaPreferenceWriteFailure(s *Service, meta *types.MessageContext, err error) {
-	if s == nil || s.logger == nil || err == nil {
+	if err == nil {
 		return
 	}
 
@@ -117,7 +109,7 @@ func personaChoiceList() string {
 }
 
 func personaDeveloperParts(s *Service, meta *types.MessageContext) persona.DeveloperParts {
-	if s == nil || meta == nil || meta.PersonaID == "" {
+	if meta == nil || meta.PersonaID == "" {
 		return persona.DeveloperParts{}
 	}
 
@@ -134,9 +126,5 @@ func personaDeveloperParts(s *Service, meta *types.MessageContext) persona.Devel
 }
 
 func logPersonaPromptMissing(s *Service, meta *types.MessageContext) {
-	if s == nil || s.logger == nil || meta == nil {
-		return
-	}
-
 	s.logger.Warn("persona_prompt_missing", slog.String("room", meta.RoomID), slog.String("persona", meta.PersonaID))
 }

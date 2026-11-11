@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -18,14 +17,10 @@ import (
 const nickSearchMaxMatches = 50
 
 func (c Controller) HandleNickSearchTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get("bot.nicksearch.usage"), "send_nicksearch_usage_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.nicksearch.usage"), types.ReplyPolicy{FailureLog: "send_nicksearch_usage_message_failed"})
 }
 
 func (c Controller) HandleNickSearchCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
-
 	query := strings.TrimSpace(parsed.Prompt)
 	if query == "" {
 		c.HandleNickSearchTipCommand(ctx, meta, parse.ParsedCommand{})
@@ -51,7 +46,7 @@ func (c Controller) HandleNickSearchCommand(ctx context.Context, meta *types.Mes
 	}
 
 	message := renderNickSearchMessage(query, matches, c.designatedNamesForRoom(meta.RoomID))
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_nicksearch_result_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_nicksearch_result_message_failed"})
 }
 
 func (c Controller) collectNickSearchMatches(ctx context.Context, meta *types.MessageContext, query string) ([]NickSearchMatch, bool) {
@@ -169,11 +164,9 @@ func resolveNickSearchCurrentNicknames(matchByID map[string]*NickSearchMatch, or
 	}
 }
 
-// confirmedCurrentNicknameFromHistory는 최신 닉 변경 이벤트의 NewNickname만 현재 닉으로 신뢰한다.
-// NewNickname이 비어 있으면(탈퇴·닉 삭제 등 old-only 이벤트) 현재 닉을 알 수 없으므로 빈 문자열을
-// 반환해 과거 닉(OldNickname)이 현재 닉처럼 표기되는 것을 막는다. History는 SearchNicknameByExact가
-// 최신순으로 정렬해 넘기므로 history[0]이 최신 이벤트다.
-func confirmedCurrentNicknameFromHistory(history []chatstats.NicknameHistoryEntry) string {
+// NewNickname이 빈 old-only 최신 이벤트(탈퇴·닉 삭제 등)는 현재 닉을 알 수 없어 빈 문자열을 돌려 과거 닉이 현재 닉처럼 보이지 않게 한다.
+// SearchNicknameByExact가 history를 최신순으로 넘기므로 history[0]이 최신 이벤트다.
+func confirmedCurrentNicknameFromHistory(history []NicknameHistoryEntry) string {
 	if len(history) == 0 {
 		return ""
 	}
@@ -217,7 +210,7 @@ func sortNickSearchMatches(matches []NickSearchMatch) {
 }
 
 func nickSearchCurrentNickRank(match NickSearchMatch) int {
-	if displayNickname(match.CurrentNick) == "" {
+	if DisplayNickname(match.CurrentNick) == "" {
 		return 1
 	}
 
@@ -251,7 +244,7 @@ func renderNickSearchMessage(query string, matches []NickSearchMatch, designated
 }
 
 func renderNickSearchMatch(builder *strings.Builder, query string, match NickSearchMatch, designatedNames map[string]string) {
-	currentNick := displayNickname(match.CurrentNick)
+	currentNick := DisplayNickname(match.CurrentNick)
 	if currentNick == "" {
 		currentNick = "(현재 닉 불명)"
 	}
@@ -293,7 +286,7 @@ func nickSearchSourceLabel(sources []NickSearchSource, query string) string {
 }
 
 func (c Controller) sendNickSearchReply(ctx context.Context, meta *types.MessageContext, key, failureLog string) {
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, c.Deps.Messages.Get(key), failureLog)
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(key), types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (c Controller) logNickSearchFailure(meta *types.MessageContext, err error) {

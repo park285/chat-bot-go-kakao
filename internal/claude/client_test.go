@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,12 +16,9 @@ import (
 )
 
 const (
-	testModel = "claude-test-model"
-	// 테스트 스키마·이벤트 map에서 쓰는 JSON "type" 키다.
-	typeKey = "type"
-	// Text block과 테스트 스키마의 JSON "text" 키다.
-	textKey = "text"
-	// Assistant 대화 역할 값이다.
+	testModel     = "claude-test-model"
+	typeKey       = "type"
+	textKey       = "text"
 	roleAssistant = "assistant"
 )
 
@@ -242,8 +240,12 @@ func TestCompleteDoesNotRetryOrExposeProviderErrorBody(t *testing.T) {
 		`{"type":"error","error":{"type":"rate_limit_error","message":"echo user prompt secret"}}`)
 
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}})
-	if !errors.Is(err, ErrProviderRequest) || !strings.Contains(err.Error(), "HTTP 429") {
+	if !errors.Is(err, ErrProviderRequest) || !strings.Contains(err.Error(), "claude status 429 type=rate_limit_error") {
 		t.Fatalf("Complete() error = %v", err)
+	}
+
+	if status, ok := ai.ProviderStatusCode(err); !ok || status != http.StatusTooManyRequests {
+		t.Fatalf("ProviderStatusCode() = (%d, %v), want (429, true)", status, ok)
 	}
 
 	if strings.Contains(err.Error(), "secret") {
@@ -252,6 +254,27 @@ func TestCompleteDoesNotRetryOrExposeProviderErrorBody(t *testing.T) {
 
 	if hits.Load() != 1 {
 		t.Fatalf("provider hits = %d, want 1 (no SDK retry)", hits.Load())
+	}
+}
+
+func TestCompleteTransportErrorKeepsNetErrorWithoutMessage(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+
+	client, err := NewClient(Config{APIKey: "transport-test-key", Model: testModel, BaseURL: server.URL})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+
+	_, err = client.Complete(t.Context(), &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "q"}}})
+	if _, ok := errors.AsType[net.Error](err); !ok || !errors.Is(err, ErrProviderRequest) {
+		t.Fatalf("Complete() error = %v, want net.Error wrapping ErrProviderRequest", err)
+	}
+
+	if strings.Contains(err.Error(), server.URL) || strings.Contains(err.Error(), "refused") {
+		t.Fatalf("transport error message leaked: %v", err)
 	}
 }
 
@@ -383,8 +406,6 @@ func TestCompleteMovesUnsupportedSchemaConstraintsOffTheWire(t *testing.T) {
 	}
 }
 
-// messageSSE는 완성된 Message JSON을 실제 Messages API 스트림 순서로 바꾼다: message_start(빈 content),
-// block마다 content_block_start·(text는 text_delta)·content_block_stop, 이후 message_delta와 message_stop.
 func messageSSE(t *testing.T, messageJSON string) string {
 	t.Helper()
 
@@ -500,7 +521,6 @@ func TestCompleteFailsWhenPauseTurnExceedsContinuationLimit(t *testing.T) {
 	}
 }
 
-// newSequenceServer는 요청마다 다음 SSE 본문을 돌려주고(마지막 본문은 반복) 요청의 마지막 메시지 역할을 기록한다.
 func newSequenceServer(t *testing.T, bodies ...string) (*Client, *atomic.Int32, *atomic.Value) {
 	t.Helper()
 
@@ -533,7 +553,7 @@ func newSequenceServer(t *testing.T, bodies ...string) (*Client, *atomic.Int32, 
 	}))
 	t.Cleanup(server.Close)
 
-	client, err := NewClient(Config{APIKey: "test-key", Model: testModel, BaseURL: server.URL})
+	client, err := NewClient(Config{APIKey: "transport-test-key", Model: testModel, BaseURL: server.URL})
 	if err != nil {
 		t.Fatalf("NewClient() error = %v", err)
 	}

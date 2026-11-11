@@ -59,7 +59,7 @@ func TestHTTPResetManagedAliasesAndActivePointerIntegration(t *testing.T) {
 				active = distinct
 			}
 
-			if _, err := catalog.CreateSession(t.Context(), "room-alias", testAliasOwner, "", active); err != nil {
+			if _, err := catalog.CreateSession(t.Context(), "room-alias", testAliasOwner, active); err != nil {
 				t.Fatal(err)
 			}
 
@@ -119,11 +119,11 @@ func seedManagedTarget(t *testing.T, metadata *session.PGMetadataRepo, catalog *
 		t.Fatal(err)
 	}
 
-	if _, err := catalog.CreateSession(t.Context(), "room-alias", user, thread, id); err != nil {
+	if _, err := catalog.CreateSession(t.Context(), "room-alias", user, id); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := store.AppendTurnPairManagedIdempotent(t.Context(), id, "room-alias", user, content, "answer", ai.TokenUsage{}, "fixture", "seed:"+id); err != nil {
+	if err := store.AppendTurnPairIdempotent(t.Context(), id, "room-alias", user, content, "answer", ai.TokenUsage{}, "fixture", "seed:"+id); err != nil {
 		t.Fatal(err)
 	}
 

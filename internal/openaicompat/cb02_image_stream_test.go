@@ -7,16 +7,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-func TestCB02FailedImageStreamDoesNotReturnPartialPreview_46d97e36(t *testing.T) {
+// partial image는 요청하지 않으므로 모르는 이벤트처럼 JSON만 검증하고 base64는 풀지 않는다.
+func TestCB02PartialImageEventIsIgnored_46d97e36(t *testing.T) {
 	state := &imageGenerationStreamState{}
 
-	partialEvent := `{"type":"response.image_generation_call.partial_image","partial_image_b64":"aGVsbG8="}`
-	if err := processKnownImageGenerationSSEEvent(state, "response.image_generation_call.partial_image", partialEvent, "png"); err != nil {
+	partialEvent := `{"type":"response.image_generation_call.partial_image","partial_image_b64":"%%%"}`
+	if err := processImageSSEEventForTest(state, "response.image_generation_call.partial_image", partialEvent); err != nil {
 		t.Fatalf("partial image event error = %v", err)
-	}
-
-	if len(state.partialImageData) == 0 {
-		t.Fatal("partial image was not captured into preview field")
 	}
 
 	if len(state.imageData) != 0 {
@@ -32,12 +29,12 @@ func TestCB02CompletedImageStreamReturnsFinalImage_46d97e36(t *testing.T) {
 	state := &imageGenerationStreamState{}
 
 	doneEvent := `{"type":"response.output_item.done","item":{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="}}`
-	if err := processKnownImageGenerationSSEEvent(state, "response.output_item.done", doneEvent, "png"); err != nil {
+	if err := processImageSSEEventForTest(state, "response.output_item.done", doneEvent); err != nil {
 		t.Fatalf("output item done event error = %v", err)
 	}
 
 	completedEvent := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="}]}}`
-	if err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, completedEvent, "png"); err != nil {
+	if err := processImageSSEEventForTest(state, responseCompletedEventType, completedEvent); err != nil {
 		t.Fatalf("completed event error = %v", err)
 	}
 
@@ -54,12 +51,12 @@ func TestCodexTerminalImageCallWithoutStatusReturnsFinalImage(t *testing.T) {
 	state := &imageGenerationStreamState{}
 
 	doneEvent := `{"type":"response.output_item.done","item":{"id":"img-1","type":"image_generation_call","output_format":"png","result":"aGVsbG8="}}`
-	if err := processKnownImageGenerationSSEEvent(state, "response.output_item.done", doneEvent, "png"); err != nil {
+	if err := processImageSSEEventForTest(state, "response.output_item.done", doneEvent); err != nil {
 		t.Fatalf("output item done event error = %v", err)
 	}
 
 	completedEvent := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","output_format":"png","result":"aGVsbG8="}]}}`
-	if err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, completedEvent, "png"); err != nil {
+	if err := processImageSSEEventForTest(state, responseCompletedEventType, completedEvent); err != nil {
 		t.Fatalf("completed event error = %v", err)
 	}
 
@@ -92,7 +89,7 @@ func TestCodexNonFinalOutputItemDefersToCompletedResponse(t *testing.T) {
 			state := &imageGenerationStreamState{}
 			doneEvent := `{"type":"response.output_item.done","item":` + test.item + `}`
 
-			if err := processKnownImageGenerationSSEEvent(state, "response.output_item.done", doneEvent, "png"); err != nil {
+			if err := processImageSSEEventForTest(state, "response.output_item.done", doneEvent); err != nil {
 				t.Fatalf("non-final output item error = %v", err)
 			}
 
@@ -101,7 +98,7 @@ func TestCodexNonFinalOutputItemDefersToCompletedResponse(t *testing.T) {
 			}
 
 			completedEvent := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","output_format":"png","result":"aGVsbG8="}]}}`
-			if err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, completedEvent, "png"); err != nil {
+			if err := processImageSSEEventForTest(state, responseCompletedEventType, completedEvent); err != nil {
 				t.Fatalf("completed event error = %v", err)
 			}
 
@@ -118,7 +115,7 @@ func TestCodexCompletedResponseOwnsImageFinality(t *testing.T) {
 			state := &imageGenerationStreamState{}
 			doneEvent := `{"type":"response.output_item.done","item":{"id":"img-1","type":"image_generation_call","status":"` + status + `","output_format":"png","result":"aGVsbG8="}}`
 
-			if err := processKnownImageGenerationSSEEvent(state, "response.output_item.done", doneEvent, "png"); err != nil {
+			if err := processImageSSEEventForTest(state, "response.output_item.done", doneEvent); err != nil {
 				t.Fatalf("non-final output item error = %v", err)
 			}
 
@@ -127,7 +124,7 @@ func TestCodexCompletedResponseOwnsImageFinality(t *testing.T) {
 			}
 
 			completedEvent := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","status":"` + status + `","output_format":"png","result":"aGVsbG8="}]}}`
-			if err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, completedEvent, "png"); err != nil {
+			if err := processImageSSEEventForTest(state, responseCompletedEventType, completedEvent); err != nil {
 				t.Fatalf("completed event error = %v", err)
 			}
 
@@ -142,7 +139,7 @@ func TestCompletedResponseFailedImageCallReturnsNoImage(t *testing.T) {
 	state := &imageGenerationStreamState{}
 	payload := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[{"id":"img-1","type":"image_generation_call","status":"failed"}]}}`
 
-	err := processKnownImageGenerationSSEEvent(state, responseCompletedEventType, payload, "png")
+	err := processImageSSEEventForTest(state, responseCompletedEventType, payload)
 	if err != nil {
 		t.Fatalf("failed image call completion error = %v, want nil", err)
 	}
@@ -153,6 +150,33 @@ func TestCompletedResponseFailedImageCallReturnsNoImage(t *testing.T) {
 
 	if len(state.imageData) != 0 {
 		t.Fatalf("failed image call imageData = %q, want empty", state.imageData)
+	}
+}
+
+func TestCompletedResponseClassifiesImageCallAfterOutputItemImage(t *testing.T) {
+	doneEvent := `{"type":"response.output_item.done","item":{"id":"img-1","type":"image_generation_call","status":"completed","result":"aGVsbG8="}}`
+
+	for _, test := range []struct {
+		name string
+		item string
+	}{
+		{name: "received result marked failed", item: `{"id":"img-1","type":"image_generation_call","status":"failed","result":"aGVsbG8="}`},
+		{name: "different invalid base64", item: `{"id":"img-2","type":"image_generation_call","status":"completed","result":"%%%"}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state := &imageGenerationStreamState{}
+
+			if err := processImageSSEEventForTest(state, "response.output_item.done", doneEvent); err != nil {
+				t.Fatalf("output item done event error = %v", err)
+			}
+
+			completedEvent := `{"type":"response.completed","response":{"id":"resp-1","model":"gpt-test","status":"completed","output":[` + test.item + `]}}`
+
+			err := processImageSSEEventForTest(state, responseCompletedEventType, completedEvent)
+			if !errors.Is(err, ai.ErrMalformedProviderEnvelope) {
+				t.Fatalf("completed event error = %v, want %v", err, ai.ErrMalformedProviderEnvelope)
+			}
+		})
 	}
 }
 

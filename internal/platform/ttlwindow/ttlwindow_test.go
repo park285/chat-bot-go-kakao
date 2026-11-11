@@ -8,7 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
 
-// 실제 Valkey로 SET NX PX와 DELIFEQ의 창 의미를 확인한다.
 func TestValkeyStoreReserveOnceAndReleaseOnlyOwnToken(t *testing.T) {
 	t.Parallel()
 

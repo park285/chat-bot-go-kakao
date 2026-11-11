@@ -12,18 +12,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// ResolveQuestionSession은 session 락 안에서 질문의 inbound thread 또는 root를 복원하고 없으면 생성한다.
 // 활성 포인터는 갱신하지만 다른 root의 대화 재사용 근거로 읽지 않는다.
 func (s Controller) ResolveQuestionSession(ctx context.Context, meta *types.MessageContext) error {
-	if s.Deps.Catalog == nil {
-		return nil
-	}
-
 	if s.Deps.MetadataRepo == nil {
 		return errors.New("resolve question session: session metadata repository is unavailable")
 	}
 
-	// DEC-20260906-chatbotgo-thread-session-isolation: 새 root는 분리하되 같은 root 재처리는 저장된 owner로 수렴한다.
+	// 새 root는 분리하되 같은 root 재처리는 저장된 owner로 수렴한다.
 	threadID := strings.TrimSpace(meta.ObservedThreadID)
 	if threadID == "" {
 		threadID = meta.SessionThreadKey()
@@ -49,10 +44,6 @@ func (s Controller) ResolveActiveSession(ctx context.Context, meta *types.Messag
 }
 
 func (s Controller) resolveSession(ctx context.Context, meta *types.MessageContext, create bool) error {
-	if s.Deps.Catalog == nil {
-		return nil
-	}
-
 	if s.Deps.MetadataRepo == nil {
 		return errors.New("resolve active session: session metadata repository is unavailable")
 	}
@@ -187,12 +178,12 @@ func (s Controller) createRootSession(ctx context.Context, meta *types.MessageCo
 
 func (s Controller) HandleResetCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	if err := s.ResetTarget(ctx, meta); err != nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), "send_session_reset_failure_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.errors.session_reset_failed"), types.ReplyPolicy{FailureLog: "send_session_reset_failure_message_failed"})
 
 		return
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), "send_session_reset_message_failed")
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.reset.done"), types.ReplyPolicy{FailureLog: "send_session_reset_message_failed"})
 }
 
 func (s Controller) resetSession(ctx context.Context, meta *types.MessageContext) error {
@@ -200,8 +191,7 @@ func (s Controller) resetSession(ctx context.Context, meta *types.MessageContext
 		return errors.New("reset requires a resolved managed session")
 	}
 
-	keys := meta.SessionKeyArgs()
-	if err := s.Deps.Sessions.Reset(ctx, keys.RoomID, keys.ThreadID, keys.UserID); err != nil {
+	if err := s.Deps.Sessions.Reset(ctx, meta.ActiveSessionID); err != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("session_reset_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 		}
@@ -209,7 +199,7 @@ func (s Controller) resetSession(ctx context.Context, meta *types.MessageContext
 		return fmt.Errorf("reset session store: %w", err)
 	}
 
-	if meta.ActiveSessionID != "" && s.Deps.MetadataRepo != nil {
+	if s.Deps.MetadataRepo != nil {
 		if resetErr := s.Deps.MetadataRepo.ResetTurnCount(ctx, meta.ActiveSessionID); resetErr != nil {
 			return fmt.Errorf("reset session metadata: %w", resetErr)
 		}

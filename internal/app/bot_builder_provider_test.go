@@ -9,7 +9,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/vertexai"
 )
 
-func TestBuildChatGeneratorSelectsClaudeWithStructuredOutputs(t *testing.T) {
+func TestBuildChatGeneratorSelectsClaude(t *testing.T) {
 	t.Parallel()
 
 	in := &botBuildInput{Cfg: &config.Config{
@@ -19,17 +19,13 @@ func TestBuildChatGeneratorSelectsClaudeWithStructuredOutputs(t *testing.T) {
 		ChatModel:       "claude-opus-5-5",
 	}}
 
-	got, err := buildChatGeneratorWithVertexFactory(t.Context(), in, nil, nil)
+	got, err := selectChatGenerator(t.Context(), in, nil)
 	if err != nil {
-		t.Fatalf("buildChatGeneratorWithVertexFactory() error = %v", err)
+		t.Fatalf("selectChatGenerator() error = %v", err)
 	}
 
 	if _, ok := got.(*claude.Client); !ok {
 		t.Fatalf("generator = %T, want *claude.Client", got)
-	}
-
-	if err := requireStructuredOutputProvider(got); err != nil {
-		t.Fatalf("requireStructuredOutputProvider() error = %v", err)
 	}
 }
 
@@ -41,12 +37,12 @@ func TestBuildChatGeneratorRejectsClaudeWithoutKey(t *testing.T) {
 		ChatModel:    "claude-opus-5-5",
 	}}
 
-	if _, err := buildChatGeneratorWithVertexFactory(t.Context(), in, nil, nil); err == nil || !strings.Contains(err.Error(), "claude api key is required") {
-		t.Fatalf("buildChatGeneratorWithVertexFactory() error = %v", err)
+	if _, err := selectChatGenerator(t.Context(), in, nil); err == nil || !strings.Contains(err.Error(), "claude api key is required") {
+		t.Fatalf("selectChatGenerator() error = %v", err)
 	}
 }
 
-func TestBuildChatGeneratorSelectsGeminiAPIWithStructuredOutputs(t *testing.T) {
+func TestBuildChatGeneratorSelectsGeminiAPI(t *testing.T) {
 	t.Parallel()
 
 	in := &botBuildInput{Cfg: &config.Config{
@@ -56,16 +52,12 @@ func TestBuildChatGeneratorSelectsGeminiAPIWithStructuredOutputs(t *testing.T) {
 		ChatModel:           "gemini-4-argon",
 	}}
 
-	got, err := buildChatGeneratorWithVertexFactory(t.Context(), in, nil, nil)
+	got, err := selectChatGenerator(t.Context(), in, nil)
 	if err != nil {
-		t.Fatalf("buildChatGeneratorWithVertexFactory() error = %v", err)
+		t.Fatalf("selectChatGenerator() error = %v", err)
 	}
 
 	if _, ok := got.(*vertexai.Client); !ok {
 		t.Fatalf("generator = %T, want *vertexai.Client", got)
-	}
-
-	if err := requireStructuredOutputProvider(got); err != nil {
-		t.Fatalf("requireStructuredOutputProvider() error = %v", err)
 	}
 }

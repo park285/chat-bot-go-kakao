@@ -50,19 +50,16 @@ type ValkeySessionCatalog struct {
 	sessionLocks *memoryv2.SessionLocker
 }
 
-// NewValkeySessionCatalog는 Valkey 세션 카탈로그를 생성한다.
 func NewValkeySessionCatalog(client valkey.Client, sessionTTL time.Duration) *ValkeySessionCatalog {
 	return &ValkeySessionCatalog{client: client, sessionTTL: sessionTTL, sessionLocks: memoryv2.DefaultSessionLocker()}
 }
 
 // CreateSession은 이미 영속화된 metadata의 동일 ID를 인덱스와 active pointer에 공개한다.
-func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID, threadID, sessionID string) (SessionRef, error) {
+func (c *ValkeySessionCatalog) CreateSession(ctx context.Context, roomID, userID, sessionID string) (SessionRef, error) {
 	ref := SessionRef{SessionID: sessionID, LastActivity: time.Now().UTC().Truncate(time.Second)}
 	if err := c.setActiveSessionAt(ctx, roomID, userID, sessionID, ref.LastActivity); err != nil {
 		return SessionRef{}, fmt.Errorf("create session publication: %w", err)
 	}
-
-	_ = threadID
 
 	return ref, nil
 }
@@ -81,7 +78,7 @@ func (c *ValkeySessionCatalog) DeleteSession(ctx context.Context, roomID, userID
 	locker.Lock(sessionID)
 	defer locker.Unlock(sessionID)
 
-	deleteKeys := append(sessionLifecycleKeys(sessionID), memoryv2.PinnedKey(sessionID))
+	deleteKeys := append(memoryv2.SessionBundleKeys(sessionID), memoryv2.PinnedKey(sessionID))
 
 	results := client.DoMulti(ctx,
 		client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(sessionID).Build(),
@@ -214,7 +211,6 @@ func (c *ValkeySessionCatalog) ClearActiveSession(ctx context.Context, roomID, u
 	return nil
 }
 
-// PinSession은 세션을 고정하여 자동 만료를 방지한다.
 func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string) error {
 	if !ValidateSessionID(sessionID) {
 		return fmt.Errorf("pin session: %w", errInvalidSessionID)
@@ -234,7 +230,7 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 	commands := []valkey.Completed{
 		builder.Set().Key(memoryv2.PinnedKey(sessionID)).Value("1").Build(),
 	}
-	for _, key := range sessionLifecycleKeys(sessionID) {
+	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
 		commands = append(commands, builder.Persist().Key(key).Build())
 	}
 
@@ -249,7 +245,6 @@ func (c *ValkeySessionCatalog) PinSession(ctx context.Context, sessionID string)
 	return nil
 }
 
-// UnpinSession은 세션 고정을 해제하고 TTL을 재설정한다.
 func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID string) error {
 	if !ValidateSessionID(sessionID) {
 		return fmt.Errorf("unpin session: %w", errInvalidSessionID)
@@ -270,7 +265,7 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 	commands := []valkey.Completed{
 		builder.Del().Key(memoryv2.PinnedKey(sessionID)).Build(),
 	}
-	for _, key := range sessionLifecycleKeys(sessionID) {
+	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
 		commands = append(commands, builder.Expire().Key(key).Seconds(ttlSec).Build())
 	}
 
@@ -285,17 +280,53 @@ func (c *ValkeySessionCatalog) UnpinSession(ctx context.Context, sessionID strin
 	return nil
 }
 
-func sessionStorageKeys(sessionID string) []string {
-	return memoryv2.SessionBundleKeys(sessionID)
+// 돌려준 cursor가 0이면 순회가 끝난 것이다.
+// 돌려준 키는 SessionIndexMembers와 GhostPrune에만 넘기는 불투명 값이다.
+func (c *ValkeySessionCatalog) ScanSessionIndexKeys(ctx context.Context, cursor uint64, count int64) ([]string, uint64, error) {
+	client, err := c.clientOrError()
+	if err != nil {
+		return nil, 0, fmt.Errorf("scan session indexes client: %w", err)
+	}
+
+	scan, err := client.Do(ctx, client.B().Scan().Cursor(cursor).Match(memoryv2.SessionIndexScanPattern).Count(count).Build()).AsScanEntry()
+	if err != nil {
+		return nil, 0, fmt.Errorf("scan session index keys: %w", err)
+	}
+
+	return scan.Elements, scan.Cursor, nil
 }
 
-func sessionLifecycleKeys(sessionID string) []string {
-	return sessionStorageKeys(sessionID)
+// 응답이 nil이면 exists가 false다.
+func (c *ValkeySessionCatalog) SessionIndexMembers(ctx context.Context, indexKey string) (sessionIDs []string, exists bool, err error) {
+	client, err := c.clientOrError()
+	if err != nil {
+		return nil, false, fmt.Errorf("session index members client: %w", err)
+	}
+
+	resp := client.Do(ctx, client.B().Zrange().Key(indexKey).Min("0").Max("-1").Build())
+	if respErr := resp.Error(); respErr != nil {
+		if valkey.IsValkeyNil(respErr) {
+			return nil, false, nil
+		}
+
+		return nil, false, fmt.Errorf("read session index members: %w", respErr)
+	}
+
+	sessionIDs, err = resp.AsStrSlice()
+	if err != nil {
+		if valkey.IsValkeyNil(err) {
+			return nil, false, nil
+		}
+
+		return nil, false, fmt.Errorf("decode session index members: %w", err)
+	}
+
+	return sessionIDs, true, nil
 }
 
 // GhostPrune는 메타데이터 조회 전에 읽은 후보 중 유효하지 않은 인덱스 엔트리만 제거한다.
 // 조회 도중 새로 추가된 세션을 유효 목록에 없다는 이유로 삭제하지 않는다.
-func (c *ValkeySessionCatalog) GhostPrune(ctx context.Context, roomID, userID string, candidateSessionIDs []string, validSessionIDs map[string]struct{}) (int, error) {
+func (c *ValkeySessionCatalog) GhostPrune(ctx context.Context, indexKey string, candidateSessionIDs []string, validSessionIDs map[string]struct{}) (int, error) {
 	client, err := c.clientOrError()
 	if err != nil {
 		return 0, fmt.Errorf("ghost prune client: %w", err)
@@ -314,7 +345,7 @@ func (c *ValkeySessionCatalog) GhostPrune(ctx context.Context, roomID, userID st
 		return 0, nil
 	}
 
-	removeResp := client.Do(ctx, client.B().Zrem().Key(memoryv2.SessionIndexKey(roomID, userID)).Member(invalid...).Build())
+	removeResp := client.Do(ctx, client.B().Zrem().Key(indexKey).Member(invalid...).Build())
 	if removeErr := removeResp.Error(); removeErr != nil {
 		return 0, fmt.Errorf("ghost prune remove sessions: %w", removeErr)
 	}

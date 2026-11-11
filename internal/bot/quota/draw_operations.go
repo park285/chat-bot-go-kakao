@@ -43,16 +43,11 @@ type DrawOperations interface {
 }
 
 func (e *Enforcer) drawRepo() (*PostgresRepo, error) {
-	if e == nil {
+	if e == nil || e.draws == nil || e.draws.db == nil {
 		return nil, ErrUnavailable
 	}
 
-	r, ok := e.repo.(*PostgresRepo)
-	if !ok || r == nil || r.db == nil {
-		return nil, ErrUnavailable
-	}
-
-	return r, nil
+	return e.draws, nil
 }
 
 func (e *Enforcer) ReserveDraw(ctx context.Context, meta *types.MessageContext, exempt bool, lease time.Duration) (_ DrawOperation, resultErr error) {

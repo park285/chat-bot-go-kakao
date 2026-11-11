@@ -6,18 +6,6 @@ import (
 	"time"
 )
 
-func TestConfigValidationAllowsAbsentCommandWorkerProfile(t *testing.T) {
-	t.Parallel()
-
-	cfg := &Config{}
-
-	cfg.AIStreamTimeout = 10 * time.Minute
-
-	if problems := cfg.validateCommandTimeoutBudget(); len(problems) != 0 {
-		t.Fatalf("validateCommandTimeoutBudget() = %q, want absent profile accepted", problems)
-	}
-}
-
 func TestConfigValidationRejectsPartialCommandWorkerProfile(t *testing.T) {
 	t.Parallel()
 
@@ -36,6 +24,8 @@ func TestConfigValidationRejectsPartialCommandWorkerProfile(t *testing.T) {
 			cfg := &Config{}
 
 			cfg.AIStreamTimeout = 10 * time.Minute
+			cfg.CommandImageJobTimeout = 135 * time.Second
+			cfg.ImageVisionTimeout = 90 * time.Second
 			cfg.CommandAskJobTimeout = test.ask
 			cfg.CommandCleanupTimeout = test.cleanup
 

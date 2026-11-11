@@ -270,3 +270,44 @@ func TestCountInputTokensServerErrorStaysProviderStatus(t *testing.T) {
 		t.Fatalf("ProviderStatusCode() = (%d, %t), want (%d, true)", status, ok, http.StatusBadGateway)
 	}
 }
+
+func TestCountInputTokensErrorBodyUsesProviderErrorBodyLimit(t *testing.T) {
+	t.Parallel()
+
+	envelope := `{"error":{"message":"%s","type":"invalid_request_error","code":"unknown_parameter","param":"temperature"}}`
+	paddingAtLimit := maxProviderErrorBodyBytes - len(fmt.Sprintf(envelope, ""))
+
+	tests := []struct {
+		name     string
+		padding  int
+		wantCode string
+	}{
+		{name: "at limit", padding: paddingAtLimit, wantCode: "unknown_parameter"},
+		{name: "over limit", padding: paddingAtLimit + 1, wantCode: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusBadRequest)
+				writeTestJSONResponse(t, w, fmt.Sprintf(envelope, strings.Repeat("a", tt.padding)))
+			}))
+			defer server.Close()
+
+			client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
+
+			_, err := client.CountInputTokens(t.Context(), &ai.CompletionRequest{
+				Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
+			})
+			if !errors.Is(err, ai.ErrInputTokenCountUnsupported) || !ai.IsProviderStatus(err, http.StatusBadRequest) {
+				t.Fatalf("CountInputTokens() error = %v, want unsupported provider status 400", err)
+			}
+
+			if got := ai.ProviderErrorCode(err); got != tt.wantCode {
+				t.Fatalf("ProviderErrorCode() = %q, want %q", got, tt.wantCode)
+			}
+		})
+	}
+}

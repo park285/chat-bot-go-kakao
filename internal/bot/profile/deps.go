@@ -51,12 +51,8 @@ func (c Controller) nicknameHistoryDisplayLimit(roomID, userID string) int {
 	return defaultNicknameHistoryDisplayLimit
 }
 
-//nolint:interfacebloat // 프로필 조회 + 닉네임 이력 + 이미지 응답 런타임 경계.
 type Runtime interface {
-	SendReplyWithLog(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
-	RejectIfBanned(meta *types.MessageContext) bool
+	types.PolicyReplier
 	DownloadProfileMedia(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
 	SendImageReply(ctx context.Context, cmd types.ImageReplyCommand) error
-	MentionTargetsWithPromptNames(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget
-	ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand
 }

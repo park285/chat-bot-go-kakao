@@ -159,8 +159,6 @@ func TestMergePatchTrimsTargetIDWhenMatchingExistingItem(t *testing.T) {
 	}
 }
 
-// 값 반환 시그니처는 순수성을 암시하지만 upsert들은 슬라이스를 제자리 변경하고 여유 용량에
-// append한다. 복제가 없으면 입력 state와 직전 반환값이 함께 덮인다.
 func TestMergePatchLeavesTheInputStateAndPriorResultIntact(t *testing.T) {
 	t.Parallel()
 

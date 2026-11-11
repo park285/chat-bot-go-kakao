@@ -1,7 +1,6 @@
 package draw
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 	"unicode/utf8"
@@ -39,39 +38,7 @@ func drawStateMetaToMessageMeta(meta drawStateMeta) *types.MessageContext {
 	}
 }
 
-func drawStateStoreKeys(meta *types.MessageContext) ([]string, error) {
-	keys, err := drawStateTaggedScopes(meta)
-	if err != nil {
-		return nil, fmt.Errorf("resolve draw state store keys: %w", err)
-	}
-
-	return keys, nil
-}
-
-func drawStateLookupScopes(meta *types.MessageContext) ([]string, error) {
-	keys, err := drawStateTaggedScopes(meta)
-	if err != nil {
-		return nil, fmt.Errorf("resolve draw state lookup scopes: %w", err)
-	}
-
-	return keys, nil
-}
-
-func drawStateTaggedScopes(meta *types.MessageContext) ([]string, error) {
-	keys, err := buildDrawStateKeys(meta, func(encodedRoom, encodedUser, scope string) string {
-		return drawStateKeyPrefix + "{" + encodedRoom + ":" + encodedUser + "}:" + scope + ":" + encodedUser
-	})
-	if err != nil {
-		return nil, fmt.Errorf("build tagged draw state scopes: %w", err)
-	}
-
-	return keys, nil
-}
-
-func buildDrawStateKeys(
-	meta *types.MessageContext,
-	build func(encodedRoom, encodedUser, scope string) string,
-) ([]string, error) {
+func drawStateKeys(meta *types.MessageContext) ([]string, error) {
 	if meta == nil {
 		return nil, ErrDrawStateCoordinationKey
 	}
@@ -83,30 +50,31 @@ func buildDrawStateKeys(
 		return nil, ErrDrawStateCoordinationKey
 	}
 
-	encodedRoom := escapeDrawStateKeyPart(room)
 	encodedUser := escapeDrawStateKeyPart(user)
+	prefix := drawStateKeyPrefix + "{" + escapeDrawStateKeyPart(room) + ":" + encodedUser + "}:"
+	suffix := ":" + encodedUser
 
 	if tid := strings.TrimSpace(meta.ObservedThreadID); tid != "" {
-		keys := []string{build(encodedRoom, encodedUser, pendingScopeThread+escapeDrawStateKeyPart(tid))}
+		keys := []string{prefix + pendingScopeThread + escapeDrawStateKeyPart(tid) + suffix}
 
-		if isOpenChat(meta) {
-			keys = append(keys, build(encodedRoom, encodedUser, pendingScopeAnchor+escapeDrawStateKeyPart(tid)))
+		if types.IsOpenChatContext(meta) {
+			keys = append(keys, prefix+pendingScopeAnchor+escapeDrawStateKeyPart(tid)+suffix)
 		}
 
 		return keys, nil
 	}
 
 	if tid := strings.TrimSpace(meta.ThreadID); tid != "" {
-		return []string{build(encodedRoom, encodedUser, pendingScopeThread+escapeDrawStateKeyPart(tid))}, nil
+		return []string{prefix + pendingScopeThread + escapeDrawStateKeyPart(tid) + suffix}, nil
 	}
 
-	if isOpenChat(meta) {
+	if types.IsOpenChatContext(meta) {
 		if anchor := strings.TrimSpace(meta.ChatLogID); anchor != "" {
-			return []string{build(encodedRoom, encodedUser, pendingScopeAnchor+escapeDrawStateKeyPart(anchor))}, nil
+			return []string{prefix + pendingScopeAnchor + escapeDrawStateKeyPart(anchor) + suffix}, nil
 		}
 	}
 
-	return []string{build(encodedRoom, encodedUser, pendingScopeRoomRoot)}, nil
+	return []string{prefix + pendingScopeRoomRoot + suffix}, nil
 }
 
 func escapeDrawStateKeyPart(raw string) string {

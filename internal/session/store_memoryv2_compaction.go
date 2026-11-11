@@ -54,10 +54,6 @@ func (r *MemoryV2Runtime) markPendingCompaction(sid string) {
 }
 
 func (r *MemoryV2Runtime) finishCompaction(sid string) bool {
-	if r.beforeIdle != nil {
-		r.beforeIdle(sid)
-	}
-
 	r.compactMu.Lock()
 	defer r.compactMu.Unlock()
 

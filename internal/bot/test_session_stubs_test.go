@@ -13,7 +13,7 @@ type stubCatalogForResolve struct {
 	setActiveID     string
 }
 
-func (c *stubCatalogForResolve) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
+func (c *stubCatalogForResolve) CreateSession(_ context.Context, _, _, sessionID string) (session.SessionRef, error) {
 	return session.SessionRef{SessionID: sessionID}, c.createErr
 }
 

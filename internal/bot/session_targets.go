@@ -12,10 +12,6 @@ import (
 )
 
 func (s *Service) SessionTargets() admin.SessionManager {
-	if s == nil {
-		return nil
-	}
-
 	return sessionTargets{service: s}
 }
 
@@ -35,7 +31,7 @@ func (m sessionTargets) Load(ctx context.Context, roomID, threadID, userID strin
 		return session.Session{}, nil
 	}
 
-	loaded, err := m.service.sessions.Load(ctx, target.ActiveSessionID, "", "")
+	loaded, err := m.service.sessions.Load(ctx, target.ActiveSessionID)
 	if err != nil {
 		return session.Session{}, fmt.Errorf("load resolved session: %w", err)
 	}

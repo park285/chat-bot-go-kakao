@@ -8,8 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	answercontracts "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -47,13 +46,12 @@ func prepareQuestionAnswerOutput(
 	promptText string,
 	commandKind parse.CommandKind,
 	completion ai.CompletionResult,
-) (answercontracts.AnswerOutput, error) {
-	// 질문 답변은 structured output으로 생성한다.
+) (botanswer.AnswerOutput, error) {
 	parsed, err := botresponse.Parse(completion.Text)
 	if err != nil {
 		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputParseFailed, err)
 
-		return answercontracts.AnswerOutput{}, fmt.Errorf("parse strict question response: %w", err)
+		return botanswer.AnswerOutput{}, fmt.Errorf("parse strict question response: %w", err)
 	}
 
 	applySearchMetadata(&parsed, completion)
@@ -69,13 +67,13 @@ func prepareQuestionAnswerOutput(
 		Content:  parsed.Artifact.Content,
 	})
 	if err != nil {
-		return answercontracts.AnswerOutput{}, fmt.Errorf("prepare generated artifact: %w", err)
+		return botanswer.AnswerOutput{}, fmt.Errorf("prepare generated artifact: %w", err)
 	}
 
 	if parsed.SearchStatus == botresponse.SearchStatusUnavailable || len(parsed.InputVideoURLs) > 0 {
 		output, renderErr := prepareParsedAnswerOutput(ctx, s, meta, promptText, commandKind, parsed)
 		if renderErr != nil {
-			return answercontracts.AnswerOutput{}, renderErr
+			return botanswer.AnswerOutput{}, renderErr
 		}
 
 		output.Artifact = prepared
@@ -85,7 +83,7 @@ func prepareQuestionAnswerOutput(
 
 	storageText := strings.TrimSpace(parsed.AnswerBody)
 
-	return answercontracts.AnswerOutput{
+	return botanswer.AnswerOutput{
 		ReplyText:   s.renderAnswerOutput(storageText),
 		StorageText: storageText,
 		Artifact:    prepared,
@@ -99,17 +97,17 @@ func prepareParsedAnswerOutput(
 	promptText string,
 	commandKind parse.CommandKind,
 	parsed botresponse.AssistantResponse,
-) (answercontracts.AnswerOutput, error) {
+) (botanswer.AnswerOutput, error) {
 	storageText := strings.TrimSpace(parsed.AnswerBody)
 	compactCasual := parsed.ResponseMode != botresponse.ModeArtifact &&
-		answerpresentation.ShouldUseCompactCasualAnswer(promptText, commandKind)
+		shouldUseCompactCasualAnswer(promptText, commandKind)
 
 	if compactCasual {
 		if parsed.SearchStatus != botresponse.SearchStatusUnavailable && len(parsed.InputVideoURLs) == 0 {
 			return compactCasualAnswerOutput(storageText, s.renderAnswerOutput), nil
 		}
 
-		storageText = answerpresentation.CompactCasualAnswerText(storageText)
+		storageText = compactCasualAnswerText(storageText)
 		parsed.AnswerBody = storageText
 	}
 
@@ -124,26 +122,26 @@ func prepareParsedAnswerOutput(
 
 		// 본문만 반환하면 관측된 검색 실패나 네이티브 영상 근거가 사라진다.
 		if parsed.SearchStatus == botresponse.SearchStatusUnavailable {
-			return answercontracts.AnswerOutput{}, fmt.Errorf("render unavailable search status: %w", err)
+			return botanswer.AnswerOutput{}, fmt.Errorf("render unavailable search status: %w", err)
 		}
 
 		if len(parsed.InputVideoURLs) > 0 {
-			return answercontracts.AnswerOutput{}, fmt.Errorf("render input video evidence: %w", err)
+			return botanswer.AnswerOutput{}, fmt.Errorf("render input video evidence: %w", err)
 		}
 
-		return answercontracts.AnswerOutput{ReplyText: fallbackReply, StorageText: storageText}, nil
+		return botanswer.AnswerOutput{ReplyText: fallbackReply, StorageText: storageText}, nil
 	}
 
-	return answercontracts.AnswerOutput{
+	return botanswer.AnswerOutput{
 		ReplyText:   s.renderAnswerOutput(rendered),
 		StorageText: storageText,
 	}, nil
 }
 
-func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(string) string) answercontracts.AnswerOutput {
-	compactText := answerpresentation.CompactCasualAnswerText(storageText)
+func compactCasualAnswerOutput(storageText string, renderAnswerOutput func(string) string) botanswer.AnswerOutput {
+	compactText := compactCasualAnswerText(storageText)
 
-	return answercontracts.AnswerOutput{
+	return botanswer.AnswerOutput{
 		ReplyText:   renderAnswerOutput(compactText),
 		StorageText: compactText,
 	}
@@ -168,10 +166,6 @@ func logStructuredOutputFallback(
 		logAnswerPipelineStage(ctx, meta, commandKind, structuredOutputFallbackEvent, attrs)
 	}
 
-	if logger == nil {
-		return
-	}
-
 	logAttrs := append([]slog.Attr{
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", privacylog.Ref(meta.UserID)),
@@ -192,7 +186,6 @@ func structuredResponseFormatForSchema(name string, schema map[string]any) *ai.R
 	}
 }
 
-// currentTime은 프롬프트 시간 문맥과 구조화 출력 렌더링에 쓰는 시계다. 주입이 없으면 KST 현재 시각을 쓴다.
 func (s *Service) currentTime() time.Time {
 	if s.clock != nil {
 		return s.clock()

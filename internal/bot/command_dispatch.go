@@ -24,10 +24,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-type commandDispatcher interface {
-	dispatch(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool
-}
-
 type commandHandler func(*commandRouter, context.Context, *types.MessageContext, parse.ParsedCommand)
 
 type commandRouter struct {
@@ -59,18 +55,10 @@ func newCommandRouter(service *Service) *commandRouter {
 	return &commandRouter{service: service, handlers: commandHandlers}
 }
 
-func dispatchCommand(ctx context.Context, s *Service, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
-	return s != nil && s.commands != nil && s.commands.dispatch(ctx, meta, parsed)
-}
-
 func (r *commandRouter) dispatch(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
 	handler, ok := r.handlers[parsed.Kind]
 	if !ok {
 		return false
-	}
-
-	if r.service.rejectIfBanned(meta) {
-		return true
 	}
 
 	handler(r, ctx, meta, parsed)
@@ -207,40 +195,14 @@ func contextIDCommandReply(meta *types.MessageContext, value string) string {
 	return contextIDDirectChatOnlyReply
 }
 
-type inlineCommandJobsContextKey struct{}
-
-func withInlineCommandJobs(ctx context.Context) context.Context {
-	return context.WithValue(ctx, inlineCommandJobsContextKey{}, true)
-}
-
 func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta *types.MessageContext, release func(), run func(context.Context, *types.MessageContext)) bool {
-	if s == nil || s.commandPool == nil || run == nil {
-		return false
-	}
-
 	ceiling := commandJobTimeout(s, commandKind)
-	releaseOnce := sync.OnceFunc(func() { releaseCommandLock(release) })
-
 	if ceiling <= 0 {
-		releaseOnce()
+		releaseCommandLock(release)
 
 		return false
 	}
 
-	jobMeta := cloneMessageContext(meta)
-
-	if s.inlineCommandJobs || inlineCommandJobs(ctx) {
-		jobCtx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), ceiling, workerpool.ErrJobTimeout)
-
-		defer cancel()
-		defer releaseOnce()
-
-		runPaidCommandJob(jobCtx, s, jobMeta, run)
-
-		return true
-	}
-
-	finishInbox := webhookinbox.BeginManagedChild(ctx)
 	replyStageStarted := new(atomic.Bool)
 
 	ctx = question.WithReplyStageObserver(ctx, replyStageStarted)
@@ -249,44 +211,83 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 
 	ctx = withCommandSideEffectObserver(ctx, sideEffectStarted)
 
-	var finalizeOnce sync.Once
-
-	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
-		finalizeOnce.Do(func() {
-			releaseOnce()
-
+	return submitManagedChildJob(ctx, s.commandPool, meta, types.ManagedChildJob{
+		Kind:        commandKind,
+		Timeout:     ceiling,
+		MaxQueueAge: s.workerPolicy.commandMaxQueueAge,
+		Release:     release,
+		Run: func(jobCtx context.Context, jobMeta *types.MessageContext) {
+			runPaidCommandJob(jobCtx, s, jobMeta, run)
+		},
+		Settle: func(cleanupCtx context.Context, jobMeta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
 			if outcome == workerpool.JobOutcomeRejected {
 				s.observeCommandQueueFull(commandKind, meta)
 			}
 
 			if settled, ok := startedCommandTimeoutOutcome(outcome, replyStageStarted.Load(), sideEffectStarted.Load()); ok {
-				finishInbox(settled)
-
-				return
+				return settled
 			}
 
-			finishInbox(commandInboxOutcome(cleanupCtx, s, commandKind, jobMeta, outcome))
+			return commandInboxOutcome(cleanupCtx, s, commandKind, jobMeta, outcome)
+		},
+	})
+}
+
+// 제출이 finalizer 예약 없이 거절되면(pool 없음 포함) 요청 context의 취소만 떼어 여기서 바로 정산한다.
+// 정산은 작업당 한 번이며 Settle → Release → inbox 완료 순서를 지킨다.
+func submitManagedChildJob(ctx context.Context, pool managedTaskQueue, meta *types.MessageContext, job types.ManagedChildJob) bool {
+	jobMeta := cloneMessageContext(meta)
+	finishInbox := webhookinbox.BeginManagedChild(ctx)
+
+	var finalizeOnce sync.Once
+
+	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
+		finalizeOnce.Do(func() {
+			finishInbox(settleThenRelease(cleanupCtx, job, jobMeta, outcome))
 		})
 	}
-	result := s.commandPool.TrySubmitResult(workerpool.JobSpec{
-		Context:     ctx,
-		Kind:        commandKind,
-		Timeout:     ceiling,
-		MaxQueueAge: s.workerPolicy.commandMaxQueueAge,
-		Run: func(jobCtx context.Context) {
-			runPaidCommandJob(jobCtx, s, jobMeta, run)
-		},
-		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) { finalize(cleanupCtx, outcome) },
-	})
+
+	var result workerpool.ManagedSubmitResult
+
+	if pool != nil {
+		result = pool.TrySubmitResult(workerpool.JobSpec{
+			Context:     ctx,
+			Kind:        job.Kind,
+			Timeout:     job.Timeout,
+			MaxQueueAge: job.MaxQueueAge,
+			Run: func(jobCtx context.Context) {
+				job.Run(jobCtx, jobMeta)
+			},
+			Finalize: finalize,
+		})
+	}
 
 	if !result.Accepted && !result.FinalizerClaimed {
-		finalize(ctx, workerpool.JobOutcomeRejected)
+		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
 	}
 
 	return result.Accepted
 }
 
-// startedCommandTimeoutOutcome은 reply stage나 부수 효과가 시작된 뒤의 timeout이면 inbox 결과를 정하고 true를 돌려준다.
+// Settle이 panic해도 잠금을 푼다. TTL 없는 draw 잠금이 사용자에게 영구히 남지 않게 한다.
+func settleThenRelease(ctx context.Context, job types.ManagedChildJob, meta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
+	if job.Release != nil {
+		defer job.Release()
+	}
+
+	return job.Settle(ctx, meta, outcome)
+}
+
+func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
+	if meta == nil {
+		return &types.MessageContext{}
+	}
+
+	cloned := *meta
+
+	return &cloned
+}
+
 func startedCommandTimeoutOutcome(outcome workerpool.JobOutcome, replyStageStarted, sideEffectStarted bool) (workerpool.JobOutcome, bool) {
 	if outcome != workerpool.JobOutcomeTimeout {
 		return outcome, false
@@ -309,7 +310,7 @@ func startedCommandTimeoutOutcome(outcome workerpool.JobOutcome, replyStageStart
 func (s *Service) observeCommandQueueFull(commandKind string, meta *types.MessageContext) {
 	s.metrics.ObserveCommandQueueFull()
 
-	if s.logger == nil || meta == nil {
+	if meta == nil {
 		return
 	}
 
@@ -318,12 +319,6 @@ func (s *Service) observeCommandQueueFull(commandKind string, meta *types.Messag
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", privacylog.Ref(meta.UserID)),
 	)
-}
-
-func inlineCommandJobs(ctx context.Context) bool {
-	inline, ok := ctx.Value(inlineCommandJobsContextKey{}).(bool)
-
-	return ok && inline
 }
 
 func releaseCommandLock(release func()) {
@@ -341,18 +336,15 @@ func imageLockTimeout(s *Service) time.Duration {
 }
 
 func summaryLockTimeout(s *Service) time.Duration {
-	if s == nil {
-		return 0
-	}
-
 	return s.workerPolicy.chatSummaryMaxQueueAge + s.workerPolicy.chatSummaryJobTimeout + s.workerPolicy.chatSummaryCleanupTimeout + userLockSlack
 }
 
-func commandJobTimeout(s *Service, commandKind string) time.Duration {
-	if s == nil {
-		return 0
-	}
+// 그림 quota claim lease는 대기·실행·정리 예산과 잠금 여유를 모두 덮어야 한다.
+func drawQuotaLease(s *Service) time.Duration {
+	return s.workerPolicy.drawMaxQueueAge + s.workerPolicy.drawJobTimeout + max(s.workerPolicy.drawCleanupTimeout, 0) + userLockSlack
+}
 
+func commandJobTimeout(s *Service, commandKind string) time.Duration {
 	switch commandKind {
 	case string(parse.CommandAsk):
 		return s.workerPolicy.commandAskJobTimeout
@@ -366,9 +358,5 @@ func commandJobTimeout(s *Service, commandKind string) time.Duration {
 }
 
 func commandLockTimeout(s *Service, jobTimeout time.Duration) time.Duration {
-	if s == nil {
-		return 0
-	}
-
 	return s.workerPolicy.commandMaxQueueAge + jobTimeout + s.workerPolicy.commandCleanupTimeout + userLockSlack
 }

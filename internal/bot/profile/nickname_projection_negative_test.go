@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 func countNegativeQueries(ctx context.Context, t *testing.T, store *PostgresNicknameProjectionStore, roomID string) int {
@@ -187,7 +185,7 @@ func TestNegativeMarkerClearedByPositiveWriteThrough(t *testing.T) {
 		durableHeadSourceLogID: 110,
 		query:                  query,
 		matches: []NicknameLookupResult{
-			{UserID: "1", History: []chatstats.NicknameHistoryEntry{
+			{UserID: "1", History: []NicknameHistoryEntry{
 				{OldNickname: "닉A", NewNickname: "닉B", Timestamp: 1000},
 			}},
 		},

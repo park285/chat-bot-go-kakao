@@ -8,20 +8,13 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
-	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
-
-type NicknameHistoryEntry struct {
-	OldNickname string
-	NewNickname string
-	Timestamp   int64
-}
 
 type Scope struct {
 	RoomID   string
@@ -43,10 +36,6 @@ type CursorStore interface {
 	Rebase(ctx context.Context, scope Scope, cursor int64) error
 }
 
-type TaskQueue interface {
-	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
-}
-
 type Generator interface {
 	Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error)
 }
@@ -60,33 +49,28 @@ type Metrics interface {
 }
 
 type ProfileHistoryLookup interface {
-	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error)
+	ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]profile.NicknameHistoryEntry, error)
 }
 
 type Deps struct {
-	Analytics         Analytics
-	Cursors           CursorStore
-	SummaryPool       TaskQueue
-	Generator         Generator
-	Guard             PromptGuard
-	Messages          *messageprovider.Provider
-	Prompts           *prompt.Store
-	Metrics           Metrics
-	Logger            *slog.Logger
-	ProfileHistory    ProfileHistoryLookup
-	GenerationTimeout time.Duration
-	ChatModel         string
-	JobTimeout        time.Duration
-	MaxQueueAge       time.Duration
-	AcquirePaidWork   func(ctx context.Context, meta *types.MessageContext) (func(), bool)
+	Analytics       Analytics
+	Cursors         CursorStore
+	Generator       Generator
+	Guard           PromptGuard
+	Messages        *messageprovider.Provider
+	Prompts         *prompt.Store
+	Metrics         Metrics
+	Logger          *slog.Logger
+	Replier         types.PolicyReplier
+	ProfileHistory  ProfileHistoryLookup
+	ChatModel       string
+	JobTimeout      time.Duration
+	MaxQueueAge     time.Duration
+	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 
-	RejectIfBanned                func(meta *types.MessageContext) bool
-	SendReplyWithPolicy           func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
-	SendChatAnalyticsError        func(ctx context.Context, meta *types.MessageContext, detail string)
-	HandleAnswerBlocked           func(ctx context.Context, meta *types.MessageContext, err error)
-	ValidateGeneratedAnswer       func(answer string) error
-	NewGenerationContext          func(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
-	MentionTargetsWithPromptNames func(prompt string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget
+	EnqueueSummaryJob      func(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool
+	SendChatAnalyticsError func(ctx context.Context, meta *types.MessageContext, detail string)
+	HandleAnswerBlocked    func(ctx context.Context, meta *types.MessageContext, err error)
 }
 
 type Controller struct {
@@ -117,41 +101,6 @@ func ScopeFromMeta(meta *types.MessageContext) Scope {
 	}
 
 	return NormalizeScope(scope)
-}
-
-func nicknameHistoryDisplayValue(value, placeholder string) string {
-	trimmed := chatStatsDisplayName(value)
-	if trimmed == "" {
-		return placeholder
-	}
-
-	return trimmed
-}
-
-func chatStatsDisplayName(value string) string {
-	return strings.TrimSpace(plaintext.StripBidiControls(value))
-}
-
-func normalizeEventTimestamp(timestamp int64) int64 {
-	const millisecondEpochThreshold = int64(1_000_000_000_000)
-
-	if timestamp >= millisecondEpochThreshold || timestamp <= -millisecondEpochThreshold {
-		return timestamp / 1000
-	}
-
-	return timestamp
-}
-
-func latestNicknameFromHistory(history []NicknameHistoryEntry) string {
-	if len(history) == 0 {
-		return ""
-	}
-
-	if nickname := strings.TrimSpace(history[0].NewNickname); nickname != "" {
-		return nickname
-	}
-
-	return strings.TrimSpace(history[0].OldNickname)
 }
 
 func minRoomEventID(records []iris.RoomEventRecord) int64 {

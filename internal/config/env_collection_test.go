@@ -170,8 +170,8 @@ func TestCollectionEnvFileRejectsFIFOWithoutBlocking(t *testing.T) {
 	}
 }
 
-// 방별 표시 설정(DESIGNATED_USER_NAMES·NICKNAME_HISTORY_DISPLAY_LIMITS)은 roomID/userID key만 받으므로 공통 표본도
-// 그 형식을 쓴다. 다른 collection에는 '/'가 든 일반 문자열이다.
+// 방별 표시 설정(DESIGNATED_USER_NAMES·NICKNAME_HISTORY_DISPLAY_LIMITS)은 roomID/userID key만 받으므로 공통 표본도 그 형식을 쓴다. 다른
+// collection에는 '/'가 든 일반 문자열이다.
 func TestCollectionEnvFileLoadsSecureFile(t *testing.T) {
 	for name, testCase := range collectionEnvCases() {
 		t.Run(name, func(t *testing.T) {
@@ -192,7 +192,6 @@ func TestCollectionEnvFileLoadsSecureFile(t *testing.T) {
 	}
 }
 
-// 같은 키의 inline 값과 _FILE을 함께 설정하면 어느 쪽도 고르지 않고 기동을 거절한다.
 func TestCollectionRejectsInlineValueWithFile(t *testing.T) {
 	for name, testCase := range collectionEnvCases() {
 		t.Run(name, func(t *testing.T) {

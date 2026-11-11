@@ -9,10 +9,6 @@ import (
 )
 
 func (s *Service) handleConvertTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if s.rejectIfBanned(meta) {
-		return
-	}
-
 	s.sendMarkdownReplyWithPolicy(ctx, meta, s.messages.Get("bot.convert.usage"), types.ReplyPolicy{
 		FailureLog: "send_convert_usage_message_failed",
 		ObserveSuccess: func(m types.ReplyObserver) {
@@ -22,10 +18,6 @@ func (s *Service) handleConvertTipCommand(ctx context.Context, meta *types.Messa
 }
 
 func (s *Service) handleConvertCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.rejectIfBanned(meta) {
-		return
-	}
-
 	converted := plaintext.RenderKakao(parsed.Prompt)
 
 	s.sendMarkdownReplyWithPolicy(ctx, meta, converted, types.ReplyPolicy{FailureLog: "send_convert_reply_failed"})

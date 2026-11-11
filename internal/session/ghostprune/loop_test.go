@@ -31,10 +31,10 @@ func TestRunOnceReturnsSummaryAndObservesSuccessfulPrune(t *testing.T) {
 			return []session.SessionMetadata{{SessionID: "keep"}}, nil
 		},
 	}
-	catalog := &stubCatalog{
-		prune: func(_ context.Context, roomID, userID string, _ []string, valid map[string]struct{}) (int, error) {
-			if roomID != "room" || userID != "user" {
-				t.Fatalf("identity = (%q, %q), want (room, user)", roomID, userID)
+	catalog := newStubCatalog(client,
+		func(_ context.Context, indexKey string, _ []string, valid map[string]struct{}) (int, error) {
+			if want := memoryv2.SessionIndexKey("room", "user"); indexKey != want {
+				t.Fatalf("index key = %q, want %q", indexKey, want)
 			}
 
 			if _, ok := valid["keep"]; !ok || len(valid) != 1 {
@@ -43,7 +43,7 @@ func TestRunOnceReturnsSummaryAndObservesSuccessfulPrune(t *testing.T) {
 
 			return 1, nil
 		},
-	}
+	)
 
 	var logs bytes.Buffer
 
@@ -51,7 +51,6 @@ func TestRunOnceReturnsSummaryAndObservesSuccessfulPrune(t *testing.T) {
 	loop := Loop{
 		Catalog:      catalog,
 		MetadataRepo: repo,
-		ValkeyClient: client,
 		Metrics:      metrics,
 		Logger:       testLogger(&logs),
 	}
@@ -77,6 +76,49 @@ func TestRunOnceReturnsSummaryAndObservesSuccessfulPrune(t *testing.T) {
 	)
 }
 
+func TestRunOnceLeavesForeignIndexKeyUntouched(t *testing.T) {
+	const foreignKey = "chatbot:session-index:foreign"
+
+	server, client := newTestValkeyClient(t)
+	mustZAdd(t, server, foreignKey, "ghost")
+
+	repo := &stubMetadataRepo{
+		get: func(context.Context, []string) ([]session.SessionMetadata, error) {
+			t.Fatal("metadata lookup must not run for a key the app does not create")
+
+			return nil, nil
+		},
+	}
+	catalog := newStubCatalog(client,
+		func(context.Context, string, []string, map[string]struct{}) (int, error) {
+			t.Fatal("ghost prune must not run for a key the app does not create")
+
+			return 0, nil
+		},
+	)
+
+	metrics := &stubMetrics{}
+	loop := Loop{
+		Catalog:      catalog,
+		MetadataRepo: repo,
+		Metrics:      metrics,
+		Logger:       testLogger(&bytes.Buffer{}),
+	}
+
+	summary, err := loop.RunOnce(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "parse session index key") {
+		t.Fatalf("RunOnce() error = %v, want parse failure", err)
+	}
+
+	if want := (Summary{KeysScanned: 1, PartialFailures: 1}); summary != want {
+		t.Fatalf("RunOnce() summary = %+v, want %+v", summary, want)
+	}
+
+	if members, err := server.ZMembers(foreignKey); err != nil || len(members) != 1 {
+		t.Fatalf("foreign index members = %v, %v, want untouched", members, err)
+	}
+}
+
 func TestRunOnceReturnsScanFailureInsteadOfSuccessfulFinish(t *testing.T) {
 	server, client := newTestValkeyClient(t)
 	server.SetError("scan unavailable")
@@ -86,9 +128,8 @@ func TestRunOnceReturnsScanFailureInsteadOfSuccessfulFinish(t *testing.T) {
 	metrics := &stubMetrics{}
 
 	loop := Loop{
-		Catalog:      &stubCatalog{},
+		Catalog:      newStubCatalog(client, nil),
 		MetadataRepo: &stubMetadataRepo{},
-		ValkeyClient: client,
 		Metrics:      metrics,
 		Logger:       testLogger(&logs),
 	}
@@ -131,15 +172,14 @@ func TestRunOnceRotatesBoundedKeysAcrossPasses(t *testing.T) {
 
 	seen := make(map[string]int)
 	loop := Loop{
-		Catalog: &stubCatalog{prune: func(_ context.Context, roomID, _ string, _ []string, _ map[string]struct{}) (int, error) {
-			seen[roomID]++
+		Catalog: newStubCatalog(client, func(_ context.Context, indexKey string, _ []string, _ map[string]struct{}) (int, error) {
+			seen[indexKey]++
 			return 0, nil
-		}},
+		}),
 		MetadataRepo: &stubMetadataRepo{get: func(_ context.Context, ids []string) ([]session.SessionMetadata, error) {
 			return []session.SessionMetadata{{SessionID: ids[0]}}, nil
 		}},
-		ValkeyClient: client,
-		MaxKeys:      1,
+		MaxKeys: 1,
 	}
 
 	for range 3 {
@@ -160,7 +200,7 @@ func TestRunOnceRevisitsTimedKeyOnNextSweep(t *testing.T) {
 
 	calls := 0
 	loop := Loop{
-		Catalog: &stubCatalog{},
+		Catalog: newStubCatalog(client, nil),
 		MetadataRepo: &stubMetadataRepo{get: func(ctx context.Context, ids []string) ([]session.SessionMetadata, error) {
 			calls++
 			if calls == 1 {
@@ -171,8 +211,7 @@ func TestRunOnceRevisitsTimedKeyOnNextSweep(t *testing.T) {
 
 			return []session.SessionMetadata{{SessionID: ids[0]}}, nil
 		}},
-		ValkeyClient: client,
-		MaxDuration:  100 * time.Millisecond,
+		MaxDuration: 100 * time.Millisecond,
 	}
 
 	first, err := loop.RunOnce(t.Context())
@@ -200,10 +239,10 @@ func TestRunOnceTimedKeyDoesNotStarveOtherKeys(t *testing.T) {
 	seen := make(map[string]int)
 	slowRoom := ""
 	loop := Loop{
-		Catalog: &stubCatalog{prune: func(_ context.Context, roomID, _ string, _ []string, _ map[string]struct{}) (int, error) {
-			seen[roomID]++
+		Catalog: newStubCatalog(client, func(_ context.Context, indexKey string, _ []string, _ map[string]struct{}) (int, error) {
+			seen[indexKey]++
 			return 0, nil
-		}},
+		}),
 		MetadataRepo: &stubMetadataRepo{get: func(ctx context.Context, ids []string) ([]session.SessionMetadata, error) {
 			if slowRoom == "" {
 				slowRoom = ids[0]
@@ -217,8 +256,7 @@ func TestRunOnceTimedKeyDoesNotStarveOtherKeys(t *testing.T) {
 
 			return []session.SessionMetadata{{SessionID: ids[0]}}, nil
 		}},
-		ValkeyClient: client,
-		MaxDuration:  30 * time.Millisecond,
+		MaxDuration: 30 * time.Millisecond,
 	}
 
 	for range 4 {
@@ -239,7 +277,7 @@ func TestRunOnceTimedKeyDoesNotStarveOtherKeys(t *testing.T) {
 		}
 	}
 
-	if seen["room-new"] == 0 {
+	if seen[memoryv2.SessionIndexKey("room-new", "user")] == 0 {
 		t.Fatalf("new owner starved by timed key %q: %v", slowRoom, seen)
 	}
 }
@@ -251,11 +289,10 @@ func TestRunOnceReportsIndependentDeadlineAndPartialPrune(t *testing.T) {
 	var logs bytes.Buffer
 
 	loop := Loop{
-		Catalog: &stubCatalog{prune: func(context.Context, string, string, []string, map[string]struct{}) (int, error) {
+		Catalog: newStubCatalog(client, func(context.Context, string, []string, map[string]struct{}) (int, error) {
 			return 1, context.DeadlineExceeded
-		}},
+		}),
 		MetadataRepo: &stubMetadataRepo{},
-		ValkeyClient: client,
 		Logger:       testLogger(&logs),
 		MaxDuration:  time.Second,
 	}
@@ -272,12 +309,12 @@ func TestRunOncePreservesLifecycleChangesBetweenPasses(t *testing.T) {
 	server, client := newTestValkeyClient(t)
 	catalog := session.NewValkeySessionCatalog(client, time.Hour)
 
-	first, err := catalog.CreateSession(t.Context(), "room-a", "user", "", mustSessionID(t))
+	first, err := catalog.CreateSession(t.Context(), "room-a", "user", mustSessionID(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	deleted, err := catalog.CreateSession(t.Context(), "room-b", "user", "", mustSessionID(t))
+	deleted, err := catalog.CreateSession(t.Context(), "room-b", "user", mustSessionID(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,15 +334,14 @@ func TestRunOncePreservesLifecycleChangesBetweenPasses(t *testing.T) {
 
 			return metas, nil
 		}},
-		ValkeyClient: client,
-		MaxKeys:      1,
+		MaxKeys: 1,
 	}
 
 	if _, runErr := loop.RunOnce(t.Context()); runErr != nil {
 		t.Fatal(runErr)
 	}
 
-	created, err := catalog.CreateSession(t.Context(), "room-new", "user", "", mustSessionID(t))
+	created, err := catalog.CreateSession(t.Context(), "room-new", "user", mustSessionID(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +424,6 @@ func TestRunOnceDoesNotPruneSessionAddedDuringMetadataLookup(t *testing.T) {
 
 			return nil, nil
 		}},
-		ValkeyClient: client,
 	}
 	summary, err := loop.RunOnce(t.Context())
 
@@ -412,7 +447,6 @@ func TestRunOncePreservesMetadataAndCatalogPartialFailures(t *testing.T) {
 			repo: &stubMetadataRepo{get: func(context.Context, []string) ([]session.SessionMetadata, error) {
 				return nil, metadataErr
 			}},
-			catalog: &stubCatalog{},
 			wantErr: metadataErr,
 		},
 		{
@@ -420,9 +454,9 @@ func TestRunOncePreservesMetadataAndCatalogPartialFailures(t *testing.T) {
 			repo: &stubMetadataRepo{get: func(context.Context, []string) ([]session.SessionMetadata, error) {
 				return []session.SessionMetadata{{SessionID: "keep"}}, nil
 			}},
-			catalog: &stubCatalog{prune: func(context.Context, string, string, []string, map[string]struct{}) (int, error) {
+			prune: func(context.Context, string, []string, map[string]struct{}) (int, error) {
 				return 2, catalogErr
-			}},
+			},
 			wantErr:    catalogErr,
 			wantPruned: 2,
 		},
@@ -438,7 +472,7 @@ func TestRunOncePreservesMetadataAndCatalogPartialFailures(t *testing.T) {
 type partialFailureTestCase struct {
 	name       string
 	repo       *stubMetadataRepo
-	catalog    *stubCatalog
+	prune      func(context.Context, string, []string, map[string]struct{}) (int, error)
 	wantErr    error
 	wantPruned int
 }
@@ -455,9 +489,8 @@ func runPartialFailureTest(t *testing.T, tt partialFailureTestCase) {
 
 	metrics := &stubMetrics{}
 	loop := Loop{
-		Catalog:      tt.catalog,
+		Catalog:      newStubCatalog(client, tt.prune),
 		MetadataRepo: tt.repo,
-		ValkeyClient: client,
 		Metrics:      metrics,
 		Logger:       testLogger(&logs),
 	}
@@ -493,9 +526,8 @@ func TestRunOnceReturnsContextCancellationWithoutFailureObservation(t *testing.T
 	var logs bytes.Buffer
 
 	loop := Loop{
-		Catalog:      &stubCatalog{},
+		Catalog:      newStubCatalog(client, nil),
 		MetadataRepo: &stubMetadataRepo{},
-		ValkeyClient: client,
 		Metrics:      metrics,
 		Logger:       testLogger(&logs),
 	}
@@ -540,15 +572,21 @@ func TestRunStopsPromptlyOnContextCancellation(t *testing.T) {
 }
 
 type stubCatalog struct {
-	prune func(context.Context, string, string, []string, map[string]struct{}) (int, error)
+	*session.ValkeySessionCatalog
+
+	prune func(context.Context, string, []string, map[string]struct{}) (int, error)
 }
 
-func (s *stubCatalog) GhostPrune(ctx context.Context, roomID, userID string, candidates []string, valid map[string]struct{}) (int, error) {
+func newStubCatalog(client valkey.Client, prune func(context.Context, string, []string, map[string]struct{}) (int, error)) *stubCatalog {
+	return &stubCatalog{ValkeySessionCatalog: session.NewValkeySessionCatalog(client, time.Hour), prune: prune}
+}
+
+func (s *stubCatalog) GhostPrune(ctx context.Context, indexKey string, candidates []string, valid map[string]struct{}) (int, error) {
 	if s.prune == nil {
 		return 0, nil
 	}
 
-	pruned, err := s.prune(ctx, roomID, userID, candidates, valid)
+	pruned, err := s.prune(ctx, indexKey, candidates, valid)
 	if err != nil {
 		return pruned, fmt.Errorf("stub catalog prune: %w", err)
 	}

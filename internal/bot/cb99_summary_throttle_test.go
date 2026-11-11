@@ -66,7 +66,6 @@ func TestCB99AsyncChatSummaryThrottledPerUser_57aa77f8(t *testing.T) {
 		ChatAnalytics: summaryThrottleAnalyticsStub{},
 	})
 
-	svc.inlineCommandJobs = false
 	svc.chatSummaryPool = summaryQueue
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
@@ -95,7 +94,6 @@ func TestCB99AsyncChatSummarySubmitsWhenLockFree_57aa77f8(t *testing.T) {
 		ChatAnalytics: summaryThrottleAnalyticsStub{},
 	})
 
-	svc.inlineCommandJobs = false
 	svc.chatSummaryPool = summaryQueue
 
 	svc.HandleIncoming(t.Context(), askCommandMessage(testSummaryCommand, captureTestUserID))

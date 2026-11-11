@@ -9,6 +9,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -121,11 +122,7 @@ func TestDrawStateBackendsEnforceAggregateEncodedBytes(t *testing.T) {
 func TestGeneratedDrawImageRejectedBeforeStateEncoding(t *testing.T) {
 	t.Parallel()
 
-	limits := defaultDrawStateLimits()
-
-	limits.maxImageBytes = 4
-
-	if err := validateGeneratedDrawImage(&DrawImageResult{ImageData: []byte("12345")}, limits); !errors.Is(err, ErrDrawStateLimitExceeded) {
+	if err := validateGeneratedDrawImage(&DrawImageResult{ImageData: make([]byte, media.MaxImageBytes+1)}); !errors.Is(err, ErrDrawStateLimitExceeded) {
 		t.Fatalf("validateGeneratedDrawImage() error = %v, want ErrDrawStateLimitExceeded", err)
 	}
 }

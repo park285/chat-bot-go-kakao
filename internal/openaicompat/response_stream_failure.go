@@ -50,9 +50,8 @@ func describeStreamFailure(eventType, payload string) string {
 	return fmt.Sprintf("%s (%s)", eventType, code)
 }
 
-// provider가 제어하는 자유 텍스트가 에러 문자열로 새어 나가지 않도록, 열거형 식별자 형태를
-// 벗어나면 코드 전체를 버린다. 진단에 필요한 것은 credit_balance_exhausted 같은 식별자뿐이고,
-// message 필드는 어떤 경우에도 노출하지 않는다.
+// provider가 제어하는 자유 텍스트가 오류 문자열로 새지 않도록 열거형 식별자(credit_balance_exhausted 등) 형태를 벗어난 코드는 통째로 버린다.
+// 응답의 message 필드는 어떤 경우에도 노출하지 않는다.
 func sanitizeStreamFailureCode(code string) string {
 	code = strings.TrimSpace(code)
 	if code == "" || len(code) > maxStreamFailureCodeLen {

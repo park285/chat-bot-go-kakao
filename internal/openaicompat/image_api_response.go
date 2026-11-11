@@ -111,7 +111,7 @@ func imageAPIProviderError(resp *http.Response, logger *slog.Logger, operation, 
 		return errors.New("images API provider response is nil")
 	}
 
-	statusErr := contentFreeProviderStatusError(operation, resp.StatusCode)
+	statusErr := &ai.ProviderStatusError{Operation: operation, StatusCode: resp.StatusCode}
 
 	raw, err := httputil.ReadAllLimited(resp.Body, maxImageAPIErrorResponseBytes)
 	if err != nil {

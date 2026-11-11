@@ -3,7 +3,6 @@ package quota
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -14,64 +13,15 @@ import (
 )
 
 type stubRepo struct {
-	usage         int
-	usageErr      error
-	usageCalls    int
-	usageDate     time.Time
-	reserve       ReserveResult
-	reserveErr    error
-	reserveCalls  int
-	releaseErr    error
-	releaseCalls  int
-	reserveDate   time.Time
-	releaseDate   time.Time
-	releaseCtxErr error
+	usage      int
+	usageCalls int
 }
 
-func (s *stubRepo) Release(ctx context.Context, _ string, date time.Time) error {
-	s.releaseCalls++
-
-	s.releaseDate = date
-	s.releaseCtxErr = ctx.Err()
-
-	return s.releaseErr
-}
-
-func (s *stubRepo) GetUsage(_ context.Context, _ string, date time.Time) (int, error) {
+func (s *stubRepo) GetUsage(context.Context, string, time.Time) (int, error) {
 	s.usageCalls++
 
-	s.usageDate = date
-
-	return s.usage, s.usageErr
+	return s.usage, nil
 }
-
-func (s *stubRepo) Reserve(_ context.Context, _ string, date time.Time, limit int) (ReserveResult, error) {
-	s.reserveCalls++
-
-	s.reserveDate = date
-
-	if s.reserveErr != nil {
-		return ReserveResult{}, s.reserveErr
-	}
-
-	if s.reserve != (ReserveResult{}) {
-		return s.reserve, nil
-	}
-
-	if s.usage >= limit {
-		return ReserveResult{Allowed: false, Used: s.usage}, nil
-	}
-
-	return ReserveResult{Allowed: true, Used: s.usage + 1}, nil
-}
-
-func nullLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(nullWriter{}, nil))
-}
-
-type nullWriter struct{}
-
-func (nullWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func TestKstToday(t *testing.T) {
 	t.Parallel()
@@ -166,111 +116,10 @@ func TestExceededError(t *testing.T) {
 	})
 }
 
-func TestEnforcerSuccess(t *testing.T) {
-	t.Parallel()
-
-	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-
-	repo := &stubRepo{usage: 2}
-	e := NewEnforcer(repo, 5, nullLogger())
-
-	e.now = func() time.Time { return fixedTime }
-
-	reservation, err := e.Reserve(t.Context(), "user1")
-
-	require.NoError(t, err)
-	assert.Equal(t, 2, reservation.Remaining)
-	assert.Equal(t, kstToday(fixedTime), reservation.UsedDate)
-	assert.Equal(t, 1, repo.reserveCalls)
-}
-
-func TestEnforcerExceeded(t *testing.T) {
-	t.Parallel()
-
-	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-
-	repo := &stubRepo{usage: 5}
-	e := NewEnforcer(repo, 5, nullLogger())
-
-	e.now = func() time.Time { return fixedTime }
-
-	reservation, err := e.Reserve(t.Context(), "user1")
-
-	assert.Equal(t, 0, reservation.Remaining)
-	require.ErrorIs(t, err, ErrExceeded)
-
-	var qe *ExceededError
-
-	require.ErrorAs(t, err, &qe)
-
-	if qe == nil {
-		t.Fatal("Reserve() error is not an ExceededError")
-	}
-
-	assert.Equal(t, 5, qe.Used)
-	assert.Equal(t, 5, qe.Limit)
-	assert.Equal(t, 1, repo.reserveCalls)
-}
-
-func TestEnforcerExceededAboveLimit(t *testing.T) {
-	t.Parallel()
-
-	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-
-	repo := &stubRepo{usage: 7}
-	e := NewEnforcer(repo, 5, nullLogger())
-
-	e.now = func() time.Time { return fixedTime }
-
-	_, err := e.Reserve(t.Context(), "user1")
-
-	assert.ErrorIs(t, err, ErrExceeded)
-}
-
-func TestEnforcerReserveError_FailClosed(t *testing.T) {
-	t.Parallel()
-
-	fixedTime := time.Date(2024, time.June, 1, 12, 0, 0, 0, time.UTC)
-	dbErr := errors.New("db connection error")
-
-	repo := &stubRepo{reserveErr: dbErr}
-	e := NewEnforcer(repo, 5, nullLogger())
-
-	e.now = func() time.Time { return fixedTime }
-
-	reservation, err := e.Reserve(t.Context(), "user1")
-
-	assert.Equal(t, -1, reservation.Remaining)
-	require.ErrorContains(t, err, "reserve image quota")
-	require.ErrorIs(t, err, dbErr)
-}
-
-func TestEnforcerUnavailable(t *testing.T) {
-	t.Parallel()
-
-	e := NewEnforcer(nil, 5, nullLogger())
-
-	reservation, err := e.Reserve(t.Context(), "user1")
-
-	assert.Equal(t, -1, reservation.Remaining)
-	require.ErrorIs(t, err, ErrUnavailable)
-}
-
 func TestEnforcerLimit(t *testing.T) {
 	t.Parallel()
 
-	e := NewEnforcer(&stubRepo{}, 7, nullLogger())
+	e := NewEnforcer(&stubRepo{}, nil, 7)
 
 	assert.Equal(t, 7, e.Limit())
-}
-
-func TestEnforcer(t *testing.T) {
-	t.Parallel()
-
-	t.Run("success", TestEnforcerSuccess)
-	t.Run("exceeded at limit", TestEnforcerExceeded)
-	t.Run("exceeded above limit", TestEnforcerExceededAboveLimit)
-	t.Run("reserve error fail closed", TestEnforcerReserveError_FailClosed)
-	t.Run("unavailable", TestEnforcerUnavailable)
-	t.Run("limit accessor", TestEnforcerLimit)
 }

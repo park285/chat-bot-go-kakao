@@ -38,10 +38,11 @@ func TestHandleIncomingPlainCommandPathCharacterization(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
-		Text:   testAskHello,
-		RoomID: captureTestRoomID,
-		UserID: captureTestUserID,
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
+		Text:      testAskHello,
+		RoomID:    captureTestRoomID,
+		UserID:    captureTestUserID,
+		ChatLogID: testDefaultChatLogID,
 	})
 
 	if metrics.askAccepted != 1 {
@@ -60,7 +61,7 @@ func TestHandleIncomingAttachedImageAskPathCharacterization(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), withDirectImageCapability(&types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), withDirectImageCapability(&types.IncomingMessage{
 		Text:      "!질문 이 사진 뭐야",
 		RoomID:    "710",
 		ChatLogID: "711",
@@ -136,7 +137,7 @@ func TestHandleIncomingAttachedImageNoCommandPathCharacterization(t *testing.T) 
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), withDirectImageCapability(&types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), withDirectImageCapability(&types.IncomingMessage{
 		Text:      "그냥 사진",
 		RoomID:    "740",
 		ChatLogID: "741",
@@ -159,7 +160,7 @@ func TestHandleIncomingReferencedImageAskPathCharacterization(t *testing.T) {
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:        "!질문 원본 이미지 분석",
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,
@@ -237,7 +238,7 @@ func TestHandleIncomingReferencedImageNonCommandFallsThroughCharacterization(t *
 	metrics := &stubMetrics{}
 	svc := newHotPathTestService(t, replier, metrics, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:        "그냥 답글",
 		RoomID:      captureTestRoomID,
 		UserID:      captureTestUserID,

@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"testing"
 
@@ -12,16 +13,18 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-type synchronousSummaryPool struct{}
+func enqueueSummarySynchronously(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
+	jobCtx := context.WithoutCancel(ctx)
 
-func (synchronousSummaryPool) TrySubmitResult(job workerpool.JobSpec) workerpool.ManagedSubmitResult {
-	job.Run(context.Background())
+	job.Run(jobCtx, meta)
 
-	if job.Finalize != nil {
-		job.Finalize(context.Background(), workerpool.JobOutcomeSuccess)
+	if job.Release != nil {
+		job.Release()
 	}
 
-	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: job.Finalize != nil}
+	job.Settle(jobCtx, meta, workerpool.JobOutcomeSuccess)
+
+	return true
 }
 
 type orderingSummaryAnalytics struct {
@@ -85,17 +88,22 @@ func TestSummaryProgressFailureSkipsManagedWork(t *testing.T) {
 	}
 }
 
+type replyFunc func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+
+func (f replyFunc) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool {
+	return f(ctx, meta, message, policy)
+}
+
 func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalytics, progressOK bool) Controller {
 	t.Helper()
 
 	return Controller{Deps: Deps{
-		Analytics:   analytics,
-		SummaryPool: synchronousSummaryPool{},
-		Messages:    testSummaryMessages(t),
-		RejectIfBanned: func(*types.MessageContext) bool {
-			return false
-		},
-		SendReplyWithPolicy: func(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
+		Logger:            slog.New(slog.DiscardHandler),
+		Analytics:         analytics,
+		EnqueueSummaryJob: enqueueSummarySynchronously,
+		Cursors:           newFakeCursorStore(),
+		Messages:          testSummaryMessages(t),
+		Replier: replyFunc(func(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 			if message == "summary_progress" {
 				analytics.record("progress")
 
@@ -105,7 +113,7 @@ func newSummaryProgressController(t *testing.T, analytics *orderingSummaryAnalyt
 			analytics.record("reply")
 
 			return true
-		},
+		}),
 		SendChatAnalyticsError: func(context.Context, *types.MessageContext, string) {},
 	}}
 }

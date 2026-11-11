@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -18,7 +19,10 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
-const noticeTestUserID = "notice-user"
+const (
+	noticeTestUserID     = "notice-user"
+	recoveryTestImageURL = "https://example.test/image.jpg"
+)
 
 type imageRecoveryOutbox struct {
 	blockFailOutbox
@@ -96,7 +100,6 @@ func (o *imageNoticeOutbox) StageReply(ctx context.Context, staged usage.StagedR
 	}
 
 	if !o.found {
-		staged.Persisted = true
 		o.staged = staged
 		o.found = true
 	}
@@ -195,9 +198,10 @@ func testImageAnswerRecovery(t *testing.T, tt imageRecoveryCase) {
 	outbox := &imageRecoveryOutbox{staged: usage.StagedReply{
 		CanonicalMessageID: "image:staged-recovery", UserID: "original-user", RoomID: "original-room",
 		ThreadID: "1234", ThreadScope: 2, ClientRequestID: "original-request",
-		ReplyText: "exact reply", StorageText: "exact storage", SessionThreadID: "original-session-thread",
+		ReplyText: "exact reply", StorageText: "exact storage",
+		ActiveSessionID: "original-session", SessionThreadID: "original-session-thread",
 		InputTokens: 11, OutputTokens: 7, TotalTokens: 18, Model: "original-model",
-		Persisted: true, Delivered: tt.delivered, Finalized: tt.finalized,
+		Delivered: tt.delivered, Finalized: tt.finalized,
 	}}
 	failures := 0
 	downloads := 0
@@ -217,7 +221,7 @@ func testImageAnswerRecovery(t *testing.T, tt imageRecoveryCase) {
 	}
 
 	meta := &types.MessageContext{RoomID: "current-room", UserID: "original-user", CanonicalMessageID: outbox.staged.CanonicalMessageID}
-	newImagePackageController(service).ProcessImageQuestion(t.Context(), meta, "https://example.test/image.jpg", "original prompt")
+	newImagePackageController(service).ProcessImageSources(t.Context(), meta, image.URLSources([]string{recoveryTestImageURL}), "original prompt")
 
 	assert.Zero(t, downloads, "durable recovery must not depend on the original media")
 	assert.Zero(t, generator.calls)
@@ -247,7 +251,7 @@ func assertImageRecoveryPayload(t *testing.T, staged usage.StagedReply, replier 
 
 	if sessions.appendCalls > 0 {
 		assert.Equal(t, staged.StorageText, sessions.appendedAnswer)
-		assert.Equal(t, staged.SessionThreadID, sessions.appendedThread)
+		assert.Equal(t, staged.ActiveSessionID, sessions.appendSession)
 		assert.Equal(t, staged.Model, sessions.appendedModel)
 		assert.Equal(t, ai.TokenUsage{InputTokens: 11, OutputTokens: 7, TotalTokens: 18}, sessions.appendedUsage)
 	}
@@ -259,7 +263,7 @@ func TestImageAnswerRecoveryPreservesPromptGuard(t *testing.T) {
 	generator := &stubGenerator{}
 	replier := &stubReplier{}
 	service := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, blockedGuard{}, nil, Options{})
-	outbox := &imageRecoveryOutbox{staged: usage.StagedReply{Persisted: true}}
+	outbox := &imageRecoveryOutbox{staged: usage.StagedReply{}}
 
 	service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 
@@ -272,7 +276,7 @@ func TestImageAnswerRecoveryPreservesPromptGuard(t *testing.T) {
 	}
 
 	meta := &types.MessageContext{RoomID: "guard-room", UserID: "guard-user", CanonicalMessageID: "image:guarded"}
-	newImagePackageController(service).ProcessImageQuestion(t.Context(), meta, "https://example.test/image.jpg", "unsafe prompt")
+	newImagePackageController(service).ProcessImageSources(t.Context(), meta, image.URLSources([]string{recoveryTestImageURL}), "unsafe prompt")
 
 	assert.Zero(t, downloads)
 	assert.Zero(t, generator.calls)
@@ -317,7 +321,7 @@ func TestImageAnswerRecoveryPreservesSessionDeletionGuard(t *testing.T) {
 				RoomID: "delete-room", UserID: "delete-user",
 				CanonicalMessageID: "image:" + tt.name, ActiveSessionID: "session:" + tt.name,
 			}
-			newImagePackageController(service).ProcessImageQuestion(t.Context(), meta, "https://example.test/image.jpg", "original prompt")
+			newImagePackageController(service).ProcessImageSources(t.Context(), meta, image.URLSources([]string{recoveryTestImageURL}), "original prompt")
 
 			assert.Zero(t, downloads)
 			assert.Zero(t, generator.calls)
@@ -334,12 +338,10 @@ func TestImageAnswerPreparationFailureSendsOneNotice(t *testing.T) {
 
 	for _, tt := range []struct {
 		name          string
-		noVision      bool
 		wantDownloads int
 		wantReply     string
 	}{
 		{name: "download", wantDownloads: 1, wantReply: "image_download_failed"},
-		{name: "vision", noVision: true, wantReply: "vision_unavailable"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -360,12 +362,8 @@ func TestImageAnswerPreparationFailureSendsOneNotice(t *testing.T) {
 				return nil, errors.New("original media is unavailable")
 			}
 
-			if tt.noVision {
-				service.generator = nil
-			}
-
 			meta := &types.MessageContext{RoomID: "prepare-room", UserID: "prepare-user", CanonicalMessageID: "image:" + tt.name}
-			newImagePackageController(service).ProcessImageQuestion(t.Context(), meta, "https://example.test/image.jpg", "original prompt")
+			newImagePackageController(service).ProcessImageSources(t.Context(), meta, image.URLSources([]string{recoveryTestImageURL}), "original prompt")
 
 			assert.Equal(t, tt.wantDownloads, downloads)
 			assert.Zero(t, generator.calls)
@@ -419,14 +417,14 @@ func TestImageAnswerNoticeRecoveryPreservesFirstFailureAfterMediaRecovers(t *tes
 		ActiveSessionID: "session-that-must-not-be-used", SessionOriginThreadID: "session-thread",
 	}
 	controller := newImagePackageController(service)
-	controller.ProcessImageQuestion(t.Context(), meta, "https://example.test/image.jpg", "original prompt")
+	controller.ProcessImageSources(t.Context(), meta, image.URLSources([]string{recoveryTestImageURL}), "original prompt")
 
 	mediaRecovered = true
 	service.generator = generator
 	outbox.guardErr = usage.ErrSessionDeleted
 	meta.RoomID = "changed-room"
 	meta.ThreadID = "changed-thread"
-	controller.ProcessImageQuestion(t.Context(), meta, "https://example.test/image.jpg", "original prompt")
+	controller.ProcessImageSources(t.Context(), meta, image.URLSources([]string{recoveryTestImageURL}), "original prompt")
 
 	require.Len(t, replier.commands, 2)
 	assert.Equal(t, replier.commands[0], replier.commands[1])
@@ -474,7 +472,7 @@ func TestImageAnswerPreparationCancellationPersistsNoticeForNextProcess(t *testi
 		RoomID: "notice-cancel-room", UserID: "notice-cancel-user", CanonicalMessageID: "image:notice-cancel",
 	}
 	controller := newImagePackageController(service)
-	controller.ProcessImageQuestion(ctx, meta, "https://example.test/image.jpg", "original prompt")
+	controller.ProcessImageSources(ctx, meta, image.URLSources([]string{recoveryTestImageURL}), "original prompt")
 
 	require.NoError(t, outbox.stageCtxErr, "notice stage must use the bounded detached persistence context")
 	assert.True(t, outbox.found)
@@ -490,7 +488,7 @@ func TestImageAnswerPreparationCancellationPersistsNoticeForNextProcess(t *testi
 		return nil, errors.New("unreachable media retry")
 	}
 
-	controller.ProcessImageQuestion(t.Context(), meta, "https://example.test/image.jpg", "original prompt")
+	controller.ProcessImageSources(t.Context(), meta, image.URLSources([]string{recoveryTestImageURL}), "original prompt")
 
 	require.Len(t, replier.commands, 1)
 	assert.Equal(t, outbox.staged.ReplyText, replier.commands[0].Message)
@@ -553,7 +551,7 @@ func TestHandleIncomingRestoresNoticeBeforeMutableImageRouting(t *testing.T) {
 				staged: usage.StagedReply{
 					CanonicalMessageID: test.message.CanonicalMessageID, UserID: noticeTestUserID, RoomID: "original-room",
 					ThreadID: "original-thread", ThreadScope: 2, ClientRequestID: "stored-notice-request",
-					Kind: usage.StagedReplyNotice, ReplyText: "stored preparation notice", Persisted: true,
+					Kind: usage.StagedReplyNotice, ReplyText: "stored preparation notice",
 				},
 			}
 			service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
@@ -563,7 +561,7 @@ func TestHandleIncomingRestoresNoticeBeforeMutableImageRouting(t *testing.T) {
 				return nil, errors.New("unreachable media access")
 			}
 
-			service.HandleIncoming(withInlineCommandJobs(t.Context()), &test.message)
+			service.HandleIncoming(t.Context(), &test.message)
 
 			require.Len(t, replier.commands, 1)
 			assert.Equal(t, "stored preparation notice", replier.commands[0].Message)
@@ -598,19 +596,19 @@ func TestHandleIncomingDoesNotRestoreNoticeForBannedUser(t *testing.T) {
 		staged: usage.StagedReply{
 			CanonicalMessageID: "image:banned-notice", UserID: testBannedUser, RoomID: "banned-room",
 			ClientRequestID: "banned-notice-request", Kind: usage.StagedReplyNotice,
-			ReplyText: "must not send", Persisted: true,
+			ReplyText: "must not send",
 		},
 	}
 
 	service.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second}
 
-	service.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	service.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: "!질문 저장된 이미지", RoomID: "banned-room", UserID: testBannedUser,
 		CanonicalMessageID: "image:banned-notice",
 	})
 
 	assert.Empty(t, replier.commands)
-	assert.Equal(t, 1, outbox.loadCalls)
+	assert.Zero(t, outbox.loadCalls, "ban gate must reject before the stored notice lookup")
 	assert.Zero(t, outbox.markCalls)
 	assert.Zero(t, outbox.clearCalls)
 }
@@ -645,7 +643,7 @@ func TestImageAnswerPreparationPreservesSeparatePhaseBudgets(t *testing.T) {
 	defer cancel()
 
 	meta := &types.MessageContext{RoomID: "budget-room", UserID: "budget-user", CanonicalMessageID: "image:budget"}
-	newImagePackageController(service).ProcessImageQuestion(ctx, meta, "https://example.test/image.jpg", "original prompt")
+	newImagePackageController(service).ProcessImageSources(ctx, meta, image.URLSources([]string{recoveryTestImageURL}), "original prompt")
 
 	require.Equal(t, 1, downloads)
 	require.True(t, downloadHasDeadline)

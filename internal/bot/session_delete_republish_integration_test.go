@@ -160,7 +160,7 @@ func newSessionDeletionFixture(t *testing.T, roomID, userID, threadID string, lo
 	t.Cleanup(client.Close)
 
 	catalog := session.NewValkeySessionCatalog(client, time.Hour)
-	if _, createErr := catalog.CreateSession(t.Context(), roomID, userID, threadID, sessionID); createErr != nil {
+	if _, createErr := catalog.CreateSession(t.Context(), roomID, userID, sessionID); createErr != nil {
 		t.Fatalf("seed catalog: %v", createErr)
 	}
 

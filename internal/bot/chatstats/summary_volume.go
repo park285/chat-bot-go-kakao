@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 )
 
 func renderChatVolumeReply(resp *iris.StatsResponse) string {
@@ -50,7 +52,7 @@ func renderChatVolumeReply(resp *iris.StatsResponse) string {
 
 func memberStatsDisplayName(member iris.MemberStats) string {
 	if member.Nickname != nil {
-		if nickname := chatStatsDisplayName(*member.Nickname); nickname != "" {
+		if nickname := profile.DisplayNickname(*member.Nickname); nickname != "" {
 			return nickname
 		}
 	}

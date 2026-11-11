@@ -4,8 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 )
 
 func main() {
@@ -18,7 +16,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	if err := tossinvest.CheckOpenAPISpec(*specPath); err != nil {
+	if err := CheckOpenAPISpec(*specPath); err != nil {
 		fmt.Fprintf(os.Stderr, "Toss OpenAPI conformance: FAIL: %v\n", err)
 		os.Exit(1)
 	}

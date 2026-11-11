@@ -5,17 +5,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
 func loadQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext) (usage.StagedReply, bool, error) {
-	if s == nil {
-		return usage.StagedReply{}, false, nil
-	}
-
 	staged, found, err := s.questionStatus.LoadReply(ctx, s.logger, meta)
 	if err != nil {
 		return staged, found, fmt.Errorf("load question reply: %w", err)
@@ -33,7 +29,7 @@ func resumeQuestionPreparationNotice(
 	promptText string,
 	commandKind parse.CommandKind,
 ) bool {
-	if s == nil || meta == nil || strings.TrimSpace(meta.UserID) == "" {
+	if meta == nil || strings.TrimSpace(meta.UserID) == "" {
 		return false
 	}
 
@@ -48,26 +44,18 @@ func resumeQuestionPreparationNotice(
 		return false
 	}
 
-	if s.rejectIfBanned(meta) {
-		return true
-	}
-
-	(delivery.Coordinator{Deps: answerDepsVal(s)}).Deliver(
+	(botanswer.DeliveryCoordinator{Deps: answerDepsVal(s)}).Deliver(
 		ctx,
 		meta,
 		promptText,
 		commandKind,
-		stagedReplyToAnswer(staged),
+		staged,
 	)
 
 	return true
 }
 
 func stageQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext, staged usage.StagedReply) (usage.StagedReply, error) {
-	if s == nil {
-		return staged, nil
-	}
-
 	result, err := s.questionStatus.StageReply(ctx, s.logger, meta, staged)
 	if err != nil {
 		return result, fmt.Errorf("stage question reply: %w", err)
@@ -77,25 +65,13 @@ func stageQuestionReply(ctx context.Context, s *Service, meta *types.MessageCont
 }
 
 func markQuestionReplyDelivered(ctx context.Context, s *Service, meta *types.MessageContext) bool {
-	if s == nil {
-		return true
-	}
-
 	return s.questionStatus.MarkReplyDelivered(ctx, s.logger, meta)
 }
 
 func clearQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext) bool {
-	if s == nil {
-		return true
-	}
-
 	return s.questionStatus.ClearReply(ctx, s.logger, meta)
 }
 
 func blockQuestionReply(ctx context.Context, s *Service, meta *types.MessageContext) bool {
-	if s == nil {
-		return false
-	}
-
 	return s.questionStatus.BlockReply(ctx, s.logger, meta)
 }

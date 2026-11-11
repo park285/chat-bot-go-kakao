@@ -5,53 +5,48 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/park285/iris-client-go/v5/webhook"
+	"github.com/quic-go/quic-go/http3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
 
-type liveHandler struct {
-	replyClient *iris.APIClient
-	replyErr    chan<- error
-}
-
-func (h liveHandler) HandleMessage(ctx context.Context, msg *webhook.Message) {
-	if h.replyClient == nil || msg == nil {
-		return
-	}
-	var opts []iris.SendOption
-	if msg.JSON != nil && msg.JSON.ThreadID != nil && *msg.JSON.ThreadID != "" {
-		opts = append(opts, iris.WithThreadID(*msg.JSON.ThreadID))
-	}
-	if _, err := h.replyClient.SendMessageAccepted(ctx, msg.Room, "e2e-answer", opts...); err != nil && h.replyErr != nil {
-		h.replyErr <- err
-	}
-}
+// liveE2EValkeyDB는 앱이 고정 key(writer guard, draw 인덱스)를 쓰므로 비워 쓰는 이 패키지 전용 논리 DB다.
+const liveE2EValkeyDB = 2
 
 func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	if os.Getenv("CHATBOT_LIVE_E2E") != "1" {
 		t.Skip("set CHATBOT_LIVE_E2E=1 to run live integration E2E")
 	}
 
-	valkeyURL := os.Getenv("VALKEY_URL")
-	if valkeyURL == "" {
-		t.Fatal("VALKEY_URL must target a dedicated disposable Valkey server")
+	valkeyAddr := strings.TrimSpace(os.Getenv(valkeytest.AddrEnv))
+	if valkeyAddr == "" {
+		t.Fatalf("%s must target a dedicated disposable Valkey server", valkeytest.AddrEnv)
 	}
+
+	valkeytest.NewExclusiveDBClient(t, liveE2EValkeyDB)
+
 	databaseURL := os.Getenv("TEST_DATABASE_URL")
 	if databaseURL == "" {
 		t.Fatal("TEST_DATABASE_URL must target a dedicated disposable PostgreSQL server")
@@ -68,118 +63,89 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	configDir := filepath.Join("..", "..", "configs")
 
 	replyCh := make(chan testutil.IrisReplyWire, 1)
-	replyErrCh := make(chan error, 1)
-	irisStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	irisBaseURL, irisCAFile := startLiveIrisH3Stub(t, testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReady:
 			w.WriteHeader(http.StatusOK)
 		case iris.PathReply:
 			var req testutil.IrisReplyWire
 			if err := jsonv2.UnmarshalRead(r.Body, &req); err != nil {
-				t.Fatalf("Decode reply: %v", err)
+				t.Errorf("Decode reply: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+
+				return
 			}
-			replyCh <- req
-			w.WriteHeader(http.StatusNoContent)
+
+			select {
+			case replyCh <- req:
+			default:
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+
+			if err := jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
+				Success: true, Delivery: string(iris.ReplyStatusHandoffCompleted),
+				RequestID: "live-e2e-reply", Room: req.Room, Type: req.Type,
+			}); err != nil {
+				t.Errorf("Encode reply acceptance: %v", err)
+			}
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer irisStub.Close()
-
-	oldBuildBotRuntimeForApp := buildBotRuntimeForApp
-	defer func() {
-		buildBotRuntimeForApp = oldBuildBotRuntimeForApp
-	}()
-
-	buildBotRuntimeForApp = func(ctx context.Context, in *botBuildInput) (builtBotRuntime, error) {
-		irisClient, irisClientErr := buildIrisClient(ctx, in)
-		if irisClientErr != nil {
-			return builtBotRuntime{}, irisClientErr
-		}
-		return builtBotRuntime{
-			Handler:    liveHandler{replyClient: irisClient, replyErr: replyErrCh},
-			IrisClient: irisClient,
-		}, nil
-	}
+	})))
 
 	t.Setenv("IRIS_BASE_URL", "")
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 	t.Setenv("IRIS_BOT_TOKEN", "")
 
-	app, err := New(context.Background(), &config.Config{
-		ServerPort:    30001,
-		LogLevel:      slog.LevelInfo,
-		LogFormat:     "json",
-		LogDir:        t.TempDir(),
-		LogFile:       "live-e2e.log",
-		LogMaxSizeMB:  5,
-		LogMaxBackups: 5,
-		LogMaxAgeDays: 30,
-		LogCompress:   true,
-
-		ValkeyURL:          valkeyURL,
-		ValkeyDisableCache: true,
-
-		Session: config.SessionConfig{
-			TTL:                24 * time.Hour,
-			MaxCount:           50,
-			MaxPinned:          10,
-			MaxListSize:        20,
-			IndexPruneInterval: time.Hour,
-		}, ObservabilityConfig: config.ObservabilityConfig{
-			MetricsEnabled: true,
-
-			ReadyCacheTTL: time.Second,
-		}, AdminConfig: config.AdminConfig{
-			AdminEnabled:         true,
-			AdminToken:           "admin-secret",
-			AdminUserIDs:         []string{"admin-user"},
-			AdminRateLimit:       10,
-			AdminRateWindow:      time.Minute,
-			AdminAuditMaxEntries: 100,
-			AdminAuditRetention:  24 * time.Hour,
-		}, IrisConfig: config.IrisConfig{
-			IrisBaseURL:      irisStub.URL,
-			IrisWebhookToken: "webhook-secret",
-			IrisBotToken:     "bot-secret",
-			IrisTransport:    "http1",
-
-			IrisClientTimeout: 3 * time.Second,
-		}, AIConfig: config.AIConfig{
-			OpenAIAPIKey: "dummy",
-			ChatModel:    "dummy",
-
-			AITimeout:               5 * time.Second,
-			AIDialTimeout:           time.Second,
-			AIResponseHeaderTimeout: 2 * time.Second,
-			AIIdleConnTimeout:       90 * time.Second,
-			AIMaxIdleConns:          10,
-			AIMaxIdleConnsPerHost:   10,
-			AIBreakerEnabled:        false,
-		}, DatabaseConfig: config.DatabaseConfig{
-			DatabaseURL:          databaseURL,
-			DatabaseMaxOpenConns: 4,
-		}, WebhookConfig: config.WebhookConfig{
-			WebhookEnqueueTimeout: 100 * time.Millisecond,
-			WebhookDedupTimeout:   100 * time.Millisecond,
-		}, WorkerJobConfig: config.WorkerJobConfig{
-			InboxWorkers:    1,
-			InboxQueueSize:  8,
-			InboxJobTimeout: 3 * time.Second,
-		}, HTTPServerConfig: config.HTTPServerConfig{
-			HTTPReadHeaderTimeout: 5 * time.Second,
-			HTTPIdleTimeout:       30 * time.Second,
-			HTTPShutdownTimeout:   5 * time.Second,
-		}, AssetPathsConfig: config.AssetPathsConfig{
-			MessagesPath: filepath.Join(configDir, "messages.ko.yml"),
-			PromptsPath:  filepath.Join(configDir, "prompts.ko.yml"),
-			PersonasPath: filepath.Join(configDir, "personas.yml"),
-		}, GuardConfig: config.GuardConfig{
-			GuardEnabled:   false,
-			GuardCacheSize: 1000,
-			GuardCacheTTL:  time.Hour,
-		},
+	// 실제 bot runtime을 조립하므로 외부 AI 호출이 없는 명령(!변환 사용법 안내)으로 webhook→Iris reply 경로를 확인한다.
+	cfg := newBotHTTPTransportConfig(repoFilePaths{
+		messagesPath: filepath.Join(configDir, "messages.ko.yml"),
+		promptsPath:  filepath.Join(configDir, "prompts.ko.yml"),
+		personasPath: filepath.Join(configDir, "personas.yml"),
 	})
+	cfg.ServerPort = 30001
+	cfg.LogLevel = slog.LevelInfo
+	cfg.LogFormat = "json"
+	cfg.LogDir = t.TempDir()
+	cfg.LogFile = "live-e2e.log"
+	cfg.LogMaxSizeMB = 5
+	cfg.LogMaxBackups = 5
+	cfg.LogMaxAgeDays = 30
+	cfg.LogCompress = true
+	cfg.ValkeyURL = "redis://" + valkeyAddr + "/" + strconv.Itoa(liveE2EValkeyDB)
+	cfg.ValkeyDisableCache = true
+	cfg.Session.TTL = 24 * time.Hour
+	cfg.Session.IndexPruneInterval = time.Hour
+	cfg.MetricsEnabled = true
+	cfg.ReadyCacheTTL = time.Second
+	cfg.ReadyTimeout = time.Second
+	cfg.AdminEnabled = true
+	cfg.AdminToken = "admin-secret"
+	cfg.AdminUserIDs = []string{"admin-user"}
+	cfg.AdminRateLimit = 10
+	cfg.AdminRateWindow = time.Minute
+	cfg.IrisBaseURL = irisBaseURL
+	cfg.IrisTransport = iris.TransportH3
+	cfg.IrisH3CACertFile = irisCAFile
+	cfg.IrisWebhookToken = "webhook-secret"
+	cfg.IrisBotToken = "bot-secret"
+	migratePool, liveDatabaseURL := dbtest.NewTempDBWithDSN(t, databaseURL, t.Name())
+	if err := dbmigrate.Apply(t.Context(), migratePool); err != nil {
+		t.Fatalf("dbmigrate.Apply() error = %v", err)
+	}
+	cfg.DatabaseURL = liveDatabaseURL
+	cfg.DatabaseMaxOpenConns = 4
+	cfg.DatabaseQuotaMaxOpenConns = 4
+	cfg.WebhookEnqueueTimeout = 100 * time.Millisecond
+	cfg.WebhookDedupTimeout = 100 * time.Millisecond
+	cfg.HTTPReadHeaderTimeout = 5 * time.Second
+	cfg.HTTPIdleTimeout = 30 * time.Second
+	cfg.HTTPShutdownTimeout = 5 * time.Second
+	cfg.GuardCacheSize = 1000
+	cfg.GuardCacheTTL = time.Hour
+
+	app, err := New(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -189,7 +155,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	server := httptest.NewServer(app.routes())
 	defer server.Close()
 
-	webhookBody := `{"text":"!질문 hello","room":"room-live","sender":"user","userId":"user-live","threadId":"101","messageId":"mid-live-1"}`
+	webhookBody := `{"text":"!변환","room":"room-live","sender":"user","userId":"user-live","threadId":"101","messageId":"mid-live-1"}`
 	reqBody := bytes.NewBufferString(webhookBody)
 	req, err := http.NewRequest(http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
 	if err != nil {
@@ -209,17 +175,15 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 
 	select {
 	case reply := <-replyCh:
-		if reply.Room != "room-live" || reply.Data != "e2e-answer" {
+		if reply.Room != "room-live" || reply.Data == "" {
 			t.Fatalf("reply = %#v", reply)
 		}
-	case replyErr := <-replyErrCh:
-		t.Fatalf("Iris reply failed: %v", replyErr)
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for Iris /reply")
 	}
 
 	store := app.sessionStore
-	if err := store.AppendTurnPairIdempotent(context.Background(), "route-managed-session", "", "", "p", "a", ai.TokenUsage{}, "", "message:live-reset"); err != nil {
+	if err := store.AppendTurnPairIdempotent(context.Background(), "route-managed-session", "room-other", "user-other", "p", "a", ai.TokenUsage{}, "", "message:live-reset"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
@@ -239,11 +203,56 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		t.Fatalf("admin reset status = %d, want %d", resetResp.StatusCode, http.StatusOK)
 	}
 
-	loaded, err := store.Load(context.Background(), "route-managed-session", "", "")
+	loaded, err := store.Load(context.Background(), "route-managed-session")
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
 	if len(loaded.Turns) != 0 {
 		t.Fatalf("loaded turns = %#v, want empty", loaded.Turns)
 	}
+}
+
+// startLiveIrisH3Stub은 SDK가 /reply를 보내는 유일한 transport인 H3로 가짜 Iris를 띄운다.
+// 자체 서명 인증서 파일을 CA로 돌려주므로 운영 설정(IRIS_H3_CA_FILE)과 같은 경로로 신뢰한다.
+func startLiveIrisH3Stub(t *testing.T, handler http.Handler) (string, string) {
+	t.Helper()
+
+	certFile, keyFile, _ := writeLocalhostTestCert(t)
+
+	certificate, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		t.Fatalf("load Iris stub certificate: %v", err)
+	}
+
+	udp, err := (&net.ListenConfig{}).ListenPacket(t.Context(), "udp", testLocalhostAddr)
+	if err != nil {
+		t.Fatalf("listen Iris stub: %v", err)
+	}
+
+	testutil.CloseOnCleanup(t, "udp.Close", udp.Close)
+
+	server := &http3.Server{
+		Handler:   handler,
+		TLSConfig: http3.ConfigureTLSConfig(&tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{certificate}}),
+	}
+	serveErr := make(chan error, 1)
+
+	go func() { serveErr <- server.Serve(udp) }()
+
+	t.Cleanup(func() {
+		if err := server.Close(); err != nil {
+			t.Errorf("close Iris stub: %v", err)
+		}
+
+		if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			t.Errorf("serve Iris stub: %v", err)
+		}
+	})
+
+	addr, ok := udp.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("Iris stub address type = %T, want *net.UDPAddr", udp.LocalAddr())
+	}
+
+	return "https://127.0.0.1:" + strconv.Itoa(addr.Port), certFile
 }

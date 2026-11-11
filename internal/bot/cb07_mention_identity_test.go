@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -27,7 +26,7 @@ func (c canonicalLookupStub) ListMembersByUserID(context.Context, string, []stri
 	return c.members, c.err
 }
 
-func (c canonicalLookupStub) ListNicknameHistory(context.Context, string, string, int) ([]chatstats.NicknameHistoryEntry, error) {
+func (c canonicalLookupStub) ListNicknameHistory(context.Context, string, string, int) ([]profile.NicknameHistoryEntry, error) {
 	return nil, nil
 }
 

@@ -18,12 +18,12 @@ func TestRemoveAppliedExchangeDeletesOnlyRequestedMarker(t *testing.T) {
 		IdempotencyKey: "message:keep",
 	}
 
-	if _, err := repo.AppendExchange(t.Context(), params); err != nil {
+	if err := repo.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(keep) error = %v", err)
 	}
 
 	params.IdempotencyKey = "message:remove"
-	if _, err := repo.AppendExchange(t.Context(), params); err != nil {
+	if err := repo.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(remove) error = %v", err)
 	}
 

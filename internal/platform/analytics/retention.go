@@ -3,13 +3,11 @@ package analytics
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
-// Store는 기존 inbox 수명 안에서 기록과 bounded 보존 정리를 수행하는 저장소입니다.
-type Store interface {
-	Recorder
-	Prune(context.Context) error
-}
+// 한 번에 1000행씩 5분마다 지우면 시간당 12,000행까지 정리해, 관측된 시간당 최대 요청 기록(약 950건)을 넉넉히 넘습니다.
+const PruneInterval = 5 * time.Minute
 
 // Prune은 가장 긴 화면 기간인 30일이 지난 수치 이력을 한 번에 1000행까지 지웁니다.
 func (r *Repository) Prune(ctx context.Context) error {

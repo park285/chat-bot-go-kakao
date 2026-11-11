@@ -11,11 +11,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
+const testSourceArticleURL = "https://example.com/article"
+
 func TestSourcesFromCitationsAppliesCanonicalURLValidation(t *testing.T) {
 	t.Parallel()
 
 	sources := sourcesFromCitations(ai.CitationMetadata{
-		{Title: "good\nsource", URL: "https://example.com/article"},
+		{Title: "good\nsource", URL: testSourceArticleURL},
 		{Title: "userinfo", URL: "https://trusted.example@evil.example/path"},
 		{Title: "loopback", URL: "https://127.0.0.1/admin"},
 		{Title: "local", URL: "https://service.local/admin"},
@@ -26,16 +28,32 @@ func TestSourcesFromCitationsAppliesCanonicalURLValidation(t *testing.T) {
 		t.Fatalf("sources = %+v, want one validated source", sources)
 	}
 
-	if sources[0].Title != "good source" || sources[0].URL != "https://example.com/article" {
+	if sources[0].Title != "good source" || sources[0].URL != testSourceArticleURL {
 		t.Fatalf("validated source = %+v", sources[0])
 	}
 }
 
-func TestCitationTitleDropsBidiFormatting(t *testing.T) {
+func TestSourcesFromCitationsDropsBidiFormatting(t *testing.T) {
 	t.Parallel()
 
-	if got := citationTitle("trusted\u202eevil", "https://example.com"); got != "trusted evil" {
-		t.Fatalf("citationTitle() = %q", got)
+	sources := sourcesFromCitations(ai.CitationMetadata{{Title: "trusted\u202eevil", URL: "https://example.com"}})
+	if len(sources) != 1 || sources[0].Title != "trusted evil" {
+		t.Fatalf("sources = %+v, want bidi-free title", sources)
+	}
+}
+
+func TestStructuredSourceFallbackFillsUntitledDuplicateLikeProviderCitations(t *testing.T) {
+	t.Parallel()
+
+	resp := botresponse.AssistantResponse{Sources: []botresponse.Source{
+		{Title: "", URL: testSourceArticleURL},
+		{Title: "Article", URL: "https://EXAMPLE.com/article"},
+	}}
+
+	applySearchMetadata(&resp, ai.CompletionResult{WebSearchCalls: 1})
+
+	if len(resp.Sources) != 1 || resp.Sources[0].Title != "Article" || resp.Sources[0].URL != testSourceArticleURL {
+		t.Fatalf("fallback sources = %+v, want first URL with backfilled title", resp.Sources)
 	}
 }
 
@@ -167,7 +185,7 @@ func TestNativeVideoMetadataDoesNotInventWebEvidence(t *testing.T) {
 		{name: "video only", wantStatus: botresponse.SearchStatusNotApplicable},
 		{name: "missing citations", calls: 2, wantStatus: botresponse.SearchStatusNotApplicable},
 		{name: "unusable citations", calls: 1, citations: ai.CitationMetadata{{Title: "unsafe", URL: "https://127.0.0.1/admin"}}, wantStatus: botresponse.SearchStatusNotApplicable},
-		{name: "web and video", calls: 2, citations: ai.CitationMetadata{{Title: "Article", URL: "https://example.com/article"}}, wantStatus: botresponse.SearchStatusWebSearchUsed, wantWeb: 1},
+		{name: "web and video", calls: 2, citations: ai.CitationMetadata{{Title: "Article", URL: testSourceArticleURL}}, wantStatus: botresponse.SearchStatusWebSearchUsed, wantWeb: 1},
 		{name: "failed web", failed: true, wantStatus: botresponse.SearchStatusUnavailable},
 		{name: "failed partial web", calls: 1, failed: true, citations: ai.CitationMetadata{{Title: "Partial", URL: "https://example.com/partial"}}, wantStatus: botresponse.SearchStatusUnavailable},
 	} {

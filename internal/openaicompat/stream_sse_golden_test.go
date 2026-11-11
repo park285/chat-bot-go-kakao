@@ -105,6 +105,31 @@ func TestConsumeSSEStreamHandlesDoneSentinelAndOpaqueEvents(t *testing.T) {
 	}
 }
 
+func TestConsumeSSEStreamIgnoresOpaqueEventWithNonStringDelta(t *testing.T) {
+	client := newGoldenStreamClient(t)
+
+	raw := strings.Join([]string{
+		"event: response.custom.delta",
+		`data: {"type":"response.custom.delta","delta":{"index":1}}`,
+		"",
+		goldenDeltaEventLine,
+		`data: {"type":"response.output_text.delta","delta":"ok"}`,
+		"",
+		goldenCompletedEventLine,
+		goldenCompletedDataLine,
+		"",
+	}, "\n")
+
+	result, err := runGoldenSSE(t, client, raw)
+	if err != nil {
+		t.Fatalf("consumeSSEStream error = %v", err)
+	}
+
+	if result.Text != "ok" {
+		t.Fatalf("Text = %q, want %q", result.Text, "ok")
+	}
+}
+
 func TestConsumeSSEStreamMultiLineDataJoined(t *testing.T) {
 	client := newGoldenStreamClient(t)
 
@@ -129,23 +154,19 @@ func TestConsumeSSEStreamMultiLineDataJoined(t *testing.T) {
 }
 
 func TestProcessSSEEventInvalidDeltaJSON(t *testing.T) {
-	client := newGoldenStreamClient(t)
-
 	state := &sseStreamState{}
 
-	err := client.processSSEEvent(state, "response.output_text.delta", []string{"{not json"})
+	_, err := state.sseHandlers().process("response.output_text.delta", "{not json")
 	if err == nil {
-		t.Fatal("processSSEEvent(invalid delta) error = nil, want error")
+		t.Fatal("process(invalid delta) error = nil, want error")
 	}
 }
 
 func TestProcessSSEEventEmptyDataIsNoop(t *testing.T) {
-	client := newGoldenStreamClient(t)
-
 	state := &sseStreamState{}
 
-	if err := client.processSSEEvent(state, "response.output_text.delta", nil); err != nil {
-		t.Fatalf("processSSEEvent(no data) error = %v, want nil", err)
+	if err := state.dispatch(&sseEventBuffer{eventType: "response.output_text.delta"}, state.sseHandlers()); err != nil {
+		t.Fatalf("dispatch(no data) error = %v, want nil", err)
 	}
 
 	if state.buf.Len() != 0 {

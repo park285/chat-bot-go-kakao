@@ -72,6 +72,84 @@ func TestImageGenerationSSEFailureErrorsAreContentFree(t *testing.T) {
 	}
 }
 
+func TestImageGenerationSSEFailureDescribesProviderCodeLikeText(t *testing.T) {
+	const providerSecret = "provider-secret-must-not-escape"
+
+	for _, test := range []struct {
+		name      string
+		eventType string
+		payload   string
+		want      string
+	}{
+		{name: "bare code", eventType: bareErrorEventType, payload: `{"type":"error","code":"server_error","message":"` + providerSecret + `"}`, want: "error (server_error)"},
+		{name: "nested code", eventType: "response.failed", payload: `{"type":"response.failed","error":{"code":"rate_limit_exceeded","message":"` + providerSecret + `"}}`, want: "response.failed (rate_limit_exceeded)"},
+		{name: "incomplete reason", eventType: "response.incomplete", payload: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`, want: "response.incomplete (max_output_tokens)"},
+		{name: "free text code", eventType: "response.error", payload: `{"type":"response.error","code":"` + providerSecret + ` sk-abc"}`, want: "response.error"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			raw := imageSSEEvent(test.eventType, test.payload)
+			_, imageErr := consumeImageSSEForTest(raw)
+			_, textErr := runGoldenSSE(t, newGoldenStreamClient(t), raw)
+
+			for path, err := range map[string]error{"image": imageErr, "text": textErr} {
+				if !errors.Is(err, ai.ErrStreamFailed) {
+					t.Fatalf("%s error = %v, want ErrStreamFailed", path, err)
+				}
+
+				if want := ai.ErrStreamFailed.Error() + ": " + test.want; !strings.HasSuffix(err.Error(), want) {
+					t.Fatalf("%s error = %q, want suffix %q", path, err, want)
+				}
+
+				if strings.Contains(err.Error(), providerSecret) {
+					t.Fatalf("%s error leaked provider payload: %v", path, err)
+				}
+			}
+		})
+	}
+}
+
+func TestGenerateImageStatusErrorKeepsSanitizedProviderMetadata(t *testing.T) {
+	t.Parallel()
+
+	const providerSecret = "provider-secret-must-not-escape"
+
+	for _, test := range []struct {
+		name      string
+		requestID string
+		want      string
+	}{
+		{name: "token request id", requestID: "req_image123", want: "image generation streaming status 400 type=invalid_request_error code=unknown_parameter param=size request_id=req_image123"},
+		{name: "unsafe request id", requestID: providerSecret + " injected", want: "image generation streaming status 400 type=invalid_request_error code=unknown_parameter param=size"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-Request-Id", test.requestID)
+				w.WriteHeader(http.StatusBadRequest)
+				testutil.WriteResponse(t, w, `{"error":{"message":"`+providerSecret+`","type":"invalid_request_error","code":"unknown_parameter","param":"size"}}`)
+			}))
+			defer server.Close()
+
+			client := newTestClient(t, server.URL+"/v1", "test-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
+
+			image, err := client.GenerateImage(t.Context(), &ai.ImageGenerationRequest{Prompt: "draw", Model: "gpt-test"})
+			if image != nil || !ai.IsProviderStatus(err, http.StatusBadRequest) {
+				t.Fatalf("GenerateImage() = (%v, %v), want status 400 without image", image, err)
+			}
+
+			if !strings.HasSuffix(err.Error(), test.want) {
+				t.Fatalf("GenerateImage() error = %q, want suffix %q", err, test.want)
+			}
+
+			if strings.Contains(err.Error(), providerSecret) {
+				t.Fatalf("GenerateImage() error leaked provider payload: %v", err)
+			}
+		})
+	}
+}
+
 func TestGenerateImageRejectsBareErrorBeforeEOFOrCompletion(t *testing.T) {
 	t.Parallel()
 
@@ -109,43 +187,6 @@ func TestGenerateImageRejectsBareErrorBeforeEOFOrCompletion(t *testing.T) {
 				t.Fatal("provider failure leaked its body")
 			}
 		})
-	}
-}
-
-func TestImageGenerationBareErrorStopsReadingImmediately(t *testing.T) {
-	t.Parallel()
-
-	body := newBlockingProviderStatusBody()
-
-	testutil.CloseOnCleanup(t, "terminal image stream", body.Close)
-
-	failure := imageSSEEvent(bareErrorEventType, `{"type":"error","code":"server_error"}`)
-	stream := io.MultiReader(strings.NewReader(failure), body)
-	result := make(chan error, 1)
-	client := &Client{}
-
-	go func() {
-		_, err := client.consumeImageGenerationSSEStream(stream, "gpt-test", "png")
-		result <- err
-	}()
-
-	select {
-	case err := <-result:
-		if !errors.Is(err, ai.ErrStreamFailed) {
-			t.Fatalf("stream error = %v, want ErrStreamFailed", err)
-		}
-	case <-body.readStarted:
-		if err := body.Close(); err != nil {
-			t.Errorf("close terminal image stream: %v", err)
-		}
-
-		t.Fatalf("read beyond terminal error; error after release = %v", <-result)
-	case <-time.After(time.Second):
-		if err := body.Close(); err != nil {
-			t.Errorf("close terminal image stream: %v", err)
-		}
-
-		t.Fatalf("terminal error did not finish; error after release = %v", <-result)
 	}
 }
 
@@ -228,10 +269,6 @@ func TestImageGenerationSSEDoesNotAccumulateDecodedImageEvents(t *testing.T) {
 		t.Fatalf("consume image stream error = %v", err)
 	}
 
-	if got, want := string(state.partialImageData), "x"; got != want {
-		t.Fatalf("partial image data = %q, want latest value %q", got, want)
-	}
-
 	if got, want := string(state.imageData), "y"; got != want {
 		t.Fatalf("final image data = %q, want latest value %q", got, want)
 	}
@@ -284,64 +321,12 @@ func TestStreamingStatusErrorsExcludeProviderBody(t *testing.T) {
 	})
 }
 
-func TestStreamingStatusErrorsReturnWithoutReadingProviderBody(t *testing.T) {
-	tests := []struct {
-		name      string
-		operation string
-		run       func(*Client) error
-	}{
-		{
-			name:      "image",
-			operation: "image generation streaming",
-			run: func(client *Client) error {
-				_, err := client.runImageGenerationStream(t.Context(), nil, "gpt-test", "png")
-				if err != nil {
-					return fmt.Errorf("run image status stream: %w", err)
-				}
-
-				return nil
-			},
-		},
+func processImageSSEEventForTest(state *imageGenerationStreamState, eventType, payload string) error {
+	if _, err := state.sseHandlers("png").process(eventType, payload); err != nil {
+		return fmt.Errorf("process image SSE event for test: %w", err)
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			body := newBlockingProviderStatusBody()
-			client := &Client{
-				streamHTTP: &http.Client{Transport: providerStatusTestTransport{body: body}},
-				baseURL:    "https://provider.test",
-				apiKey:     "test-key",
-			}
-			result := make(chan error, 1)
-
-			go func() {
-				result <- test.run(client)
-			}()
-
-			select {
-			case err := <-result:
-				if err == nil {
-					t.Fatal("error = nil, want non-success status error")
-				}
-
-				if got, want := err.Error(), test.operation+" status 502"; !strings.HasSuffix(got, want) {
-					t.Fatalf("error = %q, want %q", got, want)
-				}
-
-				select {
-				case <-body.readStarted:
-					t.Fatal("read provider status body")
-				default:
-				}
-			case <-time.After(100 * time.Millisecond):
-				if err := body.Close(); err != nil {
-					t.Errorf("Close() error = %v", err)
-				}
-
-				t.Fatalf("non-success status did not return without reading provider body; result after Close = %v", <-result)
-			}
-		})
-	}
+	return nil
 }
 
 func consumeImageSSEForTest(raw string) (*imageGenerationStreamState, error) {

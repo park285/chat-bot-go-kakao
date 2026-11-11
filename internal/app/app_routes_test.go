@@ -19,6 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -31,6 +32,7 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 
 	certFile, keyFile := writeH3ServerCertificate(t)
 	app := &App{
+		readyCache: newReadyStatusCache(),
 		cfg: &config.Config{
 			ServerPort:          0,
 			HTTPShutdownTimeout: 20 * time.Millisecond,
@@ -49,6 +51,7 @@ func TestAppShutdownClosesIrisClient(t *testing.T) {
 
 	irisClient := &trackingAppIrisClient{}
 	app := &App{
+		readyCache: newReadyStatusCache(),
 		cfg:        &config.Config{HTTPShutdownTimeout: 20 * time.Millisecond},
 		logger:     slog.New(slog.DiscardHandler),
 		irisClient: irisClient,
@@ -80,7 +83,7 @@ func (c *trackingAppIrisClient) Close() error {
 func TestRoutesHealthAndMetrics(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{readyCache: newReadyStatusCache(), cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: true, MetricsAuthToken: testMetricsAuthToken}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	healthRec := httptest.NewRecorder()
@@ -104,7 +107,7 @@ func TestRoutesHealthAndMetrics(t *testing.T) {
 func TestRoutesMetricsDisabledWhenConfigured(t *testing.T) {
 	t.Parallel()
 
-	app := &App{cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: false}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
+	app := &App{readyCache: newReadyStatusCache(), cfg: &config.Config{MetricsEnabled: true, MetricsPublicEnabled: false}, webhook: newTestWebhook(t.Context()), metrics: observability.NewMetrics()}
 	handler := app.routes()
 
 	rec := httptest.NewRecorder()
@@ -121,13 +124,14 @@ func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 	valkeyEnv := newTestValkeyClient(t)
 	defer valkeyEnv.cleanup()
 
-	app := &App{
+	app := withAdminAccess(&App{
+		readyCache:   newReadyStatusCache(),
 		cfg:          &config.Config{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour},
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		sessionStore: session.NewStore(valkeyEnv.client, time.Minute),
 		valkeyClient: valkeyEnv.client,
-	}
+	})
 	handler := app.routes()
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-1"}`))
@@ -170,7 +174,7 @@ func TestRoutesReadyAndCache(t *testing.T) {
 		valkeyClient: valkeyEnv.client,
 		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
 	}
-	app.readyCache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: true}, nil)
+	app.readyCache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil)
 
 	handler := app.routes()
 
@@ -202,7 +206,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	t.Parallel()
 
 	cache := newReadyStatusCache()
-	cache.Store(time.Now().UTC(), admin.DependencyStatus{Valkey: true, Iris: false, Postgres: false}, []string{"iris", "postgres"})
+	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: false, Postgres: false}, []string{"iris", "postgres"})
 
 	app := &App{
 		cfg:        &config.Config{},
@@ -259,7 +263,8 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 	irisReady := newReadyServer(iris.PathReady)
 	defer irisReady.Close()
 
-	app := &App{
+	app := withAdminAccess(&App{
+		readyCache:   newReadyStatusCache(),
 		cfg:          adminRoutesTestConfig(),
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
@@ -267,7 +272,7 @@ func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
 		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour),
 		valkeyClient: valkeyEnv.client,
 		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
-	}
+	})
 
 	app.sessionTargets = routeSessionTargets{store: app.sessionStore, room: "room-b", thread: "thread-1", user: "user-b"}
 
@@ -303,6 +308,7 @@ func adminRoutesTestConfig() *config.Config {
 		},
 
 		MetricsEnabled: true,
+		ReadyTimeout:   4 * time.Second,
 		AdminEnabled:   true,
 		AdminToken:     "secret",
 		AdminUserIDs:   []string{"admin-1"},
@@ -354,7 +360,7 @@ func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.S
 		t.Fatalf("admin reset = %d body=%q", resetRec.Code, resetRec.Body.String())
 	}
 
-	if err := store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "", "", strings.Repeat("x", 140), "reply", ai.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
+	if err := store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "room-b", "user-b", strings.Repeat("x", 140), "reply", ai.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
@@ -388,7 +394,7 @@ func (m routeSessionTargets) Load(ctx context.Context, room, thread, user string
 		return session.Session{}, nil
 	}
 
-	loaded, err := m.store.Load(ctx, "route-managed-session", "", "")
+	loaded, err := m.store.Load(ctx, "route-managed-session")
 	if err != nil {
 		return session.Session{}, fmt.Errorf("load route fixture session: %w", err)
 	}
@@ -401,7 +407,7 @@ func (m routeSessionTargets) Reset(ctx context.Context, room, thread, user strin
 		return nil
 	}
 
-	if err := m.store.Reset(ctx, "route-managed-session", "", ""); err != nil {
+	if err := m.store.Reset(ctx, "route-managed-session"); err != nil {
 		return fmt.Errorf("reset route fixture session: %w", err)
 	}
 

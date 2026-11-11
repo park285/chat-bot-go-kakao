@@ -115,7 +115,7 @@ func assertResolvedBacklogSnapshots(t *testing.T, repo *Repository) {
 		t.Fatalf("terminal snapshot = %#v, want 9 retained dead and 1 unresolved", terminal)
 	}
 
-	if terminal.OldestDeadAge < 2*time.Hour || active.Pending != 0 || active.Processing != 0 {
+	if terminal.OldestDeadAge < 2*time.Hour || active.OldestRetryAge != 0 {
 		t.Fatalf("snapshots = %#v / %#v, want retained dead age and no dead rows in active backlog", active, terminal)
 	}
 

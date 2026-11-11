@@ -9,8 +9,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
@@ -41,7 +40,7 @@ func TestAuditTimeoutMustPreservePendingStagedRecovery(t *testing.T) {
 	replier := &confirmedMarkdownReplyStub{outcome: irisreply.DeliveryUnknown}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{MarkdownReplier: replier})
 	meta := &types.MessageContext{RoomID: "audit-room", UserID: "audit-user", CanonicalMessageID: "audit-timeout"}
-	outbox := &auditPendingOutbox{staged: usage.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-staged", ReplyText: "staged answer", Persisted: true}}
+	outbox := &auditPendingOutbox{staged: usage.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-staged", ReplyText: "staged answer"}}
 	retries := 0
 
 	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second, ReportFailure: func(context.Context) { retries++ }}
@@ -50,7 +49,7 @@ func TestAuditTimeoutMustPreservePendingStagedRecovery(t *testing.T) {
 
 	defer cancel()
 
-	(delivery.Coordinator{Deps: answerDepsVal(svc)}).Deliver(jobCtx, meta, "prompt", parse.CommandAsk, stagedReplyToAnswer(outbox.staged))
+	(botanswer.DeliveryCoordinator{Deps: answerDepsVal(svc)}).Deliver(jobCtx, meta, "prompt", parse.CommandAsk, outbox.staged)
 
 	if retries != 1 {
 		t.Fatalf("unknown delivery retry reports=%d, want 1", retries)
@@ -76,10 +75,10 @@ func TestAuditRealAdapterConflictMustBlockOutbox(t *testing.T) {
 	svc.questionStatus = question.State{Usage: outbox, WriteTimeout: time.Second, ReportFailure: func(context.Context) { retries++ }}
 
 	meta := &types.MessageContext{RoomID: "audit-room", UserID: "audit-user", CanonicalMessageID: "audit-conflict"}
-	staged := contracts.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-request", ReplyText: "answer", Persisted: true}
+	staged := usage.StagedReply{CanonicalMessageID: meta.CanonicalMessageID, RoomID: meta.RoomID, UserID: meta.UserID, ClientRequestID: "audit-request", ReplyText: "answer"}
 	outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, false)
 	t.Logf("real adapter outcome=%v sent=%v", outcome, sent)
-	(delivery.Coordinator{Deps: answerDepsVal(svc)}).Deliver(t.Context(), meta, "prompt", parse.CommandAsk, staged)
+	(botanswer.DeliveryCoordinator{Deps: answerDepsVal(svc)}).Deliver(t.Context(), meta, "prompt", parse.CommandAsk, staged)
 
 	if outbox.blocks != 1 || retries != 0 {
 		t.Fatalf("confirmed conflict: blocked=%d retry_reports=%d, want 1/0", outbox.blocks, retries)
@@ -97,7 +96,6 @@ type delayedCommitOutbox struct {
 func (o *delayedCommitOutbox) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
 	o.stageCalls++
 
-	staged.Persisted = true
 	o.staged = staged
 
 	return usage.StagedReply{}, context.DeadlineExceeded
@@ -115,12 +113,7 @@ type stageRecoverySessions struct {
 	removed int
 }
 
-func (s *stageRecoverySessions) RemoveAppliedExchange(context.Context, string, string, string, string) error {
-	s.removed++
-	return nil
-}
-
-func (s *stageRecoverySessions) RemoveManagedAppliedExchange(context.Context, string, string) error {
+func (s *stageRecoverySessions) RemoveAppliedExchange(context.Context, string, string) error {
 	s.removed++
 	return nil
 }
@@ -155,8 +148,6 @@ func TestStageCommitUncertaintyKeepsInboxRecoveryUntilExactReplyIsVisible(t *tes
 		}
 	})
 
-	service.inlineCommandJobs = false
-
 	queue := &timeoutContractQueue{jobs: make(chan workerpool.JobSpec, 2)}
 
 	service.commandPool = queue
@@ -165,7 +156,7 @@ func TestStageCommitUncertaintyKeepsInboxRecoveryUntilExactReplyIsVisible(t *tes
 
 	service.questionStatus.Usage = outbox
 
-	item := webhookinbox.Item{ID: 1, MessageID: "message:commit-uncertain", Message: webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123"}}, Attempts: 1, CreatedAt: time.Now()}
+	item := webhookinbox.Item{ID: 1, MessageID: "message:commit-uncertain", Message: webhook.Message{Msg: testAskHello, Room: "1", JSON: &webhook.MessageJSON{UserID: "123", ChatLogID: testDefaultChatLogID}}, Attempts: 1, CreatedAt: time.Now()}
 	store := newWebhookInboxStoreStub(item)
 	runtime := newIrisIdentityTestRuntime(t, service, store)
 	t.Cleanup(func() { closeWebhookInboxRuntimeForTest(t, runtime) })

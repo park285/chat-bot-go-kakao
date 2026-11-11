@@ -186,16 +186,6 @@ func TestClose_ShutsDownPools(t *testing.T) {
 	}
 }
 
-func TestClose_NilService(t *testing.T) {
-	t.Parallel()
-
-	var svc *Service
-
-	if err := svc.Close(); err != nil {
-		t.Fatalf("Close() on nil service error = %v", err)
-	}
-}
-
 func TestAcquireUserLock_Success(t *testing.T) {
 	t.Parallel()
 

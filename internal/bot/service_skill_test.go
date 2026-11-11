@@ -69,14 +69,6 @@ func TestSkillDeveloperPromptHandlesMissingCatalog(t *testing.T) {
 	if got := snapshotSkillDeveloperPrompt(nil); got != "" {
 		t.Fatalf("snapshotSkillDeveloperPrompt(nil) = %q, want empty", got)
 	}
-
-	if got := skillDeveloperPrompt(nil); got != "" {
-		t.Fatalf("skillDeveloperPrompt(nil) = %q, want empty", got)
-	}
-
-	if got := skillDeveloperPrompt(&Service{}); got != "" {
-		t.Fatalf("skillDeveloperPrompt(empty service) = %q, want empty", got)
-	}
 }
 
 func TestSkillDeveloperPromptSnapshotsCatalogAtServiceInitialization(t *testing.T) {
@@ -92,8 +84,8 @@ func TestSkillDeveloperPromptSnapshotsCatalogAtServiceInitialization(t *testing.
 	catalog.prompt = "changed skill prompt"
 
 	for range 2 {
-		if got := skillDeveloperPrompt(service); got != "initial skill prompt" {
-			t.Fatalf("skillDeveloperPrompt() = %q, want initialization snapshot", got)
+		if got := service.skillDeveloper; got != "initial skill prompt" {
+			t.Fatalf("skillDeveloper = %q, want initialization snapshot", got)
 		}
 	}
 

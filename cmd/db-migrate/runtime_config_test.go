@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// migration timeout env는 파싱 실패나 0 이하 값을 기본값으로 대체하지 않고 DB 연결 전에 실패해야 한다.
 func TestRunRejectsInvalidMigrationTimeoutEnv(t *testing.T) {
 	keys := []string{
 		"DB_MIGRATE_COMMAND_TIMEOUT",

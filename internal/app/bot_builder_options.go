@@ -46,6 +46,7 @@ func buildBotOptions(
 		EscalationTracker:             buildEscalationTracker(in),
 		QuotaEnforcer:                 deps.Image.QuotaEnforcer,
 		UsageRepository:               buildUsageRepository(in),
+		UsageRetention:                buildUsageRetention(in),
 		AIUsageRetentionDays:          in.Cfg.AIUsageRetentionDays,
 		QuestionStatusLookupTimeout:   in.Cfg.QuestionStatusLookupTimeout,
 		AIUsageWriteTimeout:           in.Cfg.AIUsageWriteTimeout,
@@ -71,8 +72,7 @@ func buildBotOptions(
 	return options
 }
 
-// buildTTLWindowStore는 과부하 안내 억제와 도움말 카드 창을 Valkey에 둔다. Valkey가 없으면 nil을 돌려
-// bot.NewService의 필수 저장소 검사가 기동을 거절하게 한다.
+// Valkey가 없으면 nil을 돌려 bot.NewService의 필수 저장소 검사가 기동을 거절하게 한다.
 func buildTTLWindowStore(in *botBuildInput) ttlwindow.Store {
 	if in == nil || in.ValkeyClient == nil {
 		return nil

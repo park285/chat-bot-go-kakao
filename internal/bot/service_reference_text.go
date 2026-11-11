@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/delivery"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
@@ -18,7 +18,6 @@ func (r referencedReplyContext) allowsObservedImage(kind parse.CommandKind, atta
 		(r.MatchesThread && r.SourceText != "")
 }
 
-// handleUnavailableThreadReference는 이미지 경로가 처리하지 않은 스레드 질문의 원문을 검증한다.
 // 원문 확인 실패를 현재 질문만으로 생성하거나 다른 사용자의 세션 조회로 대체하지 않는다.
 func (s *Service) handleUnavailableThreadReference(
 	ctx context.Context,
@@ -36,16 +35,14 @@ func (s *Service) handleUnavailableThreadReference(
 		return false
 	}
 
-	if s.rejectIfBanned(meta) || strings.TrimSpace(meta.UserID) == "" || s.escalationCtl.rejectIfMuted(ctx, meta) {
+	if strings.TrimSpace(meta.UserID) == "" || s.escalationCtl.rejectIfMuted(ctx, meta) {
 		return true
 	}
 
-	if s.logger != nil {
-		s.logger.Warn("thread_reference_unavailable",
-			slog.Bool("source_matches_thread", reference.MatchesThread),
-			slog.Bool("text_present", reference.SourceText != ""),
-		)
-	}
+	s.logger.Warn("thread_reference_unavailable",
+		slog.Bool("source_matches_thread", reference.MatchesThread),
+		slog.Bool("text_present", reference.SourceText != ""),
+	)
 
 	_, found, err := loadQuestionReply(ctx, s, meta)
 	if err != nil || found {
@@ -65,7 +62,7 @@ func (s *Service) handleUnavailableThreadReference(
 		return true
 	}
 
-	(delivery.Coordinator{Deps: answerDepsVal(s)}).Deliver(ctx, meta, parsed.Prompt, parsed.Kind, stagedReplyToAnswer(staged))
+	(botanswer.DeliveryCoordinator{Deps: answerDepsVal(s)}).Deliver(ctx, meta, parsed.Prompt, parsed.Kind, staged)
 
 	return true
 }

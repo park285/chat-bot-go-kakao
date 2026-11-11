@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 
 	<-started
 
-	svc := &Service{serviceAsyncDeps: &serviceAsyncDeps{commandPool: pool}}
+	svc := &Service{serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)}, serviceAsyncDeps: &serviceAsyncDeps{commandPool: pool}}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
@@ -116,7 +117,7 @@ func TestServiceCloseContextHonorsDeadline(t *testing.T) {
 func TestServiceCloseContextReportsPoolPanic(t *testing.T) {
 	t.Parallel()
 
-	service := &Service{serviceAsyncDeps: &serviceAsyncDeps{commandPool: panickingClosePool{}}}
+	service := &Service{serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)}, serviceAsyncDeps: &serviceAsyncDeps{commandPool: panickingClosePool{}}}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 
 	defer cancel()
@@ -132,7 +133,7 @@ func TestServiceCloseContextStopsAllPoolsConcurrently(t *testing.T) {
 
 	first := &blockingClosePool{started: make(chan struct{}), release: make(chan struct{})}
 	second := &blockingClosePool{started: make(chan struct{}), release: make(chan struct{})}
-	svc := &Service{serviceAsyncDeps: &serviceAsyncDeps{commandPool: first, drawPool: second}}
+	svc := &Service{serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)}, serviceAsyncDeps: &serviceAsyncDeps{commandPool: first, drawPool: second}}
 	done := make(chan error, 1)
 
 	go func() { done <- svc.CloseContext(t.Context()) }()
@@ -188,7 +189,7 @@ func TestCommandJobTimeoutUsesPerKindBudget(t *testing.T) {
 func TestNewCommandPoolUsesManagedRuntime(t *testing.T) {
 	t.Parallel()
 
-	opts := withDefaultOptions(&Options{})
+	opts := cloneServiceOptions(&Options{})
 	applyTestWorkerOptions(opts)
 
 	pool, err := newCommandPool(opts)
@@ -220,8 +221,6 @@ func TestEnqueueCommandJobUsesPerKindBudgetAtDequeue(t *testing.T) {
 		CommandAskJobTimeout:    10*time.Minute + 15*time.Second,
 		StreamGenerationTimeout: 10 * time.Minute,
 	})
-
-	svc.inlineCommandJobs = false
 
 	pool := newManagedPoolForTest(t)
 
@@ -258,8 +257,6 @@ func TestEnqueueCommandJobContextCarriesCeilingDeadline(t *testing.T) {
 		GenerationTimeout:       45 * time.Second,
 		StreamGenerationTimeout: 3 * time.Minute,
 	})
-
-	svc.inlineCommandJobs = false
 
 	pool := newManagedPoolForTest(t)
 
@@ -310,8 +307,6 @@ func TestEnqueueCommandJobCeilingSurvivesExpiredInboundDeadline(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, &stubMetrics{}, Options{
 		GenerationTimeout: 45 * time.Second,
 	})
-
-	svc.inlineCommandJobs = false
 
 	pool := newManagedPoolForTest(t)
 

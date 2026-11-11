@@ -29,8 +29,8 @@ fi
 
 case "$1" in
   live-e2e)
-    if [[ -z "${VALKEY_URL:-}" ]]; then
-      echo "live-e2e requires VALKEY_URL for a dedicated disposable Valkey server" >&2
+    if [[ -z "${TEST_VALKEY_ADDR:-}" ]]; then
+      echo "live-e2e requires TEST_VALKEY_ADDR for a dedicated disposable Valkey server" >&2
       exit 2
     fi
     if [[ -z "${TEST_DATABASE_URL:-}" ]]; then
@@ -49,7 +49,7 @@ case "$1" in
   web-search-quality)
     export RUN_NATIVE_WEB_SEARCH_QUALITY_E2E=true
     exec go test -timeout 60m -count=1 -tags=integration -v \
-      -run '^TestNativeWebSearchQualityE2E$' ./internal/bot/answer/pipeline
+      -run '^TestNativeWebSearchQualityE2E$' ./internal/bot/answer
     ;;
   claude-live)
     export RUN_CLAUDE_LIVE_SMOKE=true

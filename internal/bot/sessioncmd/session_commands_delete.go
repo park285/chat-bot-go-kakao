@@ -18,21 +18,20 @@ const sessionDeleteAttempts = 2
 const sessionDeleteProbeLimit = 1000
 
 func (s Controller) HandleSessionDeleteCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.Deps.Catalog == nil || s.Deps.MetadataRepo == nil {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), "send_session_unavailable_message_failed")
+	if s.Deps.MetadataRepo == nil {
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: sessionUnavailableFailureLog})
 
 		return
 	}
 
 	seqs, parseErr := parseDeleteSeqs(parsed.Prompt)
 	if parseErr != nil || len(seqs) == 0 {
-		s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), "send_session_delete_invalid_number_message_failed")
+		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.invalid_number"), types.ReplyPolicy{FailureLog: "send_session_delete_invalid_number_message_failed"})
 
 		return
 	}
 
-	// 세션 변경 락 획득
-	releaseSession, ok := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeSession, SessionLockTimeout)
+	releaseSession, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return
 	}
@@ -45,7 +44,7 @@ func (s Controller) HandleSessionDeleteCommand(ctx context.Context, meta *types.
 		deleted = append(deleted, s.deleteSessionBySeq(ctx, meta, seq))
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, formatDeleteResults(deleted, s.Deps.Messages), "send_session_delete_result_message_failed")
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, formatDeleteResults(deleted, s.Deps.Messages), types.ReplyPolicy{FailureLog: "send_session_delete_result_message_failed"})
 }
 
 func (s Controller) deleteSessionBySeq(ctx context.Context, meta *types.MessageContext, seq int) deleteResult {
@@ -61,7 +60,7 @@ func (s Controller) deleteSessionBySeq(ctx context.Context, meta *types.MessageC
 	// 진행 중인 질문 완료를 대기하기 위해 대상 세션의 ask lock 획득
 	meta.ActiveSessionID = md.SessionID
 
-	releaseAsk, askOK := s.Deps.Runtime.AcquireSessionUserLock(ctx, meta, types.LockScopeAsk, SessionLockTimeout)
+	releaseAsk, askOK := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, CommandLockTimeout)
 	if !askOK {
 		return deleteResult{Seq: seq, Failed: true}
 	}
@@ -172,14 +171,12 @@ func (s Controller) deleteSessionMetadata(ctx context.Context, sessionID string)
 	return false
 }
 
-// deleteResult는 단일 세션 삭제 결과를 나타낸다.
 type deleteResult struct {
 	Seq      int
 	NotFound bool
 	Failed   bool // 조회/삭제 오류 (PG 장애 등)
 }
 
-// parseDeleteSeqs는 공백 구분 번호 문자열을 파싱한다.
 func parseDeleteSeqs(raw string) ([]int, error) {
 	fields := strings.Fields(raw)
 	if len(fields) == 0 {

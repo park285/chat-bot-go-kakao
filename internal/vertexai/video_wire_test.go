@@ -38,7 +38,7 @@ func TestNativeVideoAndWebEvidenceRemainSeparate(t *testing.T) {
 	}
 }
 
-func TestNativeVideoDisableRetriesForEveryProviderOperation(t *testing.T) {
+func TestNativeVideoSendsSingleHTTPAttemptForEveryProviderOperation(t *testing.T) {
 	t.Parallel()
 
 	for _, operation := range []string{"complete", "count"} {
@@ -60,10 +60,7 @@ func TestNativeVideoDisableRetriesForEveryProviderOperation(t *testing.T) {
 
 			sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
 				Backend: genai.BackendVertexAI, APIKey: "test-key", HTTPClient: server.Client(),
-				HTTPOptions: genai.HTTPOptions{
-					BaseURL: server.URL, APIVersion: "v1",
-					RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(2)), InitialDelay: new(0.001)},
-				},
+				HTTPOptions: clientHTTPOptions(server.URL, vertexAPIVersion),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -71,8 +68,6 @@ func TestNativeVideoDisableRetriesForEveryProviderOperation(t *testing.T) {
 
 			client := newClient(sdk.Models, testVertexModel)
 			req := videoRequest()
-
-			req.DisableRetries = true
 
 			switch operation {
 			case "complete":
@@ -145,7 +140,6 @@ func TestCompleteSDKSingleAttemptContracts(t *testing.T) {
 					req := input.request()
 
 					req.RequireWebSearch = true
-					req.DisableRetries = true
 
 					result, err := client.Complete(t.Context(), req)
 					if !errors.Is(err, tc.want) || calls.Load() != 1 {
@@ -204,10 +198,7 @@ func newStreamSDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int32)
 
 	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
 		Backend: genai.BackendVertexAI, APIKey: "test-key", HTTPClient: server.Client(),
-		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL, APIVersion: "v1",
-			RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(2)), InitialDelay: new(0.001)},
-		},
+		HTTPOptions: clientHTTPOptions(server.URL, vertexAPIVersion),
 	})
 	if err != nil {
 		t.Fatal(err)

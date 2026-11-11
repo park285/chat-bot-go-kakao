@@ -7,8 +7,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-// TestBuildStructuredOutputRuntimeRequiresAssets는 structured output이 flag 없는 유일한 경로라 자산 경로가 비면
-// 빈 runtime으로 넘어가지 않고 오류를 내는지 고정한다.
 func TestBuildStructuredOutputRuntimeRequiresAssets(t *testing.T) {
 	t.Parallel()
 

@@ -14,6 +14,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
@@ -68,8 +69,8 @@ func TestPromptCacheIntegrationReusesProductionPrefix(t *testing.T) {
 		UserID:   "prompt-cache-production-smoke-user-b",
 	}
 
-	cacheKey := promptCacheKey(firstMeta)
-	if cacheKey == "" || cacheKey != promptCacheKey(secondMeta) {
+	cacheKey := botanswer.PromptCacheKey(firstMeta)
+	if cacheKey == "" || cacheKey != botanswer.PromptCacheKey(secondMeta) {
 		t.Fatal("synthetic conversations must use one shared prompt cache key")
 	}
 

@@ -10,17 +10,23 @@ const (
 	testRoomID       = "room"
 	testUserID       = "user"
 	testActionEdit   = "edit"
+
+	messageRoleUser      = "user"
+	messageRoleAssistant = "assistant"
 )
 
 type controllableImageCreator struct {
-	result *DrawImageResult
-	err    error
-	delay  time.Duration
-	calls  int
+	result   *DrawImageResult
+	err      error
+	delay    time.Duration
+	calls    int
+	deadline time.Time
 }
 
 func (c *controllableImageCreator) GenerateImage(ctx context.Context, _, _ string) (*DrawImageResult, error) {
 	c.calls++
+
+	c.deadline, _ = ctx.Deadline()
 
 	if c.delay > 0 {
 		select {
@@ -40,14 +46,17 @@ func (c *controllableImageCreator) GenerateImage(ctx context.Context, _, _ strin
 type controllableImageEditor struct {
 	controllableImageCreator
 
-	editResult *DrawImageResult
-	editErr    error
-	editDelay  time.Duration
-	editCalls  int
+	editResult   *DrawImageResult
+	editErr      error
+	editDelay    time.Duration
+	editCalls    int
+	editDeadline time.Time
 }
 
 func (c *controllableImageEditor) GenerateImageEdit(ctx context.Context, _ *DrawImageEditRequest) (*DrawImageResult, error) {
 	c.editCalls++
+
+	c.editDeadline, _ = ctx.Deadline()
 
 	if c.editDelay > 0 {
 		select {

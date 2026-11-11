@@ -25,8 +25,6 @@ func TestChatStatsEventTimeUsesRoomEventCreatedAtMs(t *testing.T) {
 	}
 }
 
-// TestSummarizeChatStatsEventsUsesRecordFieldsOnly는 payload의 시각·종류 추측 키가 record의 eventType·createdAtMs를
-// 대신하지 않는지 고정한다. Iris room event payload에는 시각 키가 없다.
 func TestSummarizeChatStatsEventsUsesRecordFieldsOnly(t *testing.T) {
 	t.Parallel()
 
@@ -49,10 +47,8 @@ func TestSummarizeChatStatsEventsUsesRecordFieldsOnly(t *testing.T) {
 	}
 }
 
-// TestSummarizeChatStatsEventsSkipsEmptyEventType는 Kakao chat_logs의 message_type이 NULL이라 Iris가
-// eventType을 빈 문자열로 싣는 record(direct_rows.rs·ingress/poller/decode.rs의 unwrap_or_default)를
-// 채팅 메시지가 아닌 이벤트로 건너뛰고, 같은 목록의 정상 record 집계를 막지 않는지 고정한다.
-// 종류를 payload type으로 추측하지 않는다.
+// Kakao chat_logs의 message_type이 NULL이면 Iris가 eventType을 빈 문자열로 싣는다(direct_rows.rs·ingress/poller/decode.rs의
+// unwrap_or_default). 그런 record는 종류를 payload type으로 추측하지 않고 건너뛴다.
 func TestSummarizeChatStatsEventsSkipsEmptyEventType(t *testing.T) {
 	t.Parallel()
 
@@ -73,9 +69,7 @@ func TestSummarizeChatStatsEventsSkipsEmptyEventType(t *testing.T) {
 	}
 }
 
-// TestSummarizeChatStatsEventsRejectsMissingCreatedAtMs는 createdAtMs가 없는 대상 사용자 채팅 record를
-// payload 시각이나 epoch로 채우지 않고 오류로 드러내는지 고정한다. Iris는 NOT NULL created_at으로
-// createdAtMs를 채우므로 값이 없으면 계약 위반이다.
+// Iris는 NOT NULL created_at으로 createdAtMs를 채우므로 값이 없으면 계약 위반이다.
 func TestSummarizeChatStatsEventsRejectsMissingCreatedAtMs(t *testing.T) {
 	t.Parallel()
 

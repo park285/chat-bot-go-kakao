@@ -14,8 +14,15 @@ type drawRuntimeStub struct {
 
 var _ Runtime = drawRuntimeStub{}
 
-func (r drawRuntimeStub) DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
+func (r drawRuntimeStub) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	return r.h.downloadImage(ctx, imageURL)
+}
+
+func (r drawRuntimeStub) ReportProcessingUnknown(context.Context) {
+	r.h.mu.Lock()
+
+	r.h.processingUnknown++
+	r.h.mu.Unlock()
 }
 
 func (r drawRuntimeStub) ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error) {
@@ -34,14 +41,6 @@ func (r drawRuntimeStub) ReleaseQuota(ctx context.Context, userID string, reserv
 	return true
 }
 
-func (r drawRuntimeStub) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if r.h.newGenerationContext != nil {
-		return r.h.newGenerationContext(ctx, timeout)
-	}
-
-	return context.WithTimeout(ctx, timeout)
-}
-
 func (r drawRuntimeStub) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if r.h.newDependencyContext != nil {
 		return r.h.newDependencyContext(ctx)
@@ -58,10 +57,6 @@ func (r drawRuntimeStub) ImageLockTimeout() time.Duration {
 	return r.h.ctrl.Deps.JobTimeout
 }
 
-func (r drawRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {
-	return r.h.rejectIfBanned(meta)
-}
-
 func (r drawRuntimeStub) ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
 	return r.h.resolveActiveSessionUnderLock(ctx, meta)
 }
@@ -74,8 +69,12 @@ func (r drawRuntimeStub) SendReplyWithPolicy(ctx context.Context, meta *types.Me
 	return r.h.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
-func (r drawRuntimeStub) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	r.h.sendReplyWithPolicy(ctx, meta, r.h.ctrl.Deps.Messages.Get("bot.draw.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
+func (r drawRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string) {
+	r.h.sendReplyWithPolicy(ctx, meta, r.h.ctrl.Deps.Messages.Get(messageKey), types.ReplyPolicy{FailureLog: failureLog})
+}
+
+func (r drawRuntimeStub) EnqueueDrawJob(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
+	return r.h.queue.submit(ctx, meta, job)
 }
 
 func (r drawRuntimeStub) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {

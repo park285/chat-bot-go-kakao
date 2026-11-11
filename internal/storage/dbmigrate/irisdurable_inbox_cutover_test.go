@@ -25,7 +25,6 @@ const (
 
 const inboxCutoverMigration = "0041_irisdurable_inbox.sql"
 
-// applyInboxCutover는 최근 종단 행을 보존한 채 0041 전환만 검증한다.
 func applyInboxCutover(t *testing.T, db *pgxpool.Pool) error {
 	t.Helper()
 
@@ -160,7 +159,6 @@ func TestInboxCutoverRejectsActiveAndMalformedTerminal(t *testing.T) {
 	}
 }
 
-// baselineBeforeInboxCutover는 0041 직전(0040)까지를 실행 없이 ledger에 적용 완료로 기록한다.
 func baselineBeforeInboxCutover(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 

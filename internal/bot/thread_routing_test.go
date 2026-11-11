@@ -3,6 +3,7 @@ package bot
 import (
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -23,7 +24,7 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 
 	text := replyCommand(meta, "text")
 	mention, ok := mentionReplyCommand(meta, "sender")
-	image := imageReplyCommandWithMIME(meta, []byte("image"), "image/png")
+	image := irisreply.ImageReplyCommand(meta, []byte("image"), "image/png")
 	markdown := &stubMarkdownReplier{}
 	svc := &Service{markdownReplier: markdown}
 
@@ -50,9 +51,8 @@ func TestThreadRepliesOffChangesOnlyOutboundReplyFields(t *testing.T) {
 		}
 	}
 
-	keys := meta.SessionKeyArgs()
-	if keys.RoomID != "active-session" || keys.ThreadID != "" || meta.ObservedThreadID != captureTestThreadID {
-		t.Fatalf("inbound identities changed: keys=%#v observed=%q", keys, meta.ObservedThreadID)
+	if meta.ActiveSessionID != "active-session" || meta.ObservedThreadID != captureTestThreadID {
+		t.Fatalf("inbound identities changed: session=%q observed=%q", meta.ActiveSessionID, meta.ObservedThreadID)
 	}
 }
 

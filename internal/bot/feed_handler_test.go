@@ -55,19 +55,33 @@ func newKakaoFeedTestMessage(route, payload string) *webhook.Message {
 	}
 }
 
-func newFeedHandlerFixture() (*feedStubMetrics, *recordingNextHandler, *bytes.Buffer, webhookinbox.Dispatcher) {
+func newFeedHandlerFixture(t *testing.T) (*feedStubMetrics, *recordingNextHandler, *bytes.Buffer, webhookinbox.Dispatcher) {
+	t.Helper()
+
 	metrics := &feedStubMetrics{}
 	next := &recordingNextHandler{}
 	logBuf := &bytes.Buffer{}
-	handler := NewKakaoFeedEventHandler(slog.New(slog.NewTextHandler(logBuf, nil)), metrics, next)
+
+	handler, err := NewKakaoFeedEventHandler(slog.New(slog.NewTextHandler(logBuf, nil)), metrics, next)
+	if err != nil {
+		t.Fatalf("NewKakaoFeedEventHandler() error = %v", err)
+	}
 
 	return metrics, next, logBuf, handler
+}
+
+func TestKakaoFeedHandlerRejectsNilLogger(t *testing.T) {
+	t.Parallel()
+
+	if _, err := NewKakaoFeedEventHandler(nil, &feedStubMetrics{}, &recordingNextHandler{}); err == nil {
+		t.Fatal("NewKakaoFeedEventHandler(nil logger) error = nil, want rejection")
+	}
 }
 
 func TestKakaoFeedHandlerRecognizedFeedObservedWithoutNext(t *testing.T) {
 	t.Parallel()
 
-	metrics, next, logBuf, handler := newFeedHandlerFixture()
+	metrics, next, logBuf, handler := newFeedHandlerFixture(t)
 
 	handler.HandleMessage(t.Context(), newKakaoFeedTestMessage(irisroute.Primary, kakaoFeedRecognizedUserJoinedPayload))
 
@@ -112,7 +126,7 @@ func TestKakaoFeedHandlerDegradedStatusesCountDegraded(t *testing.T) {
 		{`{"type":"kakao_feed","schemaVersion":1,"status":"schema_error","feedType":1}`, "schema_error"},
 		{`{"type":"kakao_feed","schemaVersion":1,"status":"decode_error"}`, "decode_error"},
 	} {
-		metrics, next, _, handler := newFeedHandlerFixture()
+		metrics, next, _, handler := newFeedHandlerFixture(t)
 
 		handler.HandleMessage(t.Context(), newKakaoFeedTestMessage(irisroute.Primary, tc.payload))
 
@@ -129,7 +143,7 @@ func TestKakaoFeedHandlerDegradedStatusesCountDegraded(t *testing.T) {
 func TestKakaoFeedHandlerUnsupportedSchemaVersionObservedOnly(t *testing.T) {
 	t.Parallel()
 
-	metrics, next, logBuf, handler := newFeedHandlerFixture()
+	metrics, next, logBuf, handler := newFeedHandlerFixture(t)
 
 	handler.HandleMessage(t.Context(), newKakaoFeedTestMessage(
 		irisroute.Primary,
@@ -152,7 +166,7 @@ func TestKakaoFeedHandlerUnsupportedSchemaVersionObservedOnly(t *testing.T) {
 func TestKakaoFeedHandlerNonFeedMessagePassesThroughSamePointer(t *testing.T) {
 	t.Parallel()
 
-	metrics, next, logBuf, handler := newFeedHandlerFixture()
+	metrics, next, logBuf, handler := newFeedHandlerFixture(t)
 	msg := &webhook.Message{
 		Msg:  "!질문 hello",
 		Room: captureTestRoomID,
@@ -177,7 +191,7 @@ func TestKakaoFeedHandlerNonFeedMessagePassesThroughSamePointer(t *testing.T) {
 func TestKakaoFeedHandlerRawTypeZeroWithoutEventPayloadPassesThrough(t *testing.T) {
 	t.Parallel()
 
-	metrics, next, logBuf, handler := newFeedHandlerFixture()
+	metrics, next, logBuf, handler := newFeedHandlerFixture(t)
 	msg := &webhook.Message{
 		Msg:  "님이 들어왔습니다.",
 		Room: captureTestRoomID,
@@ -202,7 +216,7 @@ func TestKakaoFeedHandlerRawTypeZeroWithoutEventPayloadPassesThrough(t *testing.
 func TestKakaoFeedHandlerMemberNicknameSemanticEventPassesThrough(t *testing.T) {
 	t.Parallel()
 
-	metrics, next, logBuf, handler := newFeedHandlerFixture()
+	metrics, next, logBuf, handler := newFeedHandlerFixture(t)
 	msg := &webhook.Message{
 		Room: captureTestRoomID,
 		JSON: &webhook.MessageJSON{
@@ -232,7 +246,7 @@ func TestKakaoFeedHandlerNonPrimaryRouteRejected(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range []string{"hololive", testObserverRoute} {
-		metrics, next, logBuf, handler := newFeedHandlerFixture()
+		metrics, next, logBuf, handler := newFeedHandlerFixture(t)
 
 		handler.HandleMessage(t.Context(), newKakaoFeedTestMessage(route, kakaoFeedRecognizedUserJoinedPayload))
 

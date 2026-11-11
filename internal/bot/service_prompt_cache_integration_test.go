@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -51,7 +52,7 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 		ThreadID: "cache-smoke-thread-a",
 		UserID:   "cache-smoke-user-a",
 	}
-	cacheKey := promptCacheKey(firstMeta)
+	cacheKey := botanswer.PromptCacheKey(firstMeta)
 	require.NotEmpty(t, cacheKey)
 
 	secondMeta := &types.MessageContext{
@@ -60,7 +61,7 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 		UserID:   "cache-smoke-user-b",
 	}
 	require.NotEqual(t, firstMeta.RoomID, secondMeta.RoomID)
-	require.Equal(t, cacheKey, promptCacheKey(secondMeta))
+	require.Equal(t, cacheKey, botanswer.PromptCacheKey(secondMeta))
 
 	client := openaicompattest.NewClient(t, baseURL, strings.TrimSpace(apiKey), model, "medium", &openaicompat.ClientOptions{
 		Provider:              "openai_responses",
@@ -72,7 +73,7 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 	require.Zero(t, first.Usage.CachedInput)
 	require.Positive(t, first.Usage.CacheWrite)
 
-	second := completePromptCacheSmoke(t, client, secondMessages, promptCacheKey(secondMeta), responseFormat)
+	second := completePromptCacheSmoke(t, client, secondMessages, botanswer.PromptCacheKey(secondMeta), responseFormat)
 
 	t.Logf(
 		"model=%s cache_key=%s first_input=%d first_cached=%d first_write=%d second_input=%d second_cached=%d second_write=%d",

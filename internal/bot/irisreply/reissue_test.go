@@ -28,6 +28,7 @@ type reissueRequest struct {
 	data            string
 	replyType       string
 	payload         []byte
+	payloads        [][]byte
 }
 
 type reissueRecorder struct {
@@ -95,13 +96,13 @@ func newReissueTextServer(
 			data:            request.Data,
 			replyType:       request.Type,
 		})
-		writeReissueResponse(t, w, respond(clientRequestID))
+		writeReissueResponse(t, w, respond(clientRequestID), testReplyTypeText)
 	})))
 
 	return server, recorder
 }
 
-func writeReissueResponse(t *testing.T, w http.ResponseWriter, response reissueResponse) {
+func writeReissueResponse(t *testing.T, w http.ResponseWriter, response reissueResponse, replyType string) {
 	t.Helper()
 
 	if response.statusCode >= http.StatusBadRequest {
@@ -125,7 +126,7 @@ func writeReissueResponse(t *testing.T, w http.ResponseWriter, response reissueR
 		Delivery:  testFileDeliverySent,
 		RequestID: "reply-request-1",
 		Room:      captureTestRoomID,
-		Type:      testReplyTypeText,
+		Type:      replyType,
 	}
 
 	if response.duplicate {

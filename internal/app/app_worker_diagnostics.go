@@ -16,19 +16,9 @@ func bindInboxDiagnostics(metrics *observability.Metrics, diagnostics func() web
 }
 
 func convertInboxDiagnostics(diagnostics webhookinbox.Diagnostics) observability.InboxDiagnostics {
-	transitions := make(map[string]uint64, len(diagnostics.Transitions))
-	for kind, count := range diagnostics.Transitions {
-		transitions[string(kind)] = count
-	}
-
-	reasons := make(map[string]uint64, len(diagnostics.DeadReasons))
-	for reason, count := range diagnostics.DeadReasons {
-		reasons[string(reason)] = count
-	}
-
 	return observability.InboxDiagnostics{
-		Transitions:            transitions,
-		DeadReasons:            reasons,
+		Transitions:            inboxLabelCounts(diagnostics.TransitionCounts()),
+		DeadReasons:            inboxLabelCounts(diagnostics.DeadReasonCounts()),
 		DeadRows:               diagnostics.DeadRows,
 		UnresolvedDeadRows:     diagnostics.UnresolvedDeadRows,
 		OldestRetryAge:         diagnostics.OldestRetryAge,
@@ -36,4 +26,13 @@ func convertInboxDiagnostics(diagnostics webhookinbox.Diagnostics) observability
 		LocalBufferedDepth:     diagnostics.LocalBufferedDepth,
 		OldestLocalBufferedAge: diagnostics.OldestLocalBufferedAge,
 	}
+}
+
+func inboxLabelCounts(counts []webhookinbox.LabelCount) []observability.InboxLabelCount {
+	converted := make([]observability.InboxLabelCount, len(counts))
+	for index, count := range counts {
+		converted[index] = observability.InboxLabelCount(count)
+	}
+
+	return converted
 }

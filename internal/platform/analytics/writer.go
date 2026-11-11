@@ -53,7 +53,7 @@ func (r *Repository) Record(ctx context.Context, observation Observation) {
 	}
 }
 
-// Flush는 테스트·종료 경계에서만 사용하며 이미 받은 기록과 finalizer가 끝날 때까지 기다립니다.
+// Flush는 테스트·종료 경계에서만 호출하며, 받은 기록과 finalizer가 끝날 때까지 기다린다.
 func (r *Repository) Flush(ctx context.Context) error {
 	if r == nil || r.writer == nil {
 		return nil

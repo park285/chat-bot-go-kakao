@@ -12,14 +12,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
@@ -55,7 +55,8 @@ type Options struct {
 	ProfileLookup                 profile.LookupClient
 	NicknameProjection            profile.NicknameProjectionStore
 	QuotaEnforcer                 *quota.Enforcer
-	UsageRepository               *usage.Repository
+	UsageRepository               question.Repository
+	UsageRetention                *question.PruneRotation
 	AIUsageRetentionDays          int
 	QuestionStatusLookupTimeout   time.Duration
 	AIUsageWriteTimeout           time.Duration
@@ -107,7 +108,6 @@ type AsyncOptions struct {
 }
 
 type ImageOptions struct {
-	ImageGen           ImageGenerator
 	ImageCreator       draw.ImageCreator
 	ImageReplier       bottypes.ReplySender
 	ObservedImageStore imageobserved.Repository
@@ -116,11 +116,11 @@ type ImageOptions struct {
 }
 
 type SessionManagementOptions struct {
-	Catalog            sessioncmd.Catalog  // nil이면 세션 관리 비활성화
+	Catalog            sessioncmd.Catalog  // 필수: nil이면 NewService가 거절한다
 	MetadataRepo       sessionMetadataRepo // nil이면 메타데이터 비활성화
-	SessionMaxCount    int                 // 유저별 세션 최대 수 (기본 50)
-	SessionMaxListSize int                 // 세션 목록 최대 항목 수 (기본 20)
-	SessionMaxPinned   int                 // 핀 세션 최대 수 (기본 10)
+	SessionMaxCount    int                 // 유저별 세션 최대 수
+	SessionMaxListSize int                 // 세션 목록 최대 항목 수
+	SessionMaxPinned   int                 // 핀 세션 최대 수
 	DefaultChatModel   string              // 시스템 기본 모델
 }
 
@@ -136,16 +136,6 @@ type StreamOptions struct {
 	StreamNotifySecondDelay time.Duration
 }
 
-func withDefaultOptions(opts *Options) *Options {
-	opts = cloneServiceOptions(opts)
-
-	if opts.AnswerRenderer == nil {
-		opts.AnswerRenderer = func(input string) string { return input }
-	}
-
-	return opts
-}
-
 func validateServiceOptions(opts *Options) error {
 	if opts == nil {
 		return nil
@@ -159,6 +149,10 @@ func validateServiceOptions(opts *Options) error {
 		return fmt.Errorf("validate worker options: %w", err)
 	}
 
+	if err := validateSessionLimits(opts); err != nil {
+		return fmt.Errorf("validate session limits: %w", err)
+	}
+
 	if err := workerbudget.ValidateAskTimeout(
 		opts.CommandAskJobTimeout,
 		opts.StreamGenerationTimeout,
@@ -170,8 +164,8 @@ func validateServiceOptions(opts *Options) error {
 
 	if err := workerbudget.ValidateImageTimeout(
 		opts.CommandImageJobTimeout,
-		image.MaxReferencedImageCount,
-		image.ImageDownloadTimeout,
+		media.MaxMediaCount,
+		media.ImageDownloadTimeout,
 		opts.ImageVisionTimeout,
 	); err != nil {
 		return fmt.Errorf("validate command image timeout budget: %w", err)
@@ -193,6 +187,10 @@ func validateServiceOptions(opts *Options) error {
 		return errors.New("structured output renderer is required")
 	}
 
+	if opts.AnswerRenderer == nil {
+		return errors.New("answer renderer is required")
+	}
+
 	return nil
 }
 
@@ -204,6 +202,8 @@ func validateWorkerOptions(opts *Options) error {
 
 	positiveDurations := map[string]time.Duration{
 		"generation timeout":             opts.GenerationTimeout,
+		"stream notify first delay":      opts.StreamNotifyFirstDelay,
+		"stream notify second delay":     opts.StreamNotifySecondDelay,
 		"image vision timeout":           opts.ImageVisionTimeout,
 		"image vision min budget":        opts.ImageVisionMinBudget,
 		"session append timeout":         opts.SessionAppendTimeout,
@@ -231,6 +231,14 @@ func validateWorkerOptions(opts *Options) error {
 		if value <= 0 {
 			return fmt.Errorf("%s must be positive", name)
 		}
+	}
+
+	return nil
+}
+
+func validateSessionLimits(opts *Options) error {
+	if opts.SessionMaxCount <= 0 || opts.SessionMaxListSize <= 0 || opts.SessionMaxPinned <= 0 {
+		return errors.New("session max count, list size and pinned must be positive")
 	}
 
 	return nil

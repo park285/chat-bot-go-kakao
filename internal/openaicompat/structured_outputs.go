@@ -13,16 +13,12 @@ const promptSchemaInstructionHeader = "응답은 반드시 아래 JSON Schema를
 	"required 필드는 모두 채우고 enum·minLength·maxLength·maxItems·additionalProperties 제약을 그대로 지키며, " +
 	"minLength가 있는 문자열 필드를 빈 문자열로 두지 않는다. 설명, 마크다운, 코드 펜스를 덧붙이지 않는다."
 
-func (p provider) supportsStrictStructuredOutputs() bool {
-	return p == providerOpenAIResponses
-}
-
 func (p provider) usesChatCompletions() bool {
 	return p == providerDeepSeekChatCompletions
 }
 
-// DeepSeek는 json_schema response_format을 400으로 거부하지만, json_object 모드에서 system 프롬프트에 실린
-// 스키마를 따르는 것이 2026-08-21 live smoke로 확인되어 스키마를 프롬프트에 싣는 방식으로 구조화 출력을 유지한다.
+// DeepSeek는 json_schema response_format을 400으로 거부하지만, json_object 모드에서 system 프롬프트에 실린 스키마를 따르는 것이 live smoke로 확인되어
+// 스키마를 프롬프트에 싣는 방식으로 구조화 출력을 유지한다.
 func (p provider) supportsPromptSchemaStructuredOutputs() bool {
 	return p == providerDeepSeekChatCompletions
 }

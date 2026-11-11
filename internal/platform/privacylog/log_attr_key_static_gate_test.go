@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// 정적 검사가 불가능한 예외는 파일과 식별자를 명시한다.
 var parameterizedLogAttrKeyAllowList = map[string]map[string]bool{}
 
 func unresolvedSpreadGateFailure(rel string, line int, ident string) string {
@@ -19,7 +18,6 @@ func unresolvedSpreadGateFailure(rel string, line int, ident string) string {
 	)
 }
 
-// 동적으로 조합되는 key는 금지 key 여부를 판정할 수 없다.
 func checkStaticLogAttrKeys(t *testing.T, scanned scannedSource) {
 	t.Helper()
 

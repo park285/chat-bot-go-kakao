@@ -7,7 +7,6 @@ import (
 	"log/slog"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	drawgeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/draw/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -23,7 +22,7 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, creator draw.Imag
 			return imageRuntime{}, errors.New("image generation requires an OpenAI Responses provider")
 		}
 
-		runtime.ImageCreator = drawgeneration.NewChainedImageCreatorWithReserves(
+		runtime.ImageCreator = draw.NewBudgetedImageCreator(
 			creator,
 			in.Cfg.DrawPrimaryTimeout,
 			in.Cfg.DrawCleanupReserve,
@@ -86,5 +85,5 @@ func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, 
 
 	quotaRepo := quota.NewPostgresRepo(in.QuotaPool)
 
-	return quota.NewEnforcer(quotaRepo, limit, in.Logger), nil
+	return quota.NewEnforcer(quotaRepo, quotaRepo, limit), nil
 }

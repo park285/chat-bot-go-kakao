@@ -14,7 +14,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -92,7 +91,7 @@ func assertTargetOwnersIsolated(t *testing.T, targets admin.SessionManager, stor
 			t.Fatal(err)
 		}
 
-		if store.loadRoom != user+"-session" || store.loadThread != "" || store.loadUser != "" {
+		if store.loadSession != user+"-session" {
 			t.Fatalf("raw scope reached store: %+v", store)
 		}
 
@@ -100,7 +99,7 @@ func assertTargetOwnersIsolated(t *testing.T, targets admin.SessionManager, stor
 			t.Fatal(err)
 		}
 
-		if store.resetRoom != user+"-session" || store.resetThread != "" || store.resetUser != "" {
+		if store.resetSession != user+"-session" {
 			t.Fatalf("reset scope=%+v", store)
 		}
 	}
@@ -179,7 +178,7 @@ func TestHTTPSessionTargetsRequireOwnerAndPreserveRoles(t *testing.T) {
 		}
 	}
 
-	if store.loadRoom != testManagedResetSessionID || store.resetRoom != testManagedResetSessionID || store.resetCalls != 1 {
+	if store.loadSession != testManagedResetSessionID || store.resetSession != testManagedResetSessionID || store.resetCalls != 1 {
 		t.Fatalf("managed HTTP target=%+v", store)
 	}
 }
@@ -404,7 +403,7 @@ func runSessionTargetDrawLifetime(t *testing.T, entry string) {
 
 	creator := sessionTargetDrawCreator{started: make(chan context.Context, 1), finish: providerFinish}
 
-	fixture.controller.Deps.ImageCreator = generation.NewChainedImageCreatorWithReserves(creator, 600*time.Second, 15*time.Second)
+	fixture.controller.Deps.ImageCreator = draw.NewBudgetedImageCreator(creator, 600*time.Second, 15*time.Second)
 	fixture.operations.finalizing = make(chan context.Context, 1)
 	fixture.operations.finish = finalizerFinish
 
@@ -415,7 +414,7 @@ func runSessionTargetDrawLifetime(t *testing.T, entry string) {
 	jobCtx := fixture.prepareDraw(t, entry, creator.started)
 	assertSessionTargetDrawBudgets(jobCtx, t, fixture.operations)
 
-	// 준비 90초는 기존 660초 TTL에 포함되지만 provider의 약 585초 예산에는 포함되지 않는다.
+	// 준비 90초를 더해 660초를 넘겨도 provider 예산(약 585초)은 준비 시간을 포함하지 않아 자식 작업이 살아 있고 Draw 잠금도 유지된다.
 	synctest.Sleep(571 * time.Second)
 
 	if err := jobCtx.Err(); err != nil {
@@ -516,9 +515,9 @@ func invokeSessionTargetDraw(ctx context.Context, controller draw.Controller, me
 	case sessionTargetDrawCommand:
 		controller.HandleDrawImageCommand(ctx, meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "cat"})
 	case sessionTargetDrawUpload:
-		controller.HandleIncomingDrawImageEditBlob(ctx, meta, "cat", true, loader)
+		controller.HandleIncomingDrawImageEditBlob(ctx, meta, "cat", loader)
 	case sessionTargetDrawReference:
-		draw.NewThreadReferenceHandler(controller).HandleIncomingDrawImageBlob(ctx, meta, "cat", loader)
+		controller.HandleIncomingThreadReferencedDrawImageBlob(ctx, meta, "cat", loader)
 	}
 }
 
@@ -606,7 +605,6 @@ func (f *sessionTargetDrawFixture) assertEarlyExitReceipt(t *testing.T, failure 
 	}
 }
 
-// failingTargetLocker는 잠금 backend 장애를 흉내 낸다. 점유(정상 경쟁)와 달리 원인을 돌려준다.
 type failingTargetLocker struct{ err error }
 
 func (l failingTargetLocker) Acquire(context.Context, string, time.Duration) (userlock.Handle, bool, error) {

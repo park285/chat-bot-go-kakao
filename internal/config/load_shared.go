@@ -69,9 +69,8 @@ func applySharedBaseEnvConfig(cfg *Config) error {
 		loadEnvInto(envutil.BoolE, "CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", false, &cfg.MetricsAllowNonLoopback),
 		loadEnvInto(envutil.BoolE, "CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK", false, &cfg.PprofAllowNonLoopback),
 		loadEnvInto(envutil.BoolE, "READY_RUNTIME_PUBLIC", false, &cfg.ReadyRuntimePublic),
-		// warmer는 TTL/2마다 Valkey·Iris /ready·DB 두 풀을 확인한다. 1초 기본값은 유휴 상태에서도 초당 약 4회의
-		// DB ping과 2회의 Iris 호출을 만들었고, 실패 평가가 READY_TIMEOUT(4초)까지 걸리면 TTL보다 길어 캐시가
-		// 다음 저장 전에 만료된다. 10초는 평가 시간 예산을 담고도 readiness 지연을 수 초로 유지한다.
+		// warmer는 TTL/2마다 Valkey·Iris /ready·DB 두 풀을 확인하므로 TTL이 짧으면 유휴 상태에도 호출이 늘고, 평가가
+		// READY_TIMEOUT(4초)까지 걸리면 캐시가 다음 저장 전에 만료된다. 10초는 이 예산을 담고 readiness 지연을 수 초로 유지한다.
 		loadEnvInto(envutil.DurationE, "READY_CACHE_TTL", 10*time.Second, &cfg.ReadyCacheTTL),
 		loadEnvInto(envutil.DurationE, "READY_TIMEOUT", 4*time.Second, &cfg.ReadyTimeout),
 	); err != nil {
@@ -209,10 +208,7 @@ func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
 	}, nil
 }
 
-// roomScopedKey는 방별 표시 설정의 key가 roomID/userID이고 두 부분이 모두 비어 있지 않은지 본다.
-// 방 격리 전 전역 key(userID)는 runtime이 조용히 버리던 형식이라 config 로드에서 거절한다.
-// T18(2026-09-26)에서 운영 DESIGNATED_USER_NAMES·NICKNAME_HISTORY_DISPLAY_LIMITS 전 항목이 이 형식임을 확인했다.
-// 오류에는 사용자 식별자를 싣지 않고 위치나 개수만 싣는다.
+// 전역 key(userID)는 runtime이 조용히 버리는 형식이라 config 로드에서 거절한다. 오류에는 사용자 식별자를 싣지 않고 위치나 개수만 싣는다.
 func roomScopedKey(key string) bool {
 	roomID, userID, ok := strings.Cut(strings.TrimSpace(key), "/")
 

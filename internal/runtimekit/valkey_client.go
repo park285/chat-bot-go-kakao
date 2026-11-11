@@ -22,7 +22,7 @@ var errValkeyConfiguration = errors.New("invalid valkey connection configuration
 func NewValkeyClient(cfg config.ValkeyConfig) (valkey.Client, error) {
 	opts, err := valkeyClientOptions(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errValkeyConfiguration, err)
+		return nil, fmt.Errorf("create valkey client: %w: %w", errValkeyConfiguration, err)
 	}
 
 	client, err := valkey.NewClient(opts)
@@ -34,7 +34,7 @@ func NewValkeyClient(cfg config.ValkeyConfig) (valkey.Client, error) {
 }
 
 func valkeyClientOptions(cfg config.ValkeyConfig) (valkey.ClientOption, error) {
-	if err := cfg.Validate(); err != nil {
+	if err := cfg.ValidateValkey(); err != nil {
 		return valkey.ClientOption{}, fmt.Errorf("validate valkey configuration: %w", err)
 	}
 

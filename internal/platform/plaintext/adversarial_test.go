@@ -8,7 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext/latex"
 )
 
-// 적대적 리뷰에서 확인한 수식 의미와 비수식 원문 손상을 회귀 검증한다.
 func TestAdversarialReview(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

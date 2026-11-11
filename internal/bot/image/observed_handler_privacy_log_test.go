@@ -55,7 +55,7 @@ func TestRememberObservedSourcesRedactsIdentifiersOnStoreFailure(t *testing.T) {
 	assertObservedImageFailureLogRedacted(t, h.logs.String(), "observed_image_store_failed", meta, imageURL)
 }
 
-func TestObservedImageURLRedactsIdentifiersOnLookupFailure(t *testing.T) {
+func TestObservedImageSourcesRedactsIdentifiersOnLookupFailure(t *testing.T) {
 	h := newImageControllerHarness(t)
 	controller := h.controller()
 
@@ -71,9 +71,9 @@ func TestObservedImageURLRedactsIdentifiersOnLookupFailure(t *testing.T) {
 		ObservedThreadID: "lookup-thread-sentinel",
 	}
 
-	imageURL, found := controller.observedImageURL(t.Context(), meta)
-	if found || imageURL != "" {
-		t.Fatalf("observedImageURL() = (%q, %t), want empty/false on lookup failure", imageURL, found)
+	sources, found := controller.observedImageSources(t.Context(), meta)
+	if found || len(sources) != 0 {
+		t.Fatalf("observedImageSources() = (%#v, %t), want empty/false on lookup failure", sources, found)
 	}
 
 	assertObservedImageFailureLogRedacted(t, h.logs.String(), "observed_image_lookup_failed", meta)

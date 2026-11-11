@@ -4,7 +4,7 @@ import (
 	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
-	"fmt"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -14,13 +14,6 @@ import (
 type stubIrisRoomClient struct {
 	members         *iris.MemberListResponse
 	events          []iris.RoomEventRecord
-	eventPages      map[int64][]iris.RoomEventRecord
-	eventAfter      []int64
-	err             error
-	eventsErr       error
-	eventLimit      int
-	genericCalls    int
-	byTypeEventType []string
 	latestCalls     int
 	latestUserID    int64
 	latestEventType string
@@ -28,11 +21,15 @@ type stubIrisRoomClient struct {
 }
 
 func (s *stubIrisRoomClient) GetMembers(context.Context, int64) (*iris.MemberListResponse, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-
 	return s.members, nil
+}
+
+func (s *stubIrisRoomClient) GetMembersWithProfileRefresh(context.Context, int64, int64) (*iris.MemberListResponse, error) {
+	return s.members, nil
+}
+
+func (s *stubIrisRoomClient) SearchNicknameHistoryExact(context.Context, int64, string, int) (*iris.NicknameHistorySearchResponse, error) {
+	return nil, errors.New("unexpected SearchNicknameHistoryExact call")
 }
 
 type stubIrisProfileRefreshRoomClient struct {
@@ -52,28 +49,6 @@ func (s *stubIrisProfileRefreshRoomClient) GetMembersWithProfileRefresh(_ contex
 	return s.refreshMembers, nil
 }
 
-func (s *stubIrisRoomClient) GetRoomEvents(_ context.Context, _ int64, limit int, after int64) ([]iris.RoomEventRecord, error) {
-	s.genericCalls++
-
-	events, err := s.serveRoomEvents(limit, after)
-	if err != nil {
-		return nil, fmt.Errorf("serve room events: %w", err)
-	}
-
-	return events, nil
-}
-
-func (s *stubIrisRoomClient) GetRoomEventsByType(_ context.Context, _ int64, eventType string, limit int, after int64) ([]iris.RoomEventRecord, error) {
-	s.byTypeEventType = append(s.byTypeEventType, eventType)
-
-	events, err := s.serveRoomEvents(limit, after)
-	if err != nil {
-		return nil, fmt.Errorf("serve room events: %w", err)
-	}
-
-	return events, nil
-}
-
 func (s *stubIrisRoomClient) GetLatestRoomUserEventsByType(_ context.Context, _, userID int64, eventType string, limit int) ([]iris.RoomEventRecord, error) {
 	s.latestCalls++
 
@@ -81,27 +56,7 @@ func (s *stubIrisRoomClient) GetLatestRoomUserEventsByType(_ context.Context, _,
 	s.latestEventType = eventType
 	s.latestLimit = limit
 
-	events, err := s.serveRoomEvents(limit, 0)
-	if err != nil {
-		return nil, fmt.Errorf("serve latest room user events: %w", err)
-	}
-
-	return events, nil
-}
-
-func (s *stubIrisRoomClient) serveRoomEvents(limit int, after int64) ([]iris.RoomEventRecord, error) {
-	s.eventLimit = limit
-
-	s.eventAfter = append(s.eventAfter, after)
-	if s.eventsErr != nil {
-		return nil, s.eventsErr
-	}
-
-	if s.eventPages != nil {
-		return append([]iris.RoomEventRecord(nil), s.eventPages[after]...), nil
-	}
-
-	return append([]iris.RoomEventRecord(nil), s.events...), nil
+	return slices.Clone(s.events), nil
 }
 
 func TestIrisProfileLookupMatchesNumericUserID(t *testing.T) {

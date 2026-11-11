@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -43,8 +42,6 @@ type fakeSentMessage struct {
 	opts    []iris.SendOption
 }
 
-// TestIrisReplySenderRejectsMissingClientRequestID는 canonical message identity가 없어 clientRequestId가 빈
-// reply를 dedup 없이 보내지 않고 Iris 호출 전에 거절하는지 고정한다.
 func TestIrisReplySenderRejectsMissingClientRequestID(t *testing.T) {
 	t.Parallel()
 
@@ -52,7 +49,7 @@ func TestIrisReplySenderRejectsMissingClientRequestID(t *testing.T) {
 	sender := NewSender(fake)
 
 	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello})
-	require.ErrorIs(t, err, image.ErrReplyClientRequestIDRequired)
+	require.ErrorIs(t, err, ErrReplyClientRequestIDRequired)
 
 	require.Empty(t, fake.sentMessages)
 }

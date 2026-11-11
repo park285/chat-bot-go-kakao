@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-func TestWithDefaultOptionsDoesNotDeriveWorkerBudgets(t *testing.T) {
+func TestCloneServiceOptionsDoesNotDeriveWorkerBudgets(t *testing.T) {
 	t.Parallel()
 
-	got := withDefaultOptions(&Options{})
+	got := cloneServiceOptions(&Options{})
 	if got.StreamGenerationTimeout != 0 {
 		t.Fatalf("StreamGenerationTimeout = %v, want explicit configuration required", got.StreamGenerationTimeout)
 	}
@@ -27,13 +27,14 @@ func TestWithDefaultOptionsDoesNotDeriveWorkerBudgets(t *testing.T) {
 	}
 }
 
-func TestWithDefaultOptionsPreservesValidExplicitAskBudget(t *testing.T) {
+func TestCloneServiceOptionsPreservesValidExplicitAskBudget(t *testing.T) {
 	t.Parallel()
 
 	const explicit = 11 * time.Minute
 
-	got := withDefaultOptions(&Options{
+	got := cloneServiceOptions(&Options{
 		MarkdownReplier:         &stubMarkdownReplier{},
+		AnswerRenderer:          identityAnswerRenderer,
 		StreamGenerationTimeout: 10 * time.Minute,
 		CommandCleanupTimeout:   15 * time.Second,
 		CommandAskJobTimeout:    explicit,
@@ -94,7 +95,7 @@ func TestValidateServiceOptionsRejectsUnderBudgetAndNegativeValues(t *testing.T)
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			opts := withDefaultOptions(&test.opts)
+			opts := cloneServiceOptions(&test.opts)
 			applyTestWorkerOptions(opts)
 
 			opts.MarkdownReplier = &stubMarkdownReplier{}
@@ -113,7 +114,7 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 
 	var mediaClient *type18ServiceMediaClient
 
-	opts := withDefaultOptions(&Options{
+	opts := cloneServiceOptions(&Options{
 		MediaClient:     mediaClient,
 		MarkdownReplier: &stubMarkdownReplier{},
 	})
@@ -126,7 +127,6 @@ func TestValidateServiceOptionsRejectsTypedNilMediaClient(t *testing.T) {
 	}
 }
 
-// 질문 답변에는 structured output schema와 renderer가 항상 필요하다.
 func TestValidateServiceOptionsRequiresStructuredOutputAssets(t *testing.T) {
 	t.Parallel()
 
@@ -141,7 +141,7 @@ func TestValidateServiceOptionsRequiresStructuredOutputAssets(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			opts := withDefaultOptions(&Options{MarkdownReplier: &stubMarkdownReplier{}})
+			opts := cloneServiceOptions(&Options{MarkdownReplier: &stubMarkdownReplier{}})
 			applyTestWorkerOptions(opts)
 			applyStructuredOutputTestOptions(t, opts)
 			test.apply(opts)
@@ -153,10 +153,22 @@ func TestValidateServiceOptionsRequiresStructuredOutputAssets(t *testing.T) {
 	}
 }
 
+func TestValidateServiceOptionsRequiresAnswerRenderer(t *testing.T) {
+	t.Parallel()
+
+	opts := cloneServiceOptions(&Options{MarkdownReplier: &stubMarkdownReplier{}})
+	applyTestWorkerOptions(opts)
+	applyStructuredOutputTestOptions(t, opts)
+
+	if err := validateServiceOptions(opts); err == nil || err.Error() != "answer renderer is required" {
+		t.Fatalf("validateServiceOptions() error = %v, want required answer renderer", err)
+	}
+}
+
 func TestValidateServiceOptionsRequiresMarkdownReplier(t *testing.T) {
 	t.Parallel()
 
-	err := validateServiceOptions(withDefaultOptions(&Options{}))
+	err := validateServiceOptions(cloneServiceOptions(&Options{}))
 	if err == nil || err.Error() != "markdown replier is required" {
 		t.Fatalf("validateServiceOptions() error = %v, want required markdown replier", err)
 	}

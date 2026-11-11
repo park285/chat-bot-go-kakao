@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 type boolCloserStub bool
@@ -110,8 +110,8 @@ func TestReadyStatusText(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := admin.ReadyStatusText(tt.problems); got != tt.want {
-				t.Fatalf("admin.ReadyStatusText(%v) = %q, want %q", tt.problems, got, tt.want)
+			if got := runtimekit.ReadyStatusText(tt.problems); got != tt.want {
+				t.Fatalf("runtimekit.ReadyStatusText(%v) = %q, want %q", tt.problems, got, tt.want)
 			}
 		})
 	}

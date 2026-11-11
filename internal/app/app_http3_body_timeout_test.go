@@ -127,5 +127,5 @@ func newBodyTimeoutApp(t *testing.T, cfg *config.Config) (*App, *bodyTimeoutWebh
 
 	t.Cleanup(func() { closeBodyTimeoutResource(t, handler) })
 
-	return &App{cfg: cfg, webhook: handler}, effects
+	return &App{readyCache: newReadyStatusCache(), cfg: cfg, webhook: handler}, effects
 }

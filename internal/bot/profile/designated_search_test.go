@@ -21,7 +21,6 @@ bot:
 const testDesignatedName = "고정이"
 
 type stubReplyRuntime struct {
-	banned            bool
 	messages          []string
 	downloadedURLs    []string
 	downloadErrs      map[string]error
@@ -32,13 +31,11 @@ type stubReplyRuntime struct {
 	sentImageCommands []types.ImageReplyCommand
 }
 
-func (s *stubReplyRuntime) SendReplyWithLog(_ context.Context, _ *types.MessageContext, message, _ string) bool {
+func (s *stubReplyRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 	s.messages = append(s.messages, message)
 
 	return true
 }
-
-func (s *stubReplyRuntime) RejectIfBanned(_ *types.MessageContext) bool { return s.banned }
 
 func (s *stubReplyRuntime) DownloadProfileMedia(_ context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 	s.downloadedURLs = append(s.downloadedURLs, imageURL)
@@ -69,21 +66,6 @@ func (s *stubReplyRuntime) SendImageReply(_ context.Context, cmd types.ImageRepl
 	s.sentImages = append(s.sentImages, append([]byte(nil), cmd.ImageData...))
 
 	return nil
-}
-
-func (s *stubReplyRuntime) MentionTargetsWithPromptNames(_ string, targets []types.IncomingMentionTarget) []types.IncomingMentionTarget {
-	return targets
-}
-
-func (s *stubReplyRuntime) ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
-	cmd := types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
-
-	if meta != nil {
-		cmd.RoomID = meta.RoomID
-		cmd.ThreadID = meta.ThreadID
-	}
-
-	return cmd
 }
 
 func newDesignatedTestMessages(t *testing.T) *messageprovider.Provider {
@@ -200,24 +182,5 @@ func assertDesignatedSearchCommand(t *testing.T, tt designatedSearchCommandCase)
 
 	if tt.wantContain != "" && !strings.Contains(got, tt.wantContain) {
 		t.Fatalf("message = %q, want substring %q", got, tt.wantContain)
-	}
-}
-
-func TestHandleDesignatedSearchCommandBannedUserSilent(t *testing.T) {
-	t.Parallel()
-
-	rt := &stubReplyRuntime{banned: true}
-	ctrl := Controller{Deps: Deps{
-		Runtime:         rt,
-		ProfileLookup:   &stubProfileLookup{},
-		DesignatedNames: map[string]map[string]string{testRoomID: {"777": testDesignatedName}},
-		Messages:        newDesignatedTestMessages(t),
-	}}
-
-	ctrl.HandleDesignatedSearchCommand(t.Context(), &types.MessageContext{RoomID: testRoomID},
-		parse.ParsedCommand{Kind: parse.CommandDesignatedSearch, Prompt: testDesignatedName})
-
-	if len(rt.messages) != 0 {
-		t.Fatalf("messages = %#v, want none for banned user", rt.messages)
 	}
 }

@@ -40,7 +40,6 @@ func TestEnqueueCommandJobQueueFullLogsWarnAndCountsMetric(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{}, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
 	svc.logger = slog.New(slog.NewJSONHandler(&buf, nil))
-	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
@@ -88,13 +87,12 @@ func TestHandleAskCommandQueueFullRepliesQueueFullAndSkipsAskAccepted(t *testing
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier, allowGuard{}, metrics, Options{GenerationTimeout: time.Second, AsyncOptions: AsyncOptions{}})
 
-	svc.inlineCommandJobs = false
 	svc.commandPool = &rejectingTaskQueue{}
 
 	incoming := incomingMessageFromIris(&webhook.Message{
 		Msg:  "!질문 안녕",
 		Room: captureTestRoomID,
-		JSON: &webhook.MessageJSON{UserID: captureTestUserID},
+		JSON: &webhook.MessageJSON{UserID: captureTestUserID, ChatLogID: testDefaultChatLogID},
 	})
 	svc.HandleIncoming(t.Context(), &incoming)
 

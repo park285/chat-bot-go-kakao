@@ -15,7 +15,6 @@ func TestParseResponseStrictJSON(t *testing.T) {
 	}
 }
 
-// search_status는 모델 입력이 아니므로 과거 prompt를 따른 응답에 남아 있어도 해석하지 않는다.
 func TestParseIgnoresModelSearchStatus(t *testing.T) {
 	t.Parallel()
 
@@ -59,8 +58,6 @@ func TestParseIgnoresLegacyRelatedConceptsKey(t *testing.T) {
 	}
 }
 
-// strict 파싱에 실패한 응답에서 JSON 객체 후보를 추출해 다시 해석하던 salvage 경로는 30일 운영 로그의
-// parse_recovered 0건(T18, 2026-09-26)을 근거로 삭제했다. 앞뒤에 산문이 붙은 응답은 복구하지 않고 오류로 끝낸다.
 func TestParseResponseRejectsProseAroundJSONObject(t *testing.T) {
 	t.Parallel()
 
@@ -74,8 +71,6 @@ func TestParseResponseRejectsProseAroundJSONObject(t *testing.T) {
 	}
 }
 
-// TestParseResponseRejectsMixedProviderOutputWithoutResponseMode는 모델 이름과 관계없이 response_mode가 없는 응답을
-// 채워 넣지 않고 거절하는지 고정한다. 이전에는 Claude 계열 모델에만 ModeAnswer를 기본값으로 넣었다.
 func TestParseResponseRejectsMixedProviderOutputWithoutResponseMode(t *testing.T) {
 	t.Parallel()
 

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -20,7 +19,6 @@ type generationRequest struct {
 	videos   videoInputs
 }
 
-// videoInputs는 요청에 붙인 영상의 정규 URL과 처리 방식 구성이다. 처리 증거는 방식마다 다르게 확인한다.
 type videoInputs struct {
 	urls []string
 	// static은 static(공급자 기본값 포함) 영상이 있다는 뜻이다.
@@ -71,7 +69,7 @@ func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRe
 			ThinkingLevel:   c.thinkingLevel,
 		},
 		MediaResolution: c.videoMediaResolution(videos.urls),
-		HTTPOptions:     c.requestHTTPOptions(req.DisableRetries, videos.agentic),
+		HTTPOptions:     c.requestHTTPOptions(videos.agentic),
 	}
 
 	if req.AllowWebSearch || req.RequireWebSearch {
@@ -94,25 +92,14 @@ func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRe
 	return generationRequest{model: model, contents: contents, config: config, videos: videos}, nil
 }
 
-// requestHTTPOptions는 요청 단위 SDK 옵션이다. 재시도를 끄면 SDK 시도를 한 번으로 묶는다.
 // Vertex v1 Part에는 mediaProcessing이 없어(v1beta1에만 있음) agentic 영상 요청만 v1beta1로 보낸다.
 // 사전 집계도 같은 API로 세도록 countTokensConfig와 contentsOnlyCountRequest가 같은 옵션을 넘긴다.
-func (c *Client) requestHTTPOptions(disableRetries, agenticVideo bool) *genai.HTTPOptions {
-	var options *genai.HTTPOptions
-
-	if disableRetries {
-		options = &genai.HTTPOptions{RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(1))}}
-	}
-
+func (c *Client) requestHTTPOptions(agenticVideo bool) *genai.HTTPOptions {
 	if agenticVideo && c.provider == providerVertex {
-		if options == nil {
-			options = &genai.HTTPOptions{}
-		}
-
-		options.APIVersion = vertexAgenticVideoAPIVersion
+		return &genai.HTTPOptions{APIVersion: vertexAgenticVideoAPIVersion}
 	}
 
-	return options
+	return nil
 }
 
 // videoMediaResolution은 Vertex 영상 요청에만 요청 단위 LOW를 지정한다.
@@ -127,11 +114,8 @@ func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution 
 	return genai.MediaResolutionLow
 }
 
-// appendVideoInputs는 agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리는 두 공급자 모두
-// 기본값이라 필드를 생략하며, Vertex v1 Part에는 이 필드가 없어 static 요청은 기존 v1 요청과 같게 유지된다.
-// 양수 fps와 재생 구간은 static 영상의 part 단위 videoMetadata로만 보낸다. 공급자는 둘 다 static 처리에서만 지원한다.
-// Vertex와 Gemini API 모두 생성과 countTokens에 이 값을 반영한다(YouTube URL 구간은 2026-10-21 두 공급자 countTokens와
-// Vertex 생성에서 확인).
+// agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리(static)는 두 공급자 기본값이고 Vertex v1 Part에는 이 필드가 없어 생략한다.
+// 양수 fps와 재생 구간은 공급자가 static 처리에서만 지원하므로 static 영상의 part 단위 videoMetadata로만 보낸다.
 func appendVideoInputs(contents []*genai.Content, req *ai.CompletionRequest) (videoInputs, error) {
 	inputs, err := canonicalVideoInputs(req.InputVideoURLs, req.InputVideoProcessing)
 	if err != nil || len(inputs) == 0 {
@@ -174,7 +158,6 @@ func appendVideoInputs(contents []*genai.Content, req *ai.CompletionRequest) (vi
 	return videos, nil
 }
 
-// validateVideoClip은 구간이 영상 하나의 static 처리에만 붙고 시작이 끝보다 앞서는지 확인한다.
 func validateVideoClip(clip ai.VideoClip, inputs []videoInput) error {
 	if clip.IsZero() {
 		return nil
@@ -191,8 +174,7 @@ func validateVideoClip(clip ai.VideoClip, inputs []videoInput) error {
 	return nil
 }
 
-// canonicalVideoInputs는 URL을 정규화하고 같은 영상은 처음 지정한 처리 방식으로 한 번만 남긴다.
-// 처리 방식 목록은 비어 있거나 rawURLs와 같은 길이여야 한다.
+// 같은 영상은 처음 지정한 처리 방식으로 한 번만 남긴다. 처리 방식 목록은 비어 있거나 rawURLs와 같은 길이여야 한다.
 func canonicalVideoInputs(rawURLs []string, processing []ai.VideoProcessing) ([]videoInput, error) {
 	if len(processing) != 0 && len(processing) != len(rawURLs) {
 		return nil, fmt.Errorf("video processing modes = %d, want %d", len(processing), len(rawURLs))
@@ -234,52 +216,27 @@ func canonicalVideoInputs(rawURLs []string, processing []ai.VideoProcessing) ([]
 }
 
 func buildContents(messages []ai.Message, images []ai.ImageGenerationInputImage) (*genai.Content, []*genai.Content, error) {
-	canonical := make([]sharedllm.Message, len(messages))
-	for i, message := range messages {
-		canonical[i] = sharedllm.Message{
-			Role:            message.Role,
-			Content:         message.Content,
-			CacheBreakpoint: message.CacheBreakpoint,
-		}
-	}
-
-	adapted, err := sharedllm.AdaptInstructionMessages(canonical, sharedllm.InstructionProfileSingleSystem)
+	system, turns, err := ai.SingleSystemConversation(messages)
 	if err != nil {
-		return nil, nil, fmt.Errorf("adapt layered instructions: %w", err)
+		return nil, nil, fmt.Errorf("normalize conversation: %w", err)
 	}
 
 	var systemInstruction *genai.Content
 
-	contents := make([]*genai.Content, 0, len(adapted))
-
-	for _, message := range adapted {
-		text := strings.TrimSpace(message.Content)
-		if text == "" {
-			continue
-		}
-
-		switch strings.ToLower(strings.TrimSpace(message.Role)) {
-		case ai.MessageRoleSystem:
-			if systemInstruction != nil {
-				return nil, nil, errors.New("multiple vertex ai system instructions are not supported")
-			}
-
-			systemInstruction = &genai.Content{Parts: []*genai.Part{{Text: text}}}
-		case ai.MessageRoleUser:
-			contents = append(contents, &genai.Content{Role: genai.RoleUser, Parts: []*genai.Part{{Text: text}}})
-		case "assistant":
-			contents = append(contents, &genai.Content{Role: genai.RoleModel, Parts: []*genai.Part{{Text: text}}})
-		default:
-			return nil, nil, fmt.Errorf("unsupported vertex ai message role %q", message.Role)
-		}
+	if system.Content != "" {
+		systemInstruction = &genai.Content{Parts: []*genai.Part{{Text: system.Content}}}
 	}
 
-	if len(contents) == 0 {
-		return nil, nil, errors.New("vertex ai request has no user/model contents")
-	}
+	contents := make([]*genai.Content, len(turns))
 
-	if contents[len(contents)-1].Role != genai.RoleUser {
-		return nil, nil, errors.New("vertex ai request must end with a user message")
+	for i, turn := range turns {
+		role := genai.RoleModel
+
+		if turn.Role == ai.MessageRoleUser {
+			role = genai.RoleUser
+		}
+
+		contents[i] = &genai.Content{Role: role, Parts: []*genai.Part{{Text: turn.Content}}}
 	}
 
 	if err := appendInlineImages(contents, images); err != nil {
@@ -307,13 +264,9 @@ func appendInlineImages(contents []*genai.Content, images []ai.ImageGenerationIn
 	}
 
 	for i, image := range images {
-		if len(image.Data) == 0 {
-			return fmt.Errorf("vertex ai image input %d requires inline data", i)
-		}
-
-		mimeType := strings.TrimSpace(image.MIMEType)
-		if !strings.HasPrefix(strings.ToLower(mimeType), "image/") {
-			return fmt.Errorf("vertex ai image input %d has invalid MIME type", i)
+		mimeType, err := ai.InlineImageMIMEType(image)
+		if err != nil {
+			return fmt.Errorf("vertex ai image input %d: %w", i, err)
 		}
 
 		contents[lastUser].Parts = append(contents[lastUser].Parts, &genai.Part{

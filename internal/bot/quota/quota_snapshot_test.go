@@ -8,7 +8,7 @@ import (
 
 func TestSnapshotReadsKSTUsageWithoutReservation(t *testing.T) {
 	repo := &stubRepo{usage: 2}
-	enforcer := NewEnforcer(repo, 3, nil)
+	enforcer := NewEnforcer(repo, nil, 3)
 
 	enforcer.now = func() time.Time { return time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC) }
 
@@ -21,13 +21,13 @@ func TestSnapshotReadsKSTUsageWithoutReservation(t *testing.T) {
 		t.Fatalf("Snapshot() = %#v, want 2/3 on KST July 19", snapshot)
 	}
 
-	if repo.usageCalls != 1 || repo.reserveCalls != 0 {
-		t.Fatalf("repo calls = usage %d, reserve %d; want 1, 0", repo.usageCalls, repo.reserveCalls)
+	if repo.usageCalls != 1 {
+		t.Fatalf("repo usage calls = %d, want 1", repo.usageCalls)
 	}
 }
 
 func TestSnapshotFailsWhenUnavailable(t *testing.T) {
-	_, err := NewEnforcer(nil, 3, nil).Snapshot(t.Context(), "user-1")
+	_, err := NewEnforcer(nil, nil, 3).Snapshot(t.Context(), "user-1")
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Snapshot() error = %v, want ErrUnavailable", err)
 	}

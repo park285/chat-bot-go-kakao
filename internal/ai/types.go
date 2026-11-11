@@ -12,6 +12,7 @@ const (
 	MessageRoleSystem    = "system"
 	MessageRoleDeveloper = "developer"
 	MessageRoleUser      = "user"
+	MessageRoleAssistant = "assistant"
 )
 
 type Message struct {
@@ -43,8 +44,10 @@ type VideoClip struct {
 	End   time.Duration
 }
 
-// IsZero는 구간을 지정하지 않았는지 반환한다.
 func (c VideoClip) IsZero() bool { return c.End == 0 }
+
+// 각 공급자 어댑터가 요청 모델이 받는 가장 낮은 effort로 바꿔 전송한다.
+const ReasoningEffortLowest = "lowest"
 
 type CompletionRequest struct {
 	Messages    []Message
@@ -82,8 +85,6 @@ type TokenUsage struct {
 	ToolUseInput int
 }
 
-// Plus는 두 호출의 사용량을 필드별로 더한다. 같은 답변을 위해 생성을 두 번 호출했을 때 과금된 사용량 전체를
-// 한 답변에 기록하려고 쓴다.
 func (u TokenUsage) Plus(other TokenUsage) TokenUsage {
 	return TokenUsage{
 		InputTokens:     u.InputTokens + other.InputTokens,
@@ -175,7 +176,3 @@ var ErrMalformedModelOutput = errors.New("provider model output is malformed")
 var ErrInputTokenCountUnsupported = errors.New("provider input token count unavailable")
 
 var ErrVideoInputUnsupported = errors.New("provider does not support native video input")
-
-// ErrStructuredOutputsUnsupported는 strict·prompt-schema 구조화 출력을 모두 지원하지 않는 provider에 응답 형식을
-// 요청했을 때 전송 전에 반환한다. 응답 형식을 낮춰 보내는 경로는 없다.
-var ErrStructuredOutputsUnsupported = errors.New("provider provider does not support structured outputs")

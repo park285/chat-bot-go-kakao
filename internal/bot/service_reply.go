@@ -10,9 +10,10 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
@@ -31,12 +32,8 @@ func replyCommand(meta *types.MessageContext, message string) types.ReplyCommand
 	}
 }
 
-func sendAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, answer string) (contracts.DeliveryOutcome, bool) {
-	return sendAnswerConfirmedWithMention(ctx, s, meta, answer, false)
-}
-
-func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
-	if staged.Kind == contracts.StagedReplyNotice {
+func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.MessageContext, staged usage.StagedReply, mention bool) (botanswer.DeliveryOutcome, bool) {
+	if staged.Kind == usage.StagedReplyNotice {
 		return sendStagedNoticeConfirmed(ctx, s, staged)
 	}
 
@@ -60,24 +57,22 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	}
 
 	s.metrics.ObserveBotReplyFailure()
-	if s.logger != nil {
-		// HTTP 오류 본문에는 사용자 입력이 섞일 수 있어 상태와 검증된 코드만 기록한다.
-		statusCode := 0
-		if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
-			statusCode = httpErr.StatusCode
-		}
-		s.logger.Error("send_answer_failed",
-			slog.String("room", staged.RoomID),
-			slog.String("client_request_id", staged.ClientRequestID),
-			slog.String("delivery_outcome", outcome.String()),
-			slog.Int("http_status", statusCode),
-			slog.String("iris_error_code", iris.HTTPErrorCode(err)),
-		)
+	// HTTP 오류 본문에는 사용자 입력이 섞일 수 있어 상태와 검증된 코드만 기록한다.
+	statusCode := 0
+	if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
+		statusCode = httpErr.StatusCode
 	}
+	s.logger.Error("send_answer_failed",
+		slog.String("room", staged.RoomID),
+		slog.String("client_request_id", staged.ClientRequestID),
+		slog.String("delivery_outcome", outcome.String()),
+		slog.Int("http_status", statusCode),
+		slog.String("iris_error_code", iris.HTTPErrorCode(err)),
+	)
 	return mapDeliveryOutcome(outcome), false
 }
 
-func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged contracts.StagedReply) (contracts.DeliveryOutcome, bool) {
+func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged usage.StagedReply) (botanswer.DeliveryOutcome, bool) {
 	command := types.ReplyCommand{
 		RoomID: staged.RoomID, Message: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
 		ThreadID: staged.ThreadID,
@@ -88,61 +83,37 @@ func sendStagedNoticeConfirmed(ctx context.Context, s *Service, staged contracts
 		return mapDeliveryOutcome(outcome), true
 	}
 
-	if s.logger != nil {
-		statusCode := 0
-		if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
-			statusCode = httpErr.StatusCode
-		}
-		s.logger.Error("send_question_notice_failed",
-			slog.String("room", staged.RoomID),
-			slog.String("client_request_id", staged.ClientRequestID),
-			slog.String("delivery_outcome", outcome.String()),
-			slog.Int("http_status", statusCode),
-			slog.String("iris_error_code", iris.HTTPErrorCode(err)),
-		)
+	statusCode := 0
+	if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
+		statusCode = httpErr.StatusCode
 	}
+	s.logger.Error("send_question_notice_failed",
+		slog.String("room", staged.RoomID),
+		slog.String("client_request_id", staged.ClientRequestID),
+		slog.String("delivery_outcome", outcome.String()),
+		slog.Int("http_status", statusCode),
+		slog.String("iris_error_code", iris.HTTPErrorCode(err)),
+	)
 
 	return mapDeliveryOutcome(outcome), false
 }
 
-func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) contracts.DeliveryOutcome {
+func mapDeliveryOutcome(outcome irisreply.DeliveryOutcome) botanswer.DeliveryOutcome {
 	switch outcome {
 	case irisreply.DeliveryFresh:
-		return contracts.DeliveryFresh
+		return botanswer.DeliveryFresh
 	case irisreply.DeliveryDuplicate:
-		return contracts.DeliveryDuplicate
+		return botanswer.DeliveryDuplicate
 	case irisreply.DeliveryConflict:
-		return contracts.DeliveryConflict
+		return botanswer.DeliveryConflict
 	case irisreply.DeliveryUnknown:
-		return contracts.DeliveryUnknown
+		return botanswer.DeliveryUnknown
 	}
 
-	return contracts.DeliveryUnknown
-}
-
-func (s *Service) sendAnswer(ctx context.Context, meta *types.MessageContext, answer string, mention bool) bool {
-	_, delivered := sendAnswerConfirmedWithMention(ctx, s, meta, answer, mention)
-
-	return delivered
-}
-
-func sendAnswerConfirmedWithMention(ctx context.Context, s *Service, meta *types.MessageContext, answer string, mention bool) (contracts.DeliveryOutcome, bool) {
-	staged := contracts.StagedReply{
-		ReplyText: answer, ClientRequestID: irisreply.AnswerClientRequestID(meta), RichText: types.IsOpenChatContext(meta),
-	}
-	if meta != nil {
-		staged.RoomID = meta.RoomID
-		staged.ThreadID, _ = meta.OutboundThread()
-	}
-
-	return sendStagedAnswerConfirmed(ctx, s, meta, staged, mention)
+	return botanswer.DeliveryUnknown
 }
 
 func (s *Service) renderAnswerOutput(answer string) string {
-	if s == nil || s.answerRenderer == nil {
-		return answer
-	}
-
 	return s.answerRenderer(answer)
 }
 
@@ -185,10 +156,6 @@ func (s *Service) ownQuestionCausedGuardBlock(meta *types.MessageContext) bool {
 		return true
 	}
 
-	if s.guard == nil {
-		return false
-	}
-
 	_, err := s.guard.Check(promptguard.CheckRequest{
 		Text: meta.OwnQuestionPrompt, Source: promptguard.SourceUserPrompt, Enforcement: promptguard.EnforcementInteractive,
 	})
@@ -198,7 +165,7 @@ func (s *Service) ownQuestionCausedGuardBlock(meta *types.MessageContext) bool {
 }
 
 func logGuardBlock(logger *slog.Logger, meta *types.MessageContext, blocked *promptguard.BlockedError) {
-	if logger == nil || blocked == nil {
+	if blocked == nil {
 		return
 	}
 
@@ -237,10 +204,6 @@ func (s *Service) applyReplyPolicy(err error, meta *types.MessageContext, policy
 
 	if policy.ObserveFailure != nil {
 		policy.ObserveFailure(s.metrics)
-	}
-
-	if s.logger == nil {
-		return false
 	}
 
 	failureLog := policy.FailureLog

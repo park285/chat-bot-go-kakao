@@ -1,6 +1,64 @@
 package ai
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"net"
+)
+
+// ProviderStatusError는 provider HTTP 오류에서 응답 본문을 버리고 상태와 분류 메타데이터만 남긴 오류다.
+// 메타데이터 필드는 후보값이며, Error와 ProviderCode는 입력이나 본문이 섞이지 않은 토큰 형식 값만 내보낸다.
+type ProviderStatusError struct {
+	Operation  string
+	StatusCode int
+	Code       string
+	Type       string
+	Param      string
+	RequestID  string
+}
+
+func (e *ProviderStatusError) Error() string {
+	msg := fmt.Sprintf("%s status %d", e.Operation, e.StatusCode)
+	if errType := providerErrorToken(e.Type); errType != "" {
+		msg += " type=" + errType
+	}
+
+	if code := providerErrorToken(e.Code); code != "" {
+		msg += " code=" + code
+	}
+
+	if param := providerErrorToken(e.Param); param != "" {
+		msg += " param=" + param
+	}
+
+	if requestID := providerErrorToken(e.RequestID); requestID != "" {
+		msg += " request_id=" + requestID
+	}
+
+	return msg
+}
+
+func (e *ProviderStatusError) HTTPStatusCode() int { return e.StatusCode }
+
+func (e *ProviderStatusError) ProviderCode() string { return providerErrorToken(e.Code) }
+
+// ProviderTransportError는 전송 실패 문구를 버리고 net.Error 분류만 남긴 오류다.
+// SDK 전송 오류 문구에는 요청 URL이나 응답 본문 조각이 섞일 수 있다.
+type ProviderTransportError struct {
+	operation string
+	timeout   bool
+}
+
+func NewProviderTransportError(operation string, netErr net.Error) *ProviderTransportError {
+	return &ProviderTransportError{operation: operation, timeout: netErr.Timeout()}
+}
+
+func (e *ProviderTransportError) Error() string { return e.operation + " transport failed" }
+
+func (e *ProviderTransportError) Timeout() bool { return e.timeout }
+
+// Temporary는 net.Error 계약을 채우기 위한 값이며 폐기된 의미를 전달하지 않는다.
+func (e *ProviderTransportError) Temporary() bool { return false }
 
 // IsProviderStatus는 응답 본문을 읽거나 노출하지 않고 provider HTTP status만 비교한다.
 func IsProviderStatus(err error, statusCode int) bool {
@@ -32,4 +90,22 @@ func ProviderErrorCode(err error) string {
 	}
 
 	return ""
+}
+
+func providerErrorToken(value string) string {
+	if value == "" || len(value) > 64 {
+		return ""
+	}
+
+	for i := range len(value) {
+		c := value[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '_' || c == '.' || c == '-' || c == '[' || c == ']':
+		default:
+			return ""
+		}
+	}
+
+	return value
 }

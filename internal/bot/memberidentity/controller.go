@@ -17,16 +17,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
 
-type Runtime interface {
-	SendReplyWithLog(ctx context.Context, meta *types.MessageContext, message, failureLog string) bool
-}
-
 type NicknameProjectionInvalidator interface {
 	AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) error
 }
 
 type Deps struct {
-	Runtime            Runtime
+	Replier            types.PolicyReplier
 	Messages           *messageprovider.Provider
 	Logger             *slog.Logger
 	NicknameEvents     *NicknameEventDeduper
@@ -77,24 +73,6 @@ func (d *NicknameEventDeduper) markUnseen(chatID, sourceLogID int64) bool {
 	d.seen[key] = struct{}{}
 
 	return true
-}
-
-func (d *NicknameEventDeduper) size() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	return len(d.seen)
-}
-
-func (d *NicknameEventDeduper) contains(chatID, sourceLogID int64) bool {
-	key := strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(sourceLogID, 10)
-
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	_, ok := d.seen[key]
-
-	return ok
 }
 
 func (c Controller) HandleMemberIdentityEvent(ctx context.Context, msgType, msgText string, meta *types.MessageContext) bool {
@@ -168,7 +146,7 @@ func (c Controller) HandleMemberNicknameUpdated(ctx context.Context, msgText str
 		message += "\n" + line
 	}
 
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_nickname_change_notification_failed")
+	c.Deps.Replier.SendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_nickname_change_notification_failed"})
 }
 
 func memberNicknameDisplayValue(value, placeholder string) string {

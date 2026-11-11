@@ -14,10 +14,6 @@ import (
 )
 
 func (c Controller) HandleDesignatedListCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
-
 	roomNames := c.designatedNamesForRoom(meta.RoomID)
 	if len(roomNames) == 0 {
 		c.sendNickSearchReply(ctx, meta, "bot.designated.empty", "send_designated_empty_message_failed")
@@ -28,7 +24,7 @@ func (c Controller) HandleDesignatedListCommand(ctx context.Context, meta *types
 	currentByID := c.lookupDesignatedCurrentNicknames(ctx, meta, roomNames)
 
 	message := renderDesignatedList(roomNames, currentByID)
-	c.Deps.Runtime.SendReplyWithLog(ctx, meta, message, "send_designated_list_message_failed")
+	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, message, types.ReplyPolicy{FailureLog: "send_designated_list_message_failed"})
 }
 
 func (c Controller) lookupDesignatedCurrentNicknames(ctx context.Context, meta *types.MessageContext, roomNames map[string]string) map[string]string {
@@ -80,9 +76,9 @@ func renderDesignatedList(designatedNames, currentByID map[string]string) string
 		trimmedUserID := strings.TrimSpace(userID)
 
 		entries = append(entries, designatedListEntry{
-			name:        displayNickname(name),
+			name:        DisplayNickname(name),
 			userID:      trimmedUserID,
-			currentNick: displayNickname(currentByID[trimmedUserID]),
+			currentNick: DisplayNickname(currentByID[trimmedUserID]),
 		})
 	}
 
@@ -112,7 +108,7 @@ func renderDesignatedList(designatedNames, currentByID map[string]string) string
 }
 
 func designatedDisplayName(name string) string {
-	if trimmed := displayNickname(name); trimmed != "" {
+	if trimmed := DisplayNickname(name); trimmed != "" {
 		return trimmed
 	}
 

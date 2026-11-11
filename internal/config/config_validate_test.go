@@ -69,20 +69,20 @@ func TestValidateRejectsTextLogFormat(t *testing.T) {
 
 	cfg.LogFormat = "text"
 
-	assertErrorContainsAll(t, cfg.Validate(), "LOG_FORMAT must be json")
+	assertErrorContainsAll(t, cfg.ValidateBot(), "LOG_FORMAT must be json")
 }
 
 func TestValidate(t *testing.T) {
 	t.Parallel()
 
 	valid := newValidConfig()
-	if err := valid.Validate(); err != nil {
+	if err := valid.ValidateBot(); err != nil {
 		t.Fatalf("Validate() error = %v", err)
 	}
 
 	invalid := invalidConfigForValidation(valid)
 
-	assertErrorContainsAll(t, invalid.Validate(),
+	assertErrorContainsAll(t, invalid.ValidateBot(),
 		"LOG_FORMAT must be json",
 		"LOG_DIR must not be empty",
 		"LOG_FILE must not be empty",
@@ -93,7 +93,7 @@ func TestValidate(t *testing.T) {
 		"UI_LABELS_PATH is required",
 		"RESPONSE_RENDERER_PATH is required",
 		"READY_CACHE_TTL must be > 0",
-		"READY_TIMEOUT must be >= 0",
+		"READY_TIMEOUT must be > 0",
 		"ADMIN_TOKEN is required when ADMIN_ENABLED is true",
 		"ADMIN_USER_IDS is required when ADMIN_ENABLED is true",
 		"ADMIN_USER_ROLES: 1 entry with a role outside viewer, operator, admin",
@@ -102,7 +102,6 @@ func TestValidate(t *testing.T) {
 		"ADMIN_AUDIT_MAX_ENTRIES must be >= 1",
 		"ADMIN_AUDIT_RETENTION must be > 0",
 		"AI_BREAKER_HALF_OPEN_MAX_REQUESTS must be >= 1 when breaker is enabled",
-		"receive.max_body_bytes must be >= 1",
 		"AI_IDLE_CONN_TIMEOUT must be > 0",
 	)
 }
@@ -114,7 +113,7 @@ func TestValidateRejectsShortAdminTokenWhenAdminEnabled(t *testing.T) {
 
 	cfg.AdminToken = strings.Repeat("a", minAdminTokenBytes-1)
 
-	assertErrorContainsAll(t, cfg.Validate(), "ADMIN_TOKEN must contain at least 32 bytes when ADMIN_ENABLED is true")
+	assertErrorContainsAll(t, cfg.ValidateBot(), "ADMIN_TOKEN must contain at least 32 bytes when ADMIN_ENABLED is true")
 }
 
 func TestValidateRejectsNonPositiveAITimeout(t *testing.T) {
@@ -136,7 +135,7 @@ func TestValidateRejectsMissingStructuredOutputAssetPaths(t *testing.T) {
 	cfg.UILabelsPath = filepath.Join(t.TempDir(), "missing-ui-labels.yml")
 	cfg.ResponseRendererPath = filepath.Join(t.TempDir(), "missing-response-renderer.yml")
 
-	assertErrorContainsAll(t, cfg.Validate(),
+	assertErrorContainsAll(t, cfg.ValidateBot(),
 		"RESPONSE_SCHEMA_DIR must point to an existing directory",
 		"UI_LABELS_PATH must point to an existing file",
 		"RESPONSE_RENDERER_PATH must point to an existing file",
@@ -164,10 +163,6 @@ func TestValidateMethodsWrapValidationProblems(t *testing.T) {
 
 	cfg := &Config{}
 
-	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "validate config:") {
-		t.Fatalf("Validate() error = %v, want wrapped validation context", err)
-	}
-
 	if err := cfg.ValidateBot(); err == nil || !strings.Contains(err.Error(), "validate bot config:") {
 		t.Fatalf("ValidateBot() error = %v, want wrapped validation context", err)
 	}
@@ -180,9 +175,16 @@ func TestValidateBotRequiresDatabaseURL(t *testing.T) {
 
 	cfg.DatabaseURL = ""
 
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"DATABASE_URL is required",
-	)
+	err := cfg.ValidateBot()
+	if err == nil {
+		t.Fatal("ValidateBot() error = nil, want DATABASE_URL error")
+	}
+
+	assertErrorContainsAll(t, err, "DATABASE_URL is required")
+
+	if count := strings.Count(err.Error()+";", "DATABASE_URL is required;"); count != 1 {
+		t.Fatalf("DATABASE_URL problem count = %d, want 1: %v", count, err)
+	}
 }
 
 func TestValidateBotAllowsSplitRuntimeWithoutGeminiWhenImageQuotaDisabled(t *testing.T) {
@@ -210,8 +212,6 @@ func TestValidateBotRequiresDatabaseWhenImageQuotaEnabled(t *testing.T) {
 	)
 }
 
-// TestValidateBotRequiresIrisBaseURL는 IRIS_BASE_URL이 비면 이미지 전송 확인을 끈 채 기동하지 않고 설정 오류로
-// 거절하는지 고정한다.
 func TestValidateBotRequiresIrisBaseURL(t *testing.T) {
 	t.Parallel()
 
@@ -266,7 +266,7 @@ func TestValidateIrisTransportAcceptsOnlySDKVocabulary(t *testing.T) {
 		}
 	}
 
-	// 퇴역 별칭은 SDK 생성에서 거절되므로 기동 검증에서 먼저 거절해야 한다.
+	// 정본 어휘(h3·http1)가 아닌 별칭은 SDK 생성에서 거절되므로 기동 검증에서 먼저 거절해야 한다.
 	for _, transport := range []string{"", testUnsupportedIrisTransport, "quic", "http3", "http/3", "http", "http/1.1"} {
 		if problems := validateIrisTransport(transport); len(problems) != 1 {
 			t.Fatalf("validateIrisTransport(%q) problems = %#v, want one", transport, problems)
@@ -373,6 +373,16 @@ func TestValidateBotRequiresOnlySelectedDirectAPIKeys(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsZeroReadyTimeout(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.ReadyTimeout = 0
+
+	assertErrorContainsAll(t, cfg.ValidateBot(), "READY_TIMEOUT must be > 0")
+}
+
 func TestValidateRejectsZeroReadyCacheTTL(t *testing.T) {
 	t.Parallel()
 
@@ -381,5 +391,5 @@ func TestValidateRejectsZeroReadyCacheTTL(t *testing.T) {
 	// TTL이 0이면 ready 캐시와 warmer가 만들어지지 않아 /ready가 계속 503이다.
 	cfg.ReadyCacheTTL = 0
 
-	assertErrorContainsAll(t, cfg.Validate(), "READY_CACHE_TTL must be > 0")
+	assertErrorContainsAll(t, cfg.ValidateBot(), "READY_CACHE_TTL must be > 0")
 }

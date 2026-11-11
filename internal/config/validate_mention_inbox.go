@@ -35,26 +35,27 @@ func (c *Config) validateBotMentionInbox() []string {
 		}
 	}
 
+	// 보존 정리는 MENTION_INBOX_ENABLED와 무관하게 실행되므로 정리 값은 항상 검증한다.
+	if c.MentionInboxRetention <= 0 {
+		problems = append(problems, "MENTION_INBOX_RETENTION must be > 0")
+	}
+
+	if c.MentionInboxPruneInterval <= 0 {
+		problems = append(problems, "MENTION_INBOX_PRUNE_INTERVAL must be > 0")
+	}
+
+	if c.MentionInboxPruneBatchSize < 1 || c.MentionInboxPruneBatchSize > 10000 {
+		problems = append(problems, "MENTION_INBOX_PRUNE_BATCH_SIZE must be between 1 and 10000")
+	}
+
 	if !c.MentionInboxEnabled {
 		return problems
 	}
 
 	if c.MentionInboxRecentWindow < 0 {
 		problems = append(problems, "MENTION_INBOX_RECENT_WINDOW must be >= 0 when mention inbox is enabled")
-	}
-
-	if c.MentionInboxRetention <= 0 {
-		problems = append(problems, "MENTION_INBOX_RETENTION must be > 0 when mention inbox is enabled")
-	} else if c.MentionInboxRecentWindow >= 0 && c.MentionInboxRetention < c.MentionInboxRecentWindow {
+	} else if c.MentionInboxRetention > 0 && c.MentionInboxRetention < c.MentionInboxRecentWindow {
 		problems = append(problems, "MENTION_INBOX_RETENTION must be at least MENTION_INBOX_RECENT_WINDOW when mention inbox is enabled")
-	}
-
-	if c.MentionInboxPruneInterval <= 0 {
-		problems = append(problems, "MENTION_INBOX_PRUNE_INTERVAL must be > 0 when mention inbox is enabled")
-	}
-
-	if c.MentionInboxPruneBatchSize < 1 || c.MentionInboxPruneBatchSize > 10000 {
-		problems = append(problems, "MENTION_INBOX_PRUNE_BATCH_SIZE must be between 1 and 10000 when mention inbox is enabled")
 	}
 
 	return problems

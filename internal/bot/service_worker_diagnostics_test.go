@@ -8,7 +8,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
-// registry가 세 lane의 executor/queue/totals를 각각 읽는 실제 호출량(9회)을 측정한다.
 func BenchmarkWorkerDiagnosticsCollection(b *testing.B) {
 	pools := make([]*workerpool.ManagedPool, 3)
 	for i := range pools {

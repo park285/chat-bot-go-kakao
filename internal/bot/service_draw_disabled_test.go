@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ func TestServiceDisabledDrawHasNoExecutorOrAdmission(t *testing.T) {
 	replier := &stubReplier{}
 	opts := Options{
 		MarkdownReplier: &stubMarkdownReplier{},
+		AnswerRenderer:  identityAnswerRenderer,
 		ImageCreator:    failingQuotaDrawCreator{},
 		ImageReplier:    quotaDrawImageReplier{},
 	}
@@ -28,7 +30,7 @@ func TestServiceDisabledDrawHasNoExecutorOrAdmission(t *testing.T) {
 	opts.DrawCleanupTimeout = 0
 
 	svc, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
-		allowGuard{}, testMessages(t), testPrompts(t), nil, &opts, nil)
+		allowGuard{}, testMessages(t), testPrompts(t), nil, &opts, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +57,7 @@ func TestServiceDisabledDrawHasNoExecutorOrAdmission(t *testing.T) {
 	controller.HandleDrawImageCommand(t.Context(), meta, parse.ParsedCommand{
 		Accepted: true, Kind: parse.CommandDrawImage, Prompt: "cat",
 	})
-	controller.HandleIncomingDrawImageEditBlob(t.Context(), meta, "edit cat", true,
+	controller.HandleIncomingDrawImageEditBlob(t.Context(), meta, "edit cat",
 		func(context.Context) (types.ImageDownloadResult, error) {
 			t.Fatal("disabled draw loaded an input image")
 

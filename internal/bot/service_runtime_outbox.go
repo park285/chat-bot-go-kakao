@@ -5,8 +5,7 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
@@ -73,18 +72,14 @@ func (r serviceRuntime) HandleQuestionReplyError(ctx context.Context, meta *type
 func (r serviceRuntime) reportThreadBindingPermanentFailure(meta *types.MessageContext, err error) {
 	sqlState := session.ThreadBindingSQLState(err)
 
-	if metrics, ok := r.metrics.(sessionThreadBindingMetrics); ok {
-		metrics.ObserveSessionThreadBindingFailure(sqlState)
-	}
+	r.metrics.ObserveSessionThreadBindingFailure(sqlState)
 
-	if r.logger != nil {
-		r.logger.Warn("question_thread_binding_permanent_failure",
-			slog.Any("error", err),
-			slog.String("room", meta.RoomID),
-			slog.String("user_id", privacylog.Ref(meta.UserID)),
-			slog.String("sqlstate", sqlState),
-		)
-	}
+	r.logger.Warn("question_thread_binding_permanent_failure",
+		slog.Any("error", err),
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
+		slog.String("sqlstate", sqlState),
+	)
 }
 
 func (r serviceRuntime) ReportQuestionDeliveryConflict(ctx context.Context, meta *types.MessageContext) {
@@ -97,38 +92,19 @@ func (r serviceRuntime) ReportQuestionDeliveryConflict(ctx context.Context, meta
 	reportQuestionProcessingFailure(ctx, r.Service)
 }
 
-func (r serviceRuntime) LoadQuestionReply(ctx context.Context, meta *types.MessageContext) (contracts.StagedReply, bool, error) {
-	staged, found, err := loadQuestionReply(ctx, r.Service, meta)
-
-	return stagedReplyToAnswer(staged), found, err
+func (r serviceRuntime) LoadQuestionReply(ctx context.Context, meta *types.MessageContext) (usage.StagedReply, bool, error) {
+	return loadQuestionReply(ctx, r.Service, meta)
 }
 
-func (r serviceRuntime) StageQuestionReply(ctx context.Context, meta *types.MessageContext, staged contracts.StagedReply) (contracts.StagedReply, error) {
-	result, err := stageQuestionReply(ctx, r.Service, meta, usage.StagedReply{
-		ReplyText: staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
-		InputTokens: staged.Usage.InputTokens, OutputTokens: staged.Usage.OutputTokens, TotalTokens: staged.Usage.TotalTokens,
-		CachedInput: staged.Usage.CachedInput, ReasoningOutput: staged.Usage.ReasoningOutput, Model: staged.Model,
-		Kind:     usage.StagedReplyKind(staged.Kind),
-		RichText: staged.Kind != contracts.StagedReplyNotice && types.IsOpenChatContext(meta),
-	})
+func (r serviceRuntime) StageQuestionReply(ctx context.Context, meta *types.MessageContext, staged usage.StagedReply) (usage.StagedReply, error) {
+	staged.RichText = staged.Kind != usage.StagedReplyNotice && types.IsOpenChatContext(meta)
+
+	result, err := stageQuestionReply(ctx, r.Service, meta, staged)
 	if err == nil && result.Canceled && result.ActiveSessionID != "" {
 		err = usage.ErrSessionDeleted
 	}
 
-	return stagedReplyToAnswer(result), err
-}
-
-func stagedReplyToAnswer(staged usage.StagedReply) contracts.StagedReply {
-	return contracts.StagedReply{
-		CanonicalMessageID: staged.CanonicalMessageID,
-		ReplyText:          staged.ReplyText, StorageText: staged.StorageText, Artifact: staged.Artifact.Clone(),
-		UserID: staged.UserID, RoomID: staged.RoomID, ThreadID: staged.ThreadID, ClientRequestID: staged.ClientRequestID,
-		ActiveSessionID: staged.ActiveSessionID, SessionThreadID: staged.SessionThreadID,
-		Kind: contracts.StagedReplyKind(staged.Kind), RichText: staged.RichText,
-		Usage: ai.TokenUsage{InputTokens: staged.InputTokens, OutputTokens: staged.OutputTokens, TotalTokens: staged.TotalTokens, CachedInput: staged.CachedInput, ReasoningOutput: staged.ReasoningOutput},
-		Model: staged.Model, Delivered: staged.Delivered, Blocked: staged.Blocked,
-		Finalized: staged.Finalized, Canceled: staged.Canceled, Persisted: staged.Persisted,
-	}
+	return result, err
 }
 
 func (r serviceRuntime) MarkQuestionReplyDelivered(ctx context.Context, meta *types.MessageContext) bool {
@@ -139,6 +115,6 @@ func (r serviceRuntime) ClearQuestionReply(ctx context.Context, meta *types.Mess
 	return clearQuestionReply(ctx, r.Service, meta)
 }
 
-func (r serviceRuntime) SendAnswerConfirmed(ctx context.Context, meta *types.MessageContext, staged contracts.StagedReply, mention bool) (contracts.DeliveryOutcome, bool) {
+func (r serviceRuntime) SendAnswerConfirmed(ctx context.Context, meta *types.MessageContext, staged usage.StagedReply, mention bool) (botanswer.DeliveryOutcome, bool) {
 	return sendStagedAnswerConfirmed(ctx, r.Service, meta, staged, mention)
 }

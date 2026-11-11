@@ -9,7 +9,6 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// fixedTestClock은 Compose 결과 전체를 비교하는 테스트가 분 경계 통과로 흔들리지 않도록 고정한 시계다.
 func fixedTestClock() time.Time {
 	return time.Date(2026, time.July, 19, 8, 9, 0, 0, bottypes.KSTZone)
 }

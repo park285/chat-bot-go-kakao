@@ -2,14 +2,11 @@ package bot
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
-
-const maxAnswerSources = 4
 
 func applySearchMetadata(resp *botresponse.AssistantResponse, completion ai.CompletionResult) {
 	if resp == nil {
@@ -39,7 +36,12 @@ func applySearchMetadata(resp *botresponse.AssistantResponse, completion ai.Comp
 		// 영상 분석은 모델이 제시한 웹 링크를 실제 조회했다는 근거가 아니다.
 		resp.Sources = []botresponse.Source{}
 	} else {
-		resp.Sources = validatedSourceCandidates(resp.Sources)
+		candidates := make(ai.CitationMetadata, 0, len(resp.Sources))
+		for _, source := range resp.Sources {
+			candidates = append(candidates, ai.Citation{Title: source.Title, URL: source.URL})
+		}
+
+		resp.Sources = sourcesFromCitations(candidates)
 	}
 
 	if len(resp.Sources) > 0 || (len(completion.Citations) > 0 && len(resp.InputVideoURLs) == 0) {
@@ -51,46 +53,13 @@ func applySearchMetadata(resp *botresponse.AssistantResponse, completion ai.Comp
 	}
 }
 
-func validatedSourceCandidates(candidates []botresponse.Source) []botresponse.Source {
-	limit := min(len(candidates), maxAnswerSources)
-	sources := make([]botresponse.Source, 0, limit)
-	seen := make(map[string]struct{}, limit)
+func sourcesFromCitations(citations ai.CitationMetadata) []botresponse.Source {
+	normalized := websearch.Result{Sources: citations}.Normalized().Sources
 
-	for i := range candidates {
-		candidateURL := strings.TrimSpace(candidates[i].URL)
-		if !websearch.ValidSourceURL(candidateURL) {
-			continue
-		}
-
-		key := strings.ToLower(candidateURL)
-		if _, exists := seen[key]; exists {
-			continue
-		}
-
-		seen[key] = struct{}{}
-
-		sources = append(sources, botresponse.Source{
-			Title: citationTitle(candidates[i].Title, candidateURL),
-			URL:   candidateURL,
-		})
-
-		if len(sources) == maxAnswerSources {
-			break
-		}
+	sources := make([]botresponse.Source, 0, len(normalized))
+	for _, citation := range normalized {
+		sources = append(sources, botresponse.Source{Title: citation.Title, URL: citation.URL})
 	}
 
 	return sources
-}
-
-func sourcesFromCitations(citations ai.CitationMetadata) []botresponse.Source {
-	candidates := make([]botresponse.Source, 0, len(citations))
-	for _, citation := range citations {
-		candidates = append(candidates, botresponse.Source{Title: citation.Title, URL: citation.URL})
-	}
-
-	return validatedSourceCandidates(candidates)
-}
-
-func citationTitle(title, sourceURL string) string {
-	return websearch.NormalizeSourceTitle(title, sourceURL)
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -19,12 +18,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-// 생성 요청 재전송 계약: 공급자가 생성을 시작하지 않았다고 확정할 수 있는 실패만 응답 본문 수신 전에 다시 보낸다.
-//   - dial 단계 실패: 요청 바이트를 보내기 전이다.
-//   - 공급자가 보낸 408·409·429·5xx 응답: 기존 SDK 재시도와 같은 상태 집합이다.
-//
-// 헤더 대기 timeout·전송 뒤 연결 끊김은 공급자가 이미 생성을 시작했을 수 있는 결과 불명이라 재전송하지 않는다.
-// SDK의 자체 재시도는 그런 실패도 다시 보내므로 client 단위로 끈다.
+// 공급자가 생성을 시작하지 않았다고 확정되는 실패(dial 단계 실패, 공급자의 408·409·429·5xx 응답)만 응답 본문 수신 전에 재전송한다.
+// 헤더 대기 timeout·전송 뒤 연결 끊김은 결과 불명이라 재전송하지 않으며, 그런 실패도 다시 보내는 SDK 자체 재시도는 client 단위로 끈다.
 const (
 	maxCompletionRetries      = 2
 	completionRetryBaseDelay  = 500 * time.Millisecond
@@ -119,7 +114,6 @@ func providerErrorStatus(err error) int {
 	return 0
 }
 
-// boundProviderErrorBody는 SDK가 오류 응답에서 정제할 code/type/param만 읽도록 본문 크기를 제한한다.
 // 한도를 넘는 본문은 버려 상태 코드만 남긴다.
 func boundProviderErrorBody(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	resp, err := next(req)
@@ -133,13 +127,9 @@ func boundProviderErrorBody(req *http.Request, next option.MiddlewareNext) (*htt
 
 	defer func() { _ = resp.Body.Close() }()
 
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxProviderErrorBodyBytes+1))
+	body, readErr := readBoundedErrorBody(resp.Body)
 	if readErr != nil {
-		return nil, fmt.Errorf("read provider error body: %w", readErr)
-	}
-
-	if len(body) > maxProviderErrorBodyBytes {
-		body = nil
+		return nil, readErr
 	}
 
 	bounded := *resp

@@ -10,8 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
-// 구간은 길이 추정·사전 집계·생성의 영상 part에 같은 offset으로 실려야 집계와 실제 입력이 같다.
-// 실제 SDK 직렬화를 거쳐 공급자가 받는 offset 문자열("8400s")로 확인한다.
 func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 	t.Parallel()
 
@@ -37,7 +35,6 @@ func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 			req := mixedVideoRequest(ai.VideoProcessingStatic)
 
 			req.InputVideoClip = clip
-			req.DisableRetries = true
 
 			if _, err := client.EstimateVideoDurations(t.Context(), req); err != nil {
 				t.Fatalf("EstimateVideoDurations() error = %v", err)
@@ -72,7 +69,6 @@ func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 	}
 }
 
-// wireVideoMetadata는 요청의 마지막 영상 part가 보낸 videoMetadata다.
 func wireVideoMetadata(request wireCapture) *genai.VideoMetadata {
 	var metadata *genai.VideoMetadata
 
@@ -87,7 +83,6 @@ func wireVideoMetadata(request wireCapture) *genai.VideoMetadata {
 	return metadata
 }
 
-// 공급자는 구간을 static에서만 받고 요청 단위 구간은 영상 하나에만 뜻이 있으므로 공급자 호출 전에 거절한다.
 func TestVideoClipRejectsAmbiguousRequestsBeforeProvider(t *testing.T) {
 	t.Parallel()
 

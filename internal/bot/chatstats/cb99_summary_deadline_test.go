@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -46,27 +47,27 @@ func (g *deadlineRecordingGenerator) snapshot() (int, time.Time, bool) {
 	return g.calls, g.deadline, g.hasDeadline
 }
 
-type asyncSummaryPool struct{}
-
-func (asyncSummaryPool) TrySubmitResult(task workerpool.JobSpec) workerpool.ManagedSubmitResult {
+func enqueueSummaryAsync(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool {
 	go func() {
-		jobCtx := context.WithoutCancel(task.Context)
+		jobCtx := context.WithoutCancel(ctx)
 		cancel := func() {}
 
-		if task.Timeout > 0 {
-			jobCtx, cancel = context.WithTimeout(jobCtx, task.Timeout)
+		if job.Timeout > 0 {
+			jobCtx, cancel = context.WithTimeout(jobCtx, job.Timeout)
 		}
 
 		defer cancel()
 
-		task.Run(jobCtx)
+		job.Run(jobCtx, meta)
 
-		if task.Finalize != nil {
-			task.Finalize(context.Background(), workerpool.JobOutcomeSuccess)
+		if job.Release != nil {
+			job.Release()
 		}
+
+		job.Settle(context.WithoutCancel(ctx), meta, workerpool.JobOutcomeSuccess)
 	}()
 
-	return workerpool.ManagedSubmitResult{Accepted: true, FinalizerClaimed: task.Finalize != nil}
+	return true
 }
 
 type noopSummaryMetrics struct{}
@@ -135,20 +136,18 @@ func newSummaryDeadlineController(t *testing.T, gen *deadlineRecordingGenerator,
 	t.Helper()
 
 	return Controller{Deps: Deps{
-		Analytics:               stubSummaryAnalytics{},
-		Cursors:                 stubSummaryCursors{},
-		SummaryPool:             asyncSummaryPool{},
-		Generator:               gen,
-		Guard:                   &summaryTestGuard{},
-		Messages:                testSummaryMessages(t),
-		Prompts:                 testSummaryPrompts(t),
-		Metrics:                 noopSummaryMetrics{},
-		GenerationTimeout:       generationTimeout,
-		NewGenerationContext:    context.WithTimeout,
-		RejectIfBanned:          func(*types.MessageContext) bool { return false },
-		SendReplyWithPolicy:     func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true },
-		SendChatAnalyticsError:  func(context.Context, *types.MessageContext, string) {},
-		ValidateGeneratedAnswer: func(string) error { return nil },
+		Logger:                 slog.New(slog.DiscardHandler),
+		Analytics:              stubSummaryAnalytics{},
+		Cursors:                stubSummaryCursors{},
+		EnqueueSummaryJob:      enqueueSummaryAsync,
+		Generator:              gen,
+		Guard:                  &summaryTestGuard{},
+		Messages:               testSummaryMessages(t),
+		Prompts:                testSummaryPrompts(t),
+		Metrics:                noopSummaryMetrics{},
+		JobTimeout:             generationTimeout,
+		Replier:                replyFunc(func(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool { return true }),
+		SendChatAnalyticsError: func(context.Context, *types.MessageContext, string) {},
 	}}
 }
 
@@ -197,11 +196,11 @@ func TestCB99SummaryDetachedJobUsesTimeoutWhenRequestDeadlineLonger_e26dd55a(t *
 
 	deadline, hasDeadline := runSummaryDeadlineCase(t, 30*time.Minute, 8*time.Second)
 	if !hasDeadline {
-		t.Fatal("summary generation ctx has no deadline; expected GenerationTimeout upper bound")
+		t.Fatal("summary generation ctx has no deadline; expected JobTimeout upper bound")
 	}
 
 	remaining := time.Until(deadline)
 	if remaining <= 6*time.Second || remaining > 8*time.Second {
-		t.Fatalf("summary generation deadline remaining = %v, want bounded by GenerationTimeout 8s when request deadline is longer", remaining)
+		t.Fatalf("summary generation deadline remaining = %v, want bounded by JobTimeout 8s when request deadline is longer", remaining)
 	}
 }

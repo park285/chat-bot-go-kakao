@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
+	botmentions "github.com/kapu/chat-bot-go-kakao/internal/bot/mentions"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -28,24 +30,20 @@ type ChatStatsResult struct {
 	Total     ChatStatsPeriodCounters
 	Hourly    [24]int
 	Weekday   [7]int
-	History   []NicknameHistoryEntry
+	History   []profile.NicknameHistoryEntry
 	Truncated bool
 }
 
 func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if c.Deps.RejectIfBanned(meta) {
-		return
-	}
-
 	if c.Deps.Analytics == nil {
 		c.Deps.SendChatAnalyticsError(ctx, meta, "chat analytics client is nil")
 
 		return
 	}
 
-	target, ok := chatStatsMentionTarget(meta, parsed.Prompt, c.Deps.MentionTargetsWithPromptNames)
+	target, ok := chatStatsMentionTarget(meta, parsed.Prompt)
 	if !ok {
-		c.Deps.SendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, types.ReplyPolicy{FailureLog: "send_chat_stats_usage_failed"})
+		c.Deps.Replier.SendReplyWithPolicy(ctx, meta, chatStatsUsageMessage, types.ReplyPolicy{FailureLog: "send_chat_stats_usage_failed"})
 
 		return
 	}
@@ -59,7 +57,7 @@ func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *types.Mess
 
 	targetUserID, err := parseSummaryInt64(target.UserID, "mention user id")
 	if err != nil {
-		c.Deps.SendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", types.ReplyPolicy{FailureLog: "send_chat_stats_invalid_mention_failed"})
+		c.Deps.Replier.SendReplyWithPolicy(ctx, meta, "멘션 대상의 userId를 확인할 수 없습니다.", types.ReplyPolicy{FailureLog: "send_chat_stats_invalid_mention_failed"})
 
 		return
 	}
@@ -71,15 +69,15 @@ func (c Controller) HandleChatStatsCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	c.Deps.SendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), types.ReplyPolicy{FailureLog: "send_chat_stats_reply_failed"})
+	c.Deps.Replier.SendReplyWithPolicy(ctx, meta, RenderMentionChatStats(stats), types.ReplyPolicy{FailureLog: "send_chat_stats_reply_failed"})
 }
 
-func chatStatsMentionTarget(meta *types.MessageContext, prompt string, mentionTargetsWithPromptNames func(string, []types.IncomingMentionTarget) []types.IncomingMentionTarget) (types.IncomingMentionTarget, bool) {
+func chatStatsMentionTarget(meta *types.MessageContext, prompt string) (types.IncomingMentionTarget, bool) {
 	if meta == nil {
 		return types.IncomingMentionTarget{}, false
 	}
 
-	mentions := mentionTargetsWithPromptNames(prompt, meta.Mentions)
+	mentions := botmentions.TargetsWithPromptNames(prompt, meta.Mentions)
 	if len(mentions) == 0 {
 		return types.IncomingMentionTarget{}, false
 	}
@@ -107,14 +105,14 @@ func (c Controller) buildMentionChatStats(
 	stats.Truncated = truncated
 
 	stats.History = c.loadChatStatsNicknameHistory(ctx, meta, target.UserID)
-	stats.Nickname = chatStatsDisplayName(target.Nickname)
+	stats.Nickname = profile.DisplayNickname(target.Nickname)
 
 	if stats.Nickname == "" {
-		stats.Nickname = chatStatsDisplayName(c.loadChatStatsMemberNickname(ctx, meta, roomID, targetUserID))
+		stats.Nickname = profile.DisplayNickname(c.loadChatStatsMemberNickname(ctx, meta, roomID, targetUserID))
 	}
 
 	if stats.Nickname == "" {
-		stats.Nickname = chatStatsDisplayName(latestNicknameFromHistory(stats.History))
+		stats.Nickname = profile.DisplayNickname(profile.LatestNicknameFromHistory(stats.History))
 	}
 
 	if stats.Nickname == "" {

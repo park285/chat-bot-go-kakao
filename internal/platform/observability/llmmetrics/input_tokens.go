@@ -36,7 +36,6 @@ func InputTokenPreflightReasons() []InputTokenPreflightReason {
 	}
 }
 
-// Valid는 결과와 원인이 공개된 유한 분류에 속하는지 검사한다.
 func (o InputTokenPreflightOutcome) Valid(reason InputTokenPreflightReason) bool {
 	if o == InputTokenPreflightCounted {
 		return reason == InputTokenReasonNone

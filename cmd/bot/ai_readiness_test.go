@@ -190,7 +190,6 @@ func TestAIProviderReadinessRejectsConnectionFailure(t *testing.T) {
 	}
 }
 
-// 공식 endpoint는 바꾸지 않고 전송만 loopback으로 제한하여 운영 API 접근을 막습니다.
 func localAIReadinessClient(t *testing.T, serverURL string) *http.Client {
 	t.Helper()
 

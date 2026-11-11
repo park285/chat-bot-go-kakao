@@ -30,6 +30,8 @@ func (rejectingUnclaimedDrawQueue) TrySubmitResult(workerpool.JobSpec) workerpoo
 	return workerpool.ManagedSubmitResult{Accepted: false, FinalizerClaimed: false}
 }
 
+func (rejectingUnclaimedDrawQueue) CloseContext(context.Context) error { return nil }
+
 type exhaustedDrawOperations struct {
 	quota.DrawOperations
 
@@ -145,7 +147,7 @@ func newRejectedDrawController(t *testing.T, pool *pgxpool.Pool, locker userlock
 		irisClient: &stubReplier{}, messages: testMessages(t), metrics: newBotMetrics(nil), userLocker: locker,
 	})
 
-	svc.queueFullNotices = newQueueFullNoticeGate(ttlwindow.NewValkeyStore(testutil.NewValkeyClient(t)), nil)
+	svc.queueFullNotices = newQueueFullNoticeGate(ttlwindow.NewValkeyStore(testutil.NewValkeyClient(t)), slog.New(slog.DiscardHandler))
 	svc.guard = allowGuard{}
 	svc.prompts = testPrompts(t)
 	svc.logger = slog.New(slog.DiscardHandler)
@@ -154,13 +156,13 @@ func newRejectedDrawController(t *testing.T, pool *pgxpool.Pool, locker userlock
 
 	svc.imageCreator = creator
 	svc.imageReplier = quotaDrawImageReplier{}
-	svc.quotaEnforcer = quota.NewEnforcer(quota.NewPostgresRepo(pool), 5, svc.logger)
 
-	controller := newDrawPackageController(svc)
+	quotaRepo := quota.NewPostgresRepo(pool)
 
-	controller.Deps.DrawPool = rejectingUnclaimedDrawQueue{}
+	svc.quotaEnforcer = quota.NewEnforcer(quotaRepo, quotaRepo, 5)
+	svc.drawPool = rejectingUnclaimedDrawQueue{}
 
-	return controller, creator
+	return newDrawPackageController(svc), creator
 }
 
 func newDrawSettlementPool(t *testing.T) *pgxpool.Pool {

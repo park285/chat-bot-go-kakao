@@ -15,21 +15,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
-var (
-	errValkeyBootstrapBudget = errors.New("valkey bootstrap time budget exhausted")
-	createLogger             = NewLogger
-	createValkeyClient       = NewValkeyClient
-	pingValkeyClient         = func(ctx context.Context, client valkey.Client) error {
-		if client == nil {
-			return errors.New("valkey client unavailable")
-		}
+var errValkeyBootstrapBudget = errors.New("valkey bootstrap time budget exhausted")
 
-		return client.Do(ctx, client.B().Ping().Build()).Error()
-	}
+const (
 	valkeyBootstrapMaxWait       = 45 * time.Second
 	valkeyBootstrapRetryInterval = time.Second
-	valkeyBootstrapNow           = time.Now
-	valkeyBootstrapWait          = waitValkeyBootstrap
 )
 
 type RuntimeBootstrap struct {
@@ -40,50 +30,11 @@ type RuntimeBootstrap struct {
 	WriterGuard  *ValkeyWriterGuard
 }
 
-type buildConfig struct {
-	metricsFactory func(*config.Config) *observability.Metrics
-	valkeyFactory  func(config.ValkeyConfig) (valkey.Client, error)
-	writerGuard    bool
-}
-
-type BuildOption func(*buildConfig)
-
-func WithMetricsFactory(factory func(*config.Config) *observability.Metrics) BuildOption {
-	return func(c *buildConfig) {
-		c.metricsFactory = factory
-	}
-}
-
-func WithValkeyClientFactory(factory func(config.ValkeyConfig) (valkey.Client, error)) BuildOption {
-	return func(c *buildConfig) {
-		c.valkeyFactory = factory
-	}
-}
-
-func WithValkeyWriterGuard() BuildOption {
-	return func(c *buildConfig) {
-		c.writerGuard = true
-	}
-}
-
-func defaultMetricsFactory(cfg *config.Config) *observability.Metrics {
-	if cfg.MetricsEnabled {
-		return observability.NewMetrics()
-	}
-
-	return nil
-}
-
-func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...BuildOption) (*RuntimeBootstrap, error) {
-	build := buildConfig{metricsFactory: defaultMetricsFactory, valkeyFactory: createValkeyClient}
-
-	for _, opt := range opts {
-		opt(&build)
-	}
-
+// 도중에 실패하면 이미 만든 자원을 닫고 nil을 돌려준다.
+func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBootstrap, error) {
 	runtime := &RuntimeBootstrap{}
 
-	logger, logCloser, err := createLogger(cfg.LogLevel, cfg.LogFormat, cfg.LogDir, cfg.LogFile, LogRotation{
+	logger, logCloser, err := NewLogger(cfg.LogLevel, cfg.LogFormat, cfg.LogDir, cfg.LogFile, LogRotation{
 		MaxSizeMB:  cfg.LogMaxSizeMB,
 		MaxBackups: cfg.LogMaxBackups,
 		MaxAgeDays: cfg.LogMaxAgeDays,
@@ -96,9 +47,11 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...Buil
 	runtime.Logger = logger
 	runtime.LogCloser = logCloser
 
-	runtime.Metrics = build.metricsFactory(cfg)
+	runtime.Metrics = observability.NewMetrics()
 
-	valkeyClient, err := createBootstrapValkeyClient(ctx, build.valkeyFactory, runtime.Logger, cfg.ValkeyConfig)
+	valkeyClient, err := createBootstrapValkeyClient(ctx, runtime.Logger, func(attemptCtx context.Context) (valkey.Client, error) {
+		return connectBootstrapValkey(attemptCtx, cfg.ValkeyConfig)
+	})
 	if err != nil {
 		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
 
@@ -107,33 +60,27 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config, opts ...Buil
 
 	runtime.ValkeyClient = valkeyClient
 
-	if build.writerGuard {
-		guard, err := AcquireValkeyWriterGuard(ctx, valkeyClient, defaultWriterGuardKey, "", defaultWriterGuardTTL)
-		if err != nil {
-			CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
+	guard, err := AcquireValkeyWriterGuard(ctx, valkeyClient, defaultWriterGuardKey, "", defaultWriterGuardTTL)
+	if err != nil {
+		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
 
-			return nil, fmt.Errorf("acquire valkey writer guard: %w", err)
-		}
-
-		runtime.WriterGuard = guard
+		return nil, fmt.Errorf("acquire valkey writer guard: %w", err)
 	}
+
+	runtime.WriterGuard = guard
 
 	return runtime, nil
 }
 
-func createBootstrapValkeyClient(ctx context.Context, factory func(config.ValkeyConfig) (valkey.Client, error), logger *slog.Logger, cfg config.ValkeyConfig) (valkey.Client, error) {
-	if factory == nil {
-		factory = createValkeyClient
-	}
+// 연결 설정 오류(errValkeyConfiguration)는 재시도해도 바뀌지 않으므로 바로 돌려준다.
+func createBootstrapValkeyClient(
+	ctx context.Context,
+	logger *slog.Logger,
+	connect func(context.Context) (valkey.Client, error),
+) (valkey.Client, error) {
+	deadline := time.Now().Add(valkeyBootstrapMaxWait)
 
-	deadline := valkeyBootstrapNow().Add(valkeyBootstrapMaxWait)
-	bootstrapCtx := ctx
-	cancel := func() {}
-
-	if valkeyBootstrapMaxWait > 0 {
-		bootstrapCtx, cancel = context.WithTimeoutCause(ctx, valkeyBootstrapMaxWait, errValkeyBootstrapBudget)
-	}
-
+	bootstrapCtx, cancel := context.WithTimeoutCause(ctx, valkeyBootstrapMaxWait, errValkeyBootstrapBudget)
 	defer cancel()
 
 	attempt := 0
@@ -141,13 +88,13 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(config.Valkey
 	var lastErr error
 
 	for {
-		if valkeyBootstrapMaxWait > 0 && (bootstrapCtx.Err() != nil || !shouldRetryValkeyBootstrap(deadline)) {
+		if bootstrapCtx.Err() != nil || !time.Now().Before(deadline) {
 			return nil, fmt.Errorf("finish valkey bootstrap: %w", valkeyBootstrapExhaustedError(bootstrapCtx, lastErr))
 		}
 
 		attempt++
 
-		client, err := attemptBootstrapValkey(bootstrapCtx, factory, cfg)
+		client, err := connect(bootstrapCtx)
 		if err == nil {
 			return client, nil
 		}
@@ -166,19 +113,17 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(config.Valkey
 			return nil, fmt.Errorf("valkey bootstrap attempt reached deadline: %w", err)
 		}
 
-		if !shouldRetryValkeyBootstrap(deadline) {
+		if !time.Now().Before(deadline) {
 			return nil, fmt.Errorf("valkey bootstrap attempt exhausted retry budget: %w", err)
 		}
 
-		if logger != nil {
-			logger.Warn("valkey_bootstrap_retrying",
-				slog.Int("attempt", attempt),
-				slog.Duration("retry_in", normalizedValkeyBootstrapRetryInterval()),
-				slog.String("error", err.Error()),
-			)
-		}
+		logger.Warn("valkey_bootstrap_retrying",
+			slog.Int("attempt", attempt),
+			slog.Duration("retry_in", valkeyBootstrapRetryInterval),
+			slog.String("error", err.Error()),
+		)
 
-		if waitErr := valkeyBootstrapWait(bootstrapCtx, normalizedValkeyBootstrapRetryInterval()); waitErr != nil {
+		if waitErr := waitValkeyBootstrap(bootstrapCtx, valkeyBootstrapRetryInterval); waitErr != nil {
 			if ctx.Err() != nil {
 				return nil, fmt.Errorf("valkey bootstrap canceled after %d attempt(s): %w", attempt, context.Cause(ctx))
 			}
@@ -188,17 +133,13 @@ func createBootstrapValkeyClient(ctx context.Context, factory func(config.Valkey
 	}
 }
 
-func attemptBootstrapValkey(
-	ctx context.Context,
-	factory func(config.ValkeyConfig) (valkey.Client, error),
-	cfg config.ValkeyConfig,
-) (valkey.Client, error) {
-	client, err := factory(cfg)
+func connectBootstrapValkey(ctx context.Context, cfg config.ValkeyConfig) (valkey.Client, error) {
+	client, err := NewValkeyClient(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("create valkey client: %w", err)
+		return nil, err
 	}
 
-	if err := pingValkeyClient(ctx, client); err != nil {
+	if err := client.Do(ctx, client.B().Ping().Build()).Error(); err != nil {
 		client.Close()
 
 		return nil, fmt.Errorf("ping valkey: %w", err)
@@ -212,12 +153,7 @@ func valkeyBootstrapExhaustedError(ctx context.Context, lastErr error) error {
 		return lastErr
 	}
 
-	cause := context.Cause(ctx)
-	if cause == nil {
-		cause = errValkeyBootstrapBudget
-	}
-
-	return fmt.Errorf("valkey bootstrap budget ended before first attempt: %w", cause)
+	return fmt.Errorf("valkey bootstrap budget ended before first attempt: %w", context.Cause(ctx))
 }
 
 func waitValkeyBootstrap(ctx context.Context, duration time.Duration) error {
@@ -230,22 +166,6 @@ func waitValkeyBootstrap(ctx context.Context, duration time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
-}
-
-func shouldRetryValkeyBootstrap(deadline time.Time) bool {
-	if valkeyBootstrapMaxWait <= 0 {
-		return false
-	}
-
-	return valkeyBootstrapNow().Before(deadline)
-}
-
-func normalizedValkeyBootstrapRetryInterval() time.Duration {
-	if valkeyBootstrapRetryInterval <= 0 {
-		return 100 * time.Millisecond
-	}
-
-	return valkeyBootstrapRetryInterval
 }
 
 func (r *RuntimeBootstrap) Close(ctx context.Context) error {

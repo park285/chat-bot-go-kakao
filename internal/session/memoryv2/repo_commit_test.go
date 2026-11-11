@@ -47,7 +47,7 @@ func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T)
 
 	mismatch.ExpectedFirstRawJSON = "mismatch"
 
-	if _, commitErr := repo.CommitCompaction(t.Context(), mismatch); commitErr == nil {
+	if commitErr := repo.CommitCompaction(t.Context(), mismatch); commitErr == nil {
 		t.Fatal("CommitCompaction(mismatch) error = nil, want mismatch error")
 	}
 
@@ -68,7 +68,7 @@ func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs
 	t.Helper()
 
 	for _, pair := range pairs {
-		if _, err := repo.AppendExchange(t.Context(), AppendParams{
+		if err := repo.AppendExchange(t.Context(), AppendParams{
 			SID:        sid,
 			RoomID:     appendTestRoomID,
 			UserID:     appendTestUserID,
@@ -96,12 +96,11 @@ func mustLoadSnapshot(t *testing.T, repo *ValkeyRepository, sid, label string) m
 func mustCommitCompaction(t *testing.T, repo *ValkeyRepository, params *CommitParams, label string) memtypes.Snapshot {
 	t.Helper()
 
-	snapshot, err := repo.CommitCompaction(t.Context(), *params)
-	if err != nil {
+	if err := repo.CommitCompaction(t.Context(), *params); err != nil {
 		t.Fatalf("CommitCompaction(%s) error = %v", label, err)
 	}
 
-	return snapshot
+	return mustLoadSnapshot(t, repo, params.SID, label)
 }
 
 func commitParamsForRecentPrefix(t *testing.T, sid, stateJSON, stateHash string, snapshot *memtypes.Snapshot, toIndex int) CommitParams {

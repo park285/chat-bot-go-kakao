@@ -7,9 +7,9 @@ import (
 func TestLoad(t *testing.T) {
 	setLoadTestEnv(t)
 
-	cfg, err := Load()
+	cfg, err := LoadBot()
 	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+		t.Fatalf("LoadBot() error = %v", err)
 	}
 
 	assertConfigLoad(t, cfg)
@@ -18,9 +18,9 @@ func TestLoad(t *testing.T) {
 func TestLoadHangangAPIURLDefaults(t *testing.T) {
 	setLoadTestEnv(t)
 
-	cfg, err := Load()
+	cfg, err := LoadBot()
 	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+		t.Fatalf("LoadBot() error = %v", err)
 	}
 
 	if cfg.HangangAPIURL != "https://api.hangang.life/" {
@@ -34,8 +34,8 @@ func TestLoadRejectsInvalidOptionalEnvValues(t *testing.T) {
 		value string
 		wants []string
 	}{
-		{key: "IRIS_HTTP_TIMEOUT_SECONDS", value: "abc", wants: []string{"load default bot config", "apply bot client timeout env config", "load IRIS_HTTP_TIMEOUT_SECONDS"}},
-		{key: "NICKNAME_HISTORY_DISPLAY_LIMITS", value: "room/user:zero", wants: []string{"load default bot config", "load NICKNAME_HISTORY_DISPLAY_LIMITS", "entry #1 of 1: value is not a positive integer"}},
+		{key: "IRIS_HTTP_TIMEOUT_SECONDS", value: "abc", wants: []string{"load bot config", "apply bot client timeout env config", "load IRIS_HTTP_TIMEOUT_SECONDS"}},
+		{key: "NICKNAME_HISTORY_DISPLAY_LIMITS", value: "room/user:zero", wants: []string{"load bot config", "load NICKNAME_HISTORY_DISPLAY_LIMITS", "entry #1 of 1: value is not a positive integer"}},
 	}
 
 	for _, tc := range tests {
@@ -43,7 +43,7 @@ func TestLoadRejectsInvalidOptionalEnvValues(t *testing.T) {
 			setLoadTestEnv(t)
 			t.Setenv(tc.key, tc.value)
 
-			_, err := Load()
+			_, err := LoadBot()
 			assertErrorContainsAll(t, err, tc.wants...)
 		})
 	}
@@ -82,9 +82,9 @@ func TestLoadDatabaseMigrateRejectsInvalidSharedACLValues(t *testing.T) {
 func TestLoadDefaultsLogRotation(t *testing.T) {
 	setLoadTestEnv(t)
 
-	cfg, err := Load()
+	cfg, err := LoadBot()
 	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+		t.Fatalf("LoadBot() error = %v", err)
 	}
 
 	if cfg.LogMaxSizeMB != 5 || cfg.LogMaxBackups != 5 || cfg.LogMaxAgeDays != 30 || !cfg.LogCompress {
@@ -102,9 +102,9 @@ func TestLoadCustomLogRotation(t *testing.T) {
 	t.Setenv("LOG_MAX_AGE_DAYS", "14")
 	t.Setenv("LOG_COMPRESS", "false")
 
-	cfg, err := Load()
+	cfg, err := LoadBot()
 	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+		t.Fatalf("LoadBot() error = %v", err)
 	}
 
 	if cfg.LogMaxSizeMB != 10 || cfg.LogMaxBackups != 7 || cfg.LogMaxAgeDays != 14 || cfg.LogCompress {

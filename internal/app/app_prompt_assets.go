@@ -68,7 +68,6 @@ var requiredBotMessageKeys = []string{
 	"bot.notify.progress",
 	"bot.notify.progress_extended",
 	"bot.convert.usage",
-	// 세션 관리
 	"bot.session.list_empty",
 	"bot.session.list_header",
 	"bot.session.list_footer",
@@ -109,7 +108,7 @@ func loadBotStores(cfg *config.Config) (*messageprovider.Provider, *prompt.Store
 		return nil, nil, fmt.Errorf("load prompts: %w", err)
 	}
 
-	// 질문 답변은 structured output 프롬프트 한 벌만 쓴다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+	// 질문 답변은 structured output 프롬프트 한 벌만 쓴다.
 	if requireErr := promptStore.RequireStatic(
 		"bot.system", "bot.structured.system", "bot.structured.developer", "bot.final_output_rules",
 		"chat_summary.system", "chat_summary.developer",

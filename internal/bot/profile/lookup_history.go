@@ -11,11 +11,9 @@ import (
 	"strings"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
-func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
+func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, userID string, limit int) ([]NicknameHistoryEntry, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve chat id for nickname history lookup: %w", err)
@@ -26,14 +24,16 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 		return nil, fmt.Errorf("parse target user id: %w", err)
 	}
 
-	limits := nicknameHistoryLimits(limit)
-
-	records, err := l.listNicknameHistoryRecords(ctx, chatID, &targetUserID, limits)
-	if err != nil {
-		return nil, fmt.Errorf("get room events: %w", err)
+	if limit <= 0 {
+		return nil, fmt.Errorf("nickname history limit %d: %w", limit, errNicknameHistoryLimitRequired)
 	}
 
-	history := make([]chatstats.NicknameHistoryEntry, 0, len(records))
+	records, err := l.client.GetLatestRoomUserEventsByType(ctx, chatID, targetUserID, iris.EventTypeMemberNicknameUpdated, limit)
+	if err != nil {
+		return nil, fmt.Errorf("get room events: get latest bounded user nickname events: %w", err)
+	}
+
+	history := make([]NicknameHistoryEntry, 0, len(records))
 	for i := range records {
 		record := records[i]
 		if record.EventType != iris.EventTypeMemberNicknameUpdated {
@@ -50,16 +50,14 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 
 	sortNicknameHistory(history)
 
-	if limits.resultLimit > 0 && len(history) > limits.resultLimit {
-		history = history[:limits.resultLimit]
+	if len(history) > limit {
+		history = history[:limit]
 	}
 
 	return history, nil
 }
 
-// SearchNicknameByExact는 닉네임 변경 이력에서 과거·현재 닉이 target과 정확히 일치하는
-// 멤버를 찾아 각 멤버의 전체 이력과 현재 닉(이력상 최신값)을 반환한다. 역방향 닉 검색의
-// 과거닉 소스를 담당한다.
+// 각 멤버의 전체 이력과 현재 닉(이력상 최신값)을 반환한다.
 func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, nickname string) ([]NicknameLookupResult, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {
@@ -79,12 +77,7 @@ func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, n
 		return nil, nil
 	}
 
-	searchClient, ok := l.client.(irisNicknameHistorySearchClient)
-	if !ok {
-		return nil, fmt.Errorf("iris nickname exact search requires native search API: %w", ErrProfileLookupUnavailable)
-	}
-
-	results, head, truncated, searchErr := searchNicknameByExactViaIris(ctx, searchClient, chatID, target)
+	results, head, truncated, searchErr := searchNicknameByExactViaIris(ctx, l.client, chatID, target)
 	if searchErr != nil {
 		return nil, fmt.Errorf("iris nickname exact search: %w", searchErr)
 	}
@@ -149,7 +142,7 @@ func (l *irisProfileLookup) logProjection(msg, roomID string, err error) {
 
 const nicknameExactSearchLimit = 50
 
-func searchNicknameByExactViaIris(ctx context.Context, client irisNicknameHistorySearchClient, chatID int64, target string) ([]NicknameLookupResult, int64, bool, error) {
+func searchNicknameByExactViaIris(ctx context.Context, client IrisRoomClient, chatID int64, target string) ([]NicknameLookupResult, int64, bool, error) {
 	resp, err := client.SearchNicknameHistoryExact(ctx, chatID, target, nicknameExactSearchLimit)
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("search nickname history exact: %w", err)
@@ -171,7 +164,7 @@ func searchNicknameByExactViaIris(ctx context.Context, client irisNicknameHistor
 
 		results = append(results, NicknameLookupResult{
 			UserID:   strconv.FormatInt(match.UserID, 10),
-			Nickname: latestNicknameFromHistory(history),
+			Nickname: LatestNicknameFromHistory(history),
 			History:  history,
 		})
 	}
@@ -181,8 +174,8 @@ func searchNicknameByExactViaIris(ctx context.Context, client irisNicknameHistor
 	return results, resp.DurableHeadSourceLogID, resp.Truncated, nil
 }
 
-func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []chatstats.NicknameHistoryEntry {
-	history := make([]chatstats.NicknameHistoryEntry, 0, len(match.History))
+func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []NicknameHistoryEntry {
+	history := make([]NicknameHistoryEntry, 0, len(match.History))
 	for i := range match.History {
 		entry := match.History[i]
 
@@ -193,7 +186,7 @@ func nicknameHistoryFromSearchMatch(match iris.NicknameHistorySearchMatch) []cha
 			continue
 		}
 
-		history = append(history, chatstats.NicknameHistoryEntry{
+		history = append(history, NicknameHistoryEntry{
 			OldNickname: old,
 			NewNickname: current,
 			Timestamp:   NormalizeEventTimestamp(entry.CreatedAtMs),
@@ -209,11 +202,11 @@ func sortNicknameLookupResults(results []NicknameLookupResult) {
 	})
 }
 
-func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, chatstats.NicknameHistoryEntry, bool) {
+func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, NicknameHistoryEntry, bool) {
 	var payload iris.MemberNicknameUpdatedEvent
 
 	if err := jsonv2.Unmarshal([]byte(record.Payload), &payload); err != nil {
-		return 0, chatstats.NicknameHistoryEntry{}, false
+		return 0, NicknameHistoryEntry{}, false
 	}
 
 	userID := record.UserID
@@ -222,29 +215,29 @@ func nicknameHistoryRecordFromRoomEvent(record iris.RoomEventRecord) (int64, cha
 	}
 
 	if userID <= 0 {
-		return 0, chatstats.NicknameHistoryEntry{}, false
+		return 0, NicknameHistoryEntry{}, false
 	}
 
-	entry := chatstats.NicknameHistoryEntry{
+	entry := NicknameHistoryEntry{
 		OldNickname: strings.TrimSpace(payload.PreviousDisplayName),
 		NewNickname: strings.TrimSpace(payload.CurrentDisplayName),
 		Timestamp:   NormalizeEventTimestamp(payload.CreatedAtMs),
 	}
 
 	if strings.TrimSpace(entry.OldNickname) == "" && strings.TrimSpace(entry.NewNickname) == "" {
-		return 0, chatstats.NicknameHistoryEntry{}, false
+		return 0, NicknameHistoryEntry{}, false
 	}
 
 	return userID, entry, true
 }
 
-func sortNicknameHistory(history []chatstats.NicknameHistoryEntry) {
-	slices.SortStableFunc(history, func(a, b chatstats.NicknameHistoryEntry) int {
+func sortNicknameHistory(history []NicknameHistoryEntry) {
+	slices.SortStableFunc(history, func(a, b NicknameHistoryEntry) int {
 		return cmp.Compare(NormalizeEventTimestamp(b.Timestamp), NormalizeEventTimestamp(a.Timestamp))
 	})
 }
 
-func latestNicknameFromHistory(history []chatstats.NicknameHistoryEntry) string {
+func LatestNicknameFromHistory(history []NicknameHistoryEntry) string {
 	if len(history) == 0 {
 		return ""
 	}
@@ -256,94 +249,10 @@ func latestNicknameFromHistory(history []chatstats.NicknameHistoryEntry) string 
 	return strings.TrimSpace(history[0].OldNickname)
 }
 
-func latestNicknameHistoryTimestamp(history []chatstats.NicknameHistoryEntry) int64 {
+func latestNicknameHistoryTimestamp(history []NicknameHistoryEntry) int64 {
 	if len(history) == 0 {
 		return 0
 	}
 
 	return NormalizeEventTimestamp(history[0].Timestamp)
-}
-
-type nicknameHistoryLimitConfig struct {
-	eventScanLimit int
-	resultLimit    int
-	fetchAll       bool
-}
-
-const irisRoomEventsPageLimit = 500
-
-func nicknameHistoryLimits(limit int) nicknameHistoryLimitConfig {
-	if limit <= 0 {
-		return nicknameHistoryLimitConfig{eventScanLimit: irisRoomEventsPageLimit, fetchAll: true}
-	}
-
-	return nicknameHistoryLimitConfig{
-		eventScanLimit: min(max(limit*20, 200), irisRoomEventsPageLimit),
-		resultLimit:    limit,
-	}
-}
-
-func (l *irisProfileLookup) listNicknameHistoryRecords(ctx context.Context, chatID int64, userID *int64, limits nicknameHistoryLimitConfig) ([]iris.RoomEventRecord, error) {
-	if limits.resultLimit > 0 && userID != nil {
-		if client, ok := l.client.(irisLatestRoomUserEventsByTypeClient); ok {
-			records, err := client.GetLatestRoomUserEventsByType(ctx, chatID, *userID, iris.EventTypeMemberNicknameUpdated, limits.resultLimit)
-			if err != nil {
-				return nil, fmt.Errorf("get latest bounded user nickname events: %w", err)
-			}
-
-			return records, nil
-		}
-	}
-
-	if !limits.fetchAll {
-		records, err := l.client.GetRoomEventsByType(ctx, chatID, iris.EventTypeMemberNicknameUpdated, limits.eventScanLimit, 0)
-		if err != nil {
-			return nil, fmt.Errorf("get bounded room events: %w", err)
-		}
-
-		return records, nil
-	}
-
-	records, err := fetchAllRoomEvents(ctx, l.client, chatID)
-	if err != nil {
-		return nil, fmt.Errorf("fetch all room events: %w", err)
-	}
-
-	return records, nil
-}
-
-func fetchAllRoomEvents(ctx context.Context, client IrisRoomClient, chatID int64) ([]iris.RoomEventRecord, error) {
-	records := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
-	after := int64(0)
-
-	for {
-		page, err := client.GetRoomEventsByType(ctx, chatID, iris.EventTypeMemberNicknameUpdated, irisRoomEventsPageLimit, after)
-		if err != nil {
-			return nil, fmt.Errorf("get paged room events after %d: %w", after, err)
-		}
-
-		records = append(records, page...)
-		if len(page) < irisRoomEventsPageLimit {
-			return records, nil
-		}
-
-		nextAfter := maxRoomEventID(page)
-		if nextAfter <= after {
-			return records, nil
-		}
-
-		after = nextAfter
-	}
-}
-
-func maxRoomEventID(records []iris.RoomEventRecord) int64 {
-	var maxID int64
-
-	for i := range records {
-		if records[i].ID > maxID {
-			maxID = records[i].ID
-		}
-	}
-
-	return maxID
 }

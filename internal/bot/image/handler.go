@@ -3,6 +3,7 @@ package image
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -21,10 +22,6 @@ var (
 )
 
 func (c Controller) HandleAskImageCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
-
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
@@ -41,10 +38,6 @@ func (c Controller) HandleAskImageTipCommand(ctx context.Context, meta *types.Me
 	c.Deps.Runtime.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get("bot.image.usage"), types.ReplyPolicy{
 		FailureLog: "send_image_usage_message_failed",
 	})
-}
-
-func (c Controller) HandleIncomingImageCommand(ctx context.Context, meta *types.MessageContext, imageURL string, parsed parse.ParsedCommand) bool {
-	return c.HandleIncomingImageSourcesCommand(ctx, meta, URLSources([]string{imageURL}), parsed)
 }
 
 func (c Controller) HandleIncomingImageSourcesCommand(
@@ -70,10 +63,6 @@ func (c Controller) HandleIncomingImageSourcesCommand(
 	}
 
 	return c.handleImageQuestionSources(ctx, meta, sources, parsed.Prompt)
-}
-
-func (c Controller) HandleIncomingReferencedImageCommand(ctx context.Context, meta *types.MessageContext, imageURL string, parsed parse.ParsedCommand) bool {
-	return c.HandleIncomingReferencedImagesCommand(ctx, meta, []string{imageURL}, parsed, false)
 }
 
 func (c Controller) HandleIncomingReferencedImagesCommand(
@@ -123,7 +112,7 @@ func (c Controller) handleDirectDrawSources(
 	}
 
 	if sources[0].MediaRef != nil {
-		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt)
 
 		return true
 	}
@@ -133,7 +122,7 @@ func (c Controller) handleDirectDrawSources(
 		return c.handleUnavailableDirectSource(ctx, meta, parsed)
 	}
 
-	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt)
 
 	return true
 }
@@ -154,7 +143,7 @@ func (c Controller) handleReferencedDrawSources(
 	}
 
 	if sources[0].MediaRef != nil {
-		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt)
 
 		return true
 	}
@@ -164,16 +153,12 @@ func (c Controller) handleReferencedDrawSources(
 		return c.HandleUnavailableReferencedImageCommand(ctx, meta, "", true, parsed)
 	}
 
-	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+	c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt)
 
 	return true
 }
 
 func (c Controller) rejectMultipleReferencedDrawSources(ctx context.Context, meta *types.MessageContext) bool {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
-
 	if meta == nil || strings.TrimSpace(meta.UserID) == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
 
@@ -215,10 +200,6 @@ func (c Controller) handleImageQuestionSources(
 	sources []media.ImageSource,
 	prompt string,
 ) bool {
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
-
 	if strings.TrimSpace(meta.UserID) == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
 
@@ -234,15 +215,6 @@ func (c Controller) handleImageQuestionSources(
 	}
 
 	return true
-}
-
-func (c Controller) HandleIncomingThreadReferencedImageCommand(
-	ctx context.Context,
-	meta *types.MessageContext,
-	imageURL string,
-	parsed parse.ParsedCommand,
-) bool {
-	return c.HandleIncomingReferencedImagesCommand(ctx, meta, []string{imageURL}, parsed, true)
 }
 
 func (c Controller) HandleUnavailableReferencedImageCommand(
@@ -271,19 +243,13 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 		threadScope = meta.ThreadScope
 	}
 
-	if c.Deps.Logger != nil {
-		c.Deps.Logger.Info("referenced_image_unavailable",
-			slog.String("room", roomID),
-			slog.String("user_id", privacylog.Ref(userID)),
-			slog.String("type", strings.TrimSpace(msgType)),
-			slog.Int("thread_scope", threadScope),
-			slog.Bool("attachment_present", attachmentPresent),
-		)
-	}
-
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
+	c.Deps.Logger.Info("referenced_image_unavailable",
+		slog.String("room", roomID),
+		slog.String("user_id", privacylog.Ref(userID)),
+		slog.String("type", strings.TrimSpace(msgType)),
+		slog.Int("thread_scope", threadScope),
+		slog.Bool("attachment_present", attachmentPresent),
+	)
 
 	if userID == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
@@ -304,25 +270,17 @@ func (c Controller) HandleUnavailableReferencedImageCommand(
 	return true
 }
 
-func (c Controller) ProcessImageQuestion(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
-	c.ProcessImageQuestions(ctx, meta, []string{imageURL}, prompt)
-}
-
-func (c Controller) ProcessImageQuestions(ctx context.Context, meta *types.MessageContext, imageURLs []string, prompt string) {
-	c.ProcessImageSources(ctx, meta, URLSources(imageURLs), prompt)
-}
-
 func (c Controller) ProcessImageSources(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource, prompt string) {
 	userID := strings.TrimSpace(meta.UserID)
 	if userID == "" {
 		return
 	}
 
-	_, guardErr := c.Deps.Runtime.Check(promptguard.CheckRequest{
+	_, guardErr := c.Deps.Guard.Check(promptguard.CheckRequest{
 		Text: prompt, Source: promptguard.SourceImagePrompt, Enforcement: promptguard.EnforcementInteractive,
 	})
 	if guardErr != nil {
-		c.Deps.Runtime.HandleGuardFailure(ctx, meta, guardErr)
+		c.Deps.Runtime.HandleGuardFailure(ctx, meta, fmt.Errorf("check image prompt guard: %w", guardErr))
 
 		return
 	}
@@ -341,14 +299,10 @@ func (c Controller) ProcessImageSources(ctx context.Context, meta *types.Message
 }
 
 func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) AnswerImagesPreparation {
-	if !c.Deps.Answer.SupportsVision() {
-		return AnswerImagesPreparation{ReplyText: c.visionUnavailableReply(meta)}
-	}
-
 	userID := strings.TrimSpace(meta.UserID)
 
 	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
-	if c.Deps.Logger != nil && c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
+	if c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		c.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(userID)),
@@ -366,7 +320,7 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 		return AnswerImagesPreparation{ReplyText: c.Deps.Messages.Get("bot.image.download_failed")}
 	}
 
-	if c.Deps.Logger != nil && c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
+	if c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		c.Deps.Logger.Debug("image_download_success",
 			slog.String("room", meta.RoomID),
 			slog.String("user_id", privacylog.Ref(userID)),
@@ -379,12 +333,10 @@ func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.Message
 }
 
 func (c Controller) visionUnavailableReply(meta *types.MessageContext) string {
-	if c.Deps.Logger != nil {
-		c.Deps.Logger.Info("image_question_vision_unsupported",
-			slog.String("room", meta.RoomID),
-			slog.String("user_id", privacylog.Ref(strings.TrimSpace(meta.UserID))),
-		)
-	}
+	c.Deps.Logger.Info("image_question_vision_unsupported",
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", privacylog.Ref(strings.TrimSpace(meta.UserID))),
+	)
 
 	return c.Deps.Messages.Get("bot.image.vision_unavailable")
 }

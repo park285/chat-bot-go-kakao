@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
@@ -118,7 +117,7 @@ func TestProjectionWriteThroughPopulatesSyncStateAndEvents(t *testing.T) {
 			{
 				UserID:   "123",
 				Nickname: "카푸카푸",
-				History: []chatstats.NicknameHistoryEntry{
+				History: []NicknameHistoryEntry{
 					{OldNickname: "카푸치노", NewNickname: "카푸카푸", Timestamp: 1778226335},
 					{OldNickname: "초기닉", NewNickname: "카푸치노", Timestamp: 1778226000},
 				},
@@ -190,7 +189,7 @@ func TestProjectionAdvanceHeadInvalidatesValidRow(t *testing.T) {
 			{
 				UserID:   "123",
 				Nickname: "현재닉",
-				History: []chatstats.NicknameHistoryEntry{
+				History: []NicknameHistoryEntry{
 					{OldNickname: "과거닉", NewNickname: "현재닉", Timestamp: 1778226335},
 				},
 			},

@@ -14,19 +14,15 @@ import (
 )
 
 type recordingDrawSessionStore struct {
-	sess       session.Session
-	loads      int
-	lastRoom   string
-	lastThread string
-	lastUser   string
+	sess        session.Session
+	loads       int
+	lastSession string
 }
 
-func (s *recordingDrawSessionStore) Load(_ context.Context, roomID, threadID, userID string) (session.Session, error) {
+func (s *recordingDrawSessionStore) Load(_ context.Context, sessionID string) (session.Session, error) {
 	s.loads++
 
-	s.lastRoom = roomID
-	s.lastThread = threadID
-	s.lastUser = userID
+	s.lastSession = sessionID
 
 	return s.sess, nil
 }
@@ -100,13 +96,13 @@ func TestBuildDrawGenerationRequest_ThreadContextUsesPreviousStateWithoutEditTok
 	})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게")
+	request, err := h.ctrl.buildDrawGenerationRequest(t.Context(), meta, "같은 장면에서 인형이 훨씬 많게", "system")
 	require.NoError(t, err)
 
-	require.NotNil(t, request.Edit())
-	assert.Equal(t, "같은 장면에서 인형이 훨씬 많게", request.Edit().Prompt)
-	assert.Equal(t, "previous-image", string(request.Edit().BaseImage.Data))
-	assert.Equal(t, testImageMimePng, request.Edit().BaseImage.MIMEType)
+	require.NotNil(t, request.edit)
+	assert.Equal(t, "같은 장면에서 인형이 훨씬 많게", request.edit.Prompt)
+	assert.Equal(t, "previous-image", string(request.edit.BaseImage.Data))
+	assert.Equal(t, testImageMimePng, request.edit.BaseImage.MIMEType)
 
 	snapshot := stateStore.snapshot()
 	assert.Equal(t, 1, snapshot.getCalls)
@@ -137,16 +133,16 @@ func TestBuildDrawGenerationRequest_PreviousStateEditIncludesSessionContext(t *t
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2}
 
-	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘")
+	request, err := h.ctrl.buildDrawGenerationRequest(t.Context(), meta, "같은 캐릭터의 표정을 밝게 바꿔줘", "system")
 	require.NoError(t, err)
 
-	require.NotNil(t, request.Edit())
-	assert.Contains(t, request.Edit().Prompt, "Conversation context")
-	assert.Contains(t, request.Edit().Prompt, "작은 별 모양 브로치를 단 탐정")
-	assert.Contains(t, request.Edit().Prompt, "Latest image request")
-	assert.Contains(t, request.Edit().Prompt, "같은 캐릭터의 표정을 밝게 바꿔줘")
-	assert.Equal(t, "previous-image", string(request.Edit().BaseImage.Data))
-	assert.Equal(t, testImageMimePng, request.Edit().BaseImage.MIMEType)
+	require.NotNil(t, request.edit)
+	assert.Contains(t, request.edit.Prompt, "Conversation context")
+	assert.Contains(t, request.edit.Prompt, "작은 별 모양 브로치를 단 탐정")
+	assert.Contains(t, request.edit.Prompt, "Latest image request")
+	assert.Contains(t, request.edit.Prompt, "같은 캐릭터의 표정을 밝게 바꿔줘")
+	assert.Equal(t, "previous-image", string(request.edit.BaseImage.Data))
+	assert.Equal(t, testImageMimePng, request.edit.BaseImage.MIMEType)
 }
 
 func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
@@ -160,18 +156,16 @@ func TestBuildDrawGenerationRequest_IncludesSessionContext(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2, ActiveSessionID: "resolved-draw-session"}
 
-	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘")
+	request, err := h.ctrl.buildDrawGenerationRequest(t.Context(), meta, "그 캐릭터를 전신 일러스트로 그려줘", "system")
 	require.NoError(t, err)
 
-	require.Nil(t, request.Edit())
-	assert.Contains(t, request.Prompt(), "Conversation context")
-	assert.Contains(t, request.Prompt(), "캐릭터는 은색 머리와 청록색 코트를 입는다.")
-	assert.Contains(t, request.Prompt(), "작은 별 모양 브로치를 단 탐정")
-	assert.Contains(t, request.Prompt(), "Latest image request")
-	assert.Contains(t, request.Prompt(), "그 캐릭터를 전신 일러스트로 그려줘")
-	assert.Equal(t, "resolved-draw-session", sessions.lastRoom)
-	assert.Empty(t, sessions.lastThread)
-	assert.Empty(t, sessions.lastUser)
+	require.Nil(t, request.edit)
+	assert.Contains(t, request.prompt, "Conversation context")
+	assert.Contains(t, request.prompt, "캐릭터는 은색 머리와 청록색 코트를 입는다.")
+	assert.Contains(t, request.prompt, "작은 별 모양 브로치를 단 탐정")
+	assert.Contains(t, request.prompt, "Latest image request")
+	assert.Contains(t, request.prompt, "그 캐릭터를 전신 일러스트로 그려줘")
+	assert.Equal(t, "resolved-draw-session", sessions.lastSession)
 }
 
 func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {
@@ -184,14 +178,12 @@ func TestBuildDrawGenerationRequest_IncludesActiveSessionContext(t *testing.T) {
 
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ActiveSessionID: "active-session"}
 
-	request, err := h.ctrl.buildDrawGenerationRequestForTest(t.Context(), meta, "draw them again")
+	request, err := h.ctrl.buildDrawGenerationRequest(t.Context(), meta, "draw them again", "system")
 	require.NoError(t, err)
 
-	require.Nil(t, request.Edit())
-	assert.Contains(t, request.Prompt(), "active session character has a red scarf.")
-	assert.Equal(t, "active-session", sessions.lastRoom)
-	assert.Empty(t, sessions.lastThread)
-	assert.Empty(t, sessions.lastUser)
+	require.Nil(t, request.edit)
+	assert.Contains(t, request.prompt, "active session character has a red scarf.")
+	assert.Equal(t, "active-session", sessions.lastSession)
 }
 
 func TestHandleDrawImageEditCommandSyntax_DoesNotStorePendingImageEdit(t *testing.T) {
@@ -224,7 +216,7 @@ func TestHandleIncomingImage_WithInlineDrawCommandUsesUploadedImage(t *testing.T
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
-	}, "https://example.test/image.jpg", "더 선명하게", true)
+	}, "https://example.test/image.jpg", "더 선명하게")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -242,7 +234,7 @@ func TestHandleIncomingReferencedImage_WithDrawCommandUsesReferenceImage(t *test
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
-	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘", true)
+	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -269,7 +261,7 @@ func TestHandleIncomingReferencedImage_WithOpenChatDrawCommandReplyUsesReference
 		RoomLinkID:  testOpenChatID,
 		ThreadID:    "reply-chat-log-1",
 		ThreadScope: 2,
-	}, "https://example.test/openchat.jpg", "배경을 밤하늘로 바꿔줘", true)
+	}, "https://example.test/openchat.jpg", "배경을 밤하늘로 바꿔줘")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -290,7 +282,7 @@ func TestHandleIncomingThreadDrawCommandUsesObservedRootImage(t *testing.T) {
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
 		ChatLogID: "ask-chat-log-1", RoomType: "OD", RoomLinkID: testOpenChatID,
-	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘", true)
+	}, "https://example.test/problem.jpg", "이 문제 풀이를 설명하는 만화를 그려줘")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -310,7 +302,7 @@ func TestHandleIncomingThreadDrawCommandUsesInlineSourceAttachment(t *testing.T)
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testImageChatLogID, ThreadScope: 3,
 		ChatLogID: "ask-chat-log-1", RoomType: "OD", RoomLinkID: testOpenChatID,
-	}, "https://example.test/source.jpg", "배경만 밤하늘로 수정해줘", true)
+	}, "https://example.test/source.jpg", "배경만 밤하늘로 수정해줘")
 	h.wait(t)
 
 	assert.Equal(t, []string{testDrawEditAccepted}, h.replySnapshot())
@@ -335,7 +327,7 @@ func TestHandleIncomingThreadDrawCommandUsesLatestGeneratedStateAfterObservedRoo
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("first-edit"), MIMEType: testImageMimePng}
 
-	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), meta, "https://example.test/root.jpg", "배경을 밤하늘로 바꿔줘", true)
+	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), meta, "https://example.test/root.jpg", "배경을 밤하늘로 바꿔줘")
 	h.wait(t)
 
 	h.creator.result = &DrawImageResult{ImageData: []byte("second-edit"), MIMEType: testImageMimePng}

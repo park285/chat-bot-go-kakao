@@ -14,8 +14,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
@@ -30,11 +28,13 @@ type Runtime struct {
 	workerSampler *workercontract.QueueSampler
 	workerTotals  workercontract.Counters
 	config        RuntimeConfig
+	policy        InboxPolicy
 	logger        *slog.Logger
 
 	cancel          context.CancelFunc
 	done            chan struct{}
 	maintenanceDone chan struct{}
+	samplerDone     chan struct{}
 	wake            chan struct{}
 	closeOnce       sync.Once
 
@@ -42,7 +42,6 @@ type Runtime struct {
 	lastTerminalSnapshot        time.Time
 	lastTerminalSnapshotAttempt time.Time
 	lastPrune                   time.Time
-	lastAnalyticsPrune          time.Time
 
 	snapshotMu  sync.RWMutex
 	backlog     BacklogSnapshot
@@ -65,7 +64,9 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 		return nil, errors.New("webhook inbox downstream handler is required")
 	}
 
-	if err := validateRuntimeConfig(cfg); err != nil {
+	policy := store.Policy()
+
+	if err := validateRuntimeConfig(cfg, policy); err != nil {
 		return nil, fmt.Errorf("validate webhook inbox runtime config: %w", err)
 	}
 
@@ -90,12 +91,14 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 		store:      store,
 		downstream: downstream,
 		config:     cfg,
+		policy:     policy,
 		logger:     cfg.Logger,
 		cancel:     cancel,
 		done:       make(chan struct{}),
 		// maintenance는 claim loop와 별도 goroutine에서 돈다. 회수·sweep SQL은 SKIP LOCKED와 claim token
 		// fencing으로 claim과 동시에 실행해도 같은 행을 두 번 소유하지 않는다.
 		maintenanceDone: make(chan struct{}),
+		samplerDone:     make(chan struct{}),
 		wake:            make(chan struct{}, 1),
 		outcomes:        make(map[workerpool.JobOutcome]uint64),
 		transitions:     make(map[TransitionKind]uint64),
@@ -113,7 +116,7 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 		return workercontract.QueueValues{Depth: int64(snapshot.Depth), OldestQueuedAge: snapshot.OldestAge}, nil
 	})
 
-	go runtime.workerSampler.Run(runCtx)
+	go runtime.runQueueSampler(runCtx)
 
 	go panicguard.Run(cfg.Logger, goroutinelog.Contract, "webhook_inbox_consumer", func() {
 		runtime.consume(runCtx)
@@ -124,6 +127,14 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 	})
 
 	return runtime, nil
+}
+
+func (r *Runtime) runQueueSampler(ctx context.Context) {
+	defer close(r.samplerDone)
+
+	panicguard.Run(r.logger, goroutinelog.Contract, "webhook_inbox_queue_sampler", func() {
+		r.workerSampler.Run(ctx)
+	})
 }
 
 // AdmitMessage는 inbox commit 성공 여부를 Iris HTTP 응답에 직접 연결한다.
@@ -190,6 +201,12 @@ func (r *Runtime) CloseContext(ctx context.Context) error {
 		closeErr = errors.Join(closeErr, fmt.Errorf("wait for webhook inbox maintenance: %w", ctx.Err()))
 	}
 
+	select {
+	case <-r.samplerDone:
+	case <-ctx.Done():
+		closeErr = errors.Join(closeErr, fmt.Errorf("wait for webhook inbox queue sampler: %w", ctx.Err()))
+	}
+
 	if err := r.pool.CloseContext(ctx); err != nil {
 		closeErr = errors.Join(closeErr, fmt.Errorf("close webhook inbox managed pool: %w", err))
 	}
@@ -254,10 +271,9 @@ func (r *Runtime) poll(ctx context.Context) {
 }
 
 func (r *Runtime) maintenanceInterval() time.Duration {
-	return min(30*time.Second, r.config.ProcessingLease/3)
+	return min(30*time.Second, r.policy.Lease/3)
 }
 
-// maintain은 lease 회수·stale sweep·analytics prune·terminal prune을 claim loop와 분리해 주기 실행한다.
 // DB가 느려 cleaner가 예산을 다 써도 claim과 wake 처리는 멈추지 않는다.
 func (r *Runtime) maintain(ctx context.Context) {
 	defer close(r.maintenanceDone)
@@ -284,9 +300,6 @@ func (r *Runtime) runMaintenance(ctx context.Context, now time.Time) {
 	})
 	r.runMaintenanceCleaner(ctx, cleanerBudget, "stale_sweep", func(cleanerCtx context.Context) {
 		r.sweepStaleRows(cleanerCtx, now)
-	})
-	r.runMaintenanceCleaner(ctx, cleanerBudget, "analytics_prune", func(cleanerCtx context.Context) {
-		r.pruneAnalyticsIfDue(cleanerCtx, now)
 	})
 	r.runMaintenanceCleaner(ctx, cleanerBudget, "terminal_prune", func(cleanerCtx context.Context) {
 		r.pruneTerminalRowsIfDue(cleanerCtx, now)
@@ -315,12 +328,7 @@ func (r *Runtime) recoverExpiredClaims(ctx context.Context, now time.Time) {
 	var recovered int64
 
 	for range r.config.PruneMaxBatches {
-		recovery, err := r.store.RecoverExpiredClaims(
-			ctx,
-			now.Add(-r.config.ProcessingLease),
-			r.config.MaxAttempts,
-			r.config.PruneBatchSize,
-		)
+		recovery, err := r.store.RecoverExpiredClaims(ctx, now, r.config.MaxAttempts, r.config.PruneBatchSize)
 		if err != nil {
 			if !isContextDone(err) {
 				r.logger.Warn("webhook_inbox_lease_recovery_failed", slog.Int64("recovered", recovered), slog.Any("error", err))
@@ -406,15 +414,15 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 
 	result := r.pool.TrySubmitResult(workerpool.JobSpec{
 		Context:     runCtx,
-		Kind:        config.WorkerWebhookInbox,
+		Kind:        r.config.WorkerKind,
 		Timeout:     r.config.JobTimeout,
 		MaxQueueAge: remainingQueueAge,
 		Run: func(jobCtx context.Context) {
 			r.removeBuffered(item.ID)
 			handlerRan.Store(true)
 
-			jobCtx = bottypes.WithCanonicalMessageID(jobCtx, item.MessageID)
-			jobCtx = bottypes.WithProcessingTiming(jobCtx, bottypes.ProcessingTiming{
+			jobCtx = WithCanonicalMessageID(jobCtx, item.MessageID)
+			jobCtx = withProcessingTiming(jobCtx, ProcessingTiming{
 				AdmittedAt: item.CreatedAt,
 				StartedAt:  time.Now(),
 			})
@@ -449,21 +457,6 @@ func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
 	}
 }
 
-// pruneAnalyticsIfDue는 analytics 보존 정리를 terminal prune과 같은 PruneInterval 간격으로만 실행한다.
-// 30일 보존 정리는 lease 회수 주기(최대 30초)마다 경계를 다시 스캔할 만큼 급하지 않다. 한 번에 1000행이라
-// PruneInterval 5분이면 시간당 12,000행까지 지우며, 2026-11-02 기준 7일 중 가장 많은 시간의 요청 기록은 약 950건이다.
-func (r *Runtime) pruneAnalyticsIfDue(ctx context.Context, now time.Time) {
-	if r.config.Analytics == nil || (!r.lastAnalyticsPrune.IsZero() && now.Sub(r.lastAnalyticsPrune) < r.config.PruneInterval) {
-		return
-	}
-
-	r.lastAnalyticsPrune = now
-
-	if err := r.config.Analytics.Prune(ctx); err != nil && !isContextDone(err) {
-		r.logger.Warn("admin_analytics_prune_failed", slog.Any("error", err))
-	}
-}
-
 func (r *Runtime) pruneTerminalRowsIfDue(ctx context.Context, now time.Time) {
 	if !r.lastPrune.IsZero() && now.Sub(r.lastPrune) < r.config.PruneInterval {
 		return
@@ -471,7 +464,7 @@ func (r *Runtime) pruneTerminalRowsIfDue(ctx context.Context, now time.Time) {
 
 	r.lastPrune = now
 
-	before := now.UTC().Add(-r.config.TerminalRetention)
+	before := now.UTC().Add(-r.policy.TerminalRetention)
 
 	var total int64
 

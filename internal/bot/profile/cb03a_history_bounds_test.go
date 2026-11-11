@@ -29,16 +29,3 @@ func TestCB03aZeroConfiguredLimitFallsBackToDefault_2491228c(t *testing.T) {
 		t.Fatalf("zero-configured limit = %d, want default %d (not unbounded)", got, defaultNicknameHistoryDisplayLimit)
 	}
 }
-
-func TestCB03aNicknameHistoryLimitsNonZeroNeverFetchAll_7a9e2b35(t *testing.T) {
-	t.Parallel()
-
-	limits := nicknameHistoryLimits(defaultNicknameHistoryDisplayLimit)
-	if limits.fetchAll {
-		t.Fatal("bounded limit must not trigger fetchAll")
-	}
-
-	if limits.resultLimit != defaultNicknameHistoryDisplayLimit {
-		t.Fatalf("resultLimit = %d, want %d", limits.resultLimit, defaultNicknameHistoryDisplayLimit)
-	}
-}

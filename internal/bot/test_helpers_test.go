@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"log/slog"
 	"testing"
 	"time"
 
@@ -68,15 +69,28 @@ type partialServiceForTest struct {
 }
 
 func newPartialServiceForTest(in partialServiceForTest) *Service {
+	if in.catalog == nil {
+		in.catalog = &stubCatalogForResolve{}
+
+		if in.metadataRepo == nil {
+			in.metadataRepo = &stubMetadataRepoForResolve{}
+		}
+	}
+
+	logger := slog.New(slog.DiscardHandler)
+	metrics := newBotMetrics(in.metrics)
 	svc := &Service{
 		serviceCoreDeps: &serviceCoreDeps{
 			sessions:        in.sessions,
 			userPreferences: in.userPreferences,
 			irisClient:      in.irisClient,
 			messages:        in.messages,
-			metrics:         in.metrics,
+			metrics:         metrics,
+			logger:          logger,
 		},
-		userLocker: in.userLocker,
+		escalationCtl: newEscalationController(nil, metrics, logger),
+		paidWork:      newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),
+		userLocker:    in.userLocker,
 		serviceSessionDeps: &serviceSessionDeps{
 			catalog:            in.catalog,
 			metadataRepo:       in.metadataRepo,
@@ -91,10 +105,12 @@ func newPartialServiceForTest(in partialServiceForTest) *Service {
 
 	svc.userLock = userLockDeps{
 		locker:    in.userLocker,
-		metrics:   in.metrics,
+		logger:    logger,
+		metrics:   metrics,
 		messages:  in.messages,
 		sendReply: svc.sendReplyWithPolicy,
 	}
+	svc.controllers.session = sessioncmd.Controller{Deps: sessionCmdDeps(svc)}
 
 	return svc
 }

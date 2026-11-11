@@ -12,10 +12,6 @@ import (
 )
 
 func NewValkeyAuditLog(client valkey.Client, maxEntries int, retention time.Duration) *ValkeyAuditLog {
-	if maxEntries <= 0 {
-		maxEntries = 500
-	}
-
 	return &ValkeyAuditLog{
 		client:     client,
 		key:        DefaultAuditLogKey,
@@ -29,10 +25,6 @@ func (l *ValkeyAuditLog) Append(ctx context.Context, entry *AuditEntry) error {
 	client, err := l.clientOrError()
 	if err != nil {
 		return fmt.Errorf("get admin audit client: %w", err)
-	}
-
-	if client == nil {
-		return nil
 	}
 
 	l.mu.Lock()
@@ -73,13 +65,8 @@ func (l *ValkeyAuditLog) Append(ctx context.Context, entry *AuditEntry) error {
 }
 
 func (l *ValkeyAuditLog) List(ctx context.Context, options AuditListOptions) (AuditListPage, error) {
-	client, err := l.clientOrError()
-	if err != nil {
+	if _, err := l.clientOrError(); err != nil {
 		return AuditListPage{}, fmt.Errorf("get admin audit client: %w", err)
-	}
-
-	if client == nil {
-		return AuditListPage{}, nil
 	}
 
 	l.mu.Lock()

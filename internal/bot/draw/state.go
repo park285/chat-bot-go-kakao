@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 const (
 	drawStateTTL                       = 24 * time.Hour
 	drawStateKeyPrefix                 = "bot:draw:state:"
-	drawStateMaxImageBytes             = 20 << 20
 	drawStateMaxEncodedRecordBytes     = 28 << 20
 	drawStateMaxStoreKeys              = 2
 	drawStateMaxUserRecords            = 8
@@ -87,18 +87,16 @@ type drawStateImageRecord struct {
 }
 
 type drawStateRecord struct {
-	Prompt       string               `json:"prompt"`
-	Image        drawStateImageRecord `json:"image"`
-	EditCount    int                  `json:"editCount"`
-	Meta         drawStateMeta        `json:"meta"`
-	StoredAt     time.Time            `json:"storedAt"`
-	encodedBytes int                  `json:"-"`
-	userKey      string               `json:"-"`
+	Prompt    string               `json:"prompt"`
+	Image     drawStateImageRecord `json:"image"`
+	EditCount int                  `json:"editCount"`
+	Meta      drawStateMeta        `json:"meta"`
+	StoredAt  time.Time            `json:"storedAt"`
 }
 
 func defaultDrawStateLimits() drawStateLimits {
 	return drawStateLimits{
-		maxImageBytes:         drawStateMaxImageBytes,
+		maxImageBytes:         media.MaxImageBytes,
 		maxEncodedRecordBytes: drawStateMaxEncodedRecordBytes,
 		maxStoreKeys:          drawStateMaxStoreKeys,
 		maxUserRecords:        drawStateMaxUserRecords,
@@ -109,44 +107,6 @@ func defaultDrawStateLimits() drawStateLimits {
 	}
 }
 
-func normalizeDrawStateLimits(limits drawStateLimits) drawStateLimits {
-	defaults := defaultDrawStateLimits()
-
-	if limits.maxImageBytes <= 0 {
-		limits.maxImageBytes = defaults.maxImageBytes
-	}
-
-	if limits.maxEncodedRecordBytes <= 0 {
-		limits.maxEncodedRecordBytes = defaults.maxEncodedRecordBytes
-	}
-
-	if limits.maxStoreKeys <= 0 {
-		limits.maxStoreKeys = defaults.maxStoreKeys
-	}
-
-	if limits.maxUserRecords <= 0 {
-		limits.maxUserRecords = defaults.maxUserRecords
-	}
-
-	if limits.maxUserEncodedBytes <= 0 {
-		limits.maxUserEncodedBytes = defaults.maxUserEncodedBytes
-	}
-
-	if limits.maxRecords <= 0 {
-		limits.maxRecords = defaults.maxRecords
-	}
-
-	if limits.maxTotalEncodedBytes <= 0 {
-		limits.maxTotalEncodedBytes = defaults.maxTotalEncodedBytes
-	}
-
-	if limits.maxTTL <= 0 {
-		limits.maxTTL = defaults.maxTTL
-	}
-
-	return limits
-}
-
 func prepareDrawStateRecord(
 	state *ImageState,
 	meta *types.MessageContext,
@@ -154,8 +114,6 @@ func prepareDrawStateRecord(
 	ttl time.Duration,
 	limits drawStateLimits,
 ) (preparedDrawStateRecord, error) {
-	limits = normalizeDrawStateLimits(limits)
-
 	if err := validateDrawStateTTL(ttl, limits); err != nil {
 		return preparedDrawStateRecord{}, fmt.Errorf("validate draw state TTL: %w", err)
 	}
@@ -168,7 +126,7 @@ func prepareDrawStateRecord(
 		return preparedDrawStateRecord{}, fmt.Errorf("validate draw state input: validate draw state metadata: %w", ErrDrawStateCoordinationKey)
 	}
 
-	keys, err := drawStateStoreKeys(meta)
+	keys, err := drawStateKeys(meta)
 	if err != nil {
 		return preparedDrawStateRecord{}, fmt.Errorf("resolve draw state keys: %w", err)
 	}
@@ -188,25 +146,21 @@ func prepareDrawStateRecord(
 		return preparedDrawStateRecord{}, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("encoded record bytes", len(raw), limits.maxEncodedRecordBytes))
 	}
 
-	record.encodedBytes = len(raw)
-	record.userKey = strings.TrimSpace(meta.UserID)
-
 	return preparedDrawStateRecord{
 		keys:    keys,
 		record:  record,
 		raw:     raw,
-		userKey: record.userKey,
+		userKey: strings.TrimSpace(meta.UserID),
 	}, nil
 }
 
-func validateGeneratedDrawImage(result *DrawImageResult, limits drawStateLimits) error {
+func validateGeneratedDrawImage(result *DrawImageResult) error {
 	if result == nil {
 		return nil
 	}
 
-	limits = normalizeDrawStateLimits(limits)
-	if len(result.ImageData) > limits.maxImageBytes {
-		return fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("generated image bytes", len(result.ImageData), limits.maxImageBytes))
+	if len(result.ImageData) > media.MaxImageBytes {
+		return fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("generated image bytes", len(result.ImageData), media.MaxImageBytes))
 	}
 
 	return nil

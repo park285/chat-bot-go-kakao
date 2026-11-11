@@ -61,7 +61,7 @@ func WithOrderingPartitionKeyResolver(resolve OrderingPartitionKeyResolver) Repo
 	}
 }
 
-// InboxPolicy는 runtime이 검증한 claim lease와 종단 보존이다. 공용 pgstore가 숨은 기본값을 두지 않으므로 생성 시 필수다.
+// Repository가 정본을 가지며 Runtime은 Store.Policy로만 읽는다. 공용 pgstore가 숨은 기본값을 두지 않으므로 생성 시 필수다.
 // 종단 보존은 Iris admission 보존(iris.ReplyAdmissionRetention)보다 길어야 한다.
 type InboxPolicy struct {
 	Lease             time.Duration
@@ -101,6 +101,10 @@ func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, reconciler RecoveryRe
 	repository.coreOptions = core.Options()
 
 	return repository, nil
+}
+
+func (r *Repository) Policy() InboxPolicy {
+	return InboxPolicy{Lease: r.coreOptions.Lease, TerminalRetention: r.coreOptions.InboxTerminalRetention}
 }
 
 // AdmitResult는 HMAC 검증을 통과한 Iris 원본 본문을 inbox payload로 저장한다. Claim은 같은 본문을

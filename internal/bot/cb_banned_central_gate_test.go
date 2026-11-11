@@ -3,47 +3,48 @@ package bot
 import (
 	"testing"
 
+	"github.com/park285/iris-client-go/v5/webhook"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestBannedRoom_AllCommands_4ad2f768(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name   string
-		parsed parse.ParsedCommand
+		text string
+		kind parse.CommandKind
 	}{
-		{name: string(parse.CommandAsk), parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandAsk, Prompt: "hi"}},
-		{name: "profile", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandProfile, Prompt: "1234"}},
-		{name: "reset", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandReset}},
-		{name: "hangang", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandHangang}},
-		{name: "session_list", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandSessionList}},
-		{name: "session_new", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandSessionNew}},
-		{name: "admin", parsed: parse.ParsedCommand{Accepted: true, Kind: parse.CommandAdmin, Admin: &parse.AdminCommand{Action: parse.AdminActionStatus}}},
+		{text: "!질문 hi", kind: parse.CommandAsk},
+		{text: "!프로필 1234", kind: parse.CommandProfile},
+		{text: "!리셋", kind: parse.CommandReset},
+		{text: "!한강", kind: parse.CommandHangang},
+		{text: "!세션", kind: parse.CommandSessionList},
+		{text: "!세션 새로", kind: parse.CommandSessionNew},
+		{text: "!관리자 상태", kind: parse.CommandAdmin},
 	}
 
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(string(tc.kind), func(t *testing.T) {
 			t.Parallel()
+
+			if parsed := parse.ParseCommand(tc.text); !parsed.Accepted || parsed.Kind != tc.kind {
+				t.Fatalf("ParseCommand(%q) = %#v, want accepted %s", tc.text, parsed, tc.kind)
+			}
 
 			replier := &stubReplier{}
 			metrics := &stubMetrics{}
-			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: "ok"}, replier, allowGuard{}, metrics, withAdminOptions(Options{AsyncOptions: AsyncOptions{}, BannedRoomIDs: []string{testBannedRoom}}))
+			preferences := &stubUserPreferences{}
+			svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{reply: "ok"}, replier, allowGuard{}, metrics, withAdminOptions(Options{AsyncOptions: AsyncOptions{}, BannedRoomIDs: []string{testBannedRoom}}))
 
-			meta := &types.MessageContext{RoomID: testBannedRoom, UserID: "user-allowed"}
-
-			handled := newCommandRouter(svc).dispatch(withInlineCommandJobs(t.Context()), meta, tc.parsed)
-			if !handled {
-				t.Fatalf("dispatch(%s) returned not-handled; banned gate must consume the command", tc.name)
-			}
+			handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: tc.text, Room: testBannedRoom, JSON: &webhook.MessageJSON{UserID: "user-allowed"}})
 
 			if len(replier.messages) != 0 {
-				t.Fatalf("banned room %s command produced replies %#v; handler ran despite ban", tc.name, replier.messages)
+				t.Fatalf("banned room %s command produced replies %#v; handler ran despite ban", tc.kind, replier.messages)
 			}
 
-			if metrics.ignored == 0 {
-				t.Fatalf("banned room %s command was not counted as ignored", tc.name)
+			if metrics.ignored != 1 || preferences.preferenceReads != 0 {
+				t.Fatalf("banned room %s command = (ignored=%d, preference reads=%d), want one ignored before preference lookup", tc.kind, metrics.ignored, preferences.preferenceReads)
 			}
 		})
 	}

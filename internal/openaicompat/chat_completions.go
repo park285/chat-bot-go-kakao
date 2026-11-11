@@ -22,17 +22,7 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *ai.Completion
 
 	resolvedModel := c.resolvedModel(req)
 
-	breaker := c.currentBreaker()
-	if breaker == nil {
-		output, err := c.runChatCompletionStream(ctx, req, &params, resolvedModel)
-		if err != nil {
-			return ai.CompletionResult{}, fmt.Errorf("stream chat completion: %w", err)
-		}
-
-		return output, nil
-	}
-
-	output, err := breaker.execute(ctx, func() (ai.CompletionResult, error) {
+	output, err := c.breaker.execute(ctx, func() (ai.CompletionResult, error) {
 		return c.runChatCompletionStream(ctx, req, &params, resolvedModel)
 	})
 	if err != nil {
@@ -56,7 +46,7 @@ func (c *Client) buildChatCompletionParams(req *ai.CompletionRequest) (openai.Ch
 	)
 
 	if req != nil {
-		adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+		adaptedMessages, err := ai.AdaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
 		if err != nil {
 			return openai.ChatCompletionNewParams{}, fmt.Errorf("adapt instruction messages: %w", err)
 		}
@@ -178,12 +168,26 @@ func (c *Client) resolveReasoningEffort(req *ai.CompletionRequest) shared.Reason
 	effort := c.reasoningEffort
 
 	if req != nil {
-		if override := shared.ReasoningEffort(strings.TrimSpace(req.ReasoningEffort)); override != "" {
-			effort = override
+		override := strings.TrimSpace(req.ReasoningEffort)
+		if override == ai.ReasoningEffortLowest {
+			return lowestReasoningEffort(c.resolvedModel(req))
+		}
+
+		if override != "" {
+			effort = shared.ReasoningEffort(override)
 		}
 	}
 
 	return effort
+}
+
+func lowestReasoningEffort(model string) shared.ReasoningEffort {
+	// gpt-6.1-sol은 none을 지원하지 않는다.
+	if model == "gpt-6.1-sol" {
+		return shared.ReasoningEffortLow
+	}
+
+	return shared.ReasoningEffortNone
 }
 
 func (c *Client) logChatCompletionsUnsupportedFields(req *ai.CompletionRequest) {

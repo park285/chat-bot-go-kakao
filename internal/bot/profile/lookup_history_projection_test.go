@@ -92,36 +92,6 @@ func TestSearchUsesProjectionHitWithoutCallingIris(t *testing.T) {
 	}
 }
 
-func TestProjectionPositiveHitPrecedesNativeSearchAPICapability(t *testing.T) {
-	t.Parallel()
-
-	want := []NicknameLookupResult{{UserID: "456", Nickname: testCurrentNick}}
-	store := &fakeProjectionStore{lookupResults: want, lookupHit: true}
-	client := &stubIrisRoomClient{}
-	lookup := newSearchClientWithProjection(t, client, store)
-
-	got, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
-	if err != nil {
-		t.Fatalf("SearchNicknameByExact() error = %v, want projection hit success before native API check", err)
-	}
-
-	if store.lookupCalls != 1 {
-		t.Fatalf("projection lookup calls = %d, want 1", store.lookupCalls)
-	}
-
-	if len(client.byTypeEventType) != 0 {
-		t.Fatalf("projection hit used legacy GetRoomEventsByType fallback: %#v", client.byTypeEventType)
-	}
-
-	if len(got) != len(want) {
-		t.Fatalf("results len = %d, want %d", len(got), len(want))
-	}
-
-	if got[0].UserID != "456" || got[0].Nickname != testCurrentNick {
-		t.Fatalf("results = %#v, want projection result", got)
-	}
-}
-
 func TestProjectionEmptyHitFallsBackToIris_ab805d3f(t *testing.T) {
 	t.Parallel()
 

@@ -59,8 +59,6 @@ func isPaidUserLockScope(scope types.LockScope) bool {
 
 const userLockSlack = 15 * time.Second
 
-const sessionResolveLockTimeout = 5 * time.Second
-
 func (s *Service) acquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
 	return s.userLock.acquire(ctx, meta, scope, ttl)
 }
@@ -71,7 +69,7 @@ func (d *userLockDeps) acquire(ctx context.Context, meta *types.MessageContext, 
 		return d.rejectFailure(ctx, meta, scope, "", "bot_user_lock_key_unavailable", err)
 	}
 
-	lockTTL := positiveDuration(ttl, time.Minute)
+	lockTTL := ttl
 
 	if scope == types.LockScopeSession || scope == types.LockScopeDraw {
 		// 세션 변경과 draw는 준비/자식 작업의 실제 종료 후 release까지 소유권을 유지한다.
@@ -115,10 +113,6 @@ func (d *userLockDeps) rejectFailure(
 }
 
 func logUserLockFailure(logger *slog.Logger, meta *types.MessageContext, scope types.LockScope, key, event string, err error) {
-	if logger == nil {
-		return
-	}
-
 	attrs := []any{
 		slog.String("room", meta.RoomID),
 		slog.String("user_id", privacylog.Ref(meta.UserID)),
@@ -146,15 +140,13 @@ func rejectAlreadyProcessing(
 ) (func(), bool) {
 	metrics.ObserveBotAlreadyProcessing()
 
-	if logger != nil {
-		logger.Info("bot_ask_rejected_already_processing",
-			slog.String("room", meta.RoomID),
-			slog.String("user_id", privacylog.Ref(meta.UserID)),
-			slog.String("thread_id", meta.ThreadID),
-			slog.String("session_thread_id", meta.SessionThreadKey()),
-			slog.String("scope", string(scope)),
-		)
-	}
+	logger.Info("bot_ask_rejected_already_processing",
+		slog.String("room", meta.RoomID),
+		slog.String("user_id", privacylog.Ref(meta.UserID)),
+		slog.String("thread_id", meta.ThreadID),
+		slog.String("session_thread_id", meta.SessionThreadKey()),
+		slog.String("scope", string(scope)),
+	)
 
 	sendReplyWithPolicy(ctx, meta,
 		message,
@@ -175,7 +167,7 @@ func (d *userLockDeps) newReleaseFunc(
 		releaseCtx, cancel := withDetachedCleanupTimeout(ctx, time.Second)
 		defer cancel()
 
-		if releaseErr := handle.Release(releaseCtx); releaseErr != nil && d.logger != nil {
+		if releaseErr := handle.Release(releaseCtx); releaseErr != nil {
 			d.logger.Warn("bot_user_lock_release_failed",
 				slog.String("room", meta.RoomID),
 				slog.String("user_id", privacylog.Ref(meta.UserID)),

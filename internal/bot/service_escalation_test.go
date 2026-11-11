@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -55,10 +56,12 @@ func TestServiceIgnoresMutedUser(t *testing.T) {
 	}
 }
 
+var guardedImageRoutes = []string{"direct", "reference", "observed", "preparation notice", "missing reference"}
+
 func TestServiceMutedImageQuestionsHaveNoSideEffects(t *testing.T) {
 	t.Parallel()
 
-	for _, route := range []string{"direct", "reference", "observed", "preparation notice", "missing reference"} {
+	for _, route := range guardedImageRoutes {
 		t.Run(route, func(t *testing.T) {
 			t.Parallel()
 
@@ -101,7 +104,7 @@ func TestServiceMutedImageQuestionsHaveNoSideEffects(t *testing.T) {
 
 			configureMutedImageRoute(message, outbox, route)
 
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+			svc.HandleIncoming(t.Context(), message)
 
 			if generator.calls != 0 || downloads != 0 || client.calls != 0 || len(replier.messages) != 0 {
 				t.Errorf("muted side effects: vision=%d download=%d media=%d replies=%v", generator.calls, downloads, client.calls, replier.messages)
@@ -129,7 +132,7 @@ func configureMutedImageRoute(message *types.IncomingMessage, outbox *imageNotic
 		outbox.staged = usage.StagedReply{
 			CanonicalMessageID: message.CanonicalMessageID, RoomID: message.RoomID, UserID: message.UserID,
 			ClientRequestID: "muted-notice", Kind: usage.StagedReplyNotice,
-			ReplyText: "저장된 준비 안내", Persisted: true,
+			ReplyText: "저장된 준비 안내",
 		}
 	case "missing reference":
 		message.Type = webhook.MessageTypeReply
@@ -307,7 +310,7 @@ func TestEscalationControllerCountsFailOpenPerStage(t *testing.T) {
 	t.Parallel()
 
 	metrics := &failOpenStubMetrics{}
-	ctl := newEscalationController(failingTracker{}, metrics, nil)
+	ctl := newEscalationController(failingTracker{}, metrics, slog.New(slog.DiscardHandler))
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 
 	if ctl.rejectIfMuted(t.Context(), meta) {
@@ -322,20 +325,6 @@ func TestEscalationControllerCountsFailOpenPerStage(t *testing.T) {
 	}
 }
 
-func TestEscalationControllerIgnoresMetricsWithoutFailOpenSupport(t *testing.T) {
-	t.Parallel()
-
-	ctl := newEscalationController(failingTracker{}, noopBotMetrics{}, nil)
-	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
-
-	if ctl.rejectIfMuted(t.Context(), meta) {
-		t.Fatal("rejectIfMuted = true, want fail-open false on tracker error")
-	}
-
-	ctl.recordViolation(t.Context(), meta)
-}
-
-// familyMarkerGuard는 marker가 들어 있는 입력을 구체적인 family와 함께 차단한다.
 type familyMarkerGuard struct{ marker string }
 
 func (g familyMarkerGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
@@ -357,7 +346,7 @@ func handleThreadQuotedQuestion(t *testing.T, tracker *fakeTracker, questionText
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, replier,
 		familyMarkerGuard{marker: "blocked-marker"}, nil, Options{AsyncOptions: AsyncOptions{}, EscalationTracker: tracker})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:               "!질문 " + questionText,
 		RoomID:             captureTestRoomID,
 		UserID:             captureTestUserID,
@@ -386,7 +375,6 @@ func TestServiceDoesNotAttributeQuotedThreadBlockToQuestioner(t *testing.T) {
 	}
 }
 
-// 직접 답장은 질문자가 원문을 골라 인용한 것이므로 원문 때문에 차단돼도 이전처럼 귀속한다.
 func TestServiceAttributesExplicitReplyQuoteBlock(t *testing.T) {
 	t.Parallel()
 
@@ -394,10 +382,11 @@ func TestServiceAttributesExplicitReplyQuoteBlock(t *testing.T) {
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{reply: testActionAnswer}, &stubReplier{},
 		familyMarkerGuard{marker: "blocked-marker"}, nil, Options{AsyncOptions: AsyncOptions{}, EscalationTracker: tracker})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:               "!질문 요약해줘",
 		RoomID:             captureTestRoomID,
 		UserID:             captureTestUserID,
+		ChatLogID:          testDefaultChatLogID,
 		Type:               "26",
 		Attachment:         `{"src_type":"1","srcLogId":"source-log","src_message":"blocked-marker 원문"}`,
 		CanonicalMessageID: "message:explicit-reply-guard-attribution",

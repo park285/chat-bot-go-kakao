@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
@@ -30,8 +31,7 @@ type Dependencies struct {
 	Sessions SessionStore
 	Messages *messageprovider.Provider
 	Logger   *slog.Logger
-
-	SendReplyWithPolicy func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+	Replier  types.PolicyReplier
 }
 
 type Controller struct {
@@ -39,17 +39,16 @@ type Controller struct {
 	sessions SessionStore
 	messages *messageprovider.Provider
 	logger   *slog.Logger
-
-	sendReplyWithPolicy func(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
+	replier  types.PolicyReplier
 }
 
 func NewController(deps Dependencies) Controller {
 	return Controller{
-		chat:                deps.Chat,
-		sessions:            deps.Sessions,
-		messages:            deps.Messages,
-		logger:              deps.Logger,
-		sendReplyWithPolicy: deps.SendReplyWithPolicy,
+		chat:     deps.Chat,
+		sessions: deps.Sessions,
+		messages: deps.Messages,
+		logger:   deps.Logger,
+		replier:  deps.Replier,
 	}
 }
 
@@ -57,7 +56,7 @@ type Options struct {
 	RoomIDs          []string
 	Authorizer       *admin.Authorizer
 	Runtime          admin.RuntimeSummary
-	DependencyStatus func(context.Context) (admin.DependencyStatus, []string)
+	DependencyStatus func(context.Context) (runtimekit.DependencyStatus, []string)
 	Audit            AuditLogger
 }
 
@@ -65,7 +64,7 @@ type Chat struct {
 	rooms            map[string]struct{}
 	authorizer       *admin.Authorizer
 	runtime          admin.RuntimeSummary
-	dependencyStatus func(context.Context) (admin.DependencyStatus, []string)
+	dependencyStatus func(context.Context) (runtimekit.DependencyStatus, []string)
 	audit            AuditLogger
 }
 

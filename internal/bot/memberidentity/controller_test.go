@@ -2,6 +2,7 @@ package memberidentity
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -24,7 +25,7 @@ type recordingRuntime struct {
 	messages []string
 }
 
-func (r *recordingRuntime) SendReplyWithLog(_ context.Context, _ *types.MessageContext, message, _ string) bool {
+func (r *recordingRuntime) SendReplyWithPolicy(_ context.Context, _ *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 	r.calls++
 
 	r.messages = append(r.messages, message)
@@ -49,7 +50,7 @@ func TestHandleMemberNicknameUpdatedNotifiesWithoutHistoryStore(t *testing.T) {
 	runtime := &recordingRuntime{}
 
 	controller := Controller{Deps: Deps{
-		Runtime:        runtime,
+		Replier:        runtime,
 		Messages:       newTestMessages(t),
 		NicknameEvents: NewNicknameEventDeduper(),
 	}}
@@ -65,7 +66,7 @@ func TestHandleMemberNicknameUpdatedSuppressesBannedUser(t *testing.T) {
 	runtime := &recordingRuntime{}
 
 	controller := Controller{Deps: Deps{
-		Runtime:        runtime,
+		Replier:        runtime,
 		Messages:       newTestMessages(t),
 		NicknameEvents: NewNicknameEventDeduper(),
 		BannedUserIDs:  map[string]struct{}{"8691114094424718810": {}},
@@ -82,7 +83,7 @@ func TestHandleMemberNicknameUpdatedInvalidPayloadDoesNotNotify(t *testing.T) {
 	runtime := &recordingRuntime{}
 
 	controller := Controller{Deps: Deps{
-		Runtime:        runtime,
+		Replier:        runtime,
 		Messages:       newTestMessages(t),
 		NicknameEvents: NewNicknameEventDeduper(),
 	}}
@@ -96,7 +97,7 @@ func TestHandleMemberNicknameUpdatedInvalidPayloadDoesNotNotify(t *testing.T) {
 
 func TestHandleMemberIdentityEventIgnoresRetiredProfileChange(t *testing.T) {
 	controller := Controller{Deps: Deps{
-		Runtime:  &recordingRuntime{},
+		Replier:  &recordingRuntime{},
 		Messages: newTestMessages(t),
 	}}
 
@@ -116,7 +117,7 @@ func TestHandleMemberNicknameUpdatedSuppressesDuplicateDelivery(t *testing.T) {
 	runtime := &recordingRuntime{}
 
 	controller := Controller{Deps: Deps{
-		Runtime:        runtime,
+		Replier:        runtime,
 		Messages:       newTestMessages(t),
 		NicknameEvents: NewNicknameEventDeduper(),
 	}}
@@ -127,6 +128,24 @@ func TestHandleMemberNicknameUpdatedSuppressesDuplicateDelivery(t *testing.T) {
 	if runtime.calls != 1 {
 		t.Fatalf("notification calls = %d, want 1 (duplicate (chatId, sourceLogId) must be suppressed)", runtime.calls)
 	}
+}
+
+func (d *NicknameEventDeduper) size() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	return len(d.seen)
+}
+
+func (d *NicknameEventDeduper) contains(chatID, sourceLogID int64) bool {
+	key := strconv.FormatInt(chatID, 10) + ":" + strconv.FormatInt(sourceLogID, 10)
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	_, ok := d.seen[key]
+
+	return ok
 }
 
 func TestNicknameEventDeduperBoundsSize(t *testing.T) {
@@ -210,7 +229,7 @@ func TestHandleMemberNicknameUpdatedAppendsDesignatedName(t *testing.T) {
 	runtime := &recordingRuntime{}
 
 	controller := Controller{Deps: Deps{
-		Runtime:         runtime,
+		Replier:         runtime,
 		Messages:        newTestMessages(t),
 		NicknameEvents:  NewNicknameEventDeduper(),
 		DesignatedNames: map[string]map[string]string{"18479861808840308": {"8691114094424718810": "카푸"}},
@@ -247,7 +266,7 @@ func TestHandleMemberNicknameUpdatedSkipsDesignatedNameWhenSameOrMissing(t *test
 			runtime := &recordingRuntime{}
 
 			controller := Controller{Deps: Deps{
-				Runtime:         runtime,
+				Replier:         runtime,
 				Messages:        newTestMessages(t),
 				NicknameEvents:  NewNicknameEventDeduper(),
 				DesignatedNames: tt.designatedNames,

@@ -3,6 +3,7 @@ package memoryv2
 import (
 	"strings"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
@@ -22,7 +23,7 @@ type TriggerDecision struct {
 	UsedFallbackWindow bool
 }
 
-func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fallbackModel string, windows ContextWindowResolver) TriggerDecision {
+func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fallbackModel string, windows ai.ContextWindowResolver) TriggerDecision {
 	decision := TriggerDecision{}
 
 	if policy == nil || meta == nil {
@@ -39,7 +40,7 @@ func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fal
 	window, source := windows.Lookup(model)
 
 	decision.ContextWindow = window
-	decision.UsedFallbackWindow = source == ContextWindowSourceFallback
+	decision.UsedFallbackWindow = source == ai.ContextWindowSourceFallback
 	decision.LastInput = meta.LastRequestInputTokens
 	decision.ProjectedNextInput = ProjectedNextInput(
 		meta.LastRequestInputTokens,
@@ -48,7 +49,7 @@ func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fal
 	)
 
 	if window > 0 {
-		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, modelUsesReasoningBudget(model))
+		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, ai.ModelUsesReasoningBudget(model))
 	}
 
 	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.
@@ -82,7 +83,7 @@ func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fal
 	return decision
 }
 
-func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, currentModel string, inputTokens int, windows ContextWindowResolver) TriggerDecision {
+func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, currentModel string, inputTokens int, windows ai.ContextWindowResolver) TriggerDecision {
 	decision := TriggerDecision{}
 
 	if policy == nil || meta == nil || inputTokens <= 0 {
@@ -99,13 +100,13 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 	window, source := windows.Lookup(model)
 
 	decision.ContextWindow = window
-	decision.UsedFallbackWindow = source == ContextWindowSourceFallback
+	decision.UsedFallbackWindow = source == ai.ContextWindowSourceFallback
 	decision.LastInput = inputTokens
 	decision.ProjectedNextInput = inputTokens
 
 	if window > 0 {
-		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, modelUsesReasoningBudget(model))
-		decision.AdmissionLimit = admissionLimit(policy, model, window, source)
+		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, ai.ModelUsesReasoningBudget(model))
+		decision.AdmissionLimit = admissionLimit(policy, model, windows)
 	}
 
 	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.
@@ -140,48 +141,21 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 }
 
 // InputAdmissionLimit는 압축할 대화가 없어도 지켜야 하는 현재 입력 상한이며 context window를 모르면 0이다.
-func InputAdmissionLimit(policy *memtypes.BudgetPolicy, model string, windows ContextWindowResolver) int {
+func InputAdmissionLimit(policy *memtypes.BudgetPolicy, model string, windows ai.ContextWindowResolver) int {
 	if policy == nil {
 		return 0
 	}
 
-	window, source := windows.Lookup(model)
-
-	return admissionLimit(policy, model, window, source)
+	return admissionLimit(policy, model, windows)
 }
 
-func admissionLimit(policy *memtypes.BudgetPolicy, model string, window int, source ContextWindowSource) int {
-	if window <= 0 {
+func admissionLimit(policy *memtypes.BudgetPolicy, model string, windows ai.ContextWindowResolver) int {
+	limit := windows.InputTokenLimit(model)
+	if limit <= 0 {
 		return 0
 	}
 
-	// Argon의 작은 window는 대화 압축 정책이지 영상 등 현재 입력의 최대 크기가 아니다.
-	// 운영자가 지정한 override와 다른 모델의 기존 제한은 그대로 유지한다.
-	if source == ContextWindowSourceKnown && strings.EqualFold(model, "gemini-4-argon") {
-		window = argonInputTokenLimit
-	}
-
-	_, _, emergency := policy.Thresholds(window, modelUsesReasoningBudget(model))
+	_, _, emergency := policy.Thresholds(limit, ai.ModelUsesReasoningBudget(model))
 
 	return emergency
-}
-
-func modelUsesReasoningBudget(model string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(model))
-	if normalized == "" {
-		return false
-	}
-
-	// Claude 5.x는 thinking을 끌 수 없어 출력 예약을 reasoning 기준으로 잡는다.
-	if IsGPT56Family(normalized) || IsClaudeFamily(normalized) {
-		return true
-	}
-
-	for _, hint := range []string{"thinking", "reasoning", "codex"} {
-		if strings.Contains(normalized, hint) {
-			return true
-		}
-	}
-
-	return false
 }

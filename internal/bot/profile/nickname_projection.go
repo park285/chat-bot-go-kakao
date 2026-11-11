@@ -8,8 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 )
 
 const (
@@ -129,7 +127,7 @@ func (s *PostgresNicknameProjectionStore) lookupProjectionRows(ctx context.Conte
 }
 
 func projectionLookupRowsToResults(rows []nicknameProjectionLookupRow) []NicknameLookupResult {
-	byUser := make(map[string][]chatstats.NicknameHistoryEntry)
+	byUser := make(map[string][]NicknameHistoryEntry)
 	order := make([]string, 0)
 
 	for _, row := range rows {
@@ -164,7 +162,7 @@ func projectionLookupRowsToResults(rows []nicknameProjectionLookupRow) []Nicknam
 			createdAtMs = row.CreatedAtMS.Int64
 		}
 
-		byUser[userID] = append(byUser[userID], chatstats.NicknameHistoryEntry{
+		byUser[userID] = append(byUser[userID], NicknameHistoryEntry{
 			OldNickname: previous,
 			NewNickname: current,
 			Timestamp:   NormalizeEventTimestamp(createdAtMs),
@@ -178,7 +176,7 @@ func projectionLookupRowsToResults(rows []nicknameProjectionLookupRow) []Nicknam
 
 		results = append(results, NicknameLookupResult{
 			UserID:   userID,
-			Nickname: latestNicknameFromHistory(history),
+			Nickname: LatestNicknameFromHistory(history),
 			History:  history,
 		})
 	}

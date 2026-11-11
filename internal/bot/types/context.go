@@ -52,21 +52,6 @@ func (m *MessageContext) OutboundThread() (string, int) {
 	return strings.TrimSpace(m.ThreadID), m.ThreadScope
 }
 
-// SessionStoreKeys는 resolver가 확정한 관리형 session_id만 저장소에 전달한다.
-type SessionStoreKeys struct {
-	RoomID   string
-	ThreadID string
-	UserID   string
-}
-
-func (m *MessageContext) SessionKeyArgs() SessionStoreKeys {
-	if m == nil {
-		return SessionStoreKeys{}
-	}
-
-	return SessionStoreKeys{RoomID: m.ActiveSessionID}
-}
-
 // SessionThreadKey는 비질문 기능의 기존 scope를 반환한다. 질문 root 분리는 sessioncmd의 질문 resolver가 소유한다.
 func (m *MessageContext) SessionThreadKey() string {
 	if m == nil {

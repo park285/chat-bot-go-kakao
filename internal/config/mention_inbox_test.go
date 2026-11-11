@@ -102,6 +102,23 @@ func TestValidateBotMentionInboxAcceptsCanonicalRoomAndUserOptOuts(t *testing.T)
 	}
 }
 
+func TestValidateBotMentionInboxRejectsPruneSettingsWhenDisabled(t *testing.T) {
+	cfg := &Config{
+		MentionInboxEnabled:        false,
+		MentionInboxRetention:      0,
+		MentionInboxPruneInterval:  0,
+		MentionInboxPruneBatchSize: 10001,
+	}
+
+	problems := strings.Join(cfg.validateBotMentionInbox(), "; ")
+
+	for _, key := range []string{"MENTION_INBOX_RETENTION", "MENTION_INBOX_PRUNE_INTERVAL", "MENTION_INBOX_PRUNE_BATCH_SIZE"} {
+		if !strings.Contains(problems, key) {
+			t.Fatalf("validateBotMentionInbox() = %q, want %s failure while disabled", problems, key)
+		}
+	}
+}
+
 func TestApplyBotMentionInboxEnvConfigAllowsZeroRecentWindow(t *testing.T) {
 	t.Setenv("MENTION_INBOX_RECENT_WINDOW", "0s")
 

@@ -68,7 +68,6 @@ func (p *mathParser) scripts(value mathValue, depth int) (mathValue, bool) {
 	return value, true
 }
 
-// limits 계열은 연산자의 첨자 배치만 바꾸며 일반 변수 뒤에서는 미지원 원문으로 남긴다.
 func (p *mathParser) operatorLimits(value mathValue) mathValue {
 	if !value.operator {
 		return value

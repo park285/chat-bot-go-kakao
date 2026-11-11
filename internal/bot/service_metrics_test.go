@@ -8,6 +8,8 @@ import (
 )
 
 type stubMetrics struct {
+	noopBotMetrics
+
 	askAccepted                 int
 	ignored                     int
 	usageReplies                int

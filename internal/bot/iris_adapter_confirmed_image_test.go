@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -228,7 +228,7 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	client := testutil.NewIrisClient(t, server, "bot-token",
 		iris.WithHTTPClient(server.Client()),
 	)
-	sender := image.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
+	sender := irisreply.NewConfirmedIrisImageReplySender(client, slog.New(slog.DiscardHandler))
 
 	sender.SetPollInterval(5 * time.Millisecond)
 	sender.SetPollTimeout(time.Second)
@@ -244,7 +244,6 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	assert.GreaterOrEqual(t, state.statusCount, wantPolls)
 }
 
-// testConfirmedImageClientRequestID는 canonical message identity에서 만든 것과 같은 형식의 고정 식별자다.
 // 빈 clientRequestId는 전송 경계에서 거절되므로 확인 경로 테스트는 항상 식별자를 싣는다.
 const testConfirmedImageClientRequestID = "chatbotgo:v1:test-image:image:0"
 

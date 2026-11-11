@@ -1,10 +1,8 @@
 package openaicompat
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"encoding/base64"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -20,15 +18,17 @@ import (
 )
 
 type imageGenerationStreamState struct {
-	usage            ai.TokenUsage
-	usageReported    bool
-	text             boundedTextAccumulator
-	imageData        []byte
-	partialImageData []byte
-	mimeType         string
-	model            string
-	completed        bool
-	done             bool
+	sseStreamOrder
+
+	usage         ai.TokenUsage
+	usageReported bool
+	text          boundedTextAccumulator
+	imageData     []byte
+	// imageResult는 imageData로 푼 base64 원문이다. completed 응답이 같은 원문을 다시 실어 오면 또 풀지 않는다.
+	imageResult string
+	mimeType    string
+	model       string
+	completed   bool
 }
 
 func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, requestedModel, outputFormat string) (*ai.ImageGenerationResult, error) {
@@ -56,7 +56,7 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, contentFreeProviderStatusError("image generation streaming", resp.StatusCode)
+		return nil, imageStreamStatusError(resp)
 	}
 
 	state, err := c.consumeImageGenerationSSEStream(resp.Body, requestedModel, outputFormat)
@@ -76,50 +76,28 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 		Usage:         state.usage,
 		UsageReported: state.usageReported,
 		Text:          strings.TrimSpace(state.text.String()),
-		ImageData:     append([]byte(nil), state.imageData...),
+		ImageData:     state.imageData,
 		MIMEType:      state.mimeType,
 		Model:         strings.TrimSpace(state.model),
 	}, nil
 }
 
+func imageStreamStatusError(resp *http.Response) *ai.ProviderStatusError {
+	statusErr := providerStatusErrorFromBody("image generation streaming", resp.StatusCode, readStreamErrorBody(resp.Body))
+
+	statusErr.RequestID = resp.Header.Get(providerRequestIDHeader)
+
+	return statusErr
+}
+
 func (c *Client) consumeImageGenerationSSEStream(body io.Reader, requestedModel, outputFormat string) (*imageGenerationStreamState, error) {
-	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
-
 	state := &imageGenerationStreamState{model: strings.TrimSpace(requestedModel)}
-	event := sseEventBuffer{}
 
-	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			if err := processImageGenerationSSEEvent(state, event.eventType, event.dataLines, outputFormat); err != nil {
-				return nil, fmt.Errorf("process image generation sse event: %w", err)
-			}
-
-			event.reset()
-
-			continue
-		}
-
-		if err := event.addLine(line); err != nil {
-			return nil, fmt.Errorf("buffer image generation sse event: %w", err)
-		}
-	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scan image generation streaming response: %w", err)
-	}
-
-	if err := processImageGenerationSSEEvent(state, event.eventType, event.dataLines, outputFormat); err != nil {
-		return nil, fmt.Errorf("process trailing image generation sse event: %w", err)
+	if err := readResponseSSE(body, &state.sseStreamOrder, state.sseHandlers(outputFormat)); err != nil {
+		return nil, err
 	}
 
 	return state, nil
-}
-
-type imageGenerationTextDeltaEvent struct {
-	Type  string `json:"type"`
-	Delta string `json:"delta"`
 }
 
 type imageGenerationOutputItemDoneEvent struct {
@@ -132,122 +110,31 @@ type imageGenerationCompletedEvent struct {
 	Response *responses.Response `json:"response"`
 }
 
-type imageGenerationPartialImageEvent struct {
-	Type            string `json:"type"`
-	PartialImageB64 string `json:"partial_image_b64"`
-}
+// 이미지 스트림의 종단은 response.completed뿐이다.
+func (state *imageGenerationStreamState) sseHandlers(outputFormat string) responseSSEHandlers {
+	return responseSSEHandlers{semantic: map[string]sseEventHandler{
+		outputTextDeltaEventType: func(envelope responseStreamEnvelope, _ string) (bool, error) {
+			if err := appendOutputTextDelta(&state.text, envelope); err != nil {
+				return false, fmt.Errorf("process image generation text delta: %w", err)
+			}
 
-type imageGenerationEventEnvelope struct {
-	Type string `json:"type"`
-}
+			return false, nil
+		},
+		"response.output_item.done": func(_ responseStreamEnvelope, payload string) (bool, error) {
+			if err := processImageGenerationOutputItemDone(state, payload, outputFormat); err != nil {
+				return false, fmt.Errorf("process image generation output item done: %w", err)
+			}
 
-func processImageGenerationSSEEvent(state *imageGenerationStreamState, eventType string, dataLines []string, outputFormat string) error {
-	if len(dataLines) == 0 {
-		return nil
-	}
+			return false, nil
+		},
+		responseCompletedEventType: func(_ responseStreamEnvelope, payload string) (bool, error) {
+			if err := processImageGenerationCompleted(state, payload, outputFormat); err != nil {
+				return false, fmt.Errorf("process image generation completed: %w", err)
+			}
 
-	payload := strings.Join(dataLines, "\n")
-	isDone := payload == "[DONE]"
-
-	if isDone && strings.TrimSpace(eventType) != "" {
-		return fmt.Errorf("semantic header on image generation [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	if isDone {
-		if !state.completed || state.done {
-			return fmt.Errorf("invalid image generation [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
-		}
-
-		state.done = true
-
-		return nil
-	}
-
-	if state.completed {
-		return fmt.Errorf("semantic image event after terminal state: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	effectiveType, err := resolveImageGenerationEventType(eventType, payload)
-	if err != nil {
-		return fmt.Errorf("resolve image generation event type: %w", err)
-	}
-
-	if err := processKnownImageGenerationSSEEvent(state, effectiveType, payload, outputFormat); err != nil {
-		return fmt.Errorf("process known image generation sse event: %w", err)
-	}
-
-	return nil
-}
-
-func resolveImageGenerationEventType(eventType, payload string) (string, error) {
-	var envelope imageGenerationEventEnvelope
-
-	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {
-		return "", fmt.Errorf("decode image generation event envelope: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	payloadType := strings.TrimSpace(envelope.Type)
-	if payloadType == "" {
-		return "", fmt.Errorf("missing image generation event type: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	headerType := strings.TrimSpace(eventType)
-	if headerType != "" && headerType != payloadType {
-		return "", fmt.Errorf("image generation event type mismatch: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	return payloadType, nil
-}
-
-func processKnownImageGenerationSSEEvent(state *imageGenerationStreamState, eventType, payload, outputFormat string) error {
-	switch eventType {
-	case "response.output_text.delta":
-		if err := processImageGenerationTextDelta(state, payload); err != nil {
-			return fmt.Errorf("process image generation text delta: %w", err)
-		}
-
-		return nil
-	case "response.output_item.done":
-		if err := processImageGenerationOutputItemDone(state, payload, outputFormat); err != nil {
-			return fmt.Errorf("process image generation output item done: %w", err)
-		}
-
-		return nil
-	case responseCompletedEventType:
-		if err := processImageGenerationCompleted(state, payload, outputFormat); err != nil {
-			return fmt.Errorf("process image generation completed: %w", err)
-		}
-
-		return nil
-	case "response.image_generation_call.partial_image":
-		if err := processImageGenerationPartialImage(state, payload, outputFormat); err != nil {
-			return fmt.Errorf("process image generation partial image: %w", err)
-		}
-
-		return nil
-	case bareErrorEventType, "response.error", "response.failed", "response.incomplete":
-		if err := validateStreamEventType(eventType, payload); err != nil {
-			return fmt.Errorf("validate image generation failure event: %w", err)
-		}
-
-		return fmt.Errorf("%w: %s", ai.ErrStreamFailed, eventType)
-	default:
-		return nil
-	}
-}
-
-func processImageGenerationTextDelta(state *imageGenerationStreamState, payload string) error {
-	var event imageGenerationTextDeltaEvent
-
-	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil || event.Type != "response.output_text.delta" {
-		return fmt.Errorf("decode image generation text delta: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	if err := state.text.writeDelta(event.Delta); err != nil {
-		return fmt.Errorf("append image generation text delta: %w", err)
-	}
-
-	return nil
+			return true, nil
+		},
+	}}
 }
 
 func processImageGenerationOutputItemDone(state *imageGenerationStreamState, payload, outputFormat string) error {
@@ -284,28 +171,6 @@ func processImageGenerationCompleted(state *imageGenerationStreamState, payload,
 	return nil
 }
 
-func processImageGenerationPartialImage(state *imageGenerationStreamState, payload, outputFormat string) error {
-	var event imageGenerationPartialImageEvent
-
-	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil || event.Type != "response.image_generation_call.partial_image" {
-		return fmt.Errorf("decode image generation partial image event: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	if strings.TrimSpace(event.PartialImageB64) == "" {
-		return nil
-	}
-
-	imageData, err := base64.StdEncoding.DecodeString(event.PartialImageB64)
-	if err != nil {
-		return fmt.Errorf("decode image generation partial image: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	state.partialImageData = imageData
-	state.mimeType = imageGenerationMIMEType(outputFormat)
-
-	return nil
-}
-
 func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, response *responses.Response, outputFormat string) error {
 	completion := openaipreset.CompletionFromResponse(response, state.model)
 
@@ -322,7 +187,7 @@ func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, 
 		}
 	}
 
-	imageData, mimeType, err := extractGeneratedImage(response, outputFormat)
+	imageData, mimeType, err := extractGeneratedImage(response, outputFormat, state.imageResult)
 	if err != nil {
 		if errors.Is(err, ai.ErrNoGeneratedImage) {
 			return nil
@@ -342,16 +207,18 @@ func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, 
 func consumeImageGenerationOutputItem(state *imageGenerationStreamState, item *responses.ResponseOutputItemUnion, outputFormat string) error {
 	switch item.Type {
 	case "image_generation_call":
-		if !hasFinalGeneratedImageResult(item.AsImageGenerationCall()) {
+		imageCall := item.AsImageGenerationCall()
+		if !hasFinalGeneratedImageResult(imageCall) {
 			return nil
 		}
 
-		imageData, mimeType, err := extractGeneratedImageFromOutputItem(item, outputFormat)
+		imageData, mimeType, err := extractGeneratedImageFromOutputItem(imageCall, outputFormat)
 		if err != nil {
 			return fmt.Errorf("extract generated image from output item: %w", err)
 		}
 
 		state.imageData = imageData
+		state.imageResult = imageCall.Result
 		state.mimeType = mimeType
 	case payloadTypeMessage:
 		if state.text.Len() == 0 {

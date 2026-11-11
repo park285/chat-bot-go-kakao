@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/park285/iris-client-go/v5/webhook"
-	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
@@ -36,22 +35,22 @@ func imageMetaFromMessageContext(meta *types.MessageContext) *types.MessageConte
 
 type imageDrawBridgeAdapter struct{ s *Service }
 
-func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool) {
-	a.s.controllers.draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt, observeAccepted)
+func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEdit(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
+	a.s.controllers.draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, prompt)
 }
 
-func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool) {
-	a.s.controllers.draw.HandleIncomingDrawImageEditBlob(ctx, meta, prompt, observeAccepted, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
+func (a *imageDrawBridgeAdapter) HandleIncomingDrawImageEditSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
+	a.s.controllers.draw.HandleIncomingDrawImageEditBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
 	})
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImage(ctx context.Context, meta *types.MessageContext, imageURL, prompt string) {
-	draw.NewThreadReferenceHandler(a.s.controllers.draw).HandleIncomingDrawImage(ctx, meta, imageURL, prompt)
+	a.s.controllers.draw.HandleIncomingThreadReferencedDrawImage(ctx, meta, imageURL, prompt)
 }
 
 func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImageSource(ctx context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
-	draw.NewThreadReferenceHandler(a.s.controllers.draw).HandleIncomingDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
+	a.s.controllers.draw.HandleIncomingThreadReferencedDrawImageBlob(ctx, meta, prompt, func(loadCtx context.Context) (types.ImageDownloadResult, error) {
 		return assembleDrawImageSource(loadCtx, a.s.mediaAssembler, source)
 	})
 }
@@ -72,21 +71,13 @@ func (a *imageAnswerBridgeAdapter) RunImageAnswerPipeline(ctx context.Context, m
 	a.s.runImageAnswer(ctx, &imageAnswerRequest{prompt: prompt, meta: *meta}, prepare)
 }
 
-func (a *imageAnswerBridgeAdapter) SupportsVision() bool {
-	return a.s != nil && a.s.generator != nil
-}
-
 type imageAnswerRequest struct {
 	prompt string
 	meta   types.MessageContext
 }
 
 func (r serviceRuntime) ResolveImageSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
-	if r.catalog == nil {
-		return true
-	}
-
-	release, ok := r.acquireUserLock(ctx, meta, types.LockScopeSession, sessionResolveLockTimeout)
+	release, ok := r.acquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {
 		return false
 	}
@@ -102,30 +93,13 @@ func (r serviceRuntime) EnqueueImageJob(ctx context.Context, meta *types.Message
 	})
 }
 
-func (r serviceRuntime) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
-	evaluation, err := r.guard.Check(req)
-	if err != nil {
-		return evaluation, fmt.Errorf("check image prompt guard: %w", err)
-	}
-
-	return evaluation, nil
-}
-
-func (r serviceRuntime) DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-	result, err := r.downloadImageFn(ctx, imageURL)
-	if err != nil {
-		return nil, fmt.Errorf("download image: %w", err)
-	}
-
-	return result, nil
-}
-
 func imageDepsVal(s *Service) image.Deps {
 	return image.Deps{
 		Runtime: serviceRuntime{s},
 
 		ObservedImages: s.observedImages,
 		MediaAssembler: s.mediaAssembler,
+		Guard:          s.guard,
 		Metrics:        s.metrics,
 		Messages:       s.messages,
 		Logger:         s.logger,
@@ -201,7 +175,6 @@ func newImagePackageController(s *Service) image.Controller {
 }
 
 type serviceImageDeps struct {
-	imageGen       ImageGenerator
 	observedImages imageobserved.Repository
 	mediaAssembler *media.Assembler
 	drawStates     draw.StateRepository
@@ -229,7 +202,6 @@ func newServiceImageDeps(opts *Options) (serviceImageDeps, error) {
 	}
 
 	return serviceImageDeps{
-		imageGen:       opts.ImageGen,
 		observedImages: opts.ObservedImageStore,
 		mediaAssembler: mediaAssembler,
 		drawStates:     opts.DrawStateStore,

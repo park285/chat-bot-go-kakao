@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -18,7 +19,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-// 독립 root A/B를 분리하고 같은 root 재처리는 원래 metadata를 복원한다.
 func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testing.T) {
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
 	ctx := t.Context()
@@ -126,7 +126,7 @@ func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPos
 
 	usageRepo := usage.NewRepository(db)
 	service := &Service{
-		serviceCoreDeps: &serviceCoreDeps{},
+		serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)},
 		questionStatus: question.State{
 			Usage: usageRepo, WriteTimeout: time.Second,
 		},
@@ -167,7 +167,6 @@ func seedContinuitySessions(
 	}
 }
 
-// 기존에 공유된 root 세션의 staged reply도 다른 exact owner를 덮어쓸 수 없다.
 func legacyContinuityQ1(
 	roomID string,
 	userID string,
@@ -217,10 +216,6 @@ func resolveContinuityQ2(
 
 	if q2.ActiveSessionID != rootID || catalog.activeSessionID != rootID {
 		t.Fatalf("Q2 restored session = meta:%q pointer:%q, want root %q", q2.ActiveSessionID, catalog.activeSessionID, rootID)
-	}
-
-	if keys := q2.SessionKeyArgs(); keys.RoomID != rootID || keys.ThreadID != "" || keys.UserID != "" {
-		t.Fatalf("Q2 history keys = %#v, want managed session root key", keys)
 	}
 }
 
@@ -272,7 +267,6 @@ func seedRootOpenedSession(
 	}
 }
 
-// 배포 전에 origin 밖의 root에서 생성된 답변도 기존 implicit alias로 이어갈 수 있어야 한다.
 func legacyRootOpenedQ1(
 	roomID, userID, rootID, originID, replyThread string,
 ) *types.MessageContext {
@@ -291,7 +285,7 @@ func stageRootOpenedA1(t *testing.T, db *pgxpool.Pool, q1 *types.MessageContext)
 	t.Helper()
 
 	service := &Service{
-		serviceCoreDeps: &serviceCoreDeps{},
+		serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)},
 		questionStatus: question.State{
 			Usage: usage.NewRepository(db), WriteTimeout: time.Second,
 		},
@@ -339,10 +333,6 @@ func resolveRootOpenedQ2(
 	if catalog.createIndex != 0 {
 		t.Fatalf("CreateSession calls = %d, want 0 for root-opened thread continuation", catalog.createIndex)
 	}
-
-	if keys := q2.SessionKeyArgs(); keys.RoomID != rootID || keys.ThreadID != "" || keys.UserID != "" {
-		t.Fatalf("Q2 history keys = %#v, want managed session root key", keys)
-	}
 }
 
 type continuityCatalog struct {
@@ -351,7 +341,7 @@ type continuityCatalog struct {
 	createIndex       int
 }
 
-func (catalog *continuityCatalog) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
+func (catalog *continuityCatalog) CreateSession(_ context.Context, _, _, sessionID string) (session.SessionRef, error) {
 	if catalog.createIndex >= len(catalog.createdSessionIDs) {
 		return session.SessionRef{}, fmt.Errorf("continuity catalog session fixture exhausted at %d", catalog.createIndex)
 	}

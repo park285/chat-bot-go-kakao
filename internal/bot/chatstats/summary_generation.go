@@ -11,7 +11,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
 func summaryPromptThreadID(threadID string) string {
@@ -28,7 +28,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 		return "", fmt.Errorf("filter chat summary messages: %w", err)
 	}
 
-	if rejectedFields > 0 && c.Deps.Logger != nil {
+	if rejectedFields > 0 {
 		c.Deps.Logger.Warn("chat_summary_content_omitted", slog.Int("rejected_fields", rejectedFields))
 	}
 
@@ -52,7 +52,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 		return "", fmt.Errorf("render chat summary user prompt: %w", err)
 	}
 
-	generationCtx, cancel := c.Deps.NewGenerationContext(ctx, c.Deps.GenerationTimeout)
+	generationCtx, cancel := context.WithTimeout(ctx, c.Deps.JobTimeout)
 	defer cancel()
 
 	messagesForGeneration := []ai.Message{
@@ -61,7 +61,7 @@ func (c Controller) generateChatSummary(ctx context.Context, scope Scope, messag
 		{Role: "user", Content: userPrompt},
 	}
 
-	protection, err := bottypes.NewGenerationProtection(messagesForGeneration)
+	protection, err := prompt.NewGenerationProtection(messagesForGeneration)
 	if err != nil {
 		return "", fmt.Errorf("create chat summary generation protection: %w", err)
 	}

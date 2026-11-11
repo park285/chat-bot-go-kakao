@@ -3,8 +3,7 @@ package draw
 import (
 	"context"
 	"log/slog"
-	"sync"
-	"time"
+	"strings"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
@@ -14,19 +13,40 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-const (
-	drawImageRefreshAfterEdits = 4
-	lockSlack                  = 15 * time.Second
-)
+const drawImageRefreshAfterEdits = 4
 
-func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	if s.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
+func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+	s.admitDraw(ctx, meta, parsed.Prompt, func(ctx context.Context) (drawGenerationRequest, bool) {
+		releaseAsk, ok := s.acquireDrawSnapshotLock(ctx, meta)
+		if !ok {
+			return drawGenerationRequest{}, false
+		}
 
+		systemInstruction := s.loadDrawSystemInstruction()
+		request, err := s.buildDrawGenerationRequest(ctx, meta, parsed.Prompt, systemInstruction)
+
+		releaseAsk()
+
+		if err != nil {
+			s.handleDrawGenerationError(ctx, meta, err)
+
+			return drawGenerationRequest{}, false
+		}
+
+		return request, true
+	})
+}
+
+// 모든 그림 요청이 거친다. 잠금은 세션 해석 → Draw 잠금 → build 안의 Ask·Image 스냅샷 잠금
+// 순서로 잡는다. 경로별 생성 요청과 그 실패 안내는 build가 맡고, Draw 잠금 해제 책임은 enqueue가 인수한다.
+func (s Controller) admitDraw(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	build func(context.Context) (drawGenerationRequest, bool),
+) {
 	if reflectutil.IsNil(s.Deps.ImageCreator) || reflectutil.IsNil(s.Deps.ImageReplier) {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.unavailable"), types.ReplyPolicy{
 			FailureLog: "send_draw_unavailable_message_failed",
@@ -35,7 +55,7 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 		return
 	}
 
-	if err := checkDrawGuard(s.Deps.Guard, parsed.Prompt, promptguard.SourceImagePrompt, promptguard.EnforcementInteractive); err != nil {
+	if err := checkDrawGuard(s.Deps.Guard, promptText, promptguard.SourceImagePrompt, promptguard.EnforcementInteractive); err != nil {
 		s.Deps.Runtime.HandleGuardFailure(ctx, meta, err)
 
 		return
@@ -53,37 +73,30 @@ func (s Controller) handleDrawImageCommand(ctx context.Context, meta *types.Mess
 
 	defer func() { releaseDrawLock(release) }()
 
-	releaseAsk, ok := s.acquireDrawSnapshotLock(ctx, meta)
+	request, ok := build(ctx)
 	if !ok {
 		return
 	}
 
-	systemInstruction := s.loadDrawSystemInstruction()
-	request, err := s.buildDrawGenerationRequest(ctx, meta, parsed.Prompt, systemInstruction)
-
-	releaseAsk()
-
-	if err != nil {
-		s.handleDrawGenerationError(ctx, meta, err)
-
-		return
-	}
-
-	acceptedMessageKey := drawAcceptedMessageKey(request)
 	// enqueue는 거절/예약 실패를 포함해 해제 책임을 인수한다.
 	jobRelease := release
 
 	release = nil
 
-	if !s.enqueueDraw(ctx, meta, parsed.Prompt, request, acceptedMessageKey, jobRelease) {
-		s.Deps.Runtime.NotifyDrawQueueFull(ctx, meta, "send_draw_queue_full_message_failed")
-
-		return
+	if !s.enqueueDrawJob(ctx, meta, promptText, request, drawAcceptedMessageKey(request), jobRelease) {
+		s.Deps.Runtime.NotifyQueueFull(ctx, meta, "bot.draw.queue_full", "send_draw_queue_full_message_failed")
 	}
 }
 
-func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	s.handleDrawImageCommand(ctx, meta, parsed)
+// 업로드·스레드 참조 경로만 수락 절차 전에 이 빈 UserID 거절을 거친다.
+func (s Controller) rejectMissingDrawUser(meta *types.MessageContext) bool {
+	if strings.TrimSpace(meta.UserID) != "" {
+		return false
+	}
+
+	s.Deps.Runtime.ObserveIgnoredCommand()
+
+	return true
 }
 
 func drawAcceptedMessageKey(request drawGenerationRequest) string {
@@ -94,17 +107,8 @@ func drawAcceptedMessageKey(request drawGenerationRequest) string {
 	return "bot.draw.accepted"
 }
 
-func (s Controller) enqueueDraw(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest, acceptedMessageKey string, release func()) bool {
-	return s.enqueueDrawJob(ctx, meta, promptText, request, acceptedMessageKey, release, true)
-}
-
-func (s Controller) enqueueDrawEdit(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest, release func(), observeAccepted bool) bool {
-	return s.enqueueDrawJob(ctx, meta, promptText, request, "bot.draw.edit_accepted", release, observeAccepted)
-}
-
 type drawJobState struct {
 	started           bool
-	admissionDenied   bool
 	providerAttempted bool
 	operation         quota.DrawOperation
 	result            quota.DrawState
@@ -117,15 +121,7 @@ func (s Controller) enqueueDrawJob(
 	request drawGenerationRequest,
 	acceptedMessageKey string,
 	release func(),
-	observeAccepted bool,
 ) bool {
-	if s.Deps.DrawPool == nil {
-		releaseDrawLock(release)
-
-		return false
-	}
-
-	jobMeta := cloneMessageContext(meta)
 	jobRequest := cloneDrawGenerationRequest(request)
 	reservation, ok := s.reserveDrawQuota(ctx, meta)
 
@@ -139,42 +135,26 @@ func (s Controller) enqueueDrawJob(
 		releaseDrawLock(release)
 
 		if reservation.State == quota.DrawReserved || reservation.State == quota.DrawProviderStarted || reservation.State == quota.DrawUnknown {
-			webhookinbox.ReportProcessingUnknown(ctx)
+			s.Deps.Runtime.ReportProcessingUnknown(ctx)
 		}
 
 		return true
 	}
 
 	state := &drawJobState{operation: reservation}
-	finishInbox := webhookinbox.BeginManagedChild(ctx)
 
-	var finalizeOnce sync.Once
-
-	finalize := func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
-		finalizeOnce.Do(func() {
-			durableOutcome := s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, release, outcome)
-			finishInbox(durableOutcome)
-		})
-	}
-	job := workerpool.JobSpec{
-		Context:     ctx,
+	return s.Deps.Runtime.EnqueueDrawJob(ctx, meta, types.ManagedChildJob{
 		Kind:        drawJobKind(jobRequest),
 		Timeout:     s.Deps.JobTimeout,
 		MaxQueueAge: s.Deps.MaxQueueAge,
-		Run: func(jobCtx context.Context) {
-			s.executeDrawJob(jobCtx, jobMeta, promptText, jobRequest, acceptedMessageKey, observeAccepted, state)
+		Release:     release,
+		Run: func(jobCtx context.Context, jobMeta *types.MessageContext) {
+			s.executeDrawJob(jobCtx, jobMeta, promptText, jobRequest, acceptedMessageKey, state)
 		},
-		Finalize: func(cleanupCtx context.Context, outcome workerpool.JobOutcome) {
-			finalize(cleanupCtx, outcome)
+		Settle: func(cleanupCtx context.Context, jobMeta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
+			return s.finalizeDrawJob(cleanupCtx, jobMeta, reservation, state, outcome)
 		},
-	}
-
-	result := s.Deps.DrawPool.TrySubmitResult(job)
-	if !result.Accepted && !result.FinalizerClaimed {
-		finalize(context.WithoutCancel(ctx), workerpool.JobOutcomeRejected)
-	}
-
-	return result.Accepted
+	})
 }
 
 func (s Controller) executeDrawJob(
@@ -183,14 +163,11 @@ func (s Controller) executeDrawJob(
 	promptText string,
 	request drawGenerationRequest,
 	acceptedMessageKey string,
-	observeAccepted bool,
 	state *drawJobState,
 ) {
 	if s.Deps.AcquirePaidWork != nil {
 		releasePaidWork, admitted := s.Deps.AcquirePaidWork(ctx, meta)
 		if !admitted {
-			state.admissionDenied = true
-
 			return
 		}
 
@@ -199,10 +176,8 @@ func (s Controller) executeDrawJob(
 
 	state.started = true
 
-	if observeAccepted {
-		s.Deps.Metrics.ObserveDrawAccepted()
-		s.Deps.Metrics.ObserveBotAskAccepted()
-	}
+	s.Deps.Metrics.ObserveDrawAccepted()
+	s.Deps.Metrics.ObserveBotAskAccepted()
 
 	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get(acceptedMessageKey), types.ReplyPolicy{
 		FailureLog:   "send_draw_edit_accepted_message_failed",
@@ -224,11 +199,8 @@ func (s Controller) finalizeDrawJob(
 	meta *types.MessageContext,
 	reservation quota.DrawOperation,
 	state *drawJobState,
-	release func(),
 	outcome workerpool.JobOutcome,
 ) workerpool.JobOutcome {
-	defer releaseDrawLock(release)
-
 	remaining := reservation.Remaining
 	result := state.result
 
@@ -243,9 +215,7 @@ func (s Controller) finalizeDrawJob(
 	if err := s.Deps.Operations.FinishDraw(ctx, reservation, result); err != nil {
 		result = quota.DrawUnknown
 
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Error("draw_operation_finalize_failed", slog.Any("error", err))
-		}
+		s.Deps.Logger.Error("draw_operation_finalize_failed", slog.Any("error", err))
 	}
 
 	if result == quota.DrawReleased && remaining >= 0 {
@@ -263,7 +233,9 @@ func (s Controller) finalizeDrawJob(
 			s.sendDrawQuotaRemainingIfKnown(ctx, meta, remaining)
 		}
 
-		return webhookinbox.JobOutcomeUnknown
+		s.Deps.Runtime.ReportProcessingUnknown(ctx)
+
+		return outcome
 	}
 
 	switch outcome {
@@ -276,9 +248,6 @@ func (s Controller) finalizeDrawJob(
 	case workerpool.JobOutcomeStale, workerpool.JobOutcomeTimeout, workerpool.JobOutcomeCanceled:
 		s.sendDrawFailureReply(ctx, meta)
 	case workerpool.JobOutcomeSuccess, workerpool.JobOutcomeShutdown:
-		if state.admissionDenied {
-			s.sendDrawFailureReply(ctx, meta)
-		}
 	}
 
 	if state.started {
@@ -303,7 +272,7 @@ func drawJobKind(request drawGenerationRequest) string {
 }
 
 func logDrawQueueFull(logger *slog.Logger, meta *types.MessageContext) {
-	if logger == nil || meta == nil {
+	if meta == nil {
 		return
 	}
 
@@ -313,18 +282,10 @@ func logDrawQueueFull(logger *slog.Logger, meta *types.MessageContext) {
 	)
 }
 
-func (s Controller) handleDrawImageTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
-	if s.Deps.Runtime.RejectIfBanned(meta) {
-		return
-	}
-
+func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *types.MessageContext, _ parse.ParsedCommand) {
 	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.draw.usage"), types.ReplyPolicy{
 		FailureLog: "send_draw_usage_message_failed",
 	})
-}
-
-func (s Controller) HandleDrawImageTipCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	s.handleDrawImageTipCommand(ctx, meta, parsed)
 }
 
 func (s Controller) acquireDrawSnapshotLock(ctx context.Context, meta *types.MessageContext) (func(), bool) {

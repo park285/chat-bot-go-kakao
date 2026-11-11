@@ -126,7 +126,7 @@ func TestNewPprofListenerServesProfile(t *testing.T) {
 	cfg.AdminRateLimit = 100
 	cfg.AdminRateWindow = time.Minute
 
-	server := newPprofListener(cfg)
+	server := newPprofListener(cfg, newAdminAuthorizer(cfg))
 
 	if server.WriteTimeout != 0 {
 		t.Fatalf("WriteTimeout = %v, want 0 (profile?seconds=N must not be cut off)", server.WriteTimeout)

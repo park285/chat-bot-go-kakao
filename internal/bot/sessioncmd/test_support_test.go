@@ -8,13 +8,9 @@ import (
 	"testing"
 	"time"
 
-	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
 type ReplyCommand = types.ReplyCommand
@@ -94,7 +90,7 @@ type testSessionRuntime struct {
 	locker  userLocker
 }
 
-func (r testSessionRuntime) SendSessionReply(ctx context.Context, meta *types.MessageContext, message, _ string) bool {
+func (r testSessionRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, _ types.ReplyPolicy) bool {
 	if r.replier == nil {
 		return true
 	}
@@ -102,12 +98,12 @@ func (r testSessionRuntime) SendSessionReply(ctx context.Context, meta *types.Me
 	return r.replier.SendReply(ctx, ReplyCommand{RoomID: meta.RoomID, Message: message}) == nil
 }
 
-func (r testSessionRuntime) AcquireSessionUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool) {
+func (r testSessionRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, _ time.Duration) (func(), bool) {
 	if r.locker == nil {
 		return func() {}, true
 	}
 
-	handle, ok, err := r.locker.Acquire(ctx, userLockKey(meta, scope), ttl)
+	handle, ok, err := r.locker.Acquire(ctx, userLockKey(meta, scope), 0)
 	if err != nil || !ok {
 		return nil, false
 	}
@@ -128,7 +124,7 @@ func (r testSessionRuntime) ResolveActiveSessionUnderLock(ctx context.Context, m
 }
 
 func (r testSessionRuntime) AcquireTargetLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), error) {
-	release, ok := r.AcquireSessionUserLock(ctx, meta, scope, SessionLockTimeout)
+	release, ok := r.AcquireUserLock(ctx, meta, scope, 0)
 	if !ok {
 		return nil, fmt.Errorf("%s lock: %w", scope, ErrSessionTargetBusy)
 	}
@@ -137,33 +133,15 @@ func (r testSessionRuntime) AcquireTargetLock(ctx context.Context, meta *types.M
 }
 
 type stubSessionStore struct {
-	session     session.Session
-	loadErr     error
-	resetErr    error
-	resetCalls  int
-	resetRoom   string
-	resetThread string
-	resetUser   string
+	resetErr     error
+	resetCalls   int
+	resetSession string
 }
 
-func (s *stubSessionStore) Load(context.Context, string, string, string) (session.Session, error) {
-	return s.session, s.loadErr
-}
-
-func (s *stubSessionStore) AppendTurnPair(context.Context, string, string, string, string, string, ai.TokenUsage, string) error {
-	return nil
-}
-
-func (s *stubSessionStore) AppendTurnPairManaged(context.Context, string, string, string, string, string, ai.TokenUsage, string) error {
-	return nil
-}
-
-func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID string) error {
+func (s *stubSessionStore) Reset(_ context.Context, sessionID string) error {
 	s.resetCalls++
 
-	s.resetRoom = roomID
-	s.resetThread = threadID
-	s.resetUser = userID
+	s.resetSession = sessionID
 
 	return s.resetErr
 }
@@ -198,25 +176,4 @@ func userLockKey(meta *types.MessageContext, scope types.LockScope) string {
 	threadID := userlock.NormalizeLockKeyPart(meta.SessionThreadKey(), "thread-root")
 
 	return "bot:lock:" + string(scope) + ":" + roomID + ":" + threadID + ":" + userID
-}
-
-func promptCacheKey(meta *types.MessageContext) string {
-	if meta.ActiveSessionID != "" {
-		return "kakao:" + stringutil.TruncatedLogHash(meta.ActiveSessionID)
-	}
-
-	parts := []string{strings.TrimSpace(meta.RoomID), meta.SessionThreadKey(), strings.TrimSpace(meta.UserID)}
-	filtered := make([]string, 0, len(parts))
-
-	for _, part := range parts {
-		if part != "" {
-			filtered = append(filtered, part)
-		}
-	}
-
-	if len(filtered) == 0 {
-		return ""
-	}
-
-	return "kakao:" + stringutil.TruncatedLogHash(strings.Join(filtered, ":"))
 }

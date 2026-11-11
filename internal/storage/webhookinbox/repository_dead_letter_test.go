@@ -36,7 +36,7 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 		t.Fatalf("exhaust attempts: %v", execErr)
 	}
 
-	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Minute), 3, 1000)
+	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now(), 3, 1000)
 	if err != nil || recovery != (RecoveryResult{Retried: 1, Dead: 1}) {
 		t.Fatalf("RecoverExpiredClaims() = %#v, %v, want one retry and one dead, nil", recovery, err)
 	}

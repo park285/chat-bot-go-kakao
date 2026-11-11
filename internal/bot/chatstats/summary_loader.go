@@ -11,6 +11,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 )
@@ -30,8 +31,9 @@ type chatSummaryPageCursor struct {
 }
 
 type chatSummaryMessageCollector struct {
-	messages  []iris.RecentMessage
-	triggerID int64
+	messages        []iris.RecentMessage
+	triggerID       int64
+	progressMessage string
 }
 
 func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope) ([]iris.RecentMessage, bool, error) {
@@ -100,7 +102,7 @@ func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageCont
 		return nil, nil
 	}
 
-	collector := newChatSummaryMessageCollector(parseOptionalSummaryInt64(meta.ChatLogID))
+	collector := newChatSummaryMessageCollector(parseOptionalSummaryInt64(meta.ChatLogID), c.Deps.Messages.Get(chatSummaryProgressMessageKey))
 	collector.add(resp.Messages)
 
 	sortChatSummaryMessages(collector.messages)
@@ -109,21 +111,15 @@ func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageCont
 }
 
 func (c Controller) initialChatSummaryPageCursor(ctx context.Context, scope Scope) chatSummaryPageCursor {
-	if c.Deps.Cursors == nil {
-		return chatSummaryPageCursor{}
-	}
-
 	storedCursor, ok, err := c.Deps.Cursors.Load(ctx, scope)
 	if err != nil {
-		if c.Deps.Logger != nil {
-			c.Deps.Logger.Warn(
-				"chat_summary_cursor_load_failed",
-				slog.Any("error", err),
-				slog.String("room", scope.RoomID),
-				slog.String("user_id", privacylog.Ref(scope.UserID)),
-				slog.String("thread_id", scope.ThreadID),
-			)
-		}
+		c.Deps.Logger.Warn(
+			"chat_summary_cursor_load_failed",
+			slog.Any("error", err),
+			slog.String("room", scope.RoomID),
+			slog.String("user_id", privacylog.Ref(scope.UserID)),
+			slog.String("thread_id", scope.ThreadID),
+		)
 
 		return chatSummaryPageCursor{}
 	}
@@ -160,8 +156,8 @@ func hasChatSummaryMessages(resp *iris.RecentMessagesResponse) bool {
 	return resp != nil && len(resp.Messages) > 0
 }
 
-func newChatSummaryMessageCollector(triggerID int64) *chatSummaryMessageCollector {
-	return &chatSummaryMessageCollector{triggerID: triggerID}
+func newChatSummaryMessageCollector(triggerID int64, progressMessage string) *chatSummaryMessageCollector {
+	return &chatSummaryMessageCollector{triggerID: triggerID, progressMessage: progressMessage}
 }
 
 func (col *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
@@ -170,7 +166,7 @@ func (col *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 			continue
 		}
 
-		if !isUsefulChatSummaryMessage(msg.Message) {
+		if !isUsefulChatSummaryMessage(msg.Message, col.progressMessage) {
 			continue
 		}
 
@@ -235,17 +231,17 @@ func parseOptionalSummaryInt64(raw string) int64 {
 	return value
 }
 
-func isUsefulChatSummaryMessage(text string) bool {
+func isUsefulChatSummaryMessage(text, progressMessage string) bool {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return false
 	}
 
-	if trimmed == "!요약" || trimmed == "채팅 요약 중..." {
+	if parse.ParseCommand(trimmed).Kind == parse.CommandChatSummary || trimmed == strings.TrimSpace(progressMessage) {
 		return false
 	}
 
-	return !strings.HasPrefix(trimmed, "✅ 채팅 ")
+	return !strings.HasPrefix(trimmed, chatSummaryReplyHeading)
 }
 
 func maxChatSummaryMessageID(messages []iris.RecentMessage) int64 {

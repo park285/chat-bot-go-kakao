@@ -11,9 +11,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-func extractGeneratedImageFromOutputItem(item *responses.ResponseOutputItemUnion, outputFormat string) ([]byte, string, error) {
-	imageCall := item.AsImageGenerationCall()
-
+func extractGeneratedImageFromOutputItem(imageCall responses.ResponseOutputItemImageGenerationCall, outputFormat string) ([]byte, string, error) {
 	imageData, mimeType, err := decodeTerminalGeneratedImageCall(imageCall, outputFormat)
 	if err != nil {
 		return nil, "", fmt.Errorf("decode output item generated image: %w", err)
@@ -35,7 +33,11 @@ func decodeTerminalGeneratedImageCall(imageCall responses.ResponseOutputItemImag
 	return imageData, mimeType, nil
 }
 
-func decodeCompletedGeneratedImageCall(imageCall responses.ResponseOutputItemImageGenerationCall, outputFormat string) ([]byte, string, error) {
+// 호출자가 이미 풀어 보유한 원문(receivedResult)과 같은 result는 새 이미지가 아니므로 풀지 않고 ErrNoGeneratedImage로 넘긴다.
+func decodeCompletedGeneratedImageCall(
+	imageCall responses.ResponseOutputItemImageGenerationCall,
+	outputFormat, receivedResult string,
+) ([]byte, string, error) {
 	if strings.EqualFold(strings.TrimSpace(imageCall.Status), "failed") {
 		if strings.TrimSpace(imageCall.Result) != "" {
 			return nil, "", fmt.Errorf("failed completed response image has result: %w", ai.ErrMalformedProviderEnvelope)
@@ -46,6 +48,10 @@ func decodeCompletedGeneratedImageCall(imageCall responses.ResponseOutputItemIma
 
 	if strings.TrimSpace(imageCall.Result) == "" {
 		return nil, "", fmt.Errorf("missing generated image result: %w", ai.ErrMalformedProviderEnvelope)
+	}
+
+	if imageCall.Result == receivedResult {
+		return nil, "", ai.ErrNoGeneratedImage
 	}
 
 	imageData, mimeType, err := decodeGeneratedImageResult(imageCall.Result, outputFormat)
@@ -71,7 +77,7 @@ func hasFinalGeneratedImageResult(imageCall responses.ResponseOutputItemImageGen
 	return (status == "" || status == responseStatusCompleted) && strings.TrimSpace(imageCall.Result) != ""
 }
 
-func extractGeneratedImage(response *responses.Response, outputFormat string) ([]byte, string, error) {
+func extractGeneratedImage(response *responses.Response, outputFormat, receivedResult string) ([]byte, string, error) {
 	if response == nil {
 		return nil, "", ai.ErrMalformedProviderEnvelope
 	}
@@ -91,7 +97,7 @@ func extractGeneratedImage(response *responses.Response, outputFormat string) ([
 
 		foundImageCall = true
 
-		decodedImage, decodedMIMEType, err := decodeCompletedGeneratedImageCall(item.AsImageGenerationCall(), outputFormat)
+		decodedImage, decodedMIMEType, err := decodeCompletedGeneratedImageCall(item.AsImageGenerationCall(), outputFormat, receivedResult)
 		if err != nil {
 			if errors.Is(err, ai.ErrNoGeneratedImage) {
 				continue

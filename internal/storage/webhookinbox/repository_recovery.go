@@ -83,7 +83,6 @@ func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts
 	return result, nil
 }
 
-// classifyLockedInbox는 잠근 inbox 행을 draw 증거와 함께 SQL로 분류해 복구 결정을 돌려준다.
 func (r *Repository) classifyLockedInbox(
 	ctx context.Context,
 	tx pgx.Tx,

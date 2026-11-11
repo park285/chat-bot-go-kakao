@@ -80,7 +80,7 @@ func TestNativeSearchRequirementAndCutoffAreNotSilentSuccess(t *testing.T) {
 	}
 }
 
-func TestNativeSearchDisableRetriesHonorsSingleHTTPAttempt(t *testing.T) {
+func TestNativeSearchSendsSingleHTTPAttempt(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
@@ -98,7 +98,7 @@ func TestNativeSearchDisableRetriesHonorsSingleHTTPAttempt(t *testing.T) {
 
 	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
 		Backend: genai.BackendVertexAI, APIKey: "test-key", HTTPClient: server.Client(),
-		HTTPOptions: genai.HTTPOptions{BaseURL: server.URL, APIVersion: "v1", RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(2)), InitialDelay: new(0.001)}},
+		HTTPOptions: clientHTTPOptions(server.URL, vertexAPIVersion),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,6 @@ func TestNativeSearchDisableRetriesHonorsSingleHTTPAttempt(t *testing.T) {
 	req := textRequest()
 
 	req.AllowWebSearch = true
-	req.DisableRetries = true
 
 	_, err = client.Complete(t.Context(), req)
 	if !errors.Is(err, ErrProviderRequest) || calls.Load() != 1 {

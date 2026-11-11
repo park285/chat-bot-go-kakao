@@ -13,7 +13,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
@@ -34,34 +33,30 @@ func (a *App) routes() http.Handler {
 	a.registerReadyRuntimeRoute(mux)
 
 	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
-		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
-
-		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
-		mux.Handle("/admin/analytics", admin.NewAnalyticsHandler(adminAuthorizer, a.analytics))
+		mux.Handle("/admin/analytics", admin.NewAnalyticsHandler(a.adminAuthorizer, a.analytics))
 
 		if a.metrics != nil && a.cfg.MetricsEnabled {
-			mux.Handle("/admin/metrics", adminAuthorizer.Wrap(admin.RoleViewer, a.metrics.Handler()))
+			mux.Handle("/admin/metrics", a.adminAuthorizer.Wrap(admin.RoleViewer, a.metrics.Handler()))
 		}
 
-		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
+		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(a.adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
 			// /ready/runtime과 같은 cache·시간 예산을 써서 console 관측 주기마다 의존성을 직접 호출하지 않고,
 			// 멈춘 의존성 하나가 응답을 console GET 예산 밖으로 밀어내지 않게 한다.
-			checkCtx, cancel := context.WithTimeout(ctx, a.readyTimeout())
+			checkCtx, cancel := context.WithTimeout(ctx, a.cfg.ReadyTimeout)
 			defer cancel()
 
 			status := a.cachedDependencyStatus(checkCtx)
 
 			return admin.BuildStatusResponse(a.cfg, a.metrics, status.Deps, status.Problems)
-		}, a.sessionTargets, audit.NewValkeyAuditLog(a.valkeyClient, a.cfg.AdminAuditMaxEntries, a.cfg.AdminAuditRetention), a.logger))
+		}, a.sessionTargets, a.adminAudit, a.logger))
 	}
 
 	runtimekit.RegisterHealthRoutes(mux, runtimekit.HealthRoutesOptions{
-		DependencyStatus: func(ctx context.Context) (admin.DependencyStatus, []string) {
+		DependencyStatus: func(ctx context.Context) (runtimekit.DependencyStatus, []string) {
 			status := a.publicReadyStatus(ctx)
 			return status.Deps, status.Problems
 		},
-		ReadyTimeout:           a.readyTimeout(),
-		ReadyIncludeDependency: false,
+		ReadyTimeout: a.cfg.ReadyTimeout,
 	})
 
 	return mux
@@ -81,9 +76,7 @@ func (a *App) registerReadyRuntimeRoute(mux *http.ServeMux) {
 	}
 
 	if a.cfg.AdminEnabled && strings.TrimSpace(a.cfg.AdminToken) != "" {
-		adminLimiter := newAdminRateLimiter(a.cfg.AdminRateLimit, a.cfg.AdminRateWindow)
-		adminAuthorizer := admin.NewAuthorizer(a.cfg.AdminToken, a.cfg.AdminUserIDs, a.cfg.AdminUserRoles, adminLimiter)
-		mux.Handle("/ready/runtime", adminAuthorizer.Wrap(admin.RoleViewer, http.HandlerFunc(a.readyRuntime)))
+		mux.Handle("/ready/runtime", a.adminAuthorizer.Wrap(admin.RoleViewer, http.HandlerFunc(a.readyRuntime)))
 
 		return
 	}
@@ -94,7 +87,7 @@ func (a *App) registerReadyRuntimeRoute(mux *http.ServeMux) {
 }
 
 func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
-	checkCtx, cancel := context.WithTimeout(r.Context(), a.readyTimeout())
+	checkCtx, cancel := context.WithTimeout(r.Context(), a.cfg.ReadyTimeout)
 	defer cancel()
 
 	status := a.cachedDependencyStatus(checkCtx)
@@ -105,22 +98,22 @@ func (a *App) readyRuntime(w http.ResponseWriter, r *http.Request) {
 		statusCode = http.StatusServiceUnavailable
 	}
 
-	writeJSON(w, statusCode, payload)
+	runtimekit.WriteJSON(w, statusCode, payload)
 }
 
 func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
-	checkCtx, cancel := context.WithTimeout(r.Context(), a.readyTimeout())
+	checkCtx, cancel := context.WithTimeout(r.Context(), a.cfg.ReadyTimeout)
 	defer cancel()
 
 	status := a.cachedDependencyStatus(checkCtx)
-	statusText := admin.ReadyStatusText(status.Problems)
+	statusText := runtimekit.ReadyStatusText(status.Problems)
 	statusCode := http.StatusOK
 
 	if statusText != readyStatusText {
 		statusCode = http.StatusServiceUnavailable
 	}
 
-	writeJSON(w, statusCode, map[string]string{"status": statusText})
+	runtimekit.WriteJSON(w, statusCode, map[string]string{"status": statusText})
 }
 
 func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
@@ -138,10 +131,6 @@ func (a *App) cachedDependencyStatus(ctx context.Context) runtimekit.DependencyS
 }
 
 func (a *App) publicReadyStatus(_ context.Context) runtimekit.DependencyStatusSnapshot {
-	if a == nil || a.readyCache == nil {
-		return runtimekit.DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
-	}
-
 	deps, problems, ok := a.readyCache.Load(time.Now().UTC())
 	if !ok {
 		return runtimekit.DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
@@ -150,26 +139,18 @@ func (a *App) publicReadyStatus(_ context.Context) runtimekit.DependencyStatusSn
 	return runtimekit.DependencyStatusSnapshot{Deps: deps, Problems: problems}
 }
 
-func (a *App) readyTimeout() time.Duration {
-	if a == nil || a.cfg == nil || a.cfg.ReadyTimeout <= 0 {
-		return 4 * time.Second
-	}
-
-	return a.cfg.ReadyTimeout
-}
-
 func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaPool *pgxpool.Pool) runtimekit.DependencyStatusSnapshot {
 	checks := []runtimekit.DependencyCheck{
 		runtimekit.NewValkeyDependencyCheck(valkeyClient),
-		runtimekit.NewDependencyCheck("iris", irisReady, func(report *admin.DependencyStatus) { report.Iris = true }),
+		runtimekit.NewDependencyCheck("iris", irisReady, func(report *runtimekit.DependencyStatus) { report.Iris = true }),
 	}
 
 	if metadataPool != nil {
-		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *admin.DependencyStatus) { report.Postgres = true }))
+		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *runtimekit.DependencyStatus) { report.Postgres = true }))
 	}
 
 	if quotaPool != nil {
-		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("quota-db", quotaPool, func(report *admin.DependencyStatus) {
+		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("quota-db", quotaPool, func(report *runtimekit.DependencyStatus) {
 			report.QuotaDB = true
 		}))
 	}
@@ -181,16 +162,13 @@ type irisPinger interface {
 	Ping(context.Context) error
 }
 
-// irisReadyState는 readiness 갱신 주기마다 반복되는 같은 실패를 한 번만 남기려고 직전 결과를 기억한다.
-// 2026-11-02 Iris 재시작 구간에 warmer가 시간당 최대 191건의 같은 실패를 남겼다. 갱신 주기 확인과 HTTP
-// read-through가 동시에 확인할 수 있으므로 전환 판단과 로그를 한 잠금 안에서 해, 마지막 로그가 실제 상태와 어긋나지 않게 한다.
+// 갱신 주기 확인과 HTTP read-through가 동시에 확인할 수 있으므로 전환 판단과 로그를 한 잠금 안에서 해, 마지막 로그가 실제 상태와 어긋나지 않게 한다.
 type irisReadyState struct {
 	mu       sync.Mutex
 	failing  bool
 	failures int64
 }
 
-// recordFailure는 성공→실패 전환만 남긴다. 상태를 넘기지 않은 수동 상태 조회는 매 실패를 남긴다.
 func (s *irisReadyState) recordFailure(logger *slog.Logger, err error) {
 	if s == nil {
 		logIrisReadyFailure(logger, err)
@@ -239,8 +217,7 @@ func logIrisReadyFailure(logger *slog.Logger, err error) {
 	}
 }
 
-// irisReadyProbe는 Iris /ready를 한 번만 확인한다. SDK Ping은 재시도·로그를 하지 않으므로 실패 원인은 여기서
-// 남기고, 재시도 없이 다음 readiness 갱신 주기가 다시 확인한다.
+// SDK Ping은 재시도·로그를 하지 않으므로 실패 원인은 여기서 남기고, 재시도 없이 다음 readiness 갱신 주기가 다시 확인한다.
 func irisReadyProbe(client irisPinger, logger *slog.Logger, state *irisReadyState) func(context.Context) bool {
 	return func(ctx context.Context) bool {
 		if client == nil {

@@ -7,14 +7,14 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-func TestWithDefaultOptionsDoesNotMutateCaller(t *testing.T) {
+func TestCloneServiceOptionsDoesNotMutateCaller(t *testing.T) {
 	t.Parallel()
 
 	input := &Options{}
-	got := withDefaultOptions(input)
+	got := cloneServiceOptions(input)
 
 	if input.ObservedImageStore != nil || input.DrawStateStore != nil || input.ChatSummaryCursorStore != nil || input.UserLocker != nil {
-		t.Fatal("withDefaultOptions() wrote service-owned defaults into caller options")
+		t.Fatal("cloneServiceOptions() wrote service-owned defaults into caller options")
 	}
 
 	if got.ObservedImageStore != nil || got.DrawStateStore != nil || got.ChatSummaryCursorStore != nil || got.UserLocker != nil {
@@ -22,7 +22,7 @@ func TestWithDefaultOptionsDoesNotMutateCaller(t *testing.T) {
 	}
 }
 
-func TestWithDefaultOptionsOwnsMutableInputs(t *testing.T) {
+func TestCloneServiceOptionsOwnsMutableInputs(t *testing.T) {
 	t.Parallel()
 
 	const optionsCloneRoomTwo = "room-2"
@@ -42,7 +42,7 @@ func TestWithDefaultOptionsOwnsMutableInputs(t *testing.T) {
 		Admin:                       &adminchat.Options{RoomIDs: []string{testAdminRoom}},
 	}
 
-	got := withDefaultOptions(input)
+	got := cloneServiceOptions(input)
 
 	got.BannedUserIDs[0] = "changed-user"
 	got.DesignatedUserNames[captureTestRoomID+":"+captureTestUserID] = "changed-name"

@@ -19,10 +19,6 @@ import (
 
 const (
 	maxTextStreamBytes         = 1 << 20
-	maxSSEEventBytes           = 10 << 20
-	maxSSEEventTypeBytes       = 256
-	maxSSEEventDataLines       = 1024
-	maxSSEScannerLineSize      = maxSSEEventBytes
 	responseCompletedEventType = "response.completed"
 )
 
@@ -78,7 +74,7 @@ func (c *Client) runStream(ctx context.Context, req *ai.CompletionRequest, paylo
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return ai.CompletionResult{}, contentFreeProviderStatusError("streaming", resp.StatusCode)
+		return ai.CompletionResult{}, &ai.ProviderStatusError{Operation: "streaming", StatusCode: resp.StatusCode}
 	}
 
 	result, err := c.consumeSSEStream(resp.Body, requestedModel)
@@ -102,20 +98,9 @@ type responseCompletedResponse struct {
 	Output      []responses.ResponseOutputItemUnion `json:"output"`
 }
 
-type responseDeltaEvent struct {
-	Type  string `json:"type"`
-	Delta string `json:"delta"`
-}
-
-type sseStreamPhase uint8
-
-const (
-	sseStreamOpen sseStreamPhase = iota
-	sseStreamCompleted
-	sseStreamFailed
-)
-
 type sseStreamState struct {
+	sseStreamOrder
+
 	buf                   boundedTextAccumulator
 	usage                 ai.TokenUsage
 	usageReported         bool
@@ -125,177 +110,29 @@ type sseStreamState struct {
 	webSearchCalls        int
 	citations             ai.CitationMetadata
 	terminalText          string
-	phase                 sseStreamPhase
-	done                  bool
-	failure               error
 }
 
-type sseEventBuffer struct {
-	eventType string
-	dataLines []string
-	dataBytes int
-}
+// 실패 이벤트에 사용량이 있으면 멈추기 전에 보존한다.
+func (state *sseStreamState) sseHandlers() responseSSEHandlers {
+	return responseSSEHandlers{
+		semantic: map[string]sseEventHandler{
+			outputTextDeltaEventType: func(envelope responseStreamEnvelope, _ string) (bool, error) {
+				if err := appendOutputTextDelta(&state.buf, envelope); err != nil {
+					return false, fmt.Errorf("output_text.delta event: %w", err)
+				}
 
-func (event *sseEventBuffer) reset() {
-	event.eventType = ""
-	event.dataLines = nil
-	event.dataBytes = 0
-}
+				return false, nil
+			},
+			responseCompletedEventType: func(_ responseStreamEnvelope, payload string) (bool, error) {
+				if err := decodeCompletedEvent(state, payload); err != nil {
+					return false, fmt.Errorf("completed event: %w", err)
+				}
 
-func (event *sseEventBuffer) addLine(line string) error {
-	if value, ok := strings.CutPrefix(line, "event:"); ok {
-		if len(value) > maxSSEEventTypeBytes {
-			return fmt.Errorf("sse event type exceeds %d bytes: %w", maxSSEEventTypeBytes, ai.ErrMalformedProviderEnvelope)
-		}
-
-		event.eventType = strings.TrimSpace(value)
-
-		return nil
+				return true, nil
+			},
+		},
+		failure: func(payload string) { captureFailureBilling(state, payload) },
 	}
-
-	value, ok := strings.CutPrefix(line, "data:")
-	if !ok {
-		return nil
-	}
-
-	if len(event.dataLines) >= maxSSEEventDataLines {
-		return fmt.Errorf("sse event exceeds %d data lines: %w", maxSSEEventDataLines, ai.ErrMalformedProviderEnvelope)
-	}
-
-	separatorBytes := 0
-
-	if len(event.dataLines) > 0 {
-		separatorBytes = 1
-	}
-
-	remaining := maxSSEEventBytes - event.dataBytes
-	if separatorBytes > remaining || len(value) > remaining-separatorBytes {
-		return fmt.Errorf("sse event data exceeds %d bytes: %w", maxSSEEventBytes, ai.ErrMalformedProviderEnvelope)
-	}
-
-	event.dataLines = append(event.dataLines, strings.TrimSpace(value))
-
-	event.dataBytes += separatorBytes + len(value)
-
-	return nil
-}
-
-func (c *Client) processSSEEvent(state *sseStreamState, eventType string, dataLines []string) error {
-	if len(dataLines) == 0 {
-		return nil
-	}
-
-	payload := strings.Join(dataLines, "\n")
-	isDone := payload == "[DONE]"
-
-	if isDone && strings.TrimSpace(eventType) != "" {
-		return fmt.Errorf("semantic header on [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	if isDone {
-		if state.phase == sseStreamOpen || state.done {
-			return fmt.Errorf("invalid [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
-		}
-
-		state.done = true
-
-		return nil
-	}
-
-	if state.phase != sseStreamOpen {
-		return fmt.Errorf("semantic event after stream terminal state: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	effectiveType, err := resolveResponseStreamEventType(eventType, payload)
-	if err != nil {
-		return fmt.Errorf("resolve response stream event type: %w", err)
-	}
-
-	switch effectiveType {
-	case "response.output_text.delta":
-		if err := decodeOutputTextDelta(state, payload); err != nil {
-			return fmt.Errorf("output_text.delta event: %w", err)
-		}
-
-		return nil
-	case responseCompletedEventType:
-		if err := decodeCompletedEvent(state, payload); err != nil {
-			return fmt.Errorf("completed event: %w", err)
-		}
-
-		state.phase = sseStreamCompleted
-
-		return nil
-	case bareErrorEventType, "response.error", "response.failed", "response.incomplete":
-		captureFailureBilling(state, payload)
-
-		state.failure = fmt.Errorf("%w: %s", ai.ErrStreamFailed, describeStreamFailure(effectiveType, payload))
-		state.phase = sseStreamFailed
-
-		return nil
-	default:
-		if err := decodeOpaqueStreamEvent(state, payload); err != nil {
-			return fmt.Errorf("opaque stream event: %w", err)
-		}
-
-		return nil
-	}
-}
-
-func resolveResponseStreamEventType(eventType, payload string) (string, error) {
-	var envelope struct {
-		Type string `json:"type"`
-	}
-
-	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {
-		if headerType := strings.TrimSpace(eventType); headerType != "" {
-			return headerType, nil
-		}
-
-		return "", fmt.Errorf("decode response stream envelope: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	payloadType := strings.TrimSpace(envelope.Type)
-	if payloadType == "" {
-		return "", fmt.Errorf("missing response stream event type: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	headerType := strings.TrimSpace(eventType)
-	if headerType != "" && headerType != payloadType {
-		return "", fmt.Errorf("response stream event type mismatch: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	return payloadType, nil
-}
-
-func decodeOutputTextDelta(state *sseStreamState, payload string) error {
-	var event responseDeltaEvent
-
-	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil {
-		return fmt.Errorf("decode output_text.delta: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	if event.Type != "response.output_text.delta" {
-		return fmt.Errorf("validate output_text.delta type: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	if err := state.buf.writeDelta(event.Delta); err != nil {
-		return fmt.Errorf("append output_text.delta: %w", err)
-	}
-
-	return nil
-}
-
-func validateStreamEventType(eventType, payload string) error {
-	var event struct {
-		Type string `json:"type"`
-	}
-
-	if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil || event.Type != eventType {
-		return ai.ErrMalformedProviderEnvelope
-	}
-
-	return nil
 }
 
 func decodeCompletedEvent(state *sseStreamState, payload string) error {
@@ -357,14 +194,4 @@ func (state *sseStreamState) captureResponseBilling(response *responseCompletedR
 	if model := strings.TrimSpace(response.Model); model != "" {
 		state.model = model
 	}
-}
-
-func decodeOpaqueStreamEvent(_ *sseStreamState, payload string) error {
-	var envelope map[string]any
-
-	if err := jsonv2.Unmarshal([]byte(payload), &envelope); err != nil {
-		return fmt.Errorf("decode stream event: %w", ai.ErrMalformedProviderEnvelope)
-	}
-
-	return nil
 }

@@ -96,7 +96,6 @@ func startDrawRestartRuntime(t *testing.T, repo *Repository) *recordingHandler {
 	handler := &recordingHandler{called: make(chan *webhook.Message, 1)}
 	config := testRuntimeConfig()
 
-	config.ProcessingLease = 1920 * time.Second
 	config.MaxQueueAge = 600 * time.Second
 
 	runtime, err := NewRuntime(t.Context(), repo, handler, config)

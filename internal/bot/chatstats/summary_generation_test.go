@@ -66,13 +66,12 @@ chat_summary:
 
 	recorder := &summaryRequestRecorder{}
 	controller := Controller{Deps: Deps{
-		Generator: recorder,
-		Guard:     &summaryTestGuard{},
-		Prompts:   store,
-		Metrics:   noopSummaryMetrics{},
-		NewGenerationContext: func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
-			return context.WithCancel(ctx)
-		},
+		Logger:     slog.New(slog.DiscardHandler),
+		Generator:  recorder,
+		Guard:      &summaryTestGuard{},
+		Prompts:    store,
+		Metrics:    noopSummaryMetrics{},
+		JobTimeout: time.Minute,
 	}}
 
 	_, err = controller.generateChatSummary(t.Context(), Scope{RoomID: "room"}, []chatSummarySourceMessage{{Message: sentinel}}, "gpt-test")
@@ -123,14 +122,12 @@ chat_summary:
 	var logs bytes.Buffer
 
 	controller := Controller{Deps: Deps{
-		Generator: recorder,
-		Guard:     guard,
-		Prompts:   store,
-		Metrics:   noopSummaryMetrics{},
-		Logger:    slog.New(slog.NewTextHandler(&logs, nil)),
-		NewGenerationContext: func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
-			return context.WithCancel(ctx)
-		},
+		Generator:  recorder,
+		Guard:      guard,
+		Prompts:    store,
+		Metrics:    noopSummaryMetrics{},
+		Logger:     slog.New(slog.NewTextHandler(&logs, nil)),
+		JobTimeout: time.Minute,
 	}}
 
 	_, err = controller.generateChatSummary(t.Context(), Scope{RoomID: "room"}, []chatSummarySourceMessage{{Speaker: "speaker", Message: sentinel}}, "gpt-test")
@@ -152,6 +149,7 @@ func TestGenerateChatSummaryDoesNotCallModelWhenGuardUnavailable(t *testing.T) {
 
 	recorder := &summaryRequestRecorder{}
 	controller := Controller{Deps: Deps{
+		Logger:    slog.New(slog.DiscardHandler),
 		Generator: recorder,
 		Guard:     &summaryTestGuard{unavailable: true},
 	}}
@@ -175,10 +173,9 @@ chat_summary:
 
 	recorder := &summaryRequestRecorder{result: protected}
 	controller := Controller{Deps: Deps{
+		Logger:    slog.New(slog.DiscardHandler),
 		Generator: recorder, Guard: &summaryTestGuard{}, Prompts: store, Metrics: noopSummaryMetrics{},
-		NewGenerationContext: func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
-			return context.WithCancel(ctx)
-		},
+		JobTimeout: time.Minute,
 	}}
 
 	summary, err := controller.generateChatSummary(t.Context(), Scope{}, []chatSummarySourceMessage{{Message: "ordinary"}}, "")

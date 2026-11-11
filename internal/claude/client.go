@@ -102,10 +102,6 @@ func ParseEffort(value string) (anthropic.OutputConfigEffort, error) {
 	}
 }
 
-func (*Client) SupportsStructuredOutputs() bool {
-	return true
-}
-
 // SupportsVideoInput는 false다. Claude Messages API는 YouTube 영상 입력을 받지 않는다.
 func (*Client) SupportsVideoInput() bool {
 	return false

@@ -19,16 +19,20 @@ func TestAppendExchangeAppendsWithoutTrimAndUpdatesRecentMeta(t *testing.T) {
 	repo, _, client := newTestRepository(t)
 	sid := "sid-append"
 
-	firstMeta, err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 111, OutputTokens: 22, CachedInput: 7}, "첫 질문", "첫 답변")
-	if err != nil {
+	if err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 111, OutputTokens: 22, CachedInput: 7}, "첫 질문", "첫 답변"); err != nil {
 		t.Fatalf("AppendExchange(first) error = %v", err)
+	}
+
+	firstMeta, err := repo.LoadRecentMeta(t.Context(), sid)
+	if err != nil {
+		t.Fatalf("LoadRecentMeta(first) error = %v", err)
 	}
 
 	if firstMeta.TurnSeq != 2 || firstMeta.ExchangeSeq != 1 {
 		t.Fatalf("first meta = %#v", firstMeta)
 	}
 
-	if _, appendErr := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 222, OutputTokens: 33, CachedInput: 8}, "둘 질문", "둘 답변"); appendErr != nil {
+	if appendErr := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 222, OutputTokens: 33, CachedInput: 8}, "둘 질문", "둘 답변"); appendErr != nil {
 		t.Fatalf("AppendExchange(second) error = %v", appendErr)
 	}
 
@@ -69,7 +73,7 @@ func TestAppendExchangeRespectsPinnedSessionTTLException(t *testing.T) {
 		t.Fatalf("Set(pinned) error = %v", err)
 	}
 
-	if _, err := repo.AppendExchange(t.Context(), AppendParams{
+	if err := repo.AppendExchange(t.Context(), AppendParams{
 		SID:        sid,
 		RoomID:     appendTestRoomID,
 		UserID:     appendTestUserID,
@@ -102,15 +106,14 @@ func TestAppendExchangeRefreshesCatalogActiveAndIndexKeys(t *testing.T) {
 		t.Fatalf("Expire(active) error = %v", err)
 	}
 
-	if _, err := repo.AppendExchange(t.Context(), AppendParams{
-		SID:            sid,
-		RoomID:         appendTestRoomID,
-		ManagedSession: true,
-		UserID:         appendTestUserID,
-		UserTurn:       memtypes.Turn{Content: "질문", Role: memtypes.RoleUser},
-		AssistTurn:     memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
-		TTLSeconds:     120,
-		Model:          testModelGPT54,
+	if err := repo.AppendExchange(t.Context(), AppendParams{
+		SID:        sid,
+		RoomID:     appendTestRoomID,
+		UserID:     appendTestUserID,
+		UserTurn:   memtypes.Turn{Content: "질문", Role: memtypes.RoleUser},
+		AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
+		TTLSeconds: 120,
+		Model:      testModelGPT54,
 	}); err != nil {
 		t.Fatalf("AppendExchange() error = %v", err)
 	}
@@ -144,9 +147,13 @@ func TestAppendExchangeKeepsResultWhenCatalogRefreshFails(t *testing.T) {
 		t.Fatalf("Set(index as string) error = %v", err)
 	}
 
-	meta, err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "질문", "답변")
-	if err != nil {
+	if err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "질문", "답변"); err != nil {
 		t.Fatalf("AppendExchange() error = %v, want nil despite catalog refresh failure", err)
+	}
+
+	meta, err := repo.LoadRecentMeta(t.Context(), sid)
+	if err != nil {
+		t.Fatalf("LoadRecentMeta() error = %v", err)
 	}
 
 	if meta.TurnSeq != 2 || meta.ExchangeSeq != 1 {
@@ -166,7 +173,7 @@ func TestAppendExchangeKeepsResultWhenCatalogRefreshFails(t *testing.T) {
 		t.Fatalf("Del(index) error = %v", delErr)
 	}
 
-	if _, appendErr := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "둘 질문", "둘 답변"); appendErr != nil {
+	if appendErr := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "둘 질문", "둘 답변"); appendErr != nil {
 		t.Fatalf("AppendExchange(second) error = %v", appendErr)
 	}
 
@@ -190,11 +197,10 @@ func TestRefreshAppendCatalogKeysLogsNilAndShortResults(t *testing.T) {
 
 		repo.logger = slog.New(slog.NewTextHandler(&logBuf, nil))
 		repo.refreshAppendCatalogKeys(t.Context(), shortDoMultiClient{Client: client, results: results}, AppendParams{
-			SID:            "sid-short-catalog",
-			RoomID:         appendTestRoomID,
-			UserID:         appendTestUserID,
-			ManagedSession: true,
-			TTLSeconds:     120,
+			SID:        "sid-short-catalog",
+			RoomID:     appendTestRoomID,
+			UserID:     appendTestUserID,
+			TTLSeconds: 120,
 		}, repo.now())
 
 		if !strings.Contains(logBuf.String(), "session_append_catalog_refresh_failed") || !strings.Contains(logBuf.String(), "result count") {
@@ -215,7 +221,7 @@ func TestAppendExchangeThrottlesCatalogRefreshAfterSuccess(t *testing.T) {
 
 	repo.now = func() time.Time { return current }
 
-	if _, err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "첫 질문", "첫 답변"); err != nil {
+	if err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "첫 질문", "첫 답변"); err != nil {
 		t.Fatalf("AppendExchange(first) error = %v", err)
 	}
 
@@ -225,7 +231,7 @@ func TestAppendExchangeThrottlesCatalogRefreshAfterSuccess(t *testing.T) {
 
 	current = base.Add(10 * time.Second)
 
-	if _, err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "둘 질문", "둘 답변"); err != nil {
+	if err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "둘 질문", "둘 답변"); err != nil {
 		t.Fatalf("AppendExchange(second) error = %v", err)
 	}
 
@@ -240,7 +246,7 @@ func TestAppendExchangeThrottlesCatalogRefreshAfterSuccess(t *testing.T) {
 
 	current = base.Add(31 * time.Second)
 
-	if _, appendErr := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "셋 질문", "셋 답변"); appendErr != nil {
+	if appendErr := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "셋 질문", "셋 답변"); appendErr != nil {
 		t.Fatalf("AppendExchange(third) error = %v", appendErr)
 	}
 
@@ -268,7 +274,7 @@ func TestAppendExchangeSerializesConcurrentAppendsForSameSession(t *testing.T) {
 
 	for i := range appenders {
 		wg.Go(func() {
-			_, err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, fmt.Sprintf("질문-%02d", i), fmt.Sprintf("답변-%02d", i))
+			err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, fmt.Sprintf("질문-%02d", i), fmt.Sprintf("답변-%02d", i))
 			errCh <- err
 		})
 	}
@@ -321,23 +327,22 @@ func TestAppendExchangeSerializesConcurrentAppendsForSameSession(t *testing.T) {
 	}
 }
 
-func appendExchangeForRepoTest(t *testing.T, repo *ValkeyRepository, sid string, usage memtypes.RequestUsage, userContent, assistContent string) (memtypes.RecentMeta, error) {
+func appendExchangeForRepoTest(t *testing.T, repo *ValkeyRepository, sid string, usage memtypes.RequestUsage, userContent, assistContent string) error {
 	t.Helper()
 
-	meta, err := repo.AppendExchange(t.Context(), AppendParams{
-		SID:            sid,
-		RoomID:         appendTestRoomID,
-		UserID:         appendTestUserID,
-		ManagedSession: true,
-		UserTurn:       memtypes.Turn{Content: userContent, Role: memtypes.RoleUser},
-		AssistTurn:     memtypes.Turn{Content: assistContent, Role: memtypes.RoleAssistant},
-		Usage:          usage,
-		TTLSeconds:     120,
-		Model:          testModelGPT54,
+	err := repo.AppendExchange(t.Context(), AppendParams{
+		SID:        sid,
+		RoomID:     appendTestRoomID,
+		UserID:     appendTestUserID,
+		UserTurn:   memtypes.Turn{Content: userContent, Role: memtypes.RoleUser},
+		AssistTurn: memtypes.Turn{Content: assistContent, Role: memtypes.RoleAssistant},
+		Usage:      usage,
+		TTLSeconds: 120,
+		Model:      testModelGPT54,
 	})
 	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("append exchange for repo test: %w", err)
+		return fmt.Errorf("append exchange for repo test: %w", err)
 	}
 
-	return meta, nil
+	return nil
 }

@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"log/slog"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
@@ -11,7 +12,7 @@ import (
 func TestSessionCmdDepsWiresUsageRepositoryPublicationGuard(t *testing.T) {
 	repository := usage.NewRepository(nil)
 	service := &Service{
-		serviceCoreDeps:    &serviceCoreDeps{},
+		serviceCoreDeps:    &serviceCoreDeps{logger: slog.New(slog.DiscardHandler)},
 		serviceSessionDeps: &serviceSessionDeps{},
 		questionStatus:     question.State{Usage: repository},
 	}

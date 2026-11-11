@@ -20,6 +20,7 @@ func TestNewMetricsListenerServesOnlyMetrics(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{}
+	applyTestWorkerProfile(cfg)
 
 	cfg.MetricsListenAddr = testLocalhostAddr
 	cfg.MetricsAuthToken = testMetricsAuthToken
@@ -28,7 +29,7 @@ func TestNewMetricsListenerServesOnlyMetrics(t *testing.T) {
 	cfg.HTTPWriteTimeout = 10 * time.Second
 	cfg.HTTPIdleTimeout = 30 * time.Second
 
-	server := newMetricsListener(cfg, observability.NewMetrics())
+	server := newMetricsListener(cfg, observability.NewMetrics(), testStackWorkerRegistry(t, cfg, "webhook_inbox"))
 
 	if server.Addr != testLocalhostAddr {
 		t.Fatalf("Addr = %q, want %q", server.Addr, testLocalhostAddr)

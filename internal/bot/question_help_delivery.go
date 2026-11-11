@@ -35,7 +35,7 @@ func sendQuestionHelpCards(ctx context.Context, s *Service, meta *types.MessageC
 	commands := make([]types.ImageReplyCommand, 0, len(cards))
 
 	for _, card := range cards {
-		command := imageReplyCommandWithMIME(meta, card.Data, "image/png")
+		command := irisreply.ImageReplyCommand(meta, card.Data, "image/png")
 
 		command.ClientRequestID = questionHelpClientRequestID(meta, card.ID)
 		commands = append(commands, command)

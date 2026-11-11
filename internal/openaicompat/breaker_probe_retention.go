@@ -73,9 +73,3 @@ func (b *responseBreaker) releaseRetainedProbe(
 
 	return true
 }
-
-func (b *responseBreaker) clearHalfOpenPermits() {
-	clear(b.halfOpenPermits)
-
-	b.halfOpenRequests = 0
-}

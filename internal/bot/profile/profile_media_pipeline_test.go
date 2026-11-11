@@ -9,7 +9,7 @@ import (
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -60,7 +60,7 @@ func TestLookupProfileImageProviderURLFeedsMediaDownload(t *testing.T) {
 		t.Fatalf("profileImageDownloadCandidates() = %#v, want [%q]", candidates, providerURL)
 	}
 
-	parsedURL, err := image.ValidateImageDownloadURL(candidates[0])
+	parsedURL, err := media.ValidateImageDownloadURL(candidates[0])
 	if err != nil {
 		t.Fatalf("ValidateImageDownloadURL() error = %v", err)
 	}
@@ -135,7 +135,7 @@ func downloadProfileMediaFixture(
 		}),
 	}
 
-	result, err := image.DownloadMediaWithClient(t.Context(), providerURL, client, MediaContentType)
+	result, err := media.DownloadMediaWithClient(t.Context(), providerURL, client, MediaContentType)
 	if err != nil {
 		t.Fatalf("DownloadMediaWithClient() error = %v", err)
 	}

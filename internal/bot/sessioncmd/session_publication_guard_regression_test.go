@@ -31,10 +31,10 @@ type publicationCountingCatalog struct {
 	sets    int
 }
 
-func (c *publicationCountingCatalog) CreateSession(ctx context.Context, roomID, userID, threadID, sessionID string) (session.SessionRef, error) {
+func (c *publicationCountingCatalog) CreateSession(ctx context.Context, roomID, userID, sessionID string) (session.SessionRef, error) {
 	c.creates++
 
-	return c.stubCatalogForResolve.CreateSession(ctx, roomID, userID, threadID, sessionID)
+	return c.stubCatalogForResolve.CreateSession(ctx, roomID, userID, sessionID)
 }
 
 func (c *publicationCountingCatalog) SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error {

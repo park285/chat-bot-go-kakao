@@ -59,6 +59,65 @@ func TestBindInboxDiagnosticsExposesDeadLetters(t *testing.T) {
 	}
 }
 
+func TestBindInboxDiagnosticsExposesOwnerLabelSet(t *testing.T) {
+	t.Parallel()
+
+	metrics := observability.NewMetrics()
+	stub := inboxDiagnosticsStub{diagnostics: webhookinbox.Diagnostics{
+		Transitions: map[webhookinbox.TransitionKind]uint64{webhookinbox.TransitionReleased: 2},
+		DeadReasons: map[webhookinbox.DeadReason]uint64{webhookinbox.DeadReasonUnknown: 1},
+	}}
+	bindInboxDiagnostics(metrics, stub.Diagnostics)
+
+	body := scrapeAppMetrics(t, metrics)
+
+	for _, expected := range []string{
+		`chat_bot_worker_inbox_transitions_total{transition="released"} 2`,
+		`chat_bot_worker_inbox_dead_total{reason="outcome_unknown"} 1`,
+	} {
+		if !hasMetricLine(body, expected) {
+			t.Fatalf("metrics missing %q\n%s", expected, body)
+		}
+	}
+}
+
+func TestBindInboxDiagnosticsKeepsIdleCountersVisible(t *testing.T) {
+	t.Parallel()
+
+	metrics := observability.NewMetrics()
+	bindInboxDiagnostics(metrics, inboxDiagnosticsStub{}.Diagnostics)
+
+	body := scrapeAppMetrics(t, metrics)
+
+	for _, expected := range []string{
+		`chat_bot_worker_inbox_dead_total{reason="permanent"} 0`,
+		`chat_bot_worker_inbox_dead_total{reason="max_attempts"} 0`,
+		`chat_bot_worker_inbox_dead_total{reason="decode_failure"} 0`,
+		`chat_bot_worker_inbox_dead_total{reason="outcome_unknown"} 0`,
+		`chat_bot_worker_inbox_transitions_total{transition="released"} 0`,
+		`chat_bot_worker_inbox_dead_rows 0`,
+		`chat_bot_worker_inbox_unresolved_dead_rows 0`,
+	} {
+		if !hasMetricLine(body, expected) {
+			t.Fatalf("metrics missing %q\n%s", expected, body)
+		}
+	}
+}
+
+func TestBindInboxDiagnosticsDropsUnboundedDeadReason(t *testing.T) {
+	t.Parallel()
+
+	metrics := observability.NewMetrics()
+	stub := inboxDiagnosticsStub{diagnostics: webhookinbox.Diagnostics{
+		DeadReasons: map[webhookinbox.DeadReason]uint64{"room:1234 payload was broken": 9},
+	}}
+	bindInboxDiagnostics(metrics, stub.Diagnostics)
+
+	if body := scrapeAppMetrics(t, metrics); strings.Contains(body, "room:1234") {
+		t.Fatalf("metrics leaked an unbounded dead reason label\n%s", body)
+	}
+}
+
 func scrapeAppMetrics(t *testing.T, metrics *observability.Metrics) string {
 	t.Helper()
 

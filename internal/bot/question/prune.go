@@ -10,15 +10,73 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 const (
-	// PruneInterval은 기존 사용량 정리 주기를 보존한다.
 	PruneInterval   = time.Hour
+	MaxPruneBatch   = 1000
 	maxPruneBatches = 4
 )
+
+// 오류에는 대상 이름이 담겨 있어야 한다.
+type PruneTarget func(ctx context.Context, before time.Time, limit int) (int64, error)
+
+type PruneRotation struct {
+	targets []PruneTarget
+
+	mu     sync.Mutex
+	cursor int
+}
+
+// targets 순서가 회전의 기준 순서다.
+func NewPruneRotation(targets ...PruneTarget) *PruneRotation {
+	return &PruneRotation{targets: targets}
+}
+
+// 돌려준 최댓값이 limit이면 남은 행이 있을 수 있다는 포화 신호다. 대상 하나가 실패하면 뒤 대상은 실행하지 않고
+// 그때까지의 최댓값과 오류를 돌려준다.
+func (r *PruneRotation) PruneBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
+	if before.IsZero() {
+		return 0, errors.New("prune boundary is required")
+	}
+
+	if limit < 1 || limit > MaxPruneBatch {
+		return 0, fmt.Errorf("prune limit must be between 1 and %d", MaxPruneBatch)
+	}
+
+	start := r.nextStart()
+
+	var deleted int64
+
+	for offset := range r.targets {
+		matched, err := r.targets[(start+offset)%len(r.targets)](ctx, before, limit)
+		if err != nil {
+			return deleted, err
+		}
+
+		deleted = max(deleted, matched)
+	}
+
+	return deleted, nil
+}
+
+// 각 대상은 하나의 pass 예산을 나눠 쓰고 autocommit이라, 앞쪽이 예산을 소진하면 뒤쪽은 그 pass에서 아예 실행되지
+// 않는다. 순서가 고정이면 마지막 대상이 영구히 굶는다.
+func (r *PruneRotation) nextStart() int {
+	if len(r.targets) == 0 {
+		return 0
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	start := r.cursor % len(r.targets)
+
+	r.cursor = (start + 1) % len(r.targets)
+
+	return start
+}
 
 // Pruner는 사용량 보존 정리 goroutine의 취소와 종료를 소유한다.
 type Pruner struct {
@@ -32,9 +90,9 @@ type PruneSaturationObserver interface {
 	ObserveQuestionUsagePruneSaturation()
 }
 
-// StartPruner는 immediate pass와 주기적인 bounded prune을 시작한다. 반환된 Pruner의 Stop을 소유자가 호출해야 한다.
+// 반환된 Pruner의 Stop을 소유자가 호출해야 한다.
 func (d *State) StartPruner(logger *slog.Logger, observer PruneSaturationObserver, interval time.Duration) *Pruner {
-	if d == nil || d.Usage == nil || d.RetentionDays < 1 || interval <= 0 {
+	if d == nil || d.Retention == nil || d.RetentionDays < 1 || interval <= 0 {
 		return nil
 	}
 
@@ -74,29 +132,23 @@ func (d *State) prunePass(parent context.Context, now time.Time, logger *slog.Lo
 	}
 }
 
-// ExecutePrunePass는 한 deadline 안에서 최대 네 batch를 정리하며 포화 시 관측값을 남긴다.
 func (d *State) ExecutePrunePass(parent context.Context, now time.Time, logger *slog.Logger, observer PruneSaturationObserver) error {
-	if d == nil || d.Usage == nil || d.RetentionDays < 1 {
+	if d == nil || d.Retention == nil || d.RetentionDays < 1 {
 		return nil
 	}
 
-	timeout := d.PruneTimeout
-	if timeout <= 0 {
-		timeout = d.LookupTimeout
-	}
-
-	passCtx, cancel := context.WithTimeout(parent, timeout)
+	passCtx, cancel := context.WithTimeout(parent, d.PruneTimeout)
 	defer cancel()
 
 	before := now.AddDate(0, 0, -d.RetentionDays)
 
 	for range maxPruneBatches {
-		deleted, err := d.Usage.PruneBefore(passCtx, before, usage.MaxPruneBatch)
+		deleted, err := d.Retention.PruneBefore(passCtx, before, MaxPruneBatch)
 		if err != nil {
 			return fmt.Errorf("prune question usage batch: %w", err)
 		}
 
-		if deleted < usage.MaxPruneBatch {
+		if deleted < MaxPruneBatch {
 			return nil
 		}
 	}
@@ -109,14 +161,14 @@ func (d *State) ExecutePrunePass(parent context.Context, now time.Time, logger *
 		logger.Warn(
 			"question_usage_prune_saturated",
 			slog.Int("batches", maxPruneBatches),
-			slog.Int("batch_size", usage.MaxPruneBatch),
+			slog.Int("batch_size", MaxPruneBatch),
 		)
 	}
 
 	return nil
 }
 
-// Stop은 prune context를 취소하고 goroutine 종료를 기다린다. 반복 호출과 nil receiver는 안전하다.
+// 반복 호출과 nil receiver는 안전하다.
 func (l *Pruner) Stop(ctx context.Context) error {
 	if l == nil {
 		return nil
@@ -132,5 +184,4 @@ func (l *Pruner) Stop(ctx context.Context) error {
 	}
 }
 
-// Done은 정리 goroutine이 종료되면 닫히는 관측 전용 채널을 반환한다.
 func (l *Pruner) Done() <-chan struct{} { return l.done }

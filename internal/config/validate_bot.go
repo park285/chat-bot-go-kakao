@@ -1,8 +1,11 @@
 package config
 
 import (
+	"fmt"
 	"strings"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 func (c *Config) validateBotSpecific() []string {
@@ -14,6 +17,7 @@ func (c *Config) validateBotSpecific() []string {
 	problems = append(problems, c.validateBotImageQuota()...)
 	problems = append(problems, c.validateBotAIUsage()...)
 	problems = append(problems, c.validateBotChatProvider()...)
+	problems = append(problems, c.validateBotChatModelFamily()...)
 	problems = append(problems, c.validateBotAI()...)
 	problems = append(problems, c.validateBotWebSearch()...)
 	problems = append(problems, c.validateBotTossInvest()...)
@@ -92,6 +96,42 @@ func (c *Config) validateBotChatProvider() []string {
 	}
 }
 
+// Anthropic 직접 API는 claude-* 모델만, OpenAI·DeepSeek 직접 API는 claude-* 외 모델만 받는다.
+// 호환 endpoint로 보내는 WEB_SEARCH_ANTHROPIC_MODEL과 항상 OpenAI로 가는 draw 모델은 대상이 아니다.
+func (c *Config) validateBotChatModelFamily() []string {
+	var wantClaude bool
+
+	switch c.ChatProvider {
+	case ChatProviderOpenAI, ChatProviderDeepSeek:
+		wantClaude = false
+	case ChatProviderAnthropic:
+		wantClaude = true
+	case ChatProviderVertex, ChatProviderGemini:
+		return nil
+	default:
+		return nil
+	}
+
+	var problems []string
+
+	for _, setting := range []struct{ key, model string }{
+		{key: "CHAT_MODEL", model: c.ChatModel},
+		{key: "IMAGE_VISION_MODEL", model: c.ImageVisionModel},
+	} {
+		if setting.model == "" || ai.IsClaudeFamily(setting.model) == wantClaude {
+			continue
+		}
+
+		if wantClaude {
+			problems = append(problems, fmt.Sprintf("%s must be a claude-* model when CHAT_PROVIDER=%s", setting.key, c.ChatProvider))
+		} else {
+			problems = append(problems, fmt.Sprintf("%s must not be a claude-* model when CHAT_PROVIDER=%s", setting.key, c.ChatProvider))
+		}
+	}
+
+	return problems
+}
+
 func (c *Config) validateBotWebSearch() []string {
 	switch c.WebSearchMode {
 	case WebSearchModeDisabled:
@@ -122,7 +162,6 @@ func (c *Config) validateBotWebSearchAnthropic() []string {
 	return problems
 }
 
-// webSearchGroundingBudget은 final generation 앞에 별도 grounding 호출이 있는 모드의 ask worker 예산이다.
 func (c *Config) webSearchGroundingBudget() time.Duration {
 	if c.WebSearchMode.UsesSeparateGrounding() {
 		return c.WebSearchGroundingTimeout
@@ -169,7 +208,6 @@ func (c *Config) validateBotImageGeneration() []string {
 	return problems
 }
 
-// validateBotStructuredOutputs는 질문 답변의 유일한 경로인 structured output 자산을 검사한다.
 func (c *Config) validateBotStructuredOutputs() []string {
 	var problems []string
 
@@ -201,20 +239,8 @@ func (c *Config) validateBotMessagesAndSession() []string {
 func (c *Config) validateBotWebhookAndStorage() []string {
 	var problems []string
 
-	problems = appendMinInt(problems, c.InboxWorkers, 1, "receive.workers must be >= 1")
-	problems = appendMinInt(problems, c.InboxQueueSize, 1, "receive.queue_size must be >= 1")
 	problems = appendMinInt(problems, c.DrawWorkers, 1, "draw configured_workers must be >= 1")
 	problems = appendMinInt(problems, c.DrawQueueSize, 1, "draw queue capacity must be >= 1")
-
-	problems = appendPositiveDuration(problems, int64(c.WebhookEnqueueTimeout), "receive.enqueue_timeout_ms must be > 0")
-	problems = appendPositiveDuration(problems, int64(c.InboxJobTimeout), "receive.handler_timeout_ms must be > 0")
-
-	problems = appendPositiveDuration(problems, int64(c.WebhookDedupTimeout), "receive.dedup_timeout_ms must be > 0")
-	if c.WebhookMaxBodyBytes < 1 {
-		problems = append(problems, "receive.max_body_bytes must be >= 1")
-	}
-
-	problems = appendRequiredString(problems, c.DatabaseURL, "DATABASE_URL is required")
 
 	return problems
 }

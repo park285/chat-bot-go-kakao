@@ -15,8 +15,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-var errDrawStateBackendUnavailable = errors.New("draw state backend unavailable")
-
+// ValkeyDrawStateStore는 draw 편집 상태를 Valkey에 저장한다. 전역·사용자별 상한은 SCAN 대신 쓰기와 같은 MULTI에서
+// 갱신하는 인덱스로 계산하므로, chatbot:writer-guard 소유자 하나가 standalone·sentinel Valkey에 쓰는 것을 전제한다.
 type ValkeyDrawStateStore struct {
 	mu     sync.Mutex
 	client valkey.Client
@@ -52,11 +52,7 @@ func NewValkeyDrawStateStore(client valkey.Client, ttl time.Duration, logger *sl
 }
 
 func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, meta *types.MessageContext) error {
-	if s == nil || s.client == nil {
-		return errDrawStateBackendUnavailable
-	}
-
-	limits := normalizeDrawStateLimits(s.limits)
+	limits := s.limits
 
 	prepared, err := prepareDrawStateRecord(state, meta, s.now(), s.ttl, limits)
 	if err != nil {
@@ -66,7 +62,9 @@ func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, met
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	usage, err := s.currentUsage(ctx, drawStateReplacementSet(prepared.keys), prepared.userKey, limits)
+	now := s.now()
+
+	usage, err := s.indexedUsage(ctx, drawStateReplacementSet(prepared.keys), prepared.userKey, limits, now)
 	if err != nil {
 		return fmt.Errorf("measure draw state usage: %w", err)
 	}
@@ -75,68 +73,12 @@ func (s *ValkeyDrawStateStore) Store(ctx context.Context, state *ImageState, met
 		return fmt.Errorf("validate draw state capacity: %w", err)
 	}
 
-	if err := s.storeEncodedRecord(ctx, prepared.keys, string(prepared.raw)); err != nil {
+	commands := storeDrawStateCommands(s.client.B(), prepared.keys, string(prepared.raw), s.ttl, now)
+	if err := s.runTransaction(ctx, commands); err != nil {
 		return fmt.Errorf("store encoded draw state record: %w", err)
 	}
 
 	return nil
-}
-
-func (s *ValkeyDrawStateStore) currentUsage(
-	ctx context.Context,
-	replacements map[string]struct{},
-	userKey string,
-	limits drawStateLimits,
-) (drawStateUsage, error) {
-	keys, err := s.scanStateKeys(ctx, replacements, limits)
-	if err != nil {
-		return drawStateUsage{}, fmt.Errorf("scan draw state keys: %w", err)
-	}
-
-	if len(keys) == 0 {
-		return drawStateUsage{}, nil
-	}
-
-	commands := make([]valkey.Completed, 0, len(keys))
-	for _, key := range keys {
-		commands = append(commands, s.client.B().Strlen().Key(key).Build())
-	}
-
-	values := s.client.DoMulti(ctx, commands...)
-	if len(values) != len(keys) {
-		return drawStateUsage{}, fmt.Errorf("draw state usage response count %d, want %d", len(values), len(keys))
-	}
-
-	encodedUserKey := escapeDrawStateKeyPart(userKey)
-
-	var usage drawStateUsage
-
-	for i := range keys {
-		rawBytes, rawErr := values[i].AsInt64()
-		if rawErr != nil {
-			return drawStateUsage{}, fmt.Errorf("measure draw state usage record %q: %w", keys[i], rawErr)
-		}
-
-		if rawBytes == 0 {
-			continue
-		}
-
-		if rawBytes > int64(limits.maxEncodedRecordBytes) {
-			return drawStateUsage{}, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("existing encoded record bytes", int(rawBytes), limits.maxEncodedRecordBytes))
-		}
-
-		usage.records++
-
-		usage.encodedBytes += int(rawBytes)
-
-		if drawStateKeyUserPart(keys[i]) == encodedUserKey {
-			usage.userRecords++
-
-			usage.userBytes += int(rawBytes)
-		}
-	}
-
-	return usage, nil
 }
 
 func drawStateKeyUserPart(key string) string {
@@ -148,111 +90,14 @@ func drawStateKeyUserPart(key string) string {
 	return user
 }
 
-func (s *ValkeyDrawStateStore) scanStateKeys(
-	ctx context.Context,
-	replacements map[string]struct{},
-	limits drawStateLimits,
-) ([]string, error) {
-	seen := make(map[string]struct{}, limits.maxRecords)
-	keys := make([]string, 0, limits.maxRecords)
-
-	nodes := s.client.Nodes()
-	if len(nodes) == 0 {
-		nodes = map[string]valkey.Client{"default": s.client}
-	}
-
-	for nodeName, client := range nodes {
-		var cursor uint64
-
-		for {
-			scan, err := client.Do(ctx, client.B().Scan().Cursor(cursor).Match(drawStateKeyPrefix+"*").Count(128).Build()).AsScanEntry()
-			if err != nil {
-				return nil, fmt.Errorf("scan draw state records on node %q: %w", nodeName, err)
-			}
-
-			for _, key := range scan.Elements {
-				if !isTaggedDrawStateKey(key) {
-					continue
-				}
-
-				if _, replaced := replacements[key]; replaced {
-					continue
-				}
-
-				if _, duplicate := seen[key]; duplicate {
-					continue
-				}
-
-				seen[key] = struct{}{}
-				keys = append(keys, key)
-
-				if len(keys) > limits.maxRecords {
-					return nil, fmt.Errorf("%w: %s", ErrDrawStateLimitExceeded, drawStateLimitDetail("existing global record count", len(keys), limits.maxRecords))
-				}
-			}
-
-			cursor = scan.Cursor
-			if cursor == 0 {
-				break
-			}
-		}
-	}
-
-	return keys, nil
-}
-
-func (s *ValkeyDrawStateStore) storeEncodedRecord(ctx context.Context, keys []string, raw string) error {
-	if err := s.client.Dedicated(func(client valkey.DedicatedClient) error {
-		if bindErr := bindDrawStateTransaction(ctx, client, s.client.Mode(), keys); bindErr != nil {
-			return fmt.Errorf("bind dedicated draw state transaction: %w", bindErr)
-		}
-
-		return storeDrawStateTransaction(ctx, client, keys, raw, s.ttl)
-	}); err != nil {
-		return fmt.Errorf("run draw state transaction on dedicated connection: %w", err)
-	}
-
-	return nil
-}
-
-func bindDrawStateTransaction(
-	ctx context.Context,
-	client valkey.DedicatedClient,
-	mode valkey.ClientMode,
-	keys []string,
-) error {
-	bindingKey := drawStateClusterBindingKey(mode, keys)
-	if bindingKey == "" {
-		return nil
-	}
-
-	if err := client.Do(ctx, client.B().Exists().Key(bindingKey).Build()).Error(); err != nil {
-		return fmt.Errorf("bind draw state transaction to key %q: %w", bindingKey, err)
-	}
-
-	return nil
-}
-
-func drawStateClusterBindingKey(mode valkey.ClientMode, keys []string) string {
-	if mode != valkey.ClientModeCluster || len(keys) == 0 {
-		return ""
-	}
-
-	return keys[0]
-}
-
 //nolint:nilnil // bool=false는 미존재를 뜻하고 내부 저장소 타입은 내부 계약으로만 소비된다.
 func (s *ValkeyDrawStateStore) Get(ctx context.Context, meta *types.MessageContext) (*ImageState, bool, error) {
-	keys, err := drawStateLookupScopes(meta)
+	keys, err := drawStateKeys(meta)
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve draw state scopes: %w", err)
 	}
 
-	if s == nil || s.client == nil {
-		return nil, false, errDrawStateBackendUnavailable
-	}
-
-	limits := normalizeDrawStateLimits(s.limits)
+	limits := s.limits
 	if err := validateDrawStateTTL(s.ttl, limits); err != nil {
 		return nil, false, fmt.Errorf("validate draw state TTL: %w", err)
 	}
@@ -338,9 +183,6 @@ func decodeValkeyDrawStateCandidate(
 	if err := validateDrawStateRecord(&record, limits); err != nil {
 		return decodedValkeyDrawStateCandidate{}, fmt.Errorf("validate draw state record: %w", err)
 	}
-
-	record.encodedBytes = len(raw)
-	record.userKey = strings.TrimSpace(record.Meta.UserID)
 
 	return decodedValkeyDrawStateCandidate{
 		record:      &record,

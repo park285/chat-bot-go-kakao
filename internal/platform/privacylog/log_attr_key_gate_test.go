@@ -94,7 +94,6 @@ func moduleRoot(t *testing.T) string {
 	}
 }
 
-// 경로 구분자까지 비교하여 이름이 비슷한 형제 디렉터리를 제외한다.
 func matchesPathScope(rel, prefix string) bool {
 	return rel == prefix || strings.HasPrefix(rel, prefix+"/")
 }
@@ -183,7 +182,6 @@ func scanSource(t *testing.T, rel, source string) scannedSource {
 	return scanned
 }
 
-// 호출자가 이미 해시한 값은 파일과 key를 명시한 경우에만 허용한다.
 var preHashedRefAttrValueAllowList = map[string]map[string]bool{}
 
 func collectScannableGoFiles(t *testing.T, fsys fs.FS) []string {
@@ -241,7 +239,6 @@ func scanProductionSources(t *testing.T, visit func(scannedSource)) {
 	}
 }
 
-// 로그 속성의 금지 key, 해시, 정적 key와 JSON 타입 일관성을 함께 검사한다.
 func TestProductionLogAttributes(t *testing.T) {
 	t.Parallel()
 

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -12,14 +13,16 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-// applyTestStateStores는 테스트마다 독립된 miniredis 위의 Valkey 관찰 이미지·그림 상태 저장소와
-// 요약 cursor fake를 채운다. 운영 기동은 Valkey와 PostgreSQL 저장소만 쓴다.
 func applyTestStateStores(t *testing.T, opts *Options) {
 	t.Helper()
 
@@ -42,7 +45,43 @@ func applyTestStateStores(t *testing.T, opts *Options) {
 	if opts.TTLWindows == nil {
 		opts.TTLWindows = ttlwindow.NewValkeyStore(testutil.NewValkeyClient(t))
 	}
+
+	if opts.UsageRepository == nil {
+		opts.UsageRepository = noopReplyOutbox{}
+	}
+
+	if opts.UsageRetention == nil {
+		opts.UsageRetention = question.NewPruneRotation()
+	}
+
+	if opts.Catalog == nil {
+		opts.Catalog = &stubCatalogForResolve{}
+
+		if opts.MetadataRepo == nil {
+			opts.MetadataRepo = &stubMetadataRepoForResolve{}
+		}
+	}
 }
+
+type noopReplyOutbox struct{}
+
+func (noopReplyOutbox) Get(context.Context, string) (usage.DailyUsage, error) {
+	return usage.DailyUsage{}, nil
+}
+
+func (noopReplyOutbox) LoadReply(context.Context, string) (usage.StagedReply, bool, error) {
+	return usage.StagedReply{}, false, nil
+}
+
+func (noopReplyOutbox) StageReply(_ context.Context, staged usage.StagedReply) (usage.StagedReply, error) {
+	return staged, nil
+}
+
+func (noopReplyOutbox) MarkReplyDelivered(context.Context, string) error { return nil }
+
+func (noopReplyOutbox) ClearReply(context.Context, string) error { return nil }
+
+func (noopReplyOutbox) BlockReply(context.Context, string) error { return nil }
 
 func newTestObservedStore(t *testing.T) *imageobserved.ValkeyStore {
 	t.Helper()
@@ -50,7 +89,6 @@ func newTestObservedStore(t *testing.T) *imageobserved.ValkeyStore {
 	return imageobserved.NewValkeyStore(testutil.NewValkeyClient(t), 0, nil)
 }
 
-// fakeCursorStore는 요약 흐름 테스트용 map 저장소다.
 type fakeCursorStore struct {
 	mu      sync.Mutex
 	cursors map[chatstats.Scope]int64
@@ -101,6 +139,9 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 		{"draw state store", func(o *Options) { o.DrawStateStore = nil }},
 		{"chat summary cursor store", func(o *Options) { o.ChatSummaryCursorStore = nil }},
 		{"user locker", func(o *Options) { o.UserLocker = nil }},
+		{"usage repository", func(o *Options) { o.UsageRepository = nil }},
+		{"usage repository typed nil", func(o *Options) { o.UsageRepository = (*usage.Repository)(nil) }},
+		{"usage retention", func(o *Options) { o.UsageRetention = nil }},
 		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.ValkeyStore)(nil) }},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
@@ -113,14 +154,62 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 			entry.removeStore(opts)
 
 			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
-				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, nil)
+				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, slog.New(slog.DiscardHandler))
 			require.Nil(t, service)
 			require.ErrorContains(t, err, "is required")
 		})
 	}
 }
 
-// bubbleObservedStore와 bubbleDrawStateStore는 synctest bubble 안의 잠금 수명 테스트용 빈 저장소다.
+func TestNewServiceRequiresSessionCatalog(t *testing.T) {
+	t.Parallel()
+
+	for name, catalog := range map[string]sessioncmd.Catalog{
+		"nil":       nil,
+		"typed nil": (*session.ValkeySessionCatalog)(nil),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			replier := &stubReplier{}
+			opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}, AnswerRenderer: identityAnswerRenderer}
+			applyTestWorkerOptions(opts)
+			applyTestStateStores(t, opts)
+			applyStructuredOutputTestOptions(t, opts)
+
+			opts.Catalog = catalog
+
+			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
+				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, slog.New(slog.DiscardHandler))
+			if service != nil {
+				require.NoError(t, service.Close())
+			}
+
+			require.Nil(t, service)
+			require.ErrorContains(t, err, "session catalog is required")
+		})
+	}
+}
+
+func TestNewServiceRejectsNilLogger(t *testing.T) {
+	t.Parallel()
+
+	replier := &stubReplier{}
+	opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}, AnswerRenderer: identityAnswerRenderer}
+	applyTestWorkerOptions(opts)
+	applyTestStateStores(t, opts)
+	applyStructuredOutputTestOptions(t, opts)
+
+	service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
+		allowGuard{}, testMessages(t), testPrompts(t), nil, opts, nil)
+	if service != nil {
+		require.NoError(t, service.Close())
+	}
+
+	require.Nil(t, service)
+	require.ErrorContains(t, err, "must not be nil")
+}
+
 // 테스트용 miniredis의 네트워크 goroutine은 durable block이 아니어서 bubble 안에서 synctest.Wait를 끝내지 못한다.
 type bubbleObservedStore struct{}
 
@@ -148,7 +237,6 @@ func applyBubbleStateStores(opts *Options) {
 	opts.TTLWindows = &bubbleTTLWindows{}
 }
 
-// bubbleTTLWindows는 synctest bubble 안에서 쓰는 메모리 TTL 창이다. 만료는 bubble의 가짜 시간을 따른다.
 type bubbleTTLWindows struct {
 	mu      sync.Mutex
 	windows map[string]bubbleTTLWindow
@@ -192,9 +280,14 @@ func TestNewServiceRejectsNonPositiveBudgets(t *testing.T) {
 	t.Parallel()
 
 	for name, mutate := range map[string]func(*Options){
-		"generation timeout":     func(o *Options) { o.GenerationTimeout = -time.Second },
-		"session append timeout": func(o *Options) { o.SessionAppendTimeout = -time.Second },
-		"usage retention days":   func(o *Options) { o.AIUsageRetentionDays = -1 },
+		"generation timeout":         func(o *Options) { o.GenerationTimeout = -time.Second },
+		"session append timeout":     func(o *Options) { o.SessionAppendTimeout = -time.Second },
+		"usage retention days":       func(o *Options) { o.AIUsageRetentionDays = -1 },
+		"stream notify first delay":  func(o *Options) { o.StreamNotifyFirstDelay = 0 },
+		"stream notify second delay": func(o *Options) { o.StreamNotifySecondDelay = 0 },
+		"session max count":          func(o *Options) { o.SessionMaxCount = 0 },
+		"session max list size":      func(o *Options) { o.SessionMaxListSize = 0 },
+		"session max pinned":         func(o *Options) { o.SessionMaxPinned = 0 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -206,7 +299,7 @@ func TestNewServiceRejectsNonPositiveBudgets(t *testing.T) {
 			mutate(opts)
 
 			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
-				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, nil)
+				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, slog.New(slog.DiscardHandler))
 			require.Nil(t, service)
 			require.ErrorContains(t, err, "must be positive")
 		})

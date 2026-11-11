@@ -4,12 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
-	"github.com/park285/iris-client-go/v5/webhook"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
-	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
@@ -36,19 +33,6 @@ type DrawImageEditRequest struct {
 	Refresh           bool
 }
 
-func isOpenChat(meta *types.MessageContext) bool {
-	if meta == nil {
-		return false
-	}
-
-	roomType := strings.TrimSpace(meta.RoomType)
-	if roomType != "" && strings.HasPrefix(strings.ToUpper(roomType), webhook.OpenChatRoomTypePrefix) {
-		return true
-	}
-
-	return strings.TrimSpace(meta.RoomLinkID) != ""
-}
-
 type ImageCreator interface {
 	GenerateImage(ctx context.Context, prompt, systemInstruction string) (*DrawImageResult, error)
 }
@@ -58,7 +42,7 @@ type ImageEditor interface {
 }
 
 type SessionStore interface {
-	Load(ctx context.Context, roomID, threadID, userID string) (session.Session, error)
+	Load(ctx context.Context, sessionID string) (session.Session, error)
 }
 
 type PromptGuard interface {
@@ -78,10 +62,6 @@ func checkDrawGuard(guard PromptGuard, text string, source promptguard.Source, e
 	return nil
 }
 
-type TaskQueue interface {
-	TrySubmitResult(workerpool.JobSpec) workerpool.ManagedSubmitResult
-}
-
 type Metrics interface {
 	ObserveBotAskAccepted()
 	ObserveBotGenerationFailure()
@@ -91,16 +71,17 @@ type Metrics interface {
 
 //nolint:interfacebloat // 그림 명령 파이프라인의 런타임 게이트는 단일 워크플로에서 모두 사용된다.
 type Runtime interface {
-	DownloadDrawImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
-	NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
+	types.PolicyReplier
+	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
+	// ReportProcessingUnknown은 사용자가 그림 결과를 받았는지 알 수 없는 현재 inbox 처리를 재시도 대신 수동 검토로 넘긴다.
+	ReportProcessingUnknown(ctx context.Context)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ImageLockTimeout() time.Duration
-	RejectIfBanned(meta *types.MessageContext) bool
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
 	ObserveIgnoredCommand()
-	SendReplyWithPolicy(ctx context.Context, meta *types.MessageContext, message string, policy types.ReplyPolicy) bool
-	NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string)
+	NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string)
+	EnqueueDrawJob(ctx context.Context, meta *types.MessageContext, job types.ManagedChildJob) bool
 	SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string)
 	HandleGuardFailure(ctx context.Context, meta *types.MessageContext, err error)
 	FinalizeAnswer(ctx context.Context, meta *types.MessageContext, promptText, answer string, usage ai.TokenUsage, model string) bool
@@ -120,15 +101,15 @@ type Deps struct {
 	Prompts         *prompt.Store
 	Metrics         Metrics
 	Logger          *slog.Logger
-	DrawPool        TaskQueue
 	DrawStates      StateRepository
 	Operations      quota.DrawOperations
 	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 	JobTimeout      time.Duration
 	MaxQueueAge     time.Duration
-	CleanupTimeout  time.Duration
-	QuotaLimit      int
-	AskLockTimeout  time.Duration
+	// QuotaLease는 worker 예산을 덮는 영속 quota claim lease로, release가 소유하는 draw 잠금과는 분리된다.
+	QuotaLease     time.Duration
+	QuotaLimit     int
+	AskLockTimeout time.Duration
 }
 
 type Controller struct {

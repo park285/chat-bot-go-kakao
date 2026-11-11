@@ -145,10 +145,11 @@ func TestHandleSessionLoadCommand_NotFound(t *testing.T) {
 	}
 }
 
-func TestHandleSessionLoadCommand_CatalogNil(t *testing.T) {
+func TestHandleSessionLoadCommand_MetadataRepoUnavailable(t *testing.T) {
 	replier := &collectingReplier{}
 
 	svc := newPartialServiceForTest(partialServiceForTest{
+		catalog:    &stubCatalogForResolve{},
 		irisClient: replier,
 		messages:   sessionTestMessages(t),
 	})
@@ -162,8 +163,6 @@ func TestHandleSessionLoadCommand_CatalogNil(t *testing.T) {
 		t.Fatalf("reply = %v, want [\"session_unavailable\"]", replier.messages)
 	}
 }
-
-// --- Phase 4: !세션 새로 / !세션 삭제 / !리셋 확장 테스트 ---
 
 func TestHandleSessionNewCommand_Success(t *testing.T) {
 	catalog := &stubCatalogForNew{}
@@ -201,18 +200,16 @@ func TestHandleSessionNewCommand_Success(t *testing.T) {
 	}
 }
 
-func TestHandleSessionNewCommand_CatalogNil(t *testing.T) {
+func TestHandleSessionNewCommand_MetadataRepoUnavailable(t *testing.T) {
 	replier := &collectingReplier{}
 
-	svc := newPartialServiceForTest(partialServiceForTest{irisClient: replier, messages: phase4TestMessages(t)})
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: &stubCatalogForNew{}, irisClient: replier, messages: phase4TestMessages(t)})
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
 
 	(Controller{Deps: svc.Deps()}).HandleSessionNewCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionNew})
 
 	assertSingleReply(t, replier.messages, "session_unavailable")
 }
-
-// --- 삭제 테스트 스텁 ---
 
 func TestHandleSessionDeleteCommand_Single(t *testing.T) {
 	catalog := &stubCatalogForDelete{}
@@ -389,8 +386,6 @@ func TestParseDeleteSeqs(t *testing.T) {
 	}
 }
 
-// --- resetSession 메타데이터 확장 테스트 ---
-
 func TestResetSession_MetadataTurnCountReset(t *testing.T) {
 	sessions := &stubSessionStore{}
 	repo := &stubMetadataRepoForReset{}
@@ -413,6 +408,10 @@ func TestResetSession_MetadataTurnCountReset(t *testing.T) {
 	if repo.resetTurnCountID != "SID-RESET" {
 		t.Fatalf("ResetTurnCount called with %q, want %q", repo.resetTurnCountID, "SID-RESET")
 	}
+
+	if sessions.resetCalls != 1 || sessions.resetSession != "SID-RESET" {
+		t.Fatalf("Reset calls/session = %d/%q, want 1/%q", sessions.resetCalls, sessions.resetSession, "SID-RESET")
+	}
 }
 
 func TestResetSession_NoMetadataWhenInactive(t *testing.T) {
@@ -430,8 +429,6 @@ func TestResetSession_NoMetadataWhenInactive(t *testing.T) {
 		t.Fatal("ResetTurnCount should not be called when activeSessionID is empty")
 	}
 }
-
-// --- Phase 5: !세션 핀/핀해제 테스트 ---
 
 func TestHandleSessionPinCommand_Success(t *testing.T) {
 	catalog := &stubCatalogForPin{}
@@ -553,5 +550,3 @@ func TestHandleSessionUnpinCommand_Success(t *testing.T) {
 
 	assertSingleReply(t, replier.messages, "unpinned 2")
 }
-
-// --- Phase 6: model/temperature 테스트 스텁 ---

@@ -75,8 +75,6 @@ func TestUniqueDatabaseName(t *testing.T) {
 	}
 }
 
-// TestSchemaSnapshotControlCharacters는 정의 안의 제어문자가 이스케이프되어 객체 하나가 한 줄로 남는지,
-// 이스케이프 목록 밖의 제어문자는 golden에 조용히 들어가지 않고 실패하는지 확인한다.
 func TestSchemaSnapshotControlCharacters(t *testing.T) {
 	dsn := RequireDSN(t)
 	ctx := t.Context()

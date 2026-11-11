@@ -28,7 +28,6 @@ func TestServiceStructuredOutputDepsPreserveOptions(t *testing.T) {
 	require.Equal(t, botSchema, got.structuredOutput.schema)
 }
 
-// 검색 상태는 provider metadata로 applySearchMetadata가 채우므로 모델 출력 schema에 두지 않는다.
 func TestBotStructuredSchemaOmitsApplicationOwnedSearchStatus(t *testing.T) {
 	t.Parallel()
 

@@ -2,30 +2,19 @@ package draw
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
 type drawOperationContextKey struct{}
-
-func cloneMessageContext(meta *types.MessageContext) *types.MessageContext {
-	if meta == nil {
-		return &types.MessageContext{}
-	}
-
-	cloned := *meta
-
-	return &cloned
-}
 
 func (s Controller) generateDrawImage(ctx context.Context, request drawGenerationRequest) (*DrawImageResult, error) {
 	if request.edit == nil {
@@ -75,9 +64,7 @@ func (s Controller) sendDrawImage(ctx context.Context, meta *types.MessageContex
 	s.Deps.Runtime.SendResponseMention(ctx, meta, "send_draw_mention_failed")
 
 	if err := s.Deps.ImageReplier.SendImageReply(ctx, imageReplyCommand(meta, imageData)); err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
-		}
+		s.Deps.Logger.Error("draw_image_send_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 
 		return false
 	}
@@ -110,25 +97,23 @@ func (s Controller) handleDrawGenerationError(ctx context.Context, meta *types.M
 func (s Controller) logDrawGenerationError(meta *types.MessageContext, err error) {
 	s.Deps.Metrics.ObserveBotGenerationFailure()
 
-	if s.Deps.Logger != nil {
-		if errors.Is(err, ErrImageGenerationRefused) {
-			s.Deps.Logger.Warn("draw_generation_refused",
-				slog.String("reason", "provider_safety_refusal"),
-				slog.String("room", meta.RoomID))
+	if errors.Is(err, ErrImageGenerationRefused) {
+		s.Deps.Logger.Warn("draw_generation_refused",
+			slog.String("reason", "provider_safety_refusal"),
+			slog.String("room", meta.RoomID))
 
-			return
-		}
-
-		if errors.Is(err, ErrNoImageGenerated) {
-			s.Deps.Logger.Warn("draw_generation_no_image",
-				slog.String("reason", "no_image_part"),
-				slog.String("room", meta.RoomID))
-
-			return
-		}
-
-		s.Deps.Logger.Error("draw_generation_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
+		return
 	}
+
+	if errors.Is(err, ErrNoImageGenerated) {
+		s.Deps.Logger.Warn("draw_generation_no_image",
+			slog.String("reason", "no_image_part"),
+			slog.String("room", meta.RoomID))
+
+		return
+	}
+
+	s.Deps.Logger.Error("draw_generation_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 }
 
 func (s Controller) sendDrawFailureReply(ctx context.Context, meta *types.MessageContext) {
@@ -176,7 +161,6 @@ func drawSessionAnswerText(result *DrawImageResult, request drawGenerationReques
 	return mode + "\n" + text
 }
 
-// imageReplyCommand는 호출 이후 원본 슬라이스 변경이 전송 데이터에 영향을 주지 않도록 이미지를 복사한다.
 func imageReplyCommand(meta *types.MessageContext, imageData []byte) types.ImageReplyCommand {
 	if meta == nil {
 		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...)}
@@ -187,30 +171,7 @@ func imageReplyCommand(meta *types.MessageContext, imageData []byte) types.Image
 	return types.ImageReplyCommand{
 		RoomID:          meta.RoomID,
 		ImageData:       append([]byte(nil), imageData...),
-		ClientRequestID: imageReplyRequestID(meta, "draw-result"),
+		ClientRequestID: irisreply.DrawImageClientRequestID(meta, "draw-result"),
 		ThreadID:        threadID,
 	}
-}
-
-// BatchClientRequestID는 모든 command가 식별자를 가질 때만 batch 식별자를 만든다. 하나라도 비면 빈 값을
-// 돌려 전송 경계에서 거절되게 하며, 식별자가 있는 일부만으로 batch ID를 만들지 않는다.
-func BatchClientRequestID(commands []types.ImageReplyCommand) string {
-	ids := make([]string, 0, len(commands))
-
-	for _, command := range commands {
-		id := strings.TrimSpace(command.ClientRequestID)
-		if id == "" {
-			return ""
-		}
-
-		ids = append(ids, id)
-	}
-
-	if len(ids) == 0 {
-		return ""
-	}
-
-	sum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
-
-	return "batch-" + hex.EncodeToString(sum[:])
 }

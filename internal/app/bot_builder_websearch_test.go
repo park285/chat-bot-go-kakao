@@ -1,21 +1,13 @@
 package app
 
 import (
-	"context"
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 )
-
-type stubVertexChatGenerator struct{}
-
-func (*stubVertexChatGenerator) Complete(context.Context, *ai.CompletionRequest) (ai.CompletionResult, error) {
-	return ai.CompletionResult{}, nil
-}
 
 func TestBuildWebSearchDisabledDoesNotRequireProviderOrAssets(t *testing.T) {
 	t.Parallel()

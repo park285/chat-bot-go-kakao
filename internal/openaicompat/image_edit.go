@@ -49,15 +49,6 @@ func (c *Client) GenerateImageEdit(ctx context.Context, req *ai.ImageGenerationR
 		return result, nil
 	}
 
-	if c.breaker == nil {
-		result, runErr := run()
-		if runErr != nil {
-			return nil, fmt.Errorf("run image edit: %w", runErr)
-		}
-
-		return result, nil
-	}
-
 	result, err := c.breaker.execute(ctx, run)
 	if err != nil {
 		return nil, fmt.Errorf("execute image edit breaker: %w", err)

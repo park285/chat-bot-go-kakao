@@ -143,7 +143,7 @@ func (r referencedReplyContext) matchesThreadSourceImage(threadID string) bool {
 }
 
 func observeReferencedContext(logger *slog.Logger, reference referencedReplyContext) {
-	if logger == nil || !reference.Applicable {
+	if !reference.Applicable {
 		return
 	}
 

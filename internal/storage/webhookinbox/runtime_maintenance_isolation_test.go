@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// blockingRecoveryStore는 lease 회수가 cleaner 예산이 끝날 때까지 돌아오지 않는 느린 DB를 흉내 낸다.
 type blockingRecoveryStore struct {
 	*fakeStore
 
@@ -46,7 +45,7 @@ func TestRuntimeClaimsWhileMaintenanceCleanerBlocks(t *testing.T) {
 
 	cfg := testRuntimeConfig()
 	// cleaner 예산은 lease/9(약 3.3초)이므로 그 안에 claim이 일어나야 claim loop가 분리된 것이다.
-	cfg.ProcessingLease = 30 * time.Second
+	store.policy.Lease = 30 * time.Second
 
 	runtime, err := NewRuntime(t.Context(), store, &recordingHandler{}, cfg)
 	if err != nil {

@@ -5,15 +5,15 @@ text/image `replier` contract. The production `irisreply.Sender` implements the 
 its configured `iris.APIClient` provides the additive `iris.FileSender` contract.
 
 Existing image and draw paths continue to use Kakao image replies because image replies and generic
-file replies have different user-visible behavior. Callers that already own a file can use the
-package-level service API below. The normal model answer path can also produce the bounded text
+file replies have different user-visible behavior. The only file reply entry point is
+`irisreply.Sender.SendFileReplyConfirmed`, which the model answer path uses for the bounded text
 artifacts described later in this document.
 
 ## Random-access source
 
 ```go
 payload := []byte("report body")
-err := bot.SendFileReply(ctx, service, bot.FileReplyCommand{
+outcome, err := sender.SendFileReplyConfirmed(ctx, types.FileReplyCommand{
     RoomID:          roomID,
     FileName:        "report.txt",
     ContentType:     "text/plain",
@@ -21,37 +21,12 @@ err := bot.SendFileReply(ctx, service, bot.FileReplyCommand{
     ReaderAt:        bytes.NewReader(payload),
     ClientRequestID: "chatbotgo:file:" + canonicalMessageID + ":report-v1",
     ThreadID:        threadID,
-    ThreadScope:     threadScope,
 })
 ```
 
 `ReaderAt` remains caller-owned. ChatBotGo and `iris-client-go` do not close it. Its content and
-length must remain unchanged until `SendFileReply` returns. `bytes.NewReader` does not copy the
-input slice, so the slice must not be modified or reused during the call.
-
-## File path
-
-```go
-err := bot.SendFilePathReply(ctx, service, bot.FilePathReplyCommand{
-    RoomID:          roomID,
-    Path:            "/var/lib/chatbot/report.pdf",
-    ContentType:     "application/pdf",
-    ClientRequestID: "chatbotgo:file:" + canonicalMessageID + ":report-v1",
-    ThreadID:        threadID,
-    ThreadScope:     threadScope,
-})
-```
-
-The path variant opens and stats one regular file, copies one bounded in-memory snapshot of at most
-30 MiB, and closes the descriptor before the application retry begins. Every
-admission/confirmation attempt reuses the same application-owned snapshot, file name, content type,
-size, and `ClientRequestID`. Replacing the path or mutating the same inode after the snapshot
-therefore does not change a later attempt's semantic payload. An empty content type is inferred from
-the original path extension; an unknown extension becomes `application/octet-stream`.
-
-The functions remain package-level rather than adding methods to `bot.Service`. `Service` is already
-at the repository's responsibility-gate method ceiling, so the capability accepts the service as an
-explicit dependency and preserves that structural invariant.
+length must remain unchanged until `SendFileReplyConfirmed` returns. `bytes.NewReader` does not copy
+the input slice, so the slice must not be modified or reused during the call.
 
 ## Required contracts
 
@@ -62,7 +37,7 @@ explicit dependency and preserves that structural invariant.
   `401 AUTH_EPOCH_MISMATCH`에 한해서만 같은 논리 호출 안에서 epoch를 다시 조회하고 최대 한 번 재서명합니다.
   epoch 조회·재서명은 원래 context/deadline 안에서 수행하고, bootstrap 실패 시 보호 요청은 보내지 않습니다.
   모든 재전송은 같은 `ClientRequestID`·파일 metadata·바이트를 유지하며 multipart boundary만 달라질 수 있습니다.
-  `ReaderAt`의 호출자 소유권·불변 수명과 경로 snapshot, 기존 결과 불명 처리는 바꾸지 않습니다.
+  `ReaderAt`의 호출자 소유권·불변 수명과 기존 결과 불명 처리는 바꾸지 않습니다.
 - A valid numeric `threadId` is preserved for file replies, but the outbound `threadScope` is always
   normalized to Kakao's file-reply scope `2`. Inbound scope `3` must never leak into the multipart
   metadata. Invalid or missing thread IDs continue to downgrade to the room root without a scope.
@@ -71,8 +46,7 @@ explicit dependency and preserves that structural invariant.
 - Absence of `iris.FileSender` capability returns an explicit error. Existing `iris.Sender` mocks
   remain source-compatible.
 - `iris-client-go` validates file name, MIME type, size, digest, short source, multipart envelope,
-  per-attempt body, and admission cancellation. ChatBotGo separately owns the path snapshot's size
-  bound and cancellation checks before admission begins.
+  per-attempt body, and admission cancellation.
 - The Iris limits are one file, 30 MiB maximum file size, 31 MiB maximum multipart body, 64 KiB
   metadata, 255 UTF-8 bytes for the file name and 127 bytes for the MIME type.
 

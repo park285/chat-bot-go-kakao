@@ -48,12 +48,7 @@ func TestRuntimeRefreshesActiveAndTerminalSnapshotsAtIndependentCadence(t *testi
 
 	store := &splitSnapshotFakeStore{
 		fakeStore: newFakeStore(),
-		active: ActiveBacklogSnapshot{
-			Pending:        3,
-			Processing:     2,
-			OldestAge:      4 * time.Minute,
-			OldestRetryAge: 2 * time.Minute,
-		},
+		active:    ActiveBacklogSnapshot{OldestRetryAge: 2 * time.Minute},
 		terminal: TerminalBacklogSnapshot{
 			Dead:           7,
 			UnresolvedDead: 3,

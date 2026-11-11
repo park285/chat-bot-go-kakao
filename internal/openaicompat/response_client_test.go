@@ -664,7 +664,7 @@ func TestCompleteFailsOnBrokenCompletedEventAfterDelta(t *testing.T) {
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}},
 	})
-	if err == nil || !strings.Contains(err.Error(), "decode response.completed") {
+	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) {
 		t.Fatalf("Complete() error = %v, want broken completed event failure", err)
 	}
 }

@@ -5,6 +5,11 @@ import (
 	"strings"
 )
 
+const sessionIndexKeyPrefix = "chatbot:session-index:"
+
+// SessionIndexScanPattern은 SessionIndexKey가 만드는 모든 키와 맞는 SCAN MATCH 패턴이다.
+const SessionIndexScanPattern = sessionIndexKeyPrefix + "*"
+
 func RecentKey(sid string) string {
 	return fmt.Sprintf("chatbot:session:{%s}:recent", sid)
 }
@@ -49,5 +54,16 @@ func ActiveSessionKey(roomID, userID string) string {
 }
 
 func SessionIndexKey(roomID, userID string) string {
-	return fmt.Sprintf("chatbot:session-index:{%s}:%s", strings.TrimSpace(roomID), strings.TrimSpace(userID))
+	return fmt.Sprintf(sessionIndexKeyPrefix+"{%s}:%s", strings.TrimSpace(roomID), strings.TrimSpace(userID))
+}
+
+func IsSessionIndexKey(key string) bool {
+	rest, ok := strings.CutPrefix(key, sessionIndexKeyPrefix+"{")
+	if !ok {
+		return false
+	}
+
+	roomID, userID, ok := strings.Cut(rest, "}:")
+
+	return ok && roomID != "" && userID != "" && key == SessionIndexKey(roomID, userID)
 }

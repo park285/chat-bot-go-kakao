@@ -9,7 +9,6 @@ import (
 
 var ErrInvalidImageSource = errors.New("invalid image source")
 
-// decodeUniqueObject는 허용 key set을 조회만 하므로 호출마다 만들지 않고 공유한다.
 var imageSourceFields = map[string]struct{}{"url": {}, "mediaRef": {}}
 
 // ImageSource는 검증된 URL 또는 Iris media capability 중 하나만 보존한다.

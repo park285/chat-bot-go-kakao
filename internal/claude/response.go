@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"slices"
 	"strings"
 
@@ -15,6 +16,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
+const providerOperation = "claude"
+
 var (
 	ErrProviderRequest = errors.New("claude provider request failed")
 	ErrInvalidResponse = errors.New("claude response is invalid")
@@ -22,8 +25,7 @@ var (
 	ErrRefused = errors.New("claude declined the request")
 )
 
-// maxPauseContinuations는 pause_turn 이어 받기 상한이다. 서버 측 검색 반복은 요청당 기본 10회에서 멈추고
-// pause_turn을 반환하며, 같은 대화에 그 응답을 붙여 다시 보내면 서버가 이어서 진행한다(Messages API 계약).
+// 서버 측 검색 반복은 요청당 기본 10회에서 pause_turn을 반환하며, 그 응답을 같은 대화에 붙여 다시 보내면 서버가 이어서 진행한다(Messages API 계약).
 // 상한을 넘으면 pause_turn이 종료 사유로 남아 요청 실패가 된다.
 const maxPauseContinuations = 5
 
@@ -77,7 +79,6 @@ func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (resul
 	return result, nil
 }
 
-// streamMessage는 요청 하나의 스트림을 끝까지 누적한다.
 func (c *Client) streamMessage(ctx context.Context, params anthropic.MessageNewParams) (anthropic.Message, error) {
 	stream := c.messages.NewStreaming(ctx, params)
 
@@ -103,8 +104,6 @@ func (c *Client) streamMessage(ctx context.Context, params anthropic.MessageNewP
 	return message, nil
 }
 
-// mergeTurn은 pause_turn으로 나뉜 응답을 하나의 turn으로 합친다. 본문·검색 block은 순서대로 잇고,
-// 사용량은 요청별 과금 수치이므로 더하며, 종료 사유는 마지막 응답 것을 쓴다.
 func mergeTurn(turn, message *anthropic.Message, first bool) {
 	if first {
 		*turn = *message
@@ -145,7 +144,7 @@ func (c *Client) CountInputTokens(ctx context.Context, req *ai.CompletionRequest
 	return int(response.InputTokens), nil
 }
 
-// completionResult는 종료 사유·본문·필수 검색을 검증한다. 실패해도 관측용 사용량은 채워 반환한다.
+// 실패해도 관측용 사용량은 채워 반환한다.
 func completionResult(req *ai.CompletionRequest, message *anthropic.Message, fallbackModel string) (ai.CompletionResult, error) {
 	if message == nil {
 		return ai.CompletionResult{Model: fallbackModel}, fmt.Errorf("nil message: %w", ErrInvalidResponse)
@@ -197,7 +196,6 @@ func partialResult(message *anthropic.Message, fallbackModel string) ai.Completi
 	return result
 }
 
-// visibleText는 최종 text block만 이어 붙인다. 생각·검색 호출·검색 결과 block은 버린다.
 func visibleText(content []anthropic.ContentBlockUnion) string {
 	var builder strings.Builder
 
@@ -270,9 +268,17 @@ func sanitizeProviderError(err error) error {
 
 	if apiErr, ok := errors.AsType[*anthropic.Error](err); ok {
 		// 오류 type은 공급자 고정 분류값이라 남기고, 입력을 되풀이할 수 있는 message 본문은 버린다.
-		return fmt.Errorf("HTTP %d %s request_id %q: %w", apiErr.StatusCode, apiErr.Type(), apiErr.RequestID, ErrProviderRequest)
+		statusErr := &ai.ProviderStatusError{
+			Operation: providerOperation, StatusCode: apiErr.StatusCode, Type: string(apiErr.Type()), RequestID: apiErr.RequestID,
+		}
+
+		return fmt.Errorf("%w: %w", statusErr, ErrProviderRequest)
 	}
 
-	// SDK 오류 문자열에 요청·응답 본문이 포함될 수 있으므로 오류 식별자만 남긴다.
+	// SDK 오류 문자열에 요청·응답 본문이 포함될 수 있으므로 전송 오류 여부와 오류 식별자만 남긴다.
+	if netErr, ok := errors.AsType[net.Error](err); ok {
+		return fmt.Errorf("%w: %w", ai.NewProviderTransportError(providerOperation, netErr), ErrProviderRequest)
+	}
+
 	return ErrProviderRequest
 }

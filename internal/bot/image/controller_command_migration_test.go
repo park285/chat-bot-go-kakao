@@ -55,15 +55,15 @@ func TestHandleAskImageCommand_CoordinationKeyUnavailableShowsUsageOnly(t *testi
 	}
 }
 
-func TestHandleIncomingImageCommand_WithoutAcceptedCommandReturnsFalse(t *testing.T) {
+func TestHandleIncomingImageSourcesCommand_WithoutAcceptedCommandReturnsFalse(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
 	meta := testImageMeta()
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{})
+	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), meta, URLSources([]string{testImageURL}), parse.ParsedCommand{})
 	if handled {
-		t.Fatal("HandleIncomingImageCommand() handled unaccepted command, want false")
+		t.Fatal("HandleIncomingImageSourcesCommand() handled unaccepted command, want false")
 	}
 
 	assertNoImageReplies(t, h.replies)
@@ -73,17 +73,17 @@ func TestHandleIncomingImageCommand_WithoutAcceptedCommandReturnsFalse(t *testin
 	}
 }
 
-func TestHandleIncomingImageCommand_WithoutPromptReturnsFalse(t *testing.T) {
+func TestHandleIncomingImageSourcesCommand_WithoutPromptReturnsFalse(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), testImageMeta(), "https://example.test/image.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), testImageMeta(), URLSources([]string{testImageURL}), parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAskImage,
 	})
 	if handled {
-		t.Fatal("HandleIncomingImageCommand() handled empty prompt, want false")
+		t.Fatal("HandleIncomingImageSourcesCommand() handled empty prompt, want false")
 	}
 
 	assertNoImageReplies(t, h.replies)
@@ -93,19 +93,19 @@ func TestHandleIncomingImageCommand_WithoutPromptReturnsFalse(t *testing.T) {
 	}
 }
 
-func TestHandleIncomingImageCommand_DrawCommandUsesUploadedImage(t *testing.T) {
+func TestHandleIncomingImageSourcesCommand_DrawCommandUsesUploadedImage(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
 	meta := testImageMeta()
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), meta, URLSources([]string{testImageURL}), parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandDrawImage,
 		Prompt:   "귀여운 고양이",
 	})
 	if !handled {
-		t.Fatal("HandleIncomingImageCommand() = false, want true")
+		t.Fatal("HandleIncomingImageSourcesCommand() = false, want true")
 	}
 
 	if len(h.draw.editCalls) != 1 {
@@ -113,7 +113,7 @@ func TestHandleIncomingImageCommand_DrawCommandUsesUploadedImage(t *testing.T) {
 	}
 
 	call := h.draw.editCalls[0]
-	if call.imageURL != "https://example.test/image.jpg" || call.prompt != "귀여운 고양이" || !call.observeAccepted {
+	if call.imageURL != testImageURL || call.prompt != "귀여운 고양이" {
 		t.Fatalf("draw edit call = %#v, want uploaded image command", call)
 	}
 
@@ -122,18 +122,18 @@ func TestHandleIncomingImageCommand_DrawCommandUsesUploadedImage(t *testing.T) {
 	}
 }
 
-func TestHandleIncomingReferencedImageCommand_DrawCommandUsesReferencedImage(t *testing.T) {
+func TestHandleIncomingReferencedImagesCommand_DrawCommandUsesReferencedImage(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
 
-	handled := h.controller().HandleIncomingReferencedImageCommand(t.Context(), testImageMeta(), "https://example.test/problem.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingReferencedImagesCommand(t.Context(), testImageMeta(), []string{"https://example.test/problem.jpg"}, parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandDrawImage,
 		Prompt:   "이 공지를 한국어로 번역해줘",
-	})
+	}, false)
 	if !handled {
-		t.Fatal("HandleIncomingReferencedImageCommand() = false, want true")
+		t.Fatal("HandleIncomingReferencedImagesCommand() = false, want true")
 	}
 
 	if len(h.draw.editCalls) != 1 {
@@ -141,7 +141,7 @@ func TestHandleIncomingReferencedImageCommand_DrawCommandUsesReferencedImage(t *
 	}
 
 	call := h.draw.editCalls[0]
-	if call.imageURL != "https://example.test/problem.jpg" || call.prompt != "이 공지를 한국어로 번역해줘" || !call.observeAccepted {
+	if call.imageURL != "https://example.test/problem.jpg" || call.prompt != "이 공지를 한국어로 번역해줘" {
 		t.Fatalf("draw edit call = %#v, want referenced image command", call)
 	}
 }
@@ -196,26 +196,6 @@ func TestHandleUnavailableReferencedImageCommand(t *testing.T) {
 func TestHandleUnavailableReferencedImageCommandPreservesUserGates(t *testing.T) {
 	t.Parallel()
 
-	t.Run("banned user", func(t *testing.T) {
-		t.Parallel()
-
-		h := newImageControllerHarness(t)
-		meta := testImageMeta()
-
-		meta.UserID = testBannedUser
-
-		if !h.controller().HandleUnavailableReferencedImageCommand(
-			t.Context(), meta, webhook.MessageTypeReply, false,
-			parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "upscale"},
-		) {
-			t.Fatal("banned unavailable reference command was not consumed")
-		}
-
-		if h.rejectedCommands != 1 || len(h.replies) != 0 {
-			t.Fatalf("banned gate = (rejected=%d, replies=%d), want (1,0)", h.rejectedCommands, len(h.replies))
-		}
-	})
-
 	t.Run("missing user", func(t *testing.T) {
 		t.Parallel()
 
@@ -266,7 +246,7 @@ func TestLogImageDownloadFailureClassifiesBoundedReasons(t *testing.T) {
 
 	testImageDownloadFailureLog(
 		t, "invalid URL source", "https://cdn.invalid/image?token=secret",
-		&url.Error{Op: "Get", URL: "https://cdn.invalid/image?token=secret", Err: ErrImageDownloadRedirect},
+		&url.Error{Op: "Get", URL: "https://cdn.invalid/image?token=secret", Err: media.ErrImageDownloadRedirect},
 		imageDownloadSourceURL, imageDownloadFailureInvalid,
 	)
 	testImageDownloadFailureLog(t, "Iris client error", "",
@@ -322,42 +302,18 @@ func testImageDownloadFailureLog(
 	})
 }
 
-func TestHandleIncomingImageCommand_BannedUserIgnored(t *testing.T) {
+func TestHandleIncomingImageSourcesCommand_UserIDRequired(t *testing.T) {
 	t.Parallel()
 
 	h := newImageControllerHarness(t)
-	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: testBannedUser}
 
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), meta, "https://example.test/image.jpg", parse.ParsedCommand{
+	handled := h.controller().HandleIncomingImageSourcesCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID}, URLSources([]string{testImageURL}), parse.ParsedCommand{
 		Accepted: true,
 		Kind:     parse.CommandAsk,
 		Prompt:   testPromptDescribeImage,
 	})
 	if !handled {
-		t.Fatal("HandleIncomingImageCommand() = false, want true for consumed banned command")
-	}
-
-	if h.rejectedCommands != 1 {
-		t.Fatalf("rejectedCommands = %d, want 1", h.rejectedCommands)
-	}
-
-	if h.metrics.askAccepted != 0 || len(h.answer.snapshotCalls()) != 0 || len(h.replies) != 0 {
-		t.Fatalf("askAccepted=%d answer=%#v replies=%#v, want ignored", h.metrics.askAccepted, h.answer.snapshotCalls(), h.replies)
-	}
-}
-
-func TestHandleIncomingImageCommand_UserIDRequired(t *testing.T) {
-	t.Parallel()
-
-	h := newImageControllerHarness(t)
-
-	handled := h.controller().HandleIncomingImageCommand(t.Context(), &types.MessageContext{RoomID: captureTestRoomID}, "https://example.test/image.jpg", parse.ParsedCommand{
-		Accepted: true,
-		Kind:     parse.CommandAsk,
-		Prompt:   testPromptDescribeImage,
-	})
-	if !handled {
-		t.Fatal("HandleIncomingImageCommand() = false, want true for consumed invalid command")
+		t.Fatal("HandleIncomingImageSourcesCommand() = false, want true for consumed invalid command")
 	}
 
 	if h.ignoredCommands != 1 {

@@ -21,11 +21,11 @@ func hasReusableDrawStateScope(meta *types.MessageContext) bool {
 		return true
 	}
 
-	return isOpenChat(meta) && strings.TrimSpace(meta.ChatLogID) != ""
+	return types.IsOpenChatContext(meta) && strings.TrimSpace(meta.ChatLogID) != ""
 }
 
-func (s Controller) loadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (*ImageState, bool) {
-	if s.Deps.DrawStates == nil || !hasReusableDrawStateScope(meta) {
+func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (*ImageState, bool) {
+	if !hasReusableDrawStateScope(meta) {
 		return nil, false
 	}
 
@@ -34,9 +34,7 @@ func (s Controller) loadPreviousDrawState(ctx context.Context, meta *types.Messa
 
 	state, ok, err := s.Deps.DrawStates.Get(stateCtx, meta)
 	if err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
-		}
+		s.Deps.Logger.Warn("draw_state_lookup_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 
 		return nil, false
 	}
@@ -46,19 +44,13 @@ func (s Controller) loadPreviousDrawState(ctx context.Context, meta *types.Messa
 	}
 
 	if err := validateDrawStateInput(state, meta, defaultDrawStateLimits()); err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_state_candidate_rejected",
-				slog.Any("error", err),
-				slog.String("room", meta.RoomID),
-			)
-		}
+		s.Deps.Logger.Warn("draw_state_candidate_rejected",
+			slog.Any("error", err),
+			slog.String("room", meta.RoomID),
+		)
 
 		return nil, false
 	}
 
 	return state, true
-}
-
-func (s Controller) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (*ImageState, bool) {
-	return s.loadPreviousDrawState(ctx, meta)
 }

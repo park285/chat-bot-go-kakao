@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-// testGeminiAPIKey는 네트워크 전 검증·생성만 확인하는 가짜 키다.
 const testGeminiAPIKey = "gemini-test-key"
 
 func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
@@ -31,7 +30,6 @@ func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
 			{Role: ai.MessageRoleUser, Content: "user question"},
 		},
 		AllowWebSearch: true,
-		DisableRetries: true,
 		ResponseFormat: &ai.ResponseFormat{Schema: map[string]any{"type": "object"}, Strict: true},
 	}
 
@@ -41,8 +39,8 @@ func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
 	}
 
 	// SDK의 Gemini API 변환기는 이 세 필드가 있으면 요청 전에 오류를 낸다.
-	if cfg := models.countCfg; cfg == nil || cfg.SystemInstruction != nil || cfg.Tools != nil || cfg.GenerationConfig != nil || cfg.HTTPOptions == nil {
-		t.Fatalf("count config = %#v, want only HTTP options", models.countCfg)
+	if cfg := models.countCfg; cfg == nil || cfg.SystemInstruction != nil || cfg.Tools != nil || cfg.GenerationConfig != nil {
+		t.Fatalf("count config = %#v, want none of the rejected fields", models.countCfg)
 	}
 
 	if len(models.contents) != 2 || models.contents[0].Role != genai.RoleUser || !strings.HasSuffix(models.contents[0].Parts[0].Text, "system rules") || models.contents[1].Parts[0].Text != "user question" {
@@ -124,8 +122,7 @@ func TestGeminiAPISearchRequestsServerSideToolCalls(t *testing.T) {
 	}
 }
 
-// SDK의 Gemini API 응답 변환기는 candidates:[null]에서 panic한다. 실제 SDK 소비 경로에서 이 응답이
-// 단일 요청의 정상 오류로 끝나고 앞서 관측한 text·model·usage를 보존하는지 확인한다.
+// SDK의 Gemini API 응답 변환기는 candidates:[null]에서 panic한다.
 func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 	t.Parallel()
 
@@ -152,8 +149,6 @@ func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 			client, calls := newGeminiAPISDKFixture(t, tc.chunks)
 			req := textRequest()
 
-			req.DisableRetries = true
-
 			result, err := client.Complete(t.Context(), req)
 			if !errors.Is(err, tc.want) || calls.Load() != 1 {
 				t.Fatalf("error=%v, HTTP attempts=%d; want %v after one attempt", err, calls.Load(), tc.want)
@@ -170,7 +165,6 @@ func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 	}
 }
 
-// newGeminiAPISDKFixture는 NewGeminiAPIClient와 같은 옵션의 실제 SDK Gemini API 백엔드를 loopback 서버에 연결한다.
 // 숨은 재요청은 같은 응답을 다시 받아 요청 수 단언으로 드러난다.
 func newGeminiAPISDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int32) {
 	t.Helper()
@@ -192,10 +186,7 @@ func newGeminiAPISDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int
 
 	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
 		Backend: genai.BackendGeminiAPI, APIKey: testGeminiAPIKey, HTTPClient: server.Client(),
-		HTTPOptions: genai.HTTPOptions{
-			BaseURL: server.URL, APIVersion: geminiAPIVersion,
-			RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(2)), InitialDelay: new(0.001)},
-		},
+		HTTPOptions: clientHTTPOptions(server.URL, geminiAPIVersion),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +217,6 @@ func writeGeminiAPIChunks(w http.ResponseWriter, chunks []string) error {
 	return nil
 }
 
-// searchToolCallChunk는 Gemini API가 groundingMetadata 없이 server-side 검색 호출만 돌려준 응답이다.
 func searchToolCallChunk(finish genai.FinishReason, text string, queries ...any) *genai.GenerateContentResponse {
 	response := responseChunk(text, finish)
 	call := &genai.Part{ToolCall: &genai.ToolCall{ID: "call_1", ToolType: genai.ToolTypeGoogleSearchWeb, Args: map[string]any{"queries": queries}}}

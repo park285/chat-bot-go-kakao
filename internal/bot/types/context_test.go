@@ -11,8 +11,6 @@ const (
 	testUserID = "user"
 )
 
-// TestMessageContextFieldsAllUsable는 외부 소비자가 의존하는 모든 캐논 필드를
-// 한 번에 사용해 필드 제거/이름변경이 컴파일 단계에서 잡히도록 고정한다.
 func TestMessageContextFieldsAllUsable(t *testing.T) {
 	m := MessageContext{
 		RoomID:                testRoomID,
@@ -110,46 +108,6 @@ func TestSessionThreadKeyNilReceiver(t *testing.T) {
 	}
 }
 
-func TestSessionKeyArgsPrefersActiveSession(t *testing.T) {
-	m := MessageContext{
-		ActiveSessionID: "session-id",
-		RoomID:          testRoomID,
-		ThreadID:        "thread",
-		UserID:          testUserID,
-	}
-
-	got := m.SessionKeyArgs()
-	want := SessionStoreKeys{RoomID: "session-id"}
-
-	if got != want {
-		t.Fatalf("SessionKeyArgs with ActiveSessionID = %+v, want %+v", got, want)
-	}
-}
-
-func TestSessionKeyArgsRequiresResolvedSession(t *testing.T) {
-	m := MessageContext{
-		ActiveSessionID: "",
-		RoomID:          testRoomID,
-		ThreadID:        "  thread  ",
-		UserID:          testUserID,
-	}
-
-	got := m.SessionKeyArgs()
-	want := SessionStoreKeys{}
-
-	if got != want {
-		t.Fatalf("unresolved SessionKeyArgs = %+v, want %+v", got, want)
-	}
-}
-
-func TestSessionKeyArgsNilReceiver(t *testing.T) {
-	var m *MessageContext
-
-	if got := m.SessionKeyArgs(); got != (SessionStoreKeys{}) {
-		t.Fatalf("nil receiver SessionKeyArgs = %+v, want zero", got)
-	}
-}
-
 func TestRequestTimeoutRemainingUsesCtxDeadlineFirst(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -178,7 +136,6 @@ func TestKSTZoneIsUTCPlus9(t *testing.T) {
 }
 
 func TestFirstNonEmptyStringPreservesOriginal(t *testing.T) {
-	// 공백 검사는 trim으로 하되 반환값은 원본을 보존한다(load-bearing 차이).
 	if got := FirstNonEmptyString("", "   ", "  kept  ", "later"); got != "  kept  " {
 		t.Fatalf("FirstNonEmptyString = %q, want %q", got, "  kept  ")
 	}
@@ -193,7 +150,6 @@ func TestFirstNonEmptyStringPreservesOriginal(t *testing.T) {
 }
 
 func TestResolveStoredModelTrimsResult(t *testing.T) {
-	// FirstNonEmptyString과 달리 반환값을 trim한다(load-bearing 차이).
 	if got := ResolveStoredModel("", "   ", "  model  ", "later"); got != "model" {
 		t.Fatalf("ResolveStoredModel = %q, want %q", got, "model")
 	}

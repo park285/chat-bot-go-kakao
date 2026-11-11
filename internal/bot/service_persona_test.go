@@ -218,12 +218,12 @@ func TestPersonaCommandsRouteThroughCommandRouter(t *testing.T) {
 
 	meta := newPersonaTestMeta()
 
-	if !dispatchCommand(t.Context(), svc, meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandPersonaStatus}) {
-		t.Fatal("dispatchCommand(persona_status) = false, want handled")
+	if !svc.commands.dispatch(t.Context(), meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandPersonaStatus}) {
+		t.Fatal("dispatch(persona_status) = false, want handled")
 	}
 
-	if !dispatchCommand(t.Context(), svc, meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandPersonaSet, Prompt: "소스케"}) {
-		t.Fatal("dispatchCommand(persona_set) = false, want handled")
+	if !svc.commands.dispatch(t.Context(), meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandPersonaSet, Prompt: "소스케"}) {
+		t.Fatal("dispatch(persona_set) = false, want handled")
 	}
 
 	if preferences.setPersonaCalls != 1 || preferences.setPersonaArgs[0] != testPersonaSosukeID {
@@ -307,7 +307,7 @@ func TestQuestionReadsUserPreferencesOnce(t *testing.T) {
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, preferences, &stubGenerator{reply: structuredAnswerPayload(t, "ok")}, replier, allowGuard{}, nil, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: testAskHello, RoomID: captureTestRoomID, UserID: captureTestUserID, CanonicalMessageID: "message:preference-once",
 	})
 

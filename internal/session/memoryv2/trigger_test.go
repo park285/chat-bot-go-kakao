@@ -3,7 +3,13 @@ package memoryv2
 import (
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+)
+
+const (
+	whitespaceOnlyTestValue = "   "
+	testContextWindow       = 32000
 )
 
 func TestShouldCompactReturnsFalseBelowSoftBudget(t *testing.T) {
@@ -16,7 +22,7 @@ func TestShouldCompactReturnsFalseBelowSoftBudget(t *testing.T) {
 		RecentReplayTokensEst:   1000,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", ai.NewContextWindowResolver(nil, testContextWindow))
 	if decision.ShouldCompact {
 		t.Fatalf("ShouldCompact() = %#v, want skip below soft budget", decision)
 	}
@@ -32,7 +38,7 @@ func TestShouldCompactReturnsTrueAboveSoftBudget(t *testing.T) {
 		RecentReplayTokensEst:   1000,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", ai.NewContextWindowResolver(nil, testContextWindow))
 	if !decision.ShouldCompact || decision.Reason != "soft_budget" {
 		t.Fatalf("ShouldCompact() = %#v, want soft_budget trigger", decision)
 	}
@@ -47,7 +53,7 @@ func TestShouldCompactReturnsFalseWhenReplayBelowMinimum(t *testing.T) {
 		RecentReplayTokensEst:  999,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", ai.NewContextWindowResolver(nil, testContextWindow))
 	if decision.ShouldCompact {
 		t.Fatalf("ShouldCompact() = %#v, want skip below compact minimum", decision)
 	}
@@ -63,7 +69,7 @@ func TestShouldCompactReturnsTrueWhenOverflowFlagSet(t *testing.T) {
 		OverflowFlag:           true,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", ai.NewContextWindowResolver(nil, testContextWindow))
 	if !decision.ShouldCompact || decision.Reason != "overflow" {
 		t.Fatalf("ShouldCompact() = %#v, want overflow trigger", decision)
 	}
@@ -79,7 +85,7 @@ func TestShouldCompactUsesProjectedNextInput(t *testing.T) {
 		RecentReplayTokensEst:   1000,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, testContextWindow))
+	decision := ShouldCompact(&policy, meta, "unknown-model", ai.NewContextWindowResolver(nil, testContextWindow))
 	if !decision.ShouldCompact || decision.Reason != "soft_budget" {
 		t.Fatalf("ShouldCompact() = %#v, want projected soft_budget trigger", decision)
 	}
@@ -94,7 +100,7 @@ func TestShouldCompactUsesFallbackWindowForUnknownModel(t *testing.T) {
 		RecentReplayTokensEst:  1200,
 	}
 
-	decision := ShouldCompact(&policy, meta, "", NewContextWindowResolver(nil, 54321))
+	decision := ShouldCompact(&policy, meta, "", ai.NewContextWindowResolver(nil, 54321))
 	if !decision.UsedFallbackWindow {
 		t.Fatalf("ShouldCompact() = %#v, want fallback window marker", decision)
 	}
@@ -114,19 +120,17 @@ func TestShouldCompactBudgetNoopsWhenFallbackWindowIsZero(t *testing.T) {
 		RecentReplayTokensEst:   999999,
 	}
 
-	decision := ShouldCompact(&policy, meta, "unknown-model", NewContextWindowResolver(nil, 0))
+	decision := ShouldCompact(&policy, meta, "unknown-model", ai.NewContextWindowResolver(nil, 0))
 	if decision.ShouldCompact || decision.ContextWindow != 0 {
 		t.Fatalf("ShouldCompact() = %#v, want budget no-op when window is 0", decision)
 	}
 
-	current := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 999999, NewContextWindowResolver(nil, 0))
+	current := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 999999, ai.NewContextWindowResolver(nil, 0))
 	if current.ShouldCompact || current.ContextWindow != 0 {
 		t.Fatalf("ShouldCompactCurrentInput() = %#v, want budget no-op when window is 0", current)
 	}
 }
 
-// Provider가 보고한 overflow는 window 기반 예산 판정보다 먼저 봐야 한다. Window를 모르는 모델에서
-// overflow를 무시하면 같은 세션이 압축 없이 overflow를 반복한다.
 func TestOverflowFlagCompactsBeforeUnknownWindowReturn(t *testing.T) {
 	t.Parallel()
 
@@ -135,7 +139,7 @@ func TestOverflowFlagCompactsBeforeUnknownWindowReturn(t *testing.T) {
 		LastRequestInputTokens: 1,
 		OverflowFlag:           true,
 	}
-	unknownWindow := NewContextWindowResolver(nil, 0)
+	unknownWindow := ai.NewContextWindowResolver(nil, 0)
 
 	decision := ShouldCompact(&policy, meta, "unknown-model", unknownWindow)
 	if !decision.ShouldCompact || decision.Reason != "overflow" || decision.ContextWindow != 0 {
@@ -156,7 +160,7 @@ func TestShouldCompactGPT56TerraSoftBudgetBoundary(t *testing.T) {
 	policy.SafetyMargin = 0
 	policy.NonReasoningReserve = 0
 
-	hard, soft, emergency := policy.Thresholds(257000, modelUsesReasoningBudget("gpt-5.6-terra"))
+	hard, soft, emergency := policy.Thresholds(257000, ai.ModelUsesReasoningBudget("gpt-5.6-terra"))
 
 	if hard != 232000 || soft != 141350 || emergency != 230000 {
 		t.Fatalf("Thresholds(257000, gpt-5.6-terra) = (%d, %d, %d), want (232000, 141350, 230000)", hard, soft, emergency)
@@ -167,14 +171,14 @@ func TestShouldCompactGPT56TerraSoftBudgetBoundary(t *testing.T) {
 		RecentReplayTokensEst:  1000,
 	}
 
-	decision := ShouldCompact(&policy, meta, "gpt-5.6-terra", ContextWindowResolver{})
+	decision := ShouldCompact(&policy, meta, "gpt-5.6-terra", ai.ContextWindowResolver{})
 	if decision.ContextWindow != 257000 || decision.SoftBudget != 141350 || decision.ShouldCompact {
 		t.Fatalf("ShouldCompact() at soft boundary = %#v, want window 257000, soft 141350, and no compaction", decision)
 	}
 
 	meta.LastRequestInputTokens++
 
-	decision = ShouldCompact(&policy, meta, "gpt-5.6-terra", ContextWindowResolver{})
+	decision = ShouldCompact(&policy, meta, "gpt-5.6-terra", ai.ContextWindowResolver{})
 
 	if !decision.ShouldCompact || decision.Reason != "soft_budget" || decision.ProjectedNextInput != 141351 {
 		t.Fatalf("ShouldCompact() above soft boundary = %#v, want soft_budget at 141351", decision)
@@ -191,12 +195,12 @@ func TestShouldCompactCurrentInputGPT56TerraEmergencyBoundary(t *testing.T) {
 
 	meta := &memtypes.RecentMeta{RecentReplayTokensEst: policy.CompactMinReplayTokens - 1}
 
-	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 229999, ContextWindowResolver{})
+	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 229999, ai.ContextWindowResolver{})
 	if decision.ContextWindow != 257000 || decision.Emergency != 230000 || decision.ShouldCompact {
 		t.Fatalf("ShouldCompactCurrentInput() below emergency = %#v, want window 257000, emergency 230000, and no compaction", decision)
 	}
 
-	decision = ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 230000, ContextWindowResolver{})
+	decision = ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 230000, ai.ContextWindowResolver{})
 	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
 		t.Fatalf("ShouldCompactCurrentInput() at emergency = %#v, want current_input_emergency_budget", decision)
 	}
@@ -206,7 +210,7 @@ func TestShouldCompactGPT56TerraUsesDefaultReasoningReserve(t *testing.T) {
 	t.Parallel()
 
 	policy := DefaultBudgetPolicy()
-	hard, soft, emergency := policy.Thresholds(257000, modelUsesReasoningBudget("gpt-5.6-terra"))
+	hard, soft, emergency := policy.Thresholds(257000, ai.ModelUsesReasoningBudget("gpt-5.6-terra"))
 
 	if hard != 227904 || soft != 141350 || emergency != 225904 {
 		t.Fatalf(
@@ -218,13 +222,13 @@ func TestShouldCompactGPT56TerraUsesDefaultReasoningReserve(t *testing.T) {
 	}
 
 	meta := &memtypes.RecentMeta{RecentReplayTokensEst: policy.CompactMinReplayTokens - 1}
-	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 225903, ContextWindowResolver{})
+	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 225903, ai.ContextWindowResolver{})
 
 	if decision.ShouldCompact {
 		t.Fatalf("ShouldCompactCurrentInput() below default emergency = %#v, want no compaction", decision)
 	}
 
-	decision = ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 225904, ContextWindowResolver{})
+	decision = ShouldCompactCurrentInput(&policy, meta, "gpt-5.6-terra", 225904, ai.ContextWindowResolver{})
 	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
 		t.Fatalf("ShouldCompactCurrentInput() at default emergency = %#v, want emergency compaction", decision)
 	}
@@ -247,7 +251,7 @@ func TestShouldCompactCurrentInputUsesActualInputWithoutAddingReplayAgain(t *tes
 		LastRequestInputTokens: 1,
 	}
 
-	windows := NewContextWindowResolver(nil, testContextWindow)
+	windows := ai.NewContextWindowResolver(nil, testContextWindow)
 
 	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 6000, windows)
 	if decision.ShouldCompact {
@@ -276,7 +280,7 @@ func TestShouldCompactCurrentInputEmergencyIgnoresReplayMinimum(t *testing.T) {
 		RecentReplayTokensEst: 999,
 	}
 
-	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 31500, NewContextWindowResolver(nil, testContextWindow))
+	decision := ShouldCompactCurrentInput(&policy, meta, "unknown-model", 31500, ai.NewContextWindowResolver(nil, testContextWindow))
 	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
 		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger even below replay minimum", decision)
 	}
@@ -299,12 +303,12 @@ func TestShouldCompactCurrentInputPrefersCurrentModelOverSnapshotModel(t *testin
 		RecentReplayTokensEst: 999,
 	}
 
-	decision := ShouldCompactCurrentInput(&policy, meta, modelGPT55, 271800, ContextWindowResolver{})
+	decision := ShouldCompactCurrentInput(&policy, meta, "gpt-5.5", 271800, ai.ContextWindowResolver{})
 	if !decision.ShouldCompact || decision.Reason != reasonCurrentInputEmergencyBudget {
 		t.Fatalf("ShouldCompactCurrentInput() = %#v, want emergency trigger for current model", decision)
 	}
 
-	if decision.Model != modelGPT55 || decision.ContextWindow != 272000 {
+	if decision.Model != "gpt-5.5" || decision.ContextWindow != 272000 {
 		t.Fatalf("decision model/window = %q/%d, want gpt-5.5/272000", decision.Model, decision.ContextWindow)
 	}
 }

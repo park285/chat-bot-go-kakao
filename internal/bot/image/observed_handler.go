@@ -32,10 +32,6 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 		return false
 	}
 
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
-
 	if strings.TrimSpace(meta.UserID) == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
 
@@ -70,14 +66,14 @@ func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *ty
 	}
 
 	if sources[0].MediaRef != nil {
-		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEditSource(ctx, meta, sources[0], parsed.Prompt)
 	} else {
 		imageURL, ok := singleURLSource(sources)
 		if !ok {
 			return c.handleUnavailableDirectSource(ctx, meta, parsed)
 		}
 
-		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt, true)
+		c.Deps.Draw.HandleIncomingDrawImageEdit(ctx, meta, imageURL, parsed.Prompt)
 	}
 
 	return true
@@ -93,7 +89,7 @@ func (c Controller) RememberObservedSources(ctx context.Context, meta *types.Mes
 
 	err := c.Deps.ObservedImages.StoreSources(storeCtx, meta, sources)
 	if err != nil {
-		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
+		if !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_store_failed",
 				slog.Any("error", err),
 				slog.String("room_ref", privacylog.Ref(meta.RoomID)),
@@ -110,15 +106,6 @@ func (c Controller) RememberObservedSources(ctx context.Context, meta *types.Mes
 	return nil
 }
 
-func (c Controller) observedImageURL(ctx context.Context, meta *types.MessageContext) (string, bool) {
-	sources, ok := c.observedImageSources(ctx, meta)
-	if !ok {
-		return "", false
-	}
-
-	return singleURLSource(sources)
-}
-
 func (c Controller) observedImageSources(ctx context.Context, meta *types.MessageContext) ([]media.ImageSource, bool) {
 	if c.Deps.ObservedImages == nil {
 		return nil, false
@@ -127,9 +114,9 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	sources, ok, err := c.loadObservedImageSources(loadCtx, meta)
+	sources, ok, err := c.Deps.ObservedImages.GetSources(loadCtx, meta)
 	if err != nil {
-		if c.Deps.Logger != nil && !errors.Is(err, observed.ErrAnchorKey) {
+		if !errors.Is(err, observed.ErrAnchorKey) {
 			c.Deps.Logger.Warn("observed_image_lookup_failed",
 				slog.Any("error", err),
 				slog.String("room_ref", privacylog.Ref(meta.RoomID)),
@@ -148,16 +135,4 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 	}
 
 	return media.CloneImageSources(sources), true
-}
-
-func (c Controller) loadObservedImageSources(
-	ctx context.Context,
-	meta *types.MessageContext,
-) ([]media.ImageSource, bool, error) {
-	sources, ok, err := c.Deps.ObservedImages.GetSources(ctx, meta)
-	if err != nil {
-		return nil, false, fmt.Errorf("get observed source records: %w", err)
-	}
-
-	return sources, ok, nil
 }

@@ -115,7 +115,7 @@ func TestRuntimeReportedFailuresCountAfterSettlement(t *testing.T) {
 	for _, tc := range cases {
 		for _, settlement := range []string{"settled", "claim-lost"} {
 			t.Run(tc.name+"/"+settlement, func(t *testing.T) {
-				repo, db := newTestRepository(t)
+				repo, db := newTestRepositoryWithPolicy(t, InboxPolicy{Lease: 2 * time.Minute, TerminalRetention: testInboxPolicy.TerminalRetention})
 				admitTransitionRows(t, repo, "reported-failure")
 
 				handled := make(chan error, 1)
@@ -136,7 +136,6 @@ func TestRuntimeReportedFailuresCountAfterSettlement(t *testing.T) {
 
 				cfg.JobTimeout = 2 * time.Second
 				cfg.MaxQueueAge = time.Minute
-				cfg.ProcessingLease = 2 * time.Minute
 				cfg.CleanupTimeout = time.Second
 				cfg.RetryBaseDelay = time.Hour
 

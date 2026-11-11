@@ -45,7 +45,7 @@ func TestHandleIncomingImageDrawEdit_QuotaExceededDoesNotSendAccepted(t *testing
 
 	h.ctrl.HandleIncomingDrawImageEdit(t.Context(), &types.MessageContext{
 		RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID, ThreadScope: 2,
-	}, "https://example.test/image.jpg", "더 선명하게", true)
+	}, "https://example.test/image.jpg", "더 선명하게")
 	h.wait(t)
 
 	assert.Equal(t, 0, h.creator.editCalls, "image editor must not be called when quota is exceeded")
@@ -113,6 +113,7 @@ func TestHandleDrawImage_QuotaGenerationFailed_ShowsRemaining(t *testing.T) {
 	assert.Equal(t, 2, operations.operation.Remaining)
 	assert.Len(t, h.replySnapshot(), 3, "admission, terminal notice and quota notice")
 	assert.Empty(t, h.replier.snapshot())
+	assert.Equal(t, 1, h.processingUnknown, "result-unknown draw must leave the inbox row for manual review")
 }
 
 func TestHandleDrawImage_FailOpenGenerationFailureDoesNotReleaseQuota(t *testing.T) {
@@ -178,6 +179,7 @@ func TestHandleDrawImage_QuotaNoImage_ShowsRemaining(t *testing.T) {
 	assert.Equal(t, 2, operations.operation.Remaining)
 	assert.Len(t, h.replySnapshot(), 3, "admission, terminal notice and quota notice")
 	assert.Empty(t, h.replier.snapshot())
+	assert.Zero(t, h.processingUnknown, "a known draw failure must not be sent to manual review")
 }
 
 func TestHandleDrawImage_QuotaNoImageConsumesReservation(t *testing.T) {

@@ -15,7 +15,7 @@ func TestValkeySentinelRejectsAmbiguousOrIncompleteConfiguration(t *testing.T) {
 		ValkeySentinelUsername: "chatbotgo-discovery", ValkeySentinelPassword: rand.Text(),
 		ValkeyTLSCAFile: "/fixture/ca.pem",
 	}
-	if err := valid.Validate(); err != nil {
+	if err := valid.ValidateValkey(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -36,7 +36,7 @@ func TestValkeySentinelRejectsAmbiguousOrIncompleteConfiguration(t *testing.T) {
 			candidate := valid
 			change(&candidate)
 
-			if err := candidate.Validate(); err == nil {
+			if err := candidate.ValidateValkey(); err == nil {
 				t.Fatal("invalid Sentinel configuration was accepted")
 			}
 		})

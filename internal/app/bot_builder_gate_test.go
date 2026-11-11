@@ -8,7 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-// TestBuildChatSummaryCursorStore_NoRuntimeDDL는 runtime이 schema를 만들지 않는다는 계약을 검증한다.
 func TestBuildChatSummaryCursorStore_NoRuntimeDDL(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()
@@ -29,8 +28,6 @@ func TestBuildChatSummaryCursorStore_NoRuntimeDDL(t *testing.T) {
 	}
 }
 
-// TestBuildQuotaEnforcer_NoRuntimeDDL는 image_quota_usage를 runtime이 만들지 않는다는
-// 계약을 검증한다.
 func TestBuildQuotaEnforcer_NoRuntimeDDL(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	ctx := t.Context()

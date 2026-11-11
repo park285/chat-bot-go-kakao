@@ -8,7 +8,7 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	mentiondelivery "github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
@@ -34,10 +34,9 @@ type Service struct {
 
 	mentionInboxDelivery *mentiondelivery.Controller
 	escalationCtl        escalationController
-	commands             commandDispatcher
+	commands             *commandRouter
 	controllers          commandControllers
 	downloadImageFn      func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
-	inlineCommandJobs    bool
 	nicknameEvents       *memberidentity.NicknameEventDeduper
 	paidWork             *paidWorkLimiter
 	queueFullNotices     *queueFullNoticeGate
@@ -57,15 +56,11 @@ func NewService(
 	opts *Options,
 	logger *slog.Logger,
 ) (*Service, error) {
-	if logger == nil {
-		logger = slog.Default()
-	}
-
-	if err := validateServiceDependencies(sessions, preferences, generator, irisClient, guard, messages, prompts); err != nil {
+	if err := validateServiceDependencies(sessions, preferences, generator, irisClient, guard, messages, prompts, logger); err != nil {
 		return nil, fmt.Errorf("validate service dependencies: %w", err)
 	}
 
-	opts = withDefaultOptions(opts)
+	opts = cloneServiceOptions(opts)
 	if err := validateServiceOptions(opts); err != nil {
 		return nil, fmt.Errorf("validate service options: %w", err)
 	}
@@ -127,6 +122,7 @@ func validateServiceDependencies(
 	guard promptGuard,
 	messages *messageprovider.Provider,
 	prompts *prompt.Store,
+	logger *slog.Logger,
 ) error {
 	if reflectutil.IsNil(sessions) ||
 		reflectutil.IsNil(preferences) ||
@@ -134,7 +130,8 @@ func validateServiceDependencies(
 		reflectutil.IsNil(irisClient) ||
 		reflectutil.IsNil(guard) ||
 		reflectutil.IsNil(messages) ||
-		reflectutil.IsNil(prompts) {
+		reflectutil.IsNil(prompts) ||
+		logger == nil {
 		return errors.New("bot service dependencies must not be nil")
 	}
 
@@ -168,7 +165,7 @@ func buildService(
 		questionStatus:       newQuestionState(opts),
 		mentionInboxDelivery: mentionDelivery,
 		escalationCtl:        newEscalationController(safetyDeps.escalation, core.metrics, core.logger),
-		downloadImageFn:      image.DownloadImage,
+		downloadImageFn:      media.DownloadImage,
 		nicknameEvents:       memberidentity.NewNicknameEventDeduper(),
 		paidWork:             newPaidWorkLimiter(defaultPaidWorkMaxWaiters, defaultPaidWorkWait),
 		queueFullNotices:     newQueueFullNoticeGate(opts.TTLWindows, core.logger),
@@ -176,7 +173,7 @@ func buildService(
 
 	service.controllers = buildCommandControllers(service)
 	service.commands = newCommandRouter(service)
-	service.questionPruner = service.questionStatus.StartPruner(questionUsageLogger(service), questionUsageObserver(service), question.PruneInterval)
+	service.questionPruner = service.questionStatus.StartPruner(core.logger, core.metrics, question.PruneInterval)
 	service.userLock = userLockDeps{
 		locker:    safetyDeps.userLocker,
 		logger:    core.logger,

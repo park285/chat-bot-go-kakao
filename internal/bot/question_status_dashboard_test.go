@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,31 +22,20 @@ import (
 )
 
 type statusQuotaRepo struct {
-	used     int
-	err      error
-	reserves int
+	used int
+	err  error
 }
-
-func (r *statusQuotaRepo) Reserve(context.Context, string, time.Time, int) (quota.ReserveResult, error) {
-	r.reserves++
-
-	return quota.ReserveResult{}, nil
-}
-
-func (*statusQuotaRepo) Release(context.Context, string, time.Time) error { return nil }
 
 func (r *statusQuotaRepo) GetUsage(context.Context, string, time.Time) (int, error) {
 	return r.used, r.err
 }
 
-// statusUsageRepo는 exact-reply outbox의 first-writer 저장과 전달 확정 시 usage 확정을 흉내 낸다.
 type statusUsageRepo struct {
 	daily     usage.DailyUsage
 	getErr    error
 	stageErrs []error
 	staged    map[string]usage.StagedReply
 	delivered map[string]int64
-	prunes    int
 }
 
 func (r *statusUsageRepo) Get(context.Context, string) (usage.DailyUsage, error) {
@@ -77,7 +67,6 @@ func (r *statusUsageRepo) StageReply(_ context.Context, staged usage.StagedReply
 		r.staged = make(map[string]usage.StagedReply)
 	}
 
-	staged.Persisted = true
 	r.staged[staged.CanonicalMessageID] = staged
 
 	return staged, nil
@@ -111,12 +100,6 @@ func (r *statusUsageRepo) MarkReplyDelivered(_ context.Context, messageID string
 func (*statusUsageRepo) ClearReply(context.Context, string) error { return nil }
 
 func (*statusUsageRepo) BlockReply(context.Context, string) error { return nil }
-
-func (r *statusUsageRepo) PruneBefore(context.Context, time.Time, int) (int64, error) {
-	r.prunes++
-
-	return 0, nil
-}
 
 func TestQuestionStatusDashboardIncludesPersonalizedFieldsAndFullHelp(t *testing.T) {
 	messages, err := messageprovider.NewFromYAML(`
@@ -206,7 +189,7 @@ func TestRepositoryQuestionStatusDashboardUsesCompactPlaintextCard(t *testing.T)
 func TestThreadPreferenceFailurePreservesInboundRouteAndStatusIsUnavailable(t *testing.T) {
 	preferences := &stubUserPreferences{threadRepliesErr: errors.New("db unavailable")}
 	svc := &Service{
-		serviceCoreDeps:      &serviceCoreDeps{userPreferences: preferences},
+		serviceCoreDeps:      &serviceCoreDeps{logger: slog.New(slog.DiscardHandler), userPreferences: preferences},
 		questionStatus:       question.State{LookupTimeout: time.Second},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
@@ -251,7 +234,7 @@ func TestAskUsageLoadsOffPreferenceAndRoutesToRoot(t *testing.T) {
 func TestImageStatusUsesRuntimeLimitAndExemption(t *testing.T) {
 	meta := &types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID}
 	svc := &Service{
-		quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, 7, nil),
+		quotaEnforcer: quota.NewEnforcer(&statusQuotaRepo{used: 3}, nil, 7),
 		serviceRuntimeConfig: &serviceRuntimeConfig{
 			imageQuotaExemptUsers: map[string]struct{}{},
 		},
@@ -281,7 +264,7 @@ bot:
 	preferences := &stubUserPreferences{}
 	replier := &stubReplier{}
 	svc := &Service{
-		serviceCoreDeps:      &serviceCoreDeps{userPreferences: preferences, irisClient: replier, messages: messages},
+		serviceCoreDeps:      &serviceCoreDeps{logger: slog.New(slog.DiscardHandler), userPreferences: preferences, irisClient: replier, messages: messages},
 		questionStatus:       question.State{LookupTimeout: time.Second},
 		serviceRuntimeConfig: &serviceRuntimeConfig{},
 	}
@@ -380,7 +363,7 @@ bot:
 
 	reports := 0
 	svc := &Service{
-		serviceCoreDeps: &serviceCoreDeps{userPreferences: &stubUserPreferences{}, irisClient: &stubReplier{err: errors.New("send failed")}, messages: messages},
+		serviceCoreDeps: &serviceCoreDeps{logger: slog.New(slog.DiscardHandler), userPreferences: &stubUserPreferences{}, irisClient: &stubReplier{err: errors.New("send failed")}, messages: messages},
 		questionStatus: question.State{
 			LookupTimeout: time.Second,
 			ReportFailure: func(context.Context) { reports++ },

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"iter"
+	"net"
 	"strings"
 	"testing"
 
@@ -232,12 +233,12 @@ func TestCompleteRedactsVertexAPIErrorMessage(t *testing.T) {
 		{
 			name:   "canonical status",
 			apiErr: genai.APIError{Code: 500, Status: "INTERNAL", Message: "secret prompt and credential body"},
-			want:   "HTTP 500 INTERNAL: ",
+			want:   "vertex ai status 500 type=INTERNAL: ",
 		},
 		{
 			name:   "non-canonical status",
 			apiErr: genai.APIError{Code: 400, Status: "secret status credential", Message: "secret prompt"},
-			want:   "HTTP 400: ",
+			want:   "vertex ai status 400: ",
 		},
 	}
 
@@ -252,6 +253,10 @@ func TestCompleteRedactsVertexAPIErrorMessage(t *testing.T) {
 			if !errors.Is(err, ErrProviderRequest) || !strings.Contains(err.Error(), tt.want) ||
 				strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "credential") {
 				t.Fatalf("Complete() error = %q", err)
+			}
+
+			if status, ok := ai.ProviderStatusCode(err); !ok || status != tt.apiErr.Code {
+				t.Fatalf("ProviderStatusCode() = (%d, %v), want (%d, true)", status, ok, tt.apiErr.Code)
 			}
 		})
 	}
@@ -268,6 +273,17 @@ func TestCompleteRedactsNonAPIProviderErrorAndPreservesCancellation(t *testing.T
 	_, err := client.Complete(t.Context(), textRequest())
 	if !errors.Is(err, ErrProviderRequest) || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "response body") {
 		t.Fatalf("Complete() error = %q", err)
+	}
+
+	if _, ok := errors.AsType[net.Error](err); ok {
+		t.Fatalf("Complete() error = %q, want non-transport provider error", err)
+	}
+
+	models.streamResponses = []streamItem{{err: &net.OpError{Op: "read", Net: "tcp", Err: errors.New("secret response body")}}}
+	_, err = client.Complete(t.Context(), textRequest())
+
+	if _, ok := errors.AsType[net.Error](err); !ok || !errors.Is(err, ErrProviderRequest) || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("Complete(transport) error = %q, want body-free net.Error", err)
 	}
 
 	models.streamResponses = []streamItem{{err: context.Canceled}}

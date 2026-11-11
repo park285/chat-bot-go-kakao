@@ -165,7 +165,6 @@ func TestRepoChatSummaryPromptsSeparateInvariantAndDeveloperInstructions(t *test
 	}
 }
 
-// TestLoadBotStoresRequiresStructuredPromptKeys는 structured output 프롬프트가 flag 없이 항상 필수인지 고정한다.
 func TestLoadBotStoresRequiresStructuredPromptKeys(t *testing.T) {
 	t.Parallel()
 

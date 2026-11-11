@@ -2,13 +2,10 @@ package profile
 
 import (
 	"context"
-	"strconv"
 	"testing"
-	"time"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
@@ -59,176 +56,10 @@ func TestIrisProfileLookupListsMembers(t *testing.T) {
 	}
 }
 
-func TestIrisProfileLookupListNicknameHistoryZeroLimitKeepsAllReturnedEvents(t *testing.T) {
-	t.Parallel()
-
-	oldA, newA := testWhy, testConsecutiveChange
-	oldB, newB := "왜됨", testWhy
-	oldC, newC := "그전", "왜됨"
-	client := &stubIrisRoomClient{
-		events: []iris.RoomEventRecord{
-			nicknameChangeRoomEvent(1, oldA, newA, time.Date(2026, time.April, 24, 23, 36, 0, 0, types.KSTZone).Unix()),
-			nicknameChangeRoomEvent(2, oldB, newB, time.Date(2026, time.April, 24, 23, 35, 0, 0, types.KSTZone).Unix()),
-			nicknameChangeRoomEvent(3, oldC, newC, time.Date(2026, time.April, 24, 23, 34, 0, 0, types.KSTZone).Unix()),
-		},
-	}
-	lookup := requireIrisProfileLookup(t, client)
-
-	got, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0)
-	if err != nil {
-		t.Fatalf("ListNicknameHistory() error = %v", err)
-	}
-
-	if client.eventLimit != irisRoomEventsPageLimit {
-		t.Fatalf("GetRoomEvents limit = %d, want %d", client.eventLimit, irisRoomEventsPageLimit)
-	}
-
-	if len(got) != 3 {
-		t.Fatalf("ListNicknameHistory() len = %d, want 3 (%#v)", len(got), got)
-	}
-}
-
-func TestIrisProfileLookupListNicknameHistoryZeroLimitHandlesServerClamp(t *testing.T) {
-	t.Parallel()
-
-	firstPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
-	for id := int64(1); id <= int64(irisRoomEventsPageLimit); id++ {
-		firstPage = append(firstPage, nicknameChangeRoomEvent(id, "이전", "중간", time.Date(2026, time.April, 24, 23, 34, 0, 0, types.KSTZone).Unix()+id))
-	}
-
-	secondPage := make([]iris.RoomEventRecord, 0, 100)
-
-	for id := int64(irisRoomEventsPageLimit + 1); id <= int64(irisRoomEventsPageLimit+100); id++ {
-		secondPage = append(secondPage, nicknameChangeRoomEvent(id, "중간", "이후", time.Date(2026, time.April, 24, 23, 34, 0, 0, types.KSTZone).Unix()+id))
-	}
-
-	client := &stubIrisRoomClient{
-		eventPages: map[int64][]iris.RoomEventRecord{
-			0:                              firstPage,
-			int64(irisRoomEventsPageLimit): secondPage,
-		},
-	}
-	lookup := requireIrisProfileLookup(t, client)
-
-	got, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0)
-	if err != nil {
-		t.Fatalf("ListNicknameHistory() error = %v", err)
-	}
-
-	if len(got) != irisRoomEventsPageLimit+100 {
-		t.Fatalf("ListNicknameHistory() len = %d, want %d", len(got), irisRoomEventsPageLimit+100)
-	}
-
-	wantAfter := []int64{0, int64(irisRoomEventsPageLimit)}
-	if len(client.eventAfter) != len(wantAfter) {
-		t.Fatalf("GetRoomEvents after calls = %#v, want %#v", client.eventAfter, wantAfter)
-	}
-
-	for i := range wantAfter {
-		if client.eventAfter[i] != wantAfter[i] {
-			t.Fatalf("GetRoomEvents after calls = %#v, want %#v", client.eventAfter, wantAfter)
-		}
-	}
-}
-
-func TestIrisProfileLookupFetchAllStopsOnNonAdvancingPageID(t *testing.T) {
-	t.Parallel()
-
-	firstPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
-	for id := int64(1); id <= int64(irisRoomEventsPageLimit); id++ {
-		firstPage = append(firstPage, nonMatchingNicknameRoomEvent(id, 999))
-	}
-
-	regressingPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
-
-	regressingPage = append(regressingPage, nicknameChangeRoomEvent(499, "처음", "마지막", time.Date(2026, time.April, 24, 23, 36, 0, 0, types.KSTZone).Unix()))
-
-	for range irisRoomEventsPageLimit - 1 {
-		regressingPage = append(regressingPage, nonMatchingNicknameRoomEvent(498, 999))
-	}
-
-	client := &stubIrisRoomClient{
-		eventPages: map[int64][]iris.RoomEventRecord{
-			0:                              firstPage,
-			int64(irisRoomEventsPageLimit): regressingPage,
-		},
-	}
-	lookup := requireIrisProfileLookup(t, client)
-
-	got, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0)
-	if err != nil {
-		t.Fatalf("ListNicknameHistory() error = %v", err)
-	}
-
-	if len(got) != 1 {
-		t.Fatalf("ListNicknameHistory() len = %d, want 1 (%#v)", len(got), got)
-	}
-
-	if len(client.eventAfter) != 2 {
-		t.Fatalf("GetRoomEvents after calls = %#v, want two calls", client.eventAfter)
-	}
-}
-
-func TestIrisProfileLookupListNicknameHistoryZeroLimitPaginatesAllEvents(t *testing.T) {
-	t.Parallel()
-
-	firstPage := make([]iris.RoomEventRecord, 0, irisRoomEventsPageLimit)
-
-	firstPage = append(firstPage,
-		nicknameChangeRoomEvent(1, "처음", "중간", time.Date(2026, time.April, 24, 23, 34, 0, 0, types.KSTZone).Unix()),
-		nicknameChangeRoomEvent(2, "중간", "다음", time.Date(2026, time.April, 24, 23, 35, 0, 0, types.KSTZone).Unix()),
-	)
-
-	for id := int64(3); id <= int64(irisRoomEventsPageLimit); id++ {
-		firstPage = append(firstPage, nonMatchingNicknameRoomEvent(id, 999))
-	}
-
-	client := &stubIrisRoomClient{
-		eventPages: map[int64][]iris.RoomEventRecord{
-			0: firstPage,
-			int64(irisRoomEventsPageLimit): {
-				nicknameChangeRoomEvent(int64(irisRoomEventsPageLimit+1), "다음", "마지막", time.Date(2026, time.April, 24, 23, 36, 0, 0, types.KSTZone).Unix()),
-			},
-		},
-	}
-	lookup := requireIrisProfileLookup(t, client)
-
-	got, err := lookup.ListNicknameHistory(t.Context(), "18478615493603057", "123", 0)
-	if err != nil {
-		t.Fatalf("ListNicknameHistory() error = %v", err)
-	}
-
-	if len(got) != 3 {
-		t.Fatalf("ListNicknameHistory() len = %d, want 3 (%#v)", len(got), got)
-	}
-
-	wantAfter := []int64{0, int64(irisRoomEventsPageLimit)}
-	if len(client.eventAfter) != len(wantAfter) {
-		t.Fatalf("GetRoomEvents after calls = %#v, want %#v", client.eventAfter, wantAfter)
-	}
-
-	for i := range wantAfter {
-		if client.eventAfter[i] != wantAfter[i] {
-			t.Fatalf("GetRoomEvents after calls = %#v, want %#v", client.eventAfter, wantAfter)
-		}
-	}
-}
-
-func nonMatchingNicknameRoomEvent(id, userID int64) iris.RoomEventRecord {
-	return iris.RoomEventRecord{
-		ID:          id,
-		ChatID:      18478615493603057,
-		EventType:   iris.EventTypeMemberNicknameUpdated,
-		UserID:      userID,
-		Payload:     `{"type":"` + iris.EventTypeMemberNicknameUpdated + `","sourceLogId":` + strconv.FormatInt(id, 10) + `,"chatId":18478615493603057,"userId":` + strconv.FormatInt(userID, 10) + `,"previousDisplayName":"","currentDisplayName":"","createdAtMs":` + strconv.FormatInt(id*1000, 10) + `}`,
-		CreatedAtMs: id * 1000,
-	}
-}
-
 func TestControllerLookupNicknameHistoryUsesIrisAsSSOT(t *testing.T) {
 	t.Parallel()
 
-	irisHistory := []chatstats.NicknameHistoryEntry{
+	irisHistory := []NicknameHistoryEntry{
 		{OldNickname: "안영", NewNickname: testFullNickname, Timestamp: 2},
 		{OldNickname: "그전", NewNickname: "안영", Timestamp: 1},
 	}
@@ -255,7 +86,7 @@ func TestControllerLookupNicknameHistoryUsesIrisAsSSOT(t *testing.T) {
 func TestControllerLookupNicknameHistoryUsesIrisWhenLocalStoreIsMissing(t *testing.T) {
 	t.Parallel()
 
-	irisHistory := []chatstats.NicknameHistoryEntry{
+	irisHistory := []NicknameHistoryEntry{
 		{OldNickname: "안영", NewNickname: testFullNickname, Timestamp: 2},
 	}
 	ctrl := Controller{Deps: Deps{
@@ -275,7 +106,7 @@ func TestControllerLookupNicknameHistoryUsesIrisWhenLocalStoreIsMissing(t *testi
 func TestControllerLookupNicknameHistoryAppliesRoomUserDisplayLimit(t *testing.T) {
 	t.Parallel()
 
-	lookup := &stubProfileLookup{history: []chatstats.NicknameHistoryEntry{
+	lookup := &stubProfileLookup{history: []NicknameHistoryEntry{
 		{OldNickname: "닉4", NewNickname: "닉5", Timestamp: 5},
 	}}
 	ctrl := Controller{Deps: Deps{
@@ -303,7 +134,7 @@ func TestControllerLookupNicknameHistoryAppliesRoomUserDisplayLimit(t *testing.T
 }
 
 type stubProfileLookup struct {
-	history            []chatstats.NicknameHistoryEntry
+	history            []NicknameHistoryEntry
 	members            []NicknameMember
 	membersByUserID    []NicknameMember
 	searchResults      []NicknameLookupResult
@@ -330,11 +161,11 @@ func (s *stubProfileLookup) ListMembersByUserID(context.Context, string, []strin
 	return append([]NicknameMember(nil), s.membersByUserID...), nil
 }
 
-func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, userID string, limit int) ([]chatstats.NicknameHistoryEntry, error) {
+func (s *stubProfileLookup) ListNicknameHistory(_ context.Context, _, userID string, limit int) ([]NicknameHistoryEntry, error) {
 	s.lastHistoryLimit = limit
 	s.historyLookupUsers = append(s.historyLookupUsers, userID)
 
-	return append([]chatstats.NicknameHistoryEntry(nil), s.history...), nil
+	return append([]NicknameHistoryEntry(nil), s.history...), nil
 }
 
 func (s *stubProfileLookup) SearchNicknameByExact(context.Context, string, string) ([]NicknameLookupResult, error) {

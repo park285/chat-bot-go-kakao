@@ -185,7 +185,8 @@ func (r *Repository) requireClaimMetadata(ctx context.Context, ids []int64) erro
 	return nil
 }
 
-func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time, maxAttempts, limit int) (RecoveryResult, error) {
+// RecoverExpiredClaims는 lease_until이 now(Go 시계)와 DB now() 중 이른 시각보다 앞선 processing 행을 회수한다.
+func (r *Repository) RecoverExpiredClaims(ctx context.Context, now time.Time, maxAttempts, limit int) (RecoveryResult, error) {
 	if r == nil || r.pool == nil {
 		return RecoveryResult{}, errors.New("webhook inbox repository unavailable")
 	}
@@ -194,8 +195,7 @@ func (r *Repository) RecoverExpiredClaims(ctx context.Context, before time.Time,
 		return RecoveryResult{}, nil
 	}
 
-	return r.reconcileInbox(ctx, false, maxAttempts, lockExpiredInboxSQL,
-		r.coreOptions.Scope, before.Add(r.coreOptions.Lease), limit)
+	return r.reconcileInbox(ctx, false, maxAttempts, lockExpiredInboxSQL, r.coreOptions.Scope, now, limit)
 }
 
 func (r *Repository) MarkStaleBefore(ctx context.Context, before time.Time, limit int) (RecoveryResult, error) {

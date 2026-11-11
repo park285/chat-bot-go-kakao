@@ -31,6 +31,7 @@ func TestRoutesPublicReadyDoesNotProbeDependenciesOnCacheMiss_84d30029(t *testin
 	defer irisReady.Close()
 
 	app := &App{
+		readyCache: newReadyStatusCache(),
 		cfg: &config.Config{
 			ReadyCacheTTL:     time.Second,
 			IrisBaseURL:       irisReady.URL,

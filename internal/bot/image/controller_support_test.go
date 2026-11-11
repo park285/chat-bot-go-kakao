@@ -26,7 +26,6 @@ const (
 	testOpenChatID            = "open-chat-1"
 	testAnchorID              = "anchor-1"
 	testImageChatLogID        = "image-chat-log-1"
-	testBannedUser            = "banned-user"
 )
 
 const testControllerMessagesYAML = `
@@ -60,7 +59,6 @@ type imageControllerHarness struct {
 	replies          []string
 	replyPolicies    []types.ReplyPolicy
 	ignoredCommands  int
-	rejectedCommands int
 	resolveCalls     int
 	resolveOK        bool
 	resolveFn        func(context.Context, *types.MessageContext) bool
@@ -106,6 +104,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 func (h *imageControllerHarness) controller() Controller {
 	return Controller{Deps: Deps{
 		Runtime:        imageRuntimeStub{h},
+		Guard:          imageGuardStub{h},
 		ObservedImages: h.observed,
 		Metrics:        h.metrics,
 		Messages:       h.messages,
@@ -122,16 +121,6 @@ type imageRuntimeStub struct {
 
 var _ Runtime = imageRuntimeStub{}
 
-func (r imageRuntimeStub) RejectIfBanned(meta *types.MessageContext) bool {
-	if meta != nil && meta.UserID == testBannedUser {
-		r.h.rejectedCommands++
-
-		return true
-	}
-
-	return false
-}
-
 func (r imageRuntimeStub) ObserveIgnoredCommand() {
 	r.h.ignoredCommands++
 }
@@ -143,8 +132,8 @@ func (r imageRuntimeStub) SendReplyWithPolicy(_ context.Context, _ *types.Messag
 	return true
 }
 
-func (r imageRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	r.SendReplyWithPolicy(ctx, meta, r.h.messages.Get("bot.errors.queue_full"), types.ReplyPolicy{FailureLog: failureLog})
+func (r imageRuntimeStub) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string) {
+	r.SendReplyWithPolicy(ctx, meta, r.h.messages.Get(messageKey), types.ReplyPolicy{FailureLog: failureLog})
 }
 
 func (r imageRuntimeStub) ResolveImageSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool {
@@ -198,10 +187,14 @@ func (r imageRuntimeStub) HandleGuardFailure(_ context.Context, _ *types.Message
 	r.h.replies = append(r.h.replies, r.h.messages.Get("bot.errors.safety_blocked"))
 }
 
-func (r imageRuntimeStub) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
-	r.h.guardInputs = append(r.h.guardInputs, req.Text+"|"+string(req.Source))
-	if r.h.guardErr != nil {
-		return promptguard.Evaluation{}, r.h.guardErr
+type imageGuardStub struct {
+	h *imageControllerHarness
+}
+
+func (g imageGuardStub) Check(req promptguard.CheckRequest) (promptguard.Evaluation, error) {
+	g.h.guardInputs = append(g.h.guardInputs, req.Text+"|"+string(req.Source))
+	if g.h.guardErr != nil {
+		return promptguard.Evaluation{}, g.h.guardErr
 	}
 
 	return promptguard.Evaluation{Decision: promptguard.DecisionAllow}, nil
@@ -250,12 +243,11 @@ func (m *stubImageMetrics) ObserveBotAskAccepted() {
 }
 
 type imageDrawEditCall struct {
-	meta            types.MessageContext
-	imageURL        string
-	source          media.ImageSource
-	hasSource       bool
-	prompt          string
-	observeAccepted bool
+	meta      types.MessageContext
+	imageURL  string
+	source    media.ImageSource
+	hasSource bool
+	prompt    string
 }
 
 type stubImageDrawBridge struct {
@@ -265,22 +257,20 @@ type stubImageDrawBridge struct {
 	hasPreviousState     bool
 }
 
-func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, meta *types.MessageContext, imageURL, prompt string, observeAccepted bool) {
+func (d *stubImageDrawBridge) HandleIncomingDrawImageEdit(_ context.Context, meta *types.MessageContext, imageURL, prompt string) {
 	d.editCalls = append(d.editCalls, imageDrawEditCall{
-		meta:            *meta,
-		imageURL:        imageURL,
-		prompt:          prompt,
-		observeAccepted: observeAccepted,
+		meta:     *meta,
+		imageURL: imageURL,
+		prompt:   prompt,
 	})
 }
 
-func (d *stubImageDrawBridge) HandleIncomingDrawImageEditSource(_ context.Context, meta *types.MessageContext, source media.ImageSource, prompt string, observeAccepted bool) {
+func (d *stubImageDrawBridge) HandleIncomingDrawImageEditSource(_ context.Context, meta *types.MessageContext, source media.ImageSource, prompt string) {
 	d.editCalls = append(d.editCalls, imageDrawEditCall{
-		meta:            *meta,
-		source:          source,
-		hasSource:       true,
-		prompt:          prompt,
-		observeAccepted: observeAccepted,
+		meta:      *meta,
+		source:    source,
+		hasSource: true,
+		prompt:    prompt,
 	})
 }
 
@@ -322,12 +312,7 @@ type stubImageAnswerBridge struct {
 	calls      []imageAnswerCall
 	started    chan struct{}
 	block      chan struct{}
-	noVision   bool
 	sendNotice func(string)
-}
-
-func (a *stubImageAnswerBridge) SupportsVision() bool {
-	return !a.noVision
 }
 
 func (a *stubImageAnswerBridge) RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, prepare PrepareAnswerImages) {

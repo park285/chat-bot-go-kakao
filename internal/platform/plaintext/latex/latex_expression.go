@@ -49,7 +49,6 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 	return value, ok
 }
 
-// sequenceUntil은 stops 중 하나를 만날 때까지 항을 이어 붙이고 실제로 닫은 문자를 함께 반환한다.
 // 입력 끝까지 읽으려면 stops를 비운다. 중위 명령 \over·\choose는 그 앞뒤 항 전체를 한 분수로 묶는다.
 func (p *mathParser) sequenceUntil(stops string, depth int) (mathValue, byte, bool) {
 	if depth > maxMathDepth {
@@ -92,7 +91,6 @@ func (p *mathParser) sequenceUntil(stops string, depth int) (mathValue, byte, bo
 	return result, 0, ok && stops == ""
 }
 
-// mathTerms는 한 sequence에서 이어 붙인 항과 중위 분수의 왼쪽 항을 보관한다.
 type mathTerms struct {
 	output   strings.Builder
 	left     mathValue
@@ -226,7 +224,6 @@ func stripMathComments(input string) string {
 	return output.String()
 }
 
-// 이름 있는 연산자와 인자의 경계를 보존하되 sin(x)의 명시적 괄호는 그대로 둔다.
 func mathAtomSeparator(previous, current mathValue) string {
 	if separator := fractionSeparator(previous, current); separator != "" {
 		return separator
@@ -306,7 +303,6 @@ func (p *mathParser) atom(depth int) (mathValue, bool) {
 	return mathValue{text: text, atoms: 1}, true
 }
 
-// 분수의 끝과 다음 항이 붙어 다른 숫자가 되지 않도록 경계를 유지한다.
 func fractionSeparator(previous, current mathValue) string {
 	if current.text == "" {
 		return ""

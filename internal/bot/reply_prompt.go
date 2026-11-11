@@ -16,7 +16,6 @@ const (
 	currentQuestionHeader      = "[현재 질문]"
 )
 
-// applyReferencedReplyContext는 원문을 질문 앞에 합쳤을 때 true를 반환한다.
 func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referencedReplyContext) bool {
 	if parsed == nil || !context.Applicable {
 		return false

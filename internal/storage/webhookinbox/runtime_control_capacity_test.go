@@ -24,11 +24,9 @@ func TestRuntimeFinalizerUsesReserveWithoutReplayingUnknownOutcome(t *testing.T)
 	cfg := testRuntimeConfig()
 
 	cfg.CleanupTimeout = time.Second
-	cfg.ProcessingLease = time.Minute
-	cfg.TerminalRetention = 8 * 24 * time.Hour
 	cfg.MaxQueueAge = 5 * time.Second
 
-	repo, err := NewRepository(pool, InboxPolicy{Lease: cfg.ProcessingLease, TerminalRetention: cfg.TerminalRetention}, quota.InboxDrawReconciler{})
+	repo, err := NewRepository(pool, InboxPolicy{Lease: time.Minute, TerminalRetention: 8 * 24 * time.Hour}, quota.InboxDrawReconciler{})
 	if err != nil {
 		t.Fatal(err)
 	}

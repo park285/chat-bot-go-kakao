@@ -9,12 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// 별칭이 깨지면(독립 struct로 회귀하면) 아래 대입이 컴파일 단계에서 실패한다.
-var (
-	_ *types.MessageContext = (*types.MessageContext)(nil)
-	_ *types.MessageContext = (*types.MessageContext)(nil)
-)
-
 func TestDrawControllerDelegation(t *testing.T) {
 	ctx := t.Context()
 	meta := newAdapterMessageContextFixture("draw", 0.42)

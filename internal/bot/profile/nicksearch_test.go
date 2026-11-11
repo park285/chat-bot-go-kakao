@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile/designated"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -68,7 +67,7 @@ func TestConfirmedCurrentNicknameFromHistoryIgnoresOldOnlyLatest(t *testing.T) {
 	t.Parallel()
 
 	// 최신 이벤트의 NewNickname이 비면(old-only) 현재 닉을 알 수 없으므로 빈 문자열.
-	oldOnlyLatest := []chatstats.NicknameHistoryEntry{
+	oldOnlyLatest := []NicknameHistoryEntry{
 		{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200},
 		{OldNickname: "더과거", NewNickname: testPastNickname, Timestamp: 100},
 	}
@@ -76,7 +75,7 @@ func TestConfirmedCurrentNicknameFromHistoryIgnoresOldOnlyLatest(t *testing.T) {
 		t.Fatalf("confirmedCurrentNicknameFromHistory(old-only latest) = %q, want empty", got)
 	}
 
-	withCurrent := []chatstats.NicknameHistoryEntry{
+	withCurrent := []NicknameHistoryEntry{
 		{OldNickname: testPastNickname, NewNickname: testCurrentNick, Timestamp: 200},
 	}
 	if got := confirmedCurrentNicknameFromHistory(withCurrent); got != testCurrentNick {
@@ -125,7 +124,7 @@ func TestCollectNickSearchMatchesFetchesMembersOnce(t *testing.T) {
 	stub := &stubProfileLookup{
 		members: []NicknameMember{{UserID: "111", Nickname: testCurrentNick}},
 		searchResults: []NicknameLookupResult{
-			{UserID: "222", Nickname: "딴사람", History: []chatstats.NicknameHistoryEntry{
+			{UserID: "222", Nickname: "딴사람", History: []NicknameHistoryEntry{
 				{OldNickname: testPastNickname, NewNickname: "딴사람", Timestamp: 100},
 			}},
 		},
@@ -162,7 +161,6 @@ func TestCollectNickSearchMatchesDesignatedIsolatedByRoom(t *testing.T) {
 		},
 	}}
 
-	// 현재 방의 고정닉은 역검색된다.
 	matches, ok := ctrl.collectNickSearchMatches(t.Context(), &types.MessageContext{RoomID: testRoomID}, testDesignatedName)
 	if !ok {
 		t.Fatal("collectNickSearchMatches() ok = false, want true")
@@ -213,7 +211,7 @@ func TestCollectNickSearchMatchesOldOnlyLatestLeavesCurrentUnknown(t *testing.T)
 	stub := &stubProfileLookup{
 		members: nil, // 검색 대상이 현재 방에 없음
 		searchResults: []NicknameLookupResult{
-			{UserID: "222", History: []chatstats.NicknameHistoryEntry{
+			{UserID: "222", History: []NicknameHistoryEntry{
 				{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200}, // old만 있는 최신 항목
 				{OldNickname: "더과거", NewNickname: testPastNickname, Timestamp: 100},
 			}},

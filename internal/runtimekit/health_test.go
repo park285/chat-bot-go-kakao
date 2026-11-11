@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const testComponentValkey = "valkey"
@@ -27,22 +27,10 @@ func (p runtimekitErrorPinger) Ping(context.Context) error {
 func TestReadyStatusCacheStoresCopiesAndExpires(t *testing.T) {
 	t.Parallel()
 
-	if cache := NewReadyStatusCache(0); cache != nil {
-		t.Fatalf("NewReadyStatusCache(0) = %#v, want nil", cache)
-	}
-
-	var nilCache *ReadyStatusCache
-
-	if _, _, ok := nilCache.Load(time.Now()); ok {
-		t.Fatal("nil cache Load() ok = true, want false")
-	}
-
-	nilCache.Store(time.Now(), admin.DependencyStatus{Valkey: true}, []string{"ignored"})
-
 	now := time.Date(2026, time.May, 24, 12, 0, 0, 0, time.UTC)
 	cache := NewReadyStatusCache(time.Minute)
 	problems := []string{testComponentValkey}
-	cache.Store(now, admin.DependencyStatus{Valkey: true}, problems)
+	cache.Store(now, DependencyStatus{Valkey: true}, problems)
 
 	problems[0] = "mutated"
 
@@ -71,16 +59,16 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 	t.Parallel()
 
 	result := EvaluateDependencyStatus(t.Context(),
-		NewDependencyCheck("postgres", func(context.Context) bool { return true }, func(deps *admin.DependencyStatus) {
+		NewDependencyCheck("postgres", func(context.Context) bool { return true }, func(deps *DependencyStatus) {
 			deps.Postgres = true
 		}),
-		NewDependencyCheck("iris", func(context.Context) bool { return false }, func(deps *admin.DependencyStatus) {
+		NewDependencyCheck("iris", func(context.Context) bool { return false }, func(deps *DependencyStatus) {
 			deps.Iris = true
 		}),
-		NewDependencyCheck("quota", nil, func(deps *admin.DependencyStatus) {
+		NewDependencyCheck("quota", nil, func(deps *DependencyStatus) {
 			deps.QuotaDB = true
 		}),
-		NewErrorPingDependencyCheck("error-ok", runtimekitErrorPinger{}, func(deps *admin.DependencyStatus) {
+		NewErrorPingDependencyCheck("error-ok", runtimekitErrorPinger{}, func(deps *DependencyStatus) {
 			deps.Valkey = true
 		}),
 		NewErrorPingDependencyCheck("error-fail", runtimekitErrorPinger{err: errors.New("down")}, nil),
@@ -103,7 +91,7 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 func TestNewValkeyDependencyCheckUsesClient(t *testing.T) {
 	t.Parallel()
 
-	client := newRetryTestValkeyClient(t)
+	client := testutil.NewValkeyClient(t)
 	result := EvaluateDependencyStatus(t.Context(), NewValkeyDependencyCheck(client))
 
 	if !result.Deps.Valkey {
@@ -124,7 +112,7 @@ func TestCachedDependencyStatusUsesFreshLoadOncePerTTL(t *testing.T) {
 		loads++
 
 		return DependencyStatusSnapshot{
-			Deps:     admin.DependencyStatus{Iris: true},
+			Deps:     DependencyStatus{Iris: true},
 			Problems: []string{"first"},
 		}
 	}
@@ -139,17 +127,6 @@ func TestCachedDependencyStatusUsesFreshLoadOncePerTTL(t *testing.T) {
 	if !reflect.DeepEqual(first, second) {
 		t.Fatalf("cached result = %#v, want %#v", second, first)
 	}
-
-	noCacheLoads := 0
-
-	_ = CachedDependencyStatus(t.Context(), nil, func(context.Context) DependencyStatusSnapshot {
-		noCacheLoads++
-		return DependencyStatusSnapshot{}
-	})
-
-	if noCacheLoads != 1 {
-		t.Fatalf("nil cache load calls = %d, want 1", noCacheLoads)
-	}
 }
 
 func TestRegisterHealthRoutes(t *testing.T) {
@@ -161,18 +138,14 @@ func TestRegisterHealthRoutes(t *testing.T) {
 	degraded := false
 
 	RegisterHealthRoutes(mux, HealthRoutesOptions{
-		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
+		DependencyStatus: func(context.Context) (DependencyStatus, []string) {
 			if degraded {
-				return admin.DependencyStatus{Valkey: false}, []string{testComponentValkey}
+				return DependencyStatus{Valkey: false}, []string{testComponentValkey}
 			}
 
-			return admin.DependencyStatus{Valkey: true}, nil
+			return DependencyStatus{Valkey: true}, nil
 		},
-		ReadyTimeout:           time.Second,
-		ReadyIncludeDependency: true,
-		DependencyPayload: func(deps admin.DependencyStatus) any {
-			return map[string]bool{testComponentValkey: deps.Valkey}
-		},
+		ReadyTimeout: time.Second,
 	})
 
 	healthRecorder := httptest.NewRecorder()
@@ -203,9 +176,8 @@ func TestRegisterHealthRoutes(t *testing.T) {
 		t.Fatalf("/ready status field = %#v, want ready", readyPayload["status"])
 	}
 
-	deps, ok := readyPayload["dependencies"].(map[string]any)
-	if !ok || deps[testComponentValkey] != true {
-		t.Fatalf("/ready dependencies = %#v, want valkey true", readyPayload["dependencies"])
+	if _, ok := readyPayload["dependencies"]; ok {
+		t.Fatalf("/ready exposed dependencies = %#v, want status only", readyPayload["dependencies"])
 	}
 
 	degraded = true

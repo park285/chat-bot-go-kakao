@@ -117,7 +117,6 @@ var latexSymbols = map[string]string{
 	"Vert":          "‖",
 }
 
-// latexRelations는 앞뒤 항과 공백으로 구분하는 관계·화살표·이항 연산 기호다.
 var latexRelations = map[string]string{
 	"times":              "×",
 	"cdot":               "·",

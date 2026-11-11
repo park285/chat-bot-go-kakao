@@ -22,8 +22,8 @@ func FormatNicknameHistoryTimestamp(timestamp int64) string {
 	return time.Unix(NormalizeEventTimestamp(timestamp), 0).In(types.KSTZone).Format("060102 15:04")
 }
 
-func nicknameHistoryDisplayValue(value, placeholder string) string {
-	trimmed := displayNickname(value)
+func NicknameHistoryDisplayValue(value, placeholder string) string {
+	trimmed := DisplayNickname(value)
 	if trimmed == "" {
 		return placeholder
 	}
@@ -31,6 +31,6 @@ func nicknameHistoryDisplayValue(value, placeholder string) string {
 	return trimmed
 }
 
-func displayNickname(value string) string {
+func DisplayNickname(value string) string {
 	return strings.TrimSpace(plaintext.StripBidiControls(value))
 }

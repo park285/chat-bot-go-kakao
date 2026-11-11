@@ -4,8 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	stringutil "github.com/park285/shared-go/v2/pkg/stringutil"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
@@ -24,27 +22,6 @@ const (
 	testOldSessionID    = "OLD-SID"
 	testTargetSessionID = "TARGET-SID"
 )
-
-func TestSessionKeyArgs_WithActiveSession(t *testing.T) {
-	meta := &types.MessageContext{
-		RoomID:          testRoomID,
-		ThreadID:        testThreadID,
-		UserID:          testUserID,
-		ActiveSessionID: "01JAXYZ123456789ABCDEFGHIJ",
-	}
-
-	assertSessionKeyArgs(t, meta, types.SessionStoreKeys{RoomID: "01JAXYZ123456789ABCDEFGHIJ"})
-}
-
-func TestSessionKeyArgs_Unresolved(t *testing.T) {
-	meta := &types.MessageContext{
-		RoomID:   testRoomID,
-		ThreadID: testThreadID,
-		UserID:   testUserID,
-	}
-
-	assertSessionKeyArgs(t, meta, types.SessionStoreKeys{})
-}
 
 func TestUserLockKey_SessionScope(t *testing.T) {
 	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
@@ -93,52 +70,6 @@ func TestUserLockKey_AskLegacy(t *testing.T) {
 	want := "bot:lock:ask:room1:thread1:user1"
 	if got != want {
 		t.Fatalf("userLockKey(ask legacy) = %q, want %q", got, want)
-	}
-}
-
-// --- promptCacheKey 테스트 ---
-
-func TestPromptCacheKey_ActiveSession(t *testing.T) {
-	meta := &types.MessageContext{
-		RoomID:          testRoomID,
-		ThreadID:        testThreadID,
-		UserID:          testUserID,
-		ActiveSessionID: "SID-ABC",
-	}
-
-	got := promptCacheKey(meta)
-	if got == "" {
-		t.Fatal("promptCacheKey() returned empty")
-	}
-
-	want := "kakao:" + stringutil.TruncatedLogHash("SID-ABC")
-	if got != want {
-		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
-	}
-}
-
-func TestPromptCacheKey_Legacy(t *testing.T) {
-	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testThreadID, UserID: testUserID}
-	got := promptCacheKey(meta)
-
-	want := "kakao:" + stringutil.TruncatedLogHash("room1:thread1:user1")
-	if got != want {
-		t.Fatalf("promptCacheKey() = %q, want %q", got, want)
-	}
-}
-
-// --- ResolveActiveSession 테스트 ---
-
-func TestResolveActiveSession_CatalogNil(t *testing.T) {
-	svc := newPartialServiceForTest(partialServiceForTest{})
-	meta := &types.MessageContext{ThreadID: "t1"}
-
-	if err := (Controller{Deps: svc.Deps()}).ResolveActiveSession(t.Context(), meta); err != nil {
-		t.Fatalf("err = %v", err)
-	}
-
-	if meta.ActiveSessionID != "" {
-		t.Fatalf("activeSessionID = %q, want empty", meta.ActiveSessionID)
 	}
 }
 
@@ -412,5 +343,3 @@ func TestResolveActiveSession_NewThreadCreatesFreshSessionWithoutThreadScope(t *
 		UserID:           testUserID,
 	})
 }
-
-// --- HandleSessionLoadCommand 테스트 ---

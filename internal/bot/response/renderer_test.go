@@ -265,7 +265,6 @@ func TestLoadRendererConfigDefaultsToAnswerFirstOrder(t *testing.T) {
 	}
 }
 
-// fallback_locale은 설정 파일이 정한다. 비어 있을 때 "en"으로 채우던 load·render 이중 기본값 대신 생성 시 거절한다.
 func TestNewRendererRequiresFallbackLocale(t *testing.T) {
 	t.Parallel()
 
@@ -286,7 +285,6 @@ func TestNewRendererRequiresFallbackLocale(t *testing.T) {
 	}
 }
 
-// fallback locale 라벨이 catalog에 없으면 render마다 라벨 해석이 실패하므로 생성 시 거절한다.
 func TestNewRendererRejectsFallbackLocaleWithoutLabels(t *testing.T) {
 	t.Parallel()
 
@@ -300,7 +298,6 @@ func TestNewRendererRejectsFallbackLocaleWithoutLabels(t *testing.T) {
 	}
 }
 
-// catalog에 없는 요청 locale은 설정한 fallback locale 라벨로만 해석하며 암묵적인 "en" 후보를 두지 않는다.
 func TestRenderResolvesUnknownLocaleToConfiguredFallback(t *testing.T) {
 	t.Parallel()
 

@@ -301,7 +301,7 @@ func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
 		t.Fatalf("blocked Claim() = %#v, want the crashed head to keep blocking; the stale sweep does not see 'processing'", blocked)
 	}
 
-	recovery, recoverErr := repo.RecoverExpiredClaims(t.Context(), time.Now().Add(-time.Second), 3, 1000)
+	recovery, recoverErr := repo.RecoverExpiredClaims(t.Context(), time.Now(), 3, 1000)
 	if recoverErr != nil || recovery.Retried != 1 {
 		t.Fatalf("RecoverExpiredClaims() = %+v, %v, want one retried row", recovery, recoverErr)
 	}

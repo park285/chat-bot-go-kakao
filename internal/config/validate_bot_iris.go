@@ -19,9 +19,7 @@ func (c *Config) validateBotIris() []string {
 	return problems
 }
 
-// appendRequiredIrisBaseEndpoint는 IRIS_BASE_URL을 필수로 검사한다. Iris client(iris.NewClient)도 base URL 없이는
-// 만들어지지 않으므로 bot은 이 값 없이 기동한 적이 없다. 값이 비면 이미지 전송 확인을 끄던 degraded 분기 대신
-// 설정 오류로 드러낸다.
+// Iris client(iris.NewClient)도 base URL 없이는 만들어지지 않으므로 기동 검증에서 필수로 요구한다.
 func appendRequiredIrisBaseEndpoint(problems []string, raw string) []string {
 	if strings.TrimSpace(raw) == "" {
 		return append(problems, "IRIS_BASE_URL is required")

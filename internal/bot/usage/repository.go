@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,8 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
-
-const MaxPruneBatch = 1000
 
 var (
 	ErrSessionDeletionInProgress = errors.New("managed session deletion is in progress")
@@ -66,6 +63,7 @@ func parseStagedReplyKind(value string) (StagedReplyKind, error) {
 	}
 }
 
+// StagedReply의 RichText가 false인 구형 저장 답변은 기존 평문 wire 형식을 유지한다.
 type StagedReply struct {
 	CanonicalMessageID string
 	UserID             string
@@ -90,7 +88,6 @@ type StagedReply struct {
 	Blocked            bool
 	Finalized          bool
 	Canceled           bool
-	Persisted          bool
 }
 
 type database interface {
@@ -102,9 +99,6 @@ type database interface {
 type Repository struct {
 	db  database
 	now func() time.Time
-
-	pruneMu     sync.Mutex
-	pruneCursor int
 }
 
 func NewRepository(db *pgxpool.Pool) *Repository {
@@ -191,7 +185,6 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 	if err = tx.Commit(ctx); err != nil {
 		return StagedReply{}, fmt.Errorf("commit question reply stage: %w", err)
 	}
-	result.Persisted = true
 
 	return result, nil
 }
@@ -212,7 +205,6 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 	if err != nil {
 		return StagedReply{}, false, fmt.Errorf("load question reply: %w", err)
 	}
-	staged.Persisted = true
 
 	return staged, true, nil
 }

@@ -27,9 +27,11 @@ type drawTestRuntime struct {
 
 var _ Runtime = (*drawTestRuntime)(nil)
 
-func (r *drawTestRuntime) DownloadDrawImage(context.Context, string) (*types.ImageDownloadResult, error) {
+func (r *drawTestRuntime) DownloadImage(context.Context, string) (*types.ImageDownloadResult, error) {
 	return &types.ImageDownloadResult{}, nil
 }
+
+func (r *drawTestRuntime) ReportProcessingUnknown(context.Context) {}
 
 func (r *drawTestRuntime) ReserveQuota(ctx context.Context, userID string) (QuotaReservation, *QuotaExceeded, bool, error) {
 	if r.reserveQuota == nil {
@@ -49,10 +51,6 @@ func (r *drawTestRuntime) ReleaseQuota(ctx context.Context, userID string, reser
 	return true
 }
 
-func (r *drawTestRuntime) NewGenerationContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, timeout)
-}
-
 func (r *drawTestRuntime) NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithCancel(ctx)
 }
@@ -63,10 +61,6 @@ func (r *drawTestRuntime) AcquireUserLock(context.Context, *types.MessageContext
 
 func (r *drawTestRuntime) ImageLockTimeout() time.Duration {
 	return time.Minute
-}
-
-func (r *drawTestRuntime) RejectIfBanned(*types.MessageContext) bool {
-	return false
 }
 
 func (r *drawTestRuntime) ResolveActiveSessionUnderLock(context.Context, *types.MessageContext) bool {
@@ -83,8 +77,12 @@ func (r *drawTestRuntime) SendReplyWithPolicy(ctx context.Context, meta *types.M
 	return r.sendReplyWithPolicy(ctx, meta, message, policy)
 }
 
-func (r *drawTestRuntime) NotifyDrawQueueFull(ctx context.Context, meta *types.MessageContext, failureLog string) {
-	r.SendReplyWithPolicy(ctx, meta, "bot.draw.queue_full", types.ReplyPolicy{FailureLog: failureLog})
+func (r *drawTestRuntime) NotifyQueueFull(ctx context.Context, meta *types.MessageContext, messageKey, failureLog string) {
+	r.SendReplyWithPolicy(ctx, meta, messageKey, types.ReplyPolicy{FailureLog: failureLog})
+}
+
+func (r *drawTestRuntime) EnqueueDrawJob(context.Context, *types.MessageContext, types.ManagedChildJob) bool {
+	return false
 }
 
 func (r *drawTestRuntime) SendResponseMention(ctx context.Context, meta *types.MessageContext, failureLog string) {
@@ -139,18 +137,16 @@ func (g *drawTestGuard) Check(req promptguard.CheckRequest) (promptguard.Evaluat
 }
 
 type drawTestSessionStore struct {
-	sess     session.Session
-	err      error
-	loads    int
-	lastRoom string
-	lastUser string
+	sess        session.Session
+	err         error
+	loads       int
+	lastSession string
 }
 
-func (s *drawTestSessionStore) Load(_ context.Context, roomID, _, userID string) (session.Session, error) {
+func (s *drawTestSessionStore) Load(_ context.Context, sessionID string) (session.Session, error) {
 	s.loads++
 
-	s.lastRoom = roomID
-	s.lastUser = userID
+	s.lastSession = sessionID
 
 	if s.err != nil {
 		return session.Session{}, s.err
@@ -210,6 +206,7 @@ func TestFinalizeDrawStoresStateAndAppendsSessionAnswer(t *testing.T) {
 	)
 
 	ctrl := Controller{Deps: Deps{
+		Logger: slog.New(slog.DiscardHandler),
 		Runtime: &drawTestRuntime{
 			finalizeAnswer: func(_ context.Context, _ *types.MessageContext, promptText, answer string, _ ai.TokenUsage, _ string) bool {
 				finalizedPrompt = promptText
@@ -251,7 +248,8 @@ func TestFinalizeDrawLogsSessionFinalizeFailure(t *testing.T) {
 				return false
 			},
 		},
-		Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		DrawStates: fixedDrawStateRepository{},
+		Logger:     slog.New(slog.NewJSONHandler(&logs, nil)),
 	}}
 	result := &DrawImageResult{Text: "saved", ImageData: []byte("image"), MIMEType: testImageMimePng}
 

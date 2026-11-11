@@ -47,7 +47,7 @@ func TestServiceUsesSharedPromptCacheKey(t *testing.T) {
 		},
 	})
 
-	wantKey := sharedPromptCacheKey
+	wantKey := "kakao:v3"
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
@@ -78,17 +78,13 @@ func TestServiceDirectChatUsesChatLogThreadReply(t *testing.T) {
 
 	const logicalThreadKey = "3796822474849894401"
 
-	wantKey := sharedPromptCacheKey
+	wantKey := "kakao:v3"
 	if generator.input.CacheKey != wantKey {
 		t.Fatalf("cache key = %q, want %q", generator.input.CacheKey, wantKey)
 	}
 
-	if sessions.loadThread != "" {
-		t.Fatalf("session load thread = %q, want room/user root for ChatLog graft", sessions.loadThread)
-	}
-
-	if sessions.appendedThread != "" {
-		t.Fatalf("session append thread = %q, want room/user root for ChatLog graft", sessions.appendedThread)
+	if sessions.loadSession == "" {
+		t.Fatal("session load used no resolved session for the ChatLog root")
 	}
 
 	if len(replier.commands) != 1 {
@@ -240,8 +236,6 @@ func TestReplyCommandDerivesClientRequestIDFromCanonicalMessageIDWithoutPayload(
 	}
 }
 
-// TestReplyCommandDoesNotDeriveIdentityFromChatLogID는 room+chatLogID 해시 폴백이 없어졌는지 고정한다.
-// 따라서 canonical message ID가 없는 reply는 빈 식별자로 전송 경계에서 거절된다.
 func TestReplyCommandDoesNotDeriveIdentityFromChatLogID(t *testing.T) {
 	t.Parallel()
 
@@ -251,9 +245,7 @@ func TestReplyCommandDoesNotDeriveIdentityFromChatLogID(t *testing.T) {
 	}
 }
 
-// TestMemberIdentityMetaKeepsCanonicalMessageID는 nickname 변경 알림 경로가 canonical message ID를
-// 떨어뜨려 reply 식별자를 잃지 않는지 고정한다. 수신 webhook 경로는 canonical ID가 없으면 처리 전에 거절하므로
-// 파생 metadata가 이 값을 보존해야 모든 reply가 canonical 식별자를 가진다.
+// 수신 webhook 경로는 canonical ID가 없으면 처리 전에 거절하므로 파생 metadata가 이 값을 보존해야 모든 reply가 canonical 식별자를 가진다.
 func TestMemberIdentityMetaKeepsCanonicalMessageID(t *testing.T) {
 	t.Parallel()
 

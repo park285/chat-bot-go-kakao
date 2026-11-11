@@ -5,6 +5,7 @@ import (
 	"context"
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -12,16 +13,17 @@ import (
 
 	"github.com/park285/iris-client-go/v5/webhook"
 	"github.com/park285/shared-go/v2/pkg/httputil"
+	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
-	answerpresentation "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/presentation"
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/image"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	botresponse "github.com/kapu/chat-bot-go-kakao/internal/bot/response"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -87,6 +89,9 @@ func logEntries(t *testing.T, buf *bytes.Buffer) []map[string]any {
 func newTestService(t *testing.T, sessions sessionStore, preferences userPreferencesStore, generator generator, replier replier, guard promptGuard, metrics botMetrics, opts Options) *Service {
 	t.Helper()
 	applyTestWorkerOptions(&opts)
+
+	defaultUsage := opts.UsageRepository == nil
+
 	applyTestStateStores(t, &opts)
 
 	// 질문 답변은 structured output 한 경로만 쓰므로 Service는 schema와 renderer를 항상 요구한다.
@@ -98,19 +103,68 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 		opts.MarkdownReplier = testMarkdownReplierAdapter{replier: replier}
 	}
 
-	svc, err := NewService(sessions, preferences, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, nil)
+	if opts.AnswerRenderer == nil {
+		opts.AnswerRenderer = identityAnswerRenderer
+	}
+
+	svc, err := NewService(sessions, preferences, generator, replier, guard, testMessages(t), testPrompts(t), metrics, &opts, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
+	}
+
+	// 기본 noop 저장소에는 정리할 행이 없다. 정리 goroutine을 멈춰 두어야 테스트가 questionStatus를
+	// 바꿔 끼울 때 그 goroutine의 읽기와 경합하지 않는다.
+	if defaultUsage {
+		if err := svc.questionPruner.Stop(t.Context()); err != nil {
+			t.Fatalf("stop default question pruner: %v", err)
+		}
 	}
 
 	// 테스트에서는 URL 신뢰 경계 검증을 우회하여 HTTP 테스트 서버에 접근한다.
 	// URL 검증 자체는 attachment_test.go에서 별도로 보호한다.
 	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
-		return image.DownloadImageWithClient(ctx, imageURL, nil)
+		return media.DownloadMediaWithClient(ctx, imageURL, nil, media.ImageContentType)
 	}
-	svc.inlineCommandJobs = true
+	svc.commandPool = finalizeAwaitingCommandPool{managedTaskQueue: svc.commandPool}
 
 	return svc
+}
+
+func identityAnswerRenderer(answer string) string { return answer }
+
+// 작업과 finalizer는 pool goroutine에서 실행되고, 제출 호출이 돌아온 뒤에는 작업이 남긴 결과를 동기화 없이 읽을 수 있다.
+// 작업 안에서 t.FailNow를 부르면 worker가 finalizer 없이 끝나 제출자가 깨어나지 않는다.
+type finalizeAwaitingCommandPool struct {
+	managedTaskQueue
+}
+
+func (p finalizeAwaitingCommandPool) TrySubmitResult(spec workerpool.JobSpec) workerpool.ManagedSubmitResult {
+	finalize := spec.Finalize
+	finalized := make(chan struct{})
+
+	spec.Finalize = func(ctx context.Context, outcome workerpool.JobOutcome) {
+		defer close(finalized)
+
+		finalize(ctx, outcome)
+	}
+
+	result := p.managedTaskQueue.TrySubmitResult(spec)
+	if result.FinalizerClaimed {
+		<-finalized
+	}
+
+	return result
+}
+
+func submitCommandJobsWithoutWaiting(t *testing.T, svc *Service) {
+	t.Helper()
+
+	awaiting, ok := svc.commandPool.(finalizeAwaitingCommandPool)
+	if !ok {
+		t.Fatalf("command pool = %T, want finalizeAwaitingCommandPool", svc.commandPool)
+	}
+
+	svc.commandPool = awaiting.managedTaskQueue
 }
 
 func applyTestWorkerOptions(opts *Options) {
@@ -120,8 +174,6 @@ func applyTestWorkerOptions(opts *Options) {
 	applyTestSummaryWorkerOptions(opts)
 }
 
-// applyTestServiceBudgets는 운영 config 기본값과 같은 시간 예산을 비어 있는 테스트 Options에 채운다.
-// Service는 0 이하 예산을 거절하므로 테스트가 명시하지 않은 값만 채운다.
 func applyTestServiceBudgets(opts *Options) {
 	for _, budget := range []struct {
 		value *time.Duration
@@ -134,6 +186,8 @@ func applyTestServiceBudgets(opts *Options) {
 		{&opts.QuestionStatusLookupTimeout, 2 * time.Second},
 		{&opts.AIUsageWriteTimeout, 2 * time.Second},
 		{&opts.AIUsagePruneTimeout, 5 * time.Second},
+		{&opts.StreamNotifyFirstDelay, 10 * time.Second},
+		{&opts.StreamNotifySecondDelay, 40 * time.Second},
 	} {
 		if *budget.value == 0 {
 			*budget.value = budget.def
@@ -142,6 +196,19 @@ func applyTestServiceBudgets(opts *Options) {
 
 	if opts.AIUsageRetentionDays == 0 {
 		opts.AIUsageRetentionDays = 30
+	}
+
+	for _, limit := range []struct {
+		value *int
+		def   int
+	}{
+		{&opts.SessionMaxCount, 50},
+		{&opts.SessionMaxListSize, 20},
+		{&opts.SessionMaxPinned, 10},
+	} {
+		if *limit.value == 0 {
+			*limit.value = limit.def
+		}
 	}
 
 	if opts.WebSearchGrounder != nil && opts.WebSearchGroundingTimeout == 0 {
@@ -284,8 +351,8 @@ func withAdminOptions(opts Options) Options {
 			GuardEnabled:   true,
 			Transport:      "h3",
 		},
-		DependencyStatus: func(context.Context) (admin.DependencyStatus, []string) {
-			return admin.DependencyStatus{Valkey: true, Iris: true}, nil
+		DependencyStatus: func(context.Context) (runtimekit.DependencyStatus, []string) {
+			return runtimekit.DependencyStatus{Valkey: true, Iris: true}, nil
 		},
 	}
 
@@ -305,10 +372,10 @@ func assertCasualAskReply(t *testing.T, reply string) {
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: "!질문 뭐해", Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
-	assertSingleReply(t, replier.messages, answerpresentation.CompactCasualReply)
+	assertSingleReply(t, replier.messages, compactCasualReply)
 
-	if got := sessions.appendedAnswer; got != answerpresentation.CompactCasualReply {
-		t.Fatalf("persisted answer = %q, want %q", got, answerpresentation.CompactCasualReply)
+	if got := sessions.appendedAnswer; got != compactCasualReply {
+		t.Fatalf("persisted answer = %q, want %q", got, compactCasualReply)
 	}
 }
 
@@ -322,7 +389,7 @@ type blockingGenerator struct {
 
 func (g *blockingGenerator) Complete(_ context.Context, _ *ai.CompletionRequest) (ai.CompletionResult, error) {
 	g.calls++
-	// 첫 번째 호출만 blocking, 이후 호출은 즉시 반환
+
 	var shouldBlock bool
 
 	g.once.Do(func() { shouldBlock = true })

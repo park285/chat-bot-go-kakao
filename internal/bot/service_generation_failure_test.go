@@ -10,12 +10,11 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	answergeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/answer/generation"
+	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/llmmetrics"
 )
 
-// 테스트 공급자도 실제 전송 경계와 같은 본문 없는 상태 계약을 제공한다.
 type generationStatusError int
 
 func (e generationStatusError) Error() string       { return http.StatusText(int(e)) }
@@ -31,7 +30,7 @@ func TestClassifyGenerationError(t *testing.T) {
 	}{
 		{
 			name: "insufficient generation budget",
-			err:  fmt.Errorf("wrapped: %w", answergeneration.ErrInsufficientImageVisionBudget),
+			err:  fmt.Errorf("wrapped: %w", botanswer.ErrInsufficientImageVisionBudget),
 			want: llmmetrics.FailureReasonInsufficientGenerationBudget,
 		},
 		{
@@ -82,7 +81,6 @@ func TestClassifyGenerationError(t *testing.T) {
 	}
 }
 
-// 영상 질문 실패는 일시 오류와 긴 영상 전체 요청을 오류만으로 가를 수 없으므로 재시도와 구간 지정을 함께 안내한다.
 func TestVideoQuestionFailureSuggestsClip(t *testing.T) {
 	t.Parallel()
 

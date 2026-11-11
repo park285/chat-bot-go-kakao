@@ -4,14 +4,13 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/valkey-io/valkey-go"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 func TestDrawStateStoresFailClosedWhenCanonicalCandidateIsInvalid(t *testing.T) {
@@ -19,7 +18,7 @@ func TestDrawStateStoresFailClosedWhenCanonicalCandidateIsInvalid(t *testing.T) 
 
 	meta := openChatObservedThreadMeta()
 
-	taggedKeys, err := drawStateTaggedScopes(meta)
+	taggedKeys, err := drawStateKeys(meta)
 	if err != nil {
 		t.Fatalf("resolve tagged keys: %v", err)
 	}
@@ -50,22 +49,13 @@ func TestDrawStateStoreAndLookupUseTaggedKeysOnly(t *testing.T) {
 		"bot:draw:state:{open-room:open-user}:anchor:observed-thread:open-user",
 	}
 
-	for name, resolve := range map[string]func(*types.MessageContext) ([]string, error){
-		"store":  drawStateStoreKeys,
-		"lookup": drawStateLookupScopes,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	keys, err := drawStateKeys(meta)
+	if err != nil {
+		t.Fatalf("resolve keys: %v", err)
+	}
 
-			keys, err := resolve(meta)
-			if err != nil {
-				t.Fatalf("resolve keys: %v", err)
-			}
-
-			if !reflect.DeepEqual(keys, want) {
-				t.Fatalf("keys = %#v, want %#v", keys, want)
-			}
-		})
+	if !reflect.DeepEqual(keys, want) {
+		t.Fatalf("keys = %#v, want %#v", keys, want)
 	}
 }
 
@@ -103,31 +93,44 @@ func TestDrawStateLookupIgnoresUntaggedKey(t *testing.T) {
 	})
 }
 
-func TestDrawStateCapacityScanIgnoresUntaggedKey(t *testing.T) {
+func TestDrawStateIndexRebuildScanIgnoresUntaggedAndIndexKeys(t *testing.T) {
 	t.Parallel()
 
 	mini := miniredis.RunT(t)
 	store, client := newTransactionTestStore(t, mini)
 	oldKey := "bot:draw:state:open-room:thread:observed-thread:open-user"
+	meta := openChatObservedThreadMeta()
+
+	if err := store.Store(t.Context(), transactionTestImageState(), meta); err != nil {
+		t.Fatalf("Store(): %v", err)
+	}
 
 	if err := client.Do(t.Context(), client.B().Set().Key(oldKey).Value("opaque").Px(time.Hour).Build()).Error(); err != nil {
 		t.Fatalf("seed untagged state: %v", err)
 	}
 
-	keys, err := store.scanStateKeys(t.Context(), nil, defaultDrawStateLimits())
+	keys, err := store.scanStateKeys(t.Context())
 	if err != nil {
 		t.Fatalf("scanStateKeys() error = %v", err)
 	}
 
-	if len(keys) != 0 {
-		t.Fatalf("scanStateKeys() = %#v, want no canonical keys", keys)
+	want, err := drawStateKeys(meta)
+	if err != nil {
+		t.Fatalf("resolve state keys: %v", err)
+	}
+
+	slices.Sort(keys)
+	slices.Sort(want)
+
+	if !slices.Equal(keys, want) {
+		t.Fatalf("scanStateKeys() = %#v, want only tagged state keys %#v", keys, want)
 	}
 }
 
 func TestDrawStateTaggedAliasesShareClusterHashTag(t *testing.T) {
 	t.Parallel()
 
-	keys, err := drawStateStoreKeys(openChatObservedThreadMeta())
+	keys, err := drawStateKeys(openChatObservedThreadMeta())
 	if err != nil {
 		t.Fatalf("resolve store keys: %v", err)
 	}
@@ -153,36 +156,7 @@ func TestDrawStateTaggedAliasesShareClusterHashTag(t *testing.T) {
 	}
 }
 
-func TestDrawStateCanonicalClusterBindingKeyUsesFirstAlias(t *testing.T) {
-	t.Parallel()
-
-	keys, err := drawStateStoreKeys(openChatObservedThreadMeta())
-	if err != nil {
-		t.Fatalf("resolve store keys: %v", err)
-	}
-
-	for _, test := range []struct {
-		name string
-		mode valkey.ClientMode
-		keys []string
-		want string
-	}{
-		{name: "single key standalone", mode: valkey.ClientModeStandalone, keys: keys[:1]},
-		{name: "multiple keys standalone", mode: valkey.ClientModeStandalone, keys: keys},
-		{name: "single key cluster", mode: valkey.ClientModeCluster, keys: keys[:1], want: keys[0]},
-		{name: "multiple keys cluster", mode: valkey.ClientModeCluster, keys: keys, want: keys[0]},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := drawStateClusterBindingKey(test.mode, test.keys); got != test.want {
-				t.Fatalf("drawStateClusterBindingKey() = %q, want %q", got, test.want)
-			}
-		})
-	}
-}
-
-func TestValkeyDrawStateStoreClusterShapedClientStoresCanonicalAliases(t *testing.T) {
+func TestValkeyDrawStateStoreRejectsClusterClientBeforeWriting(t *testing.T) {
 	mini := miniredis.RunT(t)
 
 	client, err := valkey.NewClient(valkey.ClientOption{
@@ -201,8 +175,12 @@ func TestValkeyDrawStateStoreClusterShapedClientStoresCanonicalAliases(t *testin
 
 	store := NewValkeyDrawStateStore(client, time.Hour, slog.Default())
 
-	if err := store.Store(t.Context(), transactionTestImageState(), openChatObservedThreadMeta()); err != nil {
-		t.Fatalf("Store(): %v", err)
+	if err := store.Store(t.Context(), transactionTestImageState(), openChatObservedThreadMeta()); !errors.Is(err, errDrawStateIndexClusterMode) {
+		t.Fatalf("Store() error = %v, want cluster client rejection", err)
+	}
+
+	if keys := mini.Keys(); len(keys) != 0 {
+		t.Fatalf("Store() wrote %#v with a cluster client", keys)
 	}
 }
 
@@ -210,7 +188,7 @@ func TestValkeyDrawStateStoreScansAllKnownNodesWithoutDoubleCountingCanonicalKey
 	clientA := newCanonicalDrawStateNodeTestClient(t, miniredis.RunT(t))
 	clientB := newCanonicalDrawStateNodeTestClient(t, miniredis.RunT(t))
 
-	keys, err := drawStateStoreKeys(openChatObservedThreadMeta())
+	keys, err := drawStateKeys(openChatObservedThreadMeta())
 	if err != nil {
 		t.Fatalf("resolve state store keys: %v", err)
 	}
@@ -232,7 +210,7 @@ func TestValkeyDrawStateStoreScansAllKnownNodesWithoutDoubleCountingCanonicalKey
 		},
 	}, time.Hour, slog.Default())
 
-	got, err := store.scanStateKeys(t.Context(), nil, defaultDrawStateLimits())
+	got, err := store.scanStateKeys(t.Context())
 	if err != nil {
 		t.Fatalf("scanStateKeys(): %v", err)
 	}

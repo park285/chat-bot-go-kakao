@@ -69,6 +69,26 @@ func (r *ValkeyRepository) Load(ctx context.Context, sid string) (memtypes.Snaps
 	return snapshot, nil
 }
 
+// 번들 형태와 본문은 검증하지 않으며 그 검증은 Load가 맡는다.
+func (r *ValkeyRepository) LoadRecentMeta(ctx context.Context, sid string) (memtypes.RecentMeta, error) {
+	client, err := r.clientOrError()
+	if err != nil {
+		return memtypes.RecentMeta{}, fmt.Errorf("load recent meta repository client: %w", err)
+	}
+
+	resp := client.Do(ctx, client.B().Hgetall().Key(RecentMetaKey(sid)).Build())
+	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
+		return memtypes.RecentMeta{}, fmt.Errorf("load recent meta hash: %w", respErr)
+	}
+
+	meta, err := decodeRecentMeta(resp)
+	if err != nil {
+		return memtypes.RecentMeta{}, fmt.Errorf("decode recent meta hash: %w", err)
+	}
+
+	return meta, nil
+}
+
 func (r *ValkeyRepository) loadSnapshotResponses(ctx context.Context, client valkey.Client, sid string) (valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult, error) {
 	results := client.DoMulti(ctx,
 		client.B().Get().Key(StateKey(sid)).Build(),

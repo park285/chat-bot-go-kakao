@@ -1,42 +1,6 @@
-//nolint:interfacebloat // 세션 계약은 런타임 기능 경계를 그대로 반영한다.
 package session
 
-import (
-	"context"
-	"time"
-)
-
-// Catalog는 유저별 세션 인덱스(Valkey ZSET)와 활성 세션 포인터를 관리한다.
-type Catalog interface {
-	CreateSession(ctx context.Context, roomID, userID, threadID, sessionID string) (SessionRef, error)
-	DeleteSession(ctx context.Context, roomID, userID, sessionID string) error
-	ListSessions(ctx context.Context, roomID, userID string, limit int) ([]SessionRef, error)
-	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)
-	SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error
-	ClearActiveSession(ctx context.Context, roomID, userID string) error
-}
-
-// Pinner는 세션의 핀(고정) 상태를 관리한다.
-type Pinner interface {
-	Pin(ctx context.Context, sessionID string) error
-	Unpin(ctx context.Context, sessionID string, ttl time.Duration) error
-}
-
-// MetadataRepo는 PostgreSQL 세션 메타데이터 CRUD를 담당한다.
-type MetadataRepo interface {
-	Upsert(ctx context.Context, meta *SessionMetadata) error
-	GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]SessionMetadata, error)
-	ResolveThread(ctx context.Context, roomID, userID, threadID string) (ThreadResolution, error)
-	BindThread(ctx context.Context, binding ThreadBinding) (bool, error)
-	DeleteThreadBinding(ctx context.Context, binding ThreadBinding) error
-	GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error)
-	Delete(ctx context.Context, sessionID string) error
-	SetPinned(ctx context.Context, sessionID string, pinned bool) error
-	NextSeq(ctx context.Context, roomID, userID string) (int, error)
-	CountPinned(ctx context.Context, roomID, userID string) (int, error)
-	ResetTurnCount(ctx context.Context, sessionID string) error
-	IncrementTurnCountOnce(ctx context.Context, sessionID, canonicalMessageID, preview string) (TurnCountApplyResult, error)
-}
+import "time"
 
 // ThreadBinding은 사용자가 명시적으로 불러온 세션을 현재 reply thread에 불변으로 연결한다.
 type ThreadBinding struct {

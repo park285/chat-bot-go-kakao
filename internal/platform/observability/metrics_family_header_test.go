@@ -15,8 +15,8 @@ func TestExpositionEmitsSingleFamilyHeader(t *testing.T) {
 	m.ObserveHandlerDuration(40 * time.Millisecond)
 	m.SetInboxDiagnosticsSource(func() (InboxDiagnostics, bool) {
 		return InboxDiagnostics{
-			Transitions: map[string]uint64{"succeeded": 4, "retry": 5},
-			DeadReasons: map[string]uint64{permanentLabel: 6},
+			Transitions: []InboxLabelCount{{Label: "succeeded", Count: 4}, {Label: "retry", Count: 5}},
+			DeadReasons: []InboxLabelCount{{Label: "permanent", Count: 6}},
 			DeadRows:    7,
 		}, true
 	})
@@ -60,8 +60,6 @@ func TestExpositionEmitsSingleFamilyHeader(t *testing.T) {
 	}
 }
 
-// TestExpositionKeepsFamilySamplesContiguous는 같은 family의 시리즈가 다른 family에
-// 끊기지 않는지(Prometheus text format의 family grouping 요구) 검증한다.
 func TestExpositionKeepsFamilySamplesContiguous(t *testing.T) {
 	t.Parallel()
 

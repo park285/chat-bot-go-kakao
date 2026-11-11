@@ -40,7 +40,7 @@ func TestAppendExchangeRefreshesCompactedStateTTL(t *testing.T) {
 		}
 	}
 
-	if _, err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 10}, "질문", "답변"); err != nil {
+	if err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 10}, "질문", "답변"); err != nil {
 		t.Fatalf("AppendExchange() error = %v", err)
 	}
 
@@ -61,8 +61,6 @@ func (c overflowFlagFailingClient) Do(ctx context.Context, cmd valkey.Completed)
 	return c.Client.Do(ctx, cmd)
 }
 
-// overflow flag는 append 트랜잭션이 커밋된 뒤 별도 왕복으로 기록된다. 그 실패를 에러로 올리면
-// 호출부가 이미 커밋된 append를 실패로 오집계한다.
 func TestAppendExchangeKeepsResultWhenOverflowFlagFails(t *testing.T) {
 	t.Parallel()
 
@@ -74,9 +72,13 @@ func TestAppendExchangeKeepsResultWhenOverflowFlagFails(t *testing.T) {
 	repo.recentEmergencyCeiling = 1
 	repo.client = overflowFlagFailingClient{Client: client}
 
-	meta, err := appendExchangeForRepoTest(t, repo, "sid-overflow-flag-fail", memtypes.RequestUsage{}, "질문", "답변")
-	if err != nil {
+	if err := appendExchangeForRepoTest(t, repo, "sid-overflow-flag-fail", memtypes.RequestUsage{}, "질문", "답변"); err != nil {
 		t.Fatalf("AppendExchange() error = %v, want nil despite overflow flag failure", err)
+	}
+
+	meta, err := repo.LoadRecentMeta(t.Context(), "sid-overflow-flag-fail")
+	if err != nil {
+		t.Fatalf("LoadRecentMeta() error = %v", err)
 	}
 
 	if meta.TurnSeq != 2 || meta.ExchangeSeq != 1 {
@@ -146,43 +148,5 @@ func TestCatalogRefreshThrottleKeepsHotKeysAcrossACapSweep(t *testing.T) {
 
 	if size := throttle.size(); size != 2 {
 		t.Fatalf("throttle size = %d after the sweep, want only the two live entries", size)
-	}
-}
-
-func TestAppendExchangeIndexesOnlyManagedSessions(t *testing.T) {
-	t.Parallel()
-
-	for _, testCase := range []struct {
-		name      string
-		sid       string
-		managed   bool
-		wantIndex []string
-	}{
-		{name: "managed session", sid: "01JQZ0R8V5N2QX8T4WYK3ZB7HD", managed: true, wantIndex: []string{"01JQZ0R8V5N2QX8T4WYK3ZB7HD"}},
-		{name: "room scope id", sid: "room-1:thread-1:user-1", managed: false, wantIndex: nil},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			repo, _, client := newTestRepository(t)
-			if _, err := repo.AppendExchange(t.Context(), AppendParams{
-				SID: testCase.sid, RoomID: appendTestRoomID, UserID: appendTestUserID,
-				ManagedSession: testCase.managed,
-				UserTurn:       memtypes.Turn{Content: "질문", Role: memtypes.RoleUser},
-				AssistTurn:     memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
-				TTLSeconds:     120, Model: testModelGPT54,
-			}); err != nil {
-				t.Fatalf("AppendExchange() error = %v", err)
-			}
-
-			index, err := client.Do(t.Context(), client.B().Zrange().Key(appendTestIndexKey).Min("0").Max("-1").Build()).AsStrSlice()
-			if err != nil {
-				t.Fatalf("Zrange(index) error = %v", err)
-			}
-
-			if !slices.Equal(index, testCase.wantIndex) {
-				t.Fatalf("index = %#v, want %#v", index, testCase.wantIndex)
-			}
-		})
 	}
 }

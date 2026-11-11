@@ -10,18 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// --- types.MessageContext 헬퍼 테스트 ---
-
-func assertSessionKeyArgs(t *testing.T, meta *types.MessageContext, want types.SessionStoreKeys) {
-	t.Helper()
-
-	keys := meta.SessionKeyArgs()
-	if keys != want {
-		t.Fatalf("sessionKeyArgs() = (%q, %q, %q), want (%q, %q, %q)",
-			keys.RoomID, keys.ThreadID, keys.UserID, want.RoomID, want.ThreadID, want.UserID)
-	}
-}
-
 type stubCatalogForResolve struct {
 	activeSessionID string
 	activeErr       error
@@ -31,7 +19,7 @@ type stubCatalogForResolve struct {
 	deletedID       string
 }
 
-func (c *stubCatalogForResolve) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
+func (c *stubCatalogForResolve) CreateSession(_ context.Context, _, _, sessionID string) (session.SessionRef, error) {
 	if c.createErr == nil {
 		c.setActiveID = sessionID
 	}
@@ -100,7 +88,7 @@ type stubCatalogForLoad struct {
 	setErr          error
 }
 
-func (c *stubCatalogForLoad) CreateSession(context.Context, string, string, string, string) (session.SessionRef, error) {
+func (c *stubCatalogForLoad) CreateSession(context.Context, string, string, string) (session.SessionRef, error) {
 	return session.SessionRef{}, nil
 }
 
@@ -180,7 +168,7 @@ type stubCatalogForNew struct {
 	createHits int
 }
 
-func (c *stubCatalogForNew) CreateSession(_ context.Context, _, _, _, sessionID string) (session.SessionRef, error) {
+func (c *stubCatalogForNew) CreateSession(_ context.Context, _, _, sessionID string) (session.SessionRef, error) {
 	c.createHits++
 	if c.createErr == nil {
 		c.setActiveID = sessionID

@@ -56,8 +56,6 @@ func (g *ValkeyWriterGuard) renew(ctx context.Context) error {
 	g.renewMu.Lock()
 	defer g.renewMu.Unlock()
 
-	g.prepareRenewState()
-
 	retryState := writerGuardRenewRetry{guard: g}
 	err := retry.WithRetry(ctx, retryState.options(), retryState.attempt)
 
@@ -70,20 +68,6 @@ func (g *ValkeyWriterGuard) renew(ctx context.Context) error {
 	}
 
 	return nil
-}
-
-func (g *ValkeyWriterGuard) prepareRenewState() {
-	if g.now == nil {
-		g.now = time.Now
-	}
-
-	if g.renewRetryWait == nil {
-		g.renewRetryWait = waitWriterGuardRenewRetry
-	}
-
-	if g.leaseDeadline.IsZero() {
-		g.leaseDeadline = g.now().Add(g.ttl)
-	}
 }
 
 type writerGuardRenewRetry struct {
@@ -105,7 +89,7 @@ func (s *writerGuardRenewRetry) shouldRetry(err error) bool {
 		return false
 	}
 
-	remaining := s.guard.leaseDeadline.Sub(s.guard.now())
+	remaining := time.Until(s.guard.leaseDeadline)
 	delay := s.guard.ttl / writerGuardRenewRetryDivisor
 
 	return delay > 0 && delay < remaining
@@ -116,13 +100,13 @@ func (s *writerGuardRenewRetry) delay(error, time.Duration) (time.Duration, bool
 }
 
 func (s *writerGuardRenewRetry) sleep(ctx context.Context, delay time.Duration) bool {
-	s.waitErr = s.guard.renewRetryWait(ctx, delay)
+	s.waitErr = waitWriterGuardRenewRetry(ctx, delay)
 
 	return s.waitErr == nil
 }
 
 func (s *writerGuardRenewRetry) attempt(ctx context.Context) error {
-	attemptStartedAt := s.guard.now()
+	attemptStartedAt := time.Now()
 	remaining := s.guard.leaseDeadline.Sub(attemptStartedAt)
 
 	if remaining <= 0 {
@@ -138,7 +122,7 @@ func (s *writerGuardRenewRetry) attempt(ctx context.Context) error {
 		return fmt.Errorf("renew writer guard key attempt: %w", renewErr)
 	}
 
-	if !s.guard.now().Before(s.guard.leaseDeadline) {
+	if !time.Now().Before(s.guard.leaseDeadline) {
 		return ErrWriterGuardLost
 	}
 
@@ -148,14 +132,6 @@ func (s *writerGuardRenewRetry) attempt(ctx context.Context) error {
 }
 
 func (g *ValkeyWriterGuard) renewOwned(ctx context.Context) error {
-	if g.renewOwnedKey != nil {
-		if err := g.renewOwnedKey(ctx); err != nil {
-			return fmt.Errorf("renew owned writer guard key: %w", err)
-		}
-
-		return nil
-	}
-
 	// SET IFEQ는 값이 token일 때만 같은 값을 다시 쓰고 PX로 TTL을 새로 정한다. Null은 key가 없거나 다른
 	// owner로 바뀐 것이라 소유권 상실이다. 단일 명령이라 공유 연결에 WATCH 상태를 남기지 않는다.
 	err := g.client.Do(ctx, g.client.B().Set().Key(g.key).Value(g.token).Ifeq(g.token).Px(g.ttl).Build()).Error()

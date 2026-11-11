@@ -10,11 +10,11 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/contracts"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -61,14 +61,17 @@ func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 
 			sender := irisreply.NewSender(testutil.NewIrisClient(t, server, ""))
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
-				MarkdownReplier: sender,
+				MarkdownReplier: sender, UsageRepository: &snapshotOutbox{},
 			})
 			meta := &types.MessageContext{
 				CanonicalMessageID: "message:room-format", UserID: "12345", RoomID: "100",
 				RoomType: test.roomType, RoomLinkID: test.roomLinkID,
 			}
 
-			_, sent := sendAnswerConfirmedWithMention(t.Context(), svc, meta, answer, false)
+			staged, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, usage.StagedReply{ReplyText: answer, StorageText: answer})
+			require.NoError(t, err)
+
+			_, sent := sendStagedAnswerConfirmed(t.Context(), svc, meta, staged, false)
 			require.True(t, sent)
 			require.Equal(t, test.wantType, got.Type)
 			require.Equal(t, test.wantData, got.Data)
@@ -76,17 +79,16 @@ func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 	}
 }
 
-// outbox 재생이 같은 wire 형식을 쓰도록 질문 답변의 형식은 저장할 때 방 유형으로 고정한다.
 func TestStageQuestionReplyFormatFollowsRoomType(t *testing.T) {
 	for _, test := range []struct {
 		name     string
 		roomType string
-		kind     contracts.StagedReplyKind
+		kind     usage.StagedReplyKind
 		want     bool
 	}{
 		{name: "open chat answer", roomType: "OM", want: true},
 		{name: "group chat answer", roomType: contextIDMultiChatRoomType, want: false},
-		{name: "open chat notice", roomType: "OM", kind: contracts.StagedReplyNotice, want: false},
+		{name: "open chat notice", roomType: "OM", kind: usage.StagedReplyNotice, want: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			outbox := &snapshotOutbox{}
@@ -98,7 +100,7 @@ func TestStageQuestionReplyFormatFollowsRoomType(t *testing.T) {
 				CanonicalMessageID: "message:room-format", UserID: captureTestUserID, RoomID: "room-1", RoomType: test.roomType,
 			}
 
-			result, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, contracts.StagedReply{
+			result, err := (serviceRuntime{Service: svc}).StageQuestionReply(t.Context(), meta, usage.StagedReply{
 				ReplyText: testActionAnswer, StorageText: "stored", Kind: test.kind,
 			})
 			require.NoError(t, err)
@@ -108,7 +110,6 @@ func TestStageQuestionReplyFormatFollowsRoomType(t *testing.T) {
 	}
 }
 
-// 멘션 요약은 복귀 메시지의 방 유형으로 형식을 정해 본문과 함께 저장한다.
 func TestMentionDigestFormatFollowsCarrierRoomType(t *testing.T) {
 	for _, test := range []struct {
 		roomType      string
@@ -145,7 +146,6 @@ func TestMentionDigestFormatFollowsCarrierRoomType(t *testing.T) {
 	}
 }
 
-// 저장하지 않는 Markdown 응답(!변환 등)도 일반채팅에는 평문으로 보낸다.
 func TestMarkdownReplyFormatFollowsRoomType(t *testing.T) {
 	for _, test := range []struct {
 		roomType      string

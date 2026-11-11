@@ -132,7 +132,7 @@ func normalizeRoomScopedUserIntMap(flat map[string]int) map[string]map[string]in
 }
 
 func logDesignatedNameIndexBuilt(logger *slog.Logger, scoped map[string]map[string]string, index designated.Index) {
-	if logger == nil || len(index) == 0 {
+	if len(index) == 0 {
 		return
 	}
 
@@ -175,19 +175,6 @@ func isBannedRoom(bannedRoomIDs map[string]struct{}, meta *types.MessageContext)
 	return ok
 }
 
-func nicknameHistoryDisplayLimit(limits map[string]map[string]int, roomID, userID string) int {
-	if len(limits) == 0 {
-		return 0
-	}
-
-	roomLimits := limits[strings.TrimSpace(roomID)]
-	if len(roomLimits) == 0 {
-		return 0
-	}
-
-	return roomLimits[strings.TrimSpace(userID)]
-}
-
 func isImageQuotaExemptRoom(imageQuotaExemptRooms map[string]struct{}, meta *types.MessageContext) bool {
 	if len(imageQuotaExemptRooms) == 0 || meta == nil {
 		return false
@@ -209,10 +196,6 @@ func isImageQuotaExemptUser(imageQuotaExemptUsers map[string]struct{}, meta *typ
 }
 
 func (s *Service) rejectIfBanned(meta *types.MessageContext) bool {
-	if s == nil {
-		return false
-	}
-
 	if isBannedUser(s.bannedUserIDs, meta) {
 		s.observeIgnoredCommand()
 		logBannedUser(s.logger, meta)
@@ -231,10 +214,6 @@ func (s *Service) rejectIfBanned(meta *types.MessageContext) bool {
 }
 
 func logBannedUser(logger *slog.Logger, meta *types.MessageContext) {
-	if logger == nil {
-		return
-	}
-
 	logger.Info(
 		"bot_ask_rejected_banned_user",
 		slog.String("room", meta.RoomID),
@@ -245,10 +224,6 @@ func logBannedUser(logger *slog.Logger, meta *types.MessageContext) {
 }
 
 func logBannedRoom(logger *slog.Logger, meta *types.MessageContext) {
-	if logger == nil {
-		return
-	}
-
 	logger.Info(
 		"bot_ask_rejected_banned_room",
 		slog.String("room", meta.RoomID),

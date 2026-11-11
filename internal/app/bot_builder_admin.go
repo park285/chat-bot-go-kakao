@@ -6,29 +6,22 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
-	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
+	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 )
 
 func buildAdminRuntime(in *botBuildInput, irisClient *iris.APIClient) *adminchat.Options {
 	var adminAuthorizer *admin.Authorizer
 
 	if in.Cfg.AdminEnabled {
-		adminAuthorizer = admin.NewAuthorizer(
-			in.Cfg.AdminToken,
-			in.Cfg.AdminUserIDs,
-			in.Cfg.AdminUserRoles,
-			newAdminRateLimiter(in.Cfg.AdminRateLimit, in.Cfg.AdminRateWindow),
-		)
+		adminAuthorizer = in.AdminAuthorizer
 	}
-
-	adminAuditLog := audit.NewValkeyAuditLog(in.ValkeyClient, in.Cfg.AdminAuditMaxEntries, in.Cfg.AdminAuditRetention)
 
 	return &adminchat.Options{
 		RoomIDs:    append([]string(nil), in.Cfg.AdminRoomIDs...),
 		Authorizer: adminAuthorizer,
 		Runtime:    admin.BuildRuntimeSummary(in.Cfg, in.Metrics),
-		DependencyStatus: func(checkCtx context.Context) (admin.DependencyStatus, []string) {
+		DependencyStatus: func(checkCtx context.Context) (runtimekit.DependencyStatus, []string) {
 			var pinger irisPinger
 
 			if irisClient != nil {
@@ -39,6 +32,6 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.APIClient) *adminchat
 
 			return status.Deps, status.Problems
 		},
-		Audit: adminAuditLog,
+		Audit: in.AdminAudit,
 	}
 }

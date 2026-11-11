@@ -38,10 +38,6 @@ func paidWorkPartition(meta *types.MessageContext, lane types.ExecutionLane) (ty
 }
 
 func acquirePaidWork(ctx context.Context, service *Service, meta *types.MessageContext, lane types.ExecutionLane) (func(), bool) {
-	if service == nil || service.paidWork == nil {
-		return func() {}, true
-	}
-
 	partition, err := paidWorkPartition(meta, lane)
 	if err != nil {
 		reportPaidWorkInvariantFailure(ctx, service, meta, lane, err)
@@ -70,13 +66,11 @@ func acquirePaidWork(ctx context.Context, service *Service, meta *types.MessageC
 }
 
 func reportPaidWorkContention(ctx context.Context, service *Service, meta *types.MessageContext, lane types.ExecutionLane, err error) {
-	if service.logger != nil {
-		service.logger.Info("bot_paid_work_admission_rejected",
-			slog.String("user_id", privacylog.Ref(paidWorkUserID(meta))),
-			slog.String("lane", string(lane)),
-			slog.Any("error", err),
-		)
-	}
+	service.logger.Info("bot_paid_work_admission_rejected",
+		slog.String("user_id", privacylog.Ref(paidWorkUserID(meta))),
+		slog.String("lane", string(lane)),
+		slog.Any("error", err),
+	)
 
 	service.metrics.ObserveBotAlreadyProcessing()
 
@@ -88,13 +82,11 @@ func reportPaidWorkContention(ctx context.Context, service *Service, meta *types
 }
 
 func reportPaidWorkInvariantFailure(ctx context.Context, service *Service, meta *types.MessageContext, lane types.ExecutionLane, err error) {
-	if service.logger != nil {
-		service.logger.Error("bot_paid_work_partition_failed",
-			slog.String("user_id", privacylog.Ref(paidWorkUserID(meta))),
-			slog.String("lane", string(lane)),
-			slog.Any("error", err),
-		)
-	}
+	service.logger.Error("bot_paid_work_partition_failed",
+		slog.String("user_id", privacylog.Ref(paidWorkUserID(meta))),
+		slog.String("lane", string(lane)),
+		slog.Any("error", err),
+	)
 
 	reportQuestionProcessingFailure(ctx, service)
 }
@@ -108,10 +100,6 @@ func paidWorkUserID(meta *types.MessageContext) string {
 }
 
 func runPaidCommandJob(ctx context.Context, service *Service, meta *types.MessageContext, run func(context.Context, *types.MessageContext)) {
-	if run == nil {
-		return
-	}
-
 	release, ok := acquirePaidWork(ctx, service, meta, types.ExecutionLaneStandard)
 	if !ok {
 		return

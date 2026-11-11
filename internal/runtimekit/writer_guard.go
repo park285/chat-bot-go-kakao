@@ -41,11 +41,8 @@ type ValkeyWriterGuard struct {
 	errMu    sync.Mutex
 	err      error
 
-	renewMu        sync.Mutex
-	leaseDeadline  time.Time
-	now            func() time.Time
-	renewRetryWait func(context.Context, time.Duration) error
-	renewOwnedKey  func(context.Context) error
+	renewMu       sync.Mutex
+	leaseDeadline time.Time
 }
 
 func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, token string, ttl time.Duration) (*ValkeyWriterGuard, error) {
@@ -77,19 +74,16 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 	}
 
 	loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	now := time.Now
 	guard := &ValkeyWriterGuard{
-		client:         client,
-		key:            key,
-		token:          token,
-		ttl:            ttl,
-		stop:           make(chan struct{}),
-		done:           make(chan struct{}),
-		lost:           make(chan struct{}),
-		cancel:         cancel,
-		leaseDeadline:  acquireStartedAt.Add(ttl),
-		now:            now,
-		renewRetryWait: waitWriterGuardRenewRetry,
+		client:        client,
+		key:           key,
+		token:         token,
+		ttl:           ttl,
+		stop:          make(chan struct{}),
+		done:          make(chan struct{}),
+		lost:          make(chan struct{}),
+		cancel:        cancel,
+		leaseDeadline: acquireStartedAt.Add(ttl),
 	}
 
 	go panicguard.Run(nil, goroutinelog.Contract, "valkey_writer_guard_renew", func() {

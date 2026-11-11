@@ -25,7 +25,7 @@ func newAdminStatusTestApp(t *testing.T, irisReady *httptest.Server, readyTimeou
 
 	cfg.ReadyTimeout = readyTimeout
 
-	app := &App{
+	app := withAdminAccess(&App{
 		cfg:          cfg,
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
@@ -33,7 +33,7 @@ func newAdminStatusTestApp(t *testing.T, irisReady *httptest.Server, readyTimeou
 		sessionStore: session.NewStore(valkeyEnv.client, time.Hour),
 		valkeyClient: valkeyEnv.client,
 		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
-	}
+	})
 
 	return app.routes()
 }

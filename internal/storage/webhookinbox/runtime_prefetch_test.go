@@ -43,8 +43,8 @@ func TestLocalPrefetchDoesNotBecomeAnAttemptOrMaskSharedSnapshotFailure(t *testi
 
 			cfg.JobTimeout = 5 * time.Second
 			cfg.MaxQueueAge = time.Minute
-			cfg.ProcessingLease = 2 * time.Minute
 			cfg.ClaimBatchSize = 1
+			store.policy.Lease = 2 * time.Minute
 
 			runtime, err := NewRuntime(t.Context(), store, handler, cfg)
 			if err != nil {

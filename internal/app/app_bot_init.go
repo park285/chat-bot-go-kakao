@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -13,12 +12,9 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
-
-var openQuotaPoolForBotInit = openQuotaPool
 
 type botInitBundle struct {
 	msgProvider     *messageprovider.Provider
@@ -49,13 +45,9 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load skill registry: %w", err)
 	}
 
-	quotaPool, err := openQuotaPoolForBotInit(ctx, cfg.DatabaseURL, cfg, logger)
+	quotaPool, err := openQuotaPool(ctx, cfg.DatabaseURL, cfg, logger)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("prepare usage storage pool: %w", err)
-	}
-
-	if validationErr := validateRequiredQuotaPool(quotaPool); validationErr != nil {
-		return botInitBundle{}, fmt.Errorf("validate usage storage: %w", validationErr)
 	}
 
 	metadataPool, metadataRepo, err := openVerifiedMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
@@ -79,20 +71,14 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	}, nil
 }
 
-func validateRequiredQuotaPool(quotaPool *pgxpool.Pool) error {
-	if quotaPool == nil {
-		return errors.New("prepare usage storage: required usage database pool is nil")
-	}
-
-	return nil
-}
-
-func (b *botInitBundle) toBotBuildInput(cfg *config.Config, logger *slog.Logger, metrics *observability.Metrics, valkeyClient valkey.Client) *botBuildInput {
+func (b *botInitBundle) toBotBuildInput(app *App) *botBuildInput {
 	return &botBuildInput{
-		Cfg:             cfg,
-		Logger:          logger,
-		Metrics:         metrics,
-		ValkeyClient:    valkeyClient,
+		Cfg:             app.cfg,
+		Logger:          app.logger,
+		Metrics:         app.metrics,
+		ValkeyClient:    app.valkeyClient,
+		AdminAuthorizer: app.adminAuthorizer,
+		AdminAudit:      app.adminAudit,
 		SessionStore:    b.sessionStore,
 		Catalog:         b.sessionCatalog,
 		MetadataRepo:    b.metadataRepo,

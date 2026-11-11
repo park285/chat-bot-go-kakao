@@ -71,8 +71,6 @@ func TestParseModelContextWindowFallback(t *testing.T) {
 	}
 }
 
-// TestParseModelContextWindowsRejectsGPT56Override는 고정 window인 gpt-5.6 계열 override가 조용히 무시되지 않고
-// config 로드에서 거절되는지 고정한다. 이전에는 resolver가 override를 받아 두고 Lookup에서 무시했다.
 func TestParseModelContextWindowsRejectsGPT56Override(t *testing.T) {
 	t.Parallel()
 
@@ -84,7 +82,7 @@ func TestParseModelContextWindowsRejectsGPT56Override(t *testing.T) {
 	}
 }
 
-// Claude 계열은 공급자 1M 지원과 무관하게 300k로 고정하므로 override를 기동 단계에서 거절한다.
+// Claude 계열은 공급자의 1M 지원과 무관하게 300k로 고정한다.
 func TestParseModelContextWindowsRejectsClaudeOverride(t *testing.T) {
 	t.Parallel()
 

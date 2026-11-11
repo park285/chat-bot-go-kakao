@@ -3,6 +3,7 @@ package session
 import (
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -14,29 +15,29 @@ func TestRequiredVideoBudgetRejectsUnresolvedProviderModel(t *testing.T) {
 	generator := &stubMemoryV2PatchGenerator{patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}}
 
 	store.memoryV2.generator = generator
-	store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(nil, 0)
+	store.memoryV2.contextWindows = ai.NewContextWindowResolver(nil, 0)
 
 	const model = "publishers/google/models/gemini-4-argon"
 
-	compacted, err := store.CompactBeforeGeneration(t.Context(), "video-budget", "", "", model, 999999, true)
+	compacted, err := store.CompactBeforeGeneration(t.Context(), "video-budget", model, 999999, true)
 
 	if err == nil || compacted || generator.calls != 0 {
 		t.Fatalf("unresolved budget admitted media: compacted=%t err=%v model_calls=%d", compacted, err, generator.calls)
 	}
 
-	compacted, err = store.CompactBeforeGeneration(t.Context(), "text-budget", "", "", model, 999999, false)
+	compacted, err = store.CompactBeforeGeneration(t.Context(), "text-budget", model, 999999, false)
 	if err != nil || compacted {
 		t.Fatalf("ordinary text unknown-window contract changed: compacted=%t err=%v", compacted, err)
 	}
 
-	store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(map[string]int{model: 272000}, 0)
-	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", "", "", model, 999999, true)
+	store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{model: 272000}, 0)
+	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", model, 999999, true)
 
 	if err == nil || compacted {
 		t.Fatalf("explicit but exceeded media budget admitted input: compacted=%t err=%v", compacted, err)
 	}
 
-	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", "", "", model, 200000, true)
+	compacted, err = store.CompactBeforeGeneration(t.Context(), "video-budget", model, 200000, true)
 	if err != nil || compacted {
 		t.Fatalf("valid explicit media budget rejected input: compacted=%t err=%v", compacted, err)
 	}
@@ -68,10 +69,10 @@ func TestArgonInputAdmissionSeparatesCompactionBudget(t *testing.T) {
 			store.memoryV2.generator = generator
 
 			if tc.override > 0 {
-				store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
+				store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
 			}
 
-			compacted, err := store.CompactBeforeGeneration(t.Context(), "argon-admission", "", "", "gemini-4-argon", tc.inputTokens, tc.requireBudget)
+			compacted, err := store.CompactBeforeGeneration(t.Context(), "argon-admission", "gemini-4-argon", tc.inputTokens, tc.requireBudget)
 			if (err != nil) != tc.wantError || compacted || generator.calls != 0 {
 				t.Fatalf("admission = compacted %t, error %v, patch calls %d; want error %t without history compaction", compacted, err, generator.calls, tc.wantError)
 			}
@@ -93,12 +94,16 @@ func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 	var overflow bool
 
 	for range 1000 {
-		meta, err := store.memoryV2.repo.AppendExchange(t.Context(), memoryv2.AppendParams{
+		if err := store.memoryV2.repo.AppendExchange(t.Context(), memoryv2.AppendParams{
 			SID: sid, RoomID: "room", UserID: "user",
 			UserTurn:   memtypes.Turn{Role: memtypes.RoleUser, Content: "a", ReplayTokensEst: 1},
 			AssistTurn: memtypes.Turn{Role: memtypes.RoleAssistant, Content: "b", ReplayTokensEst: 1},
 			Model:      "gemini-4-argon", TTLSeconds: store.memoryV2.ttlSeconds,
-		})
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		meta, err := store.memoryV2.repo.LoadRecentMeta(t.Context(), sid)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,13 +118,12 @@ func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 		t.Fatal("append did not establish overflow state")
 	}
 
-	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "", "", "gemini-4-argon", 1048577, true)
+	compacted, err := store.CompactBeforeGeneration(t.Context(), sid, "gemini-4-argon", 1048577, true)
 	if err == nil || compacted || generator.calls != 0 {
 		t.Fatalf("overflow bypassed emergency admission: compacted=%t err=%v model_calls=%d", compacted, err, generator.calls)
 	}
 }
 
-// 엔진은 이 상한에 맞춰 영상 fps를 낮추므로 CompactBeforeGeneration의 거절 경계와 같아야 한다.
 func TestInputAdmissionLimitMatchesPreGenerationRejection(t *testing.T) {
 	t.Parallel()
 
@@ -138,7 +142,7 @@ func TestInputAdmissionLimitMatchesPreGenerationRejection(t *testing.T) {
 			store.memoryV2.generator = &stubMemoryV2PatchGenerator{patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}}
 
 			if tc.override > 0 {
-				store.memoryV2.contextWindows = memoryv2.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
+				store.memoryV2.contextWindows = ai.NewContextWindowResolver(map[string]int{"gemini-4-argon": tc.override}, 0)
 			}
 
 			limit := store.InputAdmissionLimit("gemini-4-argon")
@@ -146,11 +150,11 @@ func TestInputAdmissionLimitMatchesPreGenerationRejection(t *testing.T) {
 				t.Fatalf("InputAdmissionLimit() = %d, want a known limit", limit)
 			}
 
-			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-below", "", "", "gemini-4-argon", limit-1, true); err != nil {
+			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-below", "gemini-4-argon", limit-1, true); err != nil {
 				t.Fatalf("input below limit %d rejected: %v", limit, err)
 			}
 
-			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-at", "", "", "gemini-4-argon", limit, true); err == nil {
+			if _, err := store.CompactBeforeGeneration(t.Context(), "admission-at", "gemini-4-argon", limit, true); err == nil {
 				t.Fatalf("input at limit %d admitted", limit)
 			}
 		})

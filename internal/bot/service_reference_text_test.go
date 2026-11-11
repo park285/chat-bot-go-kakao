@@ -43,7 +43,7 @@ func TestThreadReferenceUnavailableStopsGeneration(t *testing.T) {
 
 			svc.questionStatus.Usage = outbox
 
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+			svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 				Text: threadReferenceQuestion, RoomID: captureTestRoomID, UserID: captureTestUserID,
 				Type: "1", ThreadID: threadReferenceSourceID, ThreadScope: 3,
 				Attachment: attachment, CanonicalMessageID: "message:thread-missing",
@@ -76,10 +76,10 @@ func TestThreadReferenceNoticeReplayKeepsOriginalNotice(t *testing.T) {
 		Text: threadReferenceQuestion, RoomID: captureTestRoomID, UserID: captureTestUserID,
 		Type: "1", ThreadID: threadReferenceSourceID, ThreadScope: 3, CanonicalMessageID: "message:thread-notice-replay",
 	}
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), msg)
+	svc.HandleIncoming(t.Context(), msg)
 
 	msg.Attachment = `{"src_type":"1","srcLogId":"source","src_message":"복원된 원문"}`
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), msg)
+	svc.HandleIncoming(t.Context(), msg)
 
 	assert.Zero(t, generator.calls)
 	assert.Empty(t, sessions.appendedPrompt)
@@ -99,7 +99,7 @@ func TestThreadReferenceTextPreservesBoundAndQuestion(t *testing.T) {
 		Type: "1", ThreadID: threadReferenceSourceID, ThreadScope: 3,
 		Attachment: `{"src_type":"1","srcLogId":"source","src_message":"` + strings.Repeat("가", maxQuotedReplyRunes+1) + `"}`,
 	}
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), msg)
+	svc.HandleIncoming(t.Context(), msg)
 
 	require.Equal(t, 1, generator.calls)
 
@@ -117,7 +117,7 @@ func TestThreadReferenceDoesNotLoadAuthorSession(t *testing.T) {
 	svc := newTestService(t, store, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{Catalog: catalog, MetadataRepo: repo})
 	t.Cleanup(func() { require.NoError(t, svc.Close()) })
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: "!질문 private-author-question", RoomID: captureTestRoomID, UserID: "author",
 		Type: "1", ChatLogID: threadReferenceSourceID, CanonicalMessageID: "message:author",
 	})
@@ -129,7 +129,7 @@ func TestThreadReferenceDoesNotLoadAuthorSession(t *testing.T) {
 	authorSession.Summary = "private-author-summary"
 	store.sessions[authorID] = authorSession
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: threadReferenceQuestion, RoomID: captureTestRoomID, UserID: "reader",
 		Type: "1", ThreadID: threadReferenceSourceID, ThreadScope: 3, CanonicalMessageID: "message:reader",
 		Attachment: `{"src_type":"1","srcLogId":"source","src_message":"250g 소금 + 750g 물 / 250g 소금 + 물을 1000ml까지"}`,
@@ -162,7 +162,7 @@ func TestThreadReferenceUnavailablePreservesStagedAnswer(t *testing.T) {
 
 	svc.questionStatus.ReportFailure = func(_ context.Context) { failures++ }
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: threadReferenceQuestion, RoomID: captureTestRoomID, UserID: captureTestUserID,
 		Type: "1", ThreadID: threadReferenceSourceID, ThreadScope: 3, CanonicalMessageID: "message:stored-answer",
 	})

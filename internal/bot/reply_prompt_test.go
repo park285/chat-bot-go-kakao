@@ -131,7 +131,7 @@ func TestServiceAskIncludesMatchingThreadReferenceInPersistedPrompt(t *testing.T
 	generator := &stubGenerator{reply: structuredAnswerPayload(t, testActionAnswer)}
 	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:               "!질문 " + question,
 		RoomID:             captureTestRoomID,
 		UserID:             "different-thread-user",
@@ -175,10 +175,11 @@ func TestServiceAskImageIncludesReferencedReplyText(t *testing.T) {
 		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
 	}
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:       "!질문 이미지 동일조건으로 비교",
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
+		ChatLogID:  testDefaultChatLogID,
 		Type:       webhook.MessageTypeReply,
 		Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[{"url":"https://dn-m.talk.kakao.com/source.jpg"}]}`,
 	})

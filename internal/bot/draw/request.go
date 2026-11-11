@@ -28,18 +28,6 @@ type drawGenerationRequest struct {
 	previousState     *ImageState
 }
 
-func newGenerationRequestForEdit(edit *DrawImageEditRequest) drawGenerationRequest {
-	return drawGenerationRequest{edit: edit}
-}
-
-func (r drawGenerationRequest) Edit() *DrawImageEditRequest {
-	return r.edit
-}
-
-func (r drawGenerationRequest) Prompt() string {
-	return r.prompt
-}
-
 func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageContext, promptText string, request drawGenerationRequest) quota.DrawState {
 	result, err := s.generateDrawImage(ctx, request)
 	if err != nil {
@@ -60,7 +48,7 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageCo
 		return quota.DrawFailed
 	}
 
-	if err := validateGeneratedDrawImage(result, defaultDrawStateLimits()); err != nil {
+	if err := validateGeneratedDrawImage(result); err != nil {
 		s.handleDrawGenerationError(ctx, meta, err)
 
 		return quota.DrawFailed
@@ -76,7 +64,7 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageCo
 }
 
 func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *types.MessageContext, promptText, systemInstruction string) (drawGenerationRequest, error) {
-	state, ok := s.loadPreviousDrawState(ctx, meta)
+	state, ok := s.LoadPreviousDrawState(ctx, meta)
 	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
 
 	if !ok {
@@ -133,15 +121,6 @@ func (s Controller) buildDrawGenerationRequestFromState(
 	return request, nil
 }
 
-func (s Controller) buildDrawGenerationRequestForTest(ctx context.Context, meta *types.MessageContext, promptText string) (drawGenerationRequest, error) {
-	request, err := s.buildDrawGenerationRequest(ctx, meta, promptText, "system")
-	if err != nil {
-		return drawGenerationRequest{}, fmt.Errorf("build draw generation request: %w", err)
-	}
-
-	return request, nil
-}
-
 func (s Controller) buildUploadedDrawEditRequest(promptText, systemInstruction string, baseImage types.ImageDownloadResult) drawGenerationRequest {
 	edit := &DrawImageEditRequest{
 		Prompt:            promptText,
@@ -188,13 +167,9 @@ func (s Controller) buildDrawPromptWithSessionContext(ctx context.Context, meta 
 	loadCtx, cancel := s.Deps.Runtime.NewDependencyContext(ctx)
 	defer cancel()
 
-	keys := meta.SessionKeyArgs()
-
-	sess, err := s.Deps.Sessions.Load(loadCtx, keys.RoomID, keys.ThreadID, keys.UserID)
+	sess, err := s.Deps.Sessions.Load(loadCtx, meta.ActiveSessionID)
 	if err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
-		}
+		s.Deps.Logger.Warn("draw_session_context_load_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
 
 		return promptText
 	}
@@ -227,9 +202,7 @@ func (s Controller) renderDrawSessionContext(sess session.Session) string {
 		}
 
 		if err := checkDrawGuard(s.Deps.Guard, content, promptguard.SourceSessionContext, promptguard.EnforcementPersistent); err != nil {
-			if s.Deps.Logger != nil {
-				s.Deps.Logger.Warn("draw_session_context_blocked", slog.String("role", role), slog.Any("error", err))
-			}
+			s.Deps.Logger.Warn("draw_session_context_blocked", slog.String("role", role), slog.Any("error", err))
 
 			continue
 		}
@@ -258,9 +231,7 @@ func truncateDrawContextText(text string, maxRunes int) string {
 func (s Controller) loadDrawSystemInstruction() string {
 	text, err := s.Deps.Prompts.Static("image_generation.system")
 	if err != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("draw_system_instruction_load_failed", slog.Any("error", err))
-		}
+		s.Deps.Logger.Warn("draw_system_instruction_load_failed", slog.Any("error", err))
 
 		return ""
 	}

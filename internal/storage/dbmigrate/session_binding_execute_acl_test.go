@@ -51,8 +51,6 @@ type sessionBindingACLRoles struct {
 	monitor  string
 }
 
-// TestSessionBindingExecuteMigrationRevokesOnlyPublic는 0042가 운영 catalog와 같은 소유·grant 상태에서
-// PUBLIC EXECUTE만 회수해 비앱 role 호출을 막고, 소유자와 runtime의 명시 EXECUTE로 앱 쓰기 경로를 유지하는지 고정한다.
 func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	t.Parallel()
 
@@ -183,7 +181,6 @@ func splitManifestAt(t *testing.T, name string) (before, after []string) {
 	return names[:index], names[index+1:]
 }
 
-// createSessionBindingACLRoles는 ephemeral 서버에만 실행별 NOLOGIN role을 만들고 테스트 종료 시 제거한다.
 // Role은 cluster 전역이므로 임시 DB를 지우기 전에 소유 객체와 권한을 먼저 정리한다.
 func createSessionBindingACLRoles(t *testing.T, db *pgxpool.Pool) sessionBindingACLRoles {
 	t.Helper()
@@ -231,8 +228,6 @@ func createSessionBindingACLRoles(t *testing.T, db *pgxpool.Pool) sessionBinding
 	return roles
 }
 
-// grantLiveSessionBindingACL은 운영에서 관측한 소유·권한 형태를 재현한다. 함수는 migrator가 소유하고
-// runtime은 명시 EXECUTE와 앱 테이블 DML을, 모니터형 role은 schema USAGE와 pg_monitor만 가진다.
 func grantLiveSessionBindingACL(t *testing.T, db *pgxpool.Pool, roles sessionBindingACLRoles) {
 	t.Helper()
 
@@ -266,7 +261,6 @@ func grantLiveSessionBindingACL(t *testing.T, db *pgxpool.Pool, roles sessionBin
 	}
 }
 
-// runAsRole은 transaction 범위 SET LOCAL ROLE로 fn을 실행해 pool 연결에 role이 남지 않게 한다.
 func runAsRole(t *testing.T, pool *pgxpool.Pool, role string, fn func(pgx.Tx) error) error {
 	t.Helper()
 

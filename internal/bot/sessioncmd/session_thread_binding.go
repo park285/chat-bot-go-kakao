@@ -41,7 +41,7 @@ func (s Controller) bindLoadedSessionThread(
 		)
 	}
 
-	s.Deps.Runtime.SendSessionReply(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), "send_session_load_failed_message_failed")
+	s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.load_failed"), types.ReplyPolicy{FailureLog: "send_session_load_failed_message_failed"})
 
 	return binding, false, false
 }

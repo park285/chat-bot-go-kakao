@@ -10,8 +10,7 @@ type Policy struct {
 	MaxMute   time.Duration
 }
 
-// nextMuteDuration은 mute 발동 횟수(이번 발동 포함 누적, 1부터)에 따라 base를 2배씩
-// 늘리고 max로 상한한다. 오버플로를 피하려 max 도달 시 즉시 멈춘다.
+// mute 발동 횟수(이번 발동 포함 누적, 1부터)에 따라 base를 2배씩 늘리고 max로 상한하며, 오버플로를 피하려 max 도달 시 즉시 멈춘다.
 func nextMuteDuration(base, maxMute time.Duration, muteCount int) time.Duration {
 	if base > maxMute {
 		return maxMute

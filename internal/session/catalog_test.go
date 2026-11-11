@@ -19,7 +19,7 @@ func TestCreateSessionGeneratesULIDAndAddsToIndex(t *testing.T) {
 	catalog, _, client := newTestCatalog(t)
 	ctx := t.Context()
 
-	ref, err := catalog.CreateSession(ctx, "room", "user", "thread", mustNewSessionID(t))
+	ref, err := catalog.CreateSession(ctx, "room", "user", mustNewSessionID(t))
 	if err != nil {
 		t.Fatalf("CreateSession() error = %v", err)
 	}
@@ -195,7 +195,6 @@ func TestDeleteSessionClearsActivePointerWhenMatching(t *testing.T) {
 	}
 }
 
-// 실제 Valkey로 DELIFEQ가 다른 세션의 포인터를 지우지 않고 일치하는 포인터만 지우는지 확인한다.
 func TestDeleteSessionKeepsActivePointerOfOtherSession(t *testing.T) {
 	t.Parallel()
 
@@ -382,7 +381,7 @@ func TestPinSessionPersistsMemoryV2BundleTTL(t *testing.T) {
 		t.Fatalf("PinSession() error = %v", err)
 	}
 
-	for _, key := range sessionLifecycleKeys(sessionID) {
+	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl > 0 {
 			t.Fatalf("TTL(%s) = %v, want persisted lifecycle key without ttl", key, ttl)
 		}
@@ -405,7 +404,7 @@ func TestUnpinSessionReappliesTTLToMemoryV2Bundle(t *testing.T) {
 
 	assertKeyMissing(ctx, t, client, testPinnedSessionKey(sessionID))
 
-	for _, key := range sessionLifecycleKeys(sessionID) {
+	for _, key := range memoryv2.SessionBundleKeys(sessionID) {
 		if ttl := server.TTL(key); ttl <= 0 {
 			t.Fatalf("TTL(%s) = %v, want positive lifecycle ttl after unpin", key, ttl)
 		}
@@ -426,7 +425,7 @@ func TestGhostPruneRemovesOrphanedMembers(t *testing.T) {
 	seedSessionIndex(ctx, t, client, pruneA, now)
 	seedSessionIndex(ctx, t, client, pruneB, now)
 
-	pruned, err := catalog.GhostPrune(ctx, "room", "user", []string{keepID, pruneA, pruneB}, map[string]struct{}{keepID: {}})
+	pruned, err := catalog.GhostPrune(ctx, memoryv2.SessionIndexKey("room", "user"), []string{keepID, pruneA, pruneB}, map[string]struct{}{keepID: {}})
 	if err != nil {
 		t.Fatalf("GhostPrune() error = %v", err)
 	}

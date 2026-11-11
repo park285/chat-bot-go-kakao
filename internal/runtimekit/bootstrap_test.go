@@ -1,125 +1,92 @@
 package runtimekit
 
 import (
-	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"strings"
 	"testing"
 
-	"github.com/valkey-io/valkey-go"
+	"github.com/alicebob/miniredis/v2"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
+// BuildRuntimeBootstrap은 프로세스 기본 logger를 바꾸므로 테스트가 끝나면 되돌린다.
+func bootstrapTestConfig(t *testing.T) (*config.Config, *miniredis.Miniredis) {
+	t.Helper()
+
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	server := testutil.RunMiniredis(t)
+
+	return &config.Config{
+		LogLevel:           slog.LevelInfo,
+		LogDir:             t.TempDir(),
+		LogFile:            "bootstrap-test.log",
+		LogMaxSizeMB:       5,
+		LogMaxBackups:      5,
+		LogMaxAgeDays:      30,
+		ValkeyURL:          "redis://" + server.Addr() + "/0",
+		ValkeyDisableCache: true,
+	}, server
+}
+
 func TestBuildRuntimeBootstrapReturnsLoggerCreationError(t *testing.T) {
-	oldCreateLogger := createLogger
+	cfg, _ := bootstrapTestConfig(t)
 
-	t.Cleanup(func() {
-		createLogger = oldCreateLogger
-	})
+	cfg.LogMaxSizeMB = 0
 
-	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
-		return nil, nil, errors.New("logger setup failed")
-	}
-
-	_, err := BuildRuntimeBootstrap(t.Context(), &config.Config{})
-	if err == nil || !strings.Contains(err.Error(), "create logger") {
-		t.Fatalf("BuildRuntimeBootstrap() error = %v, want create logger error", err)
+	runtime, err := BuildRuntimeBootstrap(t.Context(), cfg)
+	if err == nil || runtime != nil || !strings.Contains(err.Error(), "create logger") {
+		t.Fatalf("BuildRuntimeBootstrap() = %#v, %v, want create logger error", runtime, err)
 	}
 }
 
-func TestBuildRuntimeBootstrapMetricsFactoryHook(t *testing.T) {
-	oldCreateLogger := createLogger
-	oldCreateValkeyClient := createValkeyClient
-	oldPingValkeyClient := pingValkeyClient
-	oldMaxWait := valkeyBootstrapMaxWait
-	client := newRetryTestValkeyClient(t)
+func TestBuildRuntimeBootstrapOwnsMetricsValkeyAndWriterGuard(t *testing.T) {
+	cfg, server := bootstrapTestConfig(t)
 
-	t.Cleanup(func() {
-		createLogger = oldCreateLogger
-		createValkeyClient = oldCreateValkeyClient
-		pingValkeyClient = oldPingValkeyClient
-		valkeyBootstrapMaxWait = oldMaxWait
-	})
-
-	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.DiscardHandler), &runtimekitCloser{}, nil
-	}
-	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
-	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
-	valkeyBootstrapMaxWait = 0
-
-	injected := observability.NewMetrics()
-	calls := 0
-
-	runtime, err := BuildRuntimeBootstrap(t.Context(), &config.Config{}, WithMetricsFactory(func(*config.Config) *observability.Metrics {
-		calls++
-
-		return injected
-	}))
+	runtime, err := BuildRuntimeBootstrap(t.Context(), cfg)
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
 	}
 
-	if calls != 1 {
-		t.Fatalf("metrics factory calls = %d, want 1", calls)
+	if runtime.Logger == nil || runtime.LogCloser == nil || runtime.ValkeyClient == nil || runtime.WriterGuard == nil {
+		t.Fatalf("runtime = %#v, want logger, valkey client and writer guard", runtime)
 	}
 
-	if runtime.Metrics != injected {
-		t.Fatalf("runtime.Metrics = %p, want injected %p", runtime.Metrics, injected)
-	}
-}
-
-func TestBuildRuntimeBootstrapDefaultMetricsGatedByConfig(t *testing.T) {
-	oldCreateLogger := createLogger
-	oldCreateValkeyClient := createValkeyClient
-	oldPingValkeyClient := pingValkeyClient
-	oldMaxWait := valkeyBootstrapMaxWait
-	client := newRetryTestValkeyClient(t)
-
-	t.Cleanup(func() {
-		createLogger = oldCreateLogger
-		createValkeyClient = oldCreateValkeyClient
-		pingValkeyClient = oldPingValkeyClient
-		valkeyBootstrapMaxWait = oldMaxWait
-	})
-
-	createLogger = func(slog.Level, string, string, string, LogRotation) (*slog.Logger, io.Closer, error) {
-		return slog.New(slog.DiscardHandler), &runtimekitCloser{}, nil
-	}
-	createValkeyClient = func(config.ValkeyConfig) (valkey.Client, error) { return client, nil }
-	pingValkeyClient = func(context.Context, valkey.Client) error { return nil }
-	valkeyBootstrapMaxWait = 0
-
-	disabled, err := BuildRuntimeBootstrap(t.Context(), &config.Config{})
-	if err != nil {
-		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
+	if runtime.Metrics == nil {
+		t.Fatal("runtime.Metrics = nil, want metrics even when MetricsEnabled is false")
 	}
 
-	if disabled.Metrics != nil {
-		t.Fatalf("default runtime.Metrics = %#v, want nil when MetricsEnabled is false", disabled.Metrics)
+	if owner, getErr := server.Get(defaultWriterGuardKey); getErr != nil || owner == "" {
+		t.Fatalf("writer guard key = %q, %v, want held while runtime is open", owner, getErr)
 	}
 
-	enabled, err := BuildRuntimeBootstrap(t.Context(), &config.Config{
-		MetricsEnabled: true,
-	})
-	if err != nil {
-		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
+	if closeErr := runtime.Close(t.Context()); closeErr != nil {
+		t.Fatalf("runtime.Close() error = %v", closeErr)
 	}
 
-	if enabled.Metrics == nil {
-		t.Fatal("default runtime.Metrics = nil, want metrics instance when MetricsEnabled is true")
+	if server.Exists(defaultWriterGuardKey) {
+		t.Fatal("writer guard key remained after runtime.Close()")
 	}
 }
 
-type runtimekitCloser struct {
-	closed bool
-}
+func TestBuildRuntimeBootstrapRejectsHeldWriterGuard(t *testing.T) {
+	cfg, server := bootstrapTestConfig(t)
 
-func (c *runtimekitCloser) Close() error {
-	c.closed = true
-	return nil
+	if err := server.Set(defaultWriterGuardKey, "other-owner"); err != nil {
+		t.Fatalf("seed writer guard: %v", err)
+	}
+
+	runtime, err := BuildRuntimeBootstrap(t.Context(), cfg)
+	if !errors.Is(err, ErrWriterGuardHeld) || runtime != nil {
+		t.Fatalf("BuildRuntimeBootstrap() = %#v, %v, want %v", runtime, err, ErrWriterGuardHeld)
+	}
+
+	if owner, getErr := server.Get(defaultWriterGuardKey); getErr != nil || owner != "other-owner" {
+		t.Fatalf("writer guard owner = %q, %v, want other-owner untouched", owner, getErr)
+	}
 }

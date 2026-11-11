@@ -8,7 +8,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
-	drawgeneration "github.com/kapu/chat-bot-go-kakao/internal/bot/draw/generation"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw/imagecreator"
 )
 
@@ -36,7 +35,7 @@ func TestIncompleteStream_NoFallback_23325edd(t *testing.T) {
 	}
 
 	primary := &stubImageCreator{err: imagecreator.MapProviderImageError(ai.ErrIncompleteImageStream)}
-	chain := drawgeneration.NewChainedImageCreatorWithReserves(primary, time.Second, 0)
+	chain := draw.NewBudgetedImageCreator(primary, time.Second, 0)
 
 	_, err := chain.GenerateImage(t.Context(), "prompt", "system")
 	if err == nil {

@@ -2,6 +2,7 @@ package chatstats
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -58,7 +59,7 @@ func TestCB03aChatStatsHistoryScanHasTotalCap_d5b92e71(t *testing.T) {
 	t.Parallel()
 
 	stub := &cappingAnalyticsStub{}
-	ctrl := Controller{Deps: Deps{Analytics: stub}}
+	ctrl := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Analytics: stub}}
 
 	records, truncated, err := ctrl.loadChatStatsRoomEvents(t.Context(), 1, 2)
 	if err != nil {
@@ -83,7 +84,7 @@ func TestLoadChatStatsRoomEventsStopsWhenBeforeCursorDoesNotMove(t *testing.T) {
 	t.Parallel()
 
 	stub := &stalledAnalyticsStub{}
-	ctrl := Controller{Deps: Deps{Analytics: stub}}
+	ctrl := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Analytics: stub}}
 
 	records, truncated, err := ctrl.loadChatStatsRoomEvents(t.Context(), 1, 2)
 	if err != nil {

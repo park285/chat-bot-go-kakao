@@ -55,7 +55,7 @@ Claim ID는 `room_id`, target user ID, return message ID의 canonical 조합을 
 
 이 transaction이 commit된 뒤에는 원래 사용자 메시지의 command·image·일반 메시지 처리를 계속합니다. 따라서 잘못된 digest claim 하나가 이후 활동을 반복해서 막지 않습니다. 반대로 permanent 오류의 failure transaction 자체가 실패하면 원래 pipeline을 진행하지 않고 현재 durable webhook row를 retry하여, active claim을 해제하지 못한 상태가 성공으로 확정되는 것을 막습니다.
 
-`failed` claim과 `ignored/permanent_failure` item도 설정된 retention 이후 bounded prune 대상입니다.
+`failed` claim과 `ignored/permanent_failure` item도 설정된 retention 이후 bounded prune 대상입니다. 보존 정리는 `MENTION_INBOX_ENABLED`와 무관하게 기동 직후 한 번, 이후 `MENTION_INBOX_PRUNE_INTERVAL`마다 `MENTION_INBOX_PRUNE_BATCH_SIZE` 단위 batch로 실행합니다. 그래서 `MENTION_INBOX_RETENTION`·`MENTION_INBOX_PRUNE_INTERVAL`·`MENTION_INBOX_PRUNE_BATCH_SIZE`는 꺼져 있어도 기동 시 검증합니다.
 
 ## 링크와 개인정보 경계
 

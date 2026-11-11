@@ -65,7 +65,7 @@ func (c *Client) CountInputTokens(ctx context.Context, req *ai.CompletionRequest
 	}()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return 0, wrapInputTokenCountStatus(resp.StatusCode, readProviderErrorBody(resp.Body))
+		return 0, wrapInputTokenCountStatus(resp.StatusCode, readStreamErrorBody(resp.Body))
 	}
 
 	count, err := decodeInputTokenCount(resp.Body)
@@ -81,7 +81,7 @@ func (c *Client) countChatCompletionInputTokens(req *ai.CompletionRequest) (int,
 		return estimateChatCompletionInputTokens(nil), nil
 	}
 
-	adaptedMessages, err := adaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
+	adaptedMessages, err := ai.AdaptInstructionMessages(req.Messages, c.resolvedInstructionProfile(req))
 	if err != nil {
 		return 0, fmt.Errorf("adapt chat completion instruction messages: %w", err)
 	}
@@ -157,8 +157,7 @@ func conservativeTextTokenEstimate(text string) int {
 }
 
 func wrapInputTokenCountStatus(statusCode int, body []byte) error {
-	statusErr := contentFreeProviderStatusError("input token", statusCode)
-	applyProviderErrorMeta(statusErr, decodeProviderErrorMeta(body))
+	statusErr := providerStatusErrorFromBody("input token", statusCode, body)
 
 	if inputTokenCountStatusUnavailable(statusCode) {
 		return fmt.Errorf("%w: %w", ai.ErrInputTokenCountUnsupported, statusErr)
@@ -174,21 +173,4 @@ func inputTokenCountStatusUnavailable(statusCode int) bool {
 	default:
 		return false
 	}
-}
-
-func readProviderErrorBody(body io.Reader) []byte {
-	if body == nil {
-		return nil
-	}
-
-	raw, err := io.ReadAll(io.LimitReader(body, maxInputTokenResponseBytes+1))
-	if err != nil || len(raw) == 0 {
-		return nil
-	}
-
-	if len(raw) > maxInputTokenResponseBytes {
-		return raw[:maxInputTokenResponseBytes]
-	}
-
-	return raw
 }

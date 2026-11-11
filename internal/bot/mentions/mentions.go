@@ -1,5 +1,4 @@
 // Package mentions는 들어온 메시지의 멘션 타깃 파싱과 프롬프트 표시 이름 보정을 담당한다.
-// Service 내부에 의존하지 않는 self-contained 파싱 로직이므로 별도 패키지로 분리한다.
 package mentions
 
 import (

@@ -54,9 +54,6 @@ func TestReferencedSourceLogIDValue(t *testing.T) {
 	}
 }
 
-// TestParseReferencedReplyContextRejectsRetiredAliases는 Iris가 내보내지 않는 대체 이름(srcType·src_logId·srcMessage)이
-// 조용히 무시되거나 canonical 값 대신 선택되지 않고, 참조 wire 전체가 디코드 거절되는지 고정한다.
-// Type 2에 srcLogId가 없으면 원문만 남기고 이미지 사용 불가로 처리한다.
 func TestParseReferencedReplyContextType2UnavailableWithoutMarker(t *testing.T) {
 	t.Parallel()
 
@@ -256,6 +253,7 @@ func assertCanonicalReferenceGrounding(
 		Text:       "!질문 동일조건으로 비교",
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
+		ChatLogID:  testDefaultChatLogID,
 		Type:       webhook.MessageTypeReply,
 		Attachment: attachment,
 	}
@@ -267,7 +265,7 @@ func assertCanonicalReferenceGrounding(
 		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
 	}
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), message)
+	svc.HandleIncoming(t.Context(), message)
 
 	if generator.calls != 1 || len(generator.input.InputImages) != len(wantURLs) {
 		t.Fatalf("generator calls = %d, images = %d", generator.calls, len(generator.input.InputImages))
@@ -301,7 +299,7 @@ func TestServiceGroundsMatchingThreadTextWithoutCompositeImages(t *testing.T) {
 		generator := &stubGenerator{reply: testActionAnswer}
 		svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{})
 
-		svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+		svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 			Text:        "!질문 동일조건으로 비교",
 			RoomID:      captureTestRoomID,
 			UserID:      captureTestUserID,
@@ -339,10 +337,11 @@ func TestServiceGroundsType71ThumbnailOnly(t *testing.T) {
 		return &types.ImageDownloadResult{Data: []byte(imageURL), MIMEType: testMIMEImageJPEG}, nil
 	}
 
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:       askCompareCommand,
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
+		ChatLogID:  testDefaultChatLogID,
 		Type:       webhook.MessageTypeReply,
 		Attachment: canonicalType71ThumbnailOnlyAttachment,
 	})
@@ -363,7 +362,7 @@ func TestServiceFailsClosedWhenType27HasNoUsableImages(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID, Type: webhook.MessageTypeReply,
 		Attachment: `{"src_type":"27","src_message":"비교 대상","src_images":[],"src_images_truncated":false}`,
 	})
@@ -379,7 +378,7 @@ func TestServiceFailsClosedWhenType2SourceIDUnavailable(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text:       askCompareCommand,
 		RoomID:     captureTestRoomID,
 		UserID:     captureTestUserID,
@@ -400,7 +399,7 @@ func TestServiceFailsClosedWhenType71CanonicalImagesUnavailable(t *testing.T) {
 	generator := &stubGenerator{reply: testActionAnswer}
 	replier := &stubReplier{}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-	svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+	svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 		Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 		Type: webhook.MessageTypeReply, Attachment: attachment,
 	})
@@ -432,7 +431,7 @@ func TestServiceFailsClosedWhenMalformedReferencedMediaAttachment(t *testing.T) 
 			generator := &stubGenerator{reply: testActionAnswer}
 			replier := &stubReplier{}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{})
-			svc.HandleIncoming(withInlineCommandJobs(t.Context()), &types.IncomingMessage{
+			svc.HandleIncoming(t.Context(), &types.IncomingMessage{
 				Text: askCompareCommand, RoomID: captureTestRoomID, UserID: captureTestUserID,
 				Type: webhook.MessageTypeReply, Attachment: tt.attachment,
 			})

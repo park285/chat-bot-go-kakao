@@ -22,7 +22,6 @@ func NewReporter(f fetcher, comments *CommentPicker) *Reporter {
 	}
 }
 
-// Report는 수온 데이터를 조회해 출력 문자열을 생성한다.
 func (r *Reporter) Report(ctx context.Context) (string, error) {
 	report, err := r.fetcher.Fetch(ctx)
 	if err != nil {

@@ -27,6 +27,8 @@ func (q *capturingCommandQueue) CloseContext(context.Context) error {
 }
 
 type cleanupContextReplier struct {
+	fileReplyUnsupported
+
 	messages    []string
 	ctxErr      error
 	deadline    time.Time
@@ -69,7 +71,6 @@ func TestCommandRuntimeUsesValidatedAskTimeoutUnchanged(t *testing.T) {
 	queue := &capturingCommandQueue{}
 
 	svc.commandPool = queue
-	svc.inlineCommandJobs = false
 
 	if accepted := enqueueCommandJob(t.Context(), svc, "ask", &types.MessageContext{RoomID: testRoomID, UserID: "user"}, func() {}, func(context.Context, *types.MessageContext) {}); !accepted {
 		t.Fatal("enqueueCommandJob() = false, want true")
@@ -120,7 +121,6 @@ func TestCommandTimeoutFinalizerDetachesAndBoundsCleanupExactlyOnce(t *testing.T
 	queue := &capturingCommandQueue{}
 
 	svc.commandPool = queue
-	svc.inlineCommandJobs = false
 
 	generationCtx, cancelGeneration := context.WithCancel(t.Context())
 	cancelGeneration()

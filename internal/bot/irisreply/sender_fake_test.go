@@ -39,8 +39,6 @@ func (f *fakeIrisClient) SendRichText(_ context.Context, room, markdown string, 
 	return f.sendAcceptedMessage(room, markdown, f.nextSendMessageErr, "richtext", opts...)
 }
 
-// irisreply는 이미지를 보내지 않는다(이미지 답장은 image.ConfirmedIrisImageReplySender 소유). 두 메서드는
-// Client(iris.Sender) 계약을 채우기 위해서만 있고, 호출되면 오류로 드러낸다.
 func (f *fakeIrisClient) SendImage(context.Context, string, []byte, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
 	return nil, errFakeIrisImageSend
 }
@@ -49,7 +47,6 @@ func (f *fakeIrisClient) SendMultipleImages(context.Context, string, [][]byte, .
 	return nil, errFakeIrisImageSend
 }
 
-// 네이티브 Markdown은 사용하지 않지만 Client 인터페이스를 구현해야 한다.
 func (f *fakeIrisClient) SendMarkdown(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
 	return nil, errFakeIrisMarkdownSend
 }

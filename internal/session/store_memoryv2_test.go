@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -30,16 +31,11 @@ type blockingMemoryV2PatchGenerator struct {
 }
 
 type stagedMemoryV2PatchGenerator struct {
-	mu      sync.Mutex
-	calls   int
-	started chan int
-	blocked chan struct{}
-}
-
-type countingMemoryV2PatchGenerator struct {
-	mu      sync.Mutex
-	calls   int
-	started chan int
+	mu       sync.Mutex
+	calls    int
+	started  chan int
+	blocked  chan struct{}
+	firstErr error
 }
 
 func (g *stubMemoryV2PatchGenerator) GeneratePatch(_ context.Context, input memoryv2.PatchGenInput) (memtypes.Patch, error) {
@@ -76,22 +72,10 @@ func (g *stagedMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memory
 
 	if call == 1 {
 		<-g.blocked
-	}
 
-	return memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
-}
-
-func (g *countingMemoryV2PatchGenerator) GeneratePatch(_ context.Context, _ memoryv2.PatchGenInput) (memtypes.Patch, error) {
-	g.mu.Lock()
-
-	g.calls++
-
-	call := g.calls
-	g.mu.Unlock()
-
-	select {
-	case g.started <- call:
-	default:
+		if g.firstErr != nil {
+			return memtypes.Patch{}, g.firstErr
+		}
 	}
 
 	return memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary}, nil
@@ -105,9 +89,9 @@ func TestAppendMemoryV2StoresCompletionModel(t *testing.T) {
 	store.memoryV2.generator = nil
 	store.memoryV2.defaultModel = "gpt-5.4"
 
-	sid := sessionScopeID("room", "thread", "user")
+	sid := "session-append-usage"
 
-	err := store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
+	err := store.appendMemoryV2WithKey(t.Context(), sid, "room", "user", "질문", "답변", ai.TokenUsage{
 		InputTokens:  1234,
 		OutputTokens: 56,
 	}, "gpt-5.4", "append-usage")
@@ -217,7 +201,7 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", "질문", "답변", ai.TokenUsage{
+		done <- store.appendMemoryV2WithKey(t.Context(), sid, "room", "user", "질문", "답변", ai.TokenUsage{
 			InputTokens:  13000,
 			OutputTokens: 300,
 		}, unknownMemoryV2TestModel, "append-async")
@@ -285,11 +269,12 @@ func TestAppendMemoryV2RerunsCompactionWhenAppendArrivesDuringInFlight(t *testin
 	}
 }
 
+// 압축 1회차가 실패하면 loop는 pending을 다시 claim하지 않고 곧바로 idle 전이(finishCompaction)로 간다.
+// 그 전에 도착한 append의 pending 표시를 idle 전이가 버리면 2회차 압축이 영영 시작되지 않는다.
 func TestAppendMemoryV2KeepsPendingWakeupAcrossIdleTransition(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
-	ctx := t.Context()
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = time.Second
@@ -298,8 +283,10 @@ func TestAppendMemoryV2KeepsPendingWakeupAcrossIdleTransition(t *testing.T) {
 	store.memoryV2.budget.MaxSequentialCompactions = 1
 	configureTestMemoryV2CompactionPool(t, store)
 
-	generator := &countingMemoryV2PatchGenerator{
-		started: make(chan int, 2),
+	generator := &stagedMemoryV2PatchGenerator{
+		started:  make(chan int, 2),
+		blocked:  make(chan struct{}),
+		firstErr: errors.New("patch generation failed"),
 	}
 
 	store.memoryV2.generator = generator
@@ -308,38 +295,17 @@ func TestAppendMemoryV2KeepsPendingWakeupAcrossIdleTransition(t *testing.T) {
 	seedMemoryV2Exchange(t, store, sid, 13000)
 	seedMemoryV2Exchange(t, store, sid, 13000)
 
-	appendErr := make(chan error, 1)
-
-	installIdleTransitionAppendHook(ctx, store, sid, appendErr)
-
 	appendMemoryV2ForCompactionTest(t, store, sid, "질문1", "답변1")
 	waitForGeneratorCall(t, generator.started, 1)
 
-	select {
-	case err := <-appendErr:
-		if err != nil {
-			t.Fatalf("hook AppendExchange() error = %v", err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("hook AppendExchange() did not run")
+	if err := appendMemoryV2ExchangeWithoutScheduling(t.Context(), store, sid); err != nil {
+		t.Fatalf("AppendExchange() during in-flight compaction error = %v", err)
 	}
+
+	close(generator.blocked)
 
 	waitForGeneratorCall(t, generator.started, 2)
 	waitForCompactionIdle(t, store, sid)
-}
-
-func installIdleTransitionAppendHook(ctx context.Context, store *Store, sid string, errCh chan<- error) {
-	var once sync.Once
-
-	store.memoryV2.beforeIdle = func(hookSID string) {
-		if hookSID != sid {
-			return
-		}
-
-		once.Do(func() {
-			errCh <- appendMemoryV2ExchangeWithoutScheduling(ctx, store, sid)
-		})
-	}
 }
 
 func configureTestMemoryV2CompactionPool(t *testing.T, store *Store) {
@@ -359,7 +325,7 @@ func configureTestMemoryV2CompactionPool(t *testing.T, store *Store) {
 }
 
 func appendMemoryV2ExchangeWithoutScheduling(ctx context.Context, store *Store, sid string) error {
-	_, err := store.memoryV2.repo.AppendExchange(ctx, memoryv2.AppendParams{
+	err := store.memoryV2.repo.AppendExchange(ctx, memoryv2.AppendParams{
 		SID:      sid,
 		RoomID:   "room",
 		UserID:   "user",
@@ -377,7 +343,7 @@ func appendMemoryV2ExchangeWithoutScheduling(ctx context.Context, store *Store, 
 		Model:      unknownMemoryV2TestModel,
 	})
 	if err != nil {
-		return fmt.Errorf("append pending exchange during idle transition: %w", err)
+		return fmt.Errorf("append pending exchange before idle transition: %w", err)
 	}
 
 	store.memoryV2.markPendingCompaction(sid)
@@ -393,7 +359,7 @@ func seedMemoryV2Exchange(t *testing.T, store *Store, sid string, inputTokens in
 func seedMemoryV2ExchangeWithContent(t *testing.T, store *Store, sid, prompt, answer string, inputTokens int) {
 	t.Helper()
 
-	if _, err := store.memoryV2.repo.AppendExchange(t.Context(), memoryv2.AppendParams{
+	if err := store.memoryV2.repo.AppendExchange(t.Context(), memoryv2.AppendParams{
 		SID:      sid,
 		RoomID:   "room-1",
 		UserID:   "user-1",
@@ -417,7 +383,7 @@ func seedMemoryV2ExchangeWithContent(t *testing.T, store *Store, sid, prompt, an
 func appendMemoryV2ForCompactionTest(t *testing.T, store *Store, sid, prompt, answer string) {
 	t.Helper()
 
-	if err := store.appendMemoryV2WithKey(t.Context(), sid, true, "room", "user", prompt, answer, ai.TokenUsage{
+	if err := store.appendMemoryV2WithKey(t.Context(), sid, "room", "user", prompt, answer, ai.TokenUsage{
 		InputTokens:  13000,
 		OutputTokens: 300,
 	}, unknownMemoryV2TestModel, "compaction:"+sid+":"+prompt); err != nil {

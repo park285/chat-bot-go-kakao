@@ -33,7 +33,6 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 	}
 	lookup := requireConcreteIrisProfileLookup(t, client)
 
-	// 과거 닉으로도 매칭되어야 한다 (이전 동작은 latest만 매칭해 0건이었음).
 	past, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testPastNickname)
 	if err != nil {
 		t.Fatalf("SearchNicknameByExact(past) error = %v", err)
@@ -43,7 +42,6 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 		t.Fatalf("SearchNicknameByExact(past) = %#v, want user 123 with current 현재닉", past)
 	}
 
-	// 현재 닉으로도 매칭된다.
 	current, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testCurrentNick)
 	if err != nil {
 		t.Fatalf("SearchNicknameByExact(current) error = %v", err)
@@ -63,7 +61,6 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 		t.Fatalf("SearchNicknameByExact(initial) = %#v, want user 123", initial)
 	}
 
-	// 어디에도 없는 닉은 매칭되지 않는다.
 	none, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testMissingNick)
 	if err != nil {
 		t.Fatalf("SearchNicknameByExact(none) error = %v", err)

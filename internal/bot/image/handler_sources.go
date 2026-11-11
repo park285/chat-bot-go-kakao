@@ -51,13 +51,13 @@ func (c Controller) downloadImageSources(
 
 	for _, source := range sources {
 		failedURL := strings.TrimSpace(source.URL)
-		remainingBytes := MaxImageDownloadSize - totalBytes
+		remainingBytes := media.MaxImageBytes - totalBytes
 
 		if remainingBytes <= 0 {
 			return nil, 0, failedURL, errReferencedImagesTooLarge
 		}
 
-		result, err := c.downloadImageSource(WithDownloadByteLimit(downloadCtx, remainingBytes), source, budget)
+		result, err := c.downloadImageSource(media.WithDownloadByteLimit(downloadCtx, remainingBytes), source, budget)
 		if err != nil {
 			return nil, 0, failedURL, fmt.Errorf("download referenced image: %w", err)
 		}
@@ -67,7 +67,7 @@ func (c Controller) downloadImageSources(
 		}
 
 		totalBytes += len(result.Data)
-		if totalBytes > MaxImageDownloadSize {
+		if totalBytes > media.MaxImageBytes {
 			return nil, 0, failedURL, errReferencedImagesTooLarge
 		}
 
@@ -117,7 +117,7 @@ func (c Controller) downloadFileImageSource(
 		return nil, errFileAnalysisUnsupported
 	}
 
-	assembled, err := c.Deps.MediaAssembler.AssembleWithByteLimit(ctx, ref, budget, imageDownloadByteLimit(ctx))
+	assembled, err := c.Deps.MediaAssembler.AssembleWithByteLimit(ctx, ref, budget, media.DownloadByteLimit(ctx))
 	if err != nil {
 		if errors.Is(err, media.ErrMediaFormat) {
 			return nil, fmt.Errorf("%w: %w", errFileAnalysisUnsupported, err)
@@ -184,11 +184,7 @@ func URLSources(imageURLs []string) []media.ImageSource {
 }
 
 func validVisionSources(sources []media.ImageSource) bool {
-	if len(sources) > MaxReferencedImageCount || media.ValidateImageSourceSet(sources) != nil {
-		return false
-	}
-
-	return true
+	return media.ValidateImageSourceSet(sources) == nil
 }
 
 func singleURLSource(sources []media.ImageSource) (string, bool) {
@@ -211,10 +207,6 @@ func (c Controller) handleUnavailableDirectSource(ctx context.Context, meta *typ
 		return false
 	}
 
-	if c.Deps.Runtime.RejectIfBanned(meta) {
-		return true
-	}
-
 	if meta == nil || strings.TrimSpace(meta.UserID) == "" {
 		c.Deps.Runtime.ObserveIgnoredCommand()
 
@@ -229,10 +221,6 @@ func (c Controller) handleUnavailableDirectSource(ctx context.Context, meta *typ
 }
 
 func (c Controller) LogImageDownloadFailure(userID string, err error, imageURL string) {
-	if c.Deps.Logger == nil {
-		return
-	}
-
 	c.Deps.Logger.Error("image_download_failed",
 		slog.String("user_id", privacylog.Ref(userID)),
 		slog.String("source_kind", imageDownloadSourceKind(imageURL)),
@@ -271,15 +259,15 @@ func imageDownloadFailureReason(err error) string {
 		errors.Is(err, media.ErrMediaBudgetNil),
 		errors.Is(err, media.ErrMediaBudgetMismatch),
 		errors.Is(err, media.ErrMediaAlreadyConsumed),
-		errors.Is(err, ErrImageDownloadNotHTTPS),
-		errors.Is(err, ErrImageDownloadHostDenied),
-		errors.Is(err, ErrImageDownloadRedirect):
+		errors.Is(err, media.ErrImageDownloadNotHTTPS),
+		errors.Is(err, media.ErrImageDownloadHostDenied),
+		errors.Is(err, media.ErrImageDownloadRedirect):
 		return imageDownloadFailureInvalid
 	case errors.Is(err, media.ErrMediaTooLarge), errors.Is(err, errReferencedImagesTooLarge):
 		return imageDownloadFailureSize
 	case errors.Is(err, media.ErrMediaIntegrity):
 		return imageDownloadFailureIntegrity
-	case errors.Is(err, media.ErrMediaFormat), errors.Is(err, ErrImageDownloadContentType):
+	case errors.Is(err, media.ErrMediaFormat), errors.Is(err, media.ErrImageDownloadContentType):
 		return imageDownloadFailureFormat
 	case errors.Is(err, media.ErrMediaIncomplete), errors.Is(err, errImageDownloadReturnedNoResult):
 		return imageDownloadFailureIncomplete

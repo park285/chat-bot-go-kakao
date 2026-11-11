@@ -19,6 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 type stubSessionStore struct {
@@ -28,49 +29,26 @@ type stubSessionStore struct {
 	resetErr       error
 	resetCalls     int
 	appendCalls    int
-	loadRoom       string
-	loadThread     string
-	loadUser       string
+	loadSession    string
 	appendRoom     string
-	appendManaged  bool
 	appendSession  string
-	resetRoom      string
-	resetThread    string
-	resetUser      string
+	resetSession   string
 	appendedPrompt string
 	appendedAnswer string
-	appendedThread string
 	appendedUser   string
 	appendedUsage  ai.TokenUsage
 	appendedModel  string
 }
 
-func (s *stubSessionStore) Load(_ context.Context, roomID, threadID, userID string) (session.Session, error) {
-	s.loadRoom = roomID
-	s.loadThread = threadID
-	s.loadUser = userID
+func (s *stubSessionStore) Load(_ context.Context, sessionID string) (session.Session, error) {
+	s.loadSession = sessionID
 
 	return s.session, s.loadErr
 }
 
-func (s *stubSessionStore) AppendTurnPair(_ context.Context, _, threadID, userID, promptText, answer string, usage ai.TokenUsage, model string) error {
+func (s *stubSessionStore) AppendTurnPairIdempotent(_ context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
 	s.appendCalls++
 
-	s.appendManaged = false
-	s.appendedThread = threadID
-	s.appendedUser = userID
-	s.appendedPrompt = promptText
-	s.appendedAnswer = answer
-	s.appendedUsage = usage
-	s.appendedModel = model
-
-	return s.appendErr
-}
-
-func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model string) error {
-	s.appendCalls++
-
-	s.appendManaged = true
 	s.appendSession = sessionID
 	s.appendRoom = roomID
 	s.appendedUser = userID
@@ -82,31 +60,19 @@ func (s *stubSessionStore) AppendTurnPairManaged(_ context.Context, sessionID, r
 	return s.appendErr
 }
 
-func (s *stubSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
-	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, promptText, answer, usage, model); err != nil {
-		return fmt.Errorf("append idempotent turn pair: %w", err)
-	}
-
-	return nil
-}
-
-func (s *stubSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
-	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, promptText, answer, usage, model); err != nil {
-		return fmt.Errorf("append managed idempotent turn pair: %w", err)
-	}
-
-	return nil
-}
-
-func (s *stubSessionStore) Reset(_ context.Context, roomID, threadID, userID string) error {
+func (s *stubSessionStore) Reset(_ context.Context, sessionID string) error {
 	s.resetCalls++
 
-	s.resetRoom = roomID
-	s.resetThread = threadID
-	s.resetUser = userID
+	s.resetSession = sessionID
 
 	return s.resetErr
 }
+
+func (s *stubSessionStore) CompactBeforeGeneration(context.Context, string, string, int, bool) (bool, error) {
+	return false, nil
+}
+
+func (s *stubSessionStore) InputAdmissionLimit(string) int { return 0 }
 
 type stubUserPreferences struct {
 	threadReplies    bool
@@ -322,7 +288,15 @@ func (g *ctxAwareGenerator) Complete(ctx context.Context, _ *ai.CompletionReques
 	return ai.CompletionResult{Text: g.reply}, nil
 }
 
+type fileReplyUnsupported struct{}
+
+func (fileReplyUnsupported) SendFileReplyConfirmed(context.Context, types.FileReplyCommand) (irisreply.DeliveryOutcome, error) {
+	return irisreply.DeliveryUnknown, errors.New("stub replier does not send files")
+}
+
 type stubReplier struct {
+	fileReplyUnsupported
+
 	calls    int
 	messages []string
 	commands []types.ReplyCommand
@@ -376,48 +350,10 @@ type ctxAwareSessionStore struct {
 	appendCtxErr error
 }
 
-func (s *ctxAwareSessionStore) AppendTurnPair(ctx context.Context, _, threadID, userID, promptText, answer string, usage ai.TokenUsage, model string) error {
+func (s *ctxAwareSessionStore) AppendTurnPairIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	s.appendCtxErr = ctx.Err()
 
-	s.appendCalls++
-
-	s.appendedThread = threadID
-	s.appendedUser = userID
-	s.appendedPrompt = promptText
-	s.appendedAnswer = answer
-	s.appendedUsage = usage
-	s.appendedModel = model
-
-	return s.appendErr
-}
-
-func (s *ctxAwareSessionStore) AppendTurnPairManaged(ctx context.Context, _, _, _, promptText, answer string, usage ai.TokenUsage, model string) error {
-	s.appendCtxErr = ctx.Err()
-
-	s.appendCalls++
-
-	s.appendedPrompt = promptText
-	s.appendedAnswer = answer
-	s.appendedUsage = usage
-	s.appendedModel = model
-
-	return s.appendErr
-}
-
-func (s *ctxAwareSessionStore) AppendTurnPairIdempotent(ctx context.Context, roomID, threadID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
-	if err := s.AppendTurnPair(ctx, roomID, threadID, userID, promptText, answer, usage, model); err != nil {
-		return fmt.Errorf("append idempotent turn pair: %w", err)
-	}
-
-	return nil
-}
-
-func (s *ctxAwareSessionStore) AppendTurnPairManagedIdempotent(ctx context.Context, sessionID, roomID, userID, promptText, answer string, usage ai.TokenUsage, model, _ string) error {
-	if err := s.AppendTurnPairManaged(ctx, sessionID, roomID, userID, promptText, answer, usage, model); err != nil {
-		return fmt.Errorf("append managed idempotent turn pair: %w", err)
-	}
-
-	return nil
+	return s.stubSessionStore.AppendTurnPairIdempotent(ctx, sessionID, roomID, userID, promptText, answer, usage, model, idempotencyKey)
 }
 
 func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) {
@@ -438,11 +374,16 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 		msg.JSON.MessageID = "message:test"
 	}
 
-	if types.CanonicalMessageID(ctx) == "" {
-		ctx = types.WithCanonicalMessageID(ctx, "message:"+msg.JSON.MessageID)
+	// 질문 세션 해석은 thread나 ChatLogID root가 없으면 질문을 거절하므로, 둘 다 없는 fixture에 root를 채운다.
+	if msg.JSON.ThreadID == nil && strings.TrimSpace(msg.JSON.ChatLogID) == "" {
+		msg.JSON.ChatLogID = testDefaultChatLogID
 	}
 
-	NewIrisMessageHandler(svc).HandleMessage(withInlineCommandJobs(ctx), msg)
+	if webhookinbox.CanonicalMessageID(ctx) == "" {
+		ctx = webhookinbox.WithCanonicalMessageID(ctx, "message:"+msg.JSON.MessageID)
+	}
+
+	NewIrisMessageHandler(svc).HandleMessage(ctx, msg)
 }
 
 type blockedGuard struct{}
@@ -533,7 +474,7 @@ bot:
 		t.Fatalf("Static(bot.system) error = %v", err)
 	}
 
-	if _, err := types.NewGenerationProtectionFromInstructions(systemPrompt); err != nil {
+	if _, err := prompt.NewGenerationProtectionFromInstructions(systemPrompt); err != nil {
 		t.Fatalf("bot.system generation protection error = %v", err)
 	}
 

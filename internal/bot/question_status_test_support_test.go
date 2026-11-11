@@ -8,7 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 )
 
-// Preferences는 운영 저장소처럼 한 번의 조회로 두 설정을 함께 돌려준다. 어느 쪽 오류든 조회 전체 실패다.
 func (s *stubUserPreferences) Preferences(ctx context.Context, _ string) (userprefs.Preferences, error) {
 	s.preferenceReads++
 

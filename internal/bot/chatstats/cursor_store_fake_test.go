@@ -5,7 +5,6 @@ import (
 	"sync"
 )
 
-// fakeCursorStore는 요약 흐름 테스트용 map 저장소다. 운영 cursor는 PostgresCursorStore만 쓴다.
 type fakeCursorStore struct {
 	mu      sync.Mutex
 	cursors map[Scope]int64
