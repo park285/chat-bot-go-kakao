@@ -2,7 +2,9 @@
 # /var/lib/chat-bot-go-kakao/quadlet.env에서 systemd가 채운다. 이미지는 검증한 불변 ID만 받는다.
 [Unit]
 Description=ChatBotGo PostgreSQL 18
-After=tailscaled.service
+# 게시 포트 5432의 출처 제한은 hololive-bot 방화벽 table에 있다. 그 unit 없이 기동하면 tailnet 전체에 열린다.
+After=tailscaled.service admin-dashboard-ingress-firewall.service
+Requires=admin-dashboard-ingress-firewall.service
 # 기본 StartLimit(10초 5회)은 즉시 실패(이미지 없음, bind 원본 부재 등)를 영구 failed로 굳힌다. 실패는 NRestarts·journal로 보인다.
 StartLimitIntervalSec=0
 
