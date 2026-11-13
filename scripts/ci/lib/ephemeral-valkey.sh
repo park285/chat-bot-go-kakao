@@ -27,7 +27,11 @@ start_ephemeral_valkey() {
 
   VALKEY_TEST_CONTAINER="${container_prefix}-$$-${RANDOM}"
   echo "[pre-push] starting ephemeral valkey image=${image} container=${VALKEY_TEST_CONTAINER}"
+  # 다른 플랫폼 이미지가 같은 digest로 로컬에 있어도 에뮬레이션으로 돌지 않도록 호스트 플랫폼을 명시한다.
+  local platform
+  platform="$(podman info --format '{{.Host.OS}}/{{.Host.Arch}}')"
   podman run -d --rm --name "${VALKEY_TEST_CONTAINER}" \
+    --platform "${platform}" \
     --log-driver k8s-file \
     --label io.iris.observability.logs=exclude \
     -p 127.0.0.1::6379 \
