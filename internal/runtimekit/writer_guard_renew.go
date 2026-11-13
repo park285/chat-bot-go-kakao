@@ -32,12 +32,7 @@ func (g *ValkeyWriterGuard) renewLoop(loopCtx context.Context) {
 	for {
 		select {
 		case <-ticker.C:
-			renewCtx, cancel := context.WithTimeout(loopCtx, interval)
-			err := g.renew(renewCtx)
-
-			cancel()
-
-			if err != nil {
+			if err := g.renew(loopCtx); err != nil {
 				if errors.Is(err, context.Canceled) && loopCtx.Err() != nil {
 					return
 				}

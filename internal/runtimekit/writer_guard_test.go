@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -207,6 +208,7 @@ type renewScript struct {
 	ok        valkey.ValkeyResult
 	ownerLost valkey.ValkeyResult
 	transient valkey.ValkeyResult
+	timedOut  valkey.ValkeyResult
 	client    valkey.Client
 }
 
@@ -231,10 +233,17 @@ func newRenewScript(t *testing.T) renewScript {
 
 	server.SetError("")
 
-	script := renewScript{client: client, ok: ok, ownerLost: ownerLost, transient: transient}
+	expired, cancel := context.WithDeadline(t.Context(), time.Now())
+	timedOut := client.Do(expired, client.B().Ping().Build())
 
-	if script.ok.Error() != nil || !valkey.IsValkeyNil(script.ownerLost.Error()) || script.transient.Error() == nil {
-		t.Fatalf("renew script = ok:%v lost:%v transient:%v", script.ok.Error(), script.ownerLost.Error(), script.transient.Error())
+	cancel()
+
+	script := renewScript{client: client, ok: ok, ownerLost: ownerLost, transient: transient, timedOut: timedOut}
+
+	if script.ok.Error() != nil || !valkey.IsValkeyNil(script.ownerLost.Error()) || script.transient.Error() == nil ||
+		!errors.Is(script.timedOut.Error(), context.DeadlineExceeded) {
+		t.Fatalf("renew script = ok:%v lost:%v transient:%v timedOut:%v",
+			script.ok.Error(), script.ownerLost.Error(), script.transient.Error(), script.timedOut.Error())
 	}
 
 	return script
@@ -244,24 +253,24 @@ func newRenewScript(t *testing.T) renewScript {
 type scriptedRenewClient struct {
 	valkey.Client
 
-	steps []func() valkey.ValkeyResult
+	steps []func(context.Context) valkey.ValkeyResult
 	calls atomic.Int32
 }
 
-func (c *scriptedRenewClient) Do(context.Context, valkey.Completed) valkey.ValkeyResult {
+func (c *scriptedRenewClient) Do(ctx context.Context, _ valkey.Completed) valkey.ValkeyResult {
 	call := int(c.calls.Add(1)) - 1
 	if call >= len(c.steps) {
 		panic(fmt.Sprintf("unexpected renew call %d", call+1))
 	}
 
-	return c.steps[call]()
+	return c.steps[call](ctx)
 }
 
-func respond(result valkey.ValkeyResult) func() valkey.ValkeyResult {
-	return func() valkey.ValkeyResult { return result }
+func respond(result valkey.ValkeyResult) func(context.Context) valkey.ValkeyResult {
+	return func(context.Context) valkey.ValkeyResult { return result }
 }
 
-func newScriptedWriterGuard(script renewScript, ttl time.Duration, steps ...func() valkey.ValkeyResult) (*ValkeyWriterGuard, *scriptedRenewClient) {
+func newScriptedWriterGuard(script renewScript, ttl time.Duration, steps ...func(context.Context) valkey.ValkeyResult) (*ValkeyWriterGuard, *scriptedRenewClient) {
 	client := &scriptedRenewClient{Client: script.client, steps: steps}
 
 	return &ValkeyWriterGuard{
@@ -314,7 +323,7 @@ func TestValkeyWriterGuardRenewPersistentFailureLosesWithinLeaseTTL(t *testing.T
 	synctest.Test(t, func(t *testing.T) {
 		startedAt := time.Now()
 		guard, client := newScriptedWriterGuard(script, ttl,
-			respond(script.transient), respond(script.transient), respond(script.transient))
+			slices.Repeat([]func(context.Context) valkey.ValkeyResult{respond(script.transient)}, 3)...)
 
 		if err := guard.renewNow(t.Context()); err == nil || !strings.Contains(err.Error(), "temporary valkey failure") {
 			t.Fatalf("Renew() error = %v, want the persistent Valkey error", err)
@@ -388,7 +397,7 @@ func TestValkeyWriterGuardRenewSuccessAfterLeaseExpiryIsLost(t *testing.T) {
 	script := newRenewScript(t)
 
 	synctest.Test(t, func(t *testing.T) {
-		guard, _ := newScriptedWriterGuard(script, ttl, func() valkey.ValkeyResult {
+		guard, _ := newScriptedWriterGuard(script, ttl, func(context.Context) valkey.ValkeyResult {
 			time.Sleep(ttl)
 
 			return script.ok
@@ -406,6 +415,45 @@ func TestValkeyWriterGuardRenewSuccessAfterLeaseExpiryIsLost(t *testing.T) {
 	})
 }
 
+func TestValkeyWriterGuardRenewLoopKeepsGuardThroughStallWithinLease(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ttl   = 30 * time.Second
+		stall = 15 * time.Second
+	)
+
+	script := newRenewScript(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		stalled := func(ctx context.Context) valkey.ValkeyResult {
+			select {
+			case <-time.After(stall):
+				return script.ok
+			case <-ctx.Done():
+				return script.timedOut
+			}
+		}
+		guard, client := newScriptedWriterGuard(script, ttl, stalled, respond(script.ok))
+
+		go guard.renewLoop(t.Context())
+
+		time.Sleep(ttl/3 + stall)
+		synctest.Wait()
+
+		if err := guard.Err(); err != nil {
+			t.Fatalf("Err() = %v, want nil while the lease outlived a %s Valkey stall", err, stall)
+		}
+
+		close(guard.stop)
+		<-guard.Done()
+
+		if got := client.calls.Load(); got != 2 {
+			t.Fatalf("renew attempts = %d, want the stalled renewal and the queued tick", got)
+		}
+	})
+}
+
 func TestValkeyWriterGuardRenewDoesNotRetryWithoutDelayBudget(t *testing.T) {
 	t.Parallel()
 
@@ -414,7 +462,7 @@ func TestValkeyWriterGuardRenewDoesNotRetryWithoutDelayBudget(t *testing.T) {
 	script := newRenewScript(t)
 
 	synctest.Test(t, func(t *testing.T) {
-		guard, client := newScriptedWriterGuard(script, ttl, func() valkey.ValkeyResult {
+		guard, client := newScriptedWriterGuard(script, ttl, func(context.Context) valkey.ValkeyResult {
 			time.Sleep(ttl - ttl/writerGuardRenewRetryDivisor)
 
 			return script.transient
