@@ -17,19 +17,15 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
-// staticVideoTokensPerSecond는 static·저해상도 영상 1초의 토큰 수다. 공식 문서는 LOW 프레임 66과 오디오 32에
-// 메타데이터를 더해 약 100 tokens/s로 안내한다. 19초 공개 영상 실측은 Vertex LOW 1,823, Gemini API 기본 1,925 tokens다.
-// 오디오가 없는 영상은 길이를 약 1/3 짧게 추정한다.
+// 오디오 포함 저해상도 기준 추정치이므로 무음 영상은 짧게 추정된다.
 const staticVideoTokensPerSecond = 100
 
-// 공급자 문서가 agentic 영상 처리를 지원한다고 명시한 모델이다. Gemini API 문서는 3.7 Flash를 목록에 넣지 않았다.
-// 목록에 없는 모델은 static만 쓴다.
+// 문서상 agentic 지원이 확인된 모델만 허용한다.
 var agenticVideoModels = map[analytics.Provider][]string{
 	providerVertex: {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
 	providerGemini: {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
 }
 
-// 모델 이름의 publishers/google/models/ 같은 경로 접두어는 무시한다.
 func (c *Client) SupportsAgenticVideo(model string) bool {
 	model = strings.TrimSpace(model)
 	if model == "" {
@@ -39,8 +35,8 @@ func (c *Client) SupportsAgenticVideo(model string) bool {
 	return model != "" && slices.Contains(agenticVideoModels[c.provider], strings.ToLower(path.Base(model)))
 }
 
-// 재생 구간이 있으면 그 구간만 세므로 구간 길이가 된다. 공급자는 영상 끝을 넘는 끝 시각을 영상 끝으로 자르고, 영상 길이를 넘는 시작 시각은 0 tokens로 세어 ErrInvalidResponse가 된다.
-// 같은 영상은 한 번만 센다. 하나라도 실패하면 오류를 돌려주며 일부 추정값으로 대체하지 않는다.
+// EstimateVideoDurations는 선택한 재생 구간의 static 토큰 수로 길이를 추정한다.
+// 공급자는 영상 끝을 넘는 구간을 자르며, 시작부터 범위를 벗어나면 0 tokens를 반환해 실패한다.
 func (c *Client) EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error) {
 	if c == nil || c.models == nil {
 		return nil, errors.New("vertex ai client is not configured")
@@ -94,7 +90,6 @@ func (c *Client) EstimateVideoDurations(ctx context.Context, req *ai.CompletionR
 	return durations, nil
 }
 
-// 생성 요청과 같은 영상 수 한도를 적용한다.
 func distinctVideoURLs(rawURLs []string) (canonical, unique []string, err error) {
 	canonical = make([]string, len(rawURLs))
 	unique = make([]string, 0, min(len(rawURLs), youtube.MaxVideos))
@@ -122,8 +117,7 @@ func distinctVideoURLs(rawURLs []string) (canonical, unique []string, err error)
 	return canonical, unique, nil
 }
 
-// countStaticVideoTokens는 생성 요청과 같은 영상 해상도·재생 구간으로 영상 part 하나의 static 토큰 수를 센다.
-// 처리 방식 필드는 생략해 Vertex v1에서도 받는 기본(static) 처리로 센다.
+// 처리 방식은 생략해 Vertex v1에서도 지원하는 기본 static 처리를 쓴다.
 func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, clip ai.VideoClip) (int, error) {
 	part := &genai.Part{FileData: &genai.FileData{FileURI: url, MIMEType: "video/mp4"}}
 

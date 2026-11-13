@@ -170,8 +170,7 @@ func videoInput(t *testing.T, client Provider, opts Options) {
 
 	t.Logf("%s video duration=%s count_tokens=%d answer=%s usage=%+v", opts.Label, time.Since(started), counted, result.Text, result.Usage)
 
-	// 영상은 적게 세는 경우만 실패로 본다. Vertex countTokens는 영상을 과금 sampling보다 크게 세며(실측 약 2.5배),
-	// 이는 압축을 일찍 할 뿐 문맥 초과를 만들지 않는다.
+	// 과다 집계는 문맥 초과를 만들지 않으므로 과소 집계만 실패로 본다.
 	allowed := max(result.Usage.InputTokens/10, opts.CountOverheadTokens)
 	if result.Usage.InputTokens-counted > allowed {
 		t.Errorf("video count_tokens=%d undercounts usage input=%d by more than %d tokens", counted, result.Usage.InputTokens, allowed)

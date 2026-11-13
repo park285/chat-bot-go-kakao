@@ -22,8 +22,7 @@ const (
 	liveLongVideoDuration = 1203 * time.Second
 )
 
-// googleCountOverheadTokens는 countTokens가 세지 않는 google_search tool·응답 스키마 입력의 상한이다.
-// 운영 요청에서 Vertex는 약 620, Gemini API는 약 840 tokens로 측정됐다.
+// googleCountOverheadTokens는 countTokens에서 빠지는 검색 도구·응답 스키마 입력의 오차 상한이다.
 const googleCountOverheadTokens = 1024
 
 // 과금되는 Vertex AI 실호출 smoke다. 인증은 운영과 같이 ADC(GOOGLE_APPLICATION_CREDENTIALS)를 쓴다.

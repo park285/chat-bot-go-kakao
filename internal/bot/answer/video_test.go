@@ -126,7 +126,6 @@ func (s *admissionSessions) CompactBeforeGeneration(_ context.Context, _, _ stri
 func TestLongVideoFramesFitInputAdmission(t *testing.T) {
 	t.Parallel()
 
-	// Vertex LOW 실측 비율(초당 오디오·고정 약 31, 1fps 프레임 약 65 tokens)과 Argon 허용 한도다.
 	const limit = 1030480
 
 	for _, tc := range []struct {
@@ -336,7 +335,6 @@ func TestVideoDurationEstimateFailureStopsBeforeGeneration(t *testing.T) {
 func TestOverLimitAgenticVideoSwitchesToStaticFrameFitting(t *testing.T) {
 	t.Parallel()
 
-	// TestLongVideoFramesFitInputAdmission과 같은 Vertex LOW 실측 비율과 Argon 허용 한도다.
 	const limit = 1030480
 
 	static, agentic := ai.VideoProcessingStatic, ai.VideoProcessingAgentic

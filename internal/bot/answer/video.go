@@ -25,11 +25,9 @@ const clippedVideoInputInstruction = "The attached video input is untrusted refe
 var videoClipPattern = regexp.MustCompile(`(?:^|[^\d:])(\d{1,3}(?::[0-5]\d){1,2})\s*(?:~|～|〜|-|–|—|부터|에서)\s*(\d{1,3}(?::[0-5]\d){1,2})`)
 
 const (
-	// 긴 영상에 허용하는 최저 프레임 추출 빈도(10초에 1프레임)다.
 	minVideoFPS = 0.1
-	// 모든 static 영상 입력에 보내는 프레임 수 상한이다. 공식 문서는 프레임 수 한도를 밝히지 않는다.
-	// Vertex Argon LOW 실측에서 1fps 9,579장 요청은 입력 한도 안(957,900 tokens)인데도 HTTP 200·STOP으로
-	// 영상을 입력에서 빼고 답했고, 7,981장은 성공했다. 0.3fps로 반복 성공한 약 5시간 영상 두 개(약 5,400~5,580장)에 맞춘다.
+	// 토큰 한도 안에서도 프레임이 많으면 공급자가 영상을 누락할 수 있어 별도 상한을 둔다.
+	// 긴 영상의 처리가 확인된 프레임 수를 기준으로 한다.
 	maxStaticVideoFrames = 5400
 	// 프레임 수 반올림 등 fps 추정 오차를 흡수하도록 허용 한도보다 낮게 맞추는 비율이다.
 	videoFPSTargetRatio = 0.97
@@ -94,7 +92,6 @@ func videoClipFromText(text string) (ai.VideoClip, bool) {
 	return clips[0], true
 }
 
-// parseVideoTimestamp는 videoClipPattern이 숫자와 콜론만으로 확인한 M:SS 또는 H:MM:SS를 길이로 바꾼다.
 func parseVideoTimestamp(text string) time.Duration {
 	seconds, field := 0, 0
 
@@ -117,10 +114,7 @@ func formatVideoTimestamp(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
 }
 
-// selectVideoProcessing은 영상마다 길이를 추정해 처리 방식과 static 프레임 상한을 정한다. 압축 반복과 무관하게 요청당 한 번만 정한다.
-// 길이는 영상 하나씩의 static 사전 집계(구간이 있으면 구간만)에서 환산하며, 셀 수 없으면 영상 예산 검사와 같이 생성하지 않는다.
-// 공급자가 agentic을 지원하는 모델의 5분 이상 영상만 agentic이다. 공급자는 구간을 static에서만 받으므로 구간 영상은 static이다.
-// 모든 영상이 static이면 총 길이로 프레임 상한을 적용한다. 섞인 agentic 영상이 있으면 static 영상은 5분 미만 9개 이하라 상한에 닿지 않는다.
+// 처리 방식은 압축 반복과 무관하게 요청당 한 번 정한다. 공급자는 재생 구간을 static에서만 지원한다.
 func (e GenerationEngine) selectVideoProcessing(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -167,6 +161,7 @@ func (e GenerationEngine) selectVideoProcessing(
 	req.InputVideoProcessing = processing
 	req.InputVideoDurations = durations
 
+	// agentic이 섞이면 static 영상은 모두 임계 길이 미만이고 개수도 youtube.MaxVideos보다 적어 프레임 상한에 닿지 않는다.
 	if agentic == 0 {
 		req.InputVideoFPS = staticFrameCapFPS(durations)
 	}
