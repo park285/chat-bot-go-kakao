@@ -39,27 +39,29 @@ func TestNormalizeLooseDisplayMathBlocksUnclosedBracketBoundedTime(t *testing.T)
 	}
 }
 
-func TestRenderLooseInlineLatexParensPreservesNestedPlainText(t *testing.T) {
+func unformatted(value string) string { return value }
+
+func TestTransformLooseInlineLatexParensPreservesNestedPlainText(t *testing.T) {
 	t.Parallel()
 
 	input := "keep (plain (nested)) and render (\\alpha + \\beta)"
 	expected := "keep (plain (nested)) and render (α + β)"
 
-	if got := RenderLooseInlineLatexParens(input); got != expected {
-		t.Fatalf("RenderLooseInlineLatexParens() = %q, want %q", got, expected)
+	if got := TransformLooseInlineLatexParens(input, unformatted); got != expected {
+		t.Fatalf("TransformLooseInlineLatexParens() = %q, want %q", got, expected)
 	}
 }
 
-func TestRenderLooseInlineLatexParensUnmatchedOpenBoundedTime(t *testing.T) {
+func TestTransformLooseInlineLatexParensUnmatchedOpenBoundedTime(t *testing.T) {
 	t.Parallel()
 
 	input := strings.Repeat("(", 300000)
 	done := make(chan struct{})
 
 	go func() {
-		got := RenderLooseInlineLatexParens(input)
+		got := TransformLooseInlineLatexParens(input, unformatted)
 		if got != input {
-			t.Error("RenderLooseInlineLatexParens() changed unmatched input")
+			t.Error("TransformLooseInlineLatexParens() changed unmatched input")
 		}
 
 		close(done)

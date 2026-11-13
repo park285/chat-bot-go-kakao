@@ -4,7 +4,7 @@
 
 ## Canonical execution partition
 
-실행 partition은 `internal/bot/execution_lane.go`의 `ExecutionPartition`과 `ResolveExecutionPartition`에서만 결정합니다. durable inbox와 paid-work limiter는 서로 lane을 다시 추론하거나 key 문자열을 조립하지 않고 이 canonical 결과를 소비해야 합니다.
+실행 partition은 `internal/bot/types/execution_partition.go`의 `ExecutionPartition`과 `ResolveExecutionPartition`에서만 결정합니다. durable inbox와 paid-work limiter는 서로 lane을 다시 추론하거나 key 문자열을 조립하지 않고 이 canonical 결과를 소비해야 합니다.
 
 - identity: trim된 Kakao/Iris user ID
 - lane: `standard` 또는 `draw`

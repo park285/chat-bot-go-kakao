@@ -5,15 +5,15 @@ import (
 	"testing"
 )
 
-func TestRenderDefaultsToKakaoMode(t *testing.T) {
+func TestRenderKakaoFormatsHeadingListAndQuote(t *testing.T) {
 	t.Parallel()
 
 	input := "# 제목\n- **강조**\n> 인용"
-	got := Render(input)
+	got := RenderKakao(input)
 
 	for _, want := range []string{"**【제목】**", "⦁ **강조**", "`‖ 인용`"} {
 		if !strings.Contains(got, want) {
-			t.Fatalf("Render() = %q, want substring %q", got, want)
+			t.Fatalf("RenderKakao() = %q, want substring %q", got, want)
 		}
 	}
 }

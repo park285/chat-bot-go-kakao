@@ -19,7 +19,6 @@ logs/*.log.gz
 logs/*.out
 logs/*.tmp
 logs/.daily-rollup.lock
-logs/.move-rotated-logs.lock
 logs/archive/
 !logs/.gitkeep
 /bot

@@ -6,10 +6,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
-func Render(input string) string {
-	return RenderKakao(input)
-}
-
 // RenderPlain은 Markdown을 일반 채팅용 평문으로 바꾸며 LaTeX 수식은 해석하지 않는다.
 func RenderPlain(input string) string {
 	return kakaoformat.Render(input)

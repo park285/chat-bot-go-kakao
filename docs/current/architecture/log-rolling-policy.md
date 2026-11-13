@@ -3,7 +3,6 @@
 hololive-bot의 로그 롤링 기준을 동일하게 반영한 ChatBotGo 로그 보존·회전 정책. 2026-06-05 수립.
 
 기준 출처(hololive-bot):
-- compose json-file 앵커: `hololive-bot/deploy/compose/docker-compose.prod.yml` `x-logging`(5m/3), `x-app-file-log-env`(LOG_MAX_*)
 - 파일 로그 구현: `shared-go/pkg/logging` (`EnableFileLogging*`, lumberjack + archive)
 - 일일 롤업: `hololive-bot/scripts/logs/daily-rollup-logs.sh` + `hololive-daily-log-rollup.timer` (이 호스트에 설치·가동 중)
 
