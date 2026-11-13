@@ -20,8 +20,7 @@ type generationRequest struct {
 }
 
 type videoInputs struct {
-	urls []string
-	// static은 static(공급자 기본값 포함) 영상이 있다는 뜻이다.
+	urls    []string
 	static  bool
 	agentic bool
 }
@@ -92,8 +91,7 @@ func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRe
 	return generationRequest{model: model, contents: contents, config: config, videos: videos}, nil
 }
 
-// Vertex v1 Part에는 mediaProcessing이 없어(v1beta1에만 있음) agentic 영상 요청만 v1beta1로 보낸다.
-// 사전 집계도 같은 API로 세도록 countTokensConfig와 contentsOnlyCountRequest가 같은 옵션을 넘긴다.
+// Vertex v1은 mediaProcessing을 지원하지 않아 agentic 요청의 생성·집계에 v1beta1을 쓴다.
 func (c *Client) requestHTTPOptions(agenticVideo bool) *genai.HTTPOptions {
 	if agenticVideo && c.provider == providerVertex {
 		return &genai.HTTPOptions{APIVersion: vertexAgenticVideoAPIVersion}
@@ -102,10 +100,8 @@ func (c *Client) requestHTTPOptions(agenticVideo bool) *genai.HTTPOptions {
 	return nil
 }
 
-// videoMediaResolution은 Vertex 영상 요청에만 요청 단위 LOW를 지정한다.
-// Vertex 기본 해상도는 같은 YouTube 영상에 Gemini API 기본값의 약 2.7배 토큰을 써 약 1시간을 넘는 영상은 입력 한도를 넘긴다.
-// LOW는 Gemini API 기본값 수준이며 같은 요청의 이미지에도 적용된다. Vertex countTokens는 part 단위 해상도를 반영하지 않아
-// 요청 단위로 지정하고, countTokensConfig도 같은 값을 보내야 사전 예산 검사가 실제 생성과 같은 크기를 센다.
+// Vertex countTokens는 part 단위 해상도를 반영하지 않아 생성·집계 모두 요청 단위 LOW를 쓴다.
+// 같은 요청의 이미지에도 적용된다.
 func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution {
 	if len(videoURLs) == 0 || c.provider != providerVertex {
 		return ""
@@ -114,8 +110,8 @@ func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution 
 	return genai.MediaResolutionLow
 }
 
-// agentic 영상에만 part 단위 mediaProcessing=AGENTIC을 보낸다. 정적 처리(static)는 두 공급자 기본값이고 Vertex v1 Part에는 이 필드가 없어 생략한다.
-// 양수 fps와 재생 구간은 공급자가 static 처리에서만 지원하므로 static 영상의 part 단위 videoMetadata로만 보낸다.
+// static은 공급자 기본값이며 Vertex v1에는 mediaProcessing이 없어 필드를 생략한다.
+// 공급자는 fps와 재생 구간을 static에서만 지원한다.
 func appendVideoInputs(contents []*genai.Content, req *ai.CompletionRequest) (videoInputs, error) {
 	inputs, err := canonicalVideoInputs(req.InputVideoURLs, req.InputVideoProcessing)
 	if err != nil || len(inputs) == 0 {
@@ -174,7 +170,6 @@ func validateVideoClip(clip ai.VideoClip, inputs []videoInput) error {
 	return nil
 }
 
-// 같은 영상은 처음 지정한 처리 방식으로 한 번만 남긴다. 처리 방식 목록은 비어 있거나 rawURLs와 같은 길이여야 한다.
 func canonicalVideoInputs(rawURLs []string, processing []ai.VideoProcessing) ([]videoInput, error) {
 	if len(processing) != 0 && len(processing) != len(rawURLs) {
 		return nil, fmt.Errorf("video processing modes = %d, want %d", len(processing), len(rawURLs))
@@ -298,9 +293,8 @@ func countTokensConfig(config *genai.GenerateContentConfig) *genai.CountTokensCo
 	}
 }
 
-// contentsOnlyCountRequest는 Gemini API용 count 요청이다. SDK가 systemInstruction·tools·generationConfig를 거절하므로
-// system 지시문은 맨 앞 user content로 세고 google_search tool·응답 스키마는 세지 않는다.
-// 대화·이미지·영상 contents는 같은 모델 tokenizer로 계산되고, 빠지는 부분은 요청당 고정 크기(운영 요청 실측 약 840 tokens)다.
+// SDK가 systemInstruction·tools·generationConfig를 거절하므로 system 지시문을 user content로 센다.
+// 검색 도구(google_search)와 응답 스키마의 토큰은 집계에서 빠진다.
 func contentsOnlyCountRequest(config *genai.GenerateContentConfig, contents []*genai.Content) ([]*genai.Content, *genai.CountTokensConfig) {
 	if config == nil {
 		return contents, nil

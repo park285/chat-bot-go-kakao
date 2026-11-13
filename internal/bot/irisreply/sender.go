@@ -34,8 +34,6 @@ type retryPolicy struct {
 
 const replyKindMessage = "message"
 
-// text reply 전달 확인은 실측 0.5~0.9초(chat_bot_answer_delivery_phase_duration_seconds phase=iris_confirmation)라 이미지용 300ms 간격이면 확인이 그만큼 늦어진다.
-// 전달이 오래 걸리는 이미지 확인은 ConfirmedIrisImageReplySender가 폴링 부하를 줄이려고 300ms를 유지한다.
 const defaultTextReplyPollInterval = 100 * time.Millisecond
 
 func NewSender(c Client) *Sender {
