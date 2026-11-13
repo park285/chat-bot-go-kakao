@@ -172,7 +172,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조** 항목\n> 인용")}
 	plainReplier := &stubReplier{}
 	markdownReplier := &stubMarkdownReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, plainReplier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.Render})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, plainReplier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.RenderKakao})
 
 	svc.markdownReplier = markdownReplier
 
@@ -309,7 +309,7 @@ func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조** 항목\n> 인용\n$\\frac{x+1}{\\sqrt{2}}$")}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.Render})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.RenderKakao})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 

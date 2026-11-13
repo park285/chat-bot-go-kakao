@@ -53,10 +53,6 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 	return strings.Join(output, "\n")
 }
 
-func RenderLooseInlineLatexParens(input string) string {
-	return TransformLooseInlineLatexParens(input, func(value string) string { return value })
-}
-
 // TransformLooseInlineLatexParens는 일반 괄호 속 LaTeX를 변환하고 수식 결과에만 format을 적용한다.
 // 설명문의 식별자와 Markdown은 유지하며 실패한 명령은 원문으로 남긴다.
 func TransformLooseInlineLatexParens(input string, format func(string) string) string {

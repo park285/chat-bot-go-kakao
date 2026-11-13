@@ -1,6 +1,7 @@
 package runtimekit
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"testing/synctest"
@@ -18,7 +19,7 @@ func TestWriterGuard_RenewPanic_bb0c9786(t *testing.T) {
 	script := newRenewScript(t)
 
 	synctest.Test(t, func(t *testing.T) {
-		guard, _ := newScriptedWriterGuard(script, 3*time.Second, func() valkey.ValkeyResult {
+		guard, _ := newScriptedWriterGuard(script, 3*time.Second, func(context.Context) valkey.ValkeyResult {
 			panic("renew panic")
 		})
 

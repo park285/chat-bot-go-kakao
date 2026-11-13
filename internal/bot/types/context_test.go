@@ -135,20 +135,6 @@ func TestKSTZoneIsUTCPlus9(t *testing.T) {
 	}
 }
 
-func TestFirstNonEmptyStringPreservesOriginal(t *testing.T) {
-	if got := FirstNonEmptyString("", "   ", "  kept  ", "later"); got != "  kept  " {
-		t.Fatalf("FirstNonEmptyString = %q, want %q", got, "  kept  ")
-	}
-
-	if got := FirstNonEmptyString("", "  "); got != "" {
-		t.Fatalf("FirstNonEmptyString all-blank = %q, want empty", got)
-	}
-
-	if got := FirstNonEmptyString(); got != "" {
-		t.Fatalf("FirstNonEmptyString no args = %q, want empty", got)
-	}
-}
-
 func TestResolveStoredModelTrimsResult(t *testing.T) {
 	if got := ResolveStoredModel("", "   ", "  model  ", "later"); got != "model" {
 		t.Fatalf("ResolveStoredModel = %q, want %q", got, "model")

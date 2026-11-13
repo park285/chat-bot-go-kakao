@@ -2,7 +2,8 @@ package vertexai
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -122,14 +123,14 @@ func newWireFixture(t *testing.T, backend genai.Backend, apiVersion string) (*ge
 		request := wireCapture{path: r.URL.Path}
 
 		var body struct {
-			Contents json.RawMessage `json:"contents"`
+			Contents jsontext.Value `json:"contents"`
 		}
 
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := jsonv2.UnmarshalRead(r.Body, &body); err != nil {
 			t.Errorf("request body: %v", err)
 		}
 
-		if unmarshalErr := json.Unmarshal(body.Contents, &request.contents); unmarshalErr != nil {
+		if unmarshalErr := jsonv2.Unmarshal(body.Contents, &request.contents); unmarshalErr != nil {
 			t.Errorf("request contents: %v", unmarshalErr)
 		}
 

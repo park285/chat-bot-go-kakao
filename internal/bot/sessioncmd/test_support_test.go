@@ -15,8 +15,6 @@ import (
 
 type ReplyCommand = types.ReplyCommand
 
-type IncomingMessage = types.IncomingMessage
-
 const userLockScopeImage = types.LockScopeImage
 
 func assertSingleReply(t *testing.T, messages []string, want string) {
@@ -45,7 +43,6 @@ type partialServiceForTest struct {
 	messages           *messageprovider.Provider
 	metadataRepo       MetadataRepo
 	replyOutbox        SessionReplyDeletionCoordinator
-	metrics            *stubMetrics
 	sessions           SessionStore
 	sessionMaxCount    int
 	sessionMaxListSize int
@@ -76,12 +73,6 @@ func (s *testService) Deps() Deps {
 	deps.Runtime = testSessionRuntime{deps: &deps, replier: s.in.irisClient, locker: s.in.userLocker}
 
 	return deps
-}
-
-func (s *testService) HandleIncoming(_ context.Context, _ *IncomingMessage) {
-	if s.in.metrics != nil {
-		s.in.metrics.ignored++
-	}
 }
 
 type testSessionRuntime struct {
@@ -144,10 +135,6 @@ func (s *stubSessionStore) Reset(_ context.Context, sessionID string) error {
 	s.resetSession = sessionID
 
 	return s.resetErr
-}
-
-type stubMetrics struct {
-	ignored int
 }
 
 func userLockKey(meta *types.MessageContext, scope types.LockScope) string {
