@@ -1,6 +1,7 @@
 package openaicompat
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,79 +28,70 @@ func TestNewClientTrimsModelAndUsesDefaultTimeout(t *testing.T) {
 	}
 }
 
-func TestWithDefaultClientOptions(t *testing.T) {
+func TestNewClientRejectsNonPositiveOptions(t *testing.T) {
 	t.Parallel()
 
-	got := withDefaultClientOptions(&ClientOptions{})
-
-	if got.Timeout != time.Minute {
-		t.Fatalf("Timeout = %v, want %v", got.Timeout, time.Minute)
+	tests := []struct {
+		name   string
+		mutate func(*ClientOptions)
+	}{
+		{name: "Timeout", mutate: func(o *ClientOptions) { o.Timeout = 0 }},
+		{name: "DialTimeout", mutate: func(o *ClientOptions) { o.DialTimeout = -time.Second }},
+		{name: "ResponseHeaderTimeout", mutate: func(o *ClientOptions) { o.ResponseHeaderTimeout = 0 }},
+		{name: "IdleConnTimeout", mutate: func(o *ClientOptions) { o.IdleConnTimeout = 0 }},
+		{name: "MaxIdleConns", mutate: func(o *ClientOptions) { o.MaxIdleConns = 0 }},
+		{name: "MaxIdleConnsPerHost", mutate: func(o *ClientOptions) { o.MaxIdleConnsPerHost = -1 }},
+		{name: "BreakerInterval", mutate: func(o *ClientOptions) { o.BreakerEnabled, o.BreakerInterval = true, 0 }},
+		{name: "BreakerOpenTimeout", mutate: func(o *ClientOptions) { o.BreakerEnabled, o.BreakerOpenTimeout = true, 0 }},
+		{name: "BreakerFailureCount", mutate: func(o *ClientOptions) { o.BreakerEnabled, o.BreakerFailureCount = true, 0 }},
+		{name: "BreakerHalfOpenMax", mutate: func(o *ClientOptions) { o.BreakerEnabled, o.BreakerHalfOpenMax = true, 0 }},
 	}
 
-	if got.DialTimeout != 3*time.Second {
-		t.Fatalf("DialTimeout = %v, want %v", got.DialTimeout, 3*time.Second)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if got.ResponseHeaderTimeout != DefaultResponseHeaderTimeout {
-		t.Fatalf("ResponseHeaderTimeout = %v, want %v", got.ResponseHeaderTimeout, DefaultResponseHeaderTimeout)
-	}
+			options := testClientOptions()
+			tt.mutate(&options)
 
-	if got.IdleConnTimeout != 90*time.Second {
-		t.Fatalf("IdleConnTimeout = %v, want %v", got.IdleConnTimeout, 90*time.Second)
-	}
-
-	if got.MaxIdleConns != 20 {
-		t.Fatalf("MaxIdleConns = %d, want %d", got.MaxIdleConns, 20)
-	}
-
-	if got.MaxIdleConnsPerHost != 20 {
-		t.Fatalf("MaxIdleConnsPerHost = %d, want %d", got.MaxIdleConnsPerHost, 20)
-	}
-
-	if got.BreakerInterval != time.Minute {
-		t.Fatalf("BreakerInterval = %v, want %v", got.BreakerInterval, time.Minute)
-	}
-
-	if got.BreakerOpenTimeout != 30*time.Second {
-		t.Fatalf("BreakerOpenTimeout = %v, want %v", got.BreakerOpenTimeout, 30*time.Second)
-	}
-
-	if got.BreakerFailureCount != 5 {
-		t.Fatalf("BreakerFailureCount = %d, want %d", got.BreakerFailureCount, 5)
-	}
-
-	if got.BreakerHalfOpenMax != 1 {
-		t.Fatalf("BreakerHalfOpenMax = %d, want %d", got.BreakerHalfOpenMax, 1)
+			_, err := NewClient("http://proxy.example/v1", "api-key", testModelName, "", &options)
+			if err == nil || !strings.Contains(err.Error(), "must be positive: "+tt.name) {
+				t.Fatalf("NewClient() error = %v, want rejection of %s", err, tt.name)
+			}
+		})
 	}
 }
 
-func TestWithDefaultClientOptionsPreservesExplicitValues(t *testing.T) {
+func TestNewClientIgnoresBreakerValuesWhenBreakerDisabled(t *testing.T) {
 	t.Parallel()
 
-	want := ClientOptions{
-		Timeout:               11 * time.Second,
-		DialTimeout:           4 * time.Second,
-		ResponseHeaderTimeout: 6 * time.Second,
-		IdleConnTimeout:       99 * time.Second,
-		MaxIdleConns:          7,
-		MaxIdleConnsPerHost:   3,
-		BreakerInterval:       2 * time.Minute,
-		BreakerOpenTimeout:    40 * time.Second,
-		BreakerFailureCount:   9,
-		BreakerHalfOpenMax:    2,
+	options := testClientOptions()
+
+	options.BreakerInterval, options.BreakerOpenTimeout, options.BreakerFailureCount, options.BreakerHalfOpenMax = 0, 0, 0, 0
+
+	client, err := NewClient("http://proxy.example/v1", "api-key", testModelName, "", &options)
+	if err != nil {
+		t.Fatalf("NewClient() error = %v, want nil with breaker disabled", err)
 	}
 
-	got := withDefaultClientOptions(&want)
+	if client.breaker != nil {
+		t.Fatal("client.breaker != nil with breaker disabled")
+	}
+}
 
-	if got != want {
-		t.Fatalf("withDefaultClientOptions() = %#v, want %#v", got, want)
+func TestNewClientRejectsNilOptions(t *testing.T) {
+	t.Parallel()
+
+	if _, err := NewClient("http://proxy.example/v1", "api-key", testModelName, "", nil); err == nil {
+		t.Fatal("NewClient() error = nil with nil options")
 	}
 }
 
 func TestNewTransportHonorsEnvironmentProxy(t *testing.T) {
 	t.Parallel()
 
-	transport := newTransport(nil)
+	options := testClientOptions()
+	transport := newTransport(&options)
 
 	if transport.Proxy == nil {
 		t.Fatal("transport.Proxy = nil, want http.ProxyFromEnvironment so HTTP(S)_PROXY env vars are honored")
@@ -156,7 +148,11 @@ func TestNewClientResponsesPresetValidation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := NewClient("http://proxy.example/v1", tt.apiKey, tt.model, "", &ClientOptions{Provider: tt.provider})
+			options := testClientOptions()
+
+			options.Provider = tt.provider
+
+			_, err := NewClient("http://proxy.example/v1", tt.apiKey, tt.model, "", &options)
 
 			if tt.wantErr == "" {
 				if err != nil {

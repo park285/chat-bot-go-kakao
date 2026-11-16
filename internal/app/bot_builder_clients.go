@@ -336,10 +336,13 @@ func buildHangangReporter(in *botBuildInput) (*hangang.Reporter, error) {
 		return nil, fmt.Errorf("load hangang comments: %w", err)
 	}
 
-	hangangClient := hangang.NewClient(
+	hangangClient, err := hangang.NewClient(
 		in.Cfg.HangangAPIURL,
 		&hangang.ClientOptions{Timeout: in.Cfg.HangangAPITimeout},
 	)
+	if err != nil {
+		return nil, fmt.Errorf("create hangang client: %w", err)
+	}
 
 	return hangang.NewReporter(hangangClient, commentPicker), nil
 }

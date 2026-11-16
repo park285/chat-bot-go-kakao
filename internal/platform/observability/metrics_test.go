@@ -167,7 +167,7 @@ func TestGuardEvaluationMetricUsesOnlyBoundedLabels(t *testing.T) {
 
 	metrics := NewMetrics()
 	metrics.ObserveGuardEvaluation(promptguard.EvaluationEvent{
-		Source:       promptguard.SourceMemoryCandidate,
+		Source:       promptguard.SourceSessionPatch,
 		Decision:     promptguard.DecisionReview,
 		CacheHit:     true,
 		PolicyDigest: "POLICY_DIGEST_SENTINEL",
@@ -178,7 +178,7 @@ func TestGuardEvaluationMetricUsesOnlyBoundedLabels(t *testing.T) {
 	metrics.ObserveGuardEvaluation(promptguard.EvaluationEvent{Source: promptguard.SourceUserPrompt, Decision: promptguard.Decision("UNBOUNDED_DECISION")})
 
 	body := renderMetrics(t, metrics)
-	want := `chat_bot_guard_evaluations_total{cache_hit="true",decision="review",source="memory_candidate"} 1`
+	want := `chat_bot_guard_evaluations_total{cache_hit="true",decision="review",source="session_patch"} 1`
 
 	if !strings.Contains(body, want) {
 		t.Fatalf("body missing %q:\n%s", want, body)

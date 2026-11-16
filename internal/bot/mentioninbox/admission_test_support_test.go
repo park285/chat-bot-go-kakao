@@ -15,6 +15,19 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
+const testRetention = 30 * 24 * time.Hour
+
+func newAdmissionRecorder(t *testing.T, policy mentioninbox.Policy, metrics mentioninbox.AdmissionMetrics) *mentioninbox.AdmissionRecorder {
+	t.Helper()
+
+	recorder, err := mentioninbox.NewAdmissionRecorder(policy, metrics)
+	if err != nil {
+		t.Fatalf("NewAdmissionRecorder() error = %v", err)
+	}
+
+	return recorder
+}
+
 func newMentionInboxTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 

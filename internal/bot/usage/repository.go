@@ -178,7 +178,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 		return StagedReply{}, fmt.Errorf("canonicalize staged usage: %w", err)
 	}
 	if tokens > 0 && !result.Blocked && !result.Finalized && !result.Canceled {
-		if _, err = tx.Exec(ctx, reserveSQL, result.CanonicalMessageID, result.UserID, kstDate(r.clock()), tokens); err != nil {
+		if _, err = tx.Exec(ctx, reserveSQL, result.CanonicalMessageID, result.UserID, bottypes.KSTDate(r.clock()), tokens); err != nil {
 			return StagedReply{}, fmt.Errorf("reserve staged AI usage: %w", err)
 		}
 	}
@@ -363,7 +363,7 @@ func (r *Repository) Get(ctx context.Context, userID string) (DailyUsage, error)
 		return DailyUsage{}, errors.New("usage repository unavailable")
 	}
 
-	date := kstDate(r.clock())
+	date := bottypes.KSTDate(r.clock())
 
 	var tokens int64
 
@@ -380,10 +380,4 @@ func (r *Repository) clock() time.Time {
 	}
 
 	return r.now()
-}
-
-func kstDate(now time.Time) time.Time {
-	year, month, day := now.In(bottypes.KSTZone).Date()
-
-	return time.Date(year, month, day, 0, 0, 0, 0, bottypes.KSTZone)
 }

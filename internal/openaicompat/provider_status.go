@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openai/openai-go/v3"
+	"github.com/park285/shared-go/v2/pkg/httputil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
@@ -19,13 +20,13 @@ const providerRequestIDHeader = "X-Request-Id"
 const providerErrorBodyReadTimeout = 5 * time.Second
 
 func readBoundedErrorBody(body io.Reader) ([]byte, error) {
-	raw, err := io.ReadAll(io.LimitReader(body, maxProviderErrorBodyBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("read provider error body: %w", err)
+	raw, err := httputil.ReadAllLimited(body, maxProviderErrorBodyBytes)
+	if errors.Is(err, httputil.ErrResponseBodyTooLarge) {
+		return nil, nil
 	}
 
-	if len(raw) > maxProviderErrorBodyBytes {
-		return nil, nil
+	if err != nil {
+		return nil, fmt.Errorf("read provider error body: %w", err)
 	}
 
 	return raw, nil

@@ -43,7 +43,11 @@ func breakerResultTestCases() []breakerResultTestCase {
 func TestClassifyBreakerResultTerminalErrors(t *testing.T) {
 	t.Parallel()
 
-	breaker := newResponseBreaker("classify", &ClientOptions{BreakerEnabled: true}, breakerExcludedDomainErrors()...)
+	options := testClientOptions()
+
+	options.BreakerEnabled = true
+
+	breaker := newResponseBreaker("classify", &options, breakerExcludedDomainErrors()...)
 
 	for _, tt := range breakerResultTestCases() {
 		t.Run(tt.name, func(t *testing.T) {

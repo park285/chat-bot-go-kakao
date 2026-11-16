@@ -207,14 +207,15 @@ func TestCountInputTokensAcceptsResponseAtSizeLimit(t *testing.T) {
 func TestNewImagesHTTPClientBoundsRequestDuration(t *testing.T) {
 	t.Parallel()
 
-	client := newImagesHTTPClient(newTransport(nil), 0)
+	options := testClientOptions()
+	client := newImagesHTTPClient(newTransport(&options), 0)
 
 	if client.Timeout <= 0 {
 		t.Fatalf("images client Timeout = %v, want a positive absolute bound", client.Timeout)
 	}
 
-	if client.Timeout < DefaultResponseHeaderTimeout {
-		t.Fatalf("images client Timeout = %v, want at least %v for slow image generation", client.Timeout, DefaultResponseHeaderTimeout)
+	if client.Timeout < options.ResponseHeaderTimeout {
+		t.Fatalf("images client Timeout = %v, want at least %v for slow image generation", client.Timeout, options.ResponseHeaderTimeout)
 	}
 
 	transport, ok := client.Transport.(*http.Transport)
@@ -231,12 +232,14 @@ func TestNewImagesHTTPClientBoundsRequestDuration(t *testing.T) {
 func TestNewImagesHTTPClientHonorsConfiguredRequestTimeout(t *testing.T) {
 	t.Parallel()
 
-	configured := newImagesHTTPClient(newTransport(nil), 9*time.Minute)
+	options := testClientOptions()
+
+	configured := newImagesHTTPClient(newTransport(&options), 9*time.Minute)
 	if configured.Timeout != 9*time.Minute {
 		t.Fatalf("images client Timeout = %v, want the configured 9m to reach the images path", configured.Timeout)
 	}
 
-	tightened := newImagesHTTPClient(newTransport(nil), 30*time.Second)
+	tightened := newImagesHTTPClient(newTransport(&options), 30*time.Second)
 	if tightened.Timeout != minImagesRequestTimeout {
 		t.Fatalf("images client Timeout = %v, want the %v floor to survive a shorter general timeout",
 			tightened.Timeout, minImagesRequestTimeout)

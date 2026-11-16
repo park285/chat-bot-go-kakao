@@ -50,3 +50,4 @@
 0050 0050_inbox_resolved_state_guard_condition.sql
 0051 0051_retire_legacy_thread_alias_update.sql
 0052 0052_drop_webhook_inbox_traceparent.sql
+0053 0053_drop_user_preferences_retired_columns.sql

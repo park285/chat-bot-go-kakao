@@ -4,7 +4,6 @@ import (
 	"math"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestCanonicalTokens(t *testing.T) {
@@ -34,15 +33,6 @@ func TestCanonicalTokens(t *testing.T) {
 				t.Fatalf("CanonicalTokens() = %d, want %d", got, test.want)
 			}
 		})
-	}
-}
-
-func TestKSTDateUsesMidnightBoundary(t *testing.T) {
-	before := kstDate(time.Date(2026, time.July, 18, 14, 59, 59, 0, time.UTC))
-	after := kstDate(time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC))
-
-	if before.Day() != 18 || after.Day() != 19 {
-		t.Fatalf("KST dates = %v and %v, want July 18 and 19", before, after)
 	}
 }
 

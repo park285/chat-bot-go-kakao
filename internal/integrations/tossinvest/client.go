@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/park285/shared-go/v2/pkg/httputil"
 )
 
 const (
@@ -480,7 +482,10 @@ func readResponseBody(resp *http.Response) ([]byte, error) {
 		reader = compressed
 	}
 
-	body, readErr := io.ReadAll(io.LimitReader(reader, maxResponseBytes+1))
+	body, readErr := httputil.ReadAllLimited(reader, maxResponseBytes)
+	if errors.Is(readErr, httputil.ErrResponseBodyTooLarge) {
+		readErr = errors.New("body exceeds limit")
+	}
 
 	var closeErr error
 
@@ -489,12 +494,8 @@ func readResponseBody(resp *http.Response) ([]byte, error) {
 	}
 
 	closeErr = errors.Join(closeErr, resp.Body.Close())
-	if readErr != nil || closeErr != nil {
-		return nil, fmt.Errorf("read tossinvest response: %w", errors.Join(readErr, closeErr))
-	}
-
-	if len(body) > maxResponseBytes {
-		return nil, errors.New("read tossinvest response: body exceeds limit")
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return nil, fmt.Errorf("read tossinvest response: %w", err)
 	}
 
 	return body, nil

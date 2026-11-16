@@ -7,6 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
 // 만료는 보존 경계가 아니라 lease 기준이라 before를 쓰지 않으며, 보존 정리 대상과 같은 시그니처를 맞추려고 받는다.
@@ -43,7 +45,7 @@ func PruneTerminalDrawOperations(ctx context.Context, pool *pgxpool.Pool, before
 // PruneUsageBefore는 before의 KST 날짜보다 앞선 image_quota_usage 행을 최대 limit개 지운다. 미확정 draw 예약이
 // 참조하는 날짜의 집계는 수동 정산까지 보존한다.
 func PruneUsageBefore(ctx context.Context, pool *pgxpool.Pool, before time.Time, limit int) (int64, error) {
-	result, err := pool.Exec(ctx, pruneUsageSQL, kstToday(before), limit)
+	result, err := pool.Exec(ctx, pruneUsageSQL, bottypes.KSTDate(before), limit)
 	if err != nil {
 		return 0, fmt.Errorf("prune image quota usage: %w", err)
 	}

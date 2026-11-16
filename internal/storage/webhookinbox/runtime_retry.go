@@ -1,13 +1,14 @@
 package webhookinbox
 
-import "time"
+import (
+	"time"
+
+	"github.com/park285/shared-go/v2/pkg/backoff"
+	"github.com/park285/shared-go/v2/pkg/irisdurable"
+)
 
 func (r *Runtime) retryDelay(attempt int) time.Duration {
-	if attempt <= 1 {
-		return r.config.RetryBaseDelay
-	}
+	base := r.config.RetryBaseDelay
 
-	shift := min(attempt-1, 8)
-
-	return r.config.RetryBaseDelay * time.Duration(1<<shift)
+	return backoff.ComputeExponentialBackoff(max(attempt-1, 0), base, base<<irisdurable.RetryBackoffMaxShift, 0)
 }

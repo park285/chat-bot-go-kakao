@@ -9,12 +9,6 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-func kstToday(now time.Time) time.Time {
-	y, m, d := now.In(bottypes.KSTZone).Date()
-
-	return time.Date(y, m, d, 0, 0, 0, 0, bottypes.KSTZone)
-}
-
 var (
 	ErrExceeded    = errors.New("image quota exceeded")
 	ErrUnavailable = errors.New("image quota unavailable")
@@ -71,7 +65,7 @@ func (e *Enforcer) Snapshot(ctx context.Context, userID string) (Snapshot, error
 		return Snapshot{}, ErrUnavailable
 	}
 
-	today := kstToday(e.now())
+	today := bottypes.KSTDate(e.now())
 
 	used, err := e.usage.GetUsage(ctx, userID, today)
 	if err != nil {

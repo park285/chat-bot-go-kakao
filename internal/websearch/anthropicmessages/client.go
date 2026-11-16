@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/httputil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
@@ -239,13 +241,13 @@ func (c *Client) buildRequest(query string) messagesRequest {
 }
 
 func readBoundedBody(body io.Reader) ([]byte, error) {
-	raw, err := io.ReadAll(io.LimitReader(body, maxResponseBody+1))
-	if err != nil {
-		return nil, fmt.Errorf("read anthropic messages response: %w", err)
+	raw, err := httputil.ReadAllLimited(body, maxResponseBody)
+	if errors.Is(err, httputil.ErrResponseBodyTooLarge) {
+		return nil, ErrResponseTooLarge
 	}
 
-	if len(raw) > maxResponseBody {
-		return nil, ErrResponseTooLarge
+	if err != nil {
+		return nil, fmt.Errorf("read anthropic messages response: %w", err)
 	}
 
 	return raw, nil

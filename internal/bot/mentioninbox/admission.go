@@ -29,11 +29,15 @@ type admissionObservation struct {
 	claimResult      string
 }
 
-func NewAdmissionRecorder(policy Policy, metrics AdmissionMetrics) *AdmissionRecorder {
+func NewAdmissionRecorder(policy Policy, metrics AdmissionMetrics) (*AdmissionRecorder, error) {
+	if policy.Retention <= 0 {
+		return nil, fmt.Errorf("mention inbox retention must be > 0, got %s", policy.Retention)
+	}
+
 	return &AdmissionRecorder{
 		policy:  policy.normalized(),
 		metrics: normalizeAdmissionMetrics(metrics),
-	}
+	}, nil
 }
 
 // RecordAdmission은 호출자의 웹훅 수락 트랜잭션에서 멘션 수집·복귀 상태를 갱신한다.

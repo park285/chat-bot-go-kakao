@@ -40,12 +40,9 @@ const (
 	PolicyScopeRoom      = "room"
 	PolicyScopeUser      = "user"
 
-	DefaultRetention     = 30 * 24 * time.Hour
-	DefaultPruneInterval = 24 * time.Hour
-	DefaultPruneBatch    = 500
-	MaxClaimItems        = 50
-	MaxDeliveryAttempts  = 3
-	MaxMarkdownRunes     = 15000
+	MaxClaimItems       = 50
+	MaxDeliveryAttempts = 3
+	MaxMarkdownRunes    = 15000
 )
 
 var (

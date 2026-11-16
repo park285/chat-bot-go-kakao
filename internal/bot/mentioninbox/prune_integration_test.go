@@ -34,19 +34,25 @@ func TestPruneLoopPrunesOnceAtStart(t *testing.T) {
 	seedPruneFixture(t, pool, time.Now().UTC().Add(-2*time.Hour))
 
 	finished := make(chan struct{}, 1)
+
+	loop, err := mentioninbox.NewPruneLoop(
+		mentioninbox.NewPostgresRepository(pool, nil),
+		time.Hour,
+		24*time.Hour,
+		10,
+		slog.New(pruneFinishedHandler{finished: finished}),
+	)
+	if err != nil {
+		t.Fatalf("NewPruneLoop() error = %v", err)
+	}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	loopDone := make(chan struct{})
 
 	go func() {
 		defer close(loopDone)
 
-		mentioninbox.PruneLoop{
-			Repository: mentioninbox.NewPostgresRepository(pool, nil),
-			Retention:  time.Hour,
-			Interval:   24 * time.Hour,
-			BatchSize:  10,
-			Logger:     slog.New(pruneFinishedHandler{finished: finished}),
-		}.Run(ctx)
+		loop.Run(ctx)
 	}()
 
 	select {

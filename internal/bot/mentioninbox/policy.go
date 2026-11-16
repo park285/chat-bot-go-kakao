@@ -62,11 +62,6 @@ func (policy AccessPolicy) BlockedScope(roomID, userID string) string {
 func (policy Policy) normalized() normalizedPolicy {
 	recentWindow := max(policy.RecentWindow, 0)
 
-	retention := policy.Retention
-	if retention <= 0 {
-		retention = DefaultRetention
-	}
-
 	claimLimit := policy.ClaimLimit
 	if claimLimit <= 0 || claimLimit > MaxClaimItems {
 		claimLimit = MaxClaimItems
@@ -77,7 +72,7 @@ func (policy Policy) normalized() normalizedPolicy {
 		bannedUserIDs: normalizedSet(policy.BannedUserIDs),
 		bannedRoomIDs: normalizedSet(policy.BannedRoomIDs),
 		recentWindow:  recentWindow,
-		retention:     retention,
+		retention:     policy.Retention,
 		claimLimit:    claimLimit,
 	}
 }

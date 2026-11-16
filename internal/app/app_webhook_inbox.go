@@ -42,9 +42,12 @@ func buildWebhookInboxRuntime(
 	}
 
 	if cfg.MentionInboxEnabled {
-		repositoryOptions = append(repositoryOptions,
-			webhookinbox.WithAdmissionRecorder(mentioninbox.NewAdmissionRecorder(mentionInboxPolicy(cfg), admissionMetrics)),
-		)
+		admissionRecorder, err := mentioninbox.NewAdmissionRecorder(mentionInboxPolicy(cfg), admissionMetrics)
+		if err != nil {
+			return nil, fmt.Errorf("create mention inbox admission recorder: %w", err)
+		}
+
+		repositoryOptions = append(repositoryOptions, webhookinbox.WithAdmissionRecorder(admissionRecorder))
 	}
 
 	repository, err := webhookinbox.NewRepository(pool, webhookInboxPolicy(cfg), quota.InboxDrawReconciler{}, repositoryOptions...)

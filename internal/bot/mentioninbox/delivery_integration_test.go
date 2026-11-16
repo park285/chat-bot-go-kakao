@@ -9,8 +9,9 @@ import (
 
 func TestPostgresRepositoryRecordDeliveryStartKeepsFirstAttempt(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled: true,
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
+		Enabled:   true,
+		Retention: testRetention,
 	}, nil)
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
@@ -46,7 +47,7 @@ func TestPostgresRepositoryRecordDeliveryStartKeepsFirstAttempt(t *testing.T) {
 
 func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, nil)
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -80,7 +81,7 @@ func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 // 일반채팅은 RichText 서식을 표시하지 않으므로 오픈채팅이 아닌 방의 digest는 평문으로 저장한다.
 func TestPreparedDigestPersistsPlaintextForNonOpenChat(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, nil)
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)
 	repository := mentioninbox.NewPostgresRepository(pool, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 

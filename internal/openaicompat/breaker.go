@@ -77,19 +77,17 @@ type responseBreaker struct {
 }
 
 func newResponseBreaker(name string, opt *ClientOptions, excluded ...error) *responseBreaker {
-	normalizedOpt := withDefaultClientOptions(opt)
-
-	if !normalizedOpt.BreakerEnabled {
+	if !opt.BreakerEnabled {
 		return nil
 	}
 
 	return &responseBreaker{
 		name:                name,
-		logger:              normalizedOpt.Logger,
-		interval:            normalizedOpt.BreakerInterval,
-		openTimeout:         normalizedOpt.BreakerOpenTimeout,
-		failureThreshold:    normalizedOpt.BreakerFailureCount,
-		halfOpenMaxRequests: normalizedOpt.BreakerHalfOpenMax,
+		logger:              opt.Logger,
+		interval:            opt.BreakerInterval,
+		openTimeout:         opt.BreakerOpenTimeout,
+		failureThreshold:    opt.BreakerFailureCount,
+		halfOpenMaxRequests: opt.BreakerHalfOpenMax,
 		state:               responseBreakerStateClosed,
 		generation:          1,
 		halfOpenPermits:     make(map[uint64]struct{}),

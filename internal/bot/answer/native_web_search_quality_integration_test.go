@@ -376,7 +376,7 @@ func newNativeQualityClient(t *testing.T, spec nativeQualityClientSpec) nativeQu
 
 	client := openaicompattest.NewClient(t, baseURL, apiKey, model, envutil.String("CHAT_REASONING_EFFORT", ""), &openaicompat.ClientOptions{
 		Provider: "openai_responses", Timeout: spec.Timeout, DialTimeout: 5 * time.Second,
-		ResponseHeaderTimeout: openaicompat.DefaultResponseHeaderTimeout, IdleConnTimeout: 90 * time.Second,
+		ResponseHeaderTimeout: config.DefaultAIResponseHeaderTimeout, IdleConnTimeout: 90 * time.Second,
 		MaxIdleConns: 10, MaxIdleConnsPerHost: 10, BreakerEnabled: false,
 	})
 

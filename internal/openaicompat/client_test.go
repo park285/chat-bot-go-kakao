@@ -1,6 +1,7 @@
 package openaicompat
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"fmt"
@@ -678,6 +679,22 @@ func assertStructuredResponseFormat(t *testing.T, rawText any) {
 	}
 }
 
+func testClientOptions() ClientOptions {
+	return ClientOptions{
+		Provider:              string(providerOpenAIResponses),
+		Timeout:               time.Minute,
+		DialTimeout:           3 * time.Second,
+		ResponseHeaderTimeout: 2 * time.Minute,
+		IdleConnTimeout:       90 * time.Second,
+		MaxIdleConns:          20,
+		MaxIdleConnsPerHost:   20,
+		BreakerInterval:       time.Minute,
+		BreakerOpenTimeout:    30 * time.Second,
+		BreakerFailureCount:   5,
+		BreakerHalfOpenMax:    1,
+	}
+}
+
 func newTestClient(tb testing.TB, baseURL, apiKey, model, reasoningEffort string, opt *ClientOptions) *Client {
 	tb.Helper()
 
@@ -687,9 +704,19 @@ func newTestClient(tb testing.TB, baseURL, apiKey, model, reasoningEffort string
 		options = *opt
 	}
 
-	if options.Provider == "" {
-		options.Provider = string(providerOpenAIResponses)
-	}
+	defaults := testClientOptions()
+
+	options.Provider = cmp.Or(options.Provider, defaults.Provider)
+	options.Timeout = cmp.Or(options.Timeout, defaults.Timeout)
+	options.DialTimeout = cmp.Or(options.DialTimeout, defaults.DialTimeout)
+	options.ResponseHeaderTimeout = cmp.Or(options.ResponseHeaderTimeout, defaults.ResponseHeaderTimeout)
+	options.IdleConnTimeout = cmp.Or(options.IdleConnTimeout, defaults.IdleConnTimeout)
+	options.MaxIdleConns = cmp.Or(options.MaxIdleConns, defaults.MaxIdleConns)
+	options.MaxIdleConnsPerHost = cmp.Or(options.MaxIdleConnsPerHost, defaults.MaxIdleConnsPerHost)
+	options.BreakerInterval = cmp.Or(options.BreakerInterval, defaults.BreakerInterval)
+	options.BreakerOpenTimeout = cmp.Or(options.BreakerOpenTimeout, defaults.BreakerOpenTimeout)
+	options.BreakerFailureCount = cmp.Or(options.BreakerFailureCount, defaults.BreakerFailureCount)
+	options.BreakerHalfOpenMax = cmp.Or(options.BreakerHalfOpenMax, defaults.BreakerHalfOpenMax)
 
 	client, err := NewClient(baseURL, apiKey, model, reasoningEffort, &options)
 	if err != nil {

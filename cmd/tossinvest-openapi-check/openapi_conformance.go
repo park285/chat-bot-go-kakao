@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/httputil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/integrations/tossinvest"
 )
 
@@ -162,17 +164,15 @@ func readBoundedFile(path string, maximum int64) ([]byte, error) {
 		return nil, errors.Join(fmt.Errorf("open file: %w", err), closeError("file root", root))
 	}
 
-	raw, readErr := io.ReadAll(io.LimitReader(file, maximum+1))
-	if err := errors.Join(
-		wrapError("read file", readErr),
-		closeError("file", file),
-		closeError("file root", root),
-	); err != nil {
-		return nil, err
+	raw, readErr := httputil.ReadAllLimited(file, maximum)
+	if errors.Is(readErr, httputil.ErrResponseBodyTooLarge) {
+		readErr = fmt.Errorf("file exceeds %d bytes", maximum)
+	} else {
+		readErr = wrapError("read file", readErr)
 	}
 
-	if int64(len(raw)) > maximum {
-		return nil, fmt.Errorf("file exceeds %d bytes", maximum)
+	if err := errors.Join(readErr, closeError("file", file), closeError("file root", root)); err != nil {
+		return nil, err
 	}
 
 	return raw, nil

@@ -11,10 +11,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/park285/shared-go/v2/pkg/httputil"
 )
 
 const (
-	defaultTimeout         = 5 * time.Second
 	stationNameAnyangcheon = "안양천"
 	maxResponseBytes       = 2 << 20
 )
@@ -43,11 +44,11 @@ type ClientOptions struct {
 }
 
 type Client struct {
-	primaryURL string
+	endpoint   string
 	httpClient *http.Client
 }
 
-type primaryResponse struct {
+type apiResponse struct {
 	Status string `json:"STATUS"`
 	Datas  struct {
 		Data struct {
@@ -59,57 +60,25 @@ type primaryResponse struct {
 	} `json:"DATAs"`
 }
 
-func NewClient(primaryURL string, opts *ClientOptions) *Client {
-	return &Client{
-		primaryURL: strings.TrimSpace(primaryURL),
-		httpClient: newHTTPClient(opts),
+func NewClient(endpoint string, opts *ClientOptions) (*Client, error) {
+	if opts == nil || opts.Timeout <= 0 {
+		return nil, errors.New("hangang client timeout must be > 0")
 	}
+
+	return &Client{
+		endpoint:   strings.TrimSpace(endpoint),
+		httpClient: newHTTPClient(opts),
+	}, nil
 }
 
 func (c *Client) Fetch(ctx context.Context) (Report, error) {
-	report, err := c.fetchPrimary(ctx)
+	response, err := c.fetchJSON[apiResponse](ctx, c.endpoint)
 	if err != nil {
-		return Report{}, fmt.Errorf("fetch primary hangang temperature: %w", err)
-	}
-
-	return report, nil
-}
-
-func newHTTPClient(opts *ClientOptions) *http.Client {
-	if opts == nil {
-		return &http.Client{Timeout: defaultTimeout}
-	}
-
-	if opts.HTTPClient == nil {
-		return &http.Client{Timeout: normalizeTimeout(opts.Timeout)}
-	}
-
-	client := *opts.HTTPClient
-	if opts.Timeout > 0 {
-		client.Timeout = opts.Timeout
-	} else if client.Timeout <= 0 {
-		client.Timeout = defaultTimeout
-	}
-
-	return &client
-}
-
-func normalizeTimeout(timeout time.Duration) time.Duration {
-	if timeout > 0 {
-		return timeout
-	}
-
-	return defaultTimeout
-}
-
-func (c *Client) fetchPrimary(ctx context.Context) (Report, error) {
-	response, err := c.fetchJSON[primaryResponse](ctx, c.primaryURL)
-	if err != nil {
-		return Report{}, fmt.Errorf("fetch primary response: %w", err)
+		return Report{}, fmt.Errorf("fetch hangang temperature: %w", err)
 	}
 
 	if !strings.EqualFold(response.Status, "OK") {
-		return Report{}, fmt.Errorf("primary api status %q", response.Status)
+		return Report{}, fmt.Errorf("hangang api status %q", response.Status)
 	}
 
 	stations := make([]StationTemp, 0, len(response.Datas.Data.Hangang))
@@ -122,12 +91,24 @@ func (c *Client) fetchPrimary(ctx context.Context) (Report, error) {
 	}
 
 	if len(stations) == 0 {
-		return Report{}, errors.New("primary api returned empty stations")
+		return Report{}, errors.New("hangang api returned empty stations")
 	}
 
 	sortStations(stations)
 
 	return Report{Stations: stations}, nil
+}
+
+func newHTTPClient(opts *ClientOptions) *http.Client {
+	if opts.HTTPClient == nil {
+		return &http.Client{Timeout: opts.Timeout}
+	}
+
+	client := *opts.HTTPClient
+
+	client.Timeout = opts.Timeout
+
+	return &client
 }
 
 func (c *Client) fetchJSON[T any](ctx context.Context, endpoint string) (*T, error) {
@@ -146,7 +127,7 @@ func (c *Client) fetchJSON[T any](ctx context.Context, endpoint string) (*T, err
 		return nil, errors.New("execute request returned nil response")
 	}
 
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	body, readErr := httputil.ReadAllLimited(resp.Body, maxResponseBytes)
 	if closeErr := closeResponseBody(resp.Body); closeErr != nil {
 		if readErr != nil {
 			return nil, fmt.Errorf("close response body: %w", errors.Join(readErr, closeErr))

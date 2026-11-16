@@ -74,7 +74,7 @@ WORKDIR /app
 
 COPY --chown=1000:1000 --link configs/ /app/configs/
 
-EXPOSE 30001/tcp 31001/tcp 31001/udp 31091/tcp 31061/tcp
+EXPOSE 31001/tcp 31001/udp 31091/tcp 31061/tcp
 USER 1000:1000
 
 FROM runtime-base AS bot

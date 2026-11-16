@@ -335,7 +335,6 @@ type Config struct {
 	// WorkerShutdownTimeout은 종료 시 전체 워커의 처리 완료 대기 시간을 제한한다.
 	WorkerShutdownTimeout time.Duration
 
-	ServerPort    int
 	LogLevel      slog.Level
 	LogFormat     string
 	LogDir        string

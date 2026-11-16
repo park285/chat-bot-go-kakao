@@ -1,7 +1,7 @@
 package app
 
 import (
-	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -9,18 +9,17 @@ import (
 )
 
 // MENTION_INBOX_ENABLED와 무관하게 실행한다.
-func (a *App) startMentionInboxPruneLoop(ctx context.Context, pool *pgxpool.Pool) {
-	if a == nil || a.cfg == nil || pool == nil {
-		return
+func (a *App) newMentionInboxPruneLoop(pool *pgxpool.Pool) (mentioninbox.PruneLoop, error) {
+	loop, err := mentioninbox.NewPruneLoop(
+		mentioninbox.NewPostgresRepository(pool, a.metrics),
+		a.cfg.MentionInboxRetention,
+		a.cfg.MentionInboxPruneInterval,
+		a.cfg.MentionInboxPruneBatchSize,
+		a.logger,
+	)
+	if err != nil {
+		return mentioninbox.PruneLoop{}, fmt.Errorf("create mention inbox prune loop: %w", err)
 	}
 
-	loop := mentioninbox.PruneLoop{
-		Repository: mentioninbox.NewPostgresRepository(pool, a.metrics),
-		Retention:  a.cfg.MentionInboxRetention,
-		Interval:   a.cfg.MentionInboxPruneInterval,
-		BatchSize:  a.cfg.MentionInboxPruneBatchSize,
-		Logger:     a.logger,
-	}
-
-	a.mentionPrune = startBackgroundLoop(ctx, a.logger, "mention_inbox_prune_loop", loop.Run)
+	return loop, nil
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/park285/shared-go/v2/pkg/httputil"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -202,13 +203,13 @@ func loadDefinition(root, directoryName string) (Definition, error) {
 	}
 	defer file.Close()
 
-	raw, err := io.ReadAll(io.LimitReader(file, maxSkillFileBytes+1))
-	if err != nil {
-		return Definition{}, fmt.Errorf("read %s: %w", FileName, err)
+	raw, err := httputil.ReadAllLimited(file, maxSkillFileBytes)
+	if errors.Is(err, httputil.ErrResponseBodyTooLarge) {
+		return Definition{}, fmt.Errorf("%s exceeds %d bytes", FileName, maxSkillFileBytes)
 	}
 
-	if len(raw) > maxSkillFileBytes {
-		return Definition{}, fmt.Errorf("%s exceeds %d bytes", FileName, maxSkillFileBytes)
+	if err != nil {
+		return Definition{}, fmt.Errorf("read %s: %w", FileName, err)
 	}
 
 	definition, err := parseDefinition(raw)
