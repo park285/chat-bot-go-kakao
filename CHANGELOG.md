@@ -7,6 +7,9 @@
 
 ## 미출시
 
+## v11.0.0 - 2026-11-16
+
+- **의존성:** shared-go v2.22.0과 iris-client-go v5.2.0으로 올렸습니다. 이 저장소가 쓰지 않는 shared-go export 삭제와 iris-client-go의 H3 CA 파일 엄격 해석·unspecified 주소 거절이 들어 있습니다. 운영 `iris-ca.pem`은 2026-11-16에 `CERTIFICATE` 블록 하나만 담고 있음을 확인했습니다. 최소 버전 선택으로 quic-go v0.65.0, pgx v5.13.0, openai-go v3.99.0과 golang.org/x/crypto·sync·sys·text도 함께 올라갑니다. goldmark v2.1.16도 같습니다.
 - **퇴역 사용자 설정 열 삭제(migration 0053, 파괴적):** `0053_drop_user_preferences_retired_columns.sql`이 사용자 모델·온도 설정 퇴역 뒤 읽거나 쓰는 코드가 없던 `user_preferences.chat_model`·`chat_temperature`를 지웁니다. 런타임 동작은 바뀌지 않고 `user_preferences`에는 쓰레드 답장 설정과 persona만 남습니다. 적용하면 기존 행의 두 값이 영구 삭제되고 이 열을 쓰던 이전 binary로 되돌릴 수 없으므로, writer를 정지한 점검 창에서 migration과 새 binary 교체를 함께 진행하십시오. 운영 적용은 이 변경에 포함되지 않습니다.
 - **guard 지표 source 라벨 정리:** `chat_bot_guard_evaluations_total`의 `source` 라벨 허용 목록에서 퇴역한 장기기억 source `retrieved_memory`·`memory_candidate`를 뺐습니다. 이 source로 guard를 호출하는 코드는 이미 없어서 실제로 나가는 지표 계열은 바뀌지 않습니다. 허용 목록은 switch 대신 고정 표로 두어, shared-go가 퇴역 source 상수(`SourceRetrievedMemory`·`SourceMemoryCandidate`·`SourceSimulationState`·`SourceLawContext`)를 지운 다음 버전으로 올려도 그대로 컴파일됩니다.
 - **`HANGANG_API_TIMEOUT` 기동 검증과 client 재기본값 제거:** `HANGANG_API_TIMEOUT`이 0 이하이면 이제 `HANGANG_API_TIMEOUT must be > 0`으로 기동을 거절합니다. 이전에는 검증 없이 한강 client가 5초로 바꿔 실행했으므로, 배포 전에 운영 env 값을 확인하십시오(기본값 5초는 그대로). OpenAI·DeepSeek 직접 API client도 0 이하 timeout·연결 수·breaker 값을 1분·3초·2분·90초·20·20·1분·30초·5·1로 조용히 바꾸던 처리를 지우고 생성 오류(`openaicompat client options must be positive: …`)로 거절합니다. 이 값들은 config가 기본값을 정하고 기동 때 양수를 검증하므로 운영 동작은 그대로입니다. Fallback delta: openaicompat 재기본값 10곳과 hangang 재기본값 1곳을 삭제했습니다.
