@@ -34,7 +34,6 @@ func newLiveStorageAppConfig(t *testing.T) *config.Config {
 	dir := t.TempDir()
 	cfg := newBotHTTPTransportConfig(writeRepoFiles(t, dir))
 
-	cfg.ServerPort = 30001
 	cfg.LogLevel = slog.LevelInfo
 	cfg.LogDir = dir
 	cfg.LogFile = defaultLogFileName

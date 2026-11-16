@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
 
 func newAIReadinessClient() *http.Client {
@@ -37,13 +38,13 @@ func checkAIProviderReadiness(ctx context.Context, cfg *config.Config, client *h
 	}{
 		{
 			name:    "OpenAI",
-			url:     "https://api.openai.com/v1/models",
+			url:     openaicompat.OpenAIBaseURL + "/models",
 			key:     cfg.OpenAIAPIKey,
 			enabled: cfg.RequiresOpenAIClient(),
 		},
 		{
 			name:    "DeepSeek",
-			url:     "https://api.deepseek.com/v1/models",
+			url:     openaicompat.DeepSeekBaseURL + "/models",
 			key:     cfg.DeepSeekAPIKey,
 			enabled: cfg.ChatProvider == config.ChatProviderDeepSeek,
 		},

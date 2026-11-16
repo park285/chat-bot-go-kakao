@@ -2,6 +2,7 @@ package observability
 
 import (
 	"io"
+	"slices"
 	"strconv"
 
 	"github.com/park285/shared-go/v2/pkg/obsmetrics"
@@ -63,23 +64,18 @@ func guardEscalationStage(stage string) bool {
 	}
 }
 
+var guardMetricSources = [...]promptguard.Source{
+	promptguard.SourceUserPrompt,
+	promptguard.SourcePromptBundle,
+	promptguard.SourceSessionPatch,
+	promptguard.SourceSessionContext,
+	promptguard.SourceChatLog,
+	promptguard.SourceWebSearchResult,
+	promptguard.SourceImagePrompt,
+}
+
 func guardMetricSource(source promptguard.Source) bool {
-	switch source {
-	case promptguard.SourceUserPrompt,
-		promptguard.SourcePromptBundle,
-		promptguard.SourceRetrievedMemory,
-		promptguard.SourceMemoryCandidate,
-		promptguard.SourceSessionPatch,
-		promptguard.SourceSessionContext,
-		promptguard.SourceChatLog,
-		promptguard.SourceWebSearchResult,
-		promptguard.SourceImagePrompt:
-		return true
-	case promptguard.SourceSimulationState, promptguard.SourceLawContext:
-		return false
-	default:
-		return false
-	}
+	return slices.Contains(guardMetricSources[:], source)
 }
 
 func guardMetricDecision(decision promptguard.Decision) bool {

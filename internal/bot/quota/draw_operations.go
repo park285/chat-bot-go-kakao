@@ -71,7 +71,7 @@ func (e *Enforcer) ReserveDraw(ctx context.Context, meta *types.MessageContext, 
 
 	threadID, scope := meta.OutboundThread()
 	op := DrawOperation{MessageID: meta.CanonicalMessageID, ClaimToken: rand.Text(), State: DrawReserved, Remaining: -1}
-	date := kstToday(e.now())
+	date := types.KSTDate(e.now())
 
 	tag, err := tx.Exec(ctx, insertDrawSQL, op.MessageID, meta.RoomID, meta.UserID, meta.ActiveSessionID, threadID, scope, date, !exempt, op.ClaimToken, lease.Milliseconds())
 	if err != nil {

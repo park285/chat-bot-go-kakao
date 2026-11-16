@@ -3,7 +3,7 @@ package config
 import "testing"
 
 func TestApplyBotH3ServerEnvConfigTrimsWhitespace(t *testing.T) {
-	cfg := &Config{ServerPort: 30001}
+	cfg := &Config{}
 
 	t.Setenv("CHATBOTGO_H3_CERT_FILE", "  /run/chatbotgo/certs/chatbotgo-h3.crt  ")
 	t.Setenv("CHATBOTGO_H3_KEY_FILE", "  /run/chatbotgo/certs/chatbotgo-h3.key  ")

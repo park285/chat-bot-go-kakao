@@ -2,10 +2,14 @@ package hangang
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/park285/shared-go/v2/pkg/httputil"
 )
 
 type byteCountingBody struct {
@@ -39,11 +43,14 @@ func TestCB03eHangangResponseReadCapped_959380c4(t *testing.T) {
 		}, nil
 	})
 
-	client := NewClient("http://primary.invalid", &ClientOptions{HTTPClient: &http.Client{Transport: transport}})
+	client, err := NewClient("http://primary.invalid", &ClientOptions{Timeout: time.Second, HTTPClient: &http.Client{Transport: transport}})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
 
-	_, err := client.Fetch(t.Context())
-	if err == nil {
-		t.Fatal("Fetch() error = nil, want error from capped oversized body")
+	_, err = client.Fetch(t.Context())
+	if !errors.Is(err, httputil.ErrResponseBodyTooLarge) {
+		t.Fatalf("Fetch() error = %v, want %v", err, httputil.ErrResponseBodyTooLarge)
 	}
 
 	if maxPerRequest := int64(maxResponseBytes + 4096); read > maxPerRequest {

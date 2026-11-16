@@ -15,9 +15,10 @@ import (
 
 func TestAdmissionRecorderAppliesTenMinuteBoundaryAndDedup(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:      true,
 		RecentWindow: 10 * time.Minute,
+		Retention:    testRetention,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -54,7 +55,7 @@ func TestAdmissionRecorderRoutesDigestByReturnThreadScope(t *testing.T) {
 			t.Parallel()
 
 			pool := newMentionInboxTestPool(t)
-			recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, nil)
+			recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)
 			returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
 			applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
@@ -81,7 +82,7 @@ func TestAdmissionRecorderRoutesDigestByReturnThreadScope(t *testing.T) {
 
 func TestAdmissionRecorderPersistsSourceContextIndependentlyOfDigestReplyTarget(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, nil)
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)
 	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	threadID := "700"
 	validThreadScope := 2
@@ -165,8 +166,9 @@ func assertStoredMentionSourceContexts(t *testing.T, pool *pgxpool.Pool) {
 
 func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled: true,
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
+		Enabled:   true,
+		Retention: testRetention,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -196,9 +198,10 @@ func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *t
 
 func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:      true,
 		RecentWindow: 0,
+		Retention:    testRetention,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -218,8 +221,9 @@ func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
 
 func TestAdmissionRecorderClaimsAtMostFiftyAndKeepsOneActiveClaim(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled: true,
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
+		Enabled:   true,
+		Retention: testRetention,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -231,8 +235,9 @@ func TestAdmissionRecorderClaimsAtMostFiftyAndKeepsOneActiveClaim(t *testing.T) 
 func TestAdmissionRecorderAbsorbsRedeliveredReturnAgainstTerminalClaim(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	metrics := &claimResultRecorder{results: make(map[string]int)}
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled: true,
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
+		Enabled:   true,
+		Retention: testRetention,
 	}, metrics)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -307,8 +312,9 @@ func (recorder *claimResultRecorder) ObserveMentionDigestClaim(result string) {
 
 func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled: true,
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
+		Enabled:   true,
+		Retention: testRetention,
 	}, nil)
 	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	messages := []*webhook.Message{
@@ -371,11 +377,12 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 func TestAdmissionRecorderAppliesRoomAndUserOptOutsIndependently(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	metrics := &admissionPolicyMetrics{blocks: make(map[string]int)}
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:         true,
 		DisabledRoomIDs: []string{"10"},
 		DisabledUserIDs: []string{"9001"},
 		RecentWindow:    0,
+		Retention:       testRetention,
 	}, metrics)
 	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
@@ -425,8 +432,9 @@ func (metrics *admissionPolicyMetrics) ObserveMentionInboxPolicyBlock(phase, sco
 
 func TestPostgresRepositoryKeepsPreparedBodyImmutableAndCompletesAtomically(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
-		Enabled: true,
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
+		Enabled:   true,
+		Retention: testRetention,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 

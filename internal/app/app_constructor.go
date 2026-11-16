@@ -9,6 +9,7 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
@@ -74,12 +75,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fail("build stack worker registry", err)
 	}
 
+	mentionPrune, err := app.newMentionInboxPruneLoop(bundle.metadataPool)
+	if err != nil {
+		return nil, fail("build mention inbox prune loop", err)
+	}
+
 	bindAppMetrics(metrics, workerRegistry, inboxRuntime, bundle)
 
 	app.startedAt = time.Now().UTC()
 	app.sessionTargets = botRuntime.Service.SessionTargets()
 	app.workerRegistry = workerRegistry
-	startAppBackgroundLoops(ctx, app, bundle, checker)
+	startAppBackgroundLoops(ctx, app, bundle, checker, mentionPrune)
 
 	return app, nil
 }
@@ -101,13 +107,21 @@ func bindAppMetrics(metrics *observability.Metrics, registry *workercontract.Reg
 	metrics.SetDatabasePools(bundle.metadataPool, bundle.quotaPool)
 }
 
-func startAppBackgroundLoops(ctx context.Context, app *App, bundle botInitBundle, checker *workercontract.ProfileFileChecker) {
+func startAppBackgroundLoops(
+	ctx context.Context,
+	app *App,
+	bundle botInitBundle,
+	checker *workercontract.ProfileFileChecker,
+	mentionPrune mentioninbox.PruneLoop,
+) {
 	cfg, logger, metrics := app.cfg, app.logger, app.metrics
 
 	app.workerProfileLoop = startBackgroundLoop(ctx, logger, "worker_profile_checker", checker.Run)
 	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, logger, metrics)
 	app.startReadyCacheWarmer(ctx)
 	app.startValkeySampler(ctx)
-	app.startMentionInboxPruneLoop(ctx, bundle.metadataPool)
+
+	app.mentionPrune = startBackgroundLoop(ctx, logger, "mention_inbox_prune_loop", mentionPrune.Run)
+
 	app.startAnalyticsPruneLoop(ctx)
 }

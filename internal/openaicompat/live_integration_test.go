@@ -10,6 +10,7 @@ import (
 
 	"github.com/park285/shared-go/v2/pkg/envutil"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/llmlive"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
@@ -33,7 +34,7 @@ func TestOpenAIResponsesLiveSmoke(t *testing.T) {
 
 	client, err := openaicompat.NewClient(openaicompat.OpenAIBaseURL, apiKey, model, os.Getenv("CHAT_REASONING_EFFORT"), &openaicompat.ClientOptions{
 		Provider: "openai_responses", Timeout: 5 * time.Minute, DialTimeout: 5 * time.Second,
-		ResponseHeaderTimeout: openaicompat.DefaultResponseHeaderTimeout, IdleConnTimeout: 90 * time.Second,
+		ResponseHeaderTimeout: config.DefaultAIResponseHeaderTimeout, IdleConnTimeout: 90 * time.Second,
 		MaxIdleConns: 10, MaxIdleConnsPerHost: 10, BreakerEnabled: false,
 	})
 	if err != nil {

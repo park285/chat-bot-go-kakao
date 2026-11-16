@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/httputil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
@@ -149,15 +150,14 @@ func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.
 	}
 
 	maxBytes := DownloadByteLimit(ctx)
-	reader := io.LimitReader(resp.Body, int64(maxBytes)+1)
 
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return nil, fmt.Errorf("read image body: %w", err)
+	data, err := httputil.ReadAllLimited(resp.Body, int64(maxBytes))
+	if errors.Is(err, httputil.ErrResponseBodyTooLarge) {
+		return nil, fmt.Errorf("image exceeds %d bytes", maxBytes)
 	}
 
-	if len(data) > maxBytes {
-		return nil, fmt.Errorf("image exceeds %d bytes", maxBytes)
+	if err != nil {
+		return nil, fmt.Errorf("read image body: %w", err)
 	}
 
 	mimeType, err := resolve(resp.Header.Get("Content-Type"), data)

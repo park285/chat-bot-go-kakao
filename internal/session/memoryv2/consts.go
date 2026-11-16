@@ -1,7 +1,5 @@
 package memoryv2
 
-import "time"
-
 const (
 	DefaultSoftBudgetRatio         = 0.55
 	DefaultSafetyMargin            = 4096
@@ -35,5 +33,3 @@ const (
 	OwnerShared    = "shared"
 	OwnerUnknown   = "unknown"
 )
-
-const DefaultLaneIdleTTL = 30 * time.Minute

@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -17,17 +16,17 @@ func applyBotMentionInboxEnvConfig(cfg *Config) error {
 		return fmt.Errorf("load MENTION_INBOX_ENABLED: %w", err)
 	}
 
-	recentWindow, err := mentionInboxDurationEnv("MENTION_INBOX_RECENT_WINDOW", defaultMentionInboxRecentWindow)
+	recentWindow, err := envutil.DurationE("MENTION_INBOX_RECENT_WINDOW", defaultMentionInboxRecentWindow)
 	if err != nil {
 		return fmt.Errorf("load MENTION_INBOX_RECENT_WINDOW: %w", err)
 	}
 
-	retention, err := mentionInboxDurationEnv("MENTION_INBOX_RETENTION", 30*24*time.Hour)
+	retention, err := envutil.DurationE("MENTION_INBOX_RETENTION", 30*24*time.Hour)
 	if err != nil {
 		return fmt.Errorf("load MENTION_INBOX_RETENTION: %w", err)
 	}
 
-	pruneInterval, err := mentionInboxDurationEnv("MENTION_INBOX_PRUNE_INTERVAL", 24*time.Hour)
+	pruneInterval, err := envutil.DurationE("MENTION_INBOX_PRUNE_INTERVAL", 24*time.Hour)
 	if err != nil {
 		return fmt.Errorf("load MENTION_INBOX_PRUNE_INTERVAL: %w", err)
 	}
@@ -56,20 +55,6 @@ func applyBotMentionInboxEnvConfig(cfg *Config) error {
 	cfg.MentionInboxPruneBatchSize = pruneBatchSize
 
 	return nil
-}
-
-func mentionInboxDurationEnv(key string, defaultValue time.Duration) (time.Duration, error) {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return defaultValue, nil
-	}
-
-	value, err := time.ParseDuration(raw)
-	if err != nil {
-		return 0, fmt.Errorf("invalid duration env %s: %w", key, err)
-	}
-
-	return value, nil
 }
 
 func parseMentionInboxIDList(raw string) []string {

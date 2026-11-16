@@ -76,7 +76,7 @@ type admissionCaseStep struct {
 func TestAdmissionRecorderKeepsRowsAndHookCountersPerAdmissionCase(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	metrics := &admissionCounterRecorder{counts: make(map[string]int)}
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:         true,
 		DisabledUserIDs: []string{"7001"},
 		RecentWindow:    10 * time.Minute,
@@ -278,7 +278,7 @@ func assertAdmissionCaseRows(t *testing.T, pool *pgxpool.Pool, name string, want
 func TestAdmissionRecorderFailsWholeAdmissionWhenLockStatementFails(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	metrics := &admissionCounterRecorder{counts: make(map[string]int)}
-	recorder := mentioninbox.NewAdmissionRecorder(mentioninbox.Policy{Enabled: true}, metrics)
+	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, metrics)
 	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	message := mentionWebhook("capture-blocked", "1", "100", "8001", "민수", "9001")
 

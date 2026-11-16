@@ -19,7 +19,6 @@ func (c *Config) validateShared() []string {
 func (c *Config) validateSharedBase() []string {
 	var problems []string
 
-	problems = appendMinInt(problems, c.ServerPort, 1, "SERVER_PORT must be positive")
 	if c.LogFormat != "" && c.LogFormat != "json" {
 		problems = append(problems, "LOG_FORMAT must be json")
 	}

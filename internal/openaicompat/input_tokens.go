@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/park285/shared-go/v2/pkg/httputil"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
@@ -103,13 +105,13 @@ func decodeInputTokenCount(body io.Reader) (int, error) {
 		return 0, errors.New("input token response body is nil")
 	}
 
-	raw, err := io.ReadAll(io.LimitReader(body, maxInputTokenResponseBytes+1))
-	if err != nil {
-		return 0, fmt.Errorf("read input token response: %w", err)
+	raw, err := httputil.ReadAllLimited(body, maxInputTokenResponseBytes)
+	if errors.Is(err, httputil.ErrResponseBodyTooLarge) {
+		return 0, fmt.Errorf("input token response exceeds %d bytes: %w", maxInputTokenResponseBytes, ai.ErrResponseOutputTooLarge)
 	}
 
-	if len(raw) > maxInputTokenResponseBytes {
-		return 0, fmt.Errorf("input token response exceeds %d bytes: %w", maxInputTokenResponseBytes, ai.ErrResponseOutputTooLarge)
+	if err != nil {
+		return 0, fmt.Errorf("read input token response: %w", err)
 	}
 
 	var decoded inputTokenCountResponse

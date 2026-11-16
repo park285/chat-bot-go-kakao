@@ -66,7 +66,7 @@ func TestDrawOperationsAtomicCanonicalReservation(t *testing.T) {
 		t.Fatalf("created=%d, want one", created)
 	}
 
-	if n, err := repo.GetUsage(t.Context(), drawOperationUserID, kstToday(time.Now())); err != nil || n != 1 {
+	if n, err := repo.GetUsage(t.Context(), drawOperationUserID, types.KSTDate(time.Now())); err != nil || n != 1 {
 		t.Fatalf("usage=%d err=%v", n, err)
 	}
 
@@ -171,7 +171,7 @@ func assertExpiredDrawClaim(t *testing.T, started bool) {
 func assertDrawOperationUsage(t *testing.T, repo *PostgresRepo, want int) {
 	t.Helper()
 
-	n, err := repo.GetUsage(t.Context(), drawOperationUserID, kstToday(time.Now()))
+	n, err := repo.GetUsage(t.Context(), drawOperationUserID, types.KSTDate(time.Now()))
 	if err != nil || n != want {
 		t.Fatalf("usage=%d err=%v want=%d", n, err, want)
 	}
@@ -194,7 +194,7 @@ func TestDrawOperationsMissingIdentityAndDeniedQuotaAreAtomic(t *testing.T) {
 	repo := NewPostgresRepo(db)
 	e := NewEnforcer(repo, repo, 1)
 
-	reserveTestUsage(t, db, drawOperationUserID, kstToday(time.Now()), 1)
+	reserveTestUsage(t, db, drawOperationUserID, types.KSTDate(time.Now()), 1)
 
 	meta := &types.MessageContext{RoomID: drawOperationRoomID, UserID: drawOperationUserID}
 	if _, err := e.ReserveDraw(t.Context(), meta, false, time.Minute); err == nil {

@@ -54,26 +54,32 @@ func doHTTP(client *http.Client, req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// NewClient는 provider와 Responses 기동 조건을 생성 시 검증한다. 인자 baseURL은 /v1까지 포함한 API root다.
+// NewClient는 provider, 연결·breaker 옵션, Responses 기동 조건을 생성 시 검증한다. 인자 baseURL은 /v1까지 포함한 API root다.
 func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *ClientOptions) (*Client, error) {
-	normalizedOpt := withDefaultClientOptions(opt)
-	normalizedOptPtr := &normalizedOpt
-	resolvedProvider := provider(strings.ToLower(strings.TrimSpace(normalizedOpt.Provider)))
+	if opt == nil {
+		return nil, errors.New("openaicompat client options are required")
+	}
+
+	resolvedProvider := provider(strings.ToLower(strings.TrimSpace(opt.Provider)))
 
 	if resolvedProvider != providerOpenAIResponses && resolvedProvider != providerDeepSeekChatCompletions {
 		return nil, fmt.Errorf("unsupported direct API provider %q", resolvedProvider)
+	}
+
+	if err := opt.validate(); err != nil {
+		return nil, err
 	}
 
 	if err := validateResponsesPreset(strings.TrimSpace(apiKey), strings.TrimSpace(defaultModel), resolvedProvider); err != nil {
 		return nil, err
 	}
 
-	transport := newTransport(normalizedOptPtr)
+	transport := newTransport(opt)
 	normalizedBaseURL := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 
 	// 생성은 모두 스트림으로 받으며, http.Client.Timeout은 본문 수신까지 포함한 요청 전체 상한이다.
 	completionHTTP := &http.Client{
-		Timeout:   normalizedOpt.Timeout,
+		Timeout:   opt.Timeout,
 		Transport: transport,
 	}
 	// 재전송은 awaitCompletionRetry 계약만 따른다.
@@ -89,10 +95,10 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *Clien
 		Timeout:   0,
 		Transport: transport,
 	}
-	imagesHTTP := newImagesHTTPClient(transport, normalizedOpt.Timeout)
+	imagesHTTP := newImagesHTTPClient(transport, opt.Timeout)
 
 	return &Client{
-		recorder:        normalizedOpt.Recorder,
+		recorder:        opt.Recorder,
 		openai:          &client,
 		streamHTTP:      streamHTTP,
 		imagesHTTP:      imagesHTTP,
@@ -100,8 +106,8 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *Clien
 		apiKey:          strings.TrimSpace(apiKey),
 		defaultModel:    strings.TrimSpace(defaultModel),
 		reasoningEffort: shared.ReasoningEffort(strings.TrimSpace(reasoningEffort)),
-		breaker:         newResponseBreaker("openaicompat."+string(resolvedProvider), normalizedOptPtr, breakerExcludedDomainErrors()...),
-		logger:          normalizedOpt.Logger,
+		breaker:         newResponseBreaker("openaicompat."+string(resolvedProvider), opt, breakerExcludedDomainErrors()...),
+		logger:          opt.Logger,
 		provider:        resolvedProvider,
 	}, nil
 }

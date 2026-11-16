@@ -59,7 +59,6 @@ func applySharedBaseEnvConfig(cfg *Config) error {
 	cfg.PprofListenAddr = envutil.String("CHATBOTGO_PPROF_ADDR", "")
 
 	if err := errors.Join(
-		loadEnvInto(envutil.IntE, "SERVER_PORT", 30001, &cfg.ServerPort),
 		loadEnvInto(envutil.IntE, "LOG_MAX_SIZE_MB", 5, &cfg.LogMaxSizeMB),
 		loadEnvInto(envutil.IntE, "LOG_MAX_BACKUPS", 5, &cfg.LogMaxBackups),
 		loadEnvInto(envutil.IntE, "LOG_MAX_AGE_DAYS", 30, &cfg.LogMaxAgeDays),

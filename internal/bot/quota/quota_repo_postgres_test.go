@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
@@ -51,7 +52,7 @@ func TestPostgresRepo_ReserveAndGet(t *testing.T) {
 
 	repo := NewPostgresRepo(db)
 
-	today := kstToday(time.Now())
+	today := bottypes.KSTDate(time.Now())
 
 	usage, err := repo.GetUsage(ctx, "user1", today)
 	if err != nil {
@@ -98,7 +99,7 @@ func TestPostgresRepo_ReserveIsAtomic(t *testing.T) {
 		totalCalls = 8
 	)
 
-	today := kstToday(time.Now())
+	today := bottypes.KSTDate(time.Now())
 	results := make(chan ReserveResult, totalCalls)
 	errs := make(chan error, totalCalls)
 
@@ -151,7 +152,7 @@ func TestPostgresRepo_ReserveZeroLimitDenied(t *testing.T) {
 	ctx := t.Context()
 
 	repo := NewPostgresRepo(db)
-	today := kstToday(time.Now())
+	today := bottypes.KSTDate(time.Now())
 
 	for _, limit := range []int{0, -1} {
 		result := reserveTestUsage(t, db, "user-zero-limit", today, limit)

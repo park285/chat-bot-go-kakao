@@ -34,7 +34,6 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	app := &App{
 		readyCache: newReadyStatusCache(),
 		cfg: &config.Config{
-			ServerPort:          0,
 			HTTPShutdownTimeout: 20 * time.Millisecond,
 			H3Addr:              testLocalhostAddr, H3CertFile: certFile, H3KeyFile: keyFile,
 		},

@@ -2,35 +2,59 @@ package mentioninbox
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 )
 
 type PruneLoop struct {
-	Repository *PostgresRepository
-	Retention  time.Duration
-	Interval   time.Duration
-	BatchSize  int
-	Logger     *slog.Logger
+	repository *PostgresRepository
+	retention  time.Duration
+	interval   time.Duration
+	batchSize  int
+	log        *slog.Logger
+}
+
+func NewPruneLoop(
+	repository *PostgresRepository,
+	retention, interval time.Duration,
+	batchSize int,
+	logger *slog.Logger,
+) (PruneLoop, error) {
+	switch {
+	case repository == nil || repository.pool == nil:
+		return PruneLoop{}, errors.New("mention inbox prune repository requires a postgres pool")
+	case retention <= 0:
+		return PruneLoop{}, fmt.Errorf("mention inbox prune retention must be > 0, got %s", retention)
+	case interval <= 0:
+		return PruneLoop{}, fmt.Errorf("mention inbox prune interval must be > 0, got %s", interval)
+	case batchSize < 1:
+		return PruneLoop{}, fmt.Errorf("mention inbox prune batch size must be > 0, got %d", batchSize)
+	}
+
+	return PruneLoop{
+		repository: repository,
+		retention:  retention,
+		interval:   interval,
+		batchSize:  batchSize,
+		log:        logger,
+	}, nil
 }
 
 func (loop PruneLoop) Run(ctx context.Context) {
-	if loop.Repository == nil || loop.Retention <= 0 || loop.Interval <= 0 {
-		return
-	}
-
 	logger := loop.logger()
 	logger.Info(
 		"mention_inbox_prune_started",
-		slog.Duration("retention", loop.Retention),
-		slog.Duration("interval", loop.Interval),
-		slog.Int("batch_size", loop.effectiveBatchSize()),
+		slog.Duration("retention", loop.retention),
+		slog.Duration("interval", loop.interval),
+		slog.Int("batch_size", loop.batchSize),
 	)
 
 	// 재기동 주기가 interval보다 짧아도 보존 기간이 지난 행이 남지 않게 기동 직후 한 번 정리한다.
 	loop.pruneOnce(ctx)
 
-	ticker := time.NewTicker(loop.Interval)
+	ticker := time.NewTicker(loop.interval)
 	defer ticker.Stop()
 
 	for {
@@ -44,7 +68,7 @@ func (loop PruneLoop) Run(ctx context.Context) {
 }
 
 func (loop PruneLoop) pruneOnce(ctx context.Context) {
-	result, err := loop.Repository.Prune(ctx, time.Now().UTC().Add(-loop.Retention), loop.effectiveBatchSize())
+	result, err := loop.repository.Prune(ctx, time.Now().UTC().Add(-loop.retention), loop.batchSize)
 	if err != nil {
 		loop.logger().Warn("mention_inbox_prune_failed", slog.Any("error", err))
 
@@ -63,17 +87,9 @@ func (loop PruneLoop) pruneOnce(ctx context.Context) {
 	)
 }
 
-func (loop PruneLoop) effectiveBatchSize() int {
-	if loop.BatchSize <= 0 {
-		return DefaultPruneBatch
-	}
-
-	return loop.BatchSize
-}
-
 func (loop PruneLoop) logger() *slog.Logger {
-	if loop.Logger != nil {
-		return loop.Logger
+	if loop.log != nil {
+		return loop.log
 	}
 
 	return slog.Default()

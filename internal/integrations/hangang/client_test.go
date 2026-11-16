@@ -2,7 +2,6 @@ package hangang
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,7 +24,7 @@ func TestClient_Fetch_Primary(t *testing.T) {
 	}))
 	defer primary.Close()
 
-	client := NewClient(primary.URL, nil)
+	client := newTestClient(t, primary.URL, &ClientOptions{Timeout: time.Second})
 
 	report, err := client.Fetch(t.Context())
 	require.NoError(t, err)
@@ -39,49 +38,31 @@ func TestClient_Fetch_Primary(t *testing.T) {
 	}, report.Stations)
 }
 
-func TestClient_Fetch_Fallback(t *testing.T) {
+func TestClient_Fetch_StatusError(t *testing.T) {
 	t.Parallel()
 
-	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "primary failed", http.StatusInternalServerError)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "upstream failed", http.StatusInternalServerError)
 	}))
-	defer primary.Close()
+	defer server.Close()
 
-	client := NewClient(primary.URL, nil)
+	client := newTestClient(t, server.URL, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Fetch(t.Context())
-	require.Error(t, err)
-	require.ErrorContains(t, err, "fetch primary hangang temperature")
-	require.NotContains(t, err.Error(), "fetch fallback hangang temperature")
-}
-
-func TestClient_Fetch_BothFail(t *testing.T) {
-	t.Parallel()
-
-	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "primary failed", http.StatusInternalServerError)
-	}))
-	defer primary.Close()
-
-	client := NewClient(primary.URL, nil)
-
-	_, err := client.Fetch(t.Context())
-	require.Error(t, err)
-	require.ErrorContains(t, err, "fetch primary hangang temperature")
-	require.NotContains(t, err.Error(), "fetch fallback hangang temperature")
+	require.ErrorContains(t, err, "fetch hangang temperature: unexpected status 500")
 }
 
 func TestClient_Fetch_PrimaryMalformedJSON(t *testing.T) {
 	t.Parallel()
 
-	err := fetchPrimaryExpectError(t, "not-json")
-	require.ErrorContains(t, err, "fetch primary hangang temperature")
+	err := fetchExpectError(t, "not-json")
+	require.ErrorContains(t, err, "fetch hangang temperature: decode response json")
 }
 
 func TestClient_Fetch_PrimaryEmptyStations(t *testing.T) {
 	t.Parallel()
 
-	err := fetchPrimaryExpectError(t, `{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{}}}}`)
+	err := fetchExpectError(t, `{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{}}}}`)
 	require.ErrorContains(t, err, "empty stations")
 }
 
@@ -93,7 +74,7 @@ func TestClient_Fetch_ContextCanceled(t *testing.T) {
 	}))
 	defer primary.Close()
 
-	client := NewClient(primary.URL, &ClientOptions{Timeout: time.Second})
+	client := newTestClient(t, primary.URL, &ClientOptions{Timeout: time.Second})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -103,20 +84,45 @@ func TestClient_Fetch_ContextCanceled(t *testing.T) {
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
-func fetchPrimaryExpectError(t *testing.T, primaryBody string) error {
+func fetchExpectError(t *testing.T, body string) error {
 	t.Helper()
 
-	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeBody(t, w, primaryBody)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeBody(t, w, body)
 	}))
-	defer primary.Close()
+	defer server.Close()
 
-	client := NewClient(primary.URL, nil)
+	client := newTestClient(t, server.URL, &ClientOptions{Timeout: time.Second})
 
 	_, err := client.Fetch(t.Context())
 	require.Error(t, err)
 
-	return fmt.Errorf("fetch primary: %w", err)
+	return err
+}
+
+func TestNewClientRejectsMissingTimeout(t *testing.T) {
+	t.Parallel()
+
+	for _, opts := range []*ClientOptions{nil, {}, {Timeout: -time.Second, HTTPClient: &http.Client{Timeout: time.Second}}} {
+		_, err := NewClient("http://hangang.invalid", opts)
+		require.Error(t, err)
+	}
+}
+
+func TestNewClientAppliesTimeoutToInjectedHTTPClient(t *testing.T) {
+	t.Parallel()
+
+	client := newTestClient(t, "http://hangang.invalid", &ClientOptions{Timeout: 2 * time.Second, HTTPClient: &http.Client{Timeout: time.Minute}})
+	assert.Equal(t, 2*time.Second, client.httpClient.Timeout)
+}
+
+func newTestClient(t *testing.T, endpoint string, opts *ClientOptions) *Client {
+	t.Helper()
+
+	client, err := NewClient(endpoint, opts)
+	require.NoError(t, err)
+
+	return client
 }
 
 func writeBody(t *testing.T, w http.ResponseWriter, body string) {

@@ -37,7 +37,6 @@ func loadTestEnvValues() map[string]string {
 
 func loadCoreEnvValues() map[string]string {
 	return map[string]string{
-		"SERVER_PORT":            "31000",
 		"LOG_LEVEL":              "warn",
 		"LOG_FORMAT":             "json",
 		"LOG_DIR":                "test-logs",
@@ -181,10 +180,6 @@ func assertLoadedCoreConfig(t *testing.T, cfg *Config) {
 
 func assertLoadedCoreLoggingConfig(t *testing.T, cfg *Config) {
 	t.Helper()
-
-	if cfg.ServerPort != 31000 {
-		t.Fatalf("ServerPort = %d, want %d", cfg.ServerPort, 31000)
-	}
 
 	if cfg.LogLevel != slog.LevelWarn {
 		t.Fatalf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelWarn)
@@ -475,7 +470,6 @@ func newValidConfig() *Config {
 
 func newValidSharedConfig() *Config {
 	return &Config{
-		ServerPort:    30001,
 		LogLevel:      slog.LevelInfo,
 		LogFormat:     "json",
 		LogDir:        "logs",
@@ -495,6 +489,8 @@ func newValidSharedConfig() *Config {
 			IndexPruneInterval: time.Hour,
 			AppendTimeout:      3 * time.Second,
 		},
+		HangangAPITimeout: 5 * time.Second,
+
 		MetricsEnabled: true,
 		ReadyCacheTTL:  time.Second,
 		ReadyTimeout:   4 * time.Second,

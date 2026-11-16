@@ -45,7 +45,7 @@ func TestApplySharedServerTimeoutEnvConfig(t *testing.T) {
 }
 
 func TestApplyBotH3ServerEnvConfigLoadsH3Settings(t *testing.T) {
-	cfg := &Config{ServerPort: 30001}
+	cfg := &Config{}
 
 	t.Setenv("CHATBOTGO_H3_ADDR", ":31001")
 	t.Setenv("CHATBOTGO_H3_CERT_FILE", "/run/chatbotgo/certs/chatbotgo-h3.crt")
@@ -204,7 +204,6 @@ func TestApplyBotImageEnvConfig_LoadsVisionModel(t *testing.T) {
 }
 
 func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T) {
-	t.Setenv("SERVER_PORT", "32000")
 	t.Setenv("VALKEY_URL", "redis://127.0.0.1:6379/9")
 	t.Setenv("PROMPTS_PATH", "shared-prompts.yml")
 
@@ -212,10 +211,6 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 
 	if err := applySharedRuntimeEnvConfig(cfg); err != nil {
 		t.Fatalf("applySharedRuntimeEnvConfig() error = %v", err)
-	}
-
-	if cfg.ServerPort != 32000 {
-		t.Fatalf("applySharedRuntimeEnvConfig() ServerPort = %d, want %d", cfg.ServerPort, 32000)
 	}
 
 	if cfg.ValkeyURL != "redis://127.0.0.1:6379/9" {

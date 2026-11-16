@@ -104,7 +104,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		promptsPath:  filepath.Join(configDir, "prompts.ko.yml"),
 		personasPath: filepath.Join(configDir, "personas.yml"),
 	})
-	cfg.ServerPort = 30001
 	cfg.LogLevel = slog.LevelInfo
 	cfg.LogFormat = "json"
 	cfg.LogDir = t.TempDir()

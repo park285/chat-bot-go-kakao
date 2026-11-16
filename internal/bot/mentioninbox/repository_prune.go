@@ -12,7 +12,7 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	}
 
 	if batchSize <= 0 {
-		batchSize = DefaultPruneBatch
+		return PruneResult{}, fmt.Errorf("mention inbox prune batch size must be > 0, got %d", batchSize)
 	}
 
 	now := time.Now().UTC()

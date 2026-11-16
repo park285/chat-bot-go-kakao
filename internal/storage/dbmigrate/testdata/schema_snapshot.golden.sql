@@ -197,8 +197,6 @@ session_turn_applications.session_id text NOT NULL
 session_turn_applications.canonical_message_id text NOT NULL
 session_turn_applications.applied_at timestamp with time zone NOT NULL DEFAULT now()
 user_preferences.user_id text NOT NULL
-user_preferences.chat_model text NOT NULL DEFAULT ''::text
-user_preferences.chat_temperature double precision
 user_preferences.created_at timestamp with time zone NOT NULL DEFAULT now()
 user_preferences.updated_at timestamp with time zone NOT NULL DEFAULT now()
 user_preferences.thread_replies_enabled boolean NOT NULL DEFAULT true

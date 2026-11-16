@@ -126,6 +126,16 @@ func TestValidateRejectsNonPositiveAITimeout(t *testing.T) {
 	assertErrorContainsAll(t, cfg.ValidateBot(), "AI_TIMEOUT must be > 0")
 }
 
+func TestValidateRejectsNonPositiveHangangAPITimeout(t *testing.T) {
+	t.Parallel()
+
+	cfg := newValidConfig()
+
+	cfg.HangangAPITimeout = 0
+
+	assertErrorContainsAll(t, cfg.ValidateBot(), "HANGANG_API_TIMEOUT must be > 0")
+}
+
 func TestValidateRejectsMissingStructuredOutputAssetPaths(t *testing.T) {
 	t.Parallel()
 

@@ -14,7 +14,7 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 		keys  []string
 	}{
 		{kind: "int", value: "12abc", keys: []string{
-			"SERVER_PORT", "LOG_MAX_SIZE_MB", "LOG_MAX_BACKUPS", "LOG_MAX_AGE_DAYS",
+			"LOG_MAX_SIZE_MB", "LOG_MAX_BACKUPS", "LOG_MAX_AGE_DAYS",
 			"ADMIN_RATE_LIMIT", "ADMIN_AUDIT_MAX_ENTRIES", "GUARD_CACHE_SIZE", "GUARD_ESCALATION_THRESHOLD",
 			"WEB_SEARCH_ANTHROPIC_MAX_USES", "AI_USAGE_RETENTION_DAYS",
 			"IMAGE_QUOTA_DAILY",
@@ -71,7 +71,7 @@ func TestLoadDatabaseMigrateRejectsUnparsableSharedTypedEnvValues(t *testing.T) 
 		keys  []string
 	}{
 		{kind: "int", value: "12abc", keys: []string{
-			"SERVER_PORT", "LOG_MAX_SIZE_MB", "LOG_MAX_BACKUPS", "LOG_MAX_AGE_DAYS",
+			"LOG_MAX_SIZE_MB", "LOG_MAX_BACKUPS", "LOG_MAX_AGE_DAYS",
 			"ADMIN_RATE_LIMIT", "ADMIN_AUDIT_MAX_ENTRIES", "GUARD_CACHE_SIZE", "GUARD_ESCALATION_THRESHOLD",
 		}},
 		{kind: "bool", value: "maybe", keys: []string{
