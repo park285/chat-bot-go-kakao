@@ -7,6 +7,7 @@ BUILD_NO_CACHE=0
 FOLLOW_LOGS=0
 APP_ONLY=0
 INFRA_ONLY=0
+RESUME_ACTIVATION=""
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"
 export CHATBOTGO_IMAGE_REF="${CHATBOTGO_IMAGE_REF:-localhost/chat-bot-go-kakao-chatbotgo-bot:local}"
 CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN)
@@ -29,6 +30,7 @@ Options:
   --no-build       기존 이미지(localhost/chat-bot-go-kakao-chatbotgo-bot:local)를 재사용
   --app-only       검증된 기존 postgres·pooler/schema를 유지하고 bot만 교체(--no-build 필수)
   --infra-only     writer가 없는 호스트에서 postgres·pooler·인증까지만 준비(bot은 mask 유지)
+  --resume-activation ID  현재 boot의 성공한 migration invocation으로 차단된 bot만 기동(--no-build 필수)
   --no-cache       layer cache 없이 이미지 재빌드
   --follow-logs    배포 성공 후 bot journal follow
   -h, --help       도움말
@@ -60,6 +62,13 @@ ensure_runtime_user_env() {
   if [[ ! "$CHATBOTGO_UID" =~ ^[1-9][0-9]*$ || ! "$CHATBOTGO_GID" =~ ^[1-9][0-9]*$ ]]; then
     echo "[chatbotgo-redeploy] refusing to run containers as root; set CHATBOTGO_UID/GID to a non-root runtime identity" >&2
     exit 1
+  fi
+  if [[ -n "$RESUME_ACTIVATION" ]]; then
+    if [[ ! -d "$ROOT_DIR/logs" || -L "$ROOT_DIR/logs" || ! -f "$ROOT_DIR/logs/bot-chatbotgo.log" || -L "$ROOT_DIR/logs/bot-chatbotgo.log" ]]; then
+      echo "[chatbotgo-redeploy] resume requires the existing bot log directory and file" >&2
+      return 1
+    fi
+    return 0
   fi
 
   # 기존 로그 디렉터리·파일의 소유는 바꾸지 않고, 없을 때만 runtime identity 소유로 만든다.
@@ -165,19 +174,25 @@ build_chatbotgo_candidate_image() {
 
 # 실행 중 bot이 재시작돼도 migration 전 schema에 맞는 이미지를 쓰도록, bot의 CHATBOTGO_IMAGE는
 # migration이 끝난 뒤에만 후보로 바꾼다. 사전 검사·migration unit은 CHATBOTGO_CANDIDATE_IMAGE를 쓴다.
+render_chatbotgo_state() {
+  CHATBOTGO_STATE_LINES=(
+    "CHATBOTGO_ROOT=${ROOT_DIR}"
+    "CHATBOTGO_UID=${CHATBOTGO_UID}"
+    "CHATBOTGO_GID=${CHATBOTGO_GID}"
+    "TAILSCALE_BIND_IP=${TAILSCALE_BIND_IP}"
+    "IRIS_PEER_IPV4=${IRIS_PEER_IPV4}"
+    "POSTGRES_IMAGE=${POSTGRES_IMAGE_ID}"
+    "CHATBOTGO_POSTGRES_CONFIG_DIGEST=${CHATBOTGO_POSTGRES_CONFIG_DIGEST}"
+    "PGBOUNCER_IMAGE=${PGBOUNCER_IMAGE_ID}"
+    "CHATBOTGO_PGBOUNCER_CONFIG_DIGEST=${CHATBOTGO_PGBOUNCER_CONFIG_DIGEST}"
+    "CHATBOTGO_IMAGE=$1"
+    "CHATBOTGO_CANDIDATE_IMAGE=$2"
+  )
+}
+
 write_chatbotgo_state() {
-  write_chatbotgo_state_file \
-    "CHATBOTGO_ROOT=${ROOT_DIR}" \
-    "CHATBOTGO_UID=${CHATBOTGO_UID}" \
-    "CHATBOTGO_GID=${CHATBOTGO_GID}" \
-    "TAILSCALE_BIND_IP=${TAILSCALE_BIND_IP}" \
-    "IRIS_PEER_IPV4=${IRIS_PEER_IPV4}" \
-    "POSTGRES_IMAGE=${POSTGRES_IMAGE_ID}" \
-    "CHATBOTGO_POSTGRES_CONFIG_DIGEST=${CHATBOTGO_POSTGRES_CONFIG_DIGEST}" \
-    "PGBOUNCER_IMAGE=${PGBOUNCER_IMAGE_ID}" \
-    "CHATBOTGO_PGBOUNCER_CONFIG_DIGEST=${CHATBOTGO_PGBOUNCER_CONFIG_DIGEST}" \
-    "CHATBOTGO_IMAGE=$1" \
-    "CHATBOTGO_CANDIDATE_IMAGE=${CHATBOTGO_CANDIDATE_IMAGE_ID}"
+  render_chatbotgo_state "$1" "$CHATBOTGO_CANDIDATE_IMAGE_ID"
+  write_chatbotgo_state_file "${CHATBOTGO_STATE_LINES[@]}"
 }
 
 verify_container_binary_build_metadata() {
@@ -265,11 +280,55 @@ verify_container_image_provenance() {
   echo "[chatbotgo-redeploy] image provenance verified: version=${version}, revision=${revision}"
 }
 
+require_unchanged_chatbotgo_infra() {
+  if [[ "$(chatbotgo_container_health chatbotgo-postgres)" != healthy ]]; then
+    echo "[chatbotgo-redeploy] app-only requires a healthy chatbotgo-postgres" >&2
+    return 1
+  fi
+  # 다음 postgres 재시작도 같은 이미지·설정이어야 한다.
+  POSTGRES_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" POSTGRES_IMAGE || true)"
+  CHATBOTGO_POSTGRES_CONFIG_DIGEST="$(chatbotgo_postgres_config_digest)"
+  if [[ "$(chatbotgo_running_postgres_config_digest)" != "$CHATBOTGO_POSTGRES_CONFIG_DIGEST" ]]; then
+    echo "[chatbotgo-redeploy] app-only cannot change the PostgreSQL configuration (unit sources or host values); run a full redeploy" >&2
+    return 1
+  fi
+  require_unchanged_chatbotgo_pgbouncer
+}
+
+run_chatbotgo_candidate_preflights() {
+  log_step "validating database TLS in runtime and migrator mounts"
+  run_chatbotgo_oneshot chatbotgo-db-transport-preflight.service
+  run_chatbotgo_oneshot chatbotgo-db-migrate-preflight.service
+  if (( INFRA_ONLY == 0 )); then
+    log_step "validating runtime configuration and AI provider readiness"
+    run_chatbotgo_oneshot chatbotgo-bot-preflight.service
+  fi
+}
+
+activate_chatbotgo_candidate() {
+  log_step "starting chatbotgo bot"
+  write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
+  trap stop_chatbotgo_on_activation_failure EXIT
+  systemctl unmask chatbotgo-bot.service
+  start_chatbotgo_service_healthy chatbotgo-bot.service chatbotgo-bot start
+  verify_container_binary_build_metadata "bot" chatbotgo-bot "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot"
+  verify_running_chatbotgo_candidate_image chatbotgo-bot
+  verify_container_image_provenance chatbotgo-bot
+  trap - EXIT
+}
+
 while (($# > 0)); do
   case "$1" in
     --no-build) BUILD_IMAGE=0 ;;
     --app-only) APP_ONLY=1 ;;
     --infra-only) INFRA_ONLY=1 ;;
+    --resume-activation)
+      if [[ -n "$RESUME_ACTIVATION" || ! "${2:-}" =~ ^[0-9a-f]{32}$ ]]; then
+        echo "[chatbotgo-redeploy] --resume-activation requires one lowercase hex32 migration invocation ID" >&2
+        exit 1
+      fi
+      RESUME_ACTIVATION="$2"
+      shift ;;
     --no-cache) BUILD_NO_CACHE=1 ;;
     --follow-logs) FOLLOW_LOGS=1 ;;
     -h|--help) usage; exit 0 ;;
@@ -284,6 +343,10 @@ done
 
 if (( APP_ONLY == 1 )) && (( BUILD_IMAGE == 1 || BUILD_NO_CACHE == 1 || INFRA_ONLY == 1 )); then
   echo "[chatbotgo-redeploy] --app-only requires --no-build and cannot be combined with --infra-only" >&2
+  exit 1
+fi
+if [[ -n "$RESUME_ACTIVATION" ]] && (( BUILD_IMAGE || BUILD_NO_CACHE || APP_ONLY || INFRA_ONLY || FOLLOW_LOGS )); then
+  echo "[chatbotgo-redeploy] --resume-activation can only be used with --no-build" >&2
   exit 1
 fi
 
@@ -318,7 +381,7 @@ bind_verified_pgbouncer_candidate
 render_chatbotgo_pgbouncer_config
 require_chatbotgo_pgbouncer_tls
 CHATBOTGO_PGBOUNCER_CONFIG_DIGEST="$(chatbotgo_pgbouncer_config_digest)"
-if (( APP_ONLY == 0 )); then
+if (( APP_ONLY == 0 )) && [[ -z "$RESUME_ACTIVATION" ]]; then
   check_chatbotgo_postgres_secrets
 fi
 
@@ -331,6 +394,16 @@ if [[ -e "$CHATBOTGO_STATE_FILE" || -L "$CHATBOTGO_STATE_FILE" ]]; then
     echo "[chatbotgo-redeploy] $CHATBOTGO_STATE_FILE exists but CHATBOTGO_IMAGE is unreadable or not a plain state value; restore a verified previous state before redeploying" >&2
     exit 1
   fi
+fi
+if [[ -n "$RESUME_ACTIVATION" ]]; then
+  . "$ROOT_DIR/scripts/lib/chatbotgo-resume-activation.sh"
+  prepare_chatbotgo_activation_resume
+  run_chatbotgo_candidate_preflights >/dev/null
+  verify_postgres_runtime_role
+  rm -f -- "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"
+  activate_chatbotgo_candidate >/dev/null
+  log_step "activation resume completed successfully"
+  exit 0
 fi
 if [[ -z "$CURRENT_BOT_IMAGE_ID" ]] && podman container exists chatbotgo-bot; then
   echo "[chatbotgo-redeploy] existing bot without deployment state is not a first installation; restore verified state" >&2
@@ -356,19 +429,7 @@ if (( APP_ONLY == 1 )); then
     exit 1
   fi
   verify_chatbotgo_app_only_revision "$(container_image_label chatbotgo-bot org.opencontainers.image.revision)"
-  if [[ "$(chatbotgo_container_health chatbotgo-postgres)" != healthy ]]; then
-    echo "[chatbotgo-redeploy] app-only requires a healthy chatbotgo-postgres" >&2
-    exit 1
-  fi
-  # app-only도 postgres unit과 host 값을 설치한다. 실행 중 postgres와 설정이 다르면 다음 postgres 재시작(kill·재부팅)이
-  # 검증 없이 그 변경을 적용하므로, 실행 중 이미지 그대로 계산한 digest가 실행 중 label과 같을 때만 진행한다.
-  POSTGRES_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" POSTGRES_IMAGE || true)"
-  CHATBOTGO_POSTGRES_CONFIG_DIGEST="$(chatbotgo_postgres_config_digest)"
-  if [[ "$(chatbotgo_running_postgres_config_digest)" != "$CHATBOTGO_POSTGRES_CONFIG_DIGEST" ]]; then
-    echo "[chatbotgo-redeploy] app-only cannot change the PostgreSQL configuration (unit sources or host values); run a full redeploy" >&2
-    exit 1
-  fi
-  require_unchanged_chatbotgo_pgbouncer
+  require_unchanged_chatbotgo_infra
 else
   log_step "checking PostgreSQL image transition"
   bind_verified_postgres_candidate
@@ -407,14 +468,7 @@ fi
 store_chatbotgo_podman_secret "$CHATBOTGO_MIGRATION_URL_SECRET" "$CHATBOTGO_VALIDATED_MIGRATION_URL"
 reload_chatbotgo_quadlet_units
 
-log_step "validating database TLS in runtime and migrator mounts"
-run_chatbotgo_oneshot chatbotgo-db-transport-preflight.service
-run_chatbotgo_oneshot chatbotgo-db-migrate-preflight.service
-
-if (( INFRA_ONLY == 0 )); then
-  log_step "validating runtime configuration and AI provider readiness"
-  run_chatbotgo_oneshot chatbotgo-bot-preflight.service
-fi
+run_chatbotgo_candidate_preflights
 
 commit_chatbotgo_install
 log_step "stopping chatbotgo before application replacement"
@@ -458,16 +512,7 @@ if (( APP_ONLY == 0 )); then
   fi
 fi
 
-log_step "starting chatbotgo bot"
-write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
-trap stop_chatbotgo_on_activation_failure EXIT
-systemctl unmask chatbotgo-bot.service
-start_chatbotgo_service_healthy chatbotgo-bot.service chatbotgo-bot start
-
-verify_container_binary_build_metadata "bot" chatbotgo-bot "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot"
-verify_running_chatbotgo_candidate_image chatbotgo-bot
-verify_container_image_provenance chatbotgo-bot
-trap - EXIT
+activate_chatbotgo_candidate
 
 log_step "redeploy completed successfully"
 
