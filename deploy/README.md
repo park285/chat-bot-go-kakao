@@ -2,7 +2,7 @@
 
 ## Image
 
-- `docker/Dockerfile`: checksum-verified production target `bot` and explicit sibling-source development target `bot-workspace`. The redeploy helper always builds `bot` with `podman build --platform <target host platform> --target bot`; `bot-workspace` requires manually supplied `shared_go_workspace` and `iris_client_go_workspace` contexts.
+- `docker/Dockerfile`: 운영 target `bot`은 checksum을 검증한 게시 모듈만 사용하며 redeploy helper는 항상 `podman build --platform <target host platform> --target bot`으로 빌드합니다. 개발용 `bot-workspace`에는 `shared_go_workspace`와 `iris_client_go_workspace` build context를 직접 전달해야 합니다. 개발 stage에서만 shared-go root·core·postgres·transport·openai와 iris-client-go를 sibling 소스로 대체하므로 네 하위 모듈의 로컬 수정도 이미지에 반영됩니다. 이 산출물은 운영 pin/checksum 검증을 대신하지 않습니다.
 
 ## Quadlet
 

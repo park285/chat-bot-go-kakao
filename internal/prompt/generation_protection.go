@@ -65,34 +65,28 @@ func NewGenerationProtectionFromInstructions(protectedTexts ...string) (Generati
 
 // 미구성 상태도 거부한다.
 func (p GenerationProtection) Validate(text string) error {
-	if err := p.validate(text, false); err != nil {
+	if err := p.validate(text); err != nil {
 		return fmt.Errorf("validate generated text: %w", err)
 	}
 
 	return nil
 }
 
-// ValidateDecodedStructuredText는 strict schema와 필드별 출력 검사를 이미 통과한
-// 사용자 표시 필드에서 실제 탐지 없는 contextual decode 오탐만 허용합니다.
+// ValidateDecodedStructuredText는 형식 검사를 통과한 표시 필드도 보안 decode가 미완료되면 거부한다.
 func (p GenerationProtection) ValidateDecodedStructuredText(text string) error {
-	if err := p.validate(text, true); err != nil {
+	if err := p.validate(text); err != nil {
 		return fmt.Errorf("validate decoded structured text: %w", err)
 	}
 
 	return nil
 }
 
-func (p GenerationProtection) validate(text string, allowDecodeIncompleteOnly bool) error {
+func (p GenerationProtection) validate(text string) error {
 	if p.guard == nil || p.protectedTextCount == 0 {
 		return ErrGenerationProtectionUnavailable
 	}
 
 	evaluation := p.guard.Check(text)
-	if allowDecodeIncompleteOnly && len(evaluation.ReasonCodes) == 1 &&
-		evaluation.ReasonCodes[0] == outputguard.ReasonDecodeIncomplete && len(evaluation.RuleIDs) == 0 {
-		return nil
-	}
-
 	if evaluation.Decision == outputguard.DecisionBlock {
 		return fmt.Errorf(
 			"validate generated text with request protection: reason_codes=%v rule_ids=%v: %w",

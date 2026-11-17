@@ -146,7 +146,13 @@ verify_production_module_metadata() {
   local metadata="$2"
   local module version sum required
 
-  for module in github.com/park285/shared-go/v2 github.com/park285/iris-client-go/v5; do
+  for module in \
+    github.com/park285/shared-go/v2 \
+    github.com/park285/shared-go/core \
+    github.com/park285/shared-go/postgres \
+    github.com/park285/shared-go/transport \
+    github.com/park285/shared-go/openai \
+    github.com/park285/iris-client-go/v5; do
     version="$(awk -v module="$module" '$1 == module { print $2; exit }' go.mod)"
     sum="$(awk -v module="$module" -v version="$version" '$1 == module && $2 == version { print $3; exit }' go.sum)"
     if [[ -z "$version" || -z "$sum" ]]; then

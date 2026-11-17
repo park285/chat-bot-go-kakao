@@ -17,9 +17,9 @@ import (
 )
 
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
-	runtime, err := runtimekit.BuildRuntimeBootstrap(ctx, cfg)
+	runtime, err := prepareRuntimeBootstrap(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
+		return nil, err
 	}
 
 	app := newBootstrappedApp(cfg, runtime)
@@ -88,6 +88,23 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	startAppBackgroundLoops(ctx, app, bundle, checker, mentionPrune)
 
 	return app, nil
+}
+
+func prepareRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*runtimekit.RuntimeBootstrap, error) {
+	if cfg == nil {
+		return nil, errors.New("app config is required")
+	}
+
+	if err := cfg.PreflightRuntimePools(); err != nil {
+		return nil, fmt.Errorf("preflight app database config: %w", err)
+	}
+
+	runtime, err := runtimekit.BuildRuntimeBootstrap(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
+	}
+
+	return runtime, nil
 }
 
 // 관리 표면(HTTP admin·/ready/runtime·pprof·채팅 명령)은 여기서 한 번 만든 Authorizer의 한도와 감사 로그를 함께 쓴다.

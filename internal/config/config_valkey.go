@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/park285/shared-go/v2/pkg/envutil"
+	"github.com/park285/shared-go/core/envutil"
 )
 
 func applySharedStorageEnvConfig(cfg *Config) error {

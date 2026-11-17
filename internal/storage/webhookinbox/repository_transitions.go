@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
+	"github.com/park285/shared-go/postgres/pgstore"
 )
 
 const decodeFailureDetail = "webhook inbox payload decode failed"

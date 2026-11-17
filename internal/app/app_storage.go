@@ -5,10 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/runtime/lifecycle"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -16,30 +15,15 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 )
 
-// webhook handler 예산(운영 worker profile 35s)보다 짧게 잡아 지연된 statement가 예산 소진 전에 실패하게 한다.
-const runtimeStatementTimeout = "10s"
-
 func openRuntimePool(ctx context.Context, databaseURL string, maxConns int, poolName string, cfg *config.Config, logger *slog.Logger) (*pgxpool.Pool, error) {
-	if maxConns < 2 || int64(maxConns) > 2147483647 {
-		return nil, errors.New("runtime database max connections must be in 2..2147483647 for one reserved control connection")
+	opts, err := cfg.RuntimePoolOptions(maxConns, poolName)
+	if err != nil {
+		return nil, fmt.Errorf("prepare runtime database options: %w", err)
 	}
 
-	pool, err := pgxdb.OpenPoolDSN(ctx, databaseURL, pgxdb.Options{
-		Logger: logger,
-		Pool: pgxdb.PoolConfig{
-			MaxConns:           maxConns,
-			ConnMaxLifetime:    cfg.DatabaseConnMaxLifetime,
-			ConnMaxIdleTime:    cfg.DatabaseConnMaxIdleTime,
-			AcquirePingTimeout: time.Second,
-		},
-		Ping: pgxdb.PingConfig{PingTimeout: 5 * time.Second},
-		RuntimeParams: map[string]string{
-			"statement_timeout": runtimeStatementTimeout,
-			"application_name":  poolName,
-		},
-		CancelRequest: &pgxdb.CancelRequestConfig{CancelRequestDelay: 0, DeadlineDelay: time.Second},
-		AcquirePolicy: &pgxdb.AcquirePolicy{ReservedConns: 1, Timeout: 5 * time.Second},
-	})
+	opts.Logger = logger
+
+	pool, err := pgxdb.OpenPoolDSN(ctx, databaseURL, opts)
 	if err != nil {
 		return nil, fmt.Errorf("open runtime database pool: %w", err)
 	}

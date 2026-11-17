@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func (repository *PostgresRepository) CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) (err error) {

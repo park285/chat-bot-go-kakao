@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
-	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
+	"github.com/park285/shared-go/openai/openaipreset"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
@@ -110,6 +110,7 @@ type sseStreamState struct {
 	webSearchCalls        int
 	citations             ai.CitationMetadata
 	terminalText          string
+	refused               bool
 }
 
 // 실패 이벤트에 사용량이 있으면 멈추기 전에 보존한다.
@@ -153,6 +154,17 @@ func decodeCompletedEvent(state *sseStreamState, payload string) error {
 
 		if err := jsonv2.Unmarshal(event.Response.Status, &status); err != nil || status != responseStatusCompleted {
 			return fmt.Errorf("validate response.completed status: %w", ai.ErrMalformedProviderEnvelope)
+		}
+	}
+
+scanRefusal:
+	for itemIndex := range event.Response.Output {
+		item := &event.Response.Output[itemIndex]
+		for contentIndex := range item.Content {
+			if item.Content[contentIndex].Type == "refusal" {
+				state.refused = true
+				break scanRefusal
+			}
 		}
 	}
 
