@@ -7,6 +7,8 @@
 
 ## 미출시
 
+## v11.0.1 - 2026-11-18
+
 - **공통 라이브러리 경계:** core·postgres·transport·openai의 신규 모듈 import/pin으로 이전했습니다. 게시·출처 검증을 완료한 root `v2.24.0`, postgres `v1.0.1`, core·transport·openai `v1.0.0`을 사용하며 운영 artifact 승급은 별도입니다.
 - **로그·출력 보호:** aggregate 로그를 같은 키의 최소 typed group으로 바꾸고 privacy 필드를 유지합니다. strict 구조화 출력에도 decode 미완료 예외를 제거해 발송·outbox·session 저장 전에 거부합니다. Responses 거절은 empty/refusal 오류 정체성과 breaker 제외를 보존하며 선행 delta를 반환하지 않습니다.
 - **DB 사전 검증:** runtime과 같은 pool 옵션으로 두 DB pool의 DSN·CA·예약 용량을 자원 생성 전에 검사합니다. 원격 연결·인증·SQL 검사를 대신하지 않습니다. Fallback delta: 미완료 출력 허용 예외를 제거했으며 새 fallback은 없습니다.
