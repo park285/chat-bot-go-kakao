@@ -11,6 +11,7 @@
 - PgBouncer 기동 health가 frontend/backend DNS 공개와 Unix peer 준비를 함께 확인합니다. DNS 차단 중 peer liveness는 성공해도 기동 준비는 실패하는 격리 회귀를 추가하며 SQL 재시도나 timeout 변경은 하지 않습니다.
 - 재배포의 bot unmask·기동·최종 검증 실패에는 writer를 다시 mask·정지하고 후보와 이전 복구 입력을 보존합니다. 정지를 확인하지 못하면 원래 실패 코드와 hold 미확인 상태를 보고합니다. PgBouncer 조회 오류를 컨테이너 부재로 오인해 SCRAM 인증 갱신을 진행하던 경로도 차단합니다. 자동 rollback·SQL 재시도는 추가하지 않습니다. Fallback delta: none.
 - `db-migrate --check-database-transport`는 runtime 자격으로 `chatbotgo-pgbouncer:6432`만, migration 자격으로 `postgres:5432`만 수용합니다. 두 경로 모두 선택한 호스트에 대한 `verify-full`과 읽을 수 있는 CA를 요구하며 대체 연결은 허용하지 않습니다.
+- 배포 이미지의 `configs/`는 빌드 호스트의 umask와 관계없이 디렉터리 `0755`, 일반 파일 `0644`로 설치합니다. Quadlet이 이미지 기본 UID 대신 운영 UID로 실행해도 메시지·프롬프트·스키마를 읽을 수 있습니다. 운영 비밀 마운트의 권한은 바꾸지 않습니다.
 
 ## v11.0.1 - 2026-11-18
 
