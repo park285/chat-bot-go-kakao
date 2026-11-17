@@ -176,6 +176,12 @@ func TestNewLoggerPreservesPrivacyThroughBoundGroups(t *testing.T) {
 		t.Fatalf("ReadFile() = %v", err)
 	}
 
+	assertBoundGroupPrivacyLog(t, data)
+}
+
+func assertBoundGroupPrivacyLog(t *testing.T, data []byte) {
+	t.Helper()
+
 	for _, private := range []string{"synthetic-room-private", "synthetic-thread-private", "synthetic-session-private"} {
 		if strings.Contains(string(data), private) {
 			t.Fatal("logger exposed a canonical privacy identifier")
