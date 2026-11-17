@@ -10,6 +10,7 @@
 - **내부 PostgreSQL transaction pooler 배포 준비:** 공통 native PgBouncer `1.26.1-guc1` image를 immutable identity로 검증하고 내부 전용 `chatbotgo-pgbouncer:6432` unit·TLS mount·실제 pool 용량 기반 비밀 없는 설정을 추가합니다. pgx `cache_statement`와 control 예약을 유지하며 runtime/migration endpoint를 분리합니다. 전체·최초 배포는 사전 검사 뒤 writer drain과 pooler 정지를 완료하고 role/auth 정합 → pooler → 현재 runtime 인증 → 직접 migration 순서로 진행합니다. app-only는 infra 변경을 사전 거절하고 writer 정지 뒤 실패에는 자동 rollback 없이 이전 입력을 보존합니다. native 격리 환경에서 prepared backend 교체·동명 동시 사용·재연결, timeout 격리, control 진행과 drain 뒤 인증 회전을 확인했습니다. 운영 비밀·인증서·서비스 변경과 운영 수용은 별도 승인 사항입니다. Fallback delta: none.
 - PgBouncer 기동 health가 frontend/backend DNS 공개와 Unix peer 준비를 함께 확인합니다. DNS 차단 중 peer liveness는 성공해도 기동 준비는 실패하는 격리 회귀를 추가하며 SQL 재시도나 timeout 변경은 하지 않습니다.
 - 재배포의 bot unmask·기동·최종 검증 실패에는 writer를 다시 mask·정지하고 후보와 이전 복구 입력을 보존합니다. 정지를 확인하지 못하면 원래 실패 코드와 hold 미확인 상태를 보고합니다. PgBouncer 조회 오류를 컨테이너 부재로 오인해 SCRAM 인증 갱신을 진행하던 경로도 차단합니다. 자동 rollback·SQL 재시도는 추가하지 않습니다. Fallback delta: none.
+- `db-migrate --check-database-transport`는 runtime 자격으로 `chatbotgo-pgbouncer:6432`만, migration 자격으로 `postgres:5432`만 수용합니다. 두 경로 모두 선택한 호스트에 대한 `verify-full`과 읽을 수 있는 CA를 요구하며 대체 연결은 허용하지 않습니다.
 
 ## v11.0.1 - 2026-11-18
 
