@@ -156,6 +156,10 @@ func TestNewLoggerPreservesPrivacyThroughBoundGroups(t *testing.T) {
 		t.Fatalf("NewLogger() = %v", err)
 	}
 
+	if closer == nil {
+		t.Fatal("NewLogger() returned a nil file closer")
+	}
+
 	logger.With(slog.String("room", "synthetic-room-private")).WithGroup("delivery").Info("privacy_projection",
 		slog.String("thread_id", "synthetic-thread-private"),
 		slog.String("session_thread_id", "synthetic-session-private"),

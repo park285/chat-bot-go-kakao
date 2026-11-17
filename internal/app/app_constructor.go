@@ -17,6 +17,10 @@ import (
 )
 
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
+	if cfg == nil {
+		return nil, errors.New("app config is required")
+	}
+
 	runtime, err := prepareRuntimeBootstrap(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -91,10 +95,6 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 }
 
 func prepareRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*runtimekit.RuntimeBootstrap, error) {
-	if cfg == nil {
-		return nil, errors.New("app config is required")
-	}
-
 	if err := cfg.PreflightRuntimePools(); err != nil {
 		return nil, fmt.Errorf("preflight app database config: %w", err)
 	}
