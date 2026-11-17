@@ -8,6 +8,7 @@
 ## 미출시
 
 - **내부 PostgreSQL transaction pooler 배포 준비:** 공통 native PgBouncer `1.26.1-guc1` image를 immutable identity로 검증하고 내부 전용 `chatbotgo-pgbouncer:6432` unit·TLS mount·실제 pool 용량 기반 비밀 없는 설정을 추가합니다. pgx `cache_statement`와 control 예약을 유지하며 runtime/migration endpoint를 분리합니다. 전체·최초 배포는 사전 검사 뒤 writer drain과 pooler 정지를 완료하고 role/auth 정합 → pooler → 현재 runtime 인증 → 직접 migration 순서로 진행합니다. app-only는 infra 변경을 사전 거절하고 writer 정지 뒤 실패에는 자동 rollback 없이 이전 입력을 보존합니다. native 격리 환경에서 prepared backend 교체·동명 동시 사용·재연결, timeout 격리, control 진행과 drain 뒤 인증 회전을 확인했습니다. 운영 비밀·인증서·서비스 변경과 운영 수용은 별도 승인 사항입니다. Fallback delta: none.
+- PgBouncer 기동 health가 frontend/backend DNS 공개와 Unix peer 준비를 함께 확인합니다. DNS 차단 중 peer liveness는 성공해도 기동 준비는 실패하는 격리 회귀를 추가하며 SQL 재시도나 timeout 변경은 하지 않습니다.
 - **의존성:** shared-go v2.22.2로 올렸습니다. shared-go 코드 변경은 없고 의존성만 함께 올라옵니다. 직접 쓰는 openai-go가 v3.100.0이 되며(새 API 필드·이벤트 추가, 고정 schema 값을 `const`로 표현), puddle v2.2.4(pgx 연결 풀)는 `Close`·`Reset` 뒤에 끝난 연결 생성을 폐기합니다. Fallback delta: none.
 - **의존성:** shared-go v2.22.1로 올렸습니다. shared-go `logging`이 헤더 자격 증명(`Authorization`·`Proxy-Authorization`·`cookie` 등)의 따옴표 없는 값을 줄 끝까지 가립니다. 이 저장소는 `openaipreset.New`와 `PruneNonce`를 쓰지 않으므로 provider 응답 1 MiB·출력 토큰 상한과 nonce prune 변경은 적용되지 않고, provider 오류 문자열은 저장소의 `providerStatusError` 형식 그대로입니다. Fallback delta: none.
 

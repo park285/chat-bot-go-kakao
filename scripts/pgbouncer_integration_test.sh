@@ -194,10 +194,10 @@ start_pooler() {
     "$pool_image" >/dev/null
   local healthy=false
   for _ in {1..30}; do
-    if podman --remote=false exec "$pooler" psql -X -w -h /tmp -p 6432 -U pgbouncer -d pgbouncer -c 'SHOW VERSION' >"$fixture/health.log" 2>&1; then healthy=true; break; fi
+    if podman --remote=false exec "$pooler" /usr/local/bin/pgbouncer-startup-health chatbotgo-pgbouncer postgres >"$fixture/health.log" 2>&1; then healthy=true; break; fi
     sleep 1
   done
-  [[ "$healthy" == true ]] || { cat "$fixture/health.log" >&2; echo 'Native PgBouncer peer health failed.' >&2; return 1; }
+  [[ "$healthy" == true ]] || { cat "$fixture/health.log" >&2; echo 'Native PgBouncer startup health failed.' >&2; return 1; }
 }
 runtime_check() {
   podman --remote=false exec -i --env-file "$fixture/$1.env" "$server" sh \
@@ -216,9 +216,33 @@ runtime_check() {
     }
   echo 'PASS actual pooled runtime-check' | tee -a "$diagnostics/result.log"
 }
+check_startup_dns_readiness() {
+  local pooler_pid
+  pooler_pid="$(podman --remote=false inspect --format '{{.State.Pid}}' "$pooler")"
+  [[ "$pooler_pid" =~ ^[1-9][0-9]*$ ]] || { echo 'Pooler network namespace is unavailable.' >&2; return 1; }
+  # fixture의 pooler netns만 막으므로 실패 시에도 container 정리가 이 규칙을 회수한다.
+  podman --remote=false unshare nsenter -t "$pooler_pid" -n nft -f - <<'NFT'
+table inet pgbouncer_startup_dns_test {
+  chain output {
+    type filter hook output priority -300; policy accept;
+    udp dport 53 reject
+    tcp dport 53 reject with tcp reset
+  }
+}
+NFT
+  podman --remote=false exec "$pooler" psql -X -w -h /tmp -p 6432 -U pgbouncer -d pgbouncer -Atc 'SHOW VERSION' >/dev/null
+  if podman --remote=false exec "$pooler" /usr/local/bin/pgbouncer-startup-health chatbotgo-pgbouncer postgres >"$fixture/dns-health.log" 2>&1; then
+    echo 'Startup health accepted an unavailable DNS path.' >&2; return 1
+  fi
+  podman --remote=false unshare nsenter -t "$pooler_pid" -n nft delete table inet pgbouncer_startup_dns_test
+  podman --remote=false exec "$pooler" /usr/local/bin/pgbouncer-startup-health chatbotgo-pgbouncer postgres >/dev/null
+  echo 'PASS startup health rejects unavailable DNS while peer liveness remains ready' | tee -a "$diagnostics/result.log"
+}
 containers+=("$pooler")
 phase=pooler-start
 start_pooler
+phase=dns-startup-readiness
+check_startup_dns_readiness
 phase=certificate-boundaries
 client 172.24.255.254 auth
 client 172.24.10.11 wrong-source
