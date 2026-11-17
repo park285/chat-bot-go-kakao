@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/park285/shared-go/openai/openaipreset"
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
-	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )

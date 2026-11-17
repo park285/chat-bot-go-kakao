@@ -3,8 +3,8 @@ package main
 import (
 	"errors"
 
-	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
-	"github.com/park285/shared-go/v2/pkg/envutil"
+	"github.com/park285/shared-go/core/envutil"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func checkDatabaseTransport(selector string) error {

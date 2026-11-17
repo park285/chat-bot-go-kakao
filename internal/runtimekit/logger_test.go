@@ -142,3 +142,82 @@ func TestNewLoggerRejectsUnknownFormat(t *testing.T) {
 		t.Fatalf("NewLogger() error = %v, want invalid log format", err)
 	}
 }
+
+func TestNewLoggerPreservesPrivacyThroughBoundGroups(t *testing.T) {
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	dir := t.TempDir()
+
+	logger, closer, err := NewLogger(slog.LevelInfo, "json", dir, "privacy.log",
+		LogRotation{MaxSizeMB: 5, MaxBackups: 5, MaxAgeDays: 30, Compress: true})
+	if err != nil {
+		t.Fatalf("NewLogger() = %v", err)
+	}
+
+	if closer == nil {
+		t.Fatal("NewLogger() returned a nil file closer")
+	}
+
+	logger.With(slog.String("room", "synthetic-room-private")).WithGroup("delivery").Info("privacy_projection",
+		slog.String("thread_id", "synthetic-thread-private"),
+		slog.String("session_thread_id", "synthetic-session-private"),
+		slog.String("request_id", "request-visible"),
+		slog.GroupAttrs("families", slog.Int("count", 2)),
+	)
+
+	if closeErr := closer.Close(); closeErr != nil {
+		t.Fatalf("Close() = %v", closeErr)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, "privacy.log")) //nolint:gosec // 테스트가 소유한 임시 디렉터리의 고정 파일만 읽는다.
+	if err != nil {
+		t.Fatalf("ReadFile() = %v", err)
+	}
+
+	assertBoundGroupPrivacyLog(t, data)
+}
+
+func assertBoundGroupPrivacyLog(t *testing.T, data []byte) {
+	t.Helper()
+
+	for _, private := range []string{"synthetic-room-private", "synthetic-thread-private", "synthetic-session-private"} {
+		if strings.Contains(string(data), private) {
+			t.Fatal("logger exposed a canonical privacy identifier")
+		}
+	}
+
+	var record struct {
+		Message  string `json:"msg"`
+		Delivery struct {
+			RequestID string `json:"request_id"`
+			Families  struct {
+				Count int `json:"count"`
+			} `json:"families"`
+		} `json:"delivery"`
+	}
+
+	scanner := bufio.NewScanner(strings.NewReader(string(data)))
+	for scanner.Scan() {
+		if jsonErr := jsonv2.Unmarshal(scanner.Bytes(), &record); jsonErr != nil {
+			t.Fatalf("decode privacy log: %v", jsonErr)
+		}
+
+		if record.Message != "privacy_projection" {
+			continue
+		}
+
+		if record.Delivery.RequestID != "request-visible" || record.Delivery.Families.Count != 2 {
+			t.Fatalf("logger dropped scalar projection: %+v", record)
+		}
+
+		return
+	}
+
+	if scanErr := scanner.Err(); scanErr != nil {
+		t.Fatalf("scan privacy log: %v", scanErr)
+	}
+
+	t.Fatal("privacy projection record was not written")
+}

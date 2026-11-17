@@ -18,6 +18,10 @@ func (c *Config) ValidateBot() error {
 		return fmt.Errorf("validate bot config: %w", err)
 	}
 
+	if err := c.PreflightRuntimePools(); err != nil {
+		return fmt.Errorf("validate bot database config: %w", err)
+	}
+
 	return nil
 }
 

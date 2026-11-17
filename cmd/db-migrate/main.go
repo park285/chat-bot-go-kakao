@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+	"github.com/park285/shared-go/core/envutil"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	sharedmigrate "github.com/park285/shared-go/v2/pkg/dbmigrate"
-	"github.com/park285/shared-go/v2/pkg/envutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
+	"github.com/park285/shared-go/postgres/pgstore"
 )
 
 // claim 뒤 단계가 실패하면 runtime에 넘기는 항목만 processing으로 남고, 나머지는 같은 token으로 즉시

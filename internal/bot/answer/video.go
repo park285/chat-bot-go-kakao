@@ -144,13 +144,16 @@ func (e GenerationEngine) selectVideoProcessing(
 	}
 
 	processing := make([]ai.VideoProcessing, len(durations))
-	seconds := make([]int64, len(durations))
+
+	var totalDuration time.Duration
+
 	agentic := 0
 	agenticAllowed := req.InputVideoClip.IsZero() && estimator.SupportsAgenticVideo(req.Model)
 
 	for i, duration := range durations {
 		processing[i] = ai.VideoProcessingStatic
-		seconds[i] = int64(duration / time.Second)
+
+		totalDuration += duration
 
 		if agenticAllowed && duration >= agenticVideoMinDuration {
 			processing[i] = ai.VideoProcessingAgentic
@@ -168,7 +171,7 @@ func (e GenerationEngine) selectVideoProcessing(
 
 	attrs := []slog.Attr{
 		slog.Duration("elapsed", time.Since(startedAt)),
-		slog.Any("video_duration_seconds", seconds),
+		slog.GroupAttrs("video_duration_seconds", slog.Int64("total", int64(totalDuration/time.Second)), slog.Int("count", len(durations))),
 		slog.Int("agentic_videos", agentic),
 		slog.Int("static_videos", len(processing)-agentic),
 		slog.Float64("video_fps", req.InputVideoFPS),

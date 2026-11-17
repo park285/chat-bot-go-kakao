@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/park285/shared-go/v2/pkg/envutil"
+	"github.com/park285/shared-go/core/envutil"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"

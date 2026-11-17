@@ -154,6 +154,12 @@ func TestGenerationProtectionKeepsDecodeIncompleteFailClosed(t *testing.T) {
 	}
 
 	output.WriteString("https://source.invalid/path?utm_source=openai")
+
+	evaluation := protection.guard.Check(output.String())
+	require.Equal(t, []outputguard.ReasonCode{outputguard.ReasonDecodeIncomplete}, evaluation.ReasonCodes)
+	require.Empty(t, evaluation.RuleIDs)
+	require.ErrorIs(t, protection.ValidateDecodedStructuredText(output.String()), outputguard.ErrRestrictedGeneratedText)
+	require.NoError(t, protection.ValidateDecodedStructuredText("일반적인 답변입니다."))
 	require.ErrorIs(t, protection.Validate(output.String()), outputguard.ErrRestrictedGeneratedText)
 }
 
