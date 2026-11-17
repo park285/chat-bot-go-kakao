@@ -114,7 +114,7 @@ chatbotgo_pgbouncer_config_digest() {
 
 stage_chatbotgo_pgbouncer_config() {
   local candidate="${CHATBOTGO_PGBOUNCER_CONFIG_DIR}.candidate"
-  install -d -m 0755 -- "$candidate"
+  install -Z -d -m 0755 -- "$candidate"
   printf '%s\n' "$CHATBOTGO_PGBOUNCER_CONFIG" >"$candidate/pgbouncer.ini"
   cp -- "$ROOT_DIR/deploy/pgbouncer/pg_hba.conf" "$ROOT_DIR/deploy/pgbouncer/stats-users.txt" "$candidate/"
   chmod 0644 -- "$candidate/pgbouncer.ini" "$candidate/pg_hba.conf" "$candidate/stats-users.txt"

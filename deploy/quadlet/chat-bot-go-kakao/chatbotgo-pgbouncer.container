@@ -12,7 +12,7 @@ UserNS=auto:size=65536
 Network=chatbotgo.network
 NetworkAlias=chatbotgo-pgbouncer
 IP=172.24.255.254
-Volume=/var/lib/chat-bot-go-kakao/pgbouncer:/etc/pgbouncer:ro,Z
+Volume=/var/lib/chat-bot-go-kakao/pgbouncer:/etc/pgbouncer:ro
 Volume=/etc/stack-secrets/chatbotgo/pgbouncer:/run/chatbotgo/pgbouncer:ro,idmap
 Volume=/etc/stack-secrets/chatbotgo/certs/iris-ca.pem:/run/chatbotgo/certs/iris-ca.pem:ro,idmap
 ReadOnly=true
