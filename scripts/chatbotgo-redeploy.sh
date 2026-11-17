@@ -15,6 +15,7 @@ CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRI
 . "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-image-candidate.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-quadlet.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-pgbouncer.sh"
 
 usage() {
   cat <<'USAGE'
@@ -22,13 +23,12 @@ Usage: sudo scripts/chatbotgo-redeploy.sh [options]
 
 rootful Podman + Quadlet(/etc/containers/systemd/chat-bot-go-kakao) 배포다.
 순서: candidate provenance·platform 검증 → Quadlet 설치 → DB transport·AI 사전 검사 → bot 정지
-→ postgres healthy·롤 정합·PG18 계약 → migration → bot 재생성·이미지 확인.
+→ postgres healthy·롤 정합·PG18 계약 → pooler healthy·runtime 인증 → 직접 migration → bot 재생성·이미지 확인.
 
 Options:
   --no-build       기존 이미지(localhost/chat-bot-go-kakao-chatbotgo-bot:local)를 재사용
-  --app-only       검증된 기존 postgres/schema를 유지하고 bot만 교체(--no-build 필수)
-  --infra-only     Quadlet 설치와 postgres 기동·롤 정합·PG18 계약까지만 하고 bot은 건드리지 않음
-                   (새 호스트에서 restore 전에 빈 DB를 준비할 때 사용)
+  --app-only       검증된 기존 postgres·pooler/schema를 유지하고 bot만 교체(--no-build 필수)
+  --infra-only     writer가 없는 호스트에서 postgres·pooler·인증까지만 준비(bot은 mask 유지)
   --no-cache       layer cache 없이 이미지 재빌드
   --follow-logs    배포 성공 후 bot journal follow
   -h, --help       도움말
@@ -108,11 +108,10 @@ run_postgres18_runtime_contract() {
   fi
 }
 
-# postgres healthcheck는 생존만 본다. runtime role의 루프백 TLS(scram) 인증과 확장은 여기서 확인한다.
-# exec는 podman secret을 매번 새로 읽으므로 방금 맞춘 role 비밀번호와 같은 값으로 검사한다.
+# 기존 PostgreSQL secret을 exec 안에서 읽고 pooler frontend의 현재 TLS/SCRAM 인증을 확인한다.
 verify_postgres_runtime_role() {
   if ! podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh; then
-    echo "[chatbotgo-redeploy] PostgreSQL runtime role check failed (loopback TLS authentication or pg_stat_statements); refusing redeploy" >&2
+    echo "[chatbotgo-redeploy] PostgreSQL runtime role check failed (pooled TLS authentication or pg_stat_statements); refusing redeploy" >&2
     return 1
   fi
 }
@@ -120,7 +119,6 @@ verify_postgres_runtime_role() {
 reconcile_postgres_roles() {
   log_step "reconciling PostgreSQL runtime and migration roles"
   podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh
-  verify_postgres_runtime_role
   log_step "PostgreSQL 18 runtime contract preflight"
   run_postgres18_runtime_contract
 }
@@ -140,7 +138,7 @@ restore_chatbotgo_install_on_failure() {
 # writer 정지 전 단계를 모두 통과했다. 이후 실패는 bot을 mask한 채 운영자 복구로 넘기므로 되돌리지 않는다.
 commit_chatbotgo_install() {
   trap - EXIT
-  discard_previous_chatbotgo_install
+  preserve_previous_chatbotgo_install
 }
 
 build_chatbotgo_candidate_image() {
@@ -163,6 +161,8 @@ write_chatbotgo_state() {
     "IRIS_PEER_IPV4=${IRIS_PEER_IPV4}" \
     "POSTGRES_IMAGE=${POSTGRES_IMAGE_ID}" \
     "CHATBOTGO_POSTGRES_CONFIG_DIGEST=${CHATBOTGO_POSTGRES_CONFIG_DIGEST}" \
+    "PGBOUNCER_IMAGE=${PGBOUNCER_IMAGE_ID}" \
+    "CHATBOTGO_PGBOUNCER_CONFIG_DIGEST=${CHATBOTGO_PGBOUNCER_CONFIG_DIGEST}" \
     "CHATBOTGO_IMAGE=$1" \
     "CHATBOTGO_CANDIDATE_IMAGE=${CHATBOTGO_CANDIDATE_IMAGE_ID}"
 }
@@ -285,7 +285,7 @@ resolve_inventory_addresses
 validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"
 validate_rendered_env_file "$CHATBOTGO_MIGRATOR_ENV_FILE"
 require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"
-require_direct_infra_endpoints "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
+require_runtime_infra_endpoints "$CHATBOTGO_BOT_ENV_FILE"
 require_runtime_secret_files "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE"
 configure_chatbotgo_build_metadata "$ROOT_DIR"
 CHATBOTGO_TARGET_PLATFORM="$(chatbotgo_host_platform)"
@@ -301,6 +301,10 @@ fi
 
 resolve_and_bind_chatbotgo_candidate_image
 render_chatbotgo_bot_interpolated_env
+bind_verified_pgbouncer_candidate
+render_chatbotgo_pgbouncer_config
+require_chatbotgo_pgbouncer_tls
+CHATBOTGO_PGBOUNCER_CONFIG_DIGEST="$(chatbotgo_pgbouncer_config_digest)"
 if (( APP_ONLY == 0 )); then
   check_chatbotgo_postgres_secrets
 fi
@@ -314,6 +318,14 @@ if [[ -e "$CHATBOTGO_STATE_FILE" || -L "$CHATBOTGO_STATE_FILE" ]]; then
     echo "[chatbotgo-redeploy] $CHATBOTGO_STATE_FILE exists but CHATBOTGO_IMAGE is unreadable or not a plain state value; restore a verified previous state before redeploying" >&2
     exit 1
   fi
+fi
+if [[ -z "$CURRENT_BOT_IMAGE_ID" ]] && podman container exists chatbotgo-bot; then
+  echo "[chatbotgo-redeploy] existing bot without deployment state is not a first installation; restore verified state" >&2
+  exit 1
+fi
+CHATBOTGO_RETAIN_ROLLBACK=0
+if [[ "$(systemctl show -p LoadState --value chatbotgo-bot.service 2>/dev/null || true)" == masked ]]; then
+  CHATBOTGO_RETAIN_ROLLBACK=1
 fi
 if (( INFRA_ONLY == 1 )) && [[ -n "$CURRENT_BOT_IMAGE_ID" ]] &&
   [[ "$(systemctl show -p LoadState --value chatbotgo-bot.service 2>/dev/null || true)" != masked ]]; then
@@ -335,7 +347,6 @@ if (( APP_ONLY == 1 )); then
     echo "[chatbotgo-redeploy] app-only requires a healthy chatbotgo-postgres" >&2
     exit 1
   fi
-  verify_postgres_runtime_role
   # app-only도 postgres unit과 host 값을 설치한다. 실행 중 postgres와 설정이 다르면 다음 postgres 재시작(kill·재부팅)이
   # 검증 없이 그 변경을 적용하므로, 실행 중 이미지 그대로 계산한 digest가 실행 중 label과 같을 때만 진행한다.
   POSTGRES_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" POSTGRES_IMAGE || true)"
@@ -344,6 +355,7 @@ if (( APP_ONLY == 1 )); then
     echo "[chatbotgo-redeploy] app-only cannot change the PostgreSQL configuration (unit sources or host values); run a full redeploy" >&2
     exit 1
   fi
+  require_unchanged_chatbotgo_pgbouncer
 else
   log_step "checking PostgreSQL image transition"
   bind_verified_postgres_candidate
@@ -362,48 +374,75 @@ if [[ -z "$CURRENT_BOT_IMAGE_ID" ]]; then
   # 않도록 unit을 처음 읽기 전에 mask한다(--now 없음). 정상 배포가 새 bot을 기동하기 직전에만 unmask한다.
   systemctl mask chatbotgo-bot.service
 fi
-write_chatbotgo_state "${CURRENT_BOT_IMAGE_ID:-$CHATBOTGO_CANDIDATE_IMAGE_ID}"
+# 기존 infra의 자동 재시작은 아직 후보 image·설정을 읽으면 안 된다.
+if [[ -n "$CURRENT_BOT_IMAGE_ID" ]]; then
+  (
+    POSTGRES_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" POSTGRES_IMAGE)"
+    CHATBOTGO_POSTGRES_CONFIG_DIGEST="$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_POSTGRES_CONFIG_DIGEST)"
+    PGBOUNCER_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" PGBOUNCER_IMAGE || printf '%s' "$PGBOUNCER_IMAGE_ID")"
+    CHATBOTGO_PGBOUNCER_CONFIG_DIGEST="$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_PGBOUNCER_CONFIG_DIGEST || printf '%s' "$CHATBOTGO_PGBOUNCER_CONFIG_DIGEST")"
+    write_chatbotgo_state "$CURRENT_BOT_IMAGE_ID"
+  )
+else
+  write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
+fi
 # 실행 중 bot이 읽는 파일은 writer 정지 뒤에 바꾼다. 사전 검사는 후보 파일을 읽는다.
 write_chatbotgo_bot_interpolated_env "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"
+if (( APP_ONLY == 0 )); then
+  stage_chatbotgo_pgbouncer_config
+fi
 store_chatbotgo_podman_secret "$CHATBOTGO_MIGRATION_URL_SECRET" "$CHATBOTGO_VALIDATED_MIGRATION_URL"
 reload_chatbotgo_quadlet_units
-
-POSTGRES_PREPARED=0
-if (( APP_ONLY == 0 )) && { (( INFRA_ONLY == 1 )) || ! systemctl is-active --quiet chatbotgo-postgres.service; }; then
-  # 첫 배포나 restore 준비에서는 사전 검사가 접속할 DB가 먼저 있어야 한다. bot writer는 아직 없다.
-  log_step "starting PostgreSQL before preflight"
-  store_chatbotgo_postgres_secrets
-  ensure_chatbotgo_postgres
-  reconcile_postgres_roles
-  POSTGRES_PREPARED=1
-fi
-
-if (( INFRA_ONLY == 1 )); then
-  commit_chatbotgo_install
-  log_step "--infra-only: PostgreSQL is ready; bot was not touched"
-  exit 0
-fi
 
 log_step "validating database TLS in runtime and migrator mounts"
 run_chatbotgo_oneshot chatbotgo-db-transport-preflight.service
 run_chatbotgo_oneshot chatbotgo-db-migrate-preflight.service
 
-log_step "validating runtime configuration and AI provider readiness"
-run_chatbotgo_oneshot chatbotgo-bot-preflight.service
+if (( INFRA_ONLY == 0 )); then
+  log_step "validating runtime configuration and AI provider readiness"
+  run_chatbotgo_oneshot chatbotgo-bot-preflight.service
+fi
 
 commit_chatbotgo_install
 log_step "stopping chatbotgo before application replacement"
 stop_chatbotgo_writer
-activate_chatbotgo_bot_interpolated_env "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE"
+write_chatbotgo_state "${CURRENT_BOT_IMAGE_ID:-$CHATBOTGO_CANDIDATE_IMAGE_ID}"
+if (( INFRA_ONLY == 0 )); then
+  activate_chatbotgo_bot_interpolated_env "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE"
+fi
 
 if (( APP_ONLY == 0 )); then
-  if (( POSTGRES_PREPARED == 0 )); then
-    log_step "applying PostgreSQL configuration"
-    store_chatbotgo_postgres_secrets
-    ensure_chatbotgo_postgres
-    reconcile_postgres_roles
+  # 같은 비밀번호 bootstrap도 SCRAM salt를 바꾼다. 기존 frontend proof를 남긴 채 backend만 재연결하면 안 된다.
+  systemctl stop chatbotgo-pgbouncer.service
+  if podman container exists chatbotgo-pgbouncer; then
+    case "$(podman inspect --format '{{.State.Status}}' chatbotgo-pgbouncer 2>/dev/null || true)" in
+      created|exited|stopped) ;;
+      *)
+        echo "[chatbotgo-redeploy] PgBouncer stop is unconfirmed; refusing to reset SCRAM credentials" >&2
+        exit 1
+        ;;
+    esac
   fi
+  log_step "applying PostgreSQL configuration"
+  store_chatbotgo_postgres_secrets
+  ensure_chatbotgo_postgres
+  reconcile_postgres_roles
+  activate_chatbotgo_pgbouncer_config
+  preserve_previous_chatbotgo_install
+  start_chatbotgo_service_healthy chatbotgo-pgbouncer.service chatbotgo-pgbouncer start
+  if [[ "$(podman inspect --format '{{.Image}}' chatbotgo-pgbouncer)" != "${PGBOUNCER_IMAGE_ID#sha256:}" ]]; then
+    echo "[chatbotgo-redeploy] running PgBouncer differs from the bound immutable image" >&2
+    exit 1
+  fi
+fi
+verify_postgres_runtime_role
 
+if (( INFRA_ONLY == 1 )); then
+  log_step "--infra-only: PostgreSQL and PgBouncer are ready; bot remains masked"
+  exit 0
+fi
+
+if (( APP_ONLY == 0 )); then
   log_step "running schema migration"
   if ! run_chatbotgo_oneshot chatbotgo-db-migrate.service; then
     echo "[chatbotgo-redeploy] migration failed or its outcome is unknown; bot remains stopped for operator recovery, do not rerun blindly" >&2

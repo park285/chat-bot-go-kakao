@@ -12,6 +12,7 @@ CHATBOTGO_QUADLET_GENERATOR="${CHATBOTGO_QUADLET_GENERATOR:-/usr/libexec/podman/
 # helper가 설치 뒤 load 여부를 확인하는 generated unit 목록이다.
 CHATBOTGO_QUADLET_UNITS=(
   chatbotgo-postgres.service
+  chatbotgo-pgbouncer.service
   chatbotgo-db-transport-preflight.service
   chatbotgo-db-migrate-preflight.service
   chatbotgo-bot-preflight.service
@@ -165,6 +166,10 @@ chatbotgo_postgres_config_digest() {
       printf '%s\0' "$file"
       cat -- "${CHATBOTGO_QUADLET_SOURCE_DIR}/${file}"
     done
+    while IFS= read -r -d '' file; do
+      printf '%s\0' "${file#"$ROOT_DIR/"}"
+      cat -- "$file"
+    done < <(find "$ROOT_DIR/deploy/postgres" "$ROOT_DIR/scripts/init-db" -type f -print0 | sort -z)
     printf '%s\0' \
       "POSTGRES_IMAGE=${POSTGRES_IMAGE_ID}" \
       "TAILSCALE_BIND_IP=${TAILSCALE_BIND_IP}" \
@@ -214,6 +219,12 @@ keep_previous_chatbotgo_host_files() {
   if [[ ! -e "${CHATBOTGO_STATE_FILE}.previous" && -e "$CHATBOTGO_STATE_FILE" ]]; then
     cp -p -- "$CHATBOTGO_STATE_FILE" "${CHATBOTGO_STATE_FILE}.previous"
   fi
+  if [[ ! -e "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.previous" && -e "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" ]]; then
+    cp -p -- "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.previous"
+  fi
+  if [[ ! -e "${CHATBOTGO_STATE_DIR}/pgbouncer.previous" && -d "${CHATBOTGO_STATE_DIR}/pgbouncer" ]]; then
+    cp -a -- "${CHATBOTGO_STATE_DIR}/pgbouncer" "${CHATBOTGO_STATE_DIR}/pgbouncer.previous"
+  fi
 }
 
 # writer 정지 전 단계가 실패하면 실행 중 bot이 다음 재시작·재부팅 때 거부된 설정으로 뜨지 않도록 이전 unit·state로
@@ -227,16 +238,38 @@ restore_previous_chatbotgo_install() {
     mv -- "$previous" "$CHATBOTGO_QUADLET_DIR" || return 1
   fi
   rm -f -- "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate" || return 1
+  rm -rf -- "${CHATBOTGO_STATE_DIR}/pgbouncer.candidate" || return 1
+  if [[ -e "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.previous" ]]; then
+    mv -f -- "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.previous" "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" || return 1
+  fi
   if [[ -e "${CHATBOTGO_STATE_FILE}.previous" ]]; then
     mv -f -- "${CHATBOTGO_STATE_FILE}.previous" "$CHATBOTGO_STATE_FILE" || return 1
   fi
   systemctl daemon-reload
 }
 
-# writer 정지 전 단계를 모두 통과한 뒤에만 이전본을 지운다.
-discard_previous_chatbotgo_install() {
-  rm -rf -- "$(chatbotgo_previous_quadlet_dir)"
-  rm -f -- "${CHATBOTGO_STATE_FILE}.previous"
+# writer 정지 뒤에는 자동 복원하지 않고 직전 설치본을 운영자 복구용으로 보존한다.
+preserve_previous_chatbotgo_install() {
+  local previous item
+  previous="$(chatbotgo_previous_quadlet_dir)"
+  if [[ -d "$previous" ]]; then
+    if [[ "${CHATBOTGO_RETAIN_ROLLBACK:-0}" == 1 && -d "${previous}.rollback" ]]; then
+      rm -rf -- "$previous"
+    else
+      rm -rf -- "${previous}.rollback"
+      mv -- "$previous" "${previous}.rollback"
+    fi
+  fi
+  for item in "$CHATBOTGO_STATE_FILE" "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" "${CHATBOTGO_STATE_DIR}/pgbouncer"; do
+    if [[ -e "${item}.previous" ]]; then
+      if [[ "${CHATBOTGO_RETAIN_ROLLBACK:-0}" == 1 && -e "${item}.rollback" ]]; then
+        rm -rf -- "${item}.previous"
+      else
+        rm -rf -- "${item}.rollback"
+        mv -- "${item}.previous" "${item}.rollback"
+      fi
+    fi
+  done
 }
 
 reload_chatbotgo_quadlet_units() {
@@ -328,8 +361,7 @@ chatbotgo_running_postgres_config_digest() {
   podman inspect --format '{{index .Config.Labels "io.iris.config-digest"}}' chatbotgo-postgres 2>/dev/null || true
 }
 
-# --infra-only는 bot이 실행 중일 때도 여기서 postgres를 restart한다. bot unit은 postgres와 After=로 순서만 묶으므로
-# 이 restart가 bot restart로 번지지 않는다('bot은 건드리지 않음' 계약).
+# writer가 정지한 뒤에만 PostgreSQL 설정을 적용한다.
 ensure_chatbotgo_postgres() {
   local current=""
 

@@ -49,6 +49,8 @@ HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target re
 
 metadata(`chatbotgo-metadata`, 기본 max 8)와 quota(`chatbotgo-quota`, 기본 max 4)는 각각 기존 단일 pool 안에 control 연결 1개를 예약합니다. 따라서 두 환경 설정 `DATABASE_MAX_OPEN_CONNS`·`DATABASE_QUOTA_MAX_OPEN_CONNS`는 모두 2 이상이어야 하며 min 0은 유지합니다. worker 수와 연결 수의 비율로 제한하거나 pool 크기를 자동으로 올리지 않습니다. LLM 실행 중에는 DB 연결을 계속 점유하지 않습니다.
 
+운영 runtime은 내부 `chatbotgo-pgbouncer:6432`의 transaction pooler를 사용하고 migration은 `postgres:5432`로 직접 연결합니다. 둘 다 verify-full TLS가 필요합니다. 공통 native PgBouncer 1.26.1은 `max_prepared_statements=200`으로 pgx `cache_statement`를 유지합니다. backend cap은 두 실제 pool max의 합계+runtime check 1개(기본 13), 별도 인증 DB cap은 1입니다. 일반 acquire 5초와 pooler backend queue 5초는 별도 제한이며 startup statement timeout 10초·control 예약을 바꾸지 않습니다. [배포 계약](deploy/README.md#internal-transaction-pooler)은 비밀 복사 없는 auth lookup, TLS 준비, writer/pooler 정지 순서와 활성화 전 실제 prepared-statement 검증을 정의합니다. 이 소스 준비는 운영 전환 완료를 뜻하지 않습니다.
+
 일반 획득은 shared-go `pgxdb.AcquirePolicy`가 실제 pool acquire 전에 max−1개로 제한합니다. semaphore 대기와 물리 연결 획득을 합친 제한은 5초이며 더 이른 호출자 deadline을 지킵니다. SQL 실행 제한 10초와 기존 개별 정리 예산·분리된 rollback 5초는 별개입니다. transaction은 commit/rollback까지, rows는 close/소진까지 일반 permit을 보유합니다. 기존 pgx pool wait 통계는 native pool 대기만 재며 이 외부 gate 대기는 포함하지 않지만, worker deadline에는 gate 대기도 포함됩니다.
 
 | Pool | 예약 용량을 사용하는 짧은 기존 정산 호출 | 일반 용량을 사용하는 작업 |
