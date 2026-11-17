@@ -141,6 +141,19 @@ commit_chatbotgo_install() {
   preserve_previous_chatbotgo_install
 }
 
+# migration 이후에는 이전 이미지로 복원하지 않고 실패한 후보 writer만 정지한다.
+stop_chatbotgo_on_activation_failure() {
+  local status=$?
+
+  (( status != 0 )) || return 0
+  trap - EXIT
+  echo "[chatbotgo-redeploy] candidate activation failed; stopping and masking the writer" >&2
+  if ! stop_chatbotgo_writer; then
+    echo "[chatbotgo-redeploy] writer hold is unconfirmed; inspect the unit and container before recovery" >&2
+  fi
+  exit "$status"
+}
+
 build_chatbotgo_candidate_image() {
   local -a args=(build --platform "$CHATBOTGO_TARGET_PLATFORM" -f "$ROOT_DIR/deploy/docker/Dockerfile" --target bot
     --build-arg "VERSION=${VERSION}" --build-arg "REVISION=${REVISION}" --build-arg "CREATED=${CREATED}"
@@ -414,14 +427,9 @@ fi
 if (( APP_ONLY == 0 )); then
   # 같은 비밀번호 bootstrap도 SCRAM salt를 바꾼다. 기존 frontend proof를 남긴 채 backend만 재연결하면 안 된다.
   systemctl stop chatbotgo-pgbouncer.service
-  if podman container exists chatbotgo-pgbouncer; then
-    case "$(podman inspect --format '{{.State.Status}}' chatbotgo-pgbouncer 2>/dev/null || true)" in
-      created|exited|stopped) ;;
-      *)
-        echo "[chatbotgo-redeploy] PgBouncer stop is unconfirmed; refusing to reset SCRAM credentials" >&2
-        exit 1
-        ;;
-    esac
+  if ! require_chatbotgo_container_stopped chatbotgo-pgbouncer; then
+    echo "[chatbotgo-redeploy] PgBouncer stop is unconfirmed; refusing to reset SCRAM credentials" >&2
+    exit 1
   fi
   log_step "applying PostgreSQL configuration"
   store_chatbotgo_postgres_secrets
@@ -452,12 +460,14 @@ fi
 
 log_step "starting chatbotgo bot"
 write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
+trap stop_chatbotgo_on_activation_failure EXIT
 systemctl unmask chatbotgo-bot.service
 start_chatbotgo_service_healthy chatbotgo-bot.service chatbotgo-bot start
 
 verify_container_binary_build_metadata "bot" chatbotgo-bot "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot"
 verify_running_chatbotgo_candidate_image chatbotgo-bot
 verify_container_image_provenance chatbotgo-bot
+trap - EXIT
 
 log_step "redeploy completed successfully"
 

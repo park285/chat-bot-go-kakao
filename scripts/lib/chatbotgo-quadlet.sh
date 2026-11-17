@@ -376,22 +376,33 @@ ensure_chatbotgo_postgres() {
   start_chatbotgo_service_healthy chatbotgo-postgres.service chatbotgo-postgres start
 }
 
-# Quadlet ExecStop가 컨테이너를 지운다. 남은 컨테이너가 실행 상태면 writer 정지를 증명할 수 없다.
-# compose restart: unless-stopped처럼 정지한 writer가 재부팅 뒤에도 정지 상태로 남도록 mask한다.
-# migration 실패·결과 미상이면 mask가 남아 이전 이미지가 부팅 때 기동하지 않는다. 새 bot 기동 직전에만 unmask한다.
-stop_chatbotgo_writer() {
-  local status
+# podman exists의 1만 부재이며 조회 오류를 정지 증거로 삼지 않는다.
+require_chatbotgo_container_stopped() {
+  local container="$1" status
 
-  systemctl mask --now chatbotgo-bot.service
-  if podman container exists chatbotgo-bot; then
-    status="$(podman inspect --format '{{.State.Status}}' chatbotgo-bot 2>/dev/null || true)"
+  if podman container exists "$container"; then
+    if ! status="$(podman inspect --format '{{.State.Status}}' "$container")"; then
+      echo "[chatbotgo-redeploy] cannot confirm ${container} state" >&2
+      return 1
+    fi
     case "$status" in
-      created|exited|stopped) ;;
+      created|exited|stopped) return 0 ;;
       *)
-        echo "[chatbotgo-redeploy] chatbotgo-bot writer is still present after stop (state: ${status:-unknown})" >&2
+        echo "[chatbotgo-redeploy] ${container} is not stopped (state: ${status:-unknown})" >&2
         return 1
         ;;
     esac
+  else
+    status=$?
+    (( status == 1 )) && return 0
+    echo "[chatbotgo-redeploy] cannot confirm ${container} absence (podman exit ${status})" >&2
+    return 1
   fi
+}
+
+# ExecStop가 컨테이너를 지운다. 실패한 writer가 재부팅 뒤 재개되지 않도록 mask도 유지한다.
+stop_chatbotgo_writer() {
+  systemctl mask --now chatbotgo-bot.service || return 1
+  require_chatbotgo_container_stopped chatbotgo-bot || return 1
   echo "[chatbotgo-redeploy] chatbotgo-bot writer stopped"
 }

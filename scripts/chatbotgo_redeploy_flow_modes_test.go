@@ -242,12 +242,26 @@ func TestChatbotgoRedeployFlowRejectsPoolerProvenanceBeforeMutation(t *testing.T
 func TestChatbotgoRedeployFlowUnconfirmedPoolerStopDoesNotResetCredentials(t *testing.T) {
 	t.Parallel()
 
-	f := newChatbotgoFlowFixture(t)
-	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+	for _, tc := range []struct {
+		name string
+		env  string
+	}{
+		{name: "still_running", env: "FAKE_KEEP_POOLER=1"},
+		{name: "presence_unknown", env: "FAKE_POOLER_STOP_LOOKUP_ERROR=1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_KEEP_POOLER=1")
-	if err == nil || !f.exists("bot-masked") || f.exists("bot-active") ||
-		countChatbotgoFlowEvents(f.events(t), "podman exec chatbotgo-postgres") != 0 {
-		t.Fatalf("unconfirmed pooler stop reset credentials or restarted writer: err=%v\n%s", err, output)
+			f := newChatbotgoFlowFixture(t)
+			f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+
+			output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, tc.env)
+			f.assertNoSecretExposure(t, output)
+
+			if err == nil || !f.exists("bot-masked") || f.exists("bot-active") ||
+				countChatbotgoFlowEvents(f.events(t), "podman exec chatbotgo-postgres") != 0 {
+				t.Fatalf("unconfirmed pooler stop reset credentials or restarted writer: err=%v\n%s", err, output)
+			}
+		})
 	}
 }

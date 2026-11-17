@@ -71,15 +71,18 @@ case "$1" in
     [[ "$unit" == chatbotgo-pgbouncer.service ]] || exit 99
     [[ ! -e "$s/bot-active" ]] || exit 94
     record "systemctl stop $unit"
+    touch "$s/pgbouncer-stop-requested"
     rm -f "$s/runtime-proof"
     if [[ -z "${FAKE_KEEP_POOLER:-}" ]]; then rm -f "$s/pgbouncer-active"; fi ;;
   mask)
     record "systemctl $* deployed=$(state CHATBOTGO_IMAGE)"
+    if [[ -n "${FAKE_FAIL_ACTIVE_BOT_STOP:-}" && -e "$s/bot-active" ]]; then exit 24; fi
     touch "$s/bot-masked"
     rm -f "$s/bot-active" "$s/runtime-proof" ;;
   unmask)
     record "systemctl $*"
-    rm -f "$s/bot-masked" ;;
+    rm -f "$s/bot-masked"
+    if [[ -n "${FAKE_FAIL_UNMASK:-}" ]]; then exit 23; fi ;;
   start|restart)
     case "$unit" in
       chatbotgo-postgres.service)
@@ -98,6 +101,7 @@ case "$1" in
         state PGBOUNCER_IMAGE >"$s/pgbouncer-image"
         cp "$(dirname "$FAKE_STATE_FILE")/pgbouncer/pgbouncer.ini" "$s/running-pgbouncer.ini"
         touch "$s/pgbouncer-active"
+        rm -f "$s/pgbouncer-stop-requested"
         record "systemctl $1 $unit" ;;
       chatbotgo-bot.service)
         [[ -e "$s/runtime-proof" ]] || exit 94
@@ -105,9 +109,10 @@ case "$1" in
           echo "Failed to start $unit: Unit $unit is masked." >&2
           exit 1
         fi
-        state CHATBOTGO_IMAGE >"$s/bot-image"
+        printf '%s\n' "${FAKE_RUNNING_BOT_IMAGE:-$(state CHATBOTGO_IMAGE)}" >"$s/bot-image"
         touch "$s/bot-active"
-        record "systemctl $1 $unit image=$(state CHATBOTGO_IMAGE)" ;;
+        record "systemctl $1 $unit image=$(state CHATBOTGO_IMAGE)"
+        if [[ "$unit" == "${FAKE_FAIL_UNIT:-}" ]]; then exit 23; fi ;;
       *)
         record "systemctl $1 $unit candidate=$(state CHATBOTGO_CANDIDATE_IMAGE) deployed=$(state CHATBOTGO_IMAGE)"
         if [[ "$unit" == chatbotgo-db-migrate.service ]]; then
@@ -163,6 +168,7 @@ case "$1" in
       '{{.Image}}|chatbotgo-pgbouncer') sed 's/^sha256://' "$s/pgbouncer-image" ;;
       '{{.State.Status}}|'*) printf 'running\n' ;;
       *.State.Health*'|chatbotgo-pgbouncer') [[ -e "$s/pgbouncer-active" ]] && printf 'healthy\n' || printf 'stopped\n' ;;
+      *.State.Health*'|chatbotgo-bot') printf '%s\n' "${FAKE_BOT_HEALTH:-healthy}" ;;
       *.State.Health*) printf 'healthy\n' ;;
       *org.opencontainers.image.version*) printf '%s\n' "$VERSION" ;;
       *org.opencontainers.image.revision*) printf '%s\n' "$REVISION" ;;
@@ -170,6 +176,7 @@ case "$1" in
       *) exit 97 ;;
     esac ;;
   container)
+    if [[ "$3" == chatbotgo-pgbouncer && -e "$s/pgbouncer-stop-requested" && -n "${FAKE_POOLER_STOP_LOOKUP_ERROR:-}" ]]; then exit 125; fi
     case "$3" in
       chatbotgo-postgres) [[ -e "$s/postgres-active" ]] ;;
       chatbotgo-pgbouncer) [[ -e "$s/pgbouncer-active" ]] ;;
