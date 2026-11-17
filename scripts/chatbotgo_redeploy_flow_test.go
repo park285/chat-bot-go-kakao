@@ -17,6 +17,7 @@ const (
 	chatbotgoFlowOldImage      = "1111111111111111111111111111111111111111111111111111111111111111"
 	chatbotgoFlowNewImage      = "2222222222222222222222222222222222222222222222222222222222222222"
 	chatbotgoFlowPostgresImage = "3333333333333333333333333333333333333333333333333333333333333333"
+	chatbotgoFlowPoolerImage   = "4444444444444444444444444444444444444444444444444444444444444444"
 	chatbotgoFlowBotService    = "chatbotgo-bot.service"
 	chatbotgoFlowMigrateStart  = "systemctl start chatbotgo-db-migrate.service"
 	chatbotgoFlowNoBuild       = "--no-build"
@@ -60,11 +61,22 @@ case "$1" in
     if [[ "$unit" == chatbotgo-bot.service && -e "$s/bot-masked" ]]; then echo masked
     elif [[ -f "$FAKE_QUADLET_DIR/${unit%.service}.container" ]]; then echo loaded
     else echo not-found; fi ;;
-  is-active) [[ "$unit" == chatbotgo-postgres.service && -e "$s/postgres-active" ]] ;;
+  is-active)
+    case "$unit" in
+      chatbotgo-postgres.service) [[ -e "$s/postgres-active" ]] ;;
+      chatbotgo-pgbouncer.service) [[ -e "$s/pgbouncer-active" ]] ;;
+      *) exit 1 ;;
+    esac ;;
+  stop)
+    [[ "$unit" == chatbotgo-pgbouncer.service ]] || exit 99
+    [[ ! -e "$s/bot-active" ]] || exit 94
+    record "systemctl stop $unit"
+    rm -f "$s/runtime-proof"
+    if [[ -z "${FAKE_KEEP_POOLER:-}" ]]; then rm -f "$s/pgbouncer-active"; fi ;;
   mask)
     record "systemctl $* deployed=$(state CHATBOTGO_IMAGE)"
     touch "$s/bot-masked"
-    rm -f "$s/bot-active" ;;
+    rm -f "$s/bot-active" "$s/runtime-proof" ;;
   unmask)
     record "systemctl $*"
     rm -f "$s/bot-masked" ;;
@@ -79,7 +91,16 @@ case "$1" in
         state POSTGRES_IMAGE >"$s/postgres-image"
         touch "$s/postgres-active" "$s/postgres-volume"
         record "systemctl $1 $unit" ;;
+      chatbotgo-pgbouncer.service)
+        [[ -e "$s/roles-reconciled" && ! -e "$s/bot-active" ]] || exit 94
+        [[ "$unit" != "${FAKE_FAIL_UNIT:-}" ]] || exit 1
+        state CHATBOTGO_PGBOUNCER_CONFIG_DIGEST >"$s/pgbouncer-label"
+        state PGBOUNCER_IMAGE >"$s/pgbouncer-image"
+        cp "$(dirname "$FAKE_STATE_FILE")/pgbouncer/pgbouncer.ini" "$s/running-pgbouncer.ini"
+        touch "$s/pgbouncer-active"
+        record "systemctl $1 $unit" ;;
       chatbotgo-bot.service)
+        [[ -e "$s/runtime-proof" ]] || exit 94
         if [[ -e "$s/bot-masked" ]]; then
           echo "Failed to start $unit: Unit $unit is masked." >&2
           exit 1
@@ -89,6 +110,9 @@ case "$1" in
         record "systemctl $1 $unit image=$(state CHATBOTGO_IMAGE)" ;;
       *)
         record "systemctl $1 $unit candidate=$(state CHATBOTGO_CANDIDATE_IMAGE) deployed=$(state CHATBOTGO_IMAGE)"
+        if [[ "$unit" == chatbotgo-db-migrate.service ]]; then
+          [[ -e "$s/runtime-proof" && ! -e "$s/bot-active" ]] || exit 94
+        fi
         if [[ "$unit" == chatbotgo-bot-preflight.service ]]; then
           # 사전 검사 중 실행 중 bot이 재시작하면 읽는 파일과, 사전 검사가 읽는 후보 파일을 그 시점 그대로 남긴다.
           env_dir="$(dirname "$FAKE_STATE_FILE")"
@@ -115,22 +139,30 @@ case "$1" in
     case "$5" in
       localhost/chat-bot-go-kakao-chatbotgo-bot:local|"sha256:$FAKE_BOT_ID") id="$FAKE_BOT_ID" ;;
       localhost/iris-stack-postgres:*|"sha256:$FAKE_PG_ID") id="$FAKE_PG_ID" ;;
+      localhost/iris-stack-pgbouncer:1.26.1-guc1|"sha256:$FAKE_POOLER_ID") id="$FAKE_POOLER_ID" ;;
       *) exit 125 ;;
     esac
     case "$4" in
       '{{.Id}}') printf '%s\n' "$id" ;;
-      '{{.Os}}/{{.Architecture}}') printf '%s\n' "$FAKE_PLATFORM" ;;
+      '{{.Os}}/{{.Architecture}}')
+        if [[ "$id" == "$FAKE_POOLER_ID" ]]; then printf '%s\n' "${FAKE_POOLER_PLATFORM:-$FAKE_PLATFORM}"
+        else printf '%s\n' "$FAKE_PLATFORM"; fi ;;
       *org.opencontainers.image.revision*) printf '%s\n' 4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b ;;
       *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.3 ;;
       *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
+      *org.opencontainers.image.title*) printf '%s\n' "${FAKE_POOLER_TITLE:-iris-stack-pgbouncer}" ;;
+      *org.opencontainers.image.version*) printf '%s\n' 1.26.1-guc1 ;;
       *) exit 98 ;;
     esac ;;
   inspect)
     case "$3|$4" in
+      *io.iris.config-digest*'|chatbotgo-pgbouncer') cat "$s/pgbouncer-label" 2>/dev/null || true ;;
       *io.iris.config-digest*) cat "$s/postgres-label" 2>/dev/null || true ;;
       '{{.Image}}|chatbotgo-postgres') sed 's/^sha256://' "$s/postgres-image" ;;
       '{{.Image}}|chatbotgo-bot') sed 's/^sha256://' "$s/bot-image" ;;
+      '{{.Image}}|chatbotgo-pgbouncer') sed 's/^sha256://' "$s/pgbouncer-image" ;;
       '{{.State.Status}}|'*) printf 'running\n' ;;
+      *.State.Health*'|chatbotgo-pgbouncer') [[ -e "$s/pgbouncer-active" ]] && printf 'healthy\n' || printf 'stopped\n' ;;
       *.State.Health*) printf 'healthy\n' ;;
       *org.opencontainers.image.version*) printf '%s\n' "$VERSION" ;;
       *org.opencontainers.image.revision*) printf '%s\n' "$REVISION" ;;
@@ -140,12 +172,21 @@ case "$1" in
   container)
     case "$3" in
       chatbotgo-postgres) [[ -e "$s/postgres-active" ]] ;;
+      chatbotgo-pgbouncer) [[ -e "$s/pgbouncer-active" ]] ;;
       chatbotgo-bot) [[ -e "$s/bot-active" ]] ;;
       *) exit 1 ;;
     esac ;;
   volume) [[ "$3" == chat-bot-go-kakao_pgdata18 && -e "$s/postgres-volume" ]] ;;
   secret) cat >"$s/secret-$4" ;;
   exec)
+    if [[ "$*" == *01-init-chatbot-roles.sh* ]]; then
+      [[ ! -e "$s/bot-active" && ! -e "$s/pgbouncer-active" && -e "$s/postgres-active" ]] || exit 94
+      touch "$s/roles-reconciled"
+    fi
+    if [[ "$*" == *chatbotgo-postgres-runtime-check.sh* ]]; then
+      [[ -e "$s/pgbouncer-active" && ! -e "$s/bot-active" ]] || exit 94
+      touch "$s/runtime-proof"
+    fi
     if [[ "$2" == -i ]]; then cat >/dev/null; fi
     [[ -z "${FAKE_FAIL_EXEC:-}" || "$*" != *"$FAKE_FAIL_EXEC"* ]] ;;
   cp) [[ "$3" == *:* ]] || printf 'fixture binary\n' >"$3" ;;
@@ -246,6 +287,7 @@ func newChatbotgoFlowFixture(t *testing.T) *chatbotgoFlowFixture {
 		"FAKE_QUADLET_DIR=" + f.quadletDir,
 		"FAKE_PLATFORM=linux/arm64",
 		"FAKE_PG_ID=" + chatbotgoFlowPostgresImage,
+		"FAKE_POOLER_ID=" + chatbotgoFlowPoolerImage,
 	}
 
 	return f
@@ -257,7 +299,7 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 	repo := repoRoot(t)
 
 	for _, rel := range []string{
-		"deploy", "scripts/chatbotgo-redeploy.sh", "scripts/db",
+		"deploy", "scripts/chatbotgo-redeploy.sh", "scripts/db", "scripts/init-db",
 		"scripts/lib/chatbotgo-image-candidate.sh", "scripts/lib/chatbotgo-quadlet.sh",
 	} {
 		writeChatbotgoFlowSymlink(t, filepath.Join(repo, rel), filepath.Join(root, rel))
@@ -270,6 +312,9 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 		"require_runtime_secret_files() { :; }",
 	}, "\n")+"\n", 0o600)
 	writeChatbotgoFlowFile(t, filepath.Join(root, "scripts", "lib", "chatbotgo-build-metadata.sh"), chatbotgoFlowBuildMetadataStub, 0o600)
+	writeChatbotgoFlowFile(t, filepath.Join(root, "scripts", "lib", "chatbotgo-pgbouncer.sh"),
+		". "+shellQuote(filepath.Join(repo, "scripts", "lib", "chatbotgo-pgbouncer.sh"))+
+			"\nrequire_chatbotgo_pgbouncer_tls() { :; }\n", 0o600)
 
 	fake := filepath.Join(root, "fake-bin")
 
@@ -287,7 +332,7 @@ func writeChatbotgoFlowInputs(t *testing.T, root, secrets string) {
 	t.Helper()
 
 	writeChatbotgoFlowFile(t, filepath.Join(secrets, "bot.env"), strings.Join([]string{
-		"DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbot?sslmode=verify-full",
+		"DATABASE_URL=postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?sslmode=verify-full",
 		"IRIS_BASE_URL=https://iris.example.test",
 		"IRIS_BOT_TOKEN=" + chatbotgoFlowSecrets["IRIS_BOT_TOKEN"],
 		"IRIS_WEBHOOK_TOKEN=" + chatbotgoFlowSecrets["IRIS_WEBHOOK_TOKEN"],
@@ -472,7 +517,7 @@ func countChatbotgoFlowEvents(events []string, prefix string) int {
 	return count
 }
 
-func TestChatbotgoRedeployFlowPreparesPostgresBeforePreflightOnFreshHost(t *testing.T) {
+func TestChatbotgoRedeployFlowPreflightsBeforeInfrastructureOnFreshHost(t *testing.T) {
 	t.Parallel()
 
 	f := newChatbotgoFlowFixture(t)
@@ -483,11 +528,14 @@ func TestChatbotgoRedeployFlowPreparesPostgresBeforePreflightOnFreshHost(t *test
 		"quadlet -dryrun",
 		"systemctl mask "+chatbotgoFlowBotService+" deployed=",
 		"systemctl daemon-reload",
+		"systemctl start chatbotgo-db-transport-preflight.service candidate="+image+" deployed="+image,
+		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+image,
+		"systemctl stop chatbotgo-pgbouncer.service",
 		"podman secret create --replace chatbotgo-postgres-password -",
 		"systemctl start chatbotgo-postgres.service",
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
-		"systemctl start chatbotgo-db-transport-preflight.service candidate="+image+" deployed="+image,
-		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+image,
+		"systemctl start chatbotgo-pgbouncer.service",
+		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
 		chatbotgoFlowMigrateStart+" candidate="+image+" deployed="+image,
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+image,
@@ -530,8 +578,11 @@ func TestChatbotgoRedeployFlowStopsWriterBeforeMigrationAndSwitchesImageLast(t *
 		"systemctl start chatbotgo-db-migrate-preflight.service candidate="+newImage+" deployed="+oldImage,
 		"systemctl start chatbotgo-bot-preflight.service candidate="+newImage+" deployed="+oldImage,
 		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+oldImage,
+		"systemctl stop chatbotgo-pgbouncer.service",
 		"systemctl start chatbotgo-postgres.service (already active)",
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
+		"systemctl start chatbotgo-pgbouncer.service",
+		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
 		chatbotgoFlowMigrateStart+" candidate="+newImage+" deployed="+oldImage,
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+newImage,
@@ -678,6 +729,7 @@ func TestChatbotgoRedeployFlowStopsBeforeMigrationWhenRuntimeRoleCheckFails(t *t
 
 	assertChatbotgoFlowOrder(t, events,
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
+		"systemctl start chatbotgo-pgbouncer.service",
 		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
 	)
 
