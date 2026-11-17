@@ -1,5 +1,9 @@
 # chat-bot-go-kakao
 
+## 공통 라이브러리 경계
+
+환경·문자열은 `shared-go/core`, PostgreSQL은 `shared-go/postgres`, H3·probe는 `shared-go/transport`, OpenAI 어댑터는 `shared-go/openai`를 사용합니다. 중립 LLM·logging·guard 계약은 `shared-go/v2`에 남습니다. 각 `go.mod`·`go.sum`이 정본이며 최초 전환(root `v2.24.0`, 하위 모듈 `v1.0.0`)의 게시·공식 checksum·실제 공개 pin 검증을 완료했습니다. 로컬 workspace/임시 modfile 검사와 실제 게시 pin 검증을 구분하며, 신규 영구 `replace`나 구경로 alias는 없습니다.
+
 ## 메시지 서식 변환
 
 오픈채팅의 새 Markdown 답변은 Iris `SendRichText`(`type:"richtext"`)로 전송합니다. 카카오 일반채팅은 RichText 서식을 표시하지 않으므로 일반채팅과 방 유형을 확인하지 못한 방의 답변은 `plaintext` 렌더러로 변환해 일반 텍스트로 전송합니다. 방 유형은 room type이 `O`로 시작하거나 room link가 있으면 오픈채팅으로 판정합니다. 굵게·기울임·취소선·스포일러는 Iris가 일반 본문과 UTF-16 범위로 변환합니다. 표는 카카오 네이티브 서식이 아니며 Iris의 일반 텍스트 변환 대상입니다. 답변 수식은 기존 순서대로 먼저 변환하고 나머지 Markdown·코드 원문은 유지합니다. 멘션 답변의 선두 `@닉네임`은 Markdown 구두점만 이스케이프하여 변환 후에도 원래 닉네임과 일치하게 합니다. 스레드·client request ID와 전송 결과 확인은 유지합니다.
@@ -50,6 +54,8 @@ HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target re
 metadata(`chatbotgo-metadata`, 기본 max 8)와 quota(`chatbotgo-quota`, 기본 max 4)는 각각 기존 단일 pool 안에 control 연결 1개를 예약합니다. 따라서 두 환경 설정 `DATABASE_MAX_OPEN_CONNS`·`DATABASE_QUOTA_MAX_OPEN_CONNS`는 모두 2 이상이어야 하며 min 0은 유지합니다. worker 수와 연결 수의 비율로 제한하거나 pool 크기를 자동으로 올리지 않습니다. LLM 실행 중에는 DB 연결을 계속 점유하지 않습니다.
 
 일반 획득은 shared-go `pgxdb.AcquirePolicy`가 실제 pool acquire 전에 max−1개로 제한합니다. semaphore 대기와 물리 연결 획득을 합친 제한은 5초이며 더 이른 호출자 deadline을 지킵니다. SQL 실행 제한 10초와 기존 개별 정리 예산·분리된 rollback 5초는 별개입니다. transaction은 commit/rollback까지, rows는 close/소진까지 일반 permit을 보유합니다. 기존 pgx pool wait 통계는 native pool 대기만 재며 이 외부 gate 대기는 포함하지 않지만, worker deadline에는 gate 대기도 포함됩니다.
+
+`ValidateBot`과 애플리케이션 자원 생성 전 검사가 두 pool의 같은 `RuntimePoolOptions`·`PreflightDSN`을 사용합니다. DSN·로컬 CA·수명·시작 Ping·제어 예약을 연결 없이 검증하며, 잘못된 설정에서는 logger·Valkey·listener·worker를 먼저 만들지 않습니다. 사전 점검 성공은 원격 TLS·권한·SQL·pooler 호환성을 증명하지 않습니다.
 
 | Pool | 예약 용량을 사용하는 짧은 기존 정산 호출 | 일반 용량을 사용하는 작업 |
 | --- | --- | --- |
@@ -170,6 +176,8 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 * **Iris 기동 epoch 인증:** `iris-client-go/v5`는 보호 호출 전 같은 H3/TLS 대상의 공개 `GET /auth/epoch`를 조회·검증·캐시합니다. bootstrap이 실패하면 보호 요청을 보내지 않고 구형 인증으로 대체하지 않습니다. `401`과 검증된 `AUTH_EPOCH_MISMATCH`가 함께 온 경우만 원래 deadline·본문·`ClientRequestID`를 유지해 논리 호출당 최대 한 번 epoch를 갱신하고 재서명합니다. 일반 401·5xx·전송 오류는 이 인증 복구 경로로 재시도하지 않으며 앱의 기존 재시도·결과 불명·webhook v3·inbox 계약은 그대로입니다. 새 Iris와 소비자를 같은 배포 창에서 교체하고 롤백도 인증 호환 조합으로 수행해야 합니다. 정식 SDK tag 게시 뒤 공식 Go 도구로 checksum을 생성하기 전에는 운영 빌드·배포하지 않습니다.
 * **Secret 입력:** 같은 키의 평문 값과 `<KEY>_FILE`을 함께 설정하면 어느 쪽도 고르지 않고 기동을 거절합니다.
 * **로그 식별자:** shared-go logging에는 `room`·`thread_id`·`session_thread_id`를 privacy 키로 넘겨 값을 가립니다. `user_id`는 상관관계를 위해 원문 대신 `privacylog.Ref` 해시(SHA-256 앞 8바이트 hex)로 남깁니다.
+* **로그 값 경계:** aggregate 원문 대신 같은 키 아래 최소 scalar/group·개수를 투영합니다. 미지원 객체·LogValuer 해소 실패·8단계 초과 group은 공통 sink에서 고정 사유로 차단합니다. PrivacyKeys와 error 정제를 유지하며, 무표식 문자열 비밀의 완전 탐지는 보장하지 않습니다.
+* **출력 미완료:** strict JSON/schema 검사 후의 표시 필드도 보안 decode가 미완료이면 발송·outbox·artifact/session 저장을 거부합니다. rule hit가 없다는 이유로 `decode_incomplete`를 허용하지 않습니다. Responses의 terminal refusal은 empty/refusal sentinel 모두와 일치하며, 선행 delta는 반환하지 않고 breaker 실패 집계에서도 제외합니다.
 * **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다. `IRIS_BOT_TOKEN`은 iris-client-go의 bot-control 서명(`WithBotToken`)에만 넘깁니다. iris-client-go는 Iris `/config*`(Inbound 역할) API를 제공하지 않으므로 이 토큰이 그 서명에 쓰이지 않습니다(`DEC-20260926-stack-iris-client-go-role-secrets`).
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다.
 * **H3 본문 수신 예산:** webhook은 기존 `HTTP_READ_TIMEOUT`을 총 본문 수신 제한으로도 사용합니다. FIN을 보류하거나 조금씩 보내도 예산은 연장되지 않으며, 본문 완료 뒤 응답 쓰기·요청 context의 수명은 제한하지 않습니다.
