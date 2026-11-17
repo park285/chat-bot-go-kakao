@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **의존성:** shared-go v2.22.2로 올렸습니다. shared-go 코드 변경은 없고 의존성만 함께 올라옵니다. 직접 쓰는 openai-go가 v3.100.0이 되며(새 API 필드·이벤트 추가, 고정 schema 값을 `const`로 표현), puddle v2.2.4(pgx 연결 풀)는 `Close`·`Reset` 뒤에 끝난 연결 생성을 폐기합니다. Fallback delta: none.
 - **의존성:** shared-go v2.22.1로 올렸습니다. shared-go `logging`이 헤더 자격 증명(`Authorization`·`Proxy-Authorization`·`cookie` 등)의 따옴표 없는 값을 줄 끝까지 가립니다. 이 저장소는 `openaipreset.New`와 `PruneNonce`를 쓰지 않으므로 provider 응답 1 MiB·출력 토큰 상한과 nonce prune 변경은 적용되지 않고, provider 오류 문자열은 저장소의 `providerStatusError` 형식 그대로입니다. Fallback delta: none.
 
 ## v11.0.0 - 2026-11-16
