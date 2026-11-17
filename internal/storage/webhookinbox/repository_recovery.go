@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
+	"github.com/park285/shared-go/postgres/pgstore"
 )
 
 // RecoveryReconciler는 inbox 회수가 참조하는 draw 증거를 소유한다(internal/bot/quota.InboxDrawReconciler).

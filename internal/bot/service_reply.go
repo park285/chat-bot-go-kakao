@@ -180,8 +180,8 @@ func logGuardBlock(logger *slog.Logger, meta *types.MessageContext, blocked *pro
 		slog.String("source", source),
 		slog.Float64("score", blocked.Score),
 		slog.Float64("threshold", blocked.Threshold),
-		slog.Any("families", blocked.Families),
-		slog.Any("rules", blocked.Rules),
+		slog.GroupAttrs("families", slog.Int("count", len(blocked.Families))),
+		slog.GroupAttrs("rules", slog.Int("count", len(blocked.Rules))),
 	)
 }
 

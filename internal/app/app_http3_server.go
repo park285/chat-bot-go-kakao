@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/park285/shared-go/v2/pkg/h3"
+	"github.com/park285/shared-go/transport/h3"
 	runtimehttpserver "github.com/park285/shared-go/v2/pkg/runtime/httpserver"
 	"github.com/quic-go/quic-go/http3"
 

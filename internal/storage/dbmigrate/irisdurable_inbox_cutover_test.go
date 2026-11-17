@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgstore"
 	sharedmigrate "github.com/park285/shared-go/v2/pkg/dbmigrate"
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
-	"github.com/park285/shared-go/v2/pkg/irisdurable/pgstore"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"

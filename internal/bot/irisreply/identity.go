@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/park285/iris-client-go/v5/iris"
-	"github.com/park285/shared-go/v2/pkg/stringutil"
+	"github.com/park285/shared-go/core/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"

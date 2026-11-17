@@ -30,8 +30,8 @@ func TestOpenMetadataRepoSetsStatementTimeoutIntegration(t *testing.T) {
 		t.Fatalf("SHOW statement_timeout error = %v", err)
 	}
 
-	if got != runtimeStatementTimeout {
-		t.Fatalf("statement_timeout = %q, want %q", got, runtimeStatementTimeout)
+	if got != "10s" {
+		t.Fatalf("statement_timeout = %q, want 10s", got)
 	}
 
 	if err := pool.QueryRow(ctx, "SHOW application_name").Scan(&got); err != nil || got != "chatbotgo-metadata" {
@@ -58,8 +58,8 @@ func TestOpenQuotaPoolSetsStatementTimeoutIntegration(t *testing.T) {
 		t.Fatalf("SHOW statement_timeout error = %v", err)
 	}
 
-	if got != runtimeStatementTimeout {
-		t.Fatalf("statement_timeout = %q, want %q", got, runtimeStatementTimeout)
+	if got != "10s" {
+		t.Fatalf("statement_timeout = %q, want 10s", got)
 	}
 
 	if err := pool.QueryRow(ctx, "SHOW application_name").Scan(&got); err != nil || got != "chatbotgo-quota" {

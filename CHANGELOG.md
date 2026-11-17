@@ -10,6 +10,14 @@
 - **내부 PostgreSQL transaction pooler 배포 준비:** 공통 native PgBouncer `1.26.1-guc1` image를 immutable identity로 검증하고 내부 전용 `chatbotgo-pgbouncer:6432` unit·TLS mount·실제 pool 용량 기반 비밀 없는 설정을 추가합니다. pgx `cache_statement`와 control 예약을 유지하며 runtime/migration endpoint를 분리합니다. 전체·최초 배포는 사전 검사 뒤 writer drain과 pooler 정지를 완료하고 role/auth 정합 → pooler → 현재 runtime 인증 → 직접 migration 순서로 진행합니다. app-only는 infra 변경을 사전 거절하고 writer 정지 뒤 실패에는 자동 rollback 없이 이전 입력을 보존합니다. native 격리 환경에서 prepared backend 교체·동명 동시 사용·재연결, timeout 격리, control 진행과 drain 뒤 인증 회전을 확인했습니다. 운영 비밀·인증서·서비스 변경과 운영 수용은 별도 승인 사항입니다. Fallback delta: none.
 - PgBouncer 기동 health가 frontend/backend DNS 공개와 Unix peer 준비를 함께 확인합니다. DNS 차단 중 peer liveness는 성공해도 기동 준비는 실패하는 격리 회귀를 추가하며 SQL 재시도나 timeout 변경은 하지 않습니다.
 - 재배포의 bot unmask·기동·최종 검증 실패에는 writer를 다시 mask·정지하고 후보와 이전 복구 입력을 보존합니다. 정지를 확인하지 못하면 원래 실패 코드와 hold 미확인 상태를 보고합니다. PgBouncer 조회 오류를 컨테이너 부재로 오인해 SCRAM 인증 갱신을 진행하던 경로도 차단합니다. 자동 rollback·SQL 재시도는 추가하지 않습니다. Fallback delta: none.
+
+## v11.0.1 - 2026-11-18
+
+- **공통 라이브러리 경계:** core·postgres·transport·openai의 신규 모듈 import/pin으로 이전했습니다. 게시·출처 검증을 완료한 root `v2.24.0`, postgres `v1.0.1`, core·transport·openai `v1.0.0`을 사용하며 운영 artifact 승급은 별도입니다.
+- **로그·출력 보호:** aggregate 로그를 같은 키의 최소 typed group으로 바꾸고 privacy 필드를 유지합니다. strict 구조화 출력에도 decode 미완료 예외를 제거해 발송·outbox·session 저장 전에 거부합니다. Responses 거절은 empty/refusal 오류 정체성과 breaker 제외를 보존하며 선행 delta를 반환하지 않습니다.
+- **DB 사전 검증:** runtime과 같은 pool 옵션으로 두 DB pool의 DSN·CA·예약 용량을 자원 생성 전에 검사합니다. 원격 연결·인증·SQL 검사를 대신하지 않습니다. Fallback delta: 미완료 출력 허용 예외를 제거했으며 새 fallback은 없습니다.
+- **빌드 출처:** bot 바이너리의 버전·checksum 대조를 신규 네 shared-go 모듈까지 확장합니다. 게시된 checksum이 없거나 workspace 대체가 섞인 산출물은 계속 배포 전에 거부합니다. 개발용 `bot-workspace`는 root뿐 아니라 core·postgres·transport·openai의 sibling 소스와 manifests도 사용하며, 운영 `bot`의 게시 pin 정책은 유지합니다.
+
 - **의존성:** shared-go v2.22.2로 올렸습니다. shared-go 코드 변경은 없고 의존성만 함께 올라옵니다. 직접 쓰는 openai-go가 v3.100.0이 되며(새 API 필드·이벤트 추가, 고정 schema 값을 `const`로 표현), puddle v2.2.4(pgx 연결 풀)는 `Close`·`Reset` 뒤에 끝난 연결 생성을 폐기합니다. Fallback delta: none.
 - **의존성:** shared-go v2.22.1로 올렸습니다. shared-go `logging`이 헤더 자격 증명(`Authorization`·`Proxy-Authorization`·`cookie` 등)의 따옴표 없는 값을 줄 끝까지 가립니다. 이 저장소는 `openaipreset.New`와 `PruneNonce`를 쓰지 않으므로 provider 응답 1 MiB·출력 토큰 상한과 nonce prune 변경은 적용되지 않고, provider 오류 문자열은 저장소의 `providerStatusError` 형식 그대로입니다. Fallback delta: none.
 

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 // FailClaim은 영구 검증·전송 실패 후 활성 claim을 원자적으로 해제한다.

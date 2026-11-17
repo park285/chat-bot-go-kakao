@@ -5,7 +5,7 @@ import (
 	"io"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/v2/pkg/db/pgxdb"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 // SetDatabasePools는 HTTP 서버 시작 전에 프로세스 소유 pool을 연결한다.

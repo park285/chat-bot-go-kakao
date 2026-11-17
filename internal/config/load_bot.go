@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v5/iris"
-	"github.com/park285/shared-go/v2/pkg/envutil"
+	"github.com/park285/shared-go/core/envutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )

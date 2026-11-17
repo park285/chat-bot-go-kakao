@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
-	"github.com/park285/shared-go/v2/pkg/llm/openaipreset"
+	"github.com/park285/shared-go/openai/openaipreset"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )

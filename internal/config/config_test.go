@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	testPostgresURL                            = "postgres://localhost/chatbot"
+	testPostgresURL                            = "postgres://localhost/chatbot?sslmode=disable"
 	testOpenAIAPIKey                           = "proxy-key"
 	testOpenAIKeySetting                       = "OPENAI_API_KEY"
 	testAdminTokenFixture                      = "0123456789abcdef0123456789abcdef"

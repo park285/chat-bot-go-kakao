@@ -5,6 +5,8 @@ import (
 	"io"
 	"strings"
 
+	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
@@ -18,6 +20,10 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string) (ai.Com
 	result := streamPartialResult(state)
 	if !state.terminal {
 		return result, ai.ErrStreamIncomplete
+	}
+
+	if state.refused {
+		return result, fmt.Errorf("response completed with refusal: %w: %w", sharedllm.ErrOpenAIEmptyOutput, sharedllm.ErrOpenAIRefusalOutput)
 	}
 
 	text := strings.TrimSpace(state.terminalText)

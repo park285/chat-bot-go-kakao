@@ -17,77 +17,89 @@ import (
 )
 
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
+	if cfg == nil {
+		return nil, errors.New("app config is required")
+	}
+
+	if err := cfg.PreflightRuntimePools(); err != nil {
+		return nil, fmt.Errorf("preflight app database config: %w", err)
+	}
+
 	runtime, err := runtimekit.BuildRuntimeBootstrap(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
 	}
 
 	app := newBootstrappedApp(cfg, runtime)
-	logger, metrics, valkeyClient := app.logger, app.metrics, app.valkeyClient
-
-	fail := func(step string, err error) error {
-		return errors.Join(fmt.Errorf("%s: %w", step, err), app.Close(context.WithoutCancel(ctx)))
+	if err := app.initialize(ctx, cfg); err != nil {
+		return nil, errors.Join(err, app.Close(context.WithoutCancel(ctx)))
 	}
+
+	return app, nil
+}
+
+func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
+	logger, metrics, valkeyClient := a.logger, a.metrics, a.valkeyClient
 
 	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
 	if err != nil {
-		return nil, fail("prepare bot init", err)
+		return fmt.Errorf("prepare bot init: %w", err)
 	}
 
-	app.sessionStore = bundle.sessionStore
-	app.metadataPool = bundle.metadataPool
-	app.quotaPool = bundle.quotaPool
+	a.sessionStore = bundle.sessionStore
+	a.metadataPool = bundle.metadataPool
+	a.quotaPool = bundle.quotaPool
 
-	botRuntime, err := buildBotRuntime(ctx, bundle.toBotBuildInput(app))
+	botRuntime, err := buildBotRuntime(ctx, bundle.toBotBuildInput(a))
 
 	if botRuntime.Service != nil {
-		app.botCloser = botRuntime.Service
+		a.botCloser = botRuntime.Service
 	}
 
 	if botRuntime.IrisClient != nil {
-		app.irisClient = botRuntime.IrisClient
+		a.irisClient = botRuntime.IrisClient
 	}
 
-	app.analytics = botRuntime.Analytics
+	a.analytics = botRuntime.Analytics
 
 	if err != nil {
-		return nil, fail("build bot service", err)
+		return fmt.Errorf("build bot service: %w", err)
 	}
 
 	inboxRuntime, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, botRuntime.Analytics, metrics)
 	if err != nil {
-		return nil, fail("build durable webhook inbox", err)
+		return fmt.Errorf("build durable webhook inbox: %w", err)
 	}
 
-	app.webhookInbox = inboxRuntime
+	a.webhookInbox = inboxRuntime
 
 	wh, err := buildIrisDurableWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, inboxRuntime)
 	if err != nil {
-		return nil, fail("create iris webhook handler", err)
+		return fmt.Errorf("create iris webhook handler: %w", err)
 	}
 
-	app.webhook = wh
+	a.webhook = wh
 
 	bindWebhookSignatureDiagnostics(metrics, wh)
 
 	workerRegistry, checker, err := buildStackWorkerRegistry(cfg, botRuntime.Service, bundle.sessionStore, inboxRuntime)
 	if err != nil {
-		return nil, fail("build stack worker registry", err)
+		return fmt.Errorf("build stack worker registry: %w", err)
 	}
 
-	mentionPrune, err := app.newMentionInboxPruneLoop(bundle.metadataPool)
+	mentionPrune, err := a.newMentionInboxPruneLoop(bundle.metadataPool)
 	if err != nil {
-		return nil, fail("build mention inbox prune loop", err)
+		return fmt.Errorf("build mention inbox prune loop: %w", err)
 	}
 
 	bindAppMetrics(metrics, workerRegistry, inboxRuntime, bundle)
 
-	app.startedAt = time.Now().UTC()
-	app.sessionTargets = botRuntime.Service.SessionTargets()
-	app.workerRegistry = workerRegistry
-	startAppBackgroundLoops(ctx, app, bundle, checker, mentionPrune)
+	a.startedAt = time.Now().UTC()
+	a.sessionTargets = botRuntime.Service.SessionTargets()
+	a.workerRegistry = workerRegistry
+	startAppBackgroundLoops(ctx, a, bundle, checker, mentionPrune)
 
-	return app, nil
+	return nil
 }
 
 // 관리 표면(HTTP admin·/ready/runtime·pprof·채팅 명령)은 여기서 한 번 만든 Authorizer의 한도와 감사 로그를 함께 쓴다.

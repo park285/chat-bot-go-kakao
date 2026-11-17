@@ -92,6 +92,39 @@ func TestNewClientBreakerExcludesAllDomainErrors(t *testing.T) {
 	}
 }
 
+func TestRefusalKeepsSentinelIdentityAndBreakerExclusion(t *testing.T) {
+	t.Parallel()
+
+	var hits atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		writeTestSSE(t, w, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"synthetic-rejected-partial-output\"}\n\n")
+		testutil.WriteResponsesCompleted(t, w, `{"id":"resp-refusal","object":"response","created_at":1,"status":"completed","model":"gpt-test","output":[{"id":"msg-refusal","type":"message","status":"completed","role":"assistant","content":[{"type":"refusal","refusal":"cannot comply"}]}]}`)
+	}))
+	defer server.Close()
+
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{
+		Timeout: time.Second, BreakerEnabled: true, BreakerFailureCount: 1, BreakerOpenTimeout: time.Minute,
+	})
+	req := &ai.CompletionRequest{Messages: []ai.Message{{Role: ai.MessageRoleUser, Content: "question"}}}
+
+	for range 2 {
+		result, err := client.Complete(t.Context(), req)
+		if !errors.Is(err, sharedllm.ErrOpenAIRefusalOutput) || !errors.Is(err, sharedllm.ErrOpenAIEmptyOutput) {
+			t.Fatalf("Complete() = %v, want refusal and empty sentinels", err)
+		}
+
+		if result.Text != "" {
+			t.Fatalf("Complete().Text = %q, want empty rejected output", result.Text)
+		}
+	}
+
+	if got := hits.Load(); got != 2 {
+		t.Fatalf("provider hits = %d, want 2 without opening breaker", got)
+	}
+}
+
 func TestMalformedProviderEnvelopeOpensBreaker(t *testing.T) {
 	t.Parallel()
 
