@@ -106,8 +106,8 @@ github.com/openai/openai-go/v3 v3.99.0 h1:Pc2z4NLWJ1dtwk7Trx4LlWNBMwcT5z99Q7cT0H
 github.com/openai/openai-go/v3 v3.99.0/go.mod h1:rpJT0W8BAp3rmc3a4HpqeuwpBF6tB6OdUPTXB0rFLGE=
 github.com/park285/iris-client-go/v5 v5.2.0 h1:eUyYjCZc0j4BUNatzZ8MIt/Vx1TXLEYcG9TD0CsL3WA=
 github.com/park285/iris-client-go/v5 v5.2.0/go.mod h1:Vzx5navxO3IXXiYrfUmtX4eOaRdMBYLjcR7XNF6rOv4=
-github.com/park285/shared-go/v2 v2.22.0 h1:oQuZJaBEi/h4awerSEzg0wqJhA+YuxEXRA5xjo454zM=
-github.com/park285/shared-go/v2 v2.22.0/go.mod h1:N/2chShvHc6DXCygxrXuPtyOEeE33N7j9ZZ+MjrBb+M=
+github.com/park285/shared-go/v2 v2.22.1 h1:+7nZKfzKciqrC8p+0mTsRdAXdDiu1/hs8/6m3tA8pPQ=
+github.com/park285/shared-go/v2 v2.22.1/go.mod h1:N/2chShvHc6DXCygxrXuPtyOEeE33N7j9ZZ+MjrBb+M=
 github.com/pb33f/go-yaml v0.1.1 h1:yWGmhVdwzionRnSc/hEJwcfq6PaZL2QdYzyReXBbX7Q=
 github.com/pb33f/go-yaml v0.1.1/go.mod h1:QvWdkHP5VjFYAeHMQUkaPQqREaQnBNOXmWzAjNrnSdo=
 github.com/pb33f/ordered-map/v2 v2.3.2 h1:wDyaZ2Pv9QLh64X4utCeD5Zoi9nIv2aW3lwv172O5PQ=

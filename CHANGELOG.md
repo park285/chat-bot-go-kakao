@@ -7,6 +7,8 @@
 
 ## 미출시
 
+- **의존성:** shared-go v2.22.1로 올렸습니다. shared-go `logging`이 헤더 자격 증명(`Authorization`·`Proxy-Authorization`·`cookie` 등)의 따옴표 없는 값을 줄 끝까지 가립니다. 이 저장소는 `openaipreset.New`와 `PruneNonce`를 쓰지 않으므로 provider 응답 1 MiB·출력 토큰 상한과 nonce prune 변경은 적용되지 않고, provider 오류 문자열은 저장소의 `providerStatusError` 형식 그대로입니다. Fallback delta: none.
+
 ## v11.0.0 - 2026-11-16
 
 - **의존성:** shared-go v2.22.0과 iris-client-go v5.2.0으로 올렸습니다. 이 저장소가 쓰지 않는 shared-go export 삭제와 iris-client-go의 H3 CA 파일 엄격 해석·unspecified 주소 거절이 들어 있습니다. 운영 `iris-ca.pem`은 2026-11-16에 `CERTIFICATE` 블록 하나만 담고 있음을 확인했습니다. 최소 버전 선택으로 quic-go v0.65.0, pgx v5.13.0, openai-go v3.99.0과 golang.org/x/crypto·sync·sys·text도 함께 올라갑니다. goldmark v2.1.16도 같습니다.
