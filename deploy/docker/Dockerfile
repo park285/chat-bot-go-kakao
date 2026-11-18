@@ -71,6 +71,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/db-migrate ./cmd/db-migrate && \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
 
+FROM build-base AS config-assets
+
+COPY --link configs/ /out/configs/
+RUN find /out/configs -type d -exec chmod 0755 {} + && \
+    find /out/configs -type f -exec chmod 0644 {} +
+
 FROM gcr.io/distroless/static-debian13@sha256:15f8637509792e05b97d83451b0b6ccfa4abd548f997e406ac1e72c87fe1fa78 AS runtime-base
 
 ARG VERSION=dev
@@ -85,7 +91,7 @@ LABEL org.opencontainers.image.title="chat-bot-go-kakao" \
 ENV TZ=Asia/Seoul
 WORKDIR /app
 
-COPY --chown=1000:1000 --link configs/ /app/configs/
+COPY --from=config-assets --chown=1000:1000 --link /out/configs/ /app/configs/
 
 EXPOSE 31001/tcp 31001/udp 31091/tcp 31061/tcp
 USER 1000:1000

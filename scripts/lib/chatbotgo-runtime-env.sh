@@ -169,7 +169,7 @@ service_url_targets() {
   service_url_query_preserves_authority "$url"
 }
 
-require_direct_infra_endpoints() {
+require_runtime_infra_endpoints() {
   local valkey_url database_url master addresses username password_file ca_file address seen=""
   local -a sentinel_endpoints
   valkey_url="$(read_env_assignment_from_files VALKEY_URL "$@" || true)"
@@ -180,7 +180,7 @@ require_direct_infra_endpoints() {
   password_file="$(read_env_assignment_from_files VALKEY_PASSWORD_FILE "$@" || true)"
   ca_file="$(read_env_assignment_from_files VALKEY_TLS_CA_FILE "$@" || true)"
   [[ -n "$database_url" ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL is required" >&2; exit 1; }
-  service_url_targets "$database_url" postgres 5432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must use postgres/postgresql and target postgres:5432 directly" >&2; exit 1; }
+  service_url_targets "$database_url" chatbotgo-pgbouncer 6432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must target chatbotgo-pgbouncer:6432 without routing overrides" >&2; exit 1; }
   [[ -n "$username" && -n "$password_file" && -n "$ca_file" ]] || { echo "[chatbotgo-redeploy] Valkey requires username, password file and trusted CA" >&2; exit 1; }
   # hololive-seoul에서는 ChatBotGo 자체 Valkey를 띄우지 않고 기존 Valkey HA chatbotgo 그룹을 Sentinel로만 찾는다.
   [[ "$master" == chatbotgo && -n "$addresses" && -z "$valkey_url" ]] || { echo "[chatbotgo-redeploy] select only the chatbotgo Sentinel group; direct VALKEY_URL is not supported" >&2; exit 1; }

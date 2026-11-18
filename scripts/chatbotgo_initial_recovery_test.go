@@ -17,6 +17,8 @@ func TestChatbotgoInitialInstallationRequiresConfirmedAbsence(t *testing.T) {
 
 			var originalUnit string
 
+			var extras []string
+
 			switch state {
 			case "missing deployed state", "masked deployed state":
 				f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
@@ -37,14 +39,13 @@ func TestChatbotgoInitialInstallationRequiresConfirmedAbsence(t *testing.T) {
 			case "running orphan":
 				writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-active"), "", 0o600)
 			case "unknown container":
-				podman := strings.Replace(chatbotgoFlowFakePodman, `chatbotgo-bot) [[ -e "$s/bot-active" ]] ;;`, `chatbotgo-bot) exit 125 ;;`, 1)
-				writeChatbotgoFlowFile(t, filepath.Join(f.root, "fake-bin", "podman"), podman, 0o700)
+				extras = append(extras, "FAKE_BOT_EXISTS_STATUS=125")
 			case "failed manager":
 				systemctl := strings.Replace(chatbotgoFlowFakeSystemctl, "  show)\n", "  show)\n    echo not-found; exit 73\n", 1)
 				writeChatbotgoFlowFile(t, filepath.Join(f.root, "fake-bin", "systemctl"), systemctl, 0o700)
 			}
 
-			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInfraOnly}, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInfraOnly}, append([]string{"FAKE_BOT_ID=" + chatbotgoFlowNewImage}, extras...)...)
 			if err == nil {
 				t.Fatalf("unconfirmed absence was classified as an initial installation:\n%s", output)
 			}
