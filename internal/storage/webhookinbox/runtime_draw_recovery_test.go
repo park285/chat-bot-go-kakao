@@ -86,7 +86,8 @@ func seedDrawRestartScenario(t *testing.T, state string) (*Repository, *pgxpool.
 		used = 0
 	}
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO image_quota_usage(user_id,used_date,usage_count) VALUES ('user',current_date,$1)`, used); err != nil {
+	if _, err := db.Exec(t.Context(), `INSERT INTO image_quota_usage(user_id,used_date,usage_count)
+		SELECT user_id,quota_date,$2 FROM draw_operations WHERE message_id=$1`, item.MessageID, used); err != nil {
 		t.Fatal(err)
 	}
 

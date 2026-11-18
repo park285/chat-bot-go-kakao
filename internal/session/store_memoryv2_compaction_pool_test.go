@@ -101,7 +101,11 @@ func (g *boundedMemoryV2PatchGenerator) GeneratePatch(ctx context.Context, _ mem
 func TestMemoryV2CompactionPoolBoundsConcurrentSessions(t *testing.T) {
 	t.Parallel()
 
-	store := newTestStore(t)
+	testCompactionInBubble(t, checkConcurrentCompactionBound)
+}
+
+func checkConcurrentCompactionBound(t *testing.T, store *Store) {
+	t.Helper()
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = time.Second

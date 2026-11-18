@@ -3,6 +3,7 @@ package draw
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"strconv"
 	"testing"
 	"time"
@@ -56,11 +57,18 @@ func TestValkeyDrawStateIndexPrunesExpiredRecords(t *testing.T) {
 	limits := defaultDrawStateLimits()
 
 	limits.maxRecords = 1
+	limits.maxTTL = time.Duration(math.MaxInt64)
 
-	store, client := newRealValkeyDrawStateStore(t, time.Hour, limits)
+	if deadline, ok := t.Deadline(); ok {
+		limits.maxTTL = time.Until(deadline.Add(time.Millisecond))
+	}
+
+	store, client := newRealValkeyDrawStateStore(t, limits.maxTTL, limits)
+	now := time.Date(2026, time.November, 11, 9, 0, 0, 0, time.UTC)
+
+	store.now = func() time.Time { return now }
 
 	storeSingleDrawState(t, store, "user-expiring", nil)
-	storeSingleDrawState(t, store, "user-next", ErrDrawStateLimitExceeded)
 
 	expiringKey := singleDrawStateKey(t, "user-expiring")
 
@@ -70,17 +78,17 @@ func TestValkeyDrawStateIndexPrunesExpiredRecords(t *testing.T) {
 	}
 
 	ttl, err := client.Do(t.Context(), client.B().Pttl().Key(expiringKey).Build()).AsInt64()
-	if err != nil || ttl <= 0 || expiresAt <= float64(time.Now().UnixMilli()) {
+	if err != nil || ttl <= 0 || expiresAt != float64(now.Add(store.ttl).UnixMilli()) {
 		t.Fatalf("draw state TTL = %d, indexed expiry = %v, error = %v", ttl, expiresAt, err)
 	}
+
+	storeSingleDrawState(t, store, "user-next", ErrDrawStateLimitExceeded)
 
 	if expired, err := client.Do(t.Context(), client.B().Pexpireat().Key(expiringKey).MillisecondsTimestamp(1).Build()).AsBool(); err != nil || !expired {
 		t.Fatalf("expire draw state = %t, %v", expired, err)
 	}
 
-	if err := client.Do(t.Context(), client.B().Zadd().Key(drawStateIndexExpiryKey).Xx().ScoreMember().ScoreMember(1, expiringKey).Build()).Error(); err != nil {
-		t.Fatalf("age draw state expiry index: %v", err)
-	}
+	now = time.UnixMilli(int64(expiresAt) + 1)
 
 	storeSingleDrawState(t, store, "user-next", nil)
 

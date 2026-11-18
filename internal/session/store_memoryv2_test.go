@@ -2,13 +2,18 @@ package session
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
+	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
@@ -230,7 +235,11 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 func TestAppendMemoryV2RerunsCompactionWhenAppendArrivesDuringInFlight(t *testing.T) {
 	t.Parallel()
 
-	store := newTestStore(t)
+	testCompactionInBubble(t, checkRerunDuringInFlight)
+}
+
+func checkRerunDuringInFlight(t *testing.T, store *Store) {
+	t.Helper()
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = time.Second
@@ -274,7 +283,11 @@ func TestAppendMemoryV2RerunsCompactionWhenAppendArrivesDuringInFlight(t *testin
 func TestAppendMemoryV2KeepsPendingWakeupAcrossIdleTransition(t *testing.T) {
 	t.Parallel()
 
-	store := newTestStore(t)
+	testCompactionInBubble(t, checkPendingAcrossIdle)
+}
+
+func checkPendingAcrossIdle(t *testing.T, store *Store) {
+	t.Helper()
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = time.Second
@@ -306,6 +319,30 @@ func TestAppendMemoryV2KeepsPendingWakeupAcrossIdleTransition(t *testing.T) {
 
 	waitForGeneratorCall(t, generator.started, 2)
 	joinCompactionWorkers(t, store, sid)
+}
+
+func testCompactionInBubble(t *testing.T, run func(*testing.T, *Store)) {
+	t.Helper()
+
+	synctest.Test(t, func(t *testing.T) {
+		mini := miniredis.NewMiniRedis()
+		t.Cleanup(mini.Close)
+
+		client, err := valkey.NewClient(valkey.ClientOption{
+			InitAddress: []string{"localhost:6379"},
+			DialCtxFn: func(context.Context, string, *net.Dialer, *tls.Config) (net.Conn, error) {
+				return mini.Dial()
+			},
+			DisableCache:      true,
+			ForceSingleClient: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(client.Close)
+		run(t, newTestStoreWithClient(t, client))
+	})
 }
 
 func configureTestMemoryV2CompactionPool(t *testing.T, store *Store) {
@@ -425,15 +462,10 @@ func joinCompactionWorkers(t *testing.T, store *Store, sids ...string) {
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
+	synctest.Wait()
 
-	for range workers {
-		select {
-		case <-started:
-		case <-ctx.Done():
-			t.Fatal("compaction workers did not reach barrier")
-		}
+	if got := len(started); got != workers {
+		t.Fatalf("compaction workers at barrier = %d, want %d", got, workers)
 	}
 
 	for _, sid := range sids {

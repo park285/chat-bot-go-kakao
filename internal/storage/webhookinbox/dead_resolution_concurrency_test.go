@@ -27,8 +27,7 @@ func TestResolveWebhookInboxDeadConcurrentSameOperatorIsNoOpAfterLock(t *testing
 	firstPID := first.Conn().PgConn().PID()
 	secondPID := second.Conn().PgConn().PID()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
+	ctx, cancel := context.WithCancel(t.Context())
 
 	var group sync.WaitGroup
 
@@ -51,8 +50,13 @@ func TestResolveWebhookInboxDeadConcurrentSameOperatorIsNoOpAfterLock(t *testing
 		t.Fatal(err)
 	}
 
-	if err := <-finished; err != nil {
-		t.Fatalf("concurrent same-operator resolution: %v", err)
+	select {
+	case err := <-finished:
+		if err != nil {
+			t.Fatalf("concurrent same-operator resolution: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("second resolution did not finish after the first committed")
 	}
 
 	if err := second.Commit(t.Context()); err != nil {

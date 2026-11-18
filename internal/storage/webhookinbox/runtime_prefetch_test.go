@@ -33,11 +33,12 @@ func TestLocalPrefetchDoesNotBecomeAnAttemptOrMaskSharedSnapshotFailure(t *testi
 				store := &prefetchSnapshotStore{fakeStore: newFakeStore(), snapshotErr: tc.snapshotErr}
 
 				now := time.Now()
+				eligibleAt := now.Add(-10 * time.Second)
 
 				store.claims = [][]Item{{
-					{ID: 1, CreatedAt: now, EligibleAt: now.Add(-10 * time.Second)},
-					{ID: 2, CreatedAt: now, EligibleAt: now.Add(-10 * time.Second)},
-					{ID: 3, CreatedAt: now, EligibleAt: now.Add(-10 * time.Second)},
+					{ID: 1, CreatedAt: now, EligibleAt: eligibleAt},
+					{ID: 2, CreatedAt: now, EligibleAt: eligibleAt},
+					{ID: 3, CreatedAt: now, EligibleAt: eligibleAt},
 				}}
 
 				handler := &blockingInboxHandler{started: make(chan struct{}, 3), release: make(chan struct{})}
@@ -64,7 +65,7 @@ func TestLocalPrefetchDoesNotBecomeAnAttemptOrMaskSharedSnapshotFailure(t *testi
 				})
 
 				synctest.Sleep(2 * cfg.PollInterval)
-				assertPrefetchAccounting(t, runtime, tc.snapshotErr != nil)
+				assertPrefetchAccounting(t, runtime, time.Since(eligibleAt), tc.snapshotErr != nil)
 
 				close(handler.release)
 
@@ -80,7 +81,7 @@ func TestLocalPrefetchDoesNotBecomeAnAttemptOrMaskSharedSnapshotFailure(t *testi
 	}
 }
 
-func assertPrefetchAccounting(t *testing.T, runtime *Runtime, snapshotFailed bool) {
+func assertPrefetchAccounting(t *testing.T, runtime *Runtime, wantAge time.Duration, snapshotFailed bool) {
 	t.Helper()
 
 	local := runtime.Diagnostics()
@@ -88,8 +89,8 @@ func assertPrefetchAccounting(t *testing.T, runtime *Runtime, snapshotFailed boo
 		t.Fatalf("buffered depth = %d, want two waiting items", local.LocalBufferedDepth)
 	}
 
-	if local.OldestLocalBufferedAge < 10*time.Second || local.OldestLocalBufferedAge > 15*time.Second {
-		t.Fatalf("local eligibility age = %v", local.OldestLocalBufferedAge)
+	if local.OldestLocalBufferedAge != wantAge {
+		t.Fatalf("local eligibility age = %v, want %v", local.OldestLocalBufferedAge, wantAge)
 	}
 
 	if executor := runtime.WorkerExecutorSnapshot(); executor.InFlight != 1 {

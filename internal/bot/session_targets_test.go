@@ -478,9 +478,11 @@ func assertSessionTargetDrawBudgets(jobCtx context.Context, t *testing.T, operat
 		t.Fatalf("exempt durable reservation lost its independent lease: exempt=%v lease=%v", operations.reservedExempt, operations.reservedLease)
 	}
 
+	const wantRemaining = 585*time.Second - 10*time.Millisecond
+
 	deadline, ok := jobCtx.Deadline()
-	if !ok || time.Until(deadline) >= 585*time.Second || time.Until(deadline) < 584*time.Second {
-		t.Fatalf("provider deadline does not reserve cleanup: remaining=%v", time.Until(deadline))
+	if !ok || time.Until(deadline) != wantRemaining {
+		t.Fatalf("provider deadline remaining = %v, want %v", time.Until(deadline), wantRemaining)
 	}
 }
 
