@@ -93,7 +93,7 @@ trap 'exit 143' TERM
 chmod 0755 "$fixture/pg-tls" "$fixture/pooler-tls"
 chmod 0644 "$fixture/ca.crt" "$fixture/pg-tls/server.crt" "$fixture/pooler-tls/server.crt" "$fixture/pooler-tls/backend-client.crt"
 
-phase=network-boundary
+phase="network-boundary"
 : >"$fixture/subnets"
 podman --remote=false network ls --format '{{.Name}}' >"$fixture/networks"
 while IFS= read -r existing; do
@@ -231,7 +231,7 @@ check_startup_dns_readiness() {
 }
 
 containers+=("$pooler")
-phase=pooler-start
+phase="pooler-start"
 start_pooler
 phase=dns-startup-readiness
 check_startup_dns_readiness
