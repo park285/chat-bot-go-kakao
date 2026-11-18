@@ -8,7 +8,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/park285/shared-go/v2/pkg/runtime/lifecycle"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 func (a *App) Run(ctx context.Context) error {
@@ -27,7 +30,14 @@ func (a *App) Run(ctx context.Context) error {
 		a.pprofServer = newPprofListener(a.cfg, a.adminAuthorizer)
 	}
 
-	errCh := make(chan error, 4)
+	monitorCtx, cancelMonitor := context.WithCancel(ctx)
+	defer cancelMonitor()
+
+	errCh := a.runtimeErrors
+	if errCh == nil {
+		errCh = make(chan error, 5)
+		a.startWriterGuardMonitor(errCh)
+	}
 
 	// crosscutting:allow ListenAndServe 에러는 errCh로 전달되며, goroutine 내부에 panic 표면이 없다
 	go func() {
@@ -43,7 +53,7 @@ func (a *App) Run(ctx context.Context) error {
 
 	a.startHTTPListener("bot_metrics_server_started", a.metricsServer, errCh)
 	a.startHTTPListener("bot_pprof_server_started", a.pprofServer, errCh)
-	a.startWriterGuardMonitor(errCh)
+	a.startInboxMonitor(monitorCtx, errCh)
 
 	select {
 	case <-ctx.Done():
@@ -83,14 +93,42 @@ func (a *App) startWriterGuardMonitor(errCh chan<- error) {
 		select {
 		case <-writerGuard.Lost():
 			if err := writerGuard.Err(); err != nil {
+				a.cancelRuntimeWork()
+
 				errCh <- fmt.Errorf("valkey writer guard lost: %w", err)
 			}
 		case <-writerGuard.Done():
 			if err := writerGuard.Err(); err != nil {
+				a.cancelRuntimeWork()
+
 				errCh <- fmt.Errorf("valkey writer guard lost: %w", err)
 			}
 		}
 	}()
+}
+
+func (a *App) cancelRuntimeWork() {
+	if a != nil && a.runtimeCancel != nil {
+		a.runtimeCancel()
+	}
+}
+
+func (a *App) startInboxMonitor(ctx context.Context, errCh chan<- error) {
+	if a == nil || a.webhookInbox == nil {
+		return
+	}
+
+	inbox := a.webhookInbox
+
+	go panicguard.Run(a.logger, goroutinelog.Contract, "webhook_inbox_monitor", func() {
+		select {
+		case <-inbox.Failed():
+			a.cancelRuntimeWork()
+
+			errCh <- fmt.Errorf("durable inbox failed: %w", inbox.Err())
+		case <-ctx.Done():
+		}
+	})
 }
 
 func (a *App) startHTTPListener(startedMsg string, server *http.Server, errCh chan<- error) {
@@ -160,6 +198,8 @@ func (a *App) Close(ctx context.Context) error {
 			closeErrs = append(closeErrs, fmt.Errorf("close runtime resources: %w", err))
 		}
 	}
+
+	a.cancelRuntimeWork()
 
 	if len(closeErrs) > 0 {
 		return fmt.Errorf("close app: %w", errors.Join(closeErrs...))

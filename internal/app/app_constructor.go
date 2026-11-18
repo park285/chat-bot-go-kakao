@@ -25,14 +25,31 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, fmt.Errorf("preflight app database config: %w", err)
 	}
 
-	runtime, err := runtimekit.BuildRuntimeBootstrap(ctx, cfg)
+	workCtx, cancel := context.WithCancel(ctx)
+
+	runtime, err := runtimekit.BuildRuntimeBootstrap(workCtx, cfg)
 	if err != nil {
+		cancel()
+
 		return nil, fmt.Errorf("build runtime bootstrap: %w", err)
 	}
 
 	app := newBootstrappedApp(cfg, runtime)
-	if err := app.initialize(ctx, cfg); err != nil {
+
+	app.runtimeCancel = cancel
+	app.runtimeErrors = make(chan error, 5)
+	app.startWriterGuardMonitor(app.runtimeErrors)
+
+	if err := app.initialize(workCtx, cfg); err != nil {
+		cancel()
+
 		return nil, errors.Join(err, app.Close(context.WithoutCancel(ctx)))
+	}
+
+	if err := app.writerGuard.Err(); err != nil {
+		cancel()
+
+		return nil, errors.Join(fmt.Errorf("writer guard lost during app initialization: %w", err), app.Close(context.WithoutCancel(ctx)))
 	}
 
 	return app, nil

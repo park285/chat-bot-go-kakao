@@ -11,6 +11,13 @@ func (c *Config) validateBotIris() []string {
 	var problems []string
 
 	problems = appendRequiredString(problems, c.IrisWebhookToken, "IRIS_WEBHOOK_TOKEN is required")
+
+	return append(problems, c.validateIrisClient()...)
+}
+
+func (c *Config) validateIrisClient() []string {
+	var problems []string
+
 	problems = appendRequiredString(problems, c.IrisBotToken, "IRIS_BOT_TOKEN is required")
 
 	problems = appendRequiredIrisBaseEndpoint(problems, c.IrisBaseURL)

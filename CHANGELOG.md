@@ -7,6 +7,22 @@
 
 ## 미출시
 
+## v12.0.0 - 2026-11-18
+
+- **게시 의존성:** source·checksum을 검증한 Iris SDK `v5.2.1`, shared root `v2.25.0`, openai `v1.0.1`, postgres `v1.0.2`, transport `v1.0.1`을 고정합니다. core `v1.0.0`은 유지하며 workspace 대체 없이 빌드합니다.
+
+- **Iris 전달 확인:** 텍스트·파일·재시도 이미지 응답은 접수된 `requestId`를 보존하고 이후 일시적인 조회 오류에는 같은 요청의 상태만 재조회합니다. 다른 요청의 영수증과 실패·결과 불명 상태는 성공으로 확정하지 않습니다.
+- **수명·입장 제어:** 초기화 중 writer guard 상실에도 작업을 취소하고, 필수 inbox loop가 예기치 않게 종료되면 readiness와 신규 durable 입장을 닫습니다. 기존 finalizer·소유권·종료 예산은 유지합니다.
+- **AI 응답·사용량:** Chat Completions의 choice·종료·사용량 snapshot을 검증하고 Responses의 reasoning·tool 호출용 텍스트를 최종 답변으로 사용하지 않습니다. 실패한 생성의 관측된 사용량 영수증은 보존하되 불완전한 본문·이미지는 반환하지 않습니다.
+- **정본 경계:** 송신 전용 Iris client 설정을 config owner로 모으고 smoke도 같은 설정·H3 경계를 사용합니다. 평문 렌더링은 shared 정본을 직접 호출하며 logger 기본 경로·초기화 정리 오류 소유를 통합합니다. Toss Retry-After의 초 단위 overflow는 양수 상한으로 제한합니다.
+- **배포 안전성:** 재배포를 배타적으로 소유하고 기존 서비스의 state 누락을 새 설치로 오인하지 않습니다. 첫 설치는 unit 게시 전에 writer를 mask하며 설치 실패 복원은 해당 실행이 변경을 시작한 경우에만 수행합니다. 컨테이너 존재 조회 오류는 writer 정지 증거로 사용하지 않습니다.
+- **호환·운영:** runtime DB endpoint는 `chatbotgo-pgbouncer:6432`, migration은 직접 `postgres:5432`로 분리한 운영 계약을 main에 합류합니다. 직접 PostgreSQL runtime endpoint를 쓰는 이전 배포 설정은 수용하지 않습니다. 기존 schema·데이터·worker profile·비밀 값은 변경하지 않습니다. Fallback delta: 새 fallback 없이 미확정 상태와 원래 전달 요청을 보존합니다. 운영 승급은 기존 실행 이미지·profile·MCS를 검증한 뒤 별도로 수행합니다.
+- **PostgreSQL 배포 계약:** 공통 native PgBouncer `1.26.1-guc1` image를 immutable identity로 검증하고 내부 전용 `chatbotgo-pgbouncer:6432` unit·TLS mount·실제 pool 용량 기반 비밀 없는 설정을 추가합니다. pgx `cache_statement`와 control 예약을 유지하며 runtime/migration endpoint를 분리합니다. 전체·최초 배포는 사전 검사 뒤 writer drain과 pooler 정지를 완료하고 role/auth 정합 → pooler → 현재 runtime 인증 → 직접 migration 순서로 진행합니다. app-only는 infra 변경을 사전 거절하고 writer 정지 뒤 실패에는 자동 rollback 없이 이전 입력을 보존합니다. native 격리 환경에서 prepared backend 교체·동명 동시 사용·재연결, timeout 격리, control 진행과 drain 뒤 인증 회전을 확인했습니다. 운영 비밀·인증서·서비스 변경과 운영 수용은 별도 승인 사항입니다. Fallback delta: none.
+- PgBouncer 기동 health가 frontend/backend DNS 공개와 Unix peer 준비를 함께 확인합니다. DNS 차단 중 peer liveness는 성공해도 기동 준비는 실패하는 격리 회귀를 추가하며 SQL 재시도나 timeout 변경은 하지 않습니다.
+- 재배포의 bot unmask·기동·최종 검증 실패에는 writer를 다시 mask·정지하고 후보와 이전 복구 입력을 보존합니다. 정지를 확인하지 못하면 원래 실패 코드와 hold 미확인 상태를 보고합니다. PgBouncer 조회 오류를 컨테이너 부재로 오인해 SCRAM 인증 갱신을 진행하던 경로도 차단합니다. 자동 rollback·SQL 재시도는 추가하지 않습니다. Fallback delta: none.
+- `db-migrate --check-database-transport`는 runtime 자격으로 `chatbotgo-pgbouncer:6432`만, migration 자격으로 `postgres:5432`만 수용합니다. 두 경로 모두 선택한 호스트에 대한 `verify-full`과 읽을 수 있는 CA를 요구하며 대체 연결은 허용하지 않습니다.
+- 배포 이미지의 `configs/`는 빌드 호스트의 umask와 관계없이 디렉터리 `0755`, 일반 파일 `0644`로 설치합니다. Quadlet이 이미지 기본 UID 대신 운영 UID로 실행해도 메시지·프롬프트·스키마를 읽을 수 있습니다. 운영 비밀 마운트의 권한은 바꾸지 않습니다.
+
 ## v11.0.1 - 2026-11-18
 
 - **공통 라이브러리 경계:** core·postgres·transport·openai의 신규 모듈 import/pin으로 이전했습니다. 게시·출처 검증을 완료한 root `v2.24.0`, postgres `v1.0.1`, core·transport·openai `v1.0.0`을 사용하며 운영 artifact 승급은 별도입니다.

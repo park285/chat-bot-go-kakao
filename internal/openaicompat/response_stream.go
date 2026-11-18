@@ -101,16 +101,17 @@ type responseCompletedResponse struct {
 type sseStreamState struct {
 	sseStreamOrder
 
-	buf                   boundedTextAccumulator
-	usage                 ai.TokenUsage
-	usageReported         bool
-	billing               analytics.Billing
-	additionalCostUnknown bool
-	model                 string
-	webSearchCalls        int
-	citations             ai.CitationMetadata
-	terminalText          string
-	refused               bool
+	buf                    boundedTextAccumulator
+	usage                  ai.TokenUsage
+	usageReported          bool
+	billing                analytics.Billing
+	additionalCostUnknown  bool
+	model                  string
+	webSearchCalls         int
+	citations              ai.CitationMetadata
+	terminalText           string
+	terminalTextSuppressed bool
+	refused                bool
 }
 
 // 실패 이벤트에 사용량이 있으면 멈추기 전에 보존한다.
@@ -168,7 +169,10 @@ scanRefusal:
 		}
 	}
 
-	completion := openaipreset.CompletionFromResponse(&responses.Response{Output: event.Response.Output}, state.model)
+	completion, provided := responseMessageCompletion(&responses.Response{Output: event.Response.Output}, state.model)
+
+	state.terminalTextSuppressed = provided && strings.TrimSpace(completion.Text) == ""
+
 	terminalText := strings.TrimSpace(completion.Text)
 
 	state.citations = extractResponseCitations(event.Response.Output, terminalText)

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"strings"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/runtime/lifecycle"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
@@ -53,18 +53,14 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 		return connectBootstrapValkey(attemptCtx, cfg.ValkeyConfig)
 	})
 	if err != nil {
-		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
-
-		return nil, fmt.Errorf("bootstrap valkey: %w", err)
+		return nil, errors.Join(fmt.Errorf("bootstrap valkey: %w", err), runtime.Close(ctx))
 	}
 
 	runtime.ValkeyClient = valkeyClient
 
 	guard, err := AcquireValkeyWriterGuard(ctx, valkeyClient, defaultWriterGuardKey, "", defaultWriterGuardTTL)
 	if err != nil {
-		CloseRuntimeOnInitError(ctx, runtime, runtime.Logger)
-
-		return nil, fmt.Errorf("acquire valkey writer guard: %w", err)
+		return nil, errors.Join(fmt.Errorf("acquire valkey writer guard: %w", err), runtime.Close(ctx))
 	}
 
 	runtime.WriterGuard = guard
@@ -173,50 +169,44 @@ func (r *RuntimeBootstrap) Close(ctx context.Context) error {
 		return nil
 	}
 
-	var errs []string
+	steps := []lifecycle.CloseStep{
+		{Name: "writer guard", Close: func(ctx context.Context) error {
+			if r.WriterGuard == nil {
+				return nil
+			}
 
-	if r.WriterGuard != nil {
-		if err := r.WriterGuard.CloseContext(context.WithoutCancel(ctx)); err != nil {
-			errs = append(errs, err.Error())
-		}
+			err := r.WriterGuard.CloseContext(context.WithoutCancel(ctx))
 
-		r.WriterGuard = nil
+			r.WriterGuard = nil
+
+			return err
+		}},
+		{Name: "valkey client", Close: func(context.Context) error {
+			if r.ValkeyClient != nil {
+				r.ValkeyClient.Close()
+
+				r.ValkeyClient = nil
+			}
+
+			return nil
+		}},
+		{Name: "log closer", Close: func(context.Context) error {
+			if r.LogCloser == nil {
+				return nil
+			}
+
+			err := r.LogCloser.Close()
+
+			r.LogCloser = nil
+
+			return err
+		}},
 	}
 
-	if r.ValkeyClient != nil {
-		r.ValkeyClient.Close()
-
-		r.ValkeyClient = nil
-	}
-
-	if r.LogCloser != nil {
-		if err := r.LogCloser.Close(); err != nil {
-			errs = append(errs, err.Error())
-		}
-
-		r.LogCloser = nil
-	}
-
-	if len(errs) > 0 {
-		return fmt.Errorf("close runtime bootstrap: %s", strings.Join(errs, "; "))
+	// logger도 정리 대상이므로 종료 오류는 닫힌 logger에 쓰지 않고 호출자에게 반환한다.
+	if err := lifecycle.RunCloseSteps(ctx, slog.New(slog.DiscardHandler), steps); err != nil {
+		return fmt.Errorf("close runtime bootstrap: %w", err)
 	}
 
 	return nil
-}
-
-func CloseRuntimeOnInitError(ctx context.Context, runtime *RuntimeBootstrap, logger *slog.Logger) {
-	if runtime == nil {
-		return
-	}
-
-	activeLogger := logger
-	if activeLogger == nil {
-		activeLogger = runtime.Logger
-	}
-
-	closeCtx := context.WithoutCancel(ctx)
-
-	if err := runtime.Close(closeCtx); err != nil && activeLogger != nil {
-		activeLogger.Warn("runtime_bootstrap_close_failed", slog.Any("error", err))
-	}
 }

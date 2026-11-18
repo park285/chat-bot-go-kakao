@@ -3,6 +3,7 @@ package tossinvest
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -92,9 +93,13 @@ func (l *requestLimiter) Observe(status int, header http.Header) {
 }
 
 func parsePositiveSeconds(value string) time.Duration {
-	seconds, err := strconv.Atoi(strings.TrimSpace(value))
+	seconds, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
 	if err != nil || seconds <= 0 {
 		return 0
+	}
+
+	if seconds > math.MaxInt64/int64(time.Second) {
+		return time.Duration(math.MaxInt64)
 	}
 
 	return time.Duration(seconds) * time.Second

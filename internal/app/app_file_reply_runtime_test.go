@@ -126,7 +126,7 @@ func TestBuildReplyRuntimeRetriesFileAdmissionAfterSDKSingleAttempt(t *testing.T
 	assertRuntimeFileRequestsSemanticallyEqual(t, requests, payload)
 }
 
-func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *testing.T) {
+func TestBuildReplyRuntimeRetriesFileStatusWithoutReadmitting(t *testing.T) {
 	t.Parallel()
 
 	payload := []byte("runtime-file-status-retry")
@@ -155,8 +155,7 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 
 			mu.Unlock()
 
-			attempt := sendAttempts.Add(1)
-			duplicate := attempt > 1
+			sendAttempts.Add(1)
 
 			assert.NoError(t, jsonv2.MarshalWrite(w, iris.ReplyAcceptedResponse{
 				Success:   true,
@@ -164,7 +163,7 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 				RequestID: "runtime-file-status-retry-1",
 				Room:      testRoomID,
 				Type:      "file",
-				Duplicate: &duplicate,
+				Duplicate: new(false),
 			}))
 		case iris.PathReplyStatus + "/runtime-file-status-retry-1":
 			if statusAttempts.Add(1) == 1 {
@@ -189,9 +188,15 @@ func TestBuildReplyRuntimeRetriesWholeFileOperationAfterReplyStatusFailure(t *te
 
 	require.NoError(t, err)
 	assert.Equal(t, irisreply.DeliveryFresh, outcome)
-	assert.Equal(t, int32(2), sendAttempts.Load(), "status failure must retry admission and confirmation together")
+	assert.Equal(t, int32(1), sendAttempts.Load(), "status retry must retain the accepted file request")
 	assert.Equal(t, int32(2), statusAttempts.Load())
-	assertRuntimeFileRequestsSemanticallyEqual(t, requests, payload)
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	require.Len(t, requests, 1)
+	assert.Equal(t, "chatbotgo:file:runtime:status-retry-1", requests[0].Metadata.ClientRequestID)
+	assertRuntimeFileRequest(t, requests[0], payload)
 }
 
 func buildProductionRuntimeFileReplier(t *testing.T, server *httptest.Server) runtimeFileReplier {
@@ -240,15 +245,23 @@ func assertRuntimeFileRequestsSemanticallyEqual(
 	assert.Equal(t, requests[0].FileName, requests[1].FileName)
 	assert.Equal(t, requests[0].ContentType, requests[1].ContentType)
 	assert.Equal(t, requests[0].Payload, requests[1].Payload)
-	assert.Equal(t, wantPayload, requests[0].Payload)
-	assert.NotEmpty(t, requests[0].Metadata.ClientRequestID)
-	assert.Equal(t, "file", requests[0].Metadata.Type)
-	assert.Equal(t, testRoomID, requests[0].Metadata.Room)
-	assert.Equal(t, "12345", requests[0].Metadata.ThreadID)
-	require.Len(t, requests[0].Metadata.Files, 1)
-	assert.Equal(t, "runtime.bin", requests[0].Metadata.Files[0].FileName)
-	assert.Equal(t, "application/octet-stream", requests[0].Metadata.Files[0].ContentType)
-	assert.Equal(t, int64(len(wantPayload)), requests[0].Metadata.Files[0].ByteLength)
+	assertRuntimeFileRequest(t, requests[0], wantPayload)
+}
+
+func assertRuntimeFileRequest(t *testing.T, request runtimeFileRequest, wantPayload []byte) {
+	t.Helper()
+
+	assert.Equal(t, wantPayload, request.Payload)
+	assert.Equal(t, "runtime.bin", request.FileName)
+	assert.Equal(t, "application/octet-stream", request.ContentType)
+	assert.NotEmpty(t, request.Metadata.ClientRequestID)
+	assert.Equal(t, "file", request.Metadata.Type)
+	assert.Equal(t, testRoomID, request.Metadata.Room)
+	assert.Equal(t, "12345", request.Metadata.ThreadID)
+	require.Len(t, request.Metadata.Files, 1)
+	assert.Equal(t, "runtime.bin", request.Metadata.Files[0].FileName)
+	assert.Equal(t, "application/octet-stream", request.Metadata.Files[0].ContentType)
+	assert.Equal(t, int64(len(wantPayload)), request.Metadata.Files[0].ByteLength)
 }
 
 type runtimeFileRequest struct {

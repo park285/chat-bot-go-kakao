@@ -1,6 +1,10 @@
 package plaintext
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
+)
 
 func TestMathFollowupThroughPlaintextTransport(t *testing.T) {
 	t.Parallel()
@@ -20,7 +24,7 @@ func TestMathFollowupThroughPlaintextTransport(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := RenderPlain(RenderMathMarkdown(tc.input)); got != tc.want {
+			if got := kakaoformat.Render(RenderMathMarkdown(tc.input)); got != tc.want {
 				t.Fatalf("transport = %q, want %q", got, tc.want)
 			}
 		})

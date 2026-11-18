@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/park285/shared-go/v2/pkg/logging"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 type LogRotation struct {
@@ -22,11 +24,11 @@ var privacyLogKeys = []string{"room", "thread_id", "session_thread_id"}
 
 func NewLogger(level slog.Level, format, dir, fileName string, rotation LogRotation) (*slog.Logger, io.Closer, error) {
 	if strings.TrimSpace(dir) == "" {
-		dir = "logs"
+		dir = config.DefaultLogDir
 	}
 
 	if strings.TrimSpace(fileName) == "" {
-		fileName = "bot.log"
+		fileName = config.DefaultLogFile
 	}
 
 	logger, closer, err := logging.EnableFileLoggingWithOptions(logging.Config{

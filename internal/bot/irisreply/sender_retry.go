@@ -29,8 +29,7 @@ func (a *Sender) withTransientReplyRetry(ctx context.Context, send func(context.
 	return nil
 }
 
-// 전달 확인까지 포함한 이미지 전송 전체가 재시도 단위다. 여러 장 묶음도 묶음 전체를 다시 보내며,
-// 같은 clientRequestId로 Iris admission dedup에 기댄다.
+// RetryingImageReplier는 입장 실패를 재시도하고, 입장 후에는 같은 reply의 전달 상태를 확인한다.
 type RetryingImageReplier struct {
 	delegate *ConfirmedIrisImageReplySender
 }
@@ -42,14 +41,7 @@ func NewRetryingImageReplier(sender iris.Sender, logger *slog.Logger) RetryingIm
 }
 
 func (r RetryingImageReplier) SendImageReply(ctx context.Context, command bottypes.ImageReplyCommand) error {
-	err := retryTransientOperation(ctx, func(attemptCtx context.Context) error {
-		if err := r.delegate.SendImageReply(attemptCtx, command); err != nil {
-			return fmt.Errorf("send confirmed image reply attempt: %w", err)
-		}
-
-		return nil
-	})
-	if err != nil {
+	if err := retryTransientOperation(ctx, r.delegate.imageReplyAttempt(command)); err != nil {
 		return fmt.Errorf("send confirmed image reply with transient retry: %w", err)
 	}
 
@@ -57,14 +49,7 @@ func (r RetryingImageReplier) SendImageReply(ctx context.Context, command bottyp
 }
 
 func (r RetryingImageReplier) SendImageReplies(ctx context.Context, commands []bottypes.ImageReplyCommand) error {
-	err := retryTransientOperation(ctx, func(attemptCtx context.Context) error {
-		if err := r.delegate.SendImageReplies(attemptCtx, commands); err != nil {
-			return fmt.Errorf("send confirmed image replies attempt: %w", err)
-		}
-
-		return nil
-	})
-	if err != nil {
+	if err := retryTransientOperation(ctx, r.delegate.imageRepliesAttempt(commands)); err != nil {
 		return fmt.Errorf("send confirmed image replies with transient retry: %w", err)
 	}
 

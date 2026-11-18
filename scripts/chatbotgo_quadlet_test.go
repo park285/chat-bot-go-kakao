@@ -16,7 +16,7 @@ func runChatbotgoDeployLibsOutput(t *testing.T, script string) (string, error) {
 	root := repoRoot(t)
 	prefix := "set -euo pipefail\nROOT_DIR=" + shellQuote(root) + "\n"
 
-	for _, lib := range []string{"chatbotgo-runtime-env.sh", "chatbotgo-image-candidate.sh", "chatbotgo-quadlet.sh"} {
+	for _, lib := range []string{"chatbotgo-runtime-env.sh", "chatbotgo-image-candidate.sh", "chatbotgo-quadlet.sh", "chatbotgo-pgbouncer.sh"} {
 		prefix += "source " + shellQuote(filepath.Join(root, "scripts", "lib", lib)) + "\n"
 	}
 
@@ -52,6 +52,12 @@ func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 	// postgres는 비밀번호를 podman secret으로만 받는다.
 	assertGeneratedArgs(t, execStart, "chatbotgo-postgres.service",
 		[]string{"--secret chatbotgo-postgres-password,type=env,target=POSTGRES_PASSWORD"}, []string{"--env-file"})
+
+	assertGeneratedArgs(t, execStart, "chatbotgo-pgbouncer.service", []string{
+		"--user 10001:10001", "--ip 172.24.255.254", "--read-only", "--cap-drop all",
+		"/etc/stack-secrets/chatbotgo/pgbouncer:/run/chatbotgo/pgbouncer:ro,idmap",
+		"/etc/stack-secrets/chatbotgo/certs/iris-ca.pem:/run/chatbotgo/certs/iris-ca.pem:ro,idmap",
+	}, []string{"--publish", "--secret", "--env-file", "bot.env", "/etc/stack-secrets/chatbotgo/secrets"})
 }
 
 func installChatbotgoQuadletFixture(t *testing.T) map[string]string {
@@ -316,6 +322,112 @@ func TestChatbotgoQuadletStateFileRejectsUnsafeValues(t *testing.T) {
 	for _, value := range []string{"CHATBOTGO_ROOT=/opt/with space", "CHATBOTGO_ROOT=$HOME", "POSTGRES_IMAGE="} {
 		if output, err := runChatbotgoDeployLibsOutput(t, prefix+"write_chatbotgo_state_file "+shellQuote(value)+"\n"); err == nil {
 			t.Fatalf("unsafe state %q was accepted: %s", value, output)
+		}
+	}
+}
+
+func TestChatbotgoWriterStopDistinguishesContainerPresence(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		script    string
+		wantError bool
+	}{
+		{name: "absent", script: "podman() { return 1; }"},
+		{name: "lookup failure", script: "podman() { return 125; }", wantError: true},
+		{name: "stopped", script: "podman() { if [[ $1 == container ]]; then return 0; fi; printf exited; }"},
+		{name: "running", script: "podman() { if [[ $1 == container ]]; then return 0; fi; printf running; }", wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := runChatbotgoDeployLibsOutput(t, "systemctl() { :; }\n"+tc.script+"\nstop_chatbotgo_writer\n")
+			if (err != nil) != tc.wantError {
+				t.Fatalf("writer stop error = %v, want error = %v: %s", err, tc.wantError, output)
+			}
+		})
+	}
+}
+
+func TestChatbotgoPoolerCapacityUsesEffectiveBotEnvironment(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		metadata string
+		quota    string
+		want     string
+	}{
+		{name: "defaults", want: "13"},
+		{name: "overrides", metadata: "10", quota: "6", want: "17"},
+		{name: "atoi decimal and whitespace", metadata: " +008 ", quota: " 04 ", want: "13"},
+		{name: "blank uses defaults", metadata: " ", quota: "", want: "13"},
+		{name: "control reserve missing", metadata: "1"},
+		{name: "invalid integer", metadata: "0x08"},
+		{name: "ordinary budget exhausted", metadata: "25", quota: "4"},
+		{name: "overflow", metadata: "999999999999999999999999999"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			env := writeChatbotgoEnvFixture(t, map[string]string{
+				"DATABASE_MAX_OPEN_CONNS": tc.metadata, "DATABASE_QUOTA_MAX_OPEN_CONNS": tc.quota,
+			})
+			output, err := runChatbotgoDeployLibsOutput(t,
+				"CHATBOTGO_BOT_ENV_FILE="+shellQuote(env)+"\n"+
+					"DATABASE_MAX_OPEN_CONNS=99\nDATABASE_QUOTA_MAX_OPEN_CONNS=99\n"+
+					"render_chatbotgo_pgbouncer_config\n"+
+					"printf '%s\\n' \"$CHATBOTGO_PGBOUNCER_CONFIG\" | awk '/^chatbot_runtime = / {sub(/.*=/, \"\"); print}'\n")
+
+			if tc.want == "" {
+				if err == nil {
+					t.Fatalf("invalid capacity accepted: %s", output)
+				}
+			} else if err != nil || strings.TrimSpace(output) != tc.want {
+				t.Fatalf("rendered backend capacity=%q err=%v, want %s", output, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestChatbotgoQuadletAppOnlyKeepsPoolerRecoveryGeneration(t *testing.T) {
+	t.Parallel()
+
+	state := t.TempDir()
+
+	for path, contents := range map[string]string{
+		"quadlet.env":                      "GENERATION=second\n",
+		"bot.env":                          "DATABASE_MAX_OPEN_CONNS=12\n",
+		"pgbouncer/pgbouncer.ini":          "max_db_connections=17\n",
+		"pgbouncer.rollback/pgbouncer.ini": "max_db_connections=13\n",
+	} {
+		target := filepath.Join(state, path)
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(target, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	script := "CHATBOTGO_STATE_DIR=" + shellQuote(state) + `
+CHATBOTGO_STATE_FILE="$CHATBOTGO_STATE_DIR/quadlet.env"
+CHATBOTGO_BOT_INTERPOLATED_ENV_FILE="$CHATBOTGO_STATE_DIR/bot.env"
+CHATBOTGO_QUADLET_DIR="$CHATBOTGO_STATE_DIR/systemd/chat-bot-go-kakao"
+keep_previous_chatbotgo_host_files
+printf 'GENERATION=third\n' >"$CHATBOTGO_STATE_FILE"
+preserve_previous_chatbotgo_install
+`
+	if output, err := runChatbotgoDeployLibsOutput(t, script); err != nil {
+		t.Fatalf("retain app-only recovery inputs: %v\n%s", err, output)
+	}
+
+	for path, want := range map[string]string{
+		"quadlet.env.rollback":             "GENERATION=second\n",
+		"bot.env.rollback":                 "DATABASE_MAX_OPEN_CONNS=12\n",
+		"pgbouncer.rollback/pgbouncer.ini": "max_db_connections=17\n",
+		"pgbouncer/pgbouncer.ini":          "max_db_connections=17\n",
+	} {
+		if got := readTempTextFile(t, filepath.Join(state, path)); got != want {
+			t.Fatalf("recovery input %s belongs to another generation: got %q want %q", path, got, want)
 		}
 	}
 }

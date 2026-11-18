@@ -39,33 +39,38 @@ func (a *Sender) SendFileReplyConfirmed(
 	)
 	outcome := DeliveryUnknown
 
-	// admission과 delivery 확인을 하나의 재시도 단위로 묶는다. 같은 ClientRequestID와
-	// caller-owned ReaderAt을 재사용하므로 Iris의 semantic dedup 계약이 각 시도에 유지된다.
-	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
-			return SendWithClientRequestIDReissue(
-				admissionCtx,
-				opts,
-				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-					return client.SendFile(sendCtx, command.RoomID, file, sendOpts...)
-				},
-			)
-		})
-		if err != nil {
-			if iris.IsUnrecoverableClientRequestIDConflict(err) {
-				outcome = DeliveryConflict
+	var accepted *iris.ReplyAcceptedResponse
 
-				return nil
+	// 접수 전 재시도만 같은 ReaderAt을 읽으며 접수 후에는 같은 reply의 상태만 확인한다.
+	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
+		if accepted == nil {
+			response, err := ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+				return SendWithClientRequestIDReissue(
+					admissionCtx,
+					opts,
+					func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+						return client.SendFile(sendCtx, command.RoomID, file, sendOpts...)
+					},
+				)
+			})
+			if err != nil {
+				if iris.IsUnrecoverableClientRequestIDConflict(err) {
+					outcome = DeliveryConflict
+
+					return nil
+				}
+
+				return fmt.Errorf("send iris file reply attempt: %w", err)
 			}
 
-			return fmt.Errorf("send iris file reply attempt: %w", err)
+			accepted = response
 		}
 
 		if accepted == nil {
 			return errors.New("confirm iris file reply attempt: missing accepted response")
 		}
 
-		outcome = mergeDeliveryOutcome(outcome, deliveryOutcomeFromAccepted(accepted))
+		outcome = deliveryOutcomeFromAccepted(accepted)
 
 		if err := a.confirmAcceptedDelivery(attemptCtx, accepted, replyKindFile); err != nil {
 			return fmt.Errorf("confirm iris file reply attempt: confirm accepted file delivery: %w", err)

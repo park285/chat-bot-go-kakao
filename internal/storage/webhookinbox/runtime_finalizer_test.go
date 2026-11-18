@@ -146,7 +146,7 @@ func assertRuntimeSubmitFinalizerOwnership(t *testing.T, reserveFinalizerSlot bo
 
 	callerCtx, cancel := context.WithCancel(t.Context())
 	cancel()
-	runtime.submit(callerCtx, Item{ID: 99, CreatedAt: time.Now(), Attempts: 1}, time.Now())
+	runtime.submit(callerCtx, Item{ID: 99, CreatedAt: time.Now(), Attempts: 1})
 
 	assertDetachedRetryContext(t, awaitRetryContext(t, store), runtime.config.CleanupTimeout)
 
@@ -213,7 +213,7 @@ func fillFinalizerOwnershipQueue(t *testing.T, runtime *Runtime, reserveFinalize
 
 	for range runtime.config.QueueSize {
 		if reserveFinalizerSlot {
-			runtime.submit(t.Context(), Item{CreatedAt: time.Now(), Attempts: 1}, time.Now())
+			runtime.submit(t.Context(), Item{CreatedAt: time.Now(), Attempts: 1})
 
 			continue
 		}

@@ -69,14 +69,19 @@ type ChatProviderConfig struct {
 	GeminiThinkingLevel  string
 }
 
-type IrisConfig struct {
+type IrisClientConfig struct {
 	IrisBaseURL       string
 	IrisTransport     string
 	IrisH3CACertFile  string
 	IrisH3ServerName  string
-	IrisWebhookToken  string
 	IrisBotToken      string
 	IrisClientTimeout time.Duration
+}
+
+type IrisConfig struct {
+	IrisClientConfig
+
+	IrisWebhookToken string
 }
 
 type AIConfig struct {

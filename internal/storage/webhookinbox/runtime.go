@@ -31,6 +31,11 @@ type Runtime struct {
 	policy        InboxPolicy
 	logger        *slog.Logger
 
+	stopped         <-chan struct{}
+	failureOnce     sync.Once
+	failureMu       sync.RWMutex
+	failure         error
+	failed          chan struct{}
 	cancel          context.CancelFunc
 	done            chan struct{}
 	maintenanceDone chan struct{}
@@ -94,6 +99,8 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 		policy:     policy,
 		logger:     cfg.Logger,
 		cancel:     cancel,
+		stopped:    runCtx.Done(),
+		failed:     make(chan struct{}),
 		done:       make(chan struct{}),
 		// maintenance는 claim loop와 별도 goroutine에서 돈다. 회수·sweep SQL은 SKIP LOCKED와 claim token
 		// fencing으로 claim과 동시에 실행해도 같은 행을 두 번 소유하지 않는다.
@@ -117,14 +124,8 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 	})
 
 	go runtime.runQueueSampler(runCtx)
-
-	go panicguard.Run(cfg.Logger, goroutinelog.Contract, "webhook_inbox_consumer", func() {
-		runtime.consume(runCtx)
-	})
-
-	go panicguard.Run(cfg.Logger, goroutinelog.Contract, "webhook_inbox_maintenance", func() {
-		runtime.maintain(runCtx)
-	})
+	go runtime.runRequiredLoop(runCtx, "webhook_inbox_consumer", runtime.done, runtime.consume)
+	go runtime.runRequiredLoop(runCtx, "webhook_inbox_maintenance", runtime.maintenanceDone, runtime.maintain)
 
 	return runtime, nil
 }
@@ -137,10 +138,61 @@ func (r *Runtime) runQueueSampler(ctx context.Context) {
 	})
 }
 
+func (r *Runtime) runRequiredLoop(ctx context.Context, name string, done chan struct{}, run func(context.Context)) {
+	defer close(done)
+
+	panicguard.Run(r.logger, goroutinelog.Contract, name, func() { run(ctx) })
+
+	if ctx.Err() == nil {
+		r.failureOnce.Do(func() {
+			r.failureMu.Lock()
+
+			r.failure = fmt.Errorf("required inbox loop exited: %s", name)
+			r.failureMu.Unlock()
+			r.cancel()
+			close(r.failed)
+		})
+	}
+}
+
+func (r *Runtime) Failed() <-chan struct{} {
+	if r == nil {
+		return nil
+	}
+
+	return r.failed
+}
+
+func (r *Runtime) Err() error {
+	if r == nil {
+		return nil
+	}
+
+	r.failureMu.RLock()
+
+	defer r.failureMu.RUnlock()
+
+	return r.failure
+}
+
 // AdmitMessage는 inbox commit 성공 여부를 Iris HTTP 응답에 직접 연결한다.
 func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message, body []byte) error {
 	if r == nil || r.store == nil {
 		return errors.New("webhook inbox runtime unavailable")
+	}
+
+	if err := r.Err(); err != nil {
+		r.workerTotals.RecordAdmission(workercontract.AdmissionRejected)
+
+		return fmt.Errorf("durable webhook admission unavailable: %w", err)
+	}
+
+	select {
+	case <-r.stopped:
+		r.workerTotals.RecordAdmission(workercontract.AdmissionRejected)
+
+		return fmt.Errorf("durable webhook admission stopped: %w", context.Canceled)
+	default:
 	}
 
 	result, err := r.store.AdmitResult(ctx, message, body)
@@ -215,13 +267,15 @@ func (r *Runtime) CloseContext(ctx context.Context) error {
 }
 
 func (r *Runtime) consume(ctx context.Context) {
-	defer close(r.done)
-
 	ticker := time.NewTicker(r.config.PollInterval)
 
 	defer ticker.Stop()
 
 	for {
+		if ctx.Err() != nil {
+			return
+		}
+
 		r.poll(ctx)
 
 		select {
@@ -264,7 +318,7 @@ func (r *Runtime) poll(ctx context.Context) {
 	// Claim이 오류를 반환해도 함께 돌아온 항목은 claim.sql의 UPDATE ... RETURNING으로
 	// 이미 processing이 확정된 상태다. 여기서 버리면 lease 만료까지 정지한다.
 	for index := range claim.Items {
-		r.submit(ctx, claim.Items[index], now)
+		r.submit(ctx, claim.Items[index])
 	}
 
 	r.refreshBacklogIfDue(ctx, now)
@@ -276,13 +330,15 @@ func (r *Runtime) maintenanceInterval() time.Duration {
 
 // DB가 느려 cleaner가 예산을 다 써도 claim과 wake 처리는 멈추지 않는다.
 func (r *Runtime) maintain(ctx context.Context) {
-	defer close(r.maintenanceDone)
-
 	ticker := time.NewTicker(r.maintenanceInterval())
 
 	defer ticker.Stop()
 
 	for {
+		if ctx.Err() != nil {
+			return
+		}
+
 		r.runMaintenance(ctx, time.Now())
 
 		select {
@@ -388,8 +444,8 @@ func (r *Runtime) availableClaimSlots() int {
 	return max(min(queueAvailable, finalizerAvailable), 0)
 }
 
-func (r *Runtime) submit(runCtx context.Context, item Item, now time.Time) {
-	remainingQueueAge := r.config.MaxQueueAge - now.Sub(item.CreatedAt)
+func (r *Runtime) submit(runCtx context.Context, item Item) {
+	remainingQueueAge := r.config.MaxQueueAge - time.Since(item.CreatedAt)
 	if remainingQueueAge <= 0 {
 		r.removeBuffered(item.ID)
 

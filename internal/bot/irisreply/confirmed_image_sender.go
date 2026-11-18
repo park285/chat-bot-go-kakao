@@ -46,89 +46,121 @@ func NewConfirmedIrisImageReplySender(sender iris.Sender, logger *slog.Logger) *
 	}
 }
 
-func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command bottypes.ImageReplyCommand) (returnErr error) {
-	if s == nil {
-		return nil
-	}
-
-	if s.sender == nil {
-		return errors.New("confirmed iris image sender sender is nil")
-	}
-
-	opts := NewReplySendOptions(
-		command.ClientRequestID,
-		BuildIrisImageSendOptions(command.ThreadID, command.ClientRequestID, command.MIMEType),
-	)
-
-	accepted, err := ObserveIrisReplyAdmission(ctx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
-		return SendWithClientRequestIDReissue(
-			admissionCtx,
-			opts,
-			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-				return s.sender.SendImage(sendCtx, command.RoomID, command.ImageData, sendOpts...)
-			},
-		)
-	})
-	if err != nil {
-		return fmt.Errorf("send confirmed iris image reply: %w", err)
-	}
-
-	if err := s.confirmAccepted(ctx, accepted); err != nil {
-		return fmt.Errorf("confirm confirmed iris image reply: %w", err)
-	}
-
-	return nil
+func (s *ConfirmedIrisImageReplySender) SendImageReply(ctx context.Context, command bottypes.ImageReplyCommand) error {
+	return s.imageReplyAttempt(command)(ctx)
 }
 
-func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []bottypes.ImageReplyCommand) (returnErr error) {
-	if s == nil || len(commands) == 0 {
-		return nil
-	}
+func (s *ConfirmedIrisImageReplySender) imageReplyAttempt(command bottypes.ImageReplyCommand) func(context.Context) error {
+	var accepted *iris.ReplyAcceptedResponse
 
-	if len(commands) == 1 {
-		if err := s.SendImageReply(ctx, commands[0]); err != nil {
-			return fmt.Errorf("send confirmed iris single image reply: %w", err)
+	return func(ctx context.Context) error {
+		if s == nil {
+			return nil
+		}
+
+		if s.sender == nil {
+			return errors.New("confirmed iris image sender sender is nil")
+		}
+
+		response := accepted
+
+		if response == nil {
+			opts := NewReplySendOptions(
+				command.ClientRequestID,
+				BuildIrisImageSendOptions(command.ThreadID, command.ClientRequestID, command.MIMEType),
+			)
+
+			received, err := ObserveIrisReplyAdmission(ctx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+				return SendWithClientRequestIDReissue(
+					admissionCtx,
+					opts,
+					func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+						return s.sender.SendImage(sendCtx, command.RoomID, command.ImageData, sendOpts...)
+					},
+				)
+			})
+			if err != nil {
+				return fmt.Errorf("send confirmed iris image reply: %w", err)
+			}
+
+			response = received
+
+			if received != nil && strings.TrimSpace(received.RequestID) != "" {
+				accepted = received
+			}
+		}
+
+		if err := s.confirmAccepted(ctx, response); err != nil {
+			return fmt.Errorf("confirm confirmed iris image reply: %w", err)
 		}
 
 		return nil
 	}
+}
 
-	if s.sender == nil {
-		return errors.New("confirmed iris image sender sender is nil")
+func (s *ConfirmedIrisImageReplySender) SendImageReplies(ctx context.Context, commands []bottypes.ImageReplyCommand) error {
+	return s.imageRepliesAttempt(commands)(ctx)
+}
+
+func (s *ConfirmedIrisImageReplySender) imageRepliesAttempt(commands []bottypes.ImageReplyCommand) func(context.Context) error {
+	if len(commands) == 1 {
+		return s.imageReplyAttempt(commands[0])
 	}
 
-	first := commands[0]
-	images := make([][]byte, len(commands))
+	var accepted *iris.ReplyAcceptedResponse
 
-	for i, command := range commands {
-		images[i] = command.ImageData
+	return func(ctx context.Context) error {
+		if s == nil || len(commands) == 0 {
+			return nil
+		}
+
+		if s.sender == nil {
+			return errors.New("confirmed iris image sender sender is nil")
+		}
+
+		response := accepted
+
+		if response == nil {
+			first := commands[0]
+			images := make([][]byte, len(commands))
+
+			for i, command := range commands {
+				images[i] = command.ImageData
+			}
+
+			batchClientRequestID := BatchClientRequestID(commands)
+			// SendMultipleImages는 per-image content type override를 거부한다.
+			opts := NewReplySendOptions(
+				batchClientRequestID,
+				BuildIrisSendOptions(first.ThreadID, batchClientRequestID),
+			)
+
+			received, err := ObserveIrisReplyAdmission(ctx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+				return SendWithClientRequestIDReissue(
+					admissionCtx,
+					opts,
+					func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+						return s.sender.SendMultipleImages(sendCtx, first.RoomID, images, sendOpts...)
+					},
+				)
+			})
+			if err != nil {
+				return fmt.Errorf("send confirmed iris multiple images reply: %w", err)
+			}
+
+			response = received
+
+			if received != nil && strings.TrimSpace(received.RequestID) != "" {
+				accepted = received
+			}
+		}
+
+		if err := s.confirmAccepted(ctx, response); err != nil {
+			return fmt.Errorf("confirm confirmed iris multiple images reply: %w", err)
+		}
+
+		return nil
 	}
-
-	batchClientRequestID := BatchClientRequestID(commands)
-	// SendMultipleImages는 per-image content type override를 거부한다.
-	opts := NewReplySendOptions(
-		batchClientRequestID,
-		BuildIrisSendOptions(first.ThreadID, batchClientRequestID),
-	)
-
-	accepted, err := ObserveIrisReplyAdmission(ctx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
-		return SendWithClientRequestIDReissue(
-			admissionCtx,
-			opts,
-			func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-				return s.sender.SendMultipleImages(sendCtx, first.RoomID, images, sendOpts...)
-			},
-		)
-	})
-	if err != nil {
-		return fmt.Errorf("send confirmed iris multiple images reply: %w", err)
-	}
-
-	if err := s.confirmAccepted(ctx, accepted); err != nil {
-		return fmt.Errorf("confirm confirmed iris multiple images reply: %w", err)
-	}
-
-	return nil
 }
 
 //nolint:wsl_v5 // 각 최종 입장 분기에서 대응하는 확인 결과를 즉시 기록한다.
@@ -199,6 +231,10 @@ func WaitForIrisReplyDelivery(
 
 		if status == nil {
 			return fmt.Errorf("get iris reply status: empty response for %s", requestID)
+		}
+
+		if status.RequestID != requestID {
+			return errors.New("get iris reply status: response identity does not match requested reply")
 		}
 
 		switch iris.ClassifyReplyStatus(status.State) {

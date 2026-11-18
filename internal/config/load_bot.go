@@ -20,6 +20,7 @@ const (
 	defaultChatModel          = DefaultChatModel
 	irisH3CAFileEnv           = "IRIS_H3_CA_FILE"
 	irisHTTPTimeoutSecondsEnv = "IRIS_HTTP_TIMEOUT_SECONDS"
+	defaultIrisClientTimeout  = 10 * time.Second
 )
 
 func applyBotRuntimeEnvConfig(_ context.Context, cfg *Config) error {
@@ -161,17 +162,21 @@ func applyBotH3ServerEnvConfig(cfg *Config) {
 }
 
 func applyBotIrisEnvConfig(cfg *Config) error {
-	cfg.IrisBaseURL = envutil.String("IRIS_BASE_URL", "")
-	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", iris.TransportH3)
-	cfg.IrisH3CACertFile = envutil.String(irisH3CAFileEnv, "")
-	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
-
 	webhookToken, err := envutil.StringOrSecretFile("IRIS_WEBHOOK_TOKEN")
 	if err != nil {
 		return fmt.Errorf("load IRIS_WEBHOOK_TOKEN: %w", err)
 	}
 
 	cfg.IrisWebhookToken = webhookToken
+
+	return loadIrisClientEnvConfig(cfg)
+}
+
+func loadIrisClientEnvConfig(cfg *Config) error {
+	cfg.IrisBaseURL = envutil.String("IRIS_BASE_URL", "")
+	cfg.IrisTransport = envutil.String("IRIS_TRANSPORT", iris.TransportH3)
+	cfg.IrisH3CACertFile = envutil.String(irisH3CAFileEnv, "")
+	cfg.IrisH3ServerName = envutil.String("IRIS_H3_SERVER_NAME", "")
 
 	botToken, err := envutil.StringOrSecretFile("IRIS_BOT_TOKEN")
 	if err != nil {
@@ -368,9 +373,8 @@ func uint32Env(key string, def uint32) (uint32, error) {
 const defaultAIStreamTimeout = 3 * time.Minute
 
 func applyBotClientTimeoutEnvConfig(cfg *Config) error {
-	irisClientTimeout, err := durationSecondsEnv(irisHTTPTimeoutSecondsEnv, 10*time.Second)
-	if err != nil {
-		return fmt.Errorf("load %s: %w", irisHTTPTimeoutSecondsEnv, err)
+	if err := loadIrisClientTimeout(cfg); err != nil {
+		return err
 	}
 
 	openAITimeout, err := envutil.DurationE("AI_TIMEOUT", DefaultAITimeout)
@@ -382,7 +386,6 @@ func applyBotClientTimeoutEnvConfig(cfg *Config) error {
 		return errors.New("load AI_TIMEOUT: AI_TIMEOUT must be > 0")
 	}
 
-	cfg.IrisClientTimeout = irisClientTimeout
 	cfg.AITimeout = openAITimeout
 
 	return errors.Join(
@@ -423,4 +426,15 @@ func durationSecondsEnv(key string, fallback time.Duration) (time.Duration, erro
 	}
 
 	return time.Duration(seconds) * time.Second, nil
+}
+
+func loadIrisClientTimeout(cfg *Config) error {
+	irisClientTimeout, err := durationSecondsEnv(irisHTTPTimeoutSecondsEnv, defaultIrisClientTimeout)
+	if err != nil {
+		return fmt.Errorf("load %s: %w", irisHTTPTimeoutSecondsEnv, err)
+	}
+
+	cfg.IrisClientTimeout = irisClientTimeout
+
+	return nil
 }

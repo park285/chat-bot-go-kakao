@@ -55,7 +55,7 @@ func TestUserLockKey_ImageWithActiveSessionID(t *testing.T) {
 		UserID:          testUserID,
 		ActiveSessionID: "SID123",
 	}
-	got := userLockKey(meta, userLockScopeImage)
+	got := userLockKey(meta, types.LockScopeImage)
 
 	want := "bot:lock:image:room1:SID123:user1"
 	if got != want {

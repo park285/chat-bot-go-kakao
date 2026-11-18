@@ -145,7 +145,7 @@ func (c *Client) complete(ctx context.Context, req *ai.CompletionRequest) (ai.Co
 	if c.usesChatCompletions() {
 		output, err := c.completeChatCompletions(ctx, req)
 		if err != nil {
-			return ai.CompletionResult{}, fmt.Errorf("complete chat completions: %w", err)
+			return output, fmt.Errorf("complete chat completions: %w", err)
 		}
 
 		return output, nil
@@ -200,13 +200,13 @@ func (c *Client) GenerateImage(ctx context.Context, req *ai.ImageGenerationReque
 		}
 
 		if streamErr != nil {
-			return nil, fmt.Errorf("image generation stream: %w", streamErr)
+			return result, fmt.Errorf("image generation stream: %w", streamErr) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 		}
 
 		return result, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("execute image generation breaker: %w", err)
+		return result, fmt.Errorf("execute image generation breaker: %w", err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	return result, nil

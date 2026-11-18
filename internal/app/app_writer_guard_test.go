@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -52,7 +53,22 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 
 	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(t.Context()) })
 
-	app := &App{writerGuard: guard}
+	workCtx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	app := &App{writerGuard: guard, runtimeCancel: cancel}
+	maintenanceCanceled := make(chan struct{})
+	loop := startBackgroundLoop(workCtx, nil, "guard_loss_work", func(ctx context.Context) {
+		<-ctx.Done()
+		close(maintenanceCanceled)
+	})
+
+	t.Cleanup(func() {
+		if err := loop.stop(t.Context()); err != nil {
+			t.Error(err)
+		}
+	})
+
 	errCh := make(chan error, 1)
 	app.startWriterGuardMonitor(errCh)
 
@@ -64,6 +80,16 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 
 	select {
 	case err := <-errCh:
+		if workCtx.Err() == nil {
+			t.Fatal("guard loss was reported before runtime cancellation")
+		}
+
+		select {
+		case <-maintenanceCanceled:
+		case <-time.After(time.Second):
+			t.Fatal("guard loss did not cancel maintenance")
+		}
+
 		if !errors.Is(err, runtimekit.ErrWriterGuardLost) {
 			t.Fatalf("monitor error = %v, want %v", err, runtimekit.ErrWriterGuardLost)
 		}

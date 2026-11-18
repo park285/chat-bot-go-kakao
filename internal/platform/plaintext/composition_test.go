@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
 func TestMathEmptyLinkDestinations(t *testing.T) {
@@ -142,13 +144,13 @@ func TestCompositionMarkdownTransport(t *testing.T) {
 		{`\[\text{\# title}\]`, "# title"},
 		{`$\text{https://example.com/a_b}$`, "https://example.com/a_b"},
 	} {
-		if got := RenderPlain(RenderMathMarkdown(tc.input)); got != tc.want {
+		if got := kakaoformat.Render(RenderMathMarkdown(tc.input)); got != tc.want {
 			t.Errorf("input=%q got=%q want=%q", tc.input, got, tc.want)
 		}
 	}
 
 	input := "| expr | meaning |\n| --- | --- |\n| $\\|x\\|$ | norm |"
-	got := RenderPlain(RenderMathMarkdown(input))
+	got := kakaoformat.Render(RenderMathMarkdown(input))
 
 	if !strings.Contains(got, "‖x‖") || !strings.Contains(got, "norm") {
 		t.Fatalf("table content lost: %q", got)

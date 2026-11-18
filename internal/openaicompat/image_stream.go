@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3/responses"
-	"github.com/park285/shared-go/openai/openaipreset"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
@@ -25,10 +24,11 @@ type imageGenerationStreamState struct {
 	text          boundedTextAccumulator
 	imageData     []byte
 	// imageResult는 imageData로 푼 base64 원문이다. completed 응답이 같은 원문을 다시 실어 오면 또 풀지 않는다.
-	imageResult string
-	mimeType    string
-	model       string
-	completed   bool
+	imageResult    string
+	mimeType       string
+	model          string
+	completed      bool
+	textSuppressed bool
 }
 
 func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, requestedModel, outputFormat string) (*ai.ImageGenerationResult, error) {
@@ -60,16 +60,18 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 	}
 
 	state, err := c.consumeImageGenerationSSEStream(resp.Body, requestedModel, outputFormat)
+	receipt := state.usageReceipt()
+
 	if err != nil {
-		return nil, fmt.Errorf("consume image generation sse stream: %w", err)
+		return receipt, fmt.Errorf("consume image generation sse stream: %w", err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	if !state.completed {
-		return nil, ai.ErrIncompleteImageStream
+		return receipt, ai.ErrIncompleteImageStream //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	if len(state.imageData) == 0 {
-		return nil, ai.ErrNoGeneratedImage
+		return receipt, ai.ErrNoGeneratedImage //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	return &ai.ImageGenerationResult{
@@ -80,6 +82,14 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 		MIMEType:      state.mimeType,
 		Model:         strings.TrimSpace(state.model),
 	}, nil
+}
+
+func (state *imageGenerationStreamState) usageReceipt() *ai.ImageGenerationResult {
+	if state == nil || (!state.usageReported && state.usage == (ai.TokenUsage{})) {
+		return nil
+	}
+
+	return &ai.ImageGenerationResult{Usage: state.usage, UsageReported: state.usageReported, Model: strings.TrimSpace(state.model)}
 }
 
 func imageStreamStatusError(resp *http.Response) *ai.ProviderStatusError {
@@ -94,7 +104,7 @@ func (c *Client) consumeImageGenerationSSEStream(body io.Reader, requestedModel,
 	state := &imageGenerationStreamState{model: strings.TrimSpace(requestedModel)}
 
 	if err := readResponseSSE(body, &state.sseStreamOrder, state.sseHandlers(outputFormat)); err != nil {
-		return nil, err
+		return state, err //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	return state, nil
@@ -172,7 +182,14 @@ func processImageGenerationCompleted(state *imageGenerationStreamState, payload,
 }
 
 func consumeCompletedImageGenerationResponse(state *imageGenerationStreamState, response *responses.Response, outputFormat string) error {
-	completion := openaipreset.CompletionFromResponse(response, state.model)
+	completion, provided := responseMessageCompletion(response, state.model)
+	if provided {
+		state.textSuppressed = strings.TrimSpace(completion.Text) == ""
+	}
+
+	if provided || state.textSuppressed {
+		state.text = boundedTextAccumulator{}
+	}
 
 	state.usage = tokenUsageFromPreset(completion.Usage)
 	state.usageReported = response.JSON.Usage.Valid()
@@ -221,10 +238,20 @@ func consumeImageGenerationOutputItem(state *imageGenerationStreamState, item *r
 		state.imageResult = imageCall.Result
 		state.mimeType = mimeType
 	case payloadTypeMessage:
-		if state.text.Len() == 0 {
-			response := &responses.Response{Output: []responses.ResponseOutputItemUnion{*item}}
-			completion := openaipreset.CompletionFromResponse(response, "")
+		response := &responses.Response{Output: []responses.ResponseOutputItemUnion{*item}}
+		completion, provided := responseMessageCompletion(response, "")
 
+		if provided {
+			state.textSuppressed = strings.TrimSpace(completion.Text) == ""
+		}
+
+		if state.textSuppressed {
+			state.text = boundedTextAccumulator{}
+
+			return nil
+		}
+
+		if state.text.Len() == 0 {
 			if err := state.text.writeDelta(completion.Text); err != nil {
 				return fmt.Errorf("append image generation output item text: %w", err)
 			}

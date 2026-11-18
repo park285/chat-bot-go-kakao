@@ -26,7 +26,7 @@ func (c *Client) completeChatCompletions(ctx context.Context, req *ai.Completion
 		return c.runChatCompletionStream(ctx, req, &params, resolvedModel)
 	})
 	if err != nil {
-		return ai.CompletionResult{}, fmt.Errorf("execute chat completion stream breaker: %w", err)
+		return output, fmt.Errorf("execute chat completion stream breaker: %w", err)
 	}
 
 	return output, nil
@@ -114,7 +114,7 @@ func chatCompletionMessage(rawRole, content string) openai.ChatCompletionMessage
 	}
 }
 
-func (c *Client) runChatCompletionStream(ctx context.Context, req *ai.CompletionRequest, params *openai.ChatCompletionNewParams, requestedModel string) (ai.CompletionResult, error) {
+func (c *Client) runChatCompletionStream(ctx context.Context, req *ai.CompletionRequest, params *openai.ChatCompletionNewParams, requestedModel string) (output ai.CompletionResult, resultErr error) {
 	if c == nil || c.openai == nil {
 		return ai.CompletionResult{}, errors.New("chat completion streaming client unavailable")
 	}
@@ -135,12 +135,18 @@ func (c *Client) runChatCompletionStream(ctx context.Context, req *ai.Completion
 
 	defer c.closeChatCompletionStream(stream)
 
-	acc := openai.ChatCompletionAccumulator{}
+	state := chatStreamState{}
+
+	defer func() {
+		if resultErr != nil {
+			output = state.result(requestedModel)
+			output.Text = ""
+		}
+	}()
 
 	for stream.Next() {
-		chunk := stream.Current()
-		if !acc.AddChunk(chunk) {
-			return ai.CompletionResult{}, errors.New("accumulate chat completion chunk")
+		if err := state.addChunk(stream.Current()); err != nil {
+			return ai.CompletionResult{}, err
 		}
 	}
 
@@ -148,11 +154,15 @@ func (c *Client) runChatCompletionStream(ctx context.Context, req *ai.Completion
 		return ai.CompletionResult{}, fmt.Errorf("stream chat completion: %w", sanitizeCompletionError("chat completion streaming", err))
 	}
 
-	completion := completionResultFromChatCompletion(&acc.ChatCompletion, requestedModel)
+	completion := state.result(requestedModel)
 
 	output, err := validateCompletion(completion)
 	if err != nil {
 		return ai.CompletionResult{}, fmt.Errorf("validate chat completion stream: %w", err)
+	}
+
+	if len(state.accumulator.Choices) != 1 || state.accumulator.Choices[0].FinishReason != "stop" {
+		return ai.CompletionResult{}, ai.ErrStreamIncomplete
 	}
 
 	return output, nil
@@ -203,23 +213,6 @@ func (c *Client) logChatCompletionsUnsupportedFields(req *ai.CompletionRequest) 
 	if strings.TrimSpace(req.CacheKey) != "" {
 		c.logger.Debug("openaicompat_chat_completions_cache_key_ignored",
 			slog.String("provider", string(c.provider)))
-	}
-}
-
-func completionResultFromChatCompletion(completion *openai.ChatCompletion, requestedModel string) ai.CompletionResult {
-	if completion == nil {
-		return ai.CompletionResult{Model: strings.TrimSpace(requestedModel)}
-	}
-
-	model := strings.TrimSpace(completion.Model)
-	if model == "" {
-		model = strings.TrimSpace(requestedModel)
-	}
-
-	return ai.CompletionResult{
-		Text:  extractChatCompletionText(completion.Choices),
-		Usage: tokenUsageFromChatCompletion(&completion.Usage),
-		Model: model,
 	}
 }
 

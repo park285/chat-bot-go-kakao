@@ -29,6 +29,8 @@ Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris �
 
 `!질문`, `!도움`, `!도움 질문`은 쓰레드 답장, 오늘 이미지 사용량과 질문 토큰을 보여주는 개인화 상태 카드와 기본 → 세션·사용자 → 이미지·도구 순서의 정적 명령어 카드 3장을 전송합니다. 이미지 응답을 사용할 수 없으면 전체 명령어를 텍스트로 표시합니다. 정적 카드는 이미지 생성이나 일일 이미지 한도를 사용하지 않습니다. Ledger는 canonical message별로 최종 출력 검증을 통과한 `!질문` 또는 이미지 분석 최종 생성 1건만 기록하며 답변 본문이나 전달 target은 저장하지 않습니다. 전송 전 임시 outbox에는 검증·렌더링된 정확한 답변, session 저장용 답변, 전달 target/key, token usage와 model만 저장하고 prompt는 저장하지 않습니다. Iris의 `handoff_completed`가 확인되면 usage와 outbox 전달 상태를 함께 확정하고, session 반영 뒤 본문을 삭제합니다. 완료되지 않은 임시 본문과 이미 수렴한 session turn application도 `AI_USAGE_RETENTION_DAYS` 경계에서 제한된 batch로 정리하되, `iris_webhook_inbox`가 `pending`, `processing`인 canonical message는 재시도와 idempotency를 위해 계속 보존합니다. 이미지 생성과 백그라운드 모델 호출은 이 usage 범위에서 제외됩니다.
 
+텍스트·파일과 재시도 이미지 sender는 Iris가 접수한 `requestId`를 같은 논리 호출 동안 보존합니다. 이후 일시적인 상태 조회 오류에는 기존 시도 횟수·backoff·context 예산으로 해당 ID의 상태만 다시 조회합니다. `failed`·`outcome_unknown`이나 다른 요청의 영수증을 받으면 확인 실패로 끝냅니다. 이미지 접수 응답에 조회 가능한 ID가 없으면 기존 idempotency key로 입장 재시도를 유지합니다.
+
 이미지 분석의 vision·file·download 준비 실패 안내도 `question_reply_outbox.reply_kind = 'notice'`로 전송 전에 저장합니다. notice는 같은 canonical message의 최초 본문·전달 target·client request ID를 복원하며 이미지 재조회나 모델 생성, mention, session turn·metadata, token usage를 만들지 않습니다. `0039_question_reply_notice_kind.sql`은 기존 행을 `answer`로 유지하는 additive migration이지만 required schema를 25열로 변경합니다. 구 binary는 새 kind를 읽지 못하므로 migration 이후 혼합 실행과 단순 rollback은 지원하지 않으며, 별도 역 migration과 old-reader 검증 없이 새 binary로 roll-forward해야 합니다.
 
 `!질문 쓰레드 켜기|끄기` 또는 `!질문 인쓰레드 켜기|끄기`로 사용자별 답장 위치를 저장할 수 있습니다. 끄더라도 수신 쓰레드는 세션과 이미지 상관관계에 계속 사용되고 outbound 답장만 채팅방 루트로 전송됩니다.
@@ -52,6 +54,8 @@ HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target re
 ### Runtime PostgreSQL 획득 용량
 
 metadata(`chatbotgo-metadata`, 기본 max 8)와 quota(`chatbotgo-quota`, 기본 max 4)는 각각 기존 단일 pool 안에 control 연결 1개를 예약합니다. 따라서 두 환경 설정 `DATABASE_MAX_OPEN_CONNS`·`DATABASE_QUOTA_MAX_OPEN_CONNS`는 모두 2 이상이어야 하며 min 0은 유지합니다. worker 수와 연결 수의 비율로 제한하거나 pool 크기를 자동으로 올리지 않습니다. LLM 실행 중에는 DB 연결을 계속 점유하지 않습니다.
+
+운영 runtime은 내부 `chatbotgo-pgbouncer:6432`의 transaction pooler를 사용하고 migration은 `postgres:5432`로 직접 연결합니다. 둘 다 verify-full TLS가 필요합니다. 공통 native PgBouncer 1.26.1은 `max_prepared_statements=200`으로 pgx `cache_statement`를 유지합니다. backend cap은 두 실제 pool max의 합계+runtime check 1개(기본 13), 별도 인증 DB cap은 1입니다. 일반 acquire 5초와 pooler backend queue 5초는 별도 제한이며 startup statement timeout 10초·control 예약을 바꾸지 않습니다. [배포 계약](deploy/README.md#internal-transaction-pooler)은 비밀 복사 없는 auth lookup, TLS 준비, writer/pooler 정지 순서와 활성화 전 실제 prepared-statement 검증을 정의합니다. 이 소스 준비는 운영 전환 완료를 뜻하지 않습니다.
 
 일반 획득은 shared-go `pgxdb.AcquirePolicy`가 실제 pool acquire 전에 max−1개로 제한합니다. semaphore 대기와 물리 연결 획득을 합친 제한은 5초이며 더 이른 호출자 deadline을 지킵니다. SQL 실행 제한 10초와 기존 개별 정리 예산·분리된 rollback 5초는 별개입니다. transaction은 commit/rollback까지, rows는 close/소진까지 일반 permit을 보유합니다. 기존 pgx pool wait 통계는 native pool 대기만 재며 이 외부 gate 대기는 포함하지 않지만, worker deadline에는 gate 대기도 포함됩니다.
 

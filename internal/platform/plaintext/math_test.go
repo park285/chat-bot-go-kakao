@@ -1,6 +1,10 @@
 package plaintext
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
+)
 
 func TestRenderMathPreservesMarkdownAndCode(t *testing.T) {
 	t.Parallel()
@@ -79,7 +83,7 @@ func TestMathAndMarkdownRenderersHaveIndependentEffects(t *testing.T) {
 	}{
 		{name: "math only", render: RenderMath, want: "# 제목\n**계산**: 5/2"},
 		{name: "markdown only", render: RenderMarkdown, want: "**【제목】**\n\n" + `**계산**: $\frac{5}{2}$`},
-		{name: "plain markdown only", render: RenderPlain, want: "【제목】\n\n" + `❪계산❫: $\frac{5}{2}$`},
+		{name: "plain markdown only", render: kakaoformat.Render, want: "【제목】\n\n" + `❪계산❫: $\frac{5}{2}$`},
 		{name: "combined", render: RenderKakao, want: "**【제목】**\n\n**계산**: 5/2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

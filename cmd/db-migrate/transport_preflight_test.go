@@ -48,7 +48,7 @@ func TestValidateDatabaseTransport(t *testing.T) {
 			t.Setenv("PGSSLROOTCERT", "")
 			t.Setenv("PGSSLMODE", "")
 
-			err := validateDatabaseTransport(tc.dsn)
+			err := validateDatabaseTransport(tc.dsn, "postgres", 5432)
 			if (err == nil) != tc.want {
 				t.Fatalf("accepted=%t, want %t; error=%v", err == nil, tc.want, err)
 			}
@@ -62,8 +62,9 @@ func TestValidateDatabaseTransport(t *testing.T) {
 
 func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 	ca := transportTestCA(t)
-	dsn := "host=postgres port=5432 user=chatbot_migrator sslmode=verify-full sslrootcert='" + ca + "'"
-	t.Setenv("DATABASE_URL", dsn)
+	migratorDSN := "host=postgres port=5432 user=chatbot_migrator sslmode=verify-full sslrootcert='" + ca + "'"
+	runtimeDSN := "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?sslmode=verify-full&sslrootcert=" + url.PathEscape(ca)
+	t.Setenv("DATABASE_URL", runtimeDSN)
 	t.Setenv("DATABASE_URL_FILE", "")
 	t.Setenv("DATABASE_MIGRATION_URL", "")
 	t.Setenv("DATABASE_MIGRATION_URL_FILE", filepath.Join(t.TempDir(), "missing"))
@@ -77,7 +78,7 @@ func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 	}
 
 	secret := filepath.Join(t.TempDir(), "migration-dsn")
-	if err := os.WriteFile(secret, []byte(dsn), 0o600); err != nil {
+	if err := os.WriteFile(secret, []byte(migratorDSN), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,7 +89,7 @@ func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 	}
 
 	// 같은 키의 inline 값과 _FILE을 함께 설정하면 어느 쪽도 고르지 않고 거절한다.
-	t.Setenv("DATABASE_MIGRATION_URL", dsn)
+	t.Setenv("DATABASE_MIGRATION_URL", migratorDSN)
 
 	if err := checkDatabaseTransport("migration"); err == nil {
 		t.Fatal("inline credential accepted while DATABASE_MIGRATION_URL_FILE is also set")
@@ -100,7 +101,20 @@ func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 		t.Fatalf("valid selected inline credential rejected: %v", err)
 	}
 
-	t.Setenv("DATABASE_URL", "host=postgres port=5432 sslmode=disable")
+	t.Setenv("DATABASE_URL", migratorDSN)
+
+	if err := checkDatabaseTransport("runtime"); err == nil {
+		t.Fatal("direct PostgreSQL endpoint accepted for runtime")
+	}
+
+	t.Setenv("DATABASE_MIGRATION_URL", runtimeDSN)
+
+	if err := checkDatabaseTransport("migration"); err == nil {
+		t.Fatal("transaction pooler accepted for migration")
+	}
+
+	t.Setenv("DATABASE_MIGRATION_URL", migratorDSN)
+	t.Setenv("DATABASE_URL", "host=chatbotgo-pgbouncer port=6432 sslmode=disable")
 
 	if err := checkDatabaseTransport("runtime"); err == nil {
 		t.Fatal("runtime selector used valid migrator credential instead of insecure runtime credential")

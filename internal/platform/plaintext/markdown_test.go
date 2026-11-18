@@ -3,6 +3,8 @@ package plaintext
 import (
 	"strings"
 	"testing"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
 func TestRenderKakaoMatchesUpstreamFixture(t *testing.T) {
@@ -143,8 +145,8 @@ func TestRenderKakaoCodeFenceExpandsForEmbeddedBackticks(t *testing.T) {
 func TestRenderPlainDelegatesUnicodeConversion(t *testing.T) {
 	t.Parallel()
 
-	got := RenderPlain("# 제목\n**hello** and `code`")
+	got := kakaoformat.Render("# 제목\n**hello** and `code`")
 	if got != "【제목】\n\n𝗵𝗲𝗹𝗹𝗼 and ⦗ code ⦘" {
-		t.Fatalf("RenderPlain() = %q", got)
+		t.Fatalf("kakaoformat.Render() = %q", got)
 	}
 }

@@ -18,7 +18,7 @@ User=999:999
 # 호스트 uid 999(systemd-oom)와 겹치지 않게 자동 범위로 돌린다. 999 소유 volume·TLS 비밀은 :idmap이 디스크 소유권 그대로 보인다.
 UserNS=auto:size=65536
 Network=chatbotgo.network
-# DATABASE_URL·서버 인증서 SAN이 postgres:5432를 가리킨다.
+# 직접 migration·backend TLS의 서버 인증서 SAN이다.
 NetworkAlias=postgres
 PublishPort=127.0.0.1:5432:5432
 PublishPort=${TAILSCALE_BIND_IP}:5432:5432
@@ -27,6 +27,7 @@ Volume=chatbotgo-pgdata18.volume:/var/lib/postgresql:idmap
 # 볼륨 재초기화 시 01-init-chatbot-roles.sh가 비특권 롤을 다시 만든다. 재배포 helper도 같은 스크립트로 롤을 맞춘다.
 Volume=${CHATBOTGO_ROOT}/scripts/init-db:/docker-entrypoint-initdb.d:ro
 Volume=/etc/stack-secrets/chatbotgo/postgres-tls:/run/chatbotgo/postgres-tls:ro,idmap
+Volume=/etc/stack-secrets/chatbotgo/certs/iris-ca.pem:/run/chatbotgo/certs/iris-ca.pem:ro,idmap
 Volume=${CHATBOTGO_ROOT}/deploy/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
 Volume=${CHATBOTGO_ROOT}/deploy/postgres:/opt/chatbotgo-postgres:ro
 Environment=POSTGRES_DB=chatbot
@@ -76,7 +77,7 @@ HealthOnFailure=stop
 Notify=healthy
 # hololive-seoul 실측으로 줄였다: DB 48MiB, 7일 최대 연결 12(활성 1), working set 최대 128MiB.
 # shared_buffers 128MB가 DB 전체를 담고, 512m 한도는 버퍼·백엔드·page cache를 함께 계상한다.
-# max_connections 40의 예산은 deploy/README.md "Connection budget"에 있다. 일반 슬롯 37 중 19를 할당했다.
+# max_connections 40의 예산은 deploy/README.md "Connection budget"에 있다. 기본 일반 슬롯 할당은 auth 포함 20이다.
 Exec=postgres \
   -c shared_preload_libraries=pg_stat_statements \
   -c pg_stat_statements.track=all \
@@ -96,6 +97,7 @@ Exec=postgres \
   -c ssl=on \
   -c ssl_cert_file=/run/chatbotgo/postgres-tls/server.crt \
   -c ssl_key_file=/run/chatbotgo/postgres-tls/server.key \
+  -c ssl_ca_file=/run/chatbotgo/certs/iris-ca.pem \
   -c hba_file=/etc/postgresql/pg_hba.conf \
   -c max_connections=40 \
   -c tcp_keepalives_idle=60 \

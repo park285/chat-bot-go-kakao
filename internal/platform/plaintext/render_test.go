@@ -3,6 +3,8 @@ package plaintext
 import (
 	"strings"
 	"testing"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
 func TestRenderKakaoFormatsHeadingListAndQuote(t *testing.T) {
@@ -22,16 +24,16 @@ func TestRenderPlainKeepsPlainModeSeparate(t *testing.T) {
 	t.Parallel()
 
 	input := "# 제목\n- **강조**\n> 인용"
-	got := RenderPlain(input)
+	got := kakaoformat.Render(input)
 
 	for _, want := range []string{"【제목】", "❪강조❫", "  ‖ 인용"} {
 		if !strings.Contains(got, want) {
-			t.Fatalf("RenderPlain() = %q, want substring %q", got, want)
+			t.Fatalf("kakaoformat.Render() = %q, want substring %q", got, want)
 		}
 	}
 
 	if strings.Contains(got, "**【제목】**") {
-		t.Fatalf("RenderPlain() = %q, should not use kakao heading output", got)
+		t.Fatalf("kakaoformat.Render() = %q, should not use kakao heading output", got)
 	}
 }
 
@@ -91,9 +93,9 @@ func TestRenderPlainAfterMentionKeepsMentionLineLiteral(t *testing.T) {
 		nickname string
 		want     string
 	}{
-		{name: "escaped nickname", input: "@경로\\(원문\\)\n\n" + body, nickname: `경로\(원문\)`, want: "@경로\\(원문\\)\n\n" + RenderPlain(body)},
-		{name: "emphasis nickname", input: "@_별칭_\n\n" + body, nickname: "_별칭_", want: "@_별칭_\n\n" + RenderPlain(body)},
-		{name: "no mention line", input: body, nickname: "alice", want: RenderPlain(body)},
+		{name: "escaped nickname", input: "@경로\\(원문\\)\n\n" + body, nickname: `경로\(원문\)`, want: "@경로\\(원문\\)\n\n" + kakaoformat.Render(body)},
+		{name: "emphasis nickname", input: "@_별칭_\n\n" + body, nickname: "_별칭_", want: "@_별칭_\n\n" + kakaoformat.Render(body)},
+		{name: "no mention line", input: body, nickname: "alice", want: kakaoformat.Render(body)},
 	}
 
 	for _, tt := range tests {

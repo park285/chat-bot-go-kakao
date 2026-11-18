@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
@@ -35,7 +36,7 @@ type collectingReplier struct {
 	messages []string
 }
 
-func (r *collectingReplier) SendReply(_ context.Context, cmd ReplyCommand) error {
+func (r *collectingReplier) SendReply(_ context.Context, cmd types.ReplyCommand) error {
 	r.messages = append(r.messages, cmd.Message)
 
 	return nil
