@@ -1,6 +1,7 @@
 package webhookinbox
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -31,8 +32,6 @@ func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed.Items), claimErr)
 	}
 
-	// 운영에서 created_at <= lease_until 은 항상 성립하므로 lease 만료는 created_at 도 최소
-	// 같은 만큼 과거임을 뜻한다. lease_until 만 늙히면 도달 불가능한 상태를 검증하게 된다.
 	if _, execErr := db.Exec(t.Context(), `
 		UPDATE iris_webhook_inbox
 		SET created_at = NOW() - INTERVAL '2 seconds',
@@ -48,13 +47,16 @@ func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 	config.JobTimeout = 100 * time.Millisecond
 	config.CleanupTimeout = 50 * time.Millisecond
 
+	waitForSettlement := observeInboxSettlement(t, db)
+
 	runtime, runtimeErr := NewRuntime(t.Context(), repo, handler, config)
 	if runtimeErr != nil {
 		t.Fatalf("NewRuntime() error = %v", runtimeErr)
 	}
 
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
-	waitForCrashedClaimRedacted(t, db)
+	waitForSettlement("message:crash-recovery")
+	assertCrashedClaimRedacted(t, db)
 
 	select {
 	case got := <-handler.called:
@@ -65,38 +67,61 @@ func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 	assertInboxPayloadRedacted(t, db, "stale")
 }
 
-func waitForCrashedClaimRedacted(t *testing.T, db *pgxpool.Pool) {
+func assertCrashedClaimRedacted(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 
-	deadline := time.Now().Add(2 * time.Second)
+	var (
+		status string
+		rows   int
+	)
 
-	for {
-		var (
-			status string
-			rows   int
-		)
+	err := db.QueryRow(t.Context(), `
+ SELECT min(status), count(*) FROM iris_webhook_inbox
+ WHERE message_id = 'message:crash-recovery'`).Scan(&status, &rows)
+	if err != nil {
+		t.Fatalf("query recovered inbox state: %v", err)
+	}
 
-		err := db.QueryRow(t.Context(), `
-			SELECT min(status), count(*)
-			FROM iris_webhook_inbox
-			WHERE message_id = 'message:crash-recovery'
-		`).Scan(&status, &rows)
+	if status != "completed" || rows != 1 {
+		t.Fatalf("recovered state = %q, rows = %d, want completed with one deduplicated row", status, rows)
+	}
+}
+
+func observeInboxSettlement(t *testing.T, db *pgxpool.Pool) func(string) {
+	t.Helper()
+
+	listener, err := db.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(listener.Release)
+
+	if _, err := listener.Exec(t.Context(), `
+ CREATE FUNCTION notify_test_settlement() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+   PERFORM pg_notify('test_settlement', NEW.message_id);
+   RETURN NEW;
+ END $$;
+ CREATE TRIGGER notify_test_settlement AFTER UPDATE OF status ON iris_webhook_inbox
+ FOR EACH ROW WHEN (NEW.status IN ('completed', 'manual_review')) EXECUTE FUNCTION notify_test_settlement();
+ LISTEN test_settlement`); err != nil {
+		t.Fatalf("subscribe to committed inbox settlement: %v", err)
+	}
+
+	return func(messageID string) {
+		t.Helper()
+
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+
+		note, err := listener.Conn().WaitForNotification(ctx)
 		if err != nil {
-			t.Fatalf("query recovered inbox state: %v", err)
+			t.Fatalf("wait for %q settlement: %v", messageID, err)
 		}
 
-		if status == "completed" {
-			if rows != 1 {
-				t.Fatalf("recovered state rows = %d, want the duplicate Admit to be deduplicated to 1", rows)
-			}
-
-			return
+		if note.Payload != messageID {
+			t.Fatalf("settled message = %q, want %q", note.Payload, messageID)
 		}
-
-		if time.Now().After(deadline) {
-			t.Fatalf("crashed claim status = %q, want stale", status)
-		}
-
-		time.Sleep(time.Millisecond)
 	}
 }

@@ -1,4 +1,3 @@
-// Package vertexai는 ChatBotGo의 Google Gen AI SDK 대화 제공자(Vertex AI·Gemini API 백엔드)를 구현한다.
 package vertexai
 
 import (
@@ -17,15 +16,12 @@ import (
 const fixedTemperature = 1.0
 
 const (
-	vertexAPIVersion = "v1"
-	// Vertex Part.mediaProcessing은 v1beta1에만 있어 agentic 영상 요청만 이 버전으로 보낸다.
+	vertexAPIVersion             = "v1"
 	vertexAgenticVideoAPIVersion = "v1beta1"
-	// Gemini API는 v1에서 암묵적 캐시가 적중하지 않아 v1beta를 쓴다. Vertex는 v1에서도 적중한다.
-	geminiAPIVersion = "v1beta"
-	// Gemini API 키가 SDK env(GOOGLE_GEMINI_BASE_URL)로 다른 호스트에 전송되지 않도록 공식 endpoint를 고정한다.
-	geminiAPIBaseURL = "https://generativelanguage.googleapis.com/"
-	providerVertex   = analytics.ProviderVertex
-	providerGemini   = analytics.ProviderGeminiAPI
+	geminiAPIVersion             = "v1beta"
+	geminiAPIBaseURL             = "https://generativelanguage.googleapis.com/"
+	providerVertex               = analytics.ProviderVertex
+	providerGemini               = analytics.ProviderGeminiAPI
 )
 
 type modelService interface {
@@ -38,7 +34,7 @@ type Config struct {
 	Project       string
 	Location      string
 	Model         string
-	ThinkingLevel string // 빈 값은 LOW이며 low·medium·high는 대소문자를 구분하지 않는다.
+	ThinkingLevel string
 }
 
 type GeminiAPIConfig struct {
@@ -49,15 +45,13 @@ type GeminiAPIConfig struct {
 }
 
 type Client struct {
-	recorder      analytics.Recorder
-	provider      analytics.Provider
-	region        string
-	models        modelService
-	model         string
-	thinkingLevel genai.ThinkingLevel
-	// Gemini API countTokens는 systemInstruction·tools·generationConfig를 받지 않는다.
-	countContentsOnly bool
-	// Gemini API는 groundingMetadata를 생략할 수 있어 toolCall로 검색 실행을 관측한다. Vertex는 미지원이다.
+	recorder               analytics.Recorder
+	provider               analytics.Provider
+	region                 string
+	models                 modelService
+	model                  string
+	thinkingLevel          genai.ThinkingLevel
+	countContentsOnly      bool
 	observeSearchToolCalls bool
 }
 
@@ -107,7 +101,6 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	return client, nil
 }
 
-// 중복 과금을 막기 위해 SDK HTTP 재시도를 비활성화한다. 빈 baseURL은 SDK 기본 endpoint다.
 func clientHTTPOptions(baseURL, apiVersion string) genai.HTTPOptions {
 	return genai.HTTPOptions{
 		BaseURL:      baseURL,
@@ -138,12 +131,10 @@ func parseThinkingLevel(value string) (genai.ThinkingLevel, error) {
 	}
 }
 
-// SupportsVideoInput은 네이티브 YouTube 영상 전체 입력의 지원 여부를 반환한다.
 func (*Client) SupportsVideoInput() bool {
 	return true
 }
 
-// NewGeminiAPIClient는 Vertex AI와 같은 요청·응답 경로를 쓰되 ADC 대신 API 키로 Gemini API를 호출한다.
 func NewGeminiAPIClient(ctx context.Context, cfg GeminiAPIConfig) (*Client, error) {
 	apiKey := strings.TrimSpace(cfg.APIKey)
 	model := strings.TrimSpace(cfg.Model)

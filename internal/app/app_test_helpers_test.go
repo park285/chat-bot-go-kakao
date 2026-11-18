@@ -264,10 +264,9 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		PromptsPath:                 paths.promptsPath,
 		PersonasPath:                paths.personasPath,
 		GuardEnabled:                false,
-		// 질문 답변은 structured output 한 경로만 쓰므로 bot 조립에는 저장소 schema·label·renderer 자산이 필수다.
-		ResponseSchemaDir:    filepath.Join("..", "..", "configs", "schemas"),
-		UILabelsPath:         filepath.Join("..", "..", "configs", "ui_labels.yml"),
-		ResponseRendererPath: filepath.Join("..", "..", "configs", "response_renderer.yml"),
+		ResponseSchemaDir:           filepath.Join("..", "..", "configs", "schemas"),
+		UILabelsPath:                filepath.Join("..", "..", "configs", "ui_labels.yml"),
+		ResponseRendererPath:        filepath.Join("..", "..", "configs", "response_renderer.yml"),
 	}
 	applyTestWorkerProfile(cfg)
 
@@ -308,7 +307,6 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 
 	setup := newBuildBotRuntimeTestSetup(t)
 
-	// 요약 cursor는 PostgreSQL 저장소만 쓰므로 연결하지 않는 lazy pool로 조립만 검증한다.
 	quotaPool, err := pgxpool.New(t.Context(), testUnavailablePostgresURL)
 	if err != nil {
 		t.Fatalf("pgxpool.New() error = %v", err)

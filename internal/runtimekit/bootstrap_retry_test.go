@@ -17,7 +17,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-// bootstrapStubClient는 연결 성공을 표시하는 값일 뿐이며 메서드를 부르면 panic한다.
 type bootstrapStubClient struct {
 	valkey.Client
 }
@@ -156,7 +155,6 @@ func TestCreateBootstrapValkeyClientDoesNotAttemptAfterCancellation(t *testing.T
 	}
 }
 
-// valkey_bootstrap_retrying 로그의 error 속성과 기동 오류가 이 문자열을 그대로 쓴다.
 func TestConnectBootstrapValkeyNamesClientCreationOnce(t *testing.T) {
 	t.Parallel()
 

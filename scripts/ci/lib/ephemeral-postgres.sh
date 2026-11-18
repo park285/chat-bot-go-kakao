@@ -56,7 +56,6 @@ ephemeral_postgres_trap_term() {
   exit 143
 }
 
-# 반드시 메인 셸에서 호출해야 한다 — 정리 trap 과 DB_TEST_* 상태가 이 셸에만 등록된다.
 launch_ephemeral_postgres() {
   local image="$1"
   local container_prefix="$2"
@@ -124,10 +123,6 @@ launch_ephemeral_postgres() {
 
   podman rm -f -v "${DB_TEST_CONTAINER}" >/dev/null 2>&1 || true
   echo "[pre-push] starting ephemeral postgres image=${image} container=${DB_TEST_CONTAINER}"
-  # PostgreSQL 18 이미지의 PGDATA는 /var/lib/postgresql/18/docker이므로 상위 디렉터리를 tmpfs로 둔다.
-  # rootless podman으로 띄우고, 로그는 journald 수집 대상이 아닌 k8s-file에 둔다(podman logs는 그대로 쓴다).
-  # 같은 index digest의 다른 플랫폼 이미지(교차 빌드가 받은 것)가 로컬에 있으면 podman은 경고만 내고
-  # 에뮬레이션으로 실행해 시간 의존 시험이 깨진다. 호스트 플랫폼을 명시하면 맞는 이미지를 쓰거나 받는다.
   local platform
   platform="$(podman info --format '{{.Host.OS}}/{{.Host.Arch}}')"
   podman run -d --name "${DB_TEST_CONTAINER}" \

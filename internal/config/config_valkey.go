@@ -12,7 +12,6 @@ import (
 )
 
 func applySharedStorageEnvConfig(cfg *Config) error {
-	// URL에는 공개 endpoint만 두고 인증 암호는 별도 파일로 읽는다.
 	endpoint, err := envutil.StringOrSecretFile("VALKEY_URL")
 	if err != nil {
 		return fmt.Errorf("load VALKEY_URL: %w", err)

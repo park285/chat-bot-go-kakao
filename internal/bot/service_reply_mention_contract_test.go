@@ -125,7 +125,6 @@ func TestStagedAnswerFailureLogsHTTPMetadataWithoutResponseBody(t *testing.T) {
 	require.NotContains(t, logs.String(), "private")
 }
 
-// 구형 outbox는 원문 Markdown을 저장했으므로 재생 시 당시의 평문 변환까지 보존한다.
 func TestStoredAnswerReplayKeepsOriginalWireFormat(t *testing.T) {
 	t.Parallel()
 

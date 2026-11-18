@@ -54,7 +54,6 @@ func TestVideoClipReachesEveryProviderOperation(t *testing.T) {
 				t.Fatalf("provider requests = %d, want duration count, preflight count and generation", len(*captured))
 			}
 
-			// 길이 추정은 공급자 기본 fps로 세고, 사전 집계와 생성은 엔진이 정한 fps를 함께 싣는다.
 			for i, request := range *captured {
 				metadata := wireVideoMetadata(request)
 				if metadata == nil || metadata.StartOffset != clip.Start || metadata.EndOffset != clip.End {

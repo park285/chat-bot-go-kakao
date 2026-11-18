@@ -10,7 +10,6 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 )
 
-// ClientOptions는 송신 설정과 H3 주소 경계를 적용한 뒤 호출자의 추가 옵션을 적용한다.
 func (cfg *IrisClientConfig) ClientOptions(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -33,7 +32,6 @@ func (cfg *IrisClientConfig) ClientOptions(
 		iris.WithTimeout(cfg.IrisClientTimeout),
 	}
 
-	// http1은 loopback probe 전용이라 dial guard가 필요 없다. 그 밖의 값은 h3이거나 NewClient가 거절한다.
 	usesH3DialGuard := strings.ToLower(strings.TrimSpace(cfg.IrisTransport)) != iris.TransportHTTP1
 
 	if strings.TrimSpace(cfg.IrisBaseURL) != "" && usesH3DialGuard {

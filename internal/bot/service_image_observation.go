@@ -20,8 +20,6 @@ type incomingAttachedImageObservation struct {
 	StoreErr           error
 }
 
-// 관찰 저장과 이후 명령 pipeline을 분리해 observer route도 저장만 수행할 수 있게 한다. Iris webhook은 직접 이미지 attachment에 url을 싣지 않으므로 marker가 없는
-// 메시지는 관찰하지 않는다.
 func observeIncomingAttachedImage(
 	ctx context.Context,
 	s *Service,
@@ -108,8 +106,6 @@ func reportObserverImageObservation(ctx context.Context, err error) {
 		return
 	}
 
-	// Observer anchor는 durable inbox row의 처리 결과다. 일시 저장 실패를 성공으로 삼으면
-	// row가 확정되어 이미지 thread가 영구 유실되므로 반드시 재시도 상태로 보고한다.
 	if errors.Is(err, imageobserved.ErrAnchorKey) || errors.Is(err, media.ErrInvalidMediaMarker) {
 		webhookinbox.ReportProcessingPermanentFailure(ctx)
 

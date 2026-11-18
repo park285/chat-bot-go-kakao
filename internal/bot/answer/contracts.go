@@ -55,8 +55,6 @@ const (
 	DeliveryConflict
 )
 
-// GenerationPreparation은 생성 입력 준비 결과를 나타낸다.
-// Ready가 false이면 ReplyText를 durable notice로 stage한 뒤 생성을 종료한다.
 type GenerationPreparation struct {
 	ReplyText string
 	Ready     bool
@@ -85,7 +83,6 @@ type Runtime interface {
 	NewStructuredPromptComposer(meta *bottypes.MessageContext, prompts *prompt.Store, guard PromptGuard, logger *slog.Logger) PromptComposer
 }
 
-// AnswerOutput은 표시·저장 텍스트와 선택적 파일 artifact를 함께 보존하는 공용 결과다.
 type AnswerOutput struct {
 	ReplyText   string
 	StorageText string
@@ -102,9 +99,6 @@ type InputTokenCounter interface {
 	CountInputTokens(ctx context.Context, req *ai.CompletionRequest) (int, error)
 }
 
-// AgenticVideoEstimator는 영상별 처리 방식과 static 프레임 상한을 정하는 데 필요한 공급자 정보를 제공한다.
-// SupportsAgenticVideo의 빈 model은 공급자 기본 모델이다. EstimateVideoDurations는 req.InputVideoURLs와
-// 같은 순서·길이로 static 처리 토큰 수에서 환산한 영상 길이(req.InputVideoClip이 있으면 구간 길이)를 돌려준다.
 type AgenticVideoEstimator interface {
 	SupportsAgenticVideo(model string) bool
 	EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error)
@@ -112,7 +106,6 @@ type AgenticVideoEstimator interface {
 
 type GenerationBudgetCompactor interface {
 	CompactBeforeGeneration(ctx context.Context, sessionID, model string, inputTokens int, requireBudget bool) (bool, error)
-	// InputAdmissionLimit은 CompactBeforeGeneration이 압축 후에도 거절하는 입력 상한이다. 0은 상한을 모른다는 뜻이다.
 	InputAdmissionLimit(model string) int
 }
 

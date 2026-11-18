@@ -61,7 +61,6 @@ func (h *kakaoFeedEventHandler) observeFeedEvent(mc webhook.MessageContext) {
 	schemaVersion, hasSchemaVersion := mc.EventSchemaVersion()
 	h.logFeedEvent(mc, status, schemaVersion)
 
-	// status 4종 분류는 schemaVersion 1 계약이므로 미지원 버전은 수신 관측까지만 수행한다.
 	if !hasSchemaVersion || schemaVersion != webhook.KakaoFeedSchemaVersion {
 		return
 	}

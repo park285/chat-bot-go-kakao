@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	// 답장 컨텍스트 한 건이 일반 webhook text 한 건보다 커지지 않게 하는 애플리케이션 입력 예산이다.
 	maxQuotedReplyRunes        = 16_000
 	quotedReplyHeader          = "[답장한 원문]"
 	truncatedQuotedReplyHeader = "[답장한 원문 — 길이 제한으로 일부 생략됨]"
@@ -29,7 +28,6 @@ func applyReferencedReplyContext(parsed *parse.ParsedCommand, context referenced
 	imageCount := referencedImageCount(context)
 
 	if context.ThreadReference {
-		// 스레드 원문은 인용 자료로만 추가한다. 이미지 선택과 사용자별 세션 복원은 별도로 검증한다.
 		imageCount = 0
 	}
 

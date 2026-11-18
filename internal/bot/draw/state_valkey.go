@@ -15,8 +15,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// ValkeyDrawStateStore는 draw 편집 상태를 Valkey에 저장한다. 전역·사용자별 상한은 SCAN 대신 쓰기와 같은 MULTI에서
-// 갱신하는 인덱스로 계산하므로, chatbot:writer-guard 소유자 하나가 standalone·sentinel Valkey에 쓰는 것을 전제한다.
 type ValkeyDrawStateStore struct {
 	mu     sync.Mutex
 	client valkey.Client

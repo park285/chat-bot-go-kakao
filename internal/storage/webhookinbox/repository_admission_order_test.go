@@ -78,7 +78,6 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 
 	go func() { secondDone <- admitTestMessage(ctx, t, repo, second) }()
 
-	// 느린 goroutine을 잠금 성공으로 오인하지 않고 실제 PostgreSQL waiter를 관측한다.
 	waitAdmissionLock(ctx, t, db, secondDone)
 
 	require.NoError(t, admitTestMessage(ctx, t, repo, admissionMessage("other", "other-room")))

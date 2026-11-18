@@ -29,9 +29,6 @@ type streamedResponse struct {
 	video         videoEvidence
 }
 
-// videoEvidence는 영상 처리 방식별 처리 근거다. 정적(static) 영상은 prompt의 VIDEO 사용량으로, 탐색형(agentic) 영상은
-// 탐색으로 불러온 영상·오디오 도구 입력 사용량이나 MEDIA_PROCESSING 도구 결과 part로 확인한다. 탐색형 영상의 첫 prompt는
-// 영상 참조뿐이라 prompt 사용량으로는 내용을 봤는지 알 수 없다.
 type videoEvidence struct {
 	prompt    bool
 	navigated bool
@@ -59,8 +56,6 @@ func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (resul
 
 	observation.Model = built.model
 
-	// SDK 기본값은 CONTINUATION·checkpoint 응답에서 같은 요청(영상 포함)을 다시 보내 요청마다 과금된다.
-	// 생성 호출은 한 번만 보내고 CONTINUATION 종료는 ErrInvalidResponse로 끝낸다.
 	built.config.AutomaticContinuation = new(false)
 
 	streamed, err := consumeStream(
@@ -112,8 +107,6 @@ func (c *Client) CountInputTokens(ctx context.Context, req *ai.CompletionRequest
 	return int(response.TotalTokens), nil
 }
 
-// sdkStream은 SDK 반복자가 chunk를 받아 변환하다 일으킨 panic을 마지막 ErrInvalidResponse chunk로 바꾼다.
-// 소비자는 기존 stream 오류 경로로 앞선 text·model·usage를 보존한다.
 func sdkStream(sequence iter.Seq2[*genai.GenerateContentResponse, error]) iter.Seq2[*genai.GenerateContentResponse, error] {
 	return func(yield func(*genai.GenerateContentResponse, error) bool) {
 		if panicErr := iterateSDKStream(sequence, yield); panicErr != nil {
@@ -122,7 +115,6 @@ func sdkStream(sequence iter.Seq2[*genai.GenerateContentResponse, error]) iter.S
 	}
 }
 
-// iterateSDKStream은 yield 안(호출자 loop 본문)의 panic을 호출자 결함으로 보고 그대로 전파한다.
 func iterateSDKStream(
 	sequence iter.Seq2[*genai.GenerateContentResponse, error],
 	yield func(*genai.GenerateContentResponse, error) bool,
@@ -234,7 +226,6 @@ func parseResponseChunk(
 			)
 		}
 
-		// Usage-only chunk는 마지막 candidate 전에 올 수 있는 정상 chunk다.
 		return result, genai.FinishReasonUnspecified, nativeSearch{}, nil
 	}
 
@@ -287,7 +278,6 @@ func (e *videoEvidence) observe(response *genai.GenerateContentResponse) {
 			hasModalityTokens(usage.ToolUsePromptTokensDetails, genai.MediaModalityAudio)
 	}
 
-	// Gemini API는 agentic 탐색의 도구 호출·결과를 응답 part로 보낸다. Vertex v1beta1 응답 part에는 이 필드가 없다.
 	for _, candidate := range response.Candidates {
 		if candidate == nil || candidate.Content == nil {
 			continue
@@ -338,8 +328,6 @@ func tokenUsage(usage *genai.GenerateContentResponseUsageMetadata) ai.TokenUsage
 	}
 }
 
-// google.golang.org/genai(v1.73.0~v1.77.0)는 Gemini API candidates 원소를 무검사 type assertion으로 변환해 candidates:[null]에서 panic하므로, 고정한 SDK가 원소를 검사하면 이 경계를 제거한다.
-// 응답 본문이 섞일 수 있는 임의 panic 값 대신 runtime 오류 문구나 타입만 남긴다.
 func sdkPanicError(recovered any) error {
 	if runtimeErr, ok := recovered.(runtime.Error); ok {
 		return fmt.Errorf("genai sdk panic (%s): %w", runtimeErr.Error(), ErrInvalidResponse)
@@ -353,7 +341,6 @@ func sanitizeProviderError(err error) error {
 		return nil
 	}
 
-	// SDK stream panic에서 만든 오류는 본문 없이 이미 정제됐으므로 분류를 유지한다.
 	if errors.Is(err, ErrInvalidResponse) {
 		return err
 	}
@@ -371,7 +358,6 @@ func sanitizeProviderError(err error) error {
 		return fmt.Errorf("%w: %w", statusErr, ErrProviderRequest)
 	}
 
-	// SDK 프레임·전송 오류 문구에 응답 본문이 포함될 수 있으므로 전송 오류 여부와 오류 식별자만 남긴다.
 	if netErr, ok := errors.AsType[net.Error](err); ok {
 		return fmt.Errorf("%w: %w", ai.NewProviderTransportError(providerOperation, netErr), ErrProviderRequest)
 	}
@@ -379,8 +365,6 @@ func sanitizeProviderError(err error) error {
 	return ErrProviderRequest
 }
 
-// canonicalStatus는 오류 본문의 status가 google.rpc.Code 이름(INTERNAL·RESOURCE_EXHAUSTED 등) 형식일 때만 돌려준다.
-// 이 값도 응답 본문에서 오므로 형식이 다르면 본문 유출을 막기 위해 버린다.
 func canonicalStatus(status string) string {
 	if len(status) > 32 || strings.Trim(status, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_") != "" {
 		return ""

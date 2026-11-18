@@ -159,7 +159,6 @@ func TestServiceAskLockRemainsRoomScopedWhilePaidWorkAdmissionIsGlobal(t *testin
 
 	<-started
 
-	// room+thread 일관성 락은 분리되지만 유료 작업은 사용자 전역 admission에서 직렬화된다.
 	thread2 := "thread-2"
 	handleIrisMessage(t.Context(), svc, &webhook.Message{
 		Msg:  "!질문 second",

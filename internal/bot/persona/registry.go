@@ -24,8 +24,6 @@ type DeveloperParts struct {
 	Shared   string
 }
 
-// NewRegistry는 structured developer 프롬프트의 공유 부분에 persona anchor를 붙인 persona별 developer 부분을 만든다.
-// 질문 답변은 structured output 한 경로만 쓰므로 비구조 developer 프롬프트 변형은 없다.
 func NewRegistry(store *prompt.Store, defaultStructuredDeveloper string) (*Registry, error) {
 	structuredParts, err := ParseDeveloperParts(defaultStructuredDeveloper)
 	if err != nil {

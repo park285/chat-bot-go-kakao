@@ -7,8 +7,6 @@ import (
 	"github.com/park285/iris-client-go/v5/webhook"
 )
 
-// IrisWebhookBody는 테스트 Message를 Iris가 보내는 원본 webhook 본문으로 되돌린다. Inbox는 이 본문을
-// 저장하고 webhook.DecodeMessage로 복원하므로, admission을 직접 부르는 테스트가 같은 저장 형식을 쓰게 한다.
 func IrisWebhookBody(tb testing.TB, message *webhook.Message) []byte {
 	tb.Helper()
 

@@ -10,7 +10,6 @@ import (
 
 const contentTypeVideoMP4 = "video/mp4"
 
-// MediaContentType은 프로필 미디어의 MIME 정책이다. 허용 범위는 image/*와 video/mp4이며 application/octet-stream은 매직 바이트로 판별한다.
 func MediaContentType(rawContentType string, data []byte) (string, error) {
 	mimeType := strings.TrimSpace(rawContentType)
 

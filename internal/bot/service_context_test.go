@@ -245,7 +245,6 @@ func TestReplyCommandDoesNotDeriveIdentityFromChatLogID(t *testing.T) {
 	}
 }
 
-// 수신 webhook 경로는 canonical ID가 없으면 처리 전에 거절하므로 파생 metadata가 이 값을 보존해야 모든 reply가 canonical 식별자를 가진다.
 func TestMemberIdentityMetaKeepsCanonicalMessageID(t *testing.T) {
 	t.Parallel()
 

@@ -10,16 +10,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-// ErrGenerationProtectionUnavailable은 검증할 지시문이 없거나 보호 규칙을 구성하지 못한 상태다.
 var ErrGenerationProtectionUnavailable = errors.New("generation protection unavailable")
 
-// GenerationProtection은 한 생성 요청의 지시문에 결합된 출력 보호 상태다.
 type GenerationProtection struct {
 	guard              *outputguard.BoundGuard
 	protectedTextCount int
 }
 
-// NewGenerationProtection은 system/developer 메시지만 보호 대상으로 삼으며 원본 메시지를 변경하지 않는다.
 func NewGenerationProtection(messages []ai.Message) (GenerationProtection, error) {
 	protected := make([]string, 0, len(messages))
 	for _, message := range messages {
@@ -41,8 +38,6 @@ func NewGenerationProtection(messages []ai.Message) (GenerationProtection, error
 	return protection, nil
 }
 
-// NewGenerationProtectionFromInstructions는 비어 있지 않은 지시문으로 보호 규칙을 결합한다.
-// 대상이나 규칙을 만들 수 없으면 검사를 생략하지 않고 unavailable 오류를 반환한다.
 func NewGenerationProtectionFromInstructions(protectedTexts ...string) (GenerationProtection, error) {
 	protected := make([]string, 0, len(protectedTexts))
 	for _, text := range protectedTexts {
@@ -63,7 +58,6 @@ func NewGenerationProtectionFromInstructions(protectedTexts ...string) (Generati
 	return GenerationProtection{guard: guard, protectedTextCount: len(protected)}, nil
 }
 
-// 미구성 상태도 거부한다.
 func (p GenerationProtection) Validate(text string) error {
 	if err := p.validate(text); err != nil {
 		return fmt.Errorf("validate generated text: %w", err)
@@ -72,7 +66,6 @@ func (p GenerationProtection) Validate(text string) error {
 	return nil
 }
 
-// ValidateDecodedStructuredText는 형식 검사를 통과한 표시 필드도 보안 decode가 미완료되면 거부한다.
 func (p GenerationProtection) ValidateDecodedStructuredText(text string) error {
 	if err := p.validate(text); err != nil {
 		return fmt.Errorf("validate decoded structured text: %w", err)

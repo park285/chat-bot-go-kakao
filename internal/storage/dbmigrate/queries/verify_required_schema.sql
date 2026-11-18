@@ -38,16 +38,10 @@ actual_inbox_constraints AS (
            lower(pg_get_constraintdef(oid)) AS definition
     FROM pg_constraint WHERE conrelid = to_regclass('public.iris_webhook_inbox')
 ),
--- 인덱스 존재·유효성·정의 토큰 계약은 이 목록 하나에서 관리한다. 진단 이름은
--- 'index public.<index_name> valid contract'로 고정되며 테스트가 부분 문자열로 검사한다.
--- indkey 배열 정확 비교(idx_chatbot_inbox_backlog)나 다른 진단 이름(admin_ai period)이 필요한 인덱스는
--- required의 특수 행으로 남긴다.
 expected_indexes(table_name, index_name, definition_tokens, predicate_tokens) AS (
     VALUES
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_claim', ARRAY['(scope, available_at, created_at, id)'], ARRAY['pending', 'processing']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_head', ARRAY['(scope, ordering_key, created_at, id)'], ARRAY['pending', 'processing']),
-        -- lease와 pending_age는 pgstore 참조 스키마에 없는 chat 소유 인덱스다. lock_expired_inbox(만료 lease 회수)와
-        -- lock_stale_inbox(오래된 pending 정리)가 정렬 없이 LIMIT 후보를 고르는 데 쓴다.
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_lease', ARRAY['(scope, lease_until, id)'], ARRAY['processing']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_pending_age', ARRAY['(scope, created_at, id)'], ARRAY['pending']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_prune', ARRAY['(scope, terminal_at, id)'], ARRAY['completed']),

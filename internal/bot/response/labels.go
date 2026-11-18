@@ -44,7 +44,6 @@ func LoadLabelCatalogFromPath(path string) (*LabelCatalog, error) {
 	return &LabelCatalog{locales: locales}, nil
 }
 
-// 호출자는 nil catalog를 먼저 거절한다.
 func (c *LabelCatalog) has(locale string) bool {
 	_, ok := c.locales[normalizeLocale(locale)]
 

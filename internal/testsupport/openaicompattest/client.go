@@ -1,4 +1,3 @@
-// Package openaicompattest는 openaicompat 밖의 테스트가 쓰는 client 생성 helper다.
 package openaicompattest
 
 import (
@@ -9,8 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
 
-// NewClient는 테스트 client를 만들고 생성 오류에서 테스트를 멈춘다. 비운 provider는 Responses provider로,
-// 비운 timeout·연결 수·breaker 값은 시험용 값으로 채운다.
 func NewClient(tb testing.TB, baseURL, apiKey, model, reasoningEffort string, opt *openaicompat.ClientOptions) *openaicompat.Client {
 	tb.Helper()
 

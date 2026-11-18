@@ -11,7 +11,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-// 인덱스 키는 상태 키와 같은 접두어 아래에 있지만 hash tag가 없어 SCAN 재구성 대상에서 빠진다.
 const (
 	drawStateIndexExpiryKey = drawStateKeyPrefix + "index:expiry"
 	drawStateIndexBytesKey  = drawStateKeyPrefix + "index:bytes"
@@ -20,8 +19,6 @@ const (
 
 var errDrawStateIndexClusterMode = errors.New("draw state index requires a standalone or sentinel Valkey client")
 
-// indexedUsage는 만료된 인덱스 항목을 지운 뒤 replacements를 뺀 전역·사용자별 사용량을 인덱스에서 읽는다.
-// 호출자가 s.mu를 잡고 있어야 한다.
 func (s *ValkeyDrawStateStore) indexedUsage(
 	ctx context.Context,
 	replacements map[string]struct{},
@@ -29,7 +26,6 @@ func (s *ValkeyDrawStateStore) indexedUsage(
 	limits drawStateLimits,
 	now time.Time,
 ) (drawStateUsage, error) {
-	// 고정 인덱스 키와 room·user hash tag 상태 키를 한 MULTI에 묶으므로 cluster slot이 갈리는 client는 쓸 수 없다.
 	if s.client.Mode() == valkey.ClientModeCluster {
 		return drawStateUsage{}, errDrawStateIndexClusterMode
 	}
@@ -100,8 +96,6 @@ func (s *ValkeyDrawStateStore) ensureIndex(ctx context.Context, now time.Time) e
 	return s.rebuildIndex(ctx, now)
 }
 
-// rebuildIndex는 배포 직후나 인덱스 유실 뒤 표식이 없을 때만 SCAN으로 인덱스를 한 번 다시 만들고 표식을 둔다.
-// 단일 writer-guard 소유자가 s.mu 아래에서 부르므로 SCAN과 교체 사이에 다른 상태 쓰기가 끼지 않는다.
 func (s *ValkeyDrawStateStore) rebuildIndex(ctx context.Context, now time.Time) error {
 	keys, err := s.scanStateKeys(ctx)
 	if err != nil {
@@ -153,7 +147,6 @@ type drawStateIndexEntry struct {
 	bytes     int64
 }
 
-// TTL이 없는 키는 지워질 때까지 상한에 계속 세도록 만료 시각을 +Inf로 둔다.
 func (s *ValkeyDrawStateStore) measureStateKeys(ctx context.Context, keys []string, now time.Time) ([]drawStateIndexEntry, error) {
 	if len(keys) == 0 {
 		return nil, nil
@@ -239,7 +232,6 @@ func (s *ValkeyDrawStateStore) scanStateKeys(ctx context.Context) ([]string, err
 	return keys, nil
 }
 
-// Valkey는 만료 시각과 같은 순간까지 키를 살려 두므로 만료 시각이 now보다 앞선 항목만 지운다.
 func (s *ValkeyDrawStateStore) pruneExpiredIndex(ctx context.Context, now time.Time) error {
 	expired, err := s.client.Do(ctx, s.client.B().Zrange().Key(drawStateIndexExpiryKey).
 		Min("-inf").Max("("+strconv.FormatInt(now.UnixMilli(), 10)).Byscore().Build()).AsStrSlice()

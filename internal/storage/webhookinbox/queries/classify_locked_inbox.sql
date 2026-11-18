@@ -1,6 +1,3 @@
--- 호출 transaction이 잠근 inbox 후보를 RecoveryReconciler가 돌려준 draw 증거($5 message_id, $6 전이 전 상태)로
--- 분류한다. draw 상태 기계와 환불은 reconciler가 소유하고, 여기서는 attempts·age와 draw 증거만 본다.
--- $7은 다른 transaction이 잡았거나 lease가 살아 있는 draw의 message_id이며 다음 유지보수까지 원래 상태를 보존한다.
 WITH draws AS (
     SELECT message_id, state FROM unnest($5::text[], $6::text[]) AS draw(message_id, state)
 )

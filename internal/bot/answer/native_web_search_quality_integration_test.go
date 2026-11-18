@@ -60,11 +60,10 @@ func (g *nativeQualityGenerator) Complete(ctx context.Context, req *ai.Completio
 }
 
 type nativeQualityFixture struct {
-	client    nativeQualityProvider
-	generator *nativeQualityGenerator
-	apiKey    string
-	model     string
-	// judge는 외부 품질 판정 client다. judge env가 없으면 답변 client와 같다.
+	client        nativeQualityProvider
+	generator     *nativeQualityGenerator
+	apiKey        string
+	model         string
 	judge         nativeQualityProvider
 	judgeAPIKey   string
 	judgeProvider config.ChatProvider
@@ -296,7 +295,6 @@ func nativeQualityJudgeSchema() map[string]any {
 	}
 }
 
-// 외부 judge를 분리해야 답변 provider가 검색을 생략하는 성향과 외부 judge가 검색을 생략하는 성향이 한 계약 실패로 섞이지 않는다.
 func newNativeQualityFixture(t *testing.T) nativeQualityFixture {
 	t.Helper()
 
@@ -356,7 +354,6 @@ func newNativeQualityClient(t *testing.T, spec nativeQualityClientSpec) nativeQu
 	case config.ChatProviderVertex, config.ChatProviderGemini:
 		return newGoogleNativeQualityClient(t, provider, model)
 	case config.ChatProviderOpenAI, config.ChatProviderDeepSeek:
-		// OpenAI·DeepSeek와 빈 값은 switch 아래 OpenAI 경로로 내려가 OpenAI 품질 모델만 허용한다.
 	}
 
 	apiKey, err := envutil.StringOrSecretFile("OPENAI_API_KEY")

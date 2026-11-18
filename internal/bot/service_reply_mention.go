@@ -42,7 +42,6 @@ func prepareMentionedAnswer(ctx context.Context, s *Service, meta *types.Message
 		return answer
 	}
 
-	// 저장 원문에는 닉네임을 그대로 두고 richtext 전송 경계에서만 leading mention을 escape한다.
 	return "@" + visibleNickname + "\n\n" + answer
 }
 

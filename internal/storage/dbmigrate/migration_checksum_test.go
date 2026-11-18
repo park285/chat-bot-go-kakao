@@ -12,13 +12,10 @@ import (
 	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
-// migrationChecksumPath는 sha256sum 형식(`<sha256>  <filename>`)이라
-// scripts/migrations에서 `sha256sum -c`로도 그대로 검증할 수 있다.
 const migrationChecksumPath = "testdata/applied_migrations.sha256"
 
 var sha256HexPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// 적용 ledger인 schema_migrations는 filename만 기록하므로, 이미 적용된 파일을 고쳐도 운영 DB에는 반영되지 않고 fresh DB와 운영 스키마만 갈라진다.
 func TestAppliedMigrationChecksumsPinned(t *testing.T) {
 	t.Parallel()
 

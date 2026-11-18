@@ -100,10 +100,9 @@ func (f *fakeIrisClient) GetReplyStatus(_ context.Context, requestID string) (*i
 
 func transientReplyConnectionRefusedErr() error {
 	return fmt.Errorf("post /reply: %w", &iris.TransportError{
-		Op:  "dial",
-		URL: "/reply",
-		Err: syscall.ECONNREFUSED,
-		// 운영 sender는 항상 clientRequestId를 붙이므로 SDK가 같은 오류를 재시도 가능으로 표시한다.
+		Op:         "dial",
+		URL:        "/reply",
+		Err:        syscall.ECONNREFUSED,
 		Idempotent: true,
 	})
 }

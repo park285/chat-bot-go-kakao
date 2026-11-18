@@ -19,11 +19,10 @@ import (
 type imageGenerationStreamState struct {
 	sseStreamOrder
 
-	usage         ai.TokenUsage
-	usageReported bool
-	text          boundedTextAccumulator
-	imageData     []byte
-	// imageResult는 imageData로 푼 base64 원문이다. completed 응답이 같은 원문을 다시 실어 오면 또 풀지 않는다.
+	usage          ai.TokenUsage
+	usageReported  bool
+	text           boundedTextAccumulator
+	imageData      []byte
 	imageResult    string
 	mimeType       string
 	model          string
@@ -120,7 +119,6 @@ type imageGenerationCompletedEvent struct {
 	Response *responses.Response `json:"response"`
 }
 
-// 이미지 스트림의 종단은 response.completed뿐이다.
 func (state *imageGenerationStreamState) sseHandlers(outputFormat string) responseSSEHandlers {
 	return responseSSEHandlers{semantic: map[string]sseEventHandler{
 		outputTextDeltaEventType: func(envelope responseStreamEnvelope, _ string) (bool, error) {

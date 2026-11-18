@@ -80,7 +80,6 @@ func TestSchemaSnapshotControlCharacters(t *testing.T) {
 	ctx := t.Context()
 	pool := NewTempDB(t, dsn, t.Name())
 
-	// 0038·0041의 btrim(resolved_by, E' \t\n\r\f\013')와 같은 문자 집합에 역슬래시를 더한다.
 	if _, err := pool.Exec(ctx, `CREATE TABLE escape_probe (v text CONSTRAINT escape_probe_trim CHECK (v = btrim(v, E'\\ \t\n\r\f\013')))`); err != nil {
 		t.Fatalf("create escape probe: %v", err)
 	}

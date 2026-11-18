@@ -91,7 +91,6 @@ func (c Controller) runQueuedChatSummary(ctx context.Context, meta *types.Messag
 	}
 
 	state.progressSent = c.Deps.Replier.SendReplyWithPolicy(ctx, meta, c.Deps.Messages.Get(chatSummaryProgressMessageKey), types.ReplyPolicy{
-		// 진행 안내와 최종 결과는 같은 입력에서 발생하는 서로 다른 발화다.
 		RequestPhase: "summary-progress",
 		FailureLog:   "send_chat_summary_progress_failed",
 	})

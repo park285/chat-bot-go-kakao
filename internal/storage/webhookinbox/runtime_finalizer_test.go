@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/park285/iris-client-go/v5/webhook"
@@ -239,70 +240,64 @@ func assertDetachedRetryContext(t *testing.T, retry retryContextState, cleanupTi
 func TestRuntimeAvailableClaimSlotsReservesFinalizerCapacity(t *testing.T) {
 	t.Parallel()
 
-	finalizationBlocked := make(chan struct{})
+	synctest.Test(t, func(t *testing.T) {
+		finalizationBlocked := make(chan struct{})
 
-	runtime, err := NewRuntime(t.Context(), newFakeStore(), &recordingHandler{}, testRuntimeConfig())
-	if err != nil {
-		t.Fatalf("NewRuntime() error = %v", err)
-	}
+		runtime, err := NewRuntime(t.Context(), newFakeStore(), &recordingHandler{}, testRuntimeConfig())
+		if err != nil {
+			t.Fatalf("NewRuntime() error = %v", err)
+		}
 
-	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
-	t.Cleanup(func() { close(finalizationBlocked) })
+		t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
+		t.Cleanup(func() { close(finalizationBlocked) })
 
-	started := make(chan struct{})
-	release := make(chan struct{})
+		started := make(chan struct{})
+		release := make(chan struct{})
 
-	var releaseOnce sync.Once
+		var releaseOnce sync.Once
 
-	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
+		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
 
-	if result := runtime.pool.TrySubmitResult(workerpool.JobSpec{
-		Kind: "blocker",
-		Run: func(context.Context) {
-			close(started)
-			<-release
-		},
-		Finalize: func(context.Context, workerpool.JobOutcome) {
-			<-finalizationBlocked
-		},
-	}); !result.Accepted {
-		t.Fatalf("TrySubmitResult(blocker) = %+v, want accepted", result)
-	}
-
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for blocker")
-	}
-
-	for range runtime.config.QueueSize {
 		if result := runtime.pool.TrySubmitResult(workerpool.JobSpec{
-			Kind:     "queued",
-			Run:      func(context.Context) {},
-			Finalize: func(context.Context, workerpool.JobOutcome) {},
+			Kind: "blocker",
+			Run: func(context.Context) {
+				close(started)
+				<-release
+			},
+			Finalize: func(context.Context, workerpool.JobOutcome) {
+				<-finalizationBlocked
+			},
 		}); !result.Accepted {
-			t.Fatalf("TrySubmitResult(queued) = %+v, want accepted", result)
+			t.Fatalf("TrySubmitResult(blocker) = %+v, want accepted", result)
 		}
-	}
 
-	releaseOnce.Do(func() { close(release) })
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for blocker")
+		}
 
-	deadline := time.Now().Add(time.Second)
+		for range runtime.config.QueueSize {
+			if result := runtime.pool.TrySubmitResult(workerpool.JobSpec{
+				Kind:     "queued",
+				Run:      func(context.Context) {},
+				Finalize: func(context.Context, workerpool.JobOutcome) {},
+			}); !result.Accepted {
+				t.Fatalf("TrySubmitResult(queued) = %+v, want accepted", result)
+			}
+		}
 
-	for {
+		releaseOnce.Do(func() { close(release) })
+
+		synctest.Wait()
+
 		snapshot := runtime.pool.Snapshot()
-		if snapshot.QueueDepth == 0 && snapshot.Finalizer.Reservations == snapshot.Finalizer.QueueSize {
-			break
+		if snapshot.QueueDepth != 0 || snapshot.Finalizer.Reservations != snapshot.Finalizer.QueueSize {
+			t.Fatalf("finalizer saturation not reached: %+v", snapshot)
 		}
 
-		if time.Now().After(deadline) {
-			t.Fatalf("finalizer saturation not reached: %+v", snapshot.Finalizer)
+		if slots := runtime.availableClaimSlots(); slots != 0 {
+			t.Fatalf("availableClaimSlots() = %d, want 0 when finalizer reservations are saturated", slots)
 		}
-
-		time.Sleep(time.Millisecond)
-	}
-
-	if slots := runtime.availableClaimSlots(); slots != 0 {
-		t.Fatalf("availableClaimSlots() = %d, want 0 when finalizer reservations are saturated", slots)
-	}
+	})
 }

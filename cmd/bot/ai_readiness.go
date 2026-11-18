@@ -18,10 +18,8 @@ func newAIReadinessClient() *http.Client {
 			Proxy:               http.ProxyFromEnvironment,
 			DialContext:         (&net.Dialer{Timeout: 2 * time.Second}).DialContext,
 			TLSHandshakeTimeout: 2 * time.Second,
-			// 연결 재사용 시 transport가 GET을 자동 재시도하는 경로를 차단한다.
-			DisableKeepAlives: true,
+			DisableKeepAlives:   true,
 		},
-		// 인증 헤더를 다른 대상에 보내거나 redirect를 성공으로 간주하지 않는다.
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -29,7 +27,6 @@ func newAIReadinessClient() *http.Client {
 }
 
 func checkAIProviderReadiness(ctx context.Context, cfg *config.Config, client *http.Client) error {
-	// 환경 변수와 프로필 해석은 LoadBot에만 맡기고 검증된 실효 설정을 사용한다.
 	providers := [...]struct {
 		name    string
 		url     string
@@ -64,11 +61,9 @@ func checkAIProviderReadiness(ctx context.Context, cfg *config.Config, client *h
 
 		response, err := client.Do(request)
 		if err != nil {
-			// 원문 오류에는 인증 헤더나 proxy 자격 증명이 포함될 수 있다.
 			return fmt.Errorf("%s authenticated readiness probe failed", provider.name)
 		}
 
-		// readiness는 상태 코드만 확인하며 응답 본문을 읽거나 출력하지 않는다.
 		if err := response.Body.Close(); err != nil {
 			return fmt.Errorf("%s authenticated readiness response close failed", provider.name)
 		}

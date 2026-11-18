@@ -13,7 +13,6 @@ func applySearchMetadata(resp *botresponse.AssistantResponse, completion ai.Comp
 		return
 	}
 
-	// 네이티브 입력 근거는 웹 검색의 성공·실패와 독립적이다.
 	resp.InputVideoURLs = slices.Clone(completion.InputVideoURLs)
 
 	if completion.WebSearchGroundingFailed {
@@ -33,7 +32,6 @@ func applySearchMetadata(resp *botresponse.AssistantResponse, completion ai.Comp
 	if len(completion.Citations) > 0 {
 		resp.Sources = sourcesFromCitations(completion.Citations)
 	} else if len(resp.InputVideoURLs) > 0 {
-		// 영상 분석은 모델이 제시한 웹 링크를 실제 조회했다는 근거가 아니다.
 		resp.Sources = []botresponse.Source{}
 	} else {
 		candidates := make(ai.CitationMetadata, 0, len(resp.Sources))

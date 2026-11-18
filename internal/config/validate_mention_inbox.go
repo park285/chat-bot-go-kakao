@@ -35,7 +35,6 @@ func (c *Config) validateBotMentionInbox() []string {
 		}
 	}
 
-	// 보존 정리는 MENTION_INBOX_ENABLED와 무관하게 실행되므로 정리 값은 항상 검증한다.
 	if c.MentionInboxRetention <= 0 {
 		problems = append(problems, "MENTION_INBOX_RETENTION must be > 0")
 	}

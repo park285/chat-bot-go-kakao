@@ -42,7 +42,6 @@ func TestCatalogSessionIDBoundaryAcceptsULID(t *testing.T) {
 	catalog := NewValkeySessionCatalog(nil, time.Minute)
 	sessionID := mustNewSessionID(t)
 
-	// ULID는 가드를 통과해 client 부재 단계까지 도달해야 한다.
 	if err := catalog.PinSession(t.Context(), sessionID); !errors.Is(err, errCatalogUnavailable) {
 		t.Fatalf("PinSession(ULID) error = %v, want errCatalogUnavailable", err)
 	}

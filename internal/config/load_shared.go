@@ -18,8 +18,6 @@ const (
 )
 
 func secretFileOnly(key string) (string, error) {
-	// envutil은 file 전용 reader를 export하지 않는다. inline 값을 먼저 거부해야
-	// StringOrSecretFile의 inline 분기가 죽고 hardening된 *_FILE 경로만 남는다.
 	if strings.TrimSpace(os.Getenv(key)) != "" {
 		return "", fmt.Errorf("%s must be provided through %s_FILE; inline values are not accepted", key, key)
 	}
@@ -73,8 +71,6 @@ func applySharedBaseEnvConfig(cfg *Config) error {
 		loadEnvInto(envutil.BoolE, "CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", false, &cfg.MetricsAllowNonLoopback),
 		loadEnvInto(envutil.BoolE, "CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK", false, &cfg.PprofAllowNonLoopback),
 		loadEnvInto(envutil.BoolE, "READY_RUNTIME_PUBLIC", false, &cfg.ReadyRuntimePublic),
-		// warmer는 TTL/2마다 Valkey·Iris /ready·DB 두 풀을 확인하므로 TTL이 짧으면 유휴 상태에도 호출이 늘고, 평가가
-		// READY_TIMEOUT(4초)까지 걸리면 캐시가 다음 저장 전에 만료된다. 10초는 이 예산을 담고 readiness 지연을 수 초로 유지한다.
 		loadEnvInto(envutil.DurationE, "READY_CACHE_TTL", 10*time.Second, &cfg.ReadyCacheTTL),
 		loadEnvInto(envutil.DurationE, "READY_TIMEOUT", 4*time.Second, &cfg.ReadyTimeout),
 	); err != nil {
@@ -129,7 +125,6 @@ type sharedAccessControlConfig struct {
 	nicknameHistoryDisplayLimits map[string]int
 }
 
-// 한 항목이라도 실패하면 cfg를 건드리지 않아야 ACL이 반쯤 비어 뜨는 상태가 생기지 않는다.
 func applySharedAccessControlConfig(cfg *Config, acl sharedAccessControlConfig) {
 	cfg.AdminUserIDs = acl.adminUserIDs
 	cfg.AdminUserRoles = acl.adminUserRoles
@@ -212,7 +207,6 @@ func loadSharedRoomDisplayEnvConfig() (sharedAccessControlConfig, error) {
 	}, nil
 }
 
-// 전역 key(userID)는 runtime이 조용히 버리는 형식이라 config 로드에서 거절한다. 오류에는 사용자 식별자를 싣지 않고 위치나 개수만 싣는다.
 func roomScopedKey(key string) bool {
 	roomID, userID, ok := strings.Cut(strings.TrimSpace(key), "/")
 

@@ -1,4 +1,3 @@
-// Package websearch는 답변 생성 전에 외부 검색 근거를 만드는 grounding 계약을 정의한다.
 package websearch
 
 import (
@@ -23,7 +22,6 @@ const (
 	maxSourceLabelBytes    = 63
 )
 
-// unsafeSourcePrefixes는 global unicast이지만 공개 출처로 볼 수 없는 사설·공유·문서·벤치마크·예약 대역이다.
 var unsafeSourcePrefixes = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("10.0.0.0/8"),
@@ -55,7 +53,6 @@ const (
 	GroundingStatusFailed    = "failed"
 )
 
-// Result는 한 번의 grounding 호출이 만든 근거 요약과 출처다. Brief는 untrusted 데이터로 취급한다.
 type Result struct {
 	Brief          string
 	Sources        []ai.Citation
@@ -70,7 +67,6 @@ func (r Result) Searched() bool {
 	return r.SearchRequests > 0 && strings.TrimSpace(r.Brief) != ""
 }
 
-// 개수 상한에 닿은 뒤의 항목도 같은 URL 앞 항목의 빈 제목을 채우는 데 쓴다.
 func (r Result) Normalized() Result {
 	out := Result{
 		Brief:          strings.TrimSpace(r.Brief),
@@ -110,7 +106,6 @@ func (r Result) Normalized() Result {
 	return out
 }
 
-// ValidSourceURL은 모든 공급자의 출처 정규화와 답변 표시 경계가 함께 쓰는 유일한 출처 URL 안전성 규칙이다.
 func ValidSourceURL(sourceURL string) bool {
 	if sourceURL == "" || len(sourceURL) > MaxSourceURLBytes || strings.ContainsAny(sourceURL, "\r\n\t") {
 		return false
@@ -133,7 +128,6 @@ func ValidSourceURL(sourceURL string) bool {
 	return validSourceHostname(hostname)
 }
 
-// validSourceHostname은 net/url이 이미 퍼센트 디코딩한 host를 받으므로 인코딩된 비ASCII host도 여기서 걸러진다.
 func validSourceHostname(hostname string) bool {
 	if len(hostname) > maxSourceHostnameBytes {
 		return false
@@ -155,8 +149,6 @@ func validSourceHostname(hostname string) bool {
 	return true
 }
 
-// unsafeSourceAddress는 zone이 붙은 주소를 대역과 무관하게 거절한다. Zone 검사는 Unmap·대역 검사보다 먼저 와야 하는데,
-// Unmap은 IPv4-mapped 주소의 zone을 버리고 netip.Prefix.Contains는 zone 주소에 늘 false이기 때문이다.
 func unsafeSourceAddress(address netip.Addr) bool {
 	if address.Zone() != "" {
 		return true

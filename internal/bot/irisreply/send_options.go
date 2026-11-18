@@ -7,7 +7,6 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 )
 
-// Iris는 threadId가 있으면 항상 thread 범위로 전달하므로 threadScope는 보내지 않는다.
 func buildSendOptions(threadID, clientRequestID string) []iris.SendOption {
 	var opts []iris.SendOption
 

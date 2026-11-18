@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -288,61 +289,52 @@ func TestResolverPublishesOneFailedGenerationAndGatesRetry(t *testing.T) {
 func TestResolverPublishesCanceledGenerationWithoutCooldown(t *testing.T) {
 	t.Parallel()
 
-	client := &cancelThenSuccessCatalogStub{started: make(chan struct{})}
-	resolver := newTestResolver(t, client)
-	leaderCtx, cancelLeader := context.WithCancel(t.Context())
+	synctest.Test(t, func(t *testing.T) {
+		client := &cancelThenSuccessCatalogStub{started: make(chan struct{})}
+		resolver := newTestResolver(t, client)
+		leaderCtx, cancelLeader := context.WithCancel(t.Context())
 
-	errorsSeen := make(chan error, 21)
+		errorsSeen := make(chan error, 21)
 
-	go func() {
-		_, err := resolver.Resolve(leaderCtx, "없는종목")
-		errorsSeen <- err
-	}()
-
-	<-client.started
-
-	var (
-		waiters      sync.WaitGroup
-		waiterStarts sync.WaitGroup
-		waiterStart  = make(chan struct{})
-	)
-
-	waiterStarts.Add(20)
-
-	for range 20 {
-		waiters.Go(func() {
-			waiterStarts.Done()
-			<-waiterStart
-
-			_, err := resolver.Resolve(t.Context(), "없는종목")
+		go func() {
+			_, err := resolver.Resolve(leaderCtx, "없는종목")
 			errorsSeen <- err
-		})
-	}
+		}()
 
-	waiterStarts.Wait()
-	close(waiterStart)
-	time.Sleep(200 * time.Millisecond)
-	cancelLeader()
-	waiters.Wait()
+		<-client.started
 
-	var sharedError error
+		var waiters sync.WaitGroup
 
-	for range 21 {
-		err := <-errorsSeen
-		require.ErrorIs(t, err, context.Canceled)
-
-		if sharedError == nil {
-			sharedError = err
-
-			continue
+		for range 20 {
+			waiters.Go(func() {
+				_, err := resolver.Resolve(t.Context(), "없는종목")
+				errorsSeen <- err
+			})
 		}
 
-		require.Same(t, sharedError, err)
-	}
+		synctest.Wait()
+		cancelLeader()
+		waiters.Wait()
 
-	_, err := resolver.Resolve(t.Context(), "없는종목")
-	require.ErrorIs(t, err, ErrStockNotFound)
-	assert.EqualValues(t, 1+len(catalogMarkets), client.calls.Load())
+		var sharedError error
+
+		for range 21 {
+			err := <-errorsSeen
+			require.ErrorIs(t, err, context.Canceled)
+
+			if sharedError == nil {
+				sharedError = err
+
+				continue
+			}
+
+			require.Same(t, sharedError, err)
+		}
+
+		_, err := resolver.Resolve(t.Context(), "없는종목")
+		require.ErrorIs(t, err, ErrStockNotFound)
+		assert.EqualValues(t, 1+len(catalogMarkets), client.calls.Load())
+	})
 }
 
 func TestResolverPublishesCustomTimeoutCauseWithoutCooldown(t *testing.T) {

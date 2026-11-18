@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/shared-go/v2/pkg/workerpool"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -253,7 +255,7 @@ func TestAppendMemoryV2RerunsCompactionWhenAppendArrivesDuringInFlight(t *testin
 	appendMemoryV2ForCompactionTest(t, store, sid, "질문3", "답변3")
 
 	close(generator.blocked)
-	waitForCompactionIdle(t, store, sid)
+	joinCompactionWorkers(t, store, sid)
 
 	store.memoryV2.generator = &stubMemoryV2PatchGenerator{
 		patch: memtypes.Patch{PatchSchemaVersion: 1, MergeVersion: 1, SegmentSummary: testNoopSummary},
@@ -269,8 +271,6 @@ func TestAppendMemoryV2RerunsCompactionWhenAppendArrivesDuringInFlight(t *testin
 	}
 }
 
-// 압축 1회차가 실패하면 loop는 pending을 다시 claim하지 않고 곧바로 idle 전이(finishCompaction)로 간다.
-// 그 전에 도착한 append의 pending 표시를 idle 전이가 버리면 2회차 압축이 영영 시작되지 않는다.
 func TestAppendMemoryV2KeepsPendingWakeupAcrossIdleTransition(t *testing.T) {
 	t.Parallel()
 
@@ -305,7 +305,7 @@ func TestAppendMemoryV2KeepsPendingWakeupAcrossIdleTransition(t *testing.T) {
 	close(generator.blocked)
 
 	waitForGeneratorCall(t, generator.started, 2)
-	waitForCompactionIdle(t, store, sid)
+	joinCompactionWorkers(t, store, sid)
 }
 
 func configureTestMemoryV2CompactionPool(t *testing.T, store *Store) {
@@ -404,19 +404,43 @@ func waitForGeneratorCall(t *testing.T, started <-chan int, want int) {
 	}
 }
 
-func waitForCompactionIdle(t *testing.T, store *Store, sid string) {
+func joinCompactionWorkers(t *testing.T, store *Store, sids ...string) {
 	t.Helper()
 
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if !compactionInFlight(store, sid) {
-			return
-		}
+	pool := store.memoryV2.compactionPool()
+	workers := store.memoryV2.compactPoolConfig.Workers
+	started := make(chan struct{}, workers)
+	release := make(chan struct{})
 
-		time.Sleep(10 * time.Millisecond)
+	defer close(release)
+
+	for range workers {
+		result := pool.TrySubmitResult(workerpool.JobSpec{Kind: "join_compaction", Run: func(context.Context) {
+			started <- struct{}{}
+
+			<-release
+		}})
+		if !result.Accepted {
+			t.Fatalf("enqueue compaction barrier: %+v", result)
+		}
 	}
 
-	t.Fatalf("compaction remained in flight for sid %q", sid)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	for range workers {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("compaction workers did not reach barrier")
+		}
+	}
+
+	for _, sid := range sids {
+		if compactionInFlight(store, sid) {
+			t.Fatalf("compaction remained in flight for sid %q", sid)
+		}
+	}
 }
 
 func compactionInFlight(store *Store, sid string) bool {

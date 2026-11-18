@@ -11,13 +11,10 @@ import (
 )
 
 const (
-	// 억제 창은 webhook inbox 재시도 전체 구간(MaxAttempts 6, 지수 backoff 약 31초)을 덮어야 한다.
 	queueFullNoticeSuppressWindow = time.Minute
-	// 전송 실패 뒤의 해제는 요청 ctx가 끝나도(종료 중 취소) 실행해야 다음 재시도가 다시 알린다.
 	queueFullNoticeReleaseTimeout = time.Second
 )
 
-// 운영 창은 Valkey key TTL이므로 재시작과 writer 인계 뒤에도 이어진다.
 type queueFullNoticeGate struct {
 	windows ttlwindow.Store
 	logger  *slog.Logger
@@ -31,9 +28,6 @@ func queueFullNoticeKey(roomID, messageKey string) string {
 	return "chatbot:queue-full-notice:{" + roomID + "}:" + messageKey
 }
 
-// allow는 창을 처음 연 호출에만 true와 해제용 token을 돌려준다. Valkey 오류는 안내를 보내는 쪽(fail-open)으로
-// 처리하고 경고 로그로 드러낸다. 장애 중 durable 재시도마다 안내가 중복되는 편이 안내가 사라지는 것보다 낫다.
-// 오류여도 SET NX가 서버에 적용됐을 수 있으므로 token을 함께 돌려줘, 전송 실패 시 release가 그 창을 닫게 한다.
 func (g *queueFullNoticeGate) allow(ctx context.Context, roomID, messageKey string) (string, bool) {
 	token := rand.Text()
 
@@ -51,7 +45,6 @@ func (g *queueFullNoticeGate) allow(ctx context.Context, roomID, messageKey stri
 	return token, true
 }
 
-// release는 전송에 실패한 창을 다시 연다. 같은 token일 때만 지우므로 그 사이 새로 열린 창은 남는다.
 func (g *queueFullNoticeGate) release(ctx context.Context, roomID, messageKey, token string) {
 	if token == "" {
 		return

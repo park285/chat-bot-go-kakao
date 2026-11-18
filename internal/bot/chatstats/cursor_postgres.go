@@ -54,7 +54,6 @@ func (s *PostgresCursorStore) Store(ctx context.Context, scope Scope, cursor int
 	return nil
 }
 
-// Rebase는 Iris 메시지 시퀀스 회귀가 확인된 범위의 커서를 새 기준점으로 교체한다.
 func (s *PostgresCursorStore) Rebase(ctx context.Context, scope Scope, cursor int64) error {
 	if err := s.store(ctx, scope, cursor, rebaseCursorSQL, "rebase"); err != nil {
 		return fmt.Errorf("rebase cursor: %w", err)

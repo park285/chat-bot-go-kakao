@@ -35,7 +35,6 @@ func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 		"--user ${CHATBOTGO_UID}:${CHATBOTGO_GID}",
 	}, []string{"/etc/stack-secrets/chatbotgo/migrator", "common.env", "chatbotgo-migration-url"})
 
-	// 사전 검사는 bot과 같은 설정을 쓰되 포트를 게시하지 않고, writer 정지 전에 렌더한 후보 env를 읽는다.
 	for _, unit := range []string{"chatbotgo-bot-preflight.service", "chatbotgo-db-transport-preflight.service"} {
 		assertGeneratedArgs(t, execStart, unit, []string{
 			"--env-file /etc/stack-secrets/chatbotgo/bot.env",
@@ -49,7 +48,6 @@ func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 		"--secret chatbotgo-migration-url,type=env,target=DATABASE_MIGRATION_URL",
 	}, []string{"/etc/stack-secrets/chatbotgo/secrets", "bot.env", "common.env", "chatbotgo-db-password"})
 
-	// postgres는 비밀번호를 podman secret으로만 받는다.
 	assertGeneratedArgs(t, execStart, "chatbotgo-postgres.service",
 		[]string{"--secret chatbotgo-postgres-password,type=env,target=POSTGRES_PASSWORD"}, []string{"--env-file"})
 
@@ -181,7 +179,6 @@ func TestChatbotgoBotInterpolatedEnvMatchesComposeSemantics(t *testing.T) {
 			want:   []string{"IMAGE_QUOTA_DAILY=25\n", "CHAT_PROVIDER=openai\n", "CHAT_MODEL=gemini-4-argon\n"},
 		},
 		{
-			// compose처럼 셸에서 빈 값으로 둔 변수도 common.env보다 우선한다(inline 키를 비우고 _FILE로 전환하는 경우).
 			name:   "empty shell value wins",
 			common: "IMAGE_QUOTA_DAILY=10\nOPENAI_API_KEY=secret-canary\n",
 			shell:  "OPENAI_API_KEY= OPENAI_API_KEY_FILE=/run/chatbotgo/secrets/openai ",

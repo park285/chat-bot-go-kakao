@@ -81,8 +81,6 @@ func newInputTokenPreflightMetric() *obsmetrics.CounterVec {
 	return metric
 }
 
-// ObserveInputTokenPreflight는 실제 사전 계산 시도 한 번을 기록한다.
-// 잘못된 분류는 버리며 원문 오류나 사용자 정보로 label을 만들지 않는다.
 func (m *Metrics) ObserveInputTokenPreflight(outcome llmmetrics.InputTokenPreflightOutcome, reason llmmetrics.InputTokenPreflightReason) {
 	if m == nil || m.inputTokenPreflight == nil || !outcome.Valid(reason) {
 		return

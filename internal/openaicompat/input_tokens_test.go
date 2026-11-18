@@ -60,7 +60,6 @@ func assertInputTokenRequestBody(t *testing.T, body map[string]any) {
 		t.Fatalf("model = %#v, want %#v", got, testModelName)
 	}
 
-	// /responses/input_tokens는 /responses 전용 인자를 400 unknown_parameter로 거부한다.
 	for _, field := range []string{"stream", "temperature", "prompt_cache_key", payloadFieldMaxToolCalls, payloadFieldPromptCacheOpts} {
 		if got, ok := body[field]; ok {
 			t.Fatalf("%s = %#v, want omitted", field, got)
@@ -157,7 +156,6 @@ func TestCountInputTokensRejectsOversizedResponseBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 
-		// 상한을 넘긴 클라이언트가 읽기를 끊으면 이 Write는 reset으로 실패한다. 그게 통과 조건이다.
 		if _, err := io.WriteString(w, `{"object":"response.input_tokens","input_tokens":456,"padding":"`+padding+`"}`); err != nil {
 			return
 		}

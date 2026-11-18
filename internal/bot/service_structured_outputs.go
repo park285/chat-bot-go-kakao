@@ -18,16 +18,12 @@ import (
 
 const structuredBotResponseFormatName = "bot_response"
 
-// structuredOutputFallbackEvent는 structured 답변 해석·렌더링 실패를 남기는 로그 메시지이자 pipeline stage다.
-// 운영 로그 조회가 이 이름과 reason 값을 쓰므로 바꾸지 않는다.
 const structuredOutputFallbackEvent = "structured_output_fallback"
 
 type structuredOutputFallbackReason string
 
 const (
-	// Strict 해석 실패다. 답변은 오류로 끝나며 원문 전송으로 되돌리지 않는다.
-	structuredOutputParseFailed structuredOutputFallbackReason = "parse_failed"
-	// 해석한 답변의 렌더링 실패다. 보호할 검색 실패·입력 영상 근거가 없을 때만 answer_body로 되돌린다.
+	structuredOutputParseFailed  structuredOutputFallbackReason = "parse_failed"
 	structuredOutputRenderFailed structuredOutputFallbackReason = "render_failed"
 )
 
@@ -120,7 +116,6 @@ func prepareParsedAnswerOutput(
 	if err != nil {
 		logStructuredOutputFallback(ctx, s.logger, s.logAnswerPipelineStage, meta, commandKind, structuredOutputRenderFailed, err)
 
-		// 본문만 반환하면 관측된 검색 실패나 네이티브 영상 근거가 사라진다.
 		if parsed.SearchStatus == botresponse.SearchStatusUnavailable {
 			return botanswer.AnswerOutput{}, fmt.Errorf("render unavailable search status: %w", err)
 		}

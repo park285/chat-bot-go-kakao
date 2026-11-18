@@ -74,7 +74,6 @@ func TestValkeyTracker_SecondEscalationDoublesMute(t *testing.T) {
 
 	mustEscalate(t, tracker, "room/user", 5*time.Minute)
 
-	// mute·window 만료를 시뮬레이션해 다음 라운드로 진입
 	server.FastForward(2 * time.Hour)
 
 	res := mustEscalate(t, tracker, "room/user", 10*time.Minute)
@@ -134,7 +133,6 @@ func TestValkeyTracker_RecordRestoresMissingViolationTTL(t *testing.T) {
 	policy := Policy{Window: time.Minute, Threshold: 10, BaseMute: 5 * time.Minute, MaxMute: time.Hour}
 	tracker, server := newTrackerHarness(t, policy)
 
-	// 앞선 PEXPIRE 실패로 TTL 없이 남은 카운터를 흉내 낸다.
 	if err := server.Set(guardKey(violationKeyPrefix, "room/user"), "4"); err != nil {
 		t.Fatalf("seed violation counter: %v", err)
 	}
@@ -147,7 +145,6 @@ func TestValkeyTracker_RecordRestoresMissingViolationTTL(t *testing.T) {
 		t.Fatalf("violation TTL = %v, want restored window TTL", ttl)
 	}
 
-	// 이미 TTL이 있는 카운터는 NX로 연장되지 않는다.
 	server.FastForward(30 * time.Second)
 
 	if _, err := tracker.Record(t.Context(), "room/user"); err != nil {

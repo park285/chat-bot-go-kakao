@@ -12,7 +12,6 @@ require_chatbotgo_migration_journal() {
   local unit=chatbotgo-db-migrate.service id="$RESUME_ACTIVATION"
   local -a journal=(journalctl -b --no-pager -q -o cat)
 
-  # 마지막 성공이 아니라 마지막 시작과 비교해야 그 뒤의 실패·결과 미상을 건너뛰지 않는다.
   "${journal[@]}" --output-fields=INVOCATION_ID "UNIT=$unit" _PID=1 \
     MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5 -n1 | cmp -s - <(printf '%s\n' "$id") || return 1
   "${journal[@]}" --output-fields=INVOCATION_ID "UNIT=$unit" _PID=1 "INVOCATION_ID=$id" \
@@ -31,7 +30,6 @@ require_chatbotgo_migration_ledger() {
     END { if (!n) exit 1 }
   ' "$ROOT_DIR/scripts/migrations/manifest.txt" | LC_ALL=C sort)" || return 1
 
-  # COPY의 text 형식은 파일명 속 개행도 이스케이프한다. 행을 분할하거나 개수만 맞춰 통과할 수 없다.
   podman exec -i -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=30s -c lock_timeout=3s' chatbotgo-postgres sh -c \
     'exec psql --username postgres --dbname "$POSTGRES_DB" --no-psqlrc --quiet --tuples-only --no-align --set=ON_ERROR_STOP=1' \
     2>/dev/null <<'SQL' | cmp -s - <(printf '%s\n' "$manifest")
@@ -67,7 +65,6 @@ prepare_chatbotgo_activation_resume() {
     return 1
   fi
 
-  # 마이그레이션과 실패한 기동이 같은 불변 이미지를 선택했고, 그 밖의 host 값은 바뀌지 않아야 한다.
   render_chatbotgo_state "$CURRENT_BOT_IMAGE_ID" "$CURRENT_BOT_IMAGE_ID"
   if ! grep -v '^#' "$CHATBOTGO_STATE_FILE" | cmp -s - <(printf '%s\n' "${CHATBOTGO_STATE_LINES[@]}") ||
     [[ ! -f "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" || -L "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" ]] ||

@@ -32,7 +32,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
 
-// liveE2EValkeyDB는 앱이 고정 key(writer guard, draw 인덱스)를 쓰므로 비워 쓰는 이 패키지 전용 논리 DB다.
 const liveE2EValkeyDB = 2
 
 func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
@@ -98,7 +97,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 	t.Setenv("IRIS_BOT_TOKEN", "")
 
-	// 실제 bot runtime을 조립하므로 외부 AI 호출이 없는 명령(!변환 사용법 안내)으로 webhook→Iris reply 경로를 확인한다.
 	cfg := newBotHTTPTransportConfig(repoFilePaths{
 		messagesPath: filepath.Join(configDir, "messages.ko.yml"),
 		promptsPath:  filepath.Join(configDir, "prompts.ko.yml"),
@@ -211,8 +209,6 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 }
 
-// startLiveIrisH3Stub은 SDK가 /reply를 보내는 유일한 transport인 H3로 가짜 Iris를 띄운다.
-// 자체 서명 인증서 파일을 CA로 돌려주므로 운영 설정(IRIS_H3_CA_FILE)과 같은 경로로 신뢰한다.
 func startLiveIrisH3Stub(t *testing.T, handler http.Handler) (string, string) {
 	t.Helper()
 

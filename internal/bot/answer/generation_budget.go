@@ -57,8 +57,6 @@ func (e GenerationEngine) prepareQuestionMessagesForGeneration(
 		}
 	}
 
-	// 영상 요청은 영상만으로 압축 기준을 넘을 수 있어 대화 압축이 수렴하지 않는다. 압축은 대화만 줄이므로
-	// 마지막 집계가 입력 허용 한도 안이면 압축된 대화로 생성한다.
 	if limit := e.Deps.Sessions.InputAdmissionLimit(req.Model); len(req.InputVideoURLs) > 0 && limit > 0 && lastInputTokens < limit {
 		e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "pre_generation_compaction_unconverged_video_admitted", []slog.Attr{
 			slog.Int("input_tokens", lastInputTokens),

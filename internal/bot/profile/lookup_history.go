@@ -57,7 +57,6 @@ func (l *irisProfileLookup) ListNicknameHistory(ctx context.Context, roomID, use
 	return history, nil
 }
 
-// 각 멤버의 전체 이력과 현재 닉(이력상 최신값)을 반환한다.
 func (l *irisProfileLookup) SearchNicknameByExact(ctx context.Context, roomID, nickname string) ([]NicknameLookupResult, error) {
 	chatID, err := l.parseChatID(roomID)
 	if err != nil {

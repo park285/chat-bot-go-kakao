@@ -8,7 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 )
 
-// MENTION_INBOX_ENABLED와 무관하게 실행한다.
 func (a *App) newMentionInboxPruneLoop(pool *pgxpool.Pool) (mentioninbox.PruneLoop, error) {
 	loop, err := mentioninbox.NewPruneLoop(
 		mentioninbox.NewPostgresRepository(pool, a.metrics),

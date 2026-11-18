@@ -12,32 +12,27 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 )
 
-// 인덱스 키는 Catalog가 돌려준 값을 그대로 되넘긴다.
 type Catalog interface {
 	ScanSessionIndexKeys(ctx context.Context, cursor uint64, count int64) (indexKeys []string, next uint64, err error)
 	SessionIndexMembers(ctx context.Context, indexKey string) (sessionIDs []string, exists bool, err error)
 	GhostPrune(ctx context.Context, indexKey string, candidateSessionIDs []string, validSessionIDs map[string]struct{}) (int, error)
 }
 
-// MetadataRepo는 ghost prune 검증에 필요한 세션 메타데이터 조회만 요구한다.
 type MetadataRepo interface {
 	GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]session.SessionMetadata, error)
 }
 
-// Metrics는 ghost prune 결과를 운영 메트릭에 반영한다.
 type Metrics interface {
 	ObserveSessionGhostPruned(count int)
 	ObserveSessionGhostPrunePartialFailures(count int)
 }
 
-// Summary는 ghost prune 1회 실행 결과다.
 type Summary struct {
 	KeysScanned     int
 	Pruned          int
 	PartialFailures int
 }
 
-// Loop는 Valkey 세션 인덱스의 ghost entry를 주기적으로 정리한다.
 type Loop struct {
 	Catalog      Catalog
 	MetadataRepo MetadataRepo
@@ -164,7 +159,6 @@ func (l *Loop) runOnce(ctx context.Context) (Summary, error) {
 
 		if budgetCtx.Err() != nil {
 			l.yielded = true
-			// 실패한 키를 다음 전체 순회에서 다시 읽어 다른 키의 진행을 막지 않는다.
 			break
 		}
 

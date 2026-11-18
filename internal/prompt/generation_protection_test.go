@@ -138,8 +138,6 @@ func TestGenerationProtectionBlocksRoleLeakSplitAcrossHTTPSURL(t *testing.T) {
 	require.ErrorIs(t, protection.Validate(output), outputguard.ErrRestrictedGeneratedText)
 }
 
-// 소량의 동일 readable 토큰은 outputguard가 예산 안에서 완주해 무해 판정하므로,
-// fail-closed 계약은 decode 예산을 실제로 소진시키는 입력(고유 readable 토큰 대량)으로만 검증할 수 있다.
 func TestGenerationProtectionKeepsDecodeIncompleteFailClosed(t *testing.T) {
 	t.Parallel()
 

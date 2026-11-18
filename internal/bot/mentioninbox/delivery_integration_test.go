@@ -60,12 +60,10 @@ func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 	}
 
 	for _, richText := range []bool{true, false} {
-		// false는 배포 전에 ready로 저장된 claim을 재현한다.
 		if _, err := pool.Exec(t.Context(), "UPDATE mention_digest_claims SET rich_text = $2 WHERE id = $1", claim.ID, richText); err != nil {
 			t.Fatalf("set persisted format: %v", err)
 		}
 
-		// 다른 방 유형 형식으로 다시 준비해도 저장된 형식을 바꾸지 않는다.
 		prepared, err := repository.PrepareClaim(t.Context(), claim.ID, body+"changed", mentioninbox.MarkdownSHA256(body+"changed"), !richText)
 		if err != nil || prepared.RichText != richText || prepared.MarkdownBody != body {
 			t.Fatalf("retry preparation changed stored payload: %#v, %v", prepared, err)
@@ -78,7 +76,6 @@ func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 	}
 }
 
-// 일반채팅은 RichText 서식을 표시하지 않으므로 오픈채팅이 아닌 방의 digest는 평문으로 저장한다.
 func TestPreparedDigestPersistsPlaintextForNonOpenChat(t *testing.T) {
 	pool := newMentionInboxTestPool(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)

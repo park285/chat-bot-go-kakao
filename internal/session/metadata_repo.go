@@ -130,8 +130,6 @@ func (r *PGMetadataRepo) IncrementTurnCountOnce(
 	return result, nil
 }
 
-// PruneTurnApplicationsBefore는 활성 inbox 행이나 재전송 대기 outbox가 남은 turn application은 지우지 않는다.
-// 사용량 보존 정리가 metadata pool이 아닌 QuotaPool로 호출한다.
 func PruneTurnApplicationsBefore(ctx context.Context, pool *pgxpool.Pool, before time.Time, limit int) (int64, error) {
 	result, err := pool.Exec(ctx, pruneTurnApplicationsSQL, before.UTC(), limit)
 	if err != nil {

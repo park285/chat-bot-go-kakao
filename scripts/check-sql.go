@@ -153,7 +153,6 @@ func (c *checker) report(path string, line int, reason string) {
 }
 
 func (c *checker) sql(path, source string, line int, migration, inline bool) {
-	// Go의 일반 메시지·경로는 SQL이 아니다. 소유 테이블을 언급하는 컴파일 타임 문자열만 검사한다.
 	if inline && !strings.Contains(strings.ToLower(source), "iris_webhook_inbox") {
 		return
 	}

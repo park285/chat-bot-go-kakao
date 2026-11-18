@@ -49,7 +49,6 @@ func inputTokenPreflightReason(err error) llmmetrics.InputTokenPreflightReason {
 func inputTokenPreflightStatusReason(status int, code string) llmmetrics.InputTokenPreflightReason {
 	switch {
 	case status == http.StatusNotFound:
-		// 404만으로 endpoint 미지원과 잘못된 경로를 구별할 수 없다.
 		return llmmetrics.InputTokenReasonNotFound
 	case status == http.StatusTooManyRequests:
 		return llmmetrics.InputTokenReasonRateLimited

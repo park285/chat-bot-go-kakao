@@ -19,8 +19,6 @@ const (
 	DefaultAIResponseHeaderTimeout     = 2 * time.Minute
 )
 
-// ChatProvider는 CHAT_PROVIDER의 닫힌 집합이다. LoadBot이 trim·소문자 정규화와 기본값을 한 번만 적용하고,
-// 소비자는 다시 정규화하지 않고 아래 술어로 배선을 정한다.
 type ChatProvider string
 
 const (
@@ -46,7 +44,6 @@ func (p ChatProvider) HasBuiltinSearchTool() bool {
 
 func (p ChatProvider) RejectsNativeWebSearch() bool { return p == ChatProviderDeepSeek }
 
-// WebSearchMode는 WEB_SEARCH_MODE의 닫힌 집합이다. LoadBot이 한 번만 정규화한다.
 type WebSearchMode string
 
 const (
@@ -122,7 +119,7 @@ type ImageConfig struct {
 	ImageVisionModel            string
 	CommandWorkers              int
 	CommandQueueSize            int
-	DrawEnabled                 bool // worker profile의 draw.executor.enabled에서만 적용한다.
+	DrawEnabled                 bool
 	DrawWorkers                 int
 	DrawQueueSize               int
 }
@@ -142,8 +139,6 @@ type DatabaseConfig struct {
 	DatabaseConnMaxIdleTime   time.Duration
 }
 
-// ValkeyConfig는 직접 접속과 Sentinel 접속 중 하나만 선택한다.
-// Sentinel 장애 시 직접 주소로 돌아가면 옛 primary에 쓸 수 있으므로 대체 경로를 두지 않는다.
 type ValkeyConfig struct {
 	ValkeyURL               string
 	ValkeyDisableCache      bool
@@ -239,14 +234,10 @@ type ObservabilityConfig struct {
 	ReadyCacheTTL        time.Duration
 	ReadyTimeout         time.Duration
 
-	// MetricsListenAddr: Prometheus scrape용 평문 HTTP/1.1 /metrics 전용 리스너 주소.
-	// 빈 값이면 비활성. Quadlet unit(chatbotgo-bot.container)이 127.0.0.1로만 publish한다.
 	MetricsListenAddr       string
 	MetricsAllowNonLoopback bool
 	MetricsAuthToken        string
 
-	// PprofListenAddr: net/http/pprof 디버그 리스너 주소.
-	// 빈 값이면 비활성. loopback 바인딩 전제, Quadlet unit(chatbotgo-bot.container)이 127.0.0.1로만 publish한다.
 	PprofListenAddr string
 
 	PprofAllowNonLoopback bool
@@ -336,8 +327,7 @@ type Config struct {
 	WebSearchConfig
 	TossInvestConfig
 
-	WorkerProfile *BotWorkerProfile
-	// WorkerShutdownTimeout은 종료 시 전체 워커의 처리 완료 대기 시간을 제한한다.
+	WorkerProfile         *BotWorkerProfile
 	WorkerShutdownTimeout time.Duration
 
 	LogLevel      slog.Level
@@ -358,10 +348,10 @@ type Config struct {
 }
 
 type SessionConfig struct {
-	TTL                time.Duration // SESSION_TTL (기본 24h)
-	MaxCount           int           // SESSION_MAX_COUNT (기본 50)
-	MaxPinned          int           // SESSION_MAX_PINNED (기본 10)
-	MaxListSize        int           // SESSION_MAX_LIST_SIZE (기본 20)
-	IndexPruneInterval time.Duration // SESSION_INDEX_PRUNE_INTERVAL (기본 1h)
-	AppendTimeout      time.Duration // SESSION_APPEND_TIMEOUT (기본 3s): 답변 뒤 session turn append의 Valkey 시간 예산
+	TTL                time.Duration
+	MaxCount           int
+	MaxPinned          int
+	MaxListSize        int
+	IndexPruneInterval time.Duration
+	AppendTimeout      time.Duration
 }

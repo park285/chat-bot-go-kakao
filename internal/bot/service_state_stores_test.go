@@ -210,7 +210,6 @@ func TestNewServiceRejectsNilLogger(t *testing.T) {
 	require.ErrorContains(t, err, "must not be nil")
 }
 
-// 테스트용 miniredis의 네트워크 goroutine은 durable block이 아니어서 bubble 안에서 synctest.Wait를 끝내지 못한다.
 type bubbleObservedStore struct{}
 
 func (bubbleObservedStore) StoreSources(context.Context, *types.MessageContext, []media.ImageSource) error {

@@ -52,7 +52,7 @@ func TestBotHTTP3LoopbackSlowBodyReturns408(t *testing.T) {
 	req.Body = reader
 	req.ContentLength = -1
 	req.GetBody = nil
-	// 요청은 하나만 보내며 writer를 닫지 않아 HTTP/3 stream FIN을 보류한다.
+
 	response, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("slow body response: %v", err)

@@ -31,7 +31,6 @@ type processingStore interface {
 }
 
 type maintenanceStore interface {
-	// Runtime은 lease 하한 검증, 회수 주기, 종단 정리 기준을 이 값에서만 읽는다.
 	Policy() InboxPolicy
 	RecoverExpiredClaims(context.Context, time.Time, int, int) (RecoveryResult, error)
 	MarkStaleBefore(context.Context, time.Time, int) (RecoveryResult, error)
@@ -44,7 +43,6 @@ type snapshotStore interface {
 	ReadReadySnapshot(context.Context) (ReadySnapshot, error)
 }
 
-// Store는 durable webhook admission과 inbox 상태 전이의 영속 경계다.
 type Store interface {
 	admissionStore
 	processingStore
@@ -52,16 +50,12 @@ type Store interface {
 	snapshotStore
 }
 
-// Dispatcher는 claim한 inbox 메시지를 업무 처리기로 넘기는 inbox 소유 계약이다. 처리 결과는
-// 반환값이 아니라 ctx에 실린 processing tracker(ReportProcessingFailure 등)로 보고한다.
 type Dispatcher interface {
 	HandleMessage(ctx context.Context, msg *webhook.Message)
 }
 
-// Dead 계열 필드는 backlog에 포함되지 않는 영구 유실 잔량이다.
 type BacklogSnapshot struct {
-	Dead int
-	// UnresolvedDead는 보존된 Dead 중 운영상 종결 메타데이터가 없는 행 수다.
+	Dead           int
 	UnresolvedDead int
 	OldestRetryAge time.Duration
 	OldestDeadAge  time.Duration
@@ -71,8 +65,6 @@ type ActiveBacklogSnapshot struct {
 	OldestRetryAge time.Duration
 }
 
-// TerminalBacklogSnapshot은 긴 주기로 갱신하는 dead(manual_review) 잔량 조회 결과다.
-// 5초 주기 active 조회와 쿼리를 분리해 종단 행 집계가 짧은 주기에 섞이지 않게 한다.
 type TerminalBacklogSnapshot struct {
 	Dead           int
 	UnresolvedDead int
@@ -84,7 +76,6 @@ type ReadySnapshot struct {
 	OldestAge time.Duration
 }
 
-// RuntimeConfig는 durable inbox consumer의 immutable startup policy다.
 type RuntimeConfig struct {
 	Analytics           analytics.Recorder
 	WorkerKind          string

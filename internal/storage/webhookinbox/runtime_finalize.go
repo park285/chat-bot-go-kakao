@@ -22,7 +22,6 @@ func (r *Runtime) finalize(ctx context.Context, item Item, outcome workerpool.Jo
 		err        error
 	)
 
-	// 정산에만 예약 연결을 허용하고 뒤따르는 분석 기록은 일반 획득을 유지한다.
 	settleCtx := pgxdb.WithControlAcquire(ctx)
 
 	switch {

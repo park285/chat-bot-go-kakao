@@ -20,7 +20,6 @@ var syntheticEvidenceCounts = []int{1, 32, 256, 2048, 16384}
 
 var evidenceRetentionPromptSink string
 
-// 16384는 cap 후보가 아니라 장기 누적 비용을 보기 위한 측정 지점이다.
 func syntheticEvidenceState(evidenceCount int) memtypes.CanonicalState {
 	evidenceIDs := syntheticEvidenceIDs(evidenceCount)
 	lastEvidenceID := syntheticEvidenceFirstID + int64(evidenceCount-1)

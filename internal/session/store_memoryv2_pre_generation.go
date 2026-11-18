@@ -50,7 +50,6 @@ func (s *Store) CompactBeforeGeneration(ctx context.Context, sessionID, model st
 	return compacted, nil
 }
 
-// InputAdmissionLimit는 CompactBeforeGeneration이 압축 후에도 거절하는 현재 입력 상한이다. 0은 상한을 모른다는 뜻이다.
 func (s *Store) InputAdmissionLimit(model string) int {
 	if s == nil || s.memoryV2 == nil {
 		return 0

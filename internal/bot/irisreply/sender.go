@@ -138,7 +138,6 @@ func (a *Sender) sendConfirmedReply(
 
 	var accepted *iris.ReplyAcceptedResponse
 
-	// 접수된 requestId를 보존해 이후 확인 실패는 같은 reply의 조회만 재시도한다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		if accepted == nil {
 			response, err := ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
@@ -155,8 +154,6 @@ func (a *Sender) sendConfirmedReply(
 				)
 			})
 			if err != nil {
-				// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다. Iris가
-				// clientRequestId terminal code를 명시한 경우에만 비성공 conflict로 반환한다.
 				if iris.IsUnrecoverableClientRequestIDConflict(err) {
 					outcome = DeliveryConflict
 					return nil
@@ -230,7 +227,6 @@ func (a *Sender) confirmAcceptedDelivery(ctx context.Context, accepted *iris.Rep
 	return nil
 }
 
-// 영구 실패는 재시도 판정과 로그가 Iris 오류를 그대로 보도록 confirm 문맥 없이 반환한다.
 func confirmDeliveryError(replyKind string, err error) error {
 	if errors.Is(err, iris.ErrPermanent) {
 		return err

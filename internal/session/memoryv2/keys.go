@@ -7,7 +7,6 @@ import (
 
 const sessionIndexKeyPrefix = "chatbot:session-index:"
 
-// SessionIndexScanPattern은 SessionIndexKey가 만드는 모든 키와 맞는 SCAN MATCH 패턴이다.
 const SessionIndexScanPattern = sessionIndexKeyPrefix + "*"
 
 func RecentKey(sid string) string {

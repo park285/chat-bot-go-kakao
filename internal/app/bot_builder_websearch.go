@@ -22,7 +22,6 @@ func buildWebSearch(in *botBuildInput, client *openaicompat.Client) (webSearchBu
 	case config.WebSearchModeDisabled:
 		return webSearchBuildResult{}, nil
 	case config.WebSearchModeNative:
-		// Vertex·Gemini API·Claude는 생성 요청 안의 공급자 검색 tool로 native 검색을 처리한다.
 		if in.Cfg.ChatProvider.HasBuiltinSearchTool() {
 			return webSearchBuildResult{native: true}, nil
 		}

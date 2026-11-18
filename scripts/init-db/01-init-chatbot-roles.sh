@@ -2,7 +2,6 @@
 set -eu
 set +x
 
-# 서버의 느린 쿼리·오류 로깅과 psql 시작·출력 설정에 자격 증명 SQL이 노출되지 않도록 한다.
 PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c log_statement=none -c log_min_duration_statement=-1 \
 -c log_min_duration_sample=-1 -c log_transaction_sample_rate=0 \
 -c log_min_error_statement=panic -c log_min_messages=panic \
@@ -32,7 +31,6 @@ if [ -z "${POSTGRES_EXPORTER_PASSWORD:-}" ]; then
 fi
 export CHATBOT_DB_PASSWORD CHATBOT_DB_MIGRATOR_PASSWORD POSTGRES_EXPORTER_PASSWORD
 
-# 앱 DB의 기존 PUBLIC 권한은 건드리지 않고 인증 조회만 별도 DB에 격리한다.
 psql -X -v ON_ERROR_STOP=1 -v ECHO=none -v ECHO_HIDDEN=off -v VERBOSITY=sqlstate \
   --username "${POSTGRES_USER}" --dbname postgres <<'EOSQL'
 SELECT EXISTS (SELECT FROM pg_database WHERE datname = 'chatbot_auth') AS auth_exists \gset

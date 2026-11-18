@@ -10,7 +10,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/vertexai"
 )
 
-// useOfflineVertexCredentials는 토큰을 요청하기 전까지 네트워크를 쓰지 않는 ADC 파일을 지정한다.
 func useOfflineVertexCredentials(t *testing.T) {
 	t.Helper()
 

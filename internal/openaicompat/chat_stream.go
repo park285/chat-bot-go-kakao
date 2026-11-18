@@ -26,7 +26,6 @@ func (s *chatStreamState) addChunk(chunk openai.ChatCompletionChunk) error {
 		return fmt.Errorf("chat completion choice after finish: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
-	// 공급자의 usage는 요청 전체 snapshot이며 SDK의 chunk별 합산 대상이 아니다.
 	usage := chunk.Usage
 
 	chunk.Usage = openai.CompletionUsage{}

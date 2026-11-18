@@ -18,8 +18,6 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
-// Preferences는 사용자의 쓰레드 답장 설정과 persona 선택을 한 번의 SELECT로 읽는다. 행이 없거나 사용자 ID가
-// 비었으면 기본값(쓰레드 답장 켜짐, 기본 persona)을 돌려준다.
 type Preferences struct {
 	ThreadRepliesEnabled bool
 	PersonaID            string

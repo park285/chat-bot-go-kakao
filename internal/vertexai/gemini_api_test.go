@@ -38,7 +38,6 @@ func TestCountInputTokensGeminiAPICountsSystemAsLeadingContent(t *testing.T) {
 		t.Fatalf("CountInputTokens() = (%d, %v)", count, err)
 	}
 
-	// SDK의 Gemini API 변환기는 이 세 필드가 있으면 요청 전에 오류를 낸다.
 	if cfg := models.countCfg; cfg == nil || cfg.SystemInstruction != nil || cfg.Tools != nil || cfg.GenerationConfig != nil {
 		t.Fatalf("count config = %#v, want none of the rejected fields", models.countCfg)
 	}
@@ -122,7 +121,6 @@ func TestGeminiAPISearchRequestsServerSideToolCalls(t *testing.T) {
 	}
 }
 
-// SDK의 Gemini API 응답 변환기는 candidates:[null]에서 panic한다.
 func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 	t.Parallel()
 
@@ -165,7 +163,6 @@ func TestGeminiAPINullCandidateEndsAsInvalidResponse(t *testing.T) {
 	}
 }
 
-// 숨은 재요청은 같은 응답을 다시 받아 요청 수 단언으로 드러난다.
 func newGeminiAPISDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int32) {
 	t.Helper()
 
@@ -230,7 +227,6 @@ func searchToolCallChunk(finish genai.FinishReason, text string, queries ...any)
 func TestRequiredSearchAcceptsServerSideToolCallWithoutGrounding(t *testing.T) {
 	t.Parallel()
 
-	// 검색 호출 chunk와 본문 chunk가 나뉘어 온다.
 	models := &stubModels{streamResponses: []streamItem{
 		{response: searchToolCallChunk(genai.FinishReasonUnspecified, "", "first query", "second query")},
 		{response: responseChunk("verified answer", genai.FinishReasonStop)},

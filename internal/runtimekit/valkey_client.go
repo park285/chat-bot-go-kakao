@@ -58,16 +58,14 @@ func valkeySentinelOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error
 		Password:     cfg.ValkeyPassword,
 		TLSConfig:    transport,
 		Sentinel: valkey.SentinelOption{
-			// Sentinel은 일반 Dialer 기본값을 상속하지 않으므로 무응답 노드의 연결 대기를 제한한다.
 			Dialer: net.Dialer{
 				Timeout:   valkey.DefaultDialTimeout,
 				KeepAlive: valkey.DefaultTCPKeepAlive,
 			},
-			MasterSet: cfg.ValkeySentinelMasterSet,
-			Username:  cfg.ValkeySentinelUsername,
-			Password:  cfg.ValkeySentinelPassword,
-			TLSConfig: transport,
-			// 전환 알림을 놓쳐도 옛 primary에 고정되지 않도록 라이브러리의 재조회를 사용한다.
+			MasterSet:               cfg.ValkeySentinelMasterSet,
+			Username:                cfg.ValkeySentinelUsername,
+			Password:                cfg.ValkeySentinelPassword,
+			TLSConfig:               transport,
 			TopologyRefreshInterval: 5 * time.Second,
 		},
 	}, nil
@@ -78,7 +76,6 @@ func valkeyDirectOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error) 
 
 	u, err := url.Parse(strings.TrimSpace(cfg.ValkeyURL))
 	if err != nil {
-		// url.Error는 입력 URL의 암호를 포함할 수 있으므로 원문을 감싸지 않는다.
 		return valkey.ClientOption{}, errors.New("invalid valkey endpoint URL")
 	}
 

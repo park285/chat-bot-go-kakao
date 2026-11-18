@@ -39,8 +39,6 @@ func (s Controller) HandleDrawImageCommand(ctx context.Context, meta *types.Mess
 	})
 }
 
-// 모든 그림 요청이 거친다. 잠금은 세션 해석 → Draw 잠금 → build 안의 Ask·Image 스냅샷 잠금
-// 순서로 잡는다. 경로별 생성 요청과 그 실패 안내는 build가 맡고, Draw 잠금 해제 책임은 enqueue가 인수한다.
 func (s Controller) admitDraw(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -65,7 +63,6 @@ func (s Controller) admitDraw(
 		return
 	}
 
-	// 준비부터 자식 finalizer 반환까지 소유하며 시간 만료로 다른 쓰기와 겹치지 않는다.
 	release, ok := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeDraw, 0)
 	if !ok {
 		return
@@ -78,7 +75,6 @@ func (s Controller) admitDraw(
 		return
 	}
 
-	// enqueue는 거절/예약 실패를 포함해 해제 책임을 인수한다.
 	jobRelease := release
 
 	release = nil
@@ -88,7 +84,6 @@ func (s Controller) admitDraw(
 	}
 }
 
-// 업로드·스레드 참조 경로만 수락 절차 전에 이 빈 UserID 거절을 거친다.
 func (s Controller) rejectMissingDrawUser(meta *types.MessageContext) bool {
 	if strings.TrimSpace(meta.UserID) != "" {
 		return false

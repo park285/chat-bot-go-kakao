@@ -82,7 +82,6 @@ func TestParseModelContextWindowsRejectsGPT56Override(t *testing.T) {
 	}
 }
 
-// Claude 계열은 공급자의 1M 지원과 무관하게 300k로 고정한다.
 func TestParseModelContextWindowsRejectsClaudeOverride(t *testing.T) {
 	t.Parallel()
 

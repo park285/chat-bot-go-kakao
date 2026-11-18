@@ -15,7 +15,6 @@ func (c *Client) observeGround(ctx context.Context) func(messagesResponse, error
 		reported := response.Usage
 
 		if reported.InputTokens != nil && reported.OutputTokens != nil {
-			// Messages의 cache 읽기·쓰기는 input_tokens 바깥에 보고됩니다.
 			usage = analytics.Usage{Reported: true, Input: *reported.InputTokens + reported.CachedInput + reported.CacheWrite, Output: *reported.OutputTokens, CachedInput: reported.CachedInput, CacheWrite: reported.CacheWrite}
 		}
 

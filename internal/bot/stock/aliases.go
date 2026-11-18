@@ -79,7 +79,6 @@ func loadStockAliasIndex() (map[string][]Resolution, error) {
 		}
 	}
 
-	// 룰팩에 등록된 심볼은 같은 문자열의 공식명이나 별칭보다 우선합니다.
 	for symbolKey := range symbols {
 		delete(index, symbolKey)
 	}

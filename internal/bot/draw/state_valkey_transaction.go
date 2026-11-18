@@ -9,14 +9,12 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-// drawStateTransactionCommand의 subject는 오류 문구에서 명령 대상을 가리키며, wantOK면 EXEC 결과가 OK여야 한다.
 type drawStateTransactionCommand struct {
 	command valkey.Completed
 	subject string
 	wantOK  bool
 }
 
-// storeDrawStateCommands는 alias 레코드 쓰기와 같은 MULTI에서 인덱스 만료 시각·크기를 갱신하는 명령을 만든다.
 func storeDrawStateCommands(
 	builder valkey.Builder,
 	keys []string,

@@ -39,7 +39,6 @@ func (a *App) Run(ctx context.Context) error {
 		a.startWriterGuardMonitor(errCh)
 	}
 
-	// crosscutting:allow ListenAndServe 에러는 errCh로 전달되며, goroutine 내부에 panic 표면이 없다
 	go func() {
 		a.logger.Info("bot_h3_server_started", slog.String("addr", a.h3Server.Addr))
 
@@ -88,7 +87,6 @@ func (a *App) startWriterGuardMonitor(errCh chan<- error) {
 
 	writerGuard := a.writerGuard
 
-	// crosscutting:allow select만 사용하는 writer-guard 모니터로, 손실을 errCh로 전달하며 panic 경로가 없다
 	go func() {
 		select {
 		case <-writerGuard.Lost():
@@ -136,7 +134,6 @@ func (a *App) startHTTPListener(startedMsg string, server *http.Server, errCh ch
 		return
 	}
 
-	// crosscutting:allow ListenAndServe 에러는 errCh로 전달되며, goroutine 내부에 panic 표면이 없다
 	go func() {
 		a.logger.Info(startedMsg, slog.String("addr", server.Addr))
 

@@ -19,8 +19,6 @@ func SummarizeChatStatsEvents(records []iris.RoomEventRecord, targetUserID int64
 			continue
 		}
 
-		// Iris는 Kakao message_type이 NULL인 row의 eventType을 빈 문자열로 싣는다. 빈 값은 채팅 메시지
-		// 종류가 아니므로 chatStatsIsChatMessageEvent가 건너뛰고, payload type으로 종류를 추측하지 않는다.
 		eventType := record.EventType
 		if !chatStatsIsChatMessageEvent(eventType) {
 			continue

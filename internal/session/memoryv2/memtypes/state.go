@@ -80,7 +80,6 @@ type ArtifactItem struct {
 	Value string `json:"value"`
 }
 
-// StateMeta는 CommitCompaction이 meta hash에 쓰는 필드만 담는다.
 type StateMeta struct {
 	SummaryVersion          int64     `json:"summary_version"`
 	SegmentSeq              int64     `json:"segment_seq"`

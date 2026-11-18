@@ -19,8 +19,6 @@ const (
 	chatStatsNicknameHistoryCap = 50
 )
 
-// 이 두 레코드의 canonical user_id는 요청자가 아니라 조회 대상이다. 그 key로 집계하는
-// 소비자가 행위자에게 귀속시키지 않도록 대상임을 content-free로 표시한다.
 const chatStatsUserIDRoleTarget = "target"
 
 func (c Controller) loadChatStatsRoomEvents(ctx context.Context, roomID, targetUserID int64) ([]iris.RoomEventRecord, bool, error) {

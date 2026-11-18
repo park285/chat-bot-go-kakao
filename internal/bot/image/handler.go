@@ -301,7 +301,6 @@ func (c Controller) ProcessImageSources(ctx context.Context, meta *types.Message
 func (c Controller) prepareAnswerImages(ctx context.Context, meta *types.MessageContext, sources []media.ImageSource) AnswerImagesPreparation {
 	userID := strings.TrimSpace(meta.UserID)
 
-	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
 	if c.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		c.Deps.Logger.Debug("image_download_attempt",
 			slog.String("room", meta.RoomID),

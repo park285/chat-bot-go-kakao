@@ -40,7 +40,6 @@ func validateDatabaseTransport(dsn, host string, port uint16) error {
 		return errors.New("database transport preflight: endpoint does not match selected credential")
 	}
 
-	// pgx의 실제 TLS 설정을 검사합니다. verify-ca/require는 InsecureSkipVerify를 사용합니다.
 	tls := cfg.TLSConfig
 	if tls == nil || tls.InsecureSkipVerify || tls.ServerName != host || tls.RootCAs == nil {
 		return errors.New("database transport preflight: verify-full with a readable CA required")

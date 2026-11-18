@@ -105,8 +105,6 @@ type DeliveryRepository interface {
 	CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) error
 }
 
-// Applied=false는 다른 carrier가 먼저 claim을 terminal로 만든 경우로, 호출자는
-// 중복 계상 없이 조용히 통과해야 한다.
 type SendFailureResult struct {
 	Attempts int
 	State    string

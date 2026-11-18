@@ -17,7 +17,6 @@ import (
 
 const testAdminAccessUserID = "admin-user"
 
-// New는 프로세스 기본 logger를 바꾸므로 테스트가 끝나면 되돌린다.
 func newLiveStorageAppConfig(t *testing.T) *config.Config {
 	t.Helper()
 

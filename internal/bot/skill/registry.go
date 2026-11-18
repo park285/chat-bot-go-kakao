@@ -46,8 +46,6 @@ const (
 		maxSkillNameBytes - maxSkillDescriptionBytes
 )
 
-// 상한들이 서로 모순되면(개별 검증을 통과한 maxSkillCount개가 집계 상한을 넘으면) 음수 상수가 되어
-// uint 변환에서 컴파일이 실패한다. 이 단언이 개별 검증 → 집계 검증 함의를 강제한다.
 const _ = uint(maxSkillInstructionBytes - 1)
 
 var skillNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)

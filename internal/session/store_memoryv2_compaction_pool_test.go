@@ -139,16 +139,15 @@ func TestMemoryV2CompactionPoolBoundsConcurrentSessions(t *testing.T) {
 		}
 	}
 
-	time.Sleep(20 * time.Millisecond)
-
-	if got := generator.maxActive.Load(); got != 2 {
-		t.Fatalf("max concurrent compactions = %d, want 2", got)
+	if got := store.memoryV2.compactionPool().Snapshot().QueueDepth; got != len(sids)-2 {
+		t.Fatalf("queued sessions = %d, want %d", got, len(sids)-2)
 	}
 
 	close(generator.release)
+	joinCompactionWorkers(t, store, sids...)
 
-	for _, sid := range sids {
-		waitForCompactionIdle(t, store, sid)
+	if got := generator.maxActive.Load(); got != 2 {
+		t.Fatalf("max concurrent compactions = %d, want 2", got)
 	}
 }
 

@@ -292,7 +292,6 @@ func TestChatbotgoRuntimeSecretFilePreflightChecksH3FilesWithBootEquivalentRules
 	}
 }
 
-// bot 자격 증명에 migration 권한을 두지 않는 것은 영구 최소 권한 계약이라 제거 조건이 없다.
 func TestChatbotgoRuntimeSecretFilePreflightRejectsBotVisibleMigrationCredential(t *testing.T) {
 	dir := t.TempDir()
 	tokenPath := writeSecretFileFixture(t, dir, "metrics-auth-token", "metrics-token-fixture", 0o600)

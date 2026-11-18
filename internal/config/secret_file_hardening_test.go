@@ -140,8 +140,6 @@ func TestSharedSecretFileRejectsDirectory(t *testing.T) {
 	}
 }
 
-// FIFO는 writer가 붙기 전까지 open을 블로킹하므로, 회귀 시 테스트가 영원히 멈추는 대신
-// 유한 시간에 실패하도록 로딩만 별도 goroutine에서 기다린다.
 func TestSharedSecretFileRejectsFIFO(t *testing.T) {
 	for name, testCase := range sharedSecretEnvCases() {
 		t.Run(name, func(t *testing.T) {

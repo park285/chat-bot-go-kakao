@@ -35,8 +35,6 @@ func (s *markdownPlaceholderStore) Restore(text string) string {
 		return text
 	}
 
-	// 토큰은 인덱스마다 고유(\x00kind idx\x00)하므로 단일 패스 Replacer로
-	// 한 번에 복원한다. N회 ReplaceAll(O(N*len))을 O(len)으로 줄인다.
 	pairs := make([]string, 0, len(s.values)*2)
 	for index, value := range s.values {
 		pairs = append(pairs, fmt.Sprintf("\x00%s%d\x00", s.kind, index), value)
@@ -54,7 +52,6 @@ func formatKakaoFence(fence kakaoformat.CodeRange, input string) string {
 	}
 
 	if fence.Width >= 4 {
-		// 본문 전체가 fence 하나일 때만 겹친 포장을 벗겨 앞뒤 코드가 누락되지 않게 한다.
 		if inner := reMarkdownCodeBlock.FindStringSubmatch(body); len(inner) > 0 {
 			if name := strings.TrimSpace(inner[2]); name != "" {
 				lang = name

@@ -74,7 +74,7 @@ func TestValidateSessionIDRejectsInvalid(t *testing.T) {
 	invalid := []string{
 		"",
 		"short",
-		"00000000000000000000000000000", // 29자
+		"00000000000000000000000000000",
 		"not-a-valid-ulid-string!!!!!",
 	}
 

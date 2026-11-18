@@ -38,8 +38,6 @@ func buildStackWorkerRegistry(
 	checker := workercontract.NewProfileFileChecker(cfg.WorkerProfile.Loaded, time.Now())
 	registry := workercontract.NewRegistry(cfg.WorkerProfile.Loaded, checker)
 
-	// 검증이 끝나기 전에는 goroutine을 시작하지 않는다. App이 성공 경로의 수명을 소유한다.
-
 	for _, workerID := range []string{config.WorkerCommand, config.WorkerDraw, config.WorkerSummary} {
 		_, present := botSource.WorkerPoolSnapshots()[workerID]
 		if cfg.WorkerProfile.Loaded.Profile.Workers[workerID].Executor.Enabled && !present {

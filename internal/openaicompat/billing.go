@@ -10,7 +10,6 @@ func responseUsageReported(usage *responses.ResponseUsage) bool {
 	return usage != nil && usage.JSON.InputTokens.Valid() && usage.JSON.OutputTokens.Valid()
 }
 
-// responseBilling은 검색어·URL·도구 ID 없이 과금 동작 수만 추출합니다.
 func responseBilling(serviceTier string, items []responses.ResponseOutputItemUnion) (analytics.Billing, bool) {
 	billing := analytics.Billing{ServiceTier: serviceTier}
 

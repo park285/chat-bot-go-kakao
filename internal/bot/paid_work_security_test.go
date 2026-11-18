@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/park285/iris-client-go/v5/webhook"
@@ -120,40 +121,42 @@ func TestPaidWorkAndWebhookShareExecutionPartition(t *testing.T) {
 func TestPaidWorkAdmissionBoundsQueue(t *testing.T) {
 	t.Parallel()
 
-	limiter := newPaidWorkLimiter(1, time.Second)
-	partition := mustPaidWorkPartition(t, &types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID}, types.ExecutionLaneStandard)
+	synctest.Test(t, func(t *testing.T) {
+		limiter := newPaidWorkLimiter(1, time.Second)
+		partition := mustPaidWorkPartition(t, &types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID}, types.ExecutionLaneStandard)
 
-	releaseFirst, err := limiter.acquire(t.Context(), partition)
-	if err != nil {
-		t.Fatalf("first acquire: %v", err)
-	}
-	defer releaseFirst()
+		releaseFirst, err := limiter.acquire(t.Context(), partition)
+		if err != nil {
+			t.Fatalf("first acquire: %v", err)
+		}
+		defer releaseFirst()
 
-	waitCtx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+		waitCtx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	waiterErr := make(chan error, 1)
+		waiterErr := make(chan error, 1)
 
-	go func() {
-		release, err := limiter.acquire(waitCtx, partition)
-		if err == nil {
-			release()
+		go func() {
+			release, err := limiter.acquire(waitCtx, partition)
+			if err == nil {
+				release()
+			}
+
+			waiterErr <- err
+		}()
+
+		waitForPaidWorkWaiters(t, limiter, partition, 1)
+
+		if _, err := limiter.acquire(t.Context(), partition); !errors.Is(err, ErrPaidWorkQueueFull) {
+			t.Fatalf("third acquire error = %v, want ErrPaidWorkQueueFull", err)
 		}
 
-		waiterErr <- err
-	}()
+		cancel()
 
-	waitForPaidWorkWaiters(t, limiter, partition, 1)
-
-	if _, err := limiter.acquire(t.Context(), partition); !errors.Is(err, ErrPaidWorkQueueFull) {
-		t.Fatalf("third acquire error = %v, want ErrPaidWorkQueueFull", err)
-	}
-
-	cancel()
-
-	if err := <-waiterErr; err != nil && !errors.Is(err, context.Canceled) {
-		t.Errorf("waiting acquire error = %v, want nil or context.Canceled", err)
-	}
+		if err := <-waiterErr; err != nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("waiting acquire error = %v, want nil or context.Canceled", err)
+		}
+	})
 }
 
 func TestAcquirePaidWorkReportsContention(t *testing.T) {
@@ -320,39 +323,41 @@ func TestAcquirePaidWorkSuppressesReplyWhenRequestCanceled(t *testing.T) {
 func assertPaidWorkPartitionSerializes(t *testing.T, first, second types.ExecutionPartition) {
 	t.Helper()
 
-	limiter := newPaidWorkLimiter(1, time.Second)
+	synctest.Test(t, func(t *testing.T) {
+		limiter := newPaidWorkLimiter(1, time.Second)
 
-	releaseFirst, err := limiter.acquire(t.Context(), first)
-	if err != nil {
-		t.Fatalf("first acquire: %v", err)
-	}
-
-	entered := make(chan func(), 1)
-
-	go func() {
-		release, acquireErr := limiter.acquire(t.Context(), second)
-		if acquireErr == nil {
-			entered <- release
+		releaseFirst, err := limiter.acquire(t.Context(), first)
+		if err != nil {
+			t.Fatalf("first acquire: %v", err)
 		}
-	}()
 
-	waitForPaidWorkWaiters(t, limiter, first, 1)
+		entered := make(chan func(), 1)
 
-	select {
-	case release := <-entered:
-		release()
-		t.Fatal("same execution partition entered paid work concurrently")
-	default:
-	}
+		go func() {
+			release, acquireErr := limiter.acquire(t.Context(), second)
+			if acquireErr == nil {
+				entered <- release
+			}
+		}()
 
-	releaseFirst()
+		waitForPaidWorkWaiters(t, limiter, first, 1)
 
-	select {
-	case release := <-entered:
-		release()
-	case <-time.After(time.Second):
-		t.Fatal("waiting execution partition did not enter after release")
-	}
+		select {
+		case release := <-entered:
+			release()
+			t.Fatal("same execution partition entered paid work concurrently")
+		default:
+		}
+
+		releaseFirst()
+
+		select {
+		case release := <-entered:
+			release()
+		case <-time.After(time.Second):
+			t.Fatal("waiting execution partition did not enter after release")
+		}
+	})
 }
 
 func mustPaidWorkPartition(t *testing.T, meta *types.MessageContext, lane types.ExecutionLane) types.ExecutionPartition {
@@ -370,15 +375,10 @@ func waitForPaidWorkWaiters(t *testing.T, limiter *paidWorkLimiter, partition ty
 	t.Helper()
 
 	key := partition.PaidWorkCoordinate()
-	deadline := time.Now().Add(time.Second)
 
-	for time.Now().Before(deadline) {
-		if waiters := limiter.waiterCount(key); waiters == want {
-			return
-		}
+	synctest.Wait()
 
-		time.Sleep(time.Millisecond)
+	if got := limiter.waiterCount(key); got != want {
+		t.Fatalf("waiters for %q = %d, want %d", key, got, want)
 	}
-
-	t.Fatalf("waiters for %q did not reach %d", key, want)
 }

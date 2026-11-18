@@ -61,15 +61,11 @@ func WithOrderingPartitionKeyResolver(resolve OrderingPartitionKeyResolver) Repo
 	}
 }
 
-// Repository가 정본을 가지며 Runtime은 Store.Policy로만 읽는다. 공용 pgstore가 숨은 기본값을 두지 않으므로 생성 시 필수다.
-// 종단 보존은 Iris admission 보존(iris.ReplyAdmissionRetention)보다 길어야 한다.
 type InboxPolicy struct {
 	Lease             time.Duration
 	TerminalRetention time.Duration
 }
 
-// NewRepository는 저장소와 보존·lease 계약을 검증한다. DB 변경이나 worker 기동은 하지 않는다.
-// 회수 경로의 draw 증거 소유자인 reconciler는 필수다.
 func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, reconciler RecoveryReconciler, options ...RepositoryOption) (*Repository, error) {
 	if policy.Lease <= 0 || policy.TerminalRetention <= 0 {
 		return nil, errors.New("webhook inbox policy requires positive lease and terminal retention")
@@ -107,8 +103,6 @@ func (r *Repository) Policy() InboxPolicy {
 	return InboxPolicy{Lease: r.coreOptions.Lease, TerminalRetention: r.coreOptions.InboxTerminalRetention}
 }
 
-// AdmitResult는 HMAC 검증을 통과한 Iris 원본 본문을 inbox payload로 저장한다. Claim은 같은 본문을
-// webhook.DecodeMessage로 복원하므로 SDK 구조체가 저장 형식을 소유하지 않는다.
 func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, body []byte) (_ workercontract.AdmissionResult, err error) {
 	if r == nil || r.pool == nil {
 		return workercontract.AdmissionFailed, errors.New("webhook inbox repository unavailable")
@@ -206,7 +200,6 @@ func (r *Repository) admissionRow(message *webhook.Message, body []byte) (admiss
 	return row, nil
 }
 
-// StableOrderingKey는 raw room/thread 식별자를 남기지 않는 bounded claim digest다.
 func StableOrderingKey(message *webhook.Message) string {
 	room := ""
 	thread := ""
@@ -232,7 +225,6 @@ func orderingDigest(value string) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// StableMessageID는 SDK v3가 검증한 body messageId만 inbox PK로 사용한다.
 func StableMessageID(message *webhook.Message) (string, error) {
 	if message == nil || message.JSON == nil {
 		return "", ErrMissingMessageIdentity

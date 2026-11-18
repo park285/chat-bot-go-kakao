@@ -244,9 +244,7 @@ func TestStockCommandInboxOutcomeAfterImageSendStarts(t *testing.T) {
 		replier    *statusImageReplier
 		jobOutcome workerpool.JobOutcome
 	}{
-		// 이미지 전송 오류는 카드 도착 여부를 확정하지 못한다.
 		{name: "delivery error", replier: &statusImageReplier{failAt: 1, err: errors.New("send failed")}, jobOutcome: workerpool.JobOutcomeSuccess},
-		// 전송을 시작한 뒤 timeout되면 생성 실패 안내 없이 결과 불명으로 끝난다.
 		{name: "timeout after send", replier: &statusImageReplier{}, jobOutcome: workerpool.JobOutcomeTimeout},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

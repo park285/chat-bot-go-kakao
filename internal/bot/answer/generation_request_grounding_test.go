@@ -22,7 +22,6 @@ type groundingRequestRuntime struct {
 	stubGroundingRuntime
 }
 
-// 진행 알림 타이머가 즉시 실행되어도 nil인 내장 Runtime으로 전달하지 않는다.
 func (*groundingRequestRuntime) SendReplyWithPolicy(context.Context, *types.MessageContext, string, types.ReplyPolicy) bool {
 	return true
 }

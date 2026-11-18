@@ -45,7 +45,6 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 
 	first := seedObservations(t, repo, now)
 
-	// DDL 성공 뒤 ledger 기록 전에 중단된 경우에도 기존 관측을 보존하며 다시 적용합니다.
 	deleted, err := pool.Exec(t.Context(), "DELETE FROM schema_migrations WHERE filename = $1", "0040_admin_ai_observations.sql")
 	if err != nil || deleted.RowsAffected() != 1 {
 		t.Fatalf("prepare migration replay: rows=%d, error=%v", deleted.RowsAffected(), err)
@@ -55,7 +54,6 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 		t.Fatal(replayErr)
 	}
 
-	// 새 Repository도 DB 이력을 사용하며 프로세스 카운터로 과거 데이터를 합성하지 않습니다.
 	restarted := NewRepository(pool, nil)
 
 	restarted.now = repo.now
@@ -70,8 +68,6 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 	assertRetention(t, repo, first, now)
 }
 
-// planner가 잠금 subquery를 nested-loop 안쪽에서 재스캔하더라도 한 번에 가장 오래된 1000행만 지우고,
-// 다른 트랜잭션이 잠근 행과 30일 이내 행은 남겨야 합니다.
 func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 	const plannerOff = "off"
 
@@ -98,7 +94,6 @@ func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 
 			old := seedPruneObservations(t, pool)
 
-			// 가장 오래된 행을 다른 트랜잭션이 잠가 SKIP LOCKED 대상이 되게 합니다.
 			locker, err := pool.Begin(t.Context())
 			if err != nil {
 				t.Fatal(err)
@@ -126,7 +121,6 @@ func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			// 잠금이 풀린 행은 다음 배치에서 순서대로 정리됩니다.
 			if err = repo.Prune(t.Context()); err != nil {
 				t.Fatal(err)
 			}
@@ -179,7 +173,6 @@ func prunePool(t *testing.T, dsn string, planner map[string]string) *pgxpool.Poo
 		t.Fatalf("pgxpool.ParseConfig() error = %v", err)
 	}
 
-	// 계획 GUC는 이 테스트 pool의 연결에만 적용됩니다.
 	maps.Copy(cfg.ConnConfig.RuntimeParams, planner)
 
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
@@ -328,7 +321,6 @@ func seedObservations(t *testing.T, repo *Repository, now time.Time) Observation
 		repo.Record(t.Context(), o)
 	}
 
-	// 동일 observation의 재실행은 합산하지 않고 취소된 작업도 별도 기록 시간을 사용합니다.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	repo.Record(ctx, first)

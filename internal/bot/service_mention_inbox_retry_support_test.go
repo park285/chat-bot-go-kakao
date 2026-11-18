@@ -219,7 +219,6 @@ func closeWebhookInboxRuntimeForTest(t *testing.T, runtime *webhookinbox.Runtime
 }
 
 func readyMentionInboxClaim(attempts int) mentioninbox.Claim {
-	// 고정 날짜가 지나 claim이 만료되지 않도록 현재 재시도 기간 안에 둔다.
 	returnedAt := time.Now().UTC().Add(-time.Hour)
 	body := "stable body"
 

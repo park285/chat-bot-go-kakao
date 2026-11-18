@@ -17,7 +17,6 @@ func TestRunRejectsInvalidMigrationTimeoutEnv(t *testing.T) {
 		for _, value := range []string{"30sec", "0s", "-1s"} {
 			t.Run(key+"="+value, func(t *testing.T) {
 				t.Chdir(t.TempDir())
-				// 연결 대상이 없으므로 timeout 검증을 건너뛰면 DATABASE_MIGRATION_URL 누락 오류로 끝난다.
 				t.Setenv("DATABASE_MIGRATION_URL", "")
 				t.Setenv(key, value)
 

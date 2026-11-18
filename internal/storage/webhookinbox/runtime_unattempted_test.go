@@ -99,7 +99,7 @@ func TestRepositoryMarkUnattemptedRejectsStaleClaim(t *testing.T) {
 	}
 
 	stale := claim.Items[0]
-	// 재청구 뒤에는 시도 횟수가 같아도 이전 token으로 소유권을 증명할 수 없다.
+
 	stale.ClaimToken = "stale-claim-token"
 
 	transition, err := repo.MarkUnattempted(t.Context(), stale, time.Now())

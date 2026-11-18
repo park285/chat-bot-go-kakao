@@ -35,8 +35,6 @@ func AdaptInstructionMessages(messages []Message, profile sharedllm.InstructionP
 	return out, nil
 }
 
-// 내용이 빈 메시지는 버리고, 남은 메시지의 Content는 trim하며 Role은 소문자로 맞춘다.
-// 지시문이 없으면 돌려주는 system의 Content가 비어 있다. 차례는 하나 이상이고 마지막은 user여야 한다.
 func SingleSystemConversation(messages []Message) (Message, []Message, error) {
 	adapted, err := AdaptInstructionMessages(messages, sharedllm.InstructionProfileSingleSystem)
 	if err != nil {

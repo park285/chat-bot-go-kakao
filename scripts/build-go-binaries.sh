@@ -8,13 +8,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT_DIR="${BUILD_OUTPUT_DIR:-$ROOT_DIR/bin}"
-# GOAMD64/UPX opt-in: 기본은 현 동작(v1, 압축 없음). 배포 호스트 CPU가 AVX2(Haswell
-# 2013+)면 GOAMD64=v3, 이미지 축소가 필요하면 UPX_ENABLE=1 환경변수로 켠다. 빼면 즉시 비활성.
 GOAMD64="${GOAMD64:-v1}"
 UPX_ENABLE="${UPX_ENABLE:-}"
-# PGO 기본 적용: 비우면 go 기본값 -pgo=auto가 main package의 default.pgo를 집어간다.
-# GO_PGO_FILE로 다른 profile 경로를 지정할 수 있다. cmd/bot은 -pgo 스탬프가 없으면
-# 빌드를 실패시켜 기본 배포 빌드에서 PGO 누락을 막는다.
 GO_PGO_FILE="${GO_PGO_FILE:-}"
 source "$ROOT_DIR/scripts/lib/go-tooling.sh"
 
@@ -51,8 +46,6 @@ build_binary() {
   local output="$OUTPUT_DIR/$name"
 
   log_step "building ${pkg} -> ${output}"
-  # timetzdata: distroless 런타임에는 zoneinfo가 없어 time.LoadLocation("Asia/Seoul")가
-  # 실패한다. tzdata를 바이너리에 임베드해 런타임 의존성을 제거한다.
   local pgo_flag=()
   if [[ -n "$GO_PGO_FILE" ]]; then
     pgo_flag=("-pgo=$GO_PGO_FILE")

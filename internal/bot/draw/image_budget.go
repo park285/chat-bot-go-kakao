@@ -14,8 +14,6 @@ type budgetedImageCreator struct {
 	cleanupReserve time.Duration
 }
 
-// NewBudgetedImageCreator는 primary 시도와 cleanup 예산을 parent job deadline 안에서 분리한다.
-//
 //nolint:revive // 호출자는 ImageCreator 인터페이스를 쓰며, 구체 타입은 내부 배선을 위해 의도된 것이다.
 func NewBudgetedImageCreator(
 	primary ImageCreator,

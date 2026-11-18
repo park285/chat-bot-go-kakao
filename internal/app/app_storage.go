@@ -80,8 +80,6 @@ func poolCloseStep(name string, pool *pgxpool.Pool) lifecycle.CloseStep {
 	return lifecycle.CloseStep{
 		Name: name,
 		Close: func(ctx context.Context) error {
-			// pgxpool.Close는 사용 중인 커넥션이 모두 반납될 때까지 블록하고 ctx 변종이 없다.
-			// 그대로 호출하면 이 단계가 stage 예산을 넘겨 뒤따르는 close step들을 굶긴다.
 			closed := make(chan struct{})
 
 			go func() {

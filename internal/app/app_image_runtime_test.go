@@ -2,17 +2,20 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -172,38 +175,40 @@ func TestBuildImageRuntime_DisabledDrawAllowsDeepSeekWithoutImageBackend(t *test
 	}
 }
 
+type waitForImageDeadline struct{}
+
+func (waitForImageDeadline) GenerateImage(ctx context.Context, _, _ string) (*draw.DrawImageResult, error) {
+	<-ctx.Done()
+
+	return nil, ctx.Err()
+}
+
 func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(500 * time.Millisecond)
-		http.Error(w, "delayed", http.StatusGatewayTimeout)
-	}))
-	defer server.Close()
-
-	cfg, client := newOpenAIImageRuntimeTestSetup(t, server.URL+"/v1")
-
-	cfg.DrawPrimaryTimeout = 50 * time.Millisecond
+	cfg := &config.Config{DrawEnabled: true, DrawPrimaryTimeout: 50 * time.Millisecond}
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
 		Cfg:          cfg,
 		Logger:       slog.New(slog.DiscardHandler),
 		ValkeyClient: testutil.NewValkeyClient(t),
-	}, newTestOpenAIImageCreator(client))
+	}, waitForImageDeadline{})
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
 	}
 
-	startedAt := time.Now()
+	synctest.Test(t, func(t *testing.T) {
+		startedAt := time.Now()
 
-	_, err = runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", testDrawSafely)
-	if err == nil {
-		t.Fatal("GenerateImage() error = nil, want configured primary timeout")
-	}
+		_, err := runtime.ImageCreator.GenerateImage(t.Context(), "blue cube", testDrawSafely)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("GenerateImage() error = %v, want primary deadline exceeded", err)
+		}
 
-	if elapsed := time.Since(startedAt); elapsed > 250*time.Millisecond {
-		t.Fatalf("GenerateImage() elapsed = %v, want primary timeout near 50ms", elapsed)
-	}
+		if elapsed := time.Since(startedAt); elapsed != cfg.DrawPrimaryTimeout {
+			t.Fatalf("GenerateImage() elapsed = %v, want %v", elapsed, cfg.DrawPrimaryTimeout)
+		}
+	})
 }
 
 func TestOpenAIImageCreatorEditUsesMultipartImagesEndpoint(t *testing.T) {

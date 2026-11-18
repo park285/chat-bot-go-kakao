@@ -10,13 +10,12 @@ import (
 const reasonCurrentInputEmergencyBudget = "current_input_emergency_budget"
 
 type TriggerDecision struct {
-	ShouldCompact bool
-	Reason        string
-	Model         string
-	ContextWindow int
-	SoftBudget    int
-	Emergency     int
-	// AdmissionLimit는 압축할 대화가 없을 때도 지켜야 하는 전체 입력 상한이다.
+	ShouldCompact      bool
+	Reason             string
+	Model              string
+	ContextWindow      int
+	SoftBudget         int
+	Emergency          int
 	AdmissionLimit     int
 	LastInput          int
 	ProjectedNextInput int
@@ -52,7 +51,6 @@ func ShouldCompact(policy *memtypes.BudgetPolicy, meta *memtypes.RecentMeta, fal
 		_, decision.SoftBudget, decision.Emergency = policy.Thresholds(window, ai.ModelUsesReasoningBudget(model))
 	}
 
-	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.
 	if meta.OverflowFlag {
 		decision.ShouldCompact = true
 		decision.Reason = "overflow"
@@ -109,7 +107,6 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 		decision.AdmissionLimit = admissionLimit(policy, model, windows)
 	}
 
-	// provider가 보고한 overflow는 window를 몰라도 압축한다. window가 필요한 것은 아래 예산 판정뿐이다.
 	if meta.OverflowFlag {
 		decision.ShouldCompact = true
 		decision.Reason = "overflow"
@@ -140,7 +137,6 @@ func ShouldCompactCurrentInput(policy *memtypes.BudgetPolicy, meta *memtypes.Rec
 	return decision
 }
 
-// InputAdmissionLimit는 압축할 대화가 없어도 지켜야 하는 현재 입력 상한이며 context window를 모르면 0이다.
 func InputAdmissionLimit(policy *memtypes.BudgetPolicy, model string, windows ai.ContextWindowResolver) int {
 	if policy == nil {
 		return 0

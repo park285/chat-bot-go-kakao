@@ -182,7 +182,7 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 * **로그 식별자:** shared-go logging에는 `room`·`thread_id`·`session_thread_id`를 privacy 키로 넘겨 값을 가립니다. `user_id`는 상관관계를 위해 원문 대신 `privacylog.Ref` 해시(SHA-256 앞 8바이트 hex)로 남깁니다.
 * **로그 값 경계:** aggregate 원문 대신 같은 키 아래 최소 scalar/group·개수를 투영합니다. 미지원 객체·LogValuer 해소 실패·8단계 초과 group은 공통 sink에서 고정 사유로 차단합니다. PrivacyKeys와 error 정제를 유지하며, 무표식 문자열 비밀의 완전 탐지는 보장하지 않습니다.
 * **출력 미완료:** strict JSON/schema 검사 후의 표시 필드도 보안 decode가 미완료이면 발송·outbox·artifact/session 저장을 거부합니다. rule hit가 없다는 이유로 `decode_incomplete`를 허용하지 않습니다. Responses의 terminal refusal은 empty/refusal sentinel 모두와 일치하며, 선행 delta는 반환하지 않고 breaker 실패 집계에서도 제외합니다.
-* **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다. `IRIS_BOT_TOKEN`은 iris-client-go의 bot-control 서명(`WithBotToken`)에만 넘깁니다. iris-client-go는 Iris `/config*`(Inbound 역할) API를 제공하지 않으므로 이 토큰이 그 서명에 쓰이지 않습니다(`DEC-20260926-stack-iris-client-go-role-secrets`).
+* **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다. `IRIS_BOT_TOKEN`은 iris-client-go의 bot-control 서명(`WithBotToken`)에만 넘깁니다. iris-client-go는 Iris `/config*`(Inbound 역할) API를 제공하지 않으므로 이 토큰이 그 서명에 쓰이지 않습니다.
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다.
 * **H3 본문 수신 예산:** webhook은 기존 `HTTP_READ_TIMEOUT`을 총 본문 수신 제한으로도 사용합니다. FIN을 보류하거나 조금씩 보내도 예산은 연장되지 않으며, 본문 완료 뒤 응답 쓰기·요청 context의 수명은 제한하지 않습니다.
 * **발송 형식:** thread 이미지는 항상 Iris graft 경로로 thread를 보존해 보내고, 새 Markdown 답변은 오픈채팅이면 RichText, 그 밖의 방이면 평문으로 발송하며, 질문 답변은 structured output만 씁니다. 구형 저장 답변은 기존 평문 형식을 유지합니다.

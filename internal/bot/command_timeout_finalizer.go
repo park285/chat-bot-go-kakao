@@ -31,8 +31,6 @@ func commandInboxOutcome(
 
 	_, found, err := loadQuestionReply(noticeCtx, service, meta)
 	if err != nil || found {
-		// stage 이후에는 기존 pipeline이 exact delivery/session-only/terminal marker를 복원한다.
-		// 조회 실패나 안내 메시지의 성공으로 이 재진입을 permanent로 덮어쓰면 안 된다.
 		return outcome
 	}
 

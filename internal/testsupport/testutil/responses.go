@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// WriteResponsesCompleted는 Responses 응답 본문을 OpenAI 생성 경로가 받는 response.completed SSE 이벤트로 보낸다.
 func WriteResponsesCompleted(tb testing.TB, w http.ResponseWriter, response string) {
 	tb.Helper()
 

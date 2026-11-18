@@ -36,7 +36,6 @@ type AnswerImagesPreparation struct {
 	Ready     bool
 }
 
-// PrepareAnswerImages는 신규 생성 입력이나 durable outbox에 저장할 실패 안내 본문을 반환한다.
 type PrepareAnswerImages func(context.Context) AnswerImagesPreparation
 
 type PromptGuard interface {
@@ -44,7 +43,6 @@ type PromptGuard interface {
 }
 
 type AnswerBridge interface {
-	// RunImageAnswerPipeline은 저장된 답변을 우선 복원하고, 없을 때만 prepare를 실행한다.
 	RunImageAnswerPipeline(ctx context.Context, meta *types.MessageContext, prompt string, prepare PrepareAnswerImages)
 }
 

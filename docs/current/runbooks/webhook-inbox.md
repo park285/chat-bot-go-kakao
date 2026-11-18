@@ -31,6 +31,8 @@ Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local poo
 
 이 계약은 message loss를 막는 at-least-once 처리입니다. 외부 reply나 상태 변경이 성공한 뒤 core `completed` 기록 전에 process가 종료되면 lease recovery 후 같은 message가 다시 실행될 수 있습니다. 따라서 `message_id`와 downstream `ClientRequestID` idempotency를 유지해야 하며, 모든 side effect가 원자적으로 묶였다는 별도 증거 없이 end-to-end exactly-once로 표현하지 않습니다.
 
+staged-reply outbox는 응답 생성 비용과 재사용 가치가 큰 ask 경로에만 사용하며 모든 비-ask 명령으로 확대하지 않습니다. 비-ask 명령에서 프로세스 종료 후 중복 발송 사고가 관측되거나 upstream이 idempotency receipt를 제공하면 이 범위를 재검토합니다.
+
 Draw recovery does not depend on dispatching an over-age message back to its handler. Expired claim
 recovery, pending stale sweeps, and token-fenced stale submissions classify its durable receipt:
 `provider_started` becomes `outcome_unknown`/`manual_review`; existing unknown remains manual review;

@@ -5,8 +5,6 @@ import (
 	"time"
 )
 
-// 직접 Images API는 보고한 text/image 입력을 구분하고 캐시 할인을 적용하지 않습니다.
-// https://developers.openai.com/api/docs/models/gpt-image-2.5-flare
 func (observation Observation) estimateDirectImageCost() (*int64, bool, string) {
 	if observation.Provider != ProviderOpenAI || observation.Region != "" || observation.StartedAt.Before(time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC)) {
 		return nil, false, "unpriced-image"

@@ -82,7 +82,6 @@ func (s *Service) CloseContext(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// 입력 객체는 변경하지 않으며 복원 실패 시 잘린 내용으로 명령을 실행하지 않는다.
 func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage) {
 	if msg == nil {
 		return
@@ -103,8 +102,6 @@ func (s *Service) HandleIncoming(ctx context.Context, msg *types.IncomingMessage
 	s.handleIncomingCommand(ctx, msg, meta)
 }
 
-// 명령은 사용자 설정·저장된 준비 안내 조회와 모든 이미지 분기보다 먼저 mute와 ban을 확인하며, 수락된 명령의 ban 확인은 이곳뿐이다.
-// 금지 사용자의 명령도 직접 첨부한 이미지의 관찰 저장과 수신 로그는 mute와 달리 그대로 남긴다.
 func (s *Service) handleIdentityEventOrRejectedCommand(
 	ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand,
 ) bool {
@@ -138,7 +135,6 @@ func (s *Service) handleIncomingCommand(ctx context.Context, msg *types.Incoming
 	referencedContext := parseReferencedReplyContext(msg)
 	ownPrompt := parsed.Prompt
 
-	// 사용자가 직접 고른 답장 원문은 질문의 일부로 보고 귀속한다. 스레드 원문은 봇이 자동으로 붙이므로 따로 표시한다.
 	if applyReferencedReplyContext(&parsed, referencedContext) && referencedContext.ThreadReference {
 		meta.ThreadQuotePrompt = true
 		meta.OwnQuestionPrompt = ownPrompt
@@ -249,7 +245,6 @@ func logIncomingMessage(logger *slog.Logger, msg *types.IncomingMessage, meta *t
 }
 
 func (s *Service) handleIncomingAttachedImage(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
-	// 일반 bot route의 관찰 저장은 기존 best-effort 계약이다. 저장소 장애가 command/LLM/reply 처리를 막지 않게 한다.
 	observation := observeIncomingAttachedImage(ctx, s, msg, meta)
 	if len(observation.ImageSources) == 0 {
 		if !observation.CapabilityDeclared {
@@ -303,8 +298,6 @@ func (s *Service) handleAskCommand(ctx context.Context, meta *types.MessageConte
 	s.metrics.ObserveBotAskAccepted()
 }
 
-// resolveSessionAndAcquireAsk는 session→ask 순서로 두 lock을 겹쳐 잡아
-// active session resolve와 ask admission 사이의 삭제 선점을 막는다.
 func resolveSessionAndAcquireAsk(ctx context.Context, s *Service, meta *types.MessageContext) (func(), bool) {
 	releaseSession, ok := s.acquireUserLock(ctx, meta, types.LockScopeSession, 0)
 	if !ok {

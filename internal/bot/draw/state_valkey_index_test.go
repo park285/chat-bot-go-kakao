@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
 
-// 인덱스 키 이름이 고정이라 실제 Valkey 시험은 이 패키지 전용 논리 DB를 비워 쓰고 병렬로 돌리지 않는다.
 const drawStateIndexValkeyDB = 1
 
 func TestValkeyDrawStateIndexRebuildsOnlyWithoutMarker(t *testing.T) {
@@ -38,7 +37,6 @@ func TestValkeyDrawStateIndexRebuildsOnlyWithoutMarker(t *testing.T) {
 		}
 	}
 
-	// 표식이 있으면 저장마다 SCAN하지 않으므로 인덱스 밖에서 쓴 키는 세지 않는다.
 	seedUnindexedDrawState(t, store, client, "user-4")
 	storeSingleDrawState(t, store, "user-5", nil)
 	storeSingleDrawState(t, store, "user-6", ErrDrawStateLimitExceeded)
@@ -59,7 +57,7 @@ func TestValkeyDrawStateIndexPrunesExpiredRecords(t *testing.T) {
 
 	limits.maxRecords = 1
 
-	store, client := newRealValkeyDrawStateStore(t, 300*time.Millisecond, limits)
+	store, client := newRealValkeyDrawStateStore(t, time.Hour, limits)
 
 	storeSingleDrawState(t, store, "user-expiring", nil)
 	storeSingleDrawState(t, store, "user-next", ErrDrawStateLimitExceeded)
@@ -71,23 +69,17 @@ func TestValkeyDrawStateIndexPrunesExpiredRecords(t *testing.T) {
 		t.Fatalf("read indexed expiry: %v", err)
 	}
 
-	deadline := time.Now().Add(5 * time.Second)
+	ttl, err := client.Do(t.Context(), client.B().Pttl().Key(expiringKey).Build()).AsInt64()
+	if err != nil || ttl <= 0 || expiresAt <= float64(time.Now().UnixMilli()) {
+		t.Fatalf("draw state TTL = %d, indexed expiry = %v, error = %v", ttl, expiresAt, err)
+	}
 
-	for {
-		remaining, ttlErr := client.Do(t.Context(), client.B().Pttl().Key(expiringKey).Build()).AsInt64()
-		if ttlErr != nil {
-			t.Fatalf("read expiring record TTL: %v", ttlErr)
-		}
+	if expired, err := client.Do(t.Context(), client.B().Pexpireat().Key(expiringKey).MillisecondsTimestamp(1).Build()).AsBool(); err != nil || !expired {
+		t.Fatalf("expire draw state = %t, %v", expired, err)
+	}
 
-		if remaining == -2 && float64(time.Now().UnixMilli()) > expiresAt {
-			break
-		}
-
-		if time.Now().After(deadline) {
-			t.Fatal("draw state record did not expire")
-		}
-
-		time.Sleep(20 * time.Millisecond)
+	if err := client.Do(t.Context(), client.B().Zadd().Key(drawStateIndexExpiryKey).Xx().ScoreMember().ScoreMember(1, expiringKey).Build()).Error(); err != nil {
+		t.Fatalf("age draw state expiry index: %v", err)
 	}
 
 	storeSingleDrawState(t, store, "user-next", nil)
@@ -105,7 +97,6 @@ func TestValkeyDrawStateIndexPrunesExpiredRecords(t *testing.T) {
 	}
 }
 
-// 레코드 크기가 같도록 사용자와 방 ID의 길이를 맞춘다.
 func TestValkeyDrawStateIndexEnforcesLimitBoundaries(t *testing.T) {
 	const (
 		boundaryOwner = "owner-a"
@@ -197,7 +188,6 @@ func storeSingleDrawState(t *testing.T, store *ValkeyDrawStateStore, user string
 	}
 }
 
-// seedUnindexedDrawState는 인덱스를 거치지 않고 레코드만 써서 인덱스 도입 전 배포가 남긴 상태를 흉내 낸다.
 func seedUnindexedDrawState(t *testing.T, store *ValkeyDrawStateStore, client valkey.Client, user string) {
 	t.Helper()
 

@@ -102,7 +102,6 @@ func TestInboxCutoverRetainsTerminalReceiptsAndIsAtomicWithLedger(t *testing.T) 
 		t.Fatalf("receipt mismatches=%d err=%v", mismatches, err)
 	}
 
-	// 동일 SQL 재실행도 ledger에 의해 종단 복사를 반복하지 않는다.
 	raw, err := migrations.FS.ReadFile(inboxCutoverMigration)
 	if err != nil {
 		t.Fatal(err)
@@ -243,7 +242,6 @@ func TestInboxCutoverRollsBackDestinationAfterMetadataFailure(t *testing.T) {
 		t.Fatalf("late failure left destination=%v receipt=%v err=%v", destination, receipt, err)
 	}
 
-	// 구 테이블은 실패 전에 쓰던 그대로이며 retire guard도 부분 설치되지 않는다.
 	if _, err = db.Exec(t.Context(), `UPDATE webhook_inbox SET resolved_at = NULL WHERE message_id = 'bad-resolution'`); err != nil {
 		t.Fatal(err)
 	}

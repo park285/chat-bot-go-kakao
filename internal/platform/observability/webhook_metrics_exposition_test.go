@@ -115,7 +115,6 @@ func assertHistogramInvariants(t *testing.T, exp histogramExposition, total uint
 		t.Fatalf("_count = %d, want total %d", exp.count, total)
 	}
 
-	// 마지막 유한 버킷은 +Inf를 넘을 수 없다(전체의 부분집합이다).
 	if n := len(exp.buckets.count); n > 0 && exp.buckets.count[n-1] > exp.infBucket {
 		t.Fatalf("last finite bucket %d exceeds +Inf %d", exp.buckets.count[n-1], exp.infBucket)
 	}
@@ -138,12 +137,12 @@ func TestHistogramExpositionCumulativeInvariants(t *testing.T) {
 			metric: "chat_bot_webhook_handler_duration_seconds",
 			record: func(m *Metrics) (uint64, float64) {
 				return observeDurations(m, (*Metrics).ObserveHandlerDuration, []time.Duration{
-					3 * time.Millisecond,   // <= 0.005
-					40 * time.Millisecond,  // <= 0.05
-					150 * time.Millisecond, // <= 0.25
-					2 * time.Second,        // <= 2.5
-					45 * time.Second,       // <= 60
-					200 * time.Second,      // > 120 (+Inf만)
+					3 * time.Millisecond,
+					40 * time.Millisecond,
+					150 * time.Millisecond,
+					2 * time.Second,
+					45 * time.Second,
+					200 * time.Second,
 				})
 			},
 		},

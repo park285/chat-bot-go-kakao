@@ -31,7 +31,6 @@ func TestOpenAIRequestTimeoutCoversLongestGenerationBudget(t *testing.T) {
 	}{
 		{text: 60 * time.Second, image: 90 * time.Second, stream: 30 * time.Second, want: 90 * time.Second},
 		{text: 120 * time.Second, image: 90 * time.Second, stream: 30 * time.Second, want: 120 * time.Second},
-		// 운영 AI_STREAM_TIMEOUT(600s)이 가장 길면 !질문 스트림이 클라이언트 상한에 먼저 끊기지 않아야 한다.
 		{text: 180 * time.Second, image: 90 * time.Second, stream: 600 * time.Second, want: 600 * time.Second},
 	} {
 		if got := aiRequestTimeout(tc.text, tc.image, tc.stream); got != tc.want {
@@ -89,7 +88,6 @@ func TestNewClosesWithoutBotCloserWhenBotBuildFails(t *testing.T) {
 		t.Fatalf("New() = %v, %v, want bot build failure", app, err)
 	}
 
-	// New는 실패 시 App.Close 오류를 함께 돌려주므로, close 단계 실패가 없어야 bot closer가 없었던 것이다.
 	if strings.Contains(err.Error(), "run close steps") {
 		t.Fatalf("New() error = %v, want cleanup without a bot close step", err)
 	}

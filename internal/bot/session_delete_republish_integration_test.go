@@ -23,18 +23,19 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-type shortSessionLeaseLocker struct {
-	base *userlock.InMemoryLocker
+type expirableSessionLeaseLocker struct {
+	base        *userlock.InMemoryLocker
+	finiteLease userlock.Handle
 }
 
-func (l shortSessionLeaseLocker) Acquire(ctx context.Context, key string, ttl time.Duration) (userlock.Handle, bool, error) {
-	if strings.Contains(key, ":session:") && ttl > 0 {
-		ttl = time.Millisecond
-	}
-
+func (l *expirableSessionLeaseLocker) Acquire(ctx context.Context, key string, ttl time.Duration) (userlock.Handle, bool, error) {
 	handle, acquired, err := l.base.Acquire(ctx, key, ttl)
 	if err != nil {
-		return nil, false, fmt.Errorf("acquire short session lease: %w", err)
+		return nil, false, fmt.Errorf("acquire session lease: %w", err)
+	}
+
+	if acquired && ttl > 0 && strings.Contains(key, ":session:") {
+		l.finiteLease = handle
 	}
 
 	return handle, acquired, nil
@@ -260,8 +261,8 @@ func TestDeletingSessionCannotBeRepublishedByDrawResolutionIntegration(t *testin
 		threadID = "thread-delete-draw"
 	)
 
-	fixture := newSessionDeletionFixture(t, roomID, userID, threadID,
-		shortSessionLeaseLocker{base: userlock.NewInMemoryLocker()})
+	locker := &expirableSessionLeaseLocker{base: userlock.NewInMemoryLocker()}
+	fixture := newSessionDeletionFixture(t, roomID, userID, threadID, locker)
 	run := startDeletionAtCommitBarrier(t, fixture)
 
 	defer run.finish(t)
@@ -269,7 +270,11 @@ func TestDeletingSessionCannotBeRepublishedByDrawResolutionIntegration(t *testin
 	fixture.assertDeletionState(t, "deleting")
 	fixture.assertCatalogEmpty(t)
 
-	time.Sleep(10 * time.Millisecond)
+	if lease := locker.finiteLease; lease != nil {
+		if err := lease.Release(t.Context()); err != nil {
+			t.Fatalf("expire finite session lease: %v", err)
+		}
+	}
 
 	drawMeta := &types.MessageContext{RoomID: roomID, UserID: userID, ThreadID: threadID, ObservedThreadID: threadID}
 	if fixture.service.resolveActiveSessionUnderLock(t.Context(), drawMeta) {

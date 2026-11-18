@@ -374,7 +374,6 @@ func handleIrisMessage(ctx context.Context, svc *Service, msg *webhook.Message) 
 		msg.JSON.MessageID = "message:test"
 	}
 
-	// 질문 세션 해석은 thread나 ChatLogID root가 없으면 질문을 거절하므로, 둘 다 없는 fixture에 root를 채운다.
 	if msg.JSON.ThreadID == nil && strings.TrimSpace(msg.JSON.ChatLogID) == "" {
 		msg.JSON.ChatLogID = testDefaultChatLogID
 	}

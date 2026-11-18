@@ -56,7 +56,6 @@ func (p *mathParser) textAtom(depth int) (string, bool) {
 	case '$':
 		return p.textMath(depth)
 	case '%':
-		// \text 안 숫자 뒤 %는 백분율이다.
 		if p.pos > 1 && p.input[p.pos-2] >= '0' && p.input[p.pos-2] <= '9' {
 			return "%", true
 		}

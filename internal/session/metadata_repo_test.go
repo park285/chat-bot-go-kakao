@@ -74,7 +74,6 @@ func TestPGMetadataRepoResolveThreadUsesExactConversationScope(t *testing.T) {
 func TestPGMetadataRepo_GetBySessionIDs_EmptySlice(t *testing.T) {
 	t.Parallel()
 
-	// 빈 입력은 pool에 접근하기 전에 반환하므로 nil pool로 확인한다.
 	repo := NewPGMetadataRepo(nil)
 
 	got, err := repo.GetBySessionIDs(t.Context(), nil)
@@ -220,7 +219,6 @@ func TestPGMetadataMigrationRestoresMissingSequenceCounterPerPair(t *testing.T) 
 		}
 	}
 
-	// pair B는 카운터만 존재: 전역 가드였다면 이 한 행 때문에 재실행이 통째로 스킵된다.
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO session_sequence_counters (room_id, user_id, next_seq) VALUES ($1, $2, 99)
 		 ON CONFLICT (room_id, user_id) DO UPDATE SET next_seq = EXCLUDED.next_seq`,

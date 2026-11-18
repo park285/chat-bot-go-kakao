@@ -12,7 +12,6 @@ import (
 
 const threadBindingCompensateTimeout = 10 * time.Second
 
-// bindLoadedSessionThread는 현재 명령/스레드에만 load alias를 연결하며 이후 일반 root 질문에는 선택을 전파하지 않는다.
 func (s Controller) bindLoadedSessionThread(
 	ctx context.Context,
 	meta *types.MessageContext,

@@ -18,7 +18,6 @@ type PromptRenderer interface {
 	Render(key string, data map[string]string) (string, error)
 }
 
-// ProviderCompletionClient는 patch 생성이 쓰는 provider 생성 호출이다.
 type ProviderCompletionClient interface {
 	Complete(context.Context, *ai.CompletionRequest) (ai.CompletionResult, error)
 }
@@ -28,12 +27,9 @@ type StructuredPatchGenerator struct {
 	prompts PromptRenderer
 	model   string
 	timeout time.Duration
-	// schema는 생성자에서 한 번 decode한 읽기 전용 값이다. 모든 provider adapter는 이 map을 바꾸지 않고
-	// 직렬화하거나 사본으로 변환하므로 동시 요청이 같은 map을 공유한다.
-	schema map[string]any
+	schema  map[string]any
 }
 
-// NewStructuredPatchGenerator는 patch schema를 한 번 decode해 보관한다. 그 schema가 JSON object가 아니면 오류다.
 func NewStructuredPatchGenerator(
 	client ProviderCompletionClient,
 	prompts PromptRenderer,

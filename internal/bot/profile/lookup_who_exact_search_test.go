@@ -51,7 +51,6 @@ func TestSearchNicknameByExactMatchesPastAndCurrentNicknames(t *testing.T) {
 		t.Fatalf("SearchNicknameByExact(current) = %#v, want user 123", current)
 	}
 
-	// 최초 닉(초기닉)도 이력에 남아 있으므로 매칭된다.
 	initial, err := lookup.SearchNicknameByExact(t.Context(), "18478615493603057", testInitialNick)
 	if err != nil {
 		t.Fatalf("SearchNicknameByExact(initial) error = %v", err)

@@ -172,7 +172,6 @@ func newStreamSDKFixture(t *testing.T, chunks []string) (*Client, *atomic.Int32)
 		w.Header().Set("Content-Type", "text/event-stream")
 
 		if attempt > 1 {
-			// 숨은 후속 요청은 테스트를 멈추지 않고 요청 횟수 검증을 실패시켜야 한다.
 			if _, err := io.WriteString(w, "data: {\"modelVersion\":\"unexpected-model\",\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"unexpected continuation\"}]},\"finishReason\":\"STOP\"}]}\n\n"); err != nil {
 				t.Error(err)
 			}

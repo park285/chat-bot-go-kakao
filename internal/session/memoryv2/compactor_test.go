@@ -43,9 +43,6 @@ func TestChoosePrefixToCompactReturnsSingleOversizedTurn(t *testing.T) {
 	}
 }
 
-// AppendExchange는 user/assistant 두 턴을 한 exchange로 쓰므로 프로덕션의 oversized head는
-// 언제나 여러 턴이다. 폴백이 턴 1개만 검사하면 각 턴은 상한 이하인데 합만 초과하는 선두
-// exchange가 어떤 경로로도 LTRIM되지 못해 compaction이 영구 정지한다.
 func TestChoosePrefixToCompactReturnsOversizedFirstExchange(t *testing.T) {
 	t.Parallel()
 

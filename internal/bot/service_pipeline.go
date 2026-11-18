@@ -25,7 +25,6 @@ func (s *Service) newDependencyContext(ctx context.Context) (context.Context, co
 	return context.WithTimeout(ctx, min(s.generationTimeout, dependencyCallTimeout))
 }
 
-// generation_started의 elapsed_before_generation이 이 구간들의 소요 시간을 요약하므로 INFO에서는 잉여다.
 var debugAnswerPipelineStages = map[string]struct{}{
 	"start":                {},
 	"prompt_inputs_loaded": {},
@@ -87,7 +86,6 @@ func (s *Service) handleGenerationError(ctx context.Context, meta *types.Message
 	s.sendReplyWithPolicy(ctx, meta, s.messages.Get(generationFailureMessageKey(promptText, err)), types.ReplyPolicy{FailureLog: "send_failure_message_failed"})
 }
 
-// 일시 오류와 긴 영상 전체 요청을 오류만으로 가를 수 없어 원인을 단정하지 않는다. 영상 입력을 지원하지 않는 공급자의 실패는 일반 문구다.
 func generationFailureMessageKey(promptText string, err error) string {
 	if errors.Is(err, ai.ErrVideoInputUnsupported) {
 		return "bot.errors.generation_failed"

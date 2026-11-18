@@ -13,19 +13,15 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/llmlive"
 )
 
-// liveVideoURL은 19초 길이의 공개 YouTube 영상이다. 영상 입력 비용을 작게 유지한다.
 const liveVideoURL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 
-// liveLongVideoURL은 20분 3초(1,203초) 길이의 공개 TED 강연이다. 발화가 있어 agentic 탐색이 자막을 쓰는 경로를 확인한다.
 const (
 	liveLongVideoURL      = "https://www.youtube.com/watch?v=iG9CE55wbtY"
 	liveLongVideoDuration = 1203 * time.Second
 )
 
-// googleCountOverheadTokens는 countTokens에서 빠지는 검색 도구·응답 스키마 입력의 오차 상한이다.
 const googleCountOverheadTokens = 1024
 
-// 과금되는 Vertex AI 실호출 smoke다. 인증은 운영과 같이 ADC(GOOGLE_APPLICATION_CREDENTIALS)를 쓴다.
 func TestVertexLiveSmoke(t *testing.T) {
 	if !llmlive.Enabled("RUN_VERTEX_LIVE_SMOKE") {
 		t.Skip("set RUN_VERTEX_LIVE_SMOKE=true to run billed Vertex AI live smoke")
@@ -49,7 +45,6 @@ func TestVertexLiveSmoke(t *testing.T) {
 	})
 }
 
-// 과금되는 Gemini API 실호출 smoke다. 같은 요청·응답 경로를 API 키 인증으로 확인한다.
 func TestGeminiAPILiveSmoke(t *testing.T) {
 	if !llmlive.Enabled("RUN_GEMINI_LIVE_SMOKE") {
 		t.Skip("set RUN_GEMINI_LIVE_SMOKE=true to run billed Gemini API live smoke")

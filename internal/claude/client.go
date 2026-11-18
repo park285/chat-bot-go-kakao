@@ -1,4 +1,3 @@
-// Package claude는 ChatBotGo의 Anthropic Claude Messages API 대화 제공자를 구현한다.
 package claude
 
 import (
@@ -23,17 +22,13 @@ type messageService interface {
 }
 
 type Config struct {
-	Recorder analytics.Recorder
-	Logger   *slog.Logger
-	APIKey   string
-	Model    string
-	// WorkspaceID는 workspace에 묶이지 않은 키가 요청마다 보내야 하는 anthropic-workspace-id 값이다.
-	// workspace 전용 키는 비워 둔다.
+	Recorder    analytics.Recorder
+	Logger      *slog.Logger
+	APIKey      string
+	Model       string
 	WorkspaceID string
-	// Effort는 비어 있으면 모델 기본값을 쓴다. low, medium, high, xhigh, max만 허용한다.
-	Effort string
-	// BaseURL은 테스트용 endpoint override이며 비어 있으면 공식 Claude API를 사용한다.
-	BaseURL string
+	Effort      string
+	BaseURL     string
 }
 
 type Client struct {
@@ -66,8 +61,6 @@ func NewClient(cfg Config) (*Client, error) {
 		return nil, err
 	}
 
-	// SDK 기본값은 ANTHROPIC_* env·로컬 profile·WIF를 암묵적으로 읽으므로 끄고 설정 키만 쓴다.
-	// SDK 재시도는 OpenAI와 같이 끈다. 실패는 호출자에게 그대로 드러낸다.
 	opts := []option.RequestOption{
 		option.WithoutEnvironmentDefaults(),
 		option.WithAPIKey(apiKey),
@@ -87,7 +80,6 @@ func NewClient(cfg Config) (*Client, error) {
 	return &Client{recorder: cfg.Recorder, logger: cfg.Logger, messages: &sdkClient.Messages, model: model, effort: effort}, nil
 }
 
-// ParseEffort는 Claude output_config.effort 값을 검증한다. 빈 값은 모델 기본값을 뜻한다.
 func ParseEffort(value string) (anthropic.OutputConfigEffort, error) {
 	switch effort := anthropic.OutputConfigEffort(strings.ToLower(strings.TrimSpace(value))); effort {
 	case "",
@@ -102,7 +94,6 @@ func ParseEffort(value string) (anthropic.OutputConfigEffort, error) {
 	}
 }
 
-// SupportsVideoInput는 false다. Claude Messages API는 YouTube 영상 입력을 받지 않는다.
 func (*Client) SupportsVideoInput() bool {
 	return false
 }

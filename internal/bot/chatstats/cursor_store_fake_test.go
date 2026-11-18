@@ -28,7 +28,6 @@ func (s *fakeCursorStore) Store(_ context.Context, scope Scope, cursor int64) er
 	defer s.mu.Unlock()
 
 	scope = NormalizeScope(scope)
-	// PostgresCursorStore와 같이 Store는 cursor를 앞으로만 옮긴다.
 	if current, ok := s.cursors[scope]; !ok || cursor > current {
 		s.cursors[scope] = cursor
 	}

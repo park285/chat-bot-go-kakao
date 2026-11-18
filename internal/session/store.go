@@ -26,7 +26,7 @@ type Turn struct {
 }
 
 type Session struct {
-	Summary string `json:"summary,omitempty"` // 압축 요약 (빈 문자열이면 요약 없음)
+	Summary string `json:"summary,omitempty"`
 	Turns   []Turn `json:"turns"`
 }
 
@@ -67,7 +67,6 @@ func (s *Store) Load(ctx context.Context, sessionID string) (Session, error) {
 	return session, nil
 }
 
-// 저장 범위는 세션 ID 하나이며, roomID·userID는 그 owner의 세션 인덱스와 활성 포인터 갱신에만 쓴다.
 func (s *Store) AppendTurnPairIdempotent(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	if idempotencyKey == "" {
@@ -123,7 +122,6 @@ func (s *Store) Reset(ctx context.Context, sessionID string) error {
 	return nil
 }
 
-// 빈 ID는 모든 호출자가 `chatbot:session:{}:*` 번들 하나를 공유하게 만들므로 거절한다.
 func storeSessionID(sessionID string) (string, error) {
 	sid := strings.TrimSpace(sessionID)
 	if sid == "" {

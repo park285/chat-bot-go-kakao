@@ -86,7 +86,6 @@ func TestShutdownHTTP3ServerForcesCloseAfterGraceDeadline(t *testing.T) {
 	waitForAbortedHTTP3Request(t, requestDone)
 }
 
-// 막힌 handler는 응답을 쓰지 않으므로 성공 응답은 강제 종료가 요청을 끊지 못했다는 뜻입니다.
 func waitForAbortedHTTP3Request(t *testing.T, requestDone <-chan error) {
 	t.Helper()
 

@@ -40,7 +40,6 @@ type Snapshot struct {
 	UsedDate time.Time
 }
 
-// Enforcer는 사용량을 usage로 읽고, transaction이 필요한 draw operation은 draws로 실행한다. 운영에서는 둘이 같은 저장소다.
 type Enforcer struct {
 	usage Repo
 	draws *PostgresRepo
@@ -59,7 +58,6 @@ func NewEnforcer(usage Repo, draws *PostgresRepo, limit int) *Enforcer {
 
 func (e *Enforcer) Limit() int { return e.limit }
 
-// Snapshot은 예약을 만들지 않고 오늘의 KST 사용량만 읽는다.
 func (e *Enforcer) Snapshot(ctx context.Context, userID string) (Snapshot, error) {
 	if e == nil || e.usage == nil {
 		return Snapshot{}, ErrUnavailable

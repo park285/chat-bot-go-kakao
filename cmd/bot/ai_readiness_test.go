@@ -58,7 +58,6 @@ func TestAIProviderReadinessSelectsAuthenticatedTargets(t *testing.T) {
 			recorder.mu.Lock()
 			defer recorder.mu.Unlock()
 
-			// 대상과 인증뿐 아니라 중복 검사 및 불필요한 native 호출도 검출합니다.
 			slices.Sort(recorder.hosts)
 
 			want := slices.Clone(tc.want)
@@ -120,7 +119,6 @@ func TestAIProviderReadinessRejectsHTTPFailuresWithoutDisclosingSecrets(t *testi
 				mu.Unlock()
 
 				if r.URL.Path != "/v1/models" {
-					// 리다이렉트를 따라가면 성공하므로 최초 3xx 거절과 구분됩니다.
 					w.WriteHeader(http.StatusNoContent)
 
 					return

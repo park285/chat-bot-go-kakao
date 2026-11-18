@@ -79,7 +79,6 @@ main() {
   log_step "running log attr privacy gate"
   go test -count=1 ./internal/platform/privacylog/
 
-  # Formatter·govet·modernize는 golangci가 담당하며, 전체 검증은 pre-push에서 실행한다.
   case "$LINT_MODE" in
     patch) run_patch_lint ;;
     full) run_full_lint ;;

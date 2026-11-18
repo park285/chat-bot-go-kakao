@@ -112,8 +112,6 @@ func newTransport(opt *ClientOptions) *http.Transport {
 func newImagesHTTPClient(base *http.Transport, requestTimeout time.Duration) *http.Client {
 	transport := base.Clone()
 
-	// Images API는 헤더가 오기 전에 생성이 끝나야 해서 first-byte까지 수 분이 걸린다.
-	// 헤더 상한을 지우는 대신 Client.Timeout으로 전체 교환을 묶는다.
 	transport.ResponseHeaderTimeout = 0
 
 	return &http.Client{

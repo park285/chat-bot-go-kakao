@@ -40,7 +40,6 @@ func TestNormalizeRoomScopedUserNames(t *testing.T) {
 		t.Fatalf("room3/userC = %q, want 공백정리 (trimmed key)", got)
 	}
 
-	// roomID 구분자가 없는 전역 항목은 격리 정책상 버려진다.
 	if _, ok := out["globalUser"]; ok {
 		t.Fatal("slash-less entry must be dropped (room isolation)")
 	}

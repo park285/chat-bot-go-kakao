@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-// BuildRuntimeBootstrap은 프로세스 기본 logger를 바꾸므로 테스트가 끝나면 되돌린다.
 func bootstrapTestConfig(t *testing.T) (*config.Config, *miniredis.Miniredis) {
 	t.Helper()
 

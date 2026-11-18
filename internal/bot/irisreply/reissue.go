@@ -11,8 +11,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 )
 
-// ErrReplyClientRequestIDRequired는 canonical identity가 없는 reply의 전송 거절 결과다.
-// Iris admission dedup 없이 보내면 lease 재처리에서 중복 발화가 생긴다.
 var ErrReplyClientRequestIDRequired = errors.New("iris reply clientRequestId is required; canonical message identity is missing")
 
 type ReplySendOptions struct {
@@ -26,10 +24,6 @@ func NewReplySendOptions(clientRequestID string, opts []iris.SendOption) ReplySe
 
 type ReplySendAttempt func(context.Context, []iris.SendOption) (*iris.ReplyAcceptedResponse, error)
 
-// SendWithClientRequestIDReissue는 Iris가 "durable queue handoff 전에 실패했으니 새
-// clientRequestId를 쓰라"고 답한 409에서만 세대를 올린 id로 같은 payload를 다시 보낸다.
-// 다른 409는 전송 결과가 미상이거나 payload가 다르다는 뜻이라 재발급하면 중복 발화가 된다.
-// 빈 clientRequestId이면 attempt를 호출하지 않고 ErrReplyClientRequestIDRequired를 반환한다.
 func SendWithClientRequestIDReissue(
 	ctx context.Context,
 	options ReplySendOptions,
@@ -64,7 +58,6 @@ func SendWithClientRequestIDReissue(
 			opts := options.opts
 
 			if generation > 0 {
-				// SendOption은 마지막 값이 이긴다. base 옵션을 변형하지 않고 ID만 덧붙인다.
 				opts = append(slices.Clone(options.opts), iris.WithClientRequestID(id))
 			}
 
@@ -73,8 +66,6 @@ func SendWithClientRequestIDReissue(
 			return sendErr
 		}, iris.IsPreHandoffClientRequestIDConflict)
 	if err != nil {
-		// 공용 ladder의 종결 원인을 기존 caller 오류 계약으로 투영한다. 잘못된 base와
-		// 소진은 마지막 conflict를, 다음 세대 전 취소는 context 오류를 보존한다.
 		if !deriveFailed && result.Generation < iris.ReplyReissueMaxGenerations &&
 			iris.IsPreHandoffClientRequestIDConflict(sendErr) && ctx.Err() != nil {
 			return nil, fmt.Errorf("stop iris reply clientRequestId reissue: %w", ctx.Err())

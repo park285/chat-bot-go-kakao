@@ -65,8 +65,6 @@ func (c DeliveryCoordinator) Deliver(ctx context.Context, meta *types.MessageCon
 		return
 	}
 	if !c.Deps.Runtime.ClearQuestionReply(ctx, meta) {
-		// outbox는 exact payload를 지우지 않고 finalized tombstone으로 전이한다.
-		// ambiguous commit도 다음 retry에서 terminal 상태를 읽어 side effect를 건너뛴다.
 		c.Deps.Runtime.ReportQuestionUsageFailure(ctx)
 
 		return
@@ -85,7 +83,6 @@ func shouldSendSeparateResponseMention(mention, artifact bool) bool {
 	return mention && artifact
 }
 
-// 생성 단계의 본문 mention과 전달 단계의 mention 전송은 모두 이 결과만 따른다.
 func shouldMention(commandKind parse.CommandKind, kind usage.StagedReplyKind) bool {
 	return kind != usage.StagedReplyNotice && (commandKind == parse.CommandAsk || commandKind == parse.CommandAskImage)
 }

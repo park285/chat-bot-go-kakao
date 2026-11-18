@@ -8,7 +8,6 @@ import (
 	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
-// SetDatabasePools는 HTTP 서버 시작 전에 프로세스 소유 pool을 연결한다.
 func (m *Metrics) SetDatabasePools(metadata, quota *pgxpool.Pool) {
 	if m != nil {
 		m.databasePools = [2]*pgxpool.Pool{metadata, quota}
@@ -35,7 +34,7 @@ func (m *Metrics) writeDatabasePoolMetrics(w io.Writer) bool {
 		}
 
 		lastSuffix := ""
-		// 동일한 통계 표본에서 모든 값을 읽고 family 설명은 첫 pool에서만 기록한다.
+
 		pgxdb.VisitPoolMetrics(pool.Stat(), func(metric pgxdb.PoolMetric) {
 			if !ok {
 				return

@@ -18,8 +18,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-// 공급자가 생성을 시작하지 않았다고 확정되는 실패(dial 단계 실패, 공급자의 408·409·429·5xx 응답)만 응답 본문 수신 전에 재전송한다.
-// 헤더 대기 timeout·전송 뒤 연결 끊김은 결과 불명이라 재전송하지 않으며, 그런 실패도 다시 보내는 SDK 자체 재시도는 client 단위로 끈다.
 const (
 	maxCompletionRetries      = 2
 	completionRetryBaseDelay  = 500 * time.Millisecond
@@ -27,7 +25,6 @@ const (
 	maxProviderErrorBodyBytes = 64 << 10
 )
 
-// awaitCompletionRetry는 재전송할 수 있으면 대기 후 nil을, 아니면 반환할 최종 오류를 돌려준다.
 func (c *Client) awaitCompletionRetry(ctx context.Context, req *ai.CompletionRequest, retry int, err error) error {
 	if (req != nil && req.DisableRetries) || retry >= maxCompletionRetries {
 		return err
@@ -68,7 +65,6 @@ func completionRetryDelay(err error, retry int) (time.Duration, bool) {
 
 		if apiErr.Response != nil {
 			if delay, ok := retryAfter(apiErr.Response.Header); ok {
-				// 공급자가 요구한 대기가 상한을 넘으면 기다리지 않고 원래 실패를 반환한다.
 				return delay, delay <= maxCompletionRetryAfter
 			}
 		}
@@ -114,7 +110,6 @@ func providerErrorStatus(err error) int {
 	return 0
 }
 
-// 한도를 넘는 본문은 버려 상태 코드만 남긴다.
 func boundProviderErrorBody(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	resp, err := next(req)
 	if err != nil {

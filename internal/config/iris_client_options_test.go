@@ -117,7 +117,6 @@ func TestIrisClientOptionsRejectUnresolvableH3Host(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	// 초기 DNS 해석 실패를 deny-all로 넘기지 않고 기동 오류로 드러낸다.
 	options, err := (&IrisClientConfig{IrisBaseURL: "https://iris-h3-guard.invalid:31001"}).ClientOptions(
 		ctx,
 		slog.New(slog.DiscardHandler),

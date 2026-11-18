@@ -74,8 +74,6 @@ type appendPrecheck struct {
 	pinned     bool
 }
 
-// 멱등 판정은 process-local session lock과 단일 writer guard를 전제로 한다.
-// 여러 writer가 생기면 원자적 compare-and-append 프로토콜로 다시 설계해야 한다.
 func (r *ValkeyRepository) loadAppendPrecheck(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (appendPrecheck, error) {
 	commands := make([]valkey.Completed, 0, 5)
 
@@ -111,8 +109,6 @@ func (r *ValkeyRepository) loadAppendPrecheck(ctx context.Context, client valkey
 	return decodeAppendBundlePrecheck(results[1:])
 }
 
-// decodeAppendBundlePrecheck는 state와 recent_meta 없이 recent만 있는 번들을 Load와 같은 기준으로 거절한다.
-// 턴과 state 본문은 읽지 않으므로 그 손상은 Load가 잡는다.
 func decodeAppendBundlePrecheck(results []valkey.ValkeyResult) (appendPrecheck, error) {
 	recentMetaValues, err := results[0].AsStrMap()
 	if err != nil && !valkey.IsValkeyNil(err) {
@@ -180,8 +176,6 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 		}
 
 		if !pinned {
-			// 번들 일부만 갱신하면 CommitCompaction만 손대는 state/meta/segments가 먼저 만료되고,
-			// Load가 그 세션을 압축된 적 없는 세션으로 읽어 오류 없이 빈 상태를 돌려준다.
 			for _, key := range SessionBundleKeys(params.SID) {
 				commands = append(commands, builder.Expire().Key(key).Seconds(int64(params.TTLSeconds)).Build())
 			}
@@ -207,9 +201,6 @@ func (r *ValkeyRepository) runAppendExchangeTransaction(
 	return recentLen, nil
 }
 
-// append 본문은 이미 커밋됐으므로 실패를 돌려주면 호출부가 append 실패로 오집계해 managed metadata 증가를 건너뛴다.
-// 실패는 warn만 남기고 throttle에 기록하지 않아 다음 append가 즉시 재시도한다.
-// 성공 시각만 기록해 interval 안의 재호출을 건너뛰며, interval은 TTL/4 이하라 active pointer touch가 굶지 않는다.
 func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client valkey.Client, params AppendParams, now time.Time) {
 	throttleKey := params.RoomID + "\x00" + params.UserID + "\x00" + params.SID
 
@@ -240,7 +231,6 @@ func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client 
 		if getErr != nil && !valkey.IsValkeyNil(getErr) {
 			err = fmt.Errorf("decode active session pointer: %w", getErr)
 		} else if getErr == nil && activeSID == params.SID {
-			// GET과 EXPIRE 사이 active pointer가 바뀌면 다른 live pointer TTL이 한 번 연장될 수 있다.
 			err = client.Do(ctx, client.B().Expire().Key(activeKey).Seconds(int64(params.TTLSeconds)).Build()).Error()
 		}
 	}

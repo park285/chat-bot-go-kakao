@@ -81,7 +81,6 @@ func (c *catalogSnapshot) add(item tossinvest.ListedStock, market tossinvest.Mar
 		c.byName[key] = append(c.byName[key], index)
 	}
 
-	// 공급자가 실제로 구분 기호를 쓰는 심볼에 한해서만 다른 구분 표기를 찾습니다.
 	if strings.ContainsAny(symbol, ".-") {
 		key := symbolVariantKey(symbol)
 
@@ -102,7 +101,6 @@ func (c *catalogSnapshot) search(query string, aliases stockSearchAliases) []Res
 		return exact
 	}
 
-	// 공식명 내부의 우선주·코스닥 등 투자 대상 표현을 추가 검색 조건과 혼동하지 않습니다.
 	grouped := bracketedStockFilters(query)
 	if len(grouped.filters) > 0 {
 		if exact := c.exactQualifiedStocks(grouped); len(exact) > 0 {
@@ -224,7 +222,6 @@ func matchesStockTerm(name, term string) bool {
 }
 
 func normalizeStockRune(r rune) rune {
-	// 전각 ASCII와 수학용 마이너스를 같은 표기로 읽되 부호 자체는 보존합니다.
 	if r >= '！' && r <= '～' {
 		r -= '！' - '!'
 	}

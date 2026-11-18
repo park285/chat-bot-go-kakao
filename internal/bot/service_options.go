@@ -116,15 +116,14 @@ type ImageOptions struct {
 }
 
 type SessionManagementOptions struct {
-	Catalog            sessioncmd.Catalog  // 필수: nil이면 NewService가 거절한다
-	MetadataRepo       sessionMetadataRepo // nil이면 메타데이터 비활성화
-	SessionMaxCount    int                 // 유저별 세션 최대 수
-	SessionMaxListSize int                 // 세션 목록 최대 항목 수
-	SessionMaxPinned   int                 // 핀 세션 최대 수
-	DefaultChatModel   string              // 시스템 기본 모델
+	Catalog            sessioncmd.Catalog
+	MetadataRepo       sessionMetadataRepo
+	SessionMaxCount    int
+	SessionMaxListSize int
+	SessionMaxPinned   int
+	DefaultChatModel   string
 }
 
-// StructuredOutputOptions는 질문 답변의 유일한 경로인 structured output의 schema와 renderer다. 둘 다 필수다.
 type StructuredOutputOptions struct {
 	StructuredOutputSchema   map[string]any
 	StructuredOutputRenderer structuredOutputRenderer
@@ -195,7 +194,6 @@ func validateServiceOptions(opts *Options) error {
 }
 
 func validateWorkerOptions(opts *Options) error {
-	// 시간 예산과 보존 기간은 config가 기본값과 검증을 소유한다. 0 이하를 여기서 조용히 바꾸지 않고 거절한다.
 	if opts.AIUsageRetentionDays <= 0 {
 		return errors.New("ai usage retention days must be positive")
 	}

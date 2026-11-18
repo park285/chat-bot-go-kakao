@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# miniredis에 없는 Valkey 명령(DELIFEQ, SET IFEQ)의 서버 의미를 검증하는 시험용 일회용 Valkey다(rootless podman).
 set -euo pipefail
 
 VALKEY_TEST_CONTAINER=""
-# internal/testsupport/valkeytest의 ownerSentinelKey와 같아야 한다. 시험은 FLUSHDB 전에 이 key의 토큰을 확인한다.
 VALKEY_TEST_OWNER_SENTINEL_KEY="ci:ephemeral-valkey:owner-token"
 
 cleanup_ephemeral_valkey() {
@@ -14,7 +12,6 @@ cleanup_ephemeral_valkey() {
   unset TEST_VALKEY_ADDR TEST_VALKEY_OWNER_TOKEN
 }
 
-# 반드시 메인 셸에서 호출해야 한다. 정리 trap과 VALKEY_TEST_CONTAINER 상태가 이 셸에만 남는다.
 start_ephemeral_valkey() {
   local image="$1"
   local container_prefix="$2"
@@ -27,7 +24,6 @@ start_ephemeral_valkey() {
 
   VALKEY_TEST_CONTAINER="${container_prefix}-$$-${RANDOM}"
   echo "[pre-push] starting ephemeral valkey image=${image} container=${VALKEY_TEST_CONTAINER}"
-  # 다른 플랫폼 이미지가 같은 digest로 로컬에 있어도 에뮬레이션으로 돌지 않도록 호스트 플랫폼을 명시한다.
   local platform
   platform="$(podman info --format '{{.Host.OS}}/{{.Host.Arch}}')"
   podman run -d --rm --name "${VALKEY_TEST_CONTAINER}" \
@@ -62,7 +58,6 @@ start_ephemeral_valkey() {
     echo "[pre-push] failed to generate bounded hexadecimal valkey ownership token" >&2
     exit 1
   }
-  # valkey-cli는 오류 응답에도 0으로 끝나므로 응답 본문으로 성공을 확인한다.
   set_reply="$(printf '%s' "${owner_token}" \
     | podman exec -i "${VALKEY_TEST_CONTAINER}" valkey-cli -x SET "${VALKEY_TEST_OWNER_SENTINEL_KEY}")"
   if [[ "${set_reply}" != "OK" ]]; then

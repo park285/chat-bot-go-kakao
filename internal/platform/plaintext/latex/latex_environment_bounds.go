@@ -2,9 +2,6 @@ package latex
 
 import "strings"
 
-// EnvironmentEnds는 입력의 모든 \begin 위치에서 짝이 맞는 \end와 이어진 첨자가 끝나는 바이트 위치를 한 번의 순회로 계산한다.
-// 이름이 어긋나거나 깊이 제한을 넘거나 첨자 구문이 맞지 않는 환경은 결과에 넣지 않으며 입력을 변경하지 않는다.
-// 닫히지 않은 \begin마다 끝까지 다시 훑지 않으므로 반복 입력에서도 비용이 입력 길이에 비례한다.
 func EnvironmentEnds(input string) map[int]int {
 	scan := environmentScan{input: input, ends: make(map[int]int)}
 
@@ -37,7 +34,6 @@ type environmentScan struct {
 	stack []openEnvironment
 }
 
-// command는 start의 \begin·\end를 처리하고 다음 순회가 이어질 위치의 직전 위치를 반환한다.
 func (s *environmentScan) command(start int, prefix string) int {
 	p := mathParser{input: s.input, pos: start + len(prefix)}
 

@@ -23,7 +23,6 @@ func (r *Renderer) drawMiniPrice(p *charts.Painter, candles []CandlePoint) {
 
 	p.DashedLineStroke([]charts.Point{{X: 0, Y: baseline}, {X: p.Width(), Y: baseline}}, cardTheme.grid, 1, []float64{4, 4})
 
-	// 표시 구간 시작 종가 대비 손익으로 색을 나누고, 교차점에서 선과 음영을 함께 분리합니다.
 	for index := 1; index < len(points); index++ {
 		previous := candles[index-1].Close - candles[0].Close
 		current := candles[index].Close - candles[0].Close

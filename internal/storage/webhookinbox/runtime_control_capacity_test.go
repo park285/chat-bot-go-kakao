@@ -68,9 +68,12 @@ func TestRuntimeFinalizerUsesReserveWithoutReplayingUnknownOutcome(t *testing.T)
 		t.Fatalf("ordinary query while reserve is free = %v", queryErr)
 	}
 
-	finish(JobOutcomeUnknown)
+	waitForSettlement := observeInboxSettlement(t, db)
 
-	waitForUnknownInboxReview(t, db, "message:control-reserve")
+	finish(JobOutcomeUnknown)
+	waitForSettlement("message:control-reserve")
+
+	assertUnknownInboxReview(t, db, "message:control-reserve")
 
 	held.Release()
 
@@ -101,30 +104,16 @@ func newReservedInboxPool(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool) {
 	return db, pool
 }
 
-func waitForUnknownInboxReview(t *testing.T, db *pgxpool.Pool, messageID string) {
+func assertUnknownInboxReview(t *testing.T, db *pgxpool.Pool, messageID string) {
 	t.Helper()
 
-	deadline := time.Now().Add(2 * time.Second)
+	var status, reason string
 
-	for {
-		var status, reason string
+	if err := db.QueryRow(t.Context(), "SELECT status, COALESCE(terminal_reason, '') FROM iris_webhook_inbox WHERE message_id=$1", messageID).Scan(&status, &reason); err != nil {
+		t.Fatal(err)
+	}
 
-		if err := db.QueryRow(t.Context(), "SELECT status, COALESCE(terminal_reason, '') FROM iris_webhook_inbox WHERE message_id=$1", messageID).Scan(&status, &reason); err != nil {
-			t.Fatal(err)
-		}
-
-		if status == "manual_review" {
-			if reason != string(JobOutcomeUnknown) {
-				t.Fatalf("manual review reason = %q", reason)
-			}
-
-			return
-		}
-
-		if time.Now().After(deadline) {
-			t.Fatalf("finalizer did not settle through reserve: status=%q", status)
-		}
-
-		time.Sleep(5 * time.Millisecond)
+	if status != "manual_review" || reason != string(JobOutcomeUnknown) {
+		t.Fatalf("settled inbox = %q, %q; want manual review for unknown outcome", status, reason)
 	}
 }

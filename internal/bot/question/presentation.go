@@ -11,10 +11,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 )
 
-// StatusSnapshot은 독립 조회한 질문 설정과 사용량의 표시값이다.
 type StatusSnapshot struct{ Thread, Image, Usage string }
 
-// RenderDashboard는 template과 help 표시 규칙으로 조회 결과를 렌더링한다.
 func RenderDashboard(messages *messageprovider.Provider, meta *types.MessageContext, includeHelp bool, status StatusSnapshot) string {
 	name := SanitizedStatusName(meta)
 	help := questionhelp.Plaintext()
@@ -43,7 +41,6 @@ func RenderDashboard(messages *messageprovider.Provider, meta *types.MessageCont
 	)
 }
 
-// OnOff는 thread reply 설정의 표시 문자열을 반환한다.
 func OnOff(enabled bool) string {
 	if enabled {
 		return "ON"
@@ -52,7 +49,6 @@ func OnOff(enabled bool) string {
 	return "OFF"
 }
 
-// SanitizedStatusName은 제어 문자와 bidi 문자를 제거하고 표시 이름을 40 rune으로 제한한다.
 func SanitizedStatusName(meta *types.MessageContext) string {
 	if meta == nil {
 		return "사용자"

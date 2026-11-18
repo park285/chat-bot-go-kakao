@@ -14,8 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// ClientRequestID는 canonical message identity·phase·ordinal만으로 ID를 만든다.
-// 정본 message ID가 없으면 빈 값을 반환하며 전송 경계가 이를 거절한다.
 func ClientRequestID(meta *types.MessageContext, phase string, ordinal int) string {
 	if meta == nil {
 		return ""
@@ -34,12 +32,10 @@ func ClientRequestID(meta *types.MessageContext, phase string, ordinal int) stri
 	return candidate
 }
 
-// AnswerClientRequestID는 생성 답변의 고정 phase와 ordinal을 사용한다.
 func AnswerClientRequestID(meta *types.MessageContext) string {
 	return ClientRequestID(meta, "answer", 0)
 }
 
-// ArtifactClientRequestID는 기존 파일 전송 계약의 format·이름·내용 hash를 보존한다. 입력이 nil이면 빈 값이다.
 func ArtifactClientRequestID(meta *types.MessageContext, prepared *artifact.Prepared) string {
 	if meta == nil || prepared == nil {
 		return ""
@@ -68,7 +64,6 @@ func ArtifactClientRequestID(meta *types.MessageContext, prepared *artifact.Prep
 	}, ":")
 }
 
-// ImageClientRequestID와 hash·seed 형식이 달라 서로 바꿔 쓸 수 없다.
 func DrawImageClientRequestID(meta *types.MessageContext, payload string) string {
 	if meta == nil {
 		return ""
@@ -104,7 +99,6 @@ func ImageClientRequestID(meta *types.MessageContext, imageData []byte) string {
 	return strings.Join([]string{"chatbotgo", stringutil.TruncatedLogHash(seed), "image", stringutil.TruncatedLogHash(hex.EncodeToString(sum[:]))}, ":")
 }
 
-// 이미지 바이트는 복사해 호출자 버퍼와 분리한다.
 func ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType string) types.ImageReplyCommand {
 	if meta == nil {
 		return types.ImageReplyCommand{ImageData: append([]byte(nil), imageData...), MIMEType: mimeType}
@@ -121,7 +115,6 @@ func ImageReplyCommand(meta *types.MessageContext, imageData []byte, mimeType st
 	}
 }
 
-// 하나라도 비면 빈 값을 돌려 전송 경계에서 거절되게 하며, 식별자가 있는 일부만으로 batch ID를 만들지 않는다.
 func BatchClientRequestID(commands []types.ImageReplyCommand) string {
 	ids := make([]string, 0, len(commands))
 
@@ -143,9 +136,6 @@ func BatchClientRequestID(commands []types.ImageReplyCommand) string {
 	return "batch-" + hex.EncodeToString(sum[:])
 }
 
-// ContentReplyIdentity는 이미지·파일 재전송 ID의 canonical seed다.
-// 기존 ID와 호환되도록 "canonical" 접두사를 유지한다. 호출자는 nil이 아닌 metadata를 전달하고 결과를 hash한다.
-// 정본 message ID가 없으면 빈 값을 반환한다.
 func ContentReplyIdentity(meta *types.MessageContext) string {
 	canonicalMessageID := strings.TrimSpace(meta.CanonicalMessageID)
 	if canonicalMessageID == "" {

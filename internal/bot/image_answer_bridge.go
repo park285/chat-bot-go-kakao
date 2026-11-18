@@ -50,7 +50,6 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 				return ai.CompletionResult{}, fmt.Errorf("prepare image and video question: %w", err)
 			}
 
-			// 이미지 분석은 질문 답변의 후처리 단계를 거치지 않는다.
 			return engine.Complete(ctx, meta, parse.CommandAskImage, &req, botanswer.CompletionSteps{})
 		})
 		if err != nil {

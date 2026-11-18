@@ -66,7 +66,6 @@ func TestHandleNickSearchCommandSearchErrorIsLookupFailedNotNotFound(t *testing.
 func TestConfirmedCurrentNicknameFromHistoryIgnoresOldOnlyLatest(t *testing.T) {
 	t.Parallel()
 
-	// 최신 이벤트의 NewNickname이 비면(old-only) 현재 닉을 알 수 없으므로 빈 문자열.
 	oldOnlyLatest := []NicknameHistoryEntry{
 		{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200},
 		{OldNickname: "더과거", NewNickname: testPastNickname, Timestamp: 100},
@@ -103,7 +102,6 @@ func TestResolveNickSearchCurrentNicknamesIgnoresMissingMatch(t *testing.T) {
 func TestNickSearchSourceLabelOmitsPastWhenCurrent(t *testing.T) {
 	t.Parallel()
 
-	// 현재 닉으로도 매칭된 사용자는 "이전 닉 '<현재닉>'" 모순 라벨을 생략한다.
 	if got := nickSearchSourceLabel([]NickSearchSource{NickSearchSourceCurrent, NickSearchSourcePast}, testCurrentNick); got != "현재 닉" {
 		t.Fatalf("label(current+past) = %q, want '현재 닉'", got)
 	}
@@ -112,7 +110,6 @@ func TestNickSearchSourceLabelOmitsPastWhenCurrent(t *testing.T) {
 		t.Fatalf("label(past) = %q, want past label", got)
 	}
 
-	// 고정닉 라벨은 현재 닉과 함께여도 유지한다(모순이 아니므로).
 	if got := nickSearchSourceLabel([]NickSearchSource{NickSearchSourceCurrent, NickSearchSourceDesignated}, "카푸치노"); got != "현재 닉, 고정닉 '카푸치노'" {
 		t.Fatalf("label(current+designated) = %q", got)
 	}
@@ -140,7 +137,6 @@ func TestCollectNickSearchMatchesFetchesMembersOnce(t *testing.T) {
 		t.Fatalf("matches = %#v, want user 222 with current 딴사람", matches)
 	}
 
-	// 멤버 목록은 ListMembers로 한 번만 가져오고, ListMembersByUserID는 호출하지 않는다.
 	if stub.listMembersCalls != 1 {
 		t.Fatalf("ListMembers calls = %d, want 1", stub.listMembersCalls)
 	}
@@ -170,7 +166,6 @@ func TestCollectNickSearchMatchesDesignatedIsolatedByRoom(t *testing.T) {
 		t.Fatalf("matches = %#v, want single user 777", matches)
 	}
 
-	// 다른 방에만 등록된 고정닉은 이 방에서 검색되지 않는다(방별 격리).
 	leaked, ok := ctrl.collectNickSearchMatches(t.Context(), &types.MessageContext{RoomID: testRoomID}, "남의방고정닉")
 	if !ok {
 		t.Fatal("collectNickSearchMatches() ok = false, want true")
@@ -209,10 +204,10 @@ func TestCollectNickSearchMatchesOldOnlyLatestLeavesCurrentUnknown(t *testing.T)
 	t.Parallel()
 
 	stub := &stubProfileLookup{
-		members: nil, // 검색 대상이 현재 방에 없음
+		members: nil,
 		searchResults: []NicknameLookupResult{
 			{UserID: "222", History: []NicknameHistoryEntry{
-				{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200}, // old만 있는 최신 항목
+				{OldNickname: testPastNickname, NewNickname: "", Timestamp: 200},
 				{OldNickname: "더과거", NewNickname: testPastNickname, Timestamp: 100},
 			}},
 		},
@@ -224,7 +219,6 @@ func TestCollectNickSearchMatchesOldOnlyLatestLeavesCurrentUnknown(t *testing.T)
 		t.Fatal("collectNickSearchMatches() ok = false, want true")
 	}
 
-	// 최신 이벤트가 old-only라 현재 닉을 알 수 없음 → 과거닉이 현재 닉 자리로 새지 않아야 한다.
 	if len(matches) != 1 || matches[0].CurrentNick != "" {
 		t.Fatalf("matches = %#v, want user 222 with empty CurrentNick", matches)
 	}

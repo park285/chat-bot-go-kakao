@@ -27,7 +27,6 @@ func TestChatbotgoRedeployFlowInfraOnlyOnFreshHostKeepsBotMasked(t *testing.T) {
 		t.Fatalf("--infra-only on a fresh host must leave the bot masked and not started:\n%s", strings.Join(events, "\n"))
 	}
 
-	// state에는 후보 image가 남지만 bot은 배포된 적이 없다(mask). restore 준비를 다시 하는 --infra-only는 허용해야 한다.
 	f.mustDeployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInfraOnly}, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
 
 	image := "sha256:" + chatbotgoFlowOldImage
@@ -45,7 +44,6 @@ func TestChatbotgoRedeployFlowInfraOnlyOnFreshHostKeepsBotMasked(t *testing.T) {
 	}
 }
 
-// app-only가 postgres unit 변경을 설치하면 다음 postgres 재시작(kill·재부팅)이 검증 없이 그 변경을 적용한다.
 func TestChatbotgoRedeployFlowAppOnlyRefusesPostgresUnitChange(t *testing.T) {
 	t.Parallel()
 

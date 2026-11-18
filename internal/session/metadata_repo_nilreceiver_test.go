@@ -20,7 +20,6 @@ func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
 
 	ctx := t.Context()
 
-	// nil receiver 호출 시 pool 역참조로 panic이 발생해야 한다.
 	calls := []struct {
 		name string
 		fn   func() error

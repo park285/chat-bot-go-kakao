@@ -49,8 +49,6 @@ func TestSessionKeyBuildersTrimBehavior(t *testing.T) {
 	}
 }
 
-// PinnedKey는 sessionID를 trim하지 않는다. 운영 데이터의 기준이 이 동작이므로
-// (memoryv2 repo_commit/append/delete가 동일하게 사용) trim 도입 시 기존 pinned 키가 orphan된다.
 func TestPinnedKeyNoTrim(t *testing.T) {
 	t.Parallel()
 

@@ -24,11 +24,8 @@ func TestResolveWebhookInboxDeadConcurrentSameOperatorIsNoOpAfterLock(t *testing
 
 	firstResult := readDeadResolutionRows(t, first)
 
-	var secondPID int
-
-	if err := second.QueryRow(t.Context(), `SELECT pg_backend_pid()`).Scan(&secondPID); err != nil {
-		t.Fatal(err)
-	}
+	firstPID := first.Conn().PgConn().PID()
+	secondPID := second.Conn().PgConn().PID()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -48,7 +45,7 @@ func TestResolveWebhookInboxDeadConcurrentSameOperatorIsNoOpAfterLock(t *testing
 		group.Wait()
 	}()
 
-	waitForDeadResolutionLock(t, db, secondPID)
+	waitForDeadResolutionLock(t, db, firstPID, secondPID)
 
 	if err := first.Commit(t.Context()); err != nil {
 		t.Fatal(err)
@@ -67,25 +64,21 @@ func TestResolveWebhookInboxDeadConcurrentSameOperatorIsNoOpAfterLock(t *testing
 	}
 }
 
-func waitForDeadResolutionLock(t *testing.T, db *pgxpool.Pool, pid int) {
+func waitForDeadResolutionLock(t *testing.T, db *pgxpool.Pool, holder, waiter uint32) {
 	t.Helper()
 
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	for {
 		var locked bool
 
-		if err := db.QueryRow(t.Context(), `
-			SELECT COALESCE(wait_event_type = 'Lock', false) FROM pg_stat_activity WHERE pid = $1`, pid,
-		).Scan(&locked); err != nil {
-			t.Fatal(err)
+		if err := db.QueryRow(ctx, `SELECT $1::integer = ANY(pg_blocking_pids($2))`, holder, waiter).Scan(&locked); err != nil {
+			t.Fatalf("waiting for backend %d to block on %d: %v", waiter, holder, err)
 		}
 
 		if locked {
 			return
 		}
-
-		time.Sleep(time.Millisecond)
 	}
-
-	t.Fatal("concurrent resolution did not wait for the first transaction's row lock")
 }

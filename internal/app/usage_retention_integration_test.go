@@ -225,7 +225,6 @@ func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
 	}
 }
 
-// image_quota_usage.used_date는 KST 날짜다. UTC 날짜로 경계를 자르면 KST 자정 직후 하루치가 남는다.
 func TestPruneBeforeRemovesAgedImageQuotaRowsAtKSTBoundaryIntegration(t *testing.T) {
 	db := newUsageRetentionTestPool(t)
 	before := time.Date(2026, time.July, 18, 15, 30, 0, 0, time.UTC)

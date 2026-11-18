@@ -5,7 +5,6 @@ set +x
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${ROOT_DIR}/scripts/ci/lib/ephemeral-postgres.sh"
 
-# 고정 auth DB·role을 검증하므로 외부 서버나 다른 테스트의 클러스터는 재사용하지 않는다.
 if [[ -n "${TEST_DATABASE_URL:-}" || -n "${CHATBOTGO_DB_TEST_CONTAINER:-}" ]]; then
   echo 'Run this test without an inherited database target.' >&2
   exit 1
@@ -217,7 +216,6 @@ REVOKE CONNECT ON DATABASE chatbot FROM chatbot_pgbouncer_auth;
 SQL
 bootstrap
 
-# 알 수 없는 동일 이름 DB는 비어 있어도 소유권 표식 없이 인수하지 않는다.
 sql postgres <<'SQL'
 DROP DATABASE chatbot_auth;
 CREATE DATABASE chatbot_auth;

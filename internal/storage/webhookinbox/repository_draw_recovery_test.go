@@ -48,7 +48,6 @@ func TestRuntimeDrawStaleClaimUsesDurableEvidence(t *testing.T) {
 		store: repo, config: config, logger: config.Logger,
 		outcomes: make(map[workerpool.JobOutcome]uint64), transitions: make(map[TransitionKind]uint64), deadReasons: make(map[DeadReason]uint64),
 	}
-	// maintenance와 claim 사이에 만료된 행도 실제 submit의 나이 검사에서 처리한다.
 	runtime.submit(t.Context(), item)
 	assertDrawRecoveryState(t, db, "manual_review", "outcome_unknown")
 
@@ -248,7 +247,6 @@ func TestDrawRecoveryBatchRollsBackRefundAndEarlierMetadataGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// pending metadata가 먼저 갱신된 뒤 unknown metadata 누락으로 전체 batch를 되돌려야 한다.
 	if _, err := db.Exec(t.Context(), `DELETE FROM chatbot_webhook_inbox_metadata WHERE inbox_id=$1`, unknown.ID); err != nil {
 		t.Fatal(err)
 	}

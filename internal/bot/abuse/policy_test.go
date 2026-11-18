@@ -20,8 +20,8 @@ func TestNextMuteDuration_ExponentialBackoffWithCap(t *testing.T) {
 		{muteCount: 2, want: 10 * time.Minute},
 		{muteCount: 3, want: 20 * time.Minute},
 		{muteCount: 4, want: 40 * time.Minute},
-		{muteCount: 5, want: time.Hour},   // 80m이지만 60m 상한에 걸림
-		{muteCount: 100, want: time.Hour}, // 오버플로 없이 안전
+		{muteCount: 5, want: time.Hour},
+		{muteCount: 100, want: time.Hour},
 	}
 
 	for _, tc := range cases {

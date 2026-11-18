@@ -6,7 +6,7 @@ ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되�
 
 - `internal/agentmemory`, `internal/memcapture`와 Gemini memory extraction
 - 장기기억 recall/capture/prune worker와 관련 metric, prompt, command, admin surface, benchmark
-- `LONG_TERM_MEMORY_ENABLED`, `MEMORY_*`, memory index 설정과 worker profile의 `capture_pool`. `LONG_TERM_MEMORY_ENABLED`와 제거 직전 로더가 읽던 `MEMORY_*` 12개 키(합계 13개)는 읽지 않습니다. 존재 기준 거절 가드는 2026-10-06 chatbotgo 운영 원천(stack-secrets master, kt032 `bot.env`·`common.env`, 운영 컨테이너 env, worker profile)에서 키 0건을 확인한 뒤 삭제했습니다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+- `LONG_TERM_MEMORY_ENABLED`, `MEMORY_*`, memory index 설정과 worker profile의 `capture_pool`. `LONG_TERM_MEMORY_ENABLED`와 제거 직전 로더가 읽던 `MEMORY_*` 12개 키(합계 13개)는 읽지 않습니다. 존재 기준 거절 가드는 2026-10-06 chatbotgo 운영 원천(stack-secrets master, kt032 `bot.env`·`common.env`, 운영 컨테이너 env, worker profile)에서 키 0건을 확인한 뒤 삭제했습니다.
 - `memories`, `memory_capture_runs`, `user_preferences.memory_enabled`
 - `question_reply_outbox.capture_thread_id`, `question_reply_outbox.memory_enabled`
 - 장기기억 전용 `pg_trgm` extension
@@ -22,7 +22,7 @@ ChatBotGo worker profile은 stack worker contract v1(`contract_version: 1`)과 `
 - bounded worker admission과 shutdown drain
 - Valkey `chatbot:writer-guard` single-writer
 - 현 세션의 memoryv2 bundle·pin marker 수명은 유지하며, 과거 bare transcript key 정리 호출은 퇴역했습니다.
-- thread 이미지는 Iris graft 경로로 thread를 보존해 보냅니다. 운영에서 `true`로 운용하던 `IMAGE_THREAD_GRAFT_READY` rollout flag는 삭제했고 더 이상 읽지 않습니다(DEC-20260926-chatbotgo-rollout-flags-retirement).
+- thread 이미지는 Iris graft 경로로 thread를 보존해 보냅니다. 운영에서 `true`로 운용하던 `IMAGE_THREAD_GRAFT_READY` rollout flag는 삭제했고 더 이상 읽지 않습니다.
 - `/etc/stack-secrets/chatbotgo` production static-secret 경로
 
 ## 검증

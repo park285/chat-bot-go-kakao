@@ -11,8 +11,6 @@ type analyticsReader interface {
 	Read(context.Context, string) (analytics.Snapshot, error)
 }
 
-// NewAnalyticsHandler는 기존 viewer 권한 뒤에 제한된 기간의 수치 집계만 제공합니다.
-// 원시 metric·공급자 주소·사용자 식별자는 이 응답에 포함하지 않습니다.
 func NewAnalyticsHandler(authorizer *Authorizer, reader analyticsReader) http.Handler {
 	return authorizer.Wrap(RoleViewer, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 )
 
-// Worker ID는 설정과 executor 등록에서 같은 정본을 사용한다.
 const (
 	WorkerWebhookInbox = "webhook_inbox"
 	WorkerCommand      = "command"
@@ -22,8 +21,6 @@ const (
 	WorkerCompaction   = "compaction"
 )
 
-// BotWorkerIdentity는 bot binary가 소유한 worker profile identity를 반환한다.
-// 호출자가 WorkerIDs를 바꿔도 다른 호출에 번지지 않도록 매 호출 새 슬라이스를 만든다.
 func BotWorkerIdentity() workercontract.Identity {
 	return workercontract.Identity{
 		Service:   "chatbotgo",
@@ -72,7 +69,6 @@ type poolSettings struct {
 	FinalizeConcurrency int   `json:"finalize_concurrency"`
 }
 
-// BotWorkerProfile은 strict common profile과 service-owned settings를 묶는다.
 type BotWorkerProfile struct {
 	Loaded       workercontract.LoadedProfile
 	WebhookInbox webhookInboxSettings
@@ -114,7 +110,6 @@ func validateBotWorkerProfile(profile *BotWorkerProfile) error {
 	workers := profile.Loaded.Profile.Workers
 	problems := validateWorkerShapes(workers)
 
-	// draw 이외의 워커는 admission과 executor를 함께 중단하는 계약이 없어 비활성 프로필을 거부한다.
 	for workerID, worker := range workers {
 		if workerID != WorkerDraw && !worker.Executor.Enabled {
 			problems = append(problems, workerID+".executor.enabled must be true; disabled workers are not supported")
@@ -164,7 +159,6 @@ func validateWorkerShapes(workers map[string]workercontract.WorkerProfile) []str
 func validateProfileValueBounds(profile *BotWorkerProfile) []string {
 	problems := validatePositiveDurations(profile)
 
-	// pgstore 생성 검증과 같은 기준이다: 종단 보존은 Iris admission 보존보다 길어야 한다.
 	minTerminalRetentionMS := iris.ReplyAdmissionRetention.Milliseconds() + 1
 	maxTerminalRetentionMS := (30 * 24 * time.Hour).Milliseconds()
 
@@ -276,8 +270,6 @@ func validateWebhookRelationships(profile *BotWorkerProfile, workers map[string]
 	return problems
 }
 
-// maximumProcessingEnvelopeMS는 inbox 큐·handler 다음에 시작하는 자식 작업과
-// 예약된 finalizer의 대기·정산까지 포함한다. 부모 취소는 managed child에 전파되지 않는다.
 func maximumProcessingEnvelopeMS(profile *BotWorkerProfile, workers map[string]workercontract.WorkerProfile) int64 {
 	inbox := workers[WorkerWebhookInbox]
 	inboxRun := *inbox.Queue.MaxAge.Milliseconds + *inbox.Executor.AttemptTimeout.Milliseconds
@@ -290,14 +282,12 @@ func maximumProcessingEnvelopeMS(profile *BotWorkerProfile, workers map[string]w
 	summary := *workers[WorkerSummary].Queue.MaxAge.Milliseconds + *workers[WorkerSummary].Executor.AttemptTimeout.Milliseconds +
 		finalizerEnvelopeMS(profile.Summary.CleanupTimeoutMS+profile.WebhookInbox.CleanupTimeoutMS, finalizerCapacity(profile, WorkerSummary), profile.Summary.FinalizeConcurrency)
 
-	// 마지막으로 끝나는 child callback은 inbox DB 정산도 동기 실행한다.
-	// 다른 callback의 inbox 정산 대기까지 같은 finalizer 예약 용량으로 계산한다.
 	return min(int64((24*time.Hour)/time.Millisecond)+1, inboxRun+max(inboxFinalize, command, draw, summary)+profile.WebhookInbox.CleanupTimeoutMS)
 }
 
 func finalizerEnvelopeMS(timeoutMS int64, capacity, concurrency int) int64 {
 	if concurrency < 1 || capacity < concurrency || timeoutMS < 1 {
-		return 0 // 별도 설정 검증에서 거부한다.
+		return 0
 	}
 
 	batches := int64(1 + (capacity-1)/concurrency)
@@ -311,7 +301,6 @@ func finalizerEnvelopeMS(timeoutMS int64, capacity, concurrency int) int64 {
 	return batches * timeoutMS
 }
 
-// 예약은 대기 작업과 실행 중 작업을 모두 소유하며 finalizer 배치 수도 같은 용량으로 계산한다.
 func finalizerCapacity(profile *BotWorkerProfile, workerID string) int {
 	worker := profile.Loaded.Profile.Workers[workerID]
 	capacity := profile.WebhookInbox.PrefetchCapacity

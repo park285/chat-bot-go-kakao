@@ -7,6 +7,12 @@
 
 ## 미출시
 
+- 결정 기록과 완료된 계획·검토·검증 자료를 폐기했습니다. 과거 결정은 Git 이력에서, 보존한 장애 기록은 `docs/incidents/`에서 확인할 수 있습니다.
+- **주석 금지:** 기계 지시문을 뺀 Go·SQL·shell·Python 주석과 doc 주석을 지웠습니다. checksum 원장에 묶인 적용된 migration 30개는 `scripts/ci/sql-immutable-migrations.txt`에 두고 바이트를 유지합니다. pre-push gate가 `bash scripts/ci/verify-tools.sh scan`으로 강제합니다.
+- **형식 검증:** `verification/tla/WebhookInbox/`이 webhook inbox 파티션 처리를 TLC로 검사합니다. `WebhookInboxBug.cfg`는 DB 시계가 역행하면 같은 파티션의 두 행이 동시에 처리되는 현재 SQL의 반례를 보존하며 gate에서는 실행하지 않습니다.
+- **테스트:** 실제 시간을 기다리던 `time.Sleep` 26곳을 synctest·채널 동기화로 바꾸고 reset 명령 해석 fuzz 대상을 추가했습니다.
+- **런타임 검증:** `scripts/verify/chatbotgo-runtime.sh`가 실제 봇·migrator를 일회용 PostgreSQL·Valkey로 구동하고, `docs/feature-map/`이 기능별 검증 경계를 정리합니다.
+
 ## v12.0.0 - 2026-11-18
 
 - **게시 의존성:** source·checksum을 검증한 Iris SDK `v5.2.1`, shared root `v2.25.0`, openai `v1.0.1`, postgres `v1.0.2`, transport `v1.0.1`을 고정합니다. core `v1.0.0`은 유지하며 workspace 대체 없이 빌드합니다.

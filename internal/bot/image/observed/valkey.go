@@ -37,7 +37,6 @@ redis.call('PEXPIRE', KEYS[1], ARGV[2])
 return 1
 `
 
-// observedStoreLua는 EVALSHA를 먼저 보내고 NOSCRIPT일 때만 valkey-go가 본문 EVAL로 다시 보낸다.
 var observedStoreLua = valkey.NewLuaScript(observedStoreScript)
 
 const observedIndexKey = KeyPrefix + "index"

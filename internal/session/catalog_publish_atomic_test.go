@@ -190,8 +190,6 @@ func TestSetActiveSessionWrongTypeKeepsPreviousPointer(t *testing.T) {
 	}
 }
 
-// unknownEvalClient는 스크립트가 실제로 실행된 호출(EVALSHA 또는 NOSCRIPT 뒤의 EVAL)의 응답만
-// 결과 불명으로 바꾼다. NOSCRIPT는 실행되지 않은 응답이라 그대로 돌려줘 valkey-go가 EVAL로 넘어가게 한다.
 type unknownEvalClient struct {
 	valkey.Client
 
@@ -238,7 +236,6 @@ func TestSetActiveSessionReusesServerScriptCache(t *testing.T) {
 		}
 	}
 
-	// 첫 호출은 서버에 스크립트가 없어 EVALSHA가 NOSCRIPT로 끝나고 EVAL로 등록한다. 두 번째 호출은 EVALSHA만 보낸다.
 	if want := []string{"EVALSHA", "EVAL", "EVALSHA"}; !slices.Equal(recorder.commands, want) {
 		t.Fatalf("script commands = %v, want %v", recorder.commands, want)
 	}
