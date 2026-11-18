@@ -184,6 +184,7 @@ podman --remote=false unshare chown 10001:10001 "$fixture/pooler-tls/server.key"
 start_pooler() {
   podman --remote=false run -d --name "$pooler" --pull=never --platform="linux/$architecture" --security-opt label=disable \
     --network "$network:ip=172.24.255.254,alias=chatbotgo-pgbouncer" \
+    --add-host=chatbotgo-unpublished.invalid:172.24.255.254 \
     --read-only --read-only-tmpfs=false --tmpfs /tmp:rw,size=16m,mode=1777,noexec,nosuid,nodev \
     --cap-drop=all --security-opt no-new-privileges --memory=128m --pids-limit=64 --ulimit nofile=1024:1024 \
     --mount "type=bind,src=$fixture/pgbouncer.ini,dst=/etc/pgbouncer/pgbouncer.ini,readonly" \
@@ -217,27 +218,18 @@ runtime_check() {
   echo 'PASS actual pooled runtime-check' | tee -a "$diagnostics/result.log"
 }
 check_startup_dns_readiness() {
-  local pooler_pid
-  pooler_pid="$(podman --remote=false inspect --format '{{.State.Pid}}' "$pooler")"
-  [[ "$pooler_pid" =~ ^[1-9][0-9]*$ ]] || { echo 'Pooler network namespace is unavailable.' >&2; return 1; }
-  # fixture의 pooler netns만 막으므로 실패 시에도 container 정리가 이 규칙을 회수한다.
-  podman --remote=false unshare nsenter -t "$pooler_pid" -n nft -f - <<'NFT'
-table inet pgbouncer_startup_dns_test {
-  chain output {
-    type filter hook output priority -300; policy accept;
-    udp dport 53 reject
-    tcp dport 53 reject with tcp reset
-  }
-}
-NFT
+  local unpublished=chatbotgo-unpublished.invalid
+  # hosts 조회와 Unix peer 성공만으로는 frontend의 DNS 공개를 증명할 수 없다.
+  podman --remote=false exec "$pooler" getent hosts "$unpublished" >/dev/null
   podman --remote=false exec "$pooler" psql -X -w -h /tmp -p 6432 -U pgbouncer -d pgbouncer -Atc 'SHOW VERSION' >/dev/null
-  if podman --remote=false exec "$pooler" /usr/local/bin/pgbouncer-startup-health chatbotgo-pgbouncer postgres >"$fixture/dns-health.log" 2>&1; then
-    echo 'Startup health accepted an unavailable DNS path.' >&2; return 1
+  if podman --remote=false exec "$pooler" /usr/local/bin/pgbouncer-startup-health "$unpublished" postgres >"$fixture/dns-health.log" 2>&1; then
+    cat "$fixture/dns-health.log" >&2
+    echo 'Startup health accepted a host override without a published DNS identity.' >&2; return 1
   fi
-  podman --remote=false unshare nsenter -t "$pooler_pid" -n nft delete table inet pgbouncer_startup_dns_test
   podman --remote=false exec "$pooler" /usr/local/bin/pgbouncer-startup-health chatbotgo-pgbouncer postgres >/dev/null
-  echo 'PASS startup health rejects unavailable DNS while peer liveness remains ready' | tee -a "$diagnostics/result.log"
+  echo 'PASS startup health requires DNS publication while hosts lookup and peer liveness remain ready' | tee -a "$diagnostics/result.log"
 }
+
 containers+=("$pooler")
 phase=pooler-start
 start_pooler
