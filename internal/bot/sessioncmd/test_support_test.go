@@ -13,10 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-type ReplyCommand = types.ReplyCommand
-
-const userLockScopeImage = types.LockScopeImage
-
 func assertSingleReply(t *testing.T, messages []string, want string) {
 	t.Helper()
 
@@ -26,7 +22,7 @@ func assertSingleReply(t *testing.T, messages []string, want string) {
 }
 
 type replier interface {
-	SendReply(context.Context, ReplyCommand) error
+	SendReply(context.Context, types.ReplyCommand) error
 }
 
 type userLockHandle interface {
@@ -86,7 +82,7 @@ func (r testSessionRuntime) SendReplyWithPolicy(ctx context.Context, meta *types
 		return true
 	}
 
-	return r.replier.SendReply(ctx, ReplyCommand{RoomID: meta.RoomID, Message: message}) == nil
+	return r.replier.SendReply(ctx, types.ReplyCommand{RoomID: meta.RoomID, Message: message}) == nil
 }
 
 func (r testSessionRuntime) AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, _ time.Duration) (func(), bool) {

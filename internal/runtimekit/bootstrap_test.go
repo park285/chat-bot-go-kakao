@@ -1,6 +1,7 @@
 package runtimekit
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -65,7 +66,20 @@ func TestBuildRuntimeBootstrapOwnsMetricsValkeyAndWriterGuard(t *testing.T) {
 		t.Fatalf("writer guard key = %q, %v, want held while runtime is open", owner, getErr)
 	}
 
-	if closeErr := runtime.Close(t.Context()); closeErr != nil {
+	logCloser := runtime.LogCloser
+
+	runtime.LogCloser = bootstrapCloseFunc(func() error {
+		if runtime.WriterGuard != nil || runtime.ValkeyClient != nil || server.Exists(defaultWriterGuardKey) {
+			t.Error("logger closed before writer guard and valkey client")
+		}
+
+		return logCloser.Close()
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if closeErr := runtime.Close(ctx); closeErr != nil {
 		t.Fatalf("runtime.Close() error = %v", closeErr)
 	}
 
@@ -88,5 +102,39 @@ func TestBuildRuntimeBootstrapRejectsHeldWriterGuard(t *testing.T) {
 
 	if owner, getErr := server.Get(defaultWriterGuardKey); getErr != nil || owner != "other-owner" {
 		t.Fatalf("writer guard owner = %q, %v, want other-owner untouched", owner, getErr)
+	}
+}
+
+type bootstrapCloseFunc func() error
+
+func (f bootstrapCloseFunc) Close() error { return f() }
+
+func TestRuntimeBootstrapClosePreservesErrorAndClearsResources(t *testing.T) {
+	closeErr := errors.New("log close failed")
+	calls := 0
+	runtime := &RuntimeBootstrap{LogCloser: bootstrapCloseFunc(func() error {
+		calls++
+
+		return closeErr
+	})}
+
+	if err := runtime.Close(t.Context()); !errors.Is(err, closeErr) {
+		t.Fatalf("Close() = %v, want %v", err, closeErr)
+	}
+
+	if runtime.LogCloser != nil || runtime.WriterGuard != nil || runtime.ValkeyClient != nil {
+		t.Fatalf("Close() retained resources: %#v", runtime)
+	}
+
+	if err := runtime.Close(t.Context()); err != nil || calls != 1 {
+		t.Fatalf("second Close() = %v, calls = %d, want nil, 1", err, calls)
+	}
+}
+
+func TestRuntimeBootstrapCloseNilAndEmpty(t *testing.T) {
+	for _, runtime := range []*RuntimeBootstrap{nil, {}} {
+		if err := runtime.Close(t.Context()); err != nil {
+			t.Fatalf("Close() = %v, want nil", err)
+		}
 	}
 }

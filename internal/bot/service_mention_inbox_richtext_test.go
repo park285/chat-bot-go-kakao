@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -77,7 +77,7 @@ func TestMentionDigestReplayPreservesStoredWireFormat(t *testing.T) {
 				require.Equal(t, claim.MarkdownBody, requests[0].Data)
 			} else {
 				require.Equal(t, "text", requests[0].Type)
-				require.Equal(t, plaintext.RenderPlain(claim.MarkdownBody), requests[0].Data)
+				require.Equal(t, kakaoformat.Render(claim.MarkdownBody), requests[0].Data)
 			}
 		})
 	}

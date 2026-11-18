@@ -65,15 +65,6 @@ func decodeImageAPIResponse(body io.Reader, source *ai.ImageGenerationRequest) (
 		return nil, ai.ErrMalformedProviderEnvelope
 	}
 
-	if len(decoded.Data) == 0 {
-		return nil, ai.ErrMalformedProviderEnvelope
-	}
-
-	imageData, err := base64.StdEncoding.DecodeString(strings.TrimSpace(decoded.Data[0].B64JSON))
-	if err != nil || len(imageData) == 0 {
-		return nil, ai.ErrMalformedProviderEnvelope
-	}
-
 	var usage ai.TokenUsage
 
 	var billing analytics.Billing
@@ -83,14 +74,30 @@ func decodeImageAPIResponse(body io.Reader, source *ai.ImageGenerationRequest) (
 		billing = directImageBilling(decoded.Usage.InputDetails)
 	}
 
-	return &ai.ImageGenerationResult{
-		Usage:         usage,
-		UsageReported: decoded.Usage != nil,
-		Billing:       billing,
-		ImageData:     imageData,
-		MIMEType:      imageGenerationMIMEType(source.OutputFormat),
-		Model:         strings.TrimSpace(source.Model),
-	}, nil
+	result := &ai.ImageGenerationResult{
+		Usage: usage, UsageReported: decoded.Usage != nil, Billing: billing, Model: strings.TrimSpace(source.Model),
+	}
+	if len(decoded.Data) == 0 {
+		if !result.UsageReported {
+			return nil, ai.ErrMalformedProviderEnvelope
+		}
+
+		return result, ai.ErrMalformedProviderEnvelope //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
+	}
+
+	imageData, err := base64.StdEncoding.DecodeString(strings.TrimSpace(decoded.Data[0].B64JSON))
+	if err != nil || len(imageData) == 0 {
+		if !result.UsageReported {
+			return nil, ai.ErrMalformedProviderEnvelope
+		}
+
+		return result, ai.ErrMalformedProviderEnvelope //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
+	}
+
+	result.ImageData = imageData
+	result.MIMEType = imageGenerationMIMEType(source.OutputFormat)
+
+	return result, nil
 }
 
 func directImageBilling(raw jsontext.Value) analytics.Billing {

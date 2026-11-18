@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	iris "github.com/park285/iris-client-go/v5/iris"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 )
 
@@ -27,7 +29,7 @@ func TestMentionDigestRetryWindowFallsBackToCreatedAt(t *testing.T) {
 			name: "no attempt history past window",
 			claim: mentioninbox.Claim{
 				State:     mentioninbox.ClaimStateReady,
-				CreatedAt: now.Add(-mentionDigestRetryWindow - time.Hour),
+				CreatedAt: now.Add(-iris.ReplyAutomaticReplayHorizon - time.Hour),
 			},
 			want: true,
 		},
@@ -42,7 +44,7 @@ func TestMentionDigestRetryWindowFallsBackToCreatedAt(t *testing.T) {
 			name: "attempted claim still keyed on first attempt",
 			claim: mentioninbox.Claim{
 				State:          mentioninbox.ClaimStateReady,
-				CreatedAt:      now.Add(-mentionDigestRetryWindow - time.Hour),
+				CreatedAt:      now.Add(-iris.ReplyAutomaticReplayHorizon - time.Hour),
 				Attempts:       1,
 				FirstAttemptAt: new(now.Add(-time.Hour)),
 			},
@@ -60,9 +62,9 @@ func TestMentionDigestRetryWindowFallsBackToCreatedAt(t *testing.T) {
 }
 
 func TestMentionDigestPrepareWindowIsMuchShorterThanRetryWindow(t *testing.T) {
-	if mentionDigestPrepareWindow >= mentionDigestRetryWindow {
+	if mentionDigestPrepareWindow >= iris.ReplyAutomaticReplayHorizon {
 		t.Fatalf("prepare window %v >= retry window %v — prepare 실패가 배달 재시도만큼 오래 파이프라인을 막는다",
-			mentionDigestPrepareWindow, mentionDigestRetryWindow)
+			mentionDigestPrepareWindow, iris.ReplyAutomaticReplayHorizon)
 	}
 
 	now := time.Now().UTC()

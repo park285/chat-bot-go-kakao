@@ -24,6 +24,8 @@ import (
 )
 
 type App struct {
+	runtimeCancel     context.CancelFunc
+	runtimeErrors     chan error
 	cfg               *config.Config
 	logger            *slog.Logger
 	logCloser         io.Closer

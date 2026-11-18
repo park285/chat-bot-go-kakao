@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -20,6 +21,7 @@ const (
 	chatbotgoFlowBotService    = "chatbotgo-bot.service"
 	chatbotgoFlowMigrateStart  = "systemctl start chatbotgo-db-migrate.service"
 	chatbotgoFlowNoBuild       = "--no-build"
+	chatbotgoFlowInfraOnly     = "--infra-only"
 )
 
 // 각 env 파일에 넣는 비밀 canary로, podman secret stdin이나 0600 env 파일로만 가야 한다.
@@ -64,7 +66,7 @@ case "$1" in
   mask)
     record "systemctl $* deployed=$(state CHATBOTGO_IMAGE)"
     touch "$s/bot-masked"
-    rm -f "$s/bot-active" ;;
+    if [[ "$2" == --now ]]; then rm -f "$s/bot-active"; fi ;;
   unmask)
     record "systemctl $*"
     rm -f "$s/bot-masked" ;;
@@ -731,4 +733,39 @@ func TestChatbotgoRedeployFlowInstallsNothingWhenDryRunFails(t *testing.T) {
 	if !strings.Contains(readTempTextFile(t, botEnv), changedQuota+"\n") {
 		t.Fatal("accepted redeploy did not render the changed bot env value")
 	}
+}
+
+func TestChatbotgoRedeployRejectsConcurrentStateOwner(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoFlowFixture(t)
+
+	if mkdirErr := os.MkdirAll(filepath.Dir(f.stateFile), 0o700); mkdirErr != nil {
+		t.Fatal(mkdirErr)
+	}
+
+	lock, err := os.Create(filepath.Join(filepath.Dir(f.stateFile), ".redeploy.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+
+	if lockErr := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); lockErr != nil {
+		t.Fatal(lockErr)
+	}
+
+	output, err := f.deploy(t)
+	if err == nil || !strings.Contains(output, "another redeploy owns") {
+		t.Fatalf("concurrent deploy error = %v, output = %s", err, output)
+	}
+
+	if events := strings.TrimSpace(strings.Join(f.events(t), "\n")); events != "" {
+		t.Fatalf("blocked deploy mutated runtime: %s", events)
+	}
+
+	if unlockErr := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); unlockErr != nil {
+		t.Fatal(unlockErr)
+	}
+
+	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
 }

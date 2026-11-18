@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 func TestNewLoggerRejectsZeroRotation(t *testing.T) {
@@ -88,7 +90,10 @@ func assertLoggerFormat(t *testing.T, format string) {
 		t.Fatalf("NewLogger() error = %v", err)
 	}
 
-	logger.Info("format_probe", slog.String("token", "private-value"))
+	logger.Info("format_probe",
+		slog.String("token", "private-value"),
+		slog.Any("iris_config", config.IrisConfig{IrisBotToken: "private-value", IrisWebhookToken: "private-value"}),
+	)
 
 	if closer == nil {
 		t.Fatal("closer = nil, want non-nil for file-backed logger")
@@ -220,4 +225,38 @@ func assertBoundGroupPrivacyLog(t *testing.T, data []byte) {
 	}
 
 	t.Fatal("privacy projection record was not written")
+}
+
+func TestNewLoggerDefaultsBlankFilename(t *testing.T) {
+	previous := slog.Default()
+
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	dir := t.TempDir()
+
+	logger, closer, err := NewLogger(slog.LevelInfo, "json", dir, "\t", LogRotation{
+		MaxSizeMB: 5, MaxBackups: 5, MaxAgeDays: 30,
+	})
+	if err != nil {
+		t.Fatalf("NewLogger() = %v", err)
+	}
+
+	if closer == nil {
+		t.Fatal("NewLogger() returned no closer for file logging")
+	}
+
+	logger.InfoContext(t.Context(), "default_output_probe")
+
+	if closeErr := closer.Close(); closeErr != nil {
+		t.Fatalf("Close() = %v", closeErr)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, config.DefaultLogFile)) // #nosec G304 -- 테스트가 만든 임시 파일 읽기.
+	if err != nil {
+		t.Fatalf("ReadFile() = %v", err)
+	}
+
+	if !strings.Contains(string(data), "default_output_probe") {
+		t.Fatalf("default log missing probe: %q", data)
+	}
 }

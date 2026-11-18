@@ -130,6 +130,7 @@ restore_chatbotgo_install_on_failure() {
   local status=$?
 
   (( status != 0 )) || return 0
+  (( CHATBOTGO_INSTALL_PENDING == 1 )) || exit "$status"
   echo "[chatbotgo-redeploy] a step before the writer stop failed; restoring the previous Quadlet units and host values" >&2
   if ! restore_previous_chatbotgo_install; then
     echo "[chatbotgo-redeploy] restoring the previous installation failed; check ${CHATBOTGO_QUADLET_DIR} and $(chatbotgo_previous_quadlet_dir) before chatbotgo restarts" >&2
@@ -275,9 +276,16 @@ if (( APP_ONLY == 1 )) && (( BUILD_IMAGE == 1 || BUILD_NO_CACHE == 1 || INFRA_ON
 fi
 
 require_root
-for command_name in podman systemctl journalctl go sha256sum; do
+for command_name in podman systemctl journalctl go sha256sum flock; do
   require_command "$command_name"
 done
+
+install -d -m 0700 -- "$CHATBOTGO_STATE_DIR"
+exec {CHATBOTGO_DEPLOY_LOCK_FD}>"${CHATBOTGO_STATE_DIR}/.redeploy.lock"
+if ! flock -n "$CHATBOTGO_DEPLOY_LOCK_FD"; then
+  echo "[chatbotgo-redeploy] another redeploy owns the deployment state" >&2
+  exit 1
+fi
 
 cd "$ROOT_DIR"
 ensure_runtime_user_env
@@ -313,6 +321,31 @@ if [[ -e "$CHATBOTGO_STATE_FILE" || -L "$CHATBOTGO_STATE_FILE" ]]; then
     ! chatbotgo_state_value_is_plain "$CURRENT_BOT_IMAGE_ID"; then
     echo "[chatbotgo-redeploy] $CHATBOTGO_STATE_FILE exists but CHATBOTGO_IMAGE is unreadable or not a plain state value; restore a verified previous state before redeploying" >&2
     exit 1
+  fi
+else
+  initial_install_recorded=0
+  if [[ -e "$CHATBOTGO_FRESH_INSTALL_FILE" || -L "$CHATBOTGO_FRESH_INSTALL_FILE" ]]; then
+    if [[ ! -f "$CHATBOTGO_FRESH_INSTALL_FILE" || -L "$CHATBOTGO_FRESH_INSTALL_FILE" ]] ||
+      [[ "$(stat -c '%a:%u:%s' -- "$CHATBOTGO_FRESH_INSTALL_FILE")" != "600:$EUID:72" ]] ||
+      [[ "$(cat -- "$CHATBOTGO_FRESH_INSTALL_FILE")" != "$CHATBOTGO_CANDIDATE_IMAGE_ID" ]]; then
+      echo "[chatbotgo-redeploy] incomplete initial installation does not match this candidate; refusing fresh-install classification" >&2
+      exit 1
+    fi
+    initial_install_recorded=1
+  fi
+  if ! initial_load_state="$(systemctl show -p LoadState --value chatbotgo-bot.service)"; then
+    echo "[chatbotgo-redeploy] cannot confirm the bot unit state; refusing fresh-install classification" >&2
+    exit 1
+  fi
+  initial_container_status=0
+  podman container exists chatbotgo-bot || initial_container_status=$?
+  if [[ "$initial_container_status" != 1 ]] ||
+    [[ "$initial_load_state" != not-found && ( "$initial_load_state" != masked || "$initial_install_recorded" != 1 ) ]]; then
+    echo "[chatbotgo-redeploy] existing or unconfirmed bot has no Quadlet image state; refusing fresh-install classification" >&2
+    exit 1
+  fi
+  if [[ "$initial_install_recorded" == 1 ]]; then
+    echo "[chatbotgo-redeploy] resuming the recorded initial installation for the same candidate"
   fi
 fi
 if (( INFRA_ONLY == 1 )) && [[ -n "$CURRENT_BOT_IMAGE_ID" ]] &&
@@ -354,15 +387,16 @@ fi
 log_step "installing Quadlet units and host values"
 # dry-run이 거부하면 호스트 값·bot env·podman secret도 그대로 두도록 unit 설치를 먼저 한다.
 # 새 unit은 아래 daemon-reload 전까지 systemd에 반영되지 않는다. 여기부터 writer 정지 전까지 실패하면 이전본으로 되돌린다.
-install_chatbotgo_quadlet_units
-keep_previous_chatbotgo_host_files
 trap restore_chatbotgo_install_on_failure EXIT
 if [[ -z "$CURRENT_BOT_IMAGE_ID" ]]; then
-  # 이전 배포 이미지가 없는 첫 설치(--infra-only 포함)다. migration·restore 전에 재부팅이 후보 이미지로 bot을 띄우지
-  # 않도록 unit을 처음 읽기 전에 mask한다(--now 없음). 정상 배포가 새 bot을 기동하기 직전에만 unmask한다.
-  systemctl mask chatbotgo-bot.service
+  # 첫 설치는 dry-run을 통과한 뒤 unit 게시 전에 mask해 migration 전 재부팅 기동을 막는다.
+  install_chatbotgo_quadlet_units --mask-bot
+else
+  install_chatbotgo_quadlet_units
 fi
+keep_previous_chatbotgo_host_files
 write_chatbotgo_state "${CURRENT_BOT_IMAGE_ID:-$CHATBOTGO_CANDIDATE_IMAGE_ID}"
+rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"
 # 실행 중 bot이 읽는 파일은 writer 정지 뒤에 바꾼다. 사전 검사는 후보 파일을 읽는다.
 write_chatbotgo_bot_interpolated_env "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"
 store_chatbotgo_podman_secret "$CHATBOTGO_MIGRATION_URL_SECRET" "$CHATBOTGO_VALIDATED_MIGRATION_URL"
@@ -421,6 +455,7 @@ verify_running_chatbotgo_candidate_image chatbotgo-bot
 verify_container_image_provenance chatbotgo-bot
 
 log_step "redeploy completed successfully"
+exec {CHATBOTGO_DEPLOY_LOCK_FD}>&-
 
 if (( FOLLOW_LOGS == 1 )); then
   log_step "following logs"

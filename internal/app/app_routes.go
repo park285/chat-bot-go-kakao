@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -119,15 +120,11 @@ func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
 func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
 	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, irisReadyProbe(a.irisClient, a.logger, &a.irisReady), a.quotaPool)
 
-	if a.writerGuard != nil && a.writerGuard.Err() != nil {
-		status.Problems = append(status.Problems, "writer-guard")
-	}
-
-	return status
+	return a.withRuntimeProblems(status)
 }
 
 func (a *App) cachedDependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
-	return runtimekit.CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus)
+	return a.withRuntimeProblems(runtimekit.CachedDependencyStatus(ctx, a.readyCache, a.dependencyStatus))
 }
 
 func (a *App) publicReadyStatus(_ context.Context) runtimekit.DependencyStatusSnapshot {
@@ -136,7 +133,19 @@ func (a *App) publicReadyStatus(_ context.Context) runtimekit.DependencyStatusSn
 		return runtimekit.DependencyStatusSnapshot{Problems: []string{readyCacheProblemName}}
 	}
 
-	return runtimekit.DependencyStatusSnapshot{Deps: deps, Problems: problems}
+	return a.withRuntimeProblems(runtimekit.DependencyStatusSnapshot{Deps: deps, Problems: problems})
+}
+
+func (a *App) withRuntimeProblems(status runtimekit.DependencyStatusSnapshot) runtimekit.DependencyStatusSnapshot {
+	if a.writerGuard != nil && a.writerGuard.Err() != nil && !slices.Contains(status.Problems, "writer-guard") {
+		status.Problems = append(slices.Clone(status.Problems), "writer-guard")
+	}
+
+	if a.webhookInbox != nil && a.webhookInbox.Err() != nil && !slices.Contains(status.Problems, "webhook-inbox") {
+		status.Problems = append(slices.Clone(status.Problems), "webhook-inbox")
+	}
+
+	return status
 }
 
 func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaPool *pgxpool.Pool) runtimekit.DependencyStatusSnapshot {

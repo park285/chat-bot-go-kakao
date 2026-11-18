@@ -138,7 +138,7 @@ func TestBuildIrisClientLeavesReplyRetryToApplicationSender(t *testing.T) {
 	require.Equal(t, int32(1), attempts.Load(), "the SDK must not add attempts inside the application retry attempt")
 }
 
-func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
+func TestBuildReplyRuntimeRetriesImageStatusWithoutReadmitting(t *testing.T) {
 	t.Parallel()
 
 	var sendAttempts atomic.Int32
@@ -199,8 +199,8 @@ func TestBuildReplyRuntimeRetriesConfirmedImageAsOneOperation(t *testing.T) {
 		ClientRequestID: "chatbotgo:image:runtime-1",
 	})
 	require.NoError(t, err)
-	require.Equal(t, int32(2), sendAttempts.Load(), "the complete confirmed operation must be retried")
-	require.Equal(t, int32(2), statusAttempts.Load(), "each send attempt must retain delivery confirmation")
+	require.Equal(t, int32(1), sendAttempts.Load(), "status retry must retain the accepted image request")
+	require.Equal(t, int32(2), statusAttempts.Load(), "both status reads must use the accepted request ID")
 }
 
 func TestBuildReplyRuntimeRetriesUnconfirmableImageAdmission(t *testing.T) {

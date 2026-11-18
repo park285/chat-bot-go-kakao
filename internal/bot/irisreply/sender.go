@@ -8,6 +8,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
@@ -60,7 +61,7 @@ func (a *Sender) SendMarkdownReplyConfirmed(ctx context.Context, command bottype
 		if command.Mention != nil {
 			message = plaintext.RenderPlainAfterMention(command.Markdown, command.Mention.Nickname)
 		} else {
-			message = plaintext.RenderPlain(command.Markdown)
+			message = kakaoformat.Render(command.Markdown)
 		}
 	} else if command.Mention != nil {
 		message = literalLeadingMention(command.Markdown, command.Mention.Nickname)
@@ -135,38 +136,43 @@ func (a *Sender) sendConfirmedReply(
 
 	outcome := DeliveryUnknown
 
-	// 이 재시도 클로저는 send와 confirm(confirmAcceptedDelivery)을 함께 감싼다. confirm의 retryable 실패도
-	// send를 재실행시켜 재발송이 되지만, opts에 실린 결정적 ClientRequestID로 Iris admission dedup이 중복 발송을 흡수하는 데 의존한다.
-	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
-		accepted, err := ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
-			return SendWithClientRequestIDReissue(
-				admissionCtx,
-				opts,
-				func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-					if richText {
-						return a.client.SendRichText(sendCtx, room, message, sendOpts...)
-					}
+	var accepted *iris.ReplyAcceptedResponse
 
-					return a.client.SendMessageAccepted(sendCtx, room, message, sendOpts...)
-				},
-			)
-		})
-		if err != nil {
-			// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다. Iris가
-			// clientRequestId terminal code를 명시한 경우에만 비성공 conflict로 반환한다.
-			if iris.IsUnrecoverableClientRequestIDConflict(err) {
-				outcome = DeliveryConflict
-				return nil
+	// 접수된 requestId를 보존해 이후 확인 실패는 같은 reply의 조회만 재시도한다.
+	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
+		if accepted == nil {
+			response, err := ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {
+				return SendWithClientRequestIDReissue(
+					admissionCtx,
+					opts,
+					func(sendCtx context.Context, sendOpts []iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
+						if richText {
+							return a.client.SendRichText(sendCtx, room, message, sendOpts...)
+						}
+
+						return a.client.SendMessageAccepted(sendCtx, room, message, sendOpts...)
+					},
+				)
+			})
+			if err != nil {
+				// 409만으로 기존 payload, 상태, handoff 완료 여부를 증명할 수 없다. Iris가
+				// clientRequestId terminal code를 명시한 경우에만 비성공 conflict로 반환한다.
+				if iris.IsUnrecoverableClientRequestIDConflict(err) {
+					outcome = DeliveryConflict
+					return nil
+				}
+
+				return fmt.Errorf("send iris %s attempt: %w", replyKindMessage, err)
 			}
 
-			return fmt.Errorf("send iris %s attempt: %w", replyKindMessage, err)
+			accepted = response
 		}
 
 		if accepted == nil {
 			return fmt.Errorf("confirm iris %s attempt: missing accepted response", replyKindMessage)
 		}
 
-		outcome = mergeDeliveryOutcome(outcome, deliveryOutcomeFromAccepted(accepted))
+		outcome = deliveryOutcomeFromAccepted(accepted)
 
 		if err := a.confirmAcceptedDelivery(attemptCtx, accepted, replyKindMessage); err != nil {
 			return fmt.Errorf("confirm iris %s attempt: %w", replyKindMessage, err)
@@ -186,18 +192,6 @@ func deliveryOutcomeFromAccepted(accepted *iris.ReplyAcceptedResponse) DeliveryO
 	}
 
 	return DeliveryFresh
-}
-
-func mergeDeliveryOutcome(current, next DeliveryOutcome) DeliveryOutcome {
-	if current == DeliveryFresh || next == DeliveryFresh {
-		return DeliveryFresh
-	}
-
-	if next != DeliveryUnknown {
-		return next
-	}
-
-	return current
 }
 
 //nolint:wsl_v5 // 각 최종 입장 분기에서 대응하는 확인 결과를 즉시 기록한다.

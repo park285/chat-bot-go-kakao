@@ -319,3 +319,23 @@ func TestChatbotgoQuadletStateFileRejectsUnsafeValues(t *testing.T) {
 		}
 	}
 }
+
+func TestChatbotgoWriterStopDistinguishesContainerPresence(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		script    string
+		wantError bool
+	}{
+		{name: "absent", script: "podman() { return 1; }"},
+		{name: "lookup failure", script: "podman() { return 125; }", wantError: true},
+		{name: "stopped", script: "podman() { if [[ $1 == container ]]; then return 0; fi; printf exited; }"},
+		{name: "running", script: "podman() { if [[ $1 == container ]]; then return 0; fi; printf running; }", wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := runChatbotgoDeployLibsOutput(t, "systemctl() { :; }\n"+tc.script+"\nstop_chatbotgo_writer\n")
+			if (err != nil) != tc.wantError {
+				t.Fatalf("writer stop error = %v, want error = %v: %s", err, tc.wantError, output)
+			}
+		})
+	}
+}

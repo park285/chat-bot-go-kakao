@@ -44,7 +44,7 @@ func TestRuntimeStaleDiscardCountsCommittedRowsOnce(t *testing.T) {
 			discard := func(ctx context.Context) {
 				switch path {
 				case "claim":
-					runtime.submit(ctx, item, time.Now())
+					runtime.submit(ctx, item)
 				case "pool":
 					runtime.finalize(ctx, item, workerpool.JobOutcomeStale, false)
 				case "sweep":

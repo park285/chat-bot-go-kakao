@@ -1,4 +1,4 @@
-package app
+package config
 
 import (
 	"context"
@@ -8,14 +8,11 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
-// 호출자는 WithBotToken으로 bot-control 서명 자격을 넘긴다.
-func irisClientOptions(
+// ClientOptions는 송신 설정과 H3 주소 경계를 적용한 뒤 호출자의 추가 옵션을 적용한다.
+func (cfg *IrisClientConfig) ClientOptions(
 	ctx context.Context,
-	cfg *config.Config,
 	logger *slog.Logger,
 	extra ...iris.ClientOption,
 ) ([]iris.ClientOption, error) {
@@ -28,6 +25,8 @@ func irisClientOptions(
 	}
 
 	options := []iris.ClientOption{
+		iris.WithBaseURL(strings.TrimSpace(cfg.IrisBaseURL)),
+		iris.WithBotToken(strings.TrimSpace(cfg.IrisBotToken)),
 		iris.WithTransport(cfg.IrisTransport),
 		iris.WithH3CACertFile(cfg.IrisH3CACertFile),
 		iris.WithH3ServerName(cfg.IrisH3ServerName),

@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
 )
 
 type profileCase struct {
@@ -24,27 +26,50 @@ type profileCase struct {
 }
 
 func main() {
-	var cases multiCaseFlag
-	var timeout time.Duration
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run() (result error) {
+	var (
+		cases   multiCaseFlag
+		timeout time.Duration
+	)
 
 	flag.Var(&cases, "case", "profile case in roomID:userID form; repeatable")
 	flag.DurationVar(&timeout, "timeout", 20*time.Second, "per-case timeout")
 	flag.Parse()
 
 	if len(cases) == 0 {
-		fatalf("at least one -case roomID:userID is required")
+		return errors.New("at least one -case roomID:userID is required")
 	}
 
-	client, err := iris.NewClient()
+	cfg, err := config.LoadIrisClient()
 	if err != nil {
-		fatalf("create Iris client: %v", err)
+		return fmt.Errorf("load Iris client config: %w", err)
 	}
+
+	options, err := cfg.ClientOptions(context.Background(), nil)
+	if err != nil {
+		return fmt.Errorf("build Iris client options: %w", err)
+	}
+
+	client, err := iris.NewClient(options...)
+	if err != nil {
+		return fmt.Errorf("create Iris client: %w", err)
+	}
+
+	defer func() { result = errors.Join(result, client.Close()) }()
 
 	for index, c := range cases {
 		if err := runCase(context.Background(), client, c, timeout, index+1); err != nil {
-			fatalf("case=%d: %v", index+1, err)
+			return fmt.Errorf("case=%d: %w", index+1, err)
 		}
 	}
+
+	return nil
 }
 
 func runCase(ctx context.Context, client *iris.APIClient, c profileCase, timeout time.Duration, caseNumber int) error {
@@ -58,13 +83,18 @@ func runCase(ctx context.Context, client *iris.APIClient, c profileCase, timeout
 
 	profileURL, found := findProfileURL(members, c.userID)
 	if !found {
-		return fmt.Errorf("target member not found")
-	}
-	if strings.TrimSpace(profileURL) == "" {
-		return fmt.Errorf("profile image url not found")
+		return errors.New("target member not found")
 	}
 
-	parsedURL, _ := url.Parse(profileURL)
+	if strings.TrimSpace(profileURL) == "" {
+		return errors.New("profile image url not found")
+	}
+
+	parsedURL, err := url.Parse(profileURL)
+	if err != nil {
+		return errors.New("invalid profile media url")
+	}
+
 	download, err := media.DownloadMedia(caseCtx, profileURL, profile.MediaContentType)
 	if err != nil {
 		return fmt.Errorf("download profile media: %w", err)
@@ -78,6 +108,7 @@ func runCase(ctx context.Context, client *iris.APIClient, c profileCase, timeout
 		download.MIMEType,
 		mediaSignature(download.Data),
 	)
+
 	return nil
 }
 
@@ -90,9 +121,11 @@ func findProfileURL(members *iris.MemberListResponse, userID int64) (string, boo
 		if member.UserID != userID {
 			continue
 		}
+
 		if member.ProfileImageURL == nil {
 			return "", true
 		}
+
 		return strings.TrimSpace(*member.ProfileImageURL), true
 	}
 
@@ -120,29 +153,27 @@ func (m *multiCaseFlag) String() string {
 	if m == nil {
 		return ""
 	}
+
 	return fmt.Sprintf("<%d cases>", len(*m))
 }
 
 func (m *multiCaseFlag) Set(raw string) error {
 	parts := strings.Split(strings.TrimSpace(raw), ":")
 	if len(parts) != 2 {
-		return fmt.Errorf("want roomID:userID")
+		return errors.New("want roomID:userID")
 	}
 
 	roomID, err := strconv.ParseInt(strings.TrimSpace(parts[0]), 10, 64)
 	if err != nil || roomID <= 0 {
-		return fmt.Errorf("invalid roomID")
+		return errors.New("invalid roomID")
 	}
+
 	userID, err := strconv.ParseInt(strings.TrimSpace(parts[1]), 10, 64)
 	if err != nil || userID <= 0 {
-		return fmt.Errorf("invalid userID")
+		return errors.New("invalid userID")
 	}
 
 	*m = append(*m, profileCase{roomID: roomID, userID: userID})
-	return nil
-}
 
-func fatalf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, format+"\n", args...)
-	os.Exit(1)
+	return nil
 }

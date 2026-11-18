@@ -7,6 +7,13 @@
 
 ## 미출시
 
+- **Iris 전달 확인:** 텍스트·파일·재시도 이미지 응답은 접수된 `requestId`를 보존하고 이후 일시적인 조회 오류에는 같은 요청의 상태만 재조회합니다. 다른 요청의 영수증과 실패·결과 불명 상태는 성공으로 확정하지 않습니다.
+- **수명·입장 제어:** 초기화 중 writer guard 상실에도 작업을 취소하고, 필수 inbox loop가 예기치 않게 종료되면 readiness와 신규 durable 입장을 닫습니다. 기존 finalizer·소유권·종료 예산은 유지합니다.
+- **AI 응답·사용량:** Chat Completions의 choice·종료·사용량 snapshot을 검증하고 Responses의 reasoning·tool 호출용 텍스트를 최종 답변으로 사용하지 않습니다. 실패한 생성의 관측된 사용량 영수증은 보존하되 불완전한 본문·이미지는 반환하지 않습니다.
+- **정본 경계:** 송신 전용 Iris client 설정을 config owner로 모으고 smoke도 같은 설정·H3 경계를 사용합니다. 평문 렌더링은 shared 정본을 직접 호출하며 logger 기본 경로·초기화 정리 오류 소유를 통합합니다. Toss Retry-After의 초 단위 overflow는 양수 상한으로 제한합니다.
+- **배포 안전성:** 재배포를 배타적으로 소유하고 기존 서비스의 state 누락을 새 설치로 오인하지 않습니다. 첫 설치는 unit 게시 전에 writer를 mask하며 설치 실패 복원은 해당 실행이 변경을 시작한 경우에만 수행합니다. 컨테이너 존재 조회 오류는 writer 정지 증거로 사용하지 않습니다.
+- **호환·운영:** schema·기존 데이터·worker profile·비밀 값 변경은 없습니다. Fallback delta: 새 fallback 없이 미확정 상태와 원래 전달 요청을 보존합니다. 운영 승급은 실제 실행 revision·pooler 계약과의 통합 후 별도로 수행합니다.
+
 ## v11.0.1 - 2026-11-18
 
 - **공통 라이브러리 경계:** core·postgres·transport·openai의 신규 모듈 import/pin으로 이전했습니다. 게시·출처 검증을 완료한 root `v2.24.0`, postgres `v1.0.1`, core·transport·openai `v1.0.0`을 사용하며 운영 artifact 승급은 별도입니다.

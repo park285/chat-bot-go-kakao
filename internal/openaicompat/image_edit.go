@@ -43,7 +43,7 @@ func (c *Client) GenerateImageEdit(ctx context.Context, req *ai.ImageGenerationR
 	run := func() (*ai.ImageGenerationResult, error) {
 		result, runErr := c.runImageEdit(ctx, body, contentType, req)
 		if runErr != nil {
-			return nil, fmt.Errorf("image edit request: %w", runErr)
+			return result, fmt.Errorf("image edit request: %w", runErr) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 		}
 
 		return result, nil
@@ -51,7 +51,7 @@ func (c *Client) GenerateImageEdit(ctx context.Context, req *ai.ImageGenerationR
 
 	result, err := c.breaker.execute(ctx, run)
 	if err != nil {
-		return nil, fmt.Errorf("execute image edit breaker: %w", err)
+		return result, fmt.Errorf("execute image edit breaker: %w", err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	return result, nil
@@ -176,7 +176,7 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 
 	result, err := decodeImageAPIResponse(resp.Body, source)
 	if err != nil {
-		return nil, fmt.Errorf("decode image edit response: %w", err)
+		return result, fmt.Errorf("decode image edit response: %w", err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	return result, nil

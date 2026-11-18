@@ -31,6 +31,10 @@ func (c *Client) consumeSSEStream(body io.Reader, requestedModel string) (ai.Com
 		return result, fmt.Errorf("missing canonical response.completed output after web search: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
+	if text == "" && state.terminalTextSuppressed {
+		return result, fmt.Errorf("response.completed excludes message text: %w", sharedllm.ErrOpenAIEmptyOutput)
+	}
+
 	if text == "" {
 		text = strings.TrimSpace(state.buf.String())
 	}

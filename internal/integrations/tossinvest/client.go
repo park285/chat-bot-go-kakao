@@ -538,12 +538,7 @@ func decodeAPIError(operation string, status int, header http.Header, body []byt
 }
 
 func parseRetryAfter(header http.Header) time.Duration {
-	seconds, err := strconv.Atoi(strings.TrimSpace(header.Get("Retry-After")))
-	if err != nil || seconds <= 0 {
-		return 0
-	}
-
-	return time.Duration(seconds) * time.Second
+	return parsePositiveSeconds(header.Get("Retry-After"))
 }
 
 func dateQuery(date string) url.Values {

@@ -12,6 +12,11 @@ import (
 	"github.com/park285/shared-go/core/envutil"
 )
 
+const (
+	DefaultLogDir  = "logs"
+	DefaultLogFile = "bot.log"
+)
+
 func secretFileOnly(key string) (string, error) {
 	// envutil은 file 전용 reader를 export하지 않는다. inline 값을 먼저 거부해야
 	// StringOrSecretFile의 inline 분기가 죽고 hardening된 *_FILE 경로만 남는다.
@@ -53,8 +58,8 @@ func applySharedRuntimeEnvConfig(cfg *Config) error {
 
 func applySharedBaseEnvConfig(cfg *Config) error {
 	cfg.LogFormat = envutil.String("LOG_FORMAT", "json")
-	cfg.LogDir = envutil.String("LOG_DIR", "logs")
-	cfg.LogFile = envutil.String("LOG_FILE", "bot.log")
+	cfg.LogDir = envutil.String("LOG_DIR", DefaultLogDir)
+	cfg.LogFile = envutil.String("LOG_FILE", DefaultLogFile)
 	cfg.MetricsListenAddr = envutil.String("CHATBOTGO_METRICS_ADDR", "")
 	cfg.PprofListenAddr = envutil.String("CHATBOTGO_PPROF_ADDR", "")
 

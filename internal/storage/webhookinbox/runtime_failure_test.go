@@ -27,6 +27,11 @@ func TestRuntimePanickedJobIsRetried(t *testing.T) {
 
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 	waitForStoreResult(t, store)
+
+	if err := runtime.Err(); err != nil {
+		t.Fatalf("handler panic stopped required loops: %v", err)
+	}
+
 	store.mu.Lock()
 	defer store.mu.Unlock()
 

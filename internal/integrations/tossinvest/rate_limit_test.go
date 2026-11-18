@@ -117,3 +117,31 @@ func limiterInterval(t *testing.T, limiters map[apiGroup]*requestLimiter, group 
 
 	return limiter.interval
 }
+
+func TestRequestLimiterPreservesOversizedCooldown(t *testing.T) {
+	t.Parallel()
+
+	for name, header := range map[string]http.Header{
+		"retry_after":      {"Retry-After": {"9223372037"}},
+		"rate_limit_reset": {"X-Ratelimit-Remaining": {"0"}, "X-Ratelimit-Reset": {"9223372037"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			now := time.Date(2026, time.August, 29, 12, 0, 0, 0, time.UTC)
+			limiter := newRequestLimiter(5)
+
+			limiter.now = func() time.Time { return now }
+
+			var waited time.Duration
+
+			limiter.wait = func(_ context.Context, duration time.Duration) error {
+				waited = duration
+				return context.Canceled
+			}
+			limiter.Observe(http.StatusOK, header)
+			require.ErrorIs(t, limiter.Wait(t.Context()), context.Canceled)
+			assert.Equal(t, time.Duration(1<<63-1), waited)
+		})
+	}
+}

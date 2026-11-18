@@ -3,6 +3,8 @@ package plaintext
 import (
 	"strings"
 	"testing"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
 func TestReviewPreservesUnsupportedMathAndNestedLiterals(t *testing.T) {
@@ -25,10 +27,10 @@ func TestReviewPlainLinkDoesNotLeakInternalMarkers(t *testing.T) {
 	t.Parallel()
 
 	input := "[x](https://example.com/`item`)"
-	got := RenderPlain(input)
+	got := kakaoformat.Render(input)
 
 	if strings.ContainsRune(got, '\x00') || !strings.Contains(got, "https://example.com/`item`") {
-		t.Fatalf("RenderPlain(%q) = %q", input, got)
+		t.Fatalf("kakaoformat.Render(%q) = %q", input, got)
 	}
 }
 

@@ -11,7 +11,7 @@ func TestChatbotgoRedeployFlowInfraOnlyOnFreshHostKeepsBotMasked(t *testing.T) {
 	t.Parallel()
 
 	f := newChatbotgoFlowFixture(t)
-	events := f.mustDeployWith(t, []string{chatbotgoFlowNoBuild, "--infra-only"}, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+	events := f.mustDeployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInfraOnly}, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
 
 	assertChatbotgoFlowOrder(t, events,
 		"systemctl mask "+chatbotgoFlowBotService+" deployed=",
@@ -25,7 +25,7 @@ func TestChatbotgoRedeployFlowInfraOnlyOnFreshHostKeepsBotMasked(t *testing.T) {
 	}
 
 	// state에는 후보 image가 남지만 bot은 배포된 적이 없다(mask). restore 준비를 다시 하는 --infra-only는 허용해야 한다.
-	f.mustDeployWith(t, []string{chatbotgoFlowNoBuild, "--infra-only"}, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+	f.mustDeployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInfraOnly}, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
 
 	image := "sha256:" + chatbotgoFlowOldImage
 
@@ -84,7 +84,7 @@ func TestChatbotgoRedeployFlowInfraOnlyRefusesHostWithDeployedBot(t *testing.T) 
 	f := newChatbotgoFlowFixture(t)
 	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
 
-	output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, "--infra-only"}, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+	output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInfraOnly}, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
 	events := f.events(t)
 
 	if err == nil || !strings.Contains(output, "--infra-only is only for a host without a deployed bot") {
@@ -128,7 +128,7 @@ func TestChatbotgoRedeployFlowRefusesStateWithoutDeployedBotImage(t *testing.T) 
 
 			writeChatbotgoFlowFile(t, f.stateFile, strings.Join(kept, "\n")+"\n", 0o600)
 
-			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, "--infra-only"}, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInfraOnly}, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
 			events := f.events(t)
 
 			if err == nil || !strings.Contains(output, "CHATBOTGO_IMAGE is unreadable") {

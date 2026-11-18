@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 )
 
 func TestRenderMathAnswerRegressions(t *testing.T) {
@@ -122,8 +124,8 @@ func TestRenderPlainAnswerKeepsKoreanMarkdown(t *testing.T) {
 		t.Run(tc.input, func(t *testing.T) {
 			t.Parallel()
 
-			if got := RenderPlain(RenderMathMarkdown(tc.input)); got != tc.want {
-				t.Fatalf("RenderPlain(RenderMathMarkdown()) = %q, want %q", got, tc.want)
+			if got := kakaoformat.Render(RenderMathMarkdown(tc.input)); got != tc.want {
+				t.Fatalf("kakaoformat.Render(RenderMathMarkdown()) = %q, want %q", got, tc.want)
 			}
 		})
 	}

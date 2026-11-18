@@ -1,24 +1,58 @@
-package app
+package config
 
 import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	iris "github.com/park285/iris-client-go/v5/iris"
 )
+
+func TestIrisClientOptionsPreserveExtraOptionsForHTTP1Probe(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(status)
+			}))
+			t.Cleanup(server.Close)
+
+			cfg := &IrisClientConfig{IrisBaseURL: "http://127.0.0.1:1", IrisTransport: iris.TransportHTTP1, IrisBotToken: "fixture-token"}
+
+			options, err := cfg.ClientOptions(t.Context(), nil, iris.WithBaseURL(server.URL))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			client, err := iris.NewClient(options...)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = client.Ping(t.Context())
+			if (err == nil) != (status == http.StatusOK) {
+				t.Errorf("Ping status %d: %v", status, err)
+			}
+
+			if err := client.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestIrisClientOptionsSkipsH3DialGuardForHTTP1LoopbackDiagnostics(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{
+	cfg := &IrisClientConfig{
 		IrisTransport: "http1",
 		IrisBaseURL:   "http://127.0.0.1:3000",
 	}
 
-	if _, err := irisClientOptions(t.Context(), cfg, nil); err != nil {
+	if _, err := cfg.ClientOptions(t.Context(), nil); err != nil {
 		t.Fatalf("irisClientOptions() error = %v", err)
 	}
 }
@@ -26,12 +60,12 @@ func TestIrisClientOptionsSkipsH3DialGuardForHTTP1LoopbackDiagnostics(t *testing
 func TestIrisClientOptionsRetainsHTTPSBoundaryForH3DialGuard(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{
+	cfg := &IrisClientConfig{
 		IrisTransport: "h3",
 		IrisBaseURL:   "http://127.0.0.1:3001",
 	}
 
-	if _, err := irisClientOptions(t.Context(), cfg, nil); err == nil {
+	if _, err := cfg.ClientOptions(t.Context(), nil); err == nil {
 		t.Fatal("irisClientOptions() error = nil, want H3 HTTPS rejection")
 	}
 }
@@ -39,26 +73,24 @@ func TestIrisClientOptionsRetainsHTTPSBoundaryForH3DialGuard(t *testing.T) {
 func TestIrisH3DialGuardOptionSkipsEmptyBaseURL(t *testing.T) {
 	t.Parallel()
 
-	options, err := irisClientOptions(
+	options, err := (&IrisClientConfig{IrisBaseURL: " \t "}).ClientOptions(
 		t.Context(),
-		&config.Config{IrisBaseURL: "   "},
 		slog.New(slog.DiscardHandler),
 	)
 	if err != nil {
 		t.Fatalf("irisClientOptions() error = %v", err)
 	}
 
-	if len(options) != 4 {
-		t.Fatalf("irisClientOptions() option count = %d, want 4", len(options))
+	if len(options) != 6 {
+		t.Fatalf("irisClientOptions() option count = %d, want 6", len(options))
 	}
 }
 
 func TestIrisH3DialGuardOptionRejectsHostlessBaseURL(t *testing.T) {
 	t.Parallel()
 
-	options, err := irisClientOptions(
+	options, err := (&IrisClientConfig{IrisBaseURL: "https:///path"}).ClientOptions(
 		t.Context(),
-		&config.Config{IrisBaseURL: "https:///path"},
 		slog.New(slog.DiscardHandler),
 	)
 	if err == nil {
@@ -86,9 +118,8 @@ func TestIrisClientOptionsRejectUnresolvableH3Host(t *testing.T) {
 	cancel()
 
 	// 초기 DNS 해석 실패를 deny-all로 넘기지 않고 기동 오류로 드러낸다.
-	options, err := irisClientOptions(
+	options, err := (&IrisClientConfig{IrisBaseURL: "https://iris-h3-guard.invalid:31001"}).ClientOptions(
 		ctx,
-		&config.Config{IrisBaseURL: "https://iris-h3-guard.invalid:31001"},
 		slog.New(slog.DiscardHandler),
 	)
 	if err == nil {
@@ -107,9 +138,8 @@ func TestIrisClientOptionsKeepNilLoggerSilent(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := irisClientOptions(
+	_, err := (&IrisClientConfig{IrisBaseURL: "https://127.0.0.1:31001"}).ClientOptions(
 		ctx,
-		&config.Config{IrisBaseURL: "https://127.0.0.1:31001"},
 		nil,
 	)
 	if err != nil {

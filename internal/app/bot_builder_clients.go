@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
@@ -298,23 +297,14 @@ func directAIClientOptions(in *botBuildInput, provider string) *openaicompat.Cli
 const irisReplyRetryAttempts = 1
 
 func buildIrisClient(ctx context.Context, in *botBuildInput) (*iris.APIClient, error) {
-	baseURL := strings.TrimSpace(in.Cfg.IrisBaseURL)
-	botToken := strings.TrimSpace(in.Cfg.IrisBotToken)
-
-	configOptions, err := irisClientOptions(
+	options, err := in.Cfg.ClientOptions(
 		ctx,
-		in.Cfg,
 		in.Logger,
 		iris.WithReplyRetry(irisReplyRetryAttempts),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("build iris client options: %w", err)
 	}
-
-	options := append([]iris.ClientOption{
-		iris.WithBaseURL(baseURL),
-		iris.WithBotToken(botToken),
-	}, configOptions...)
 
 	irisClient, err := iris.NewClient(options...)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
+	"github.com/park285/shared-go/v2/pkg/kakaoformat"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
@@ -15,7 +16,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -34,9 +34,9 @@ func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 	}{
 		{name: "open chat", roomType: "OM", wantType: "richtext", wantData: answer},
 		{name: "open chat link", roomLinkID: "7", wantType: "richtext", wantData: answer},
-		{name: "group chat", roomType: contextIDMultiChatRoomType, wantType: testMessageTypeText, wantData: plaintext.RenderPlain(answer)},
-		{name: "direct chat", roomType: "DirectChat", wantType: testMessageTypeText, wantData: plaintext.RenderPlain(answer)},
-		{name: "unknown room", wantType: testMessageTypeText, wantData: plaintext.RenderPlain(answer)},
+		{name: "group chat", roomType: contextIDMultiChatRoomType, wantType: testMessageTypeText, wantData: kakaoformat.Render(answer)},
+		{name: "direct chat", roomType: "DirectChat", wantType: testMessageTypeText, wantData: kakaoformat.Render(answer)},
+		{name: "unknown room", wantType: testMessageTypeText, wantData: kakaoformat.Render(answer)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

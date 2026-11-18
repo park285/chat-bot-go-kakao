@@ -7,8 +7,10 @@ CHATBOTGO_QUADLET_SOURCE_DIR="${ROOT_DIR}/deploy/quadlet/chat-bot-go-kakao"
 CHATBOTGO_QUADLET_DIR="${CHATBOTGO_QUADLET_DIR:-/etc/containers/systemd/chat-bot-go-kakao}"
 CHATBOTGO_STATE_DIR="${CHATBOTGO_STATE_DIR:-/var/lib/chat-bot-go-kakao}"
 CHATBOTGO_STATE_FILE="${CHATBOTGO_STATE_DIR}/quadlet.env"
+CHATBOTGO_FRESH_INSTALL_FILE="${CHATBOTGO_STATE_DIR}/.fresh-install.pending"
 CHATBOTGO_BOT_INTERPOLATED_ENV_FILE="${CHATBOTGO_STATE_DIR}/bot-interpolated.env"
 CHATBOTGO_QUADLET_GENERATOR="${CHATBOTGO_QUADLET_GENERATOR:-/usr/libexec/podman/quadlet}"
+CHATBOTGO_INSTALL_PENDING=0
 # helper가 설치 뒤 load 여부를 확인하는 generated unit 목록이다.
 CHATBOTGO_QUADLET_UNITS=(
   chatbotgo-postgres.service
@@ -180,7 +182,7 @@ chatbotgo_previous_quadlet_dir() {
 # 원본을 Quadlet 검색 경로 밖에서 먼저 dry-run한 뒤 설치 디렉터리를 통째로 바꾼다.
 # 대상 디렉터리는 이 저장소 unit 전용이므로 원본과 같은 집합으로 맞춘다.
 install_chatbotgo_quadlet_units() {
-  local parent staging previous
+  local parent staging previous temporary
 
   parent="$(dirname -- "$CHATBOTGO_QUADLET_DIR")"
   previous="$(chatbotgo_previous_quadlet_dir)"
@@ -198,6 +200,20 @@ install_chatbotgo_quadlet_units() {
     echo "[chatbotgo-redeploy] Quadlet dry-run rejected the staged units; nothing was installed" >&2
     return 1
   fi
+  if [[ "${1:-}" == --mask-bot ]]; then
+    temporary="$(mktemp "${CHATBOTGO_FRESH_INSTALL_FILE}.XXXXXX")" || return
+    if ! printf '%s\n' "$CHATBOTGO_CANDIDATE_IMAGE_ID" >"$temporary" ||
+      ! chmod 0600 -- "$temporary" || ! mv -- "$temporary" "$CHATBOTGO_FRESH_INSTALL_FILE"; then
+      rm -f -- "$temporary"
+      rm -rf -- "$staging"
+      return 1
+    fi
+    if ! systemctl mask chatbotgo-bot.service; then
+      rm -rf -- "$staging"
+      return 1
+    fi
+  fi
+  CHATBOTGO_INSTALL_PENDING=1
   if [[ -e "$previous" ]]; then
     # 앞선 실행이 writer 정지 전에 끊겨 이전본을 정리하지 못했다. 지금 설치본은 검증을 끝내지 못한 것이므로
     # 마지막으로 끝까지 검증된 이전본을 그대로 둔다.
@@ -211,8 +227,14 @@ install_chatbotgo_quadlet_units() {
 # 설치가 덮어쓸 state를 .previous로 남긴다. 이미 있으면 앞선 실행이 정리하지 못한 이전본이라 유지한다.
 # bot env는 writer 정지 전에 바꾸지 않으므로(사전 검사는 .candidate를 읽음) 이전본이 필요 없다.
 keep_previous_chatbotgo_host_files() {
+  local temporary
+
   if [[ ! -e "${CHATBOTGO_STATE_FILE}.previous" && -e "$CHATBOTGO_STATE_FILE" ]]; then
-    cp -p -- "$CHATBOTGO_STATE_FILE" "${CHATBOTGO_STATE_FILE}.previous"
+    temporary="$(mktemp "${CHATBOTGO_STATE_FILE}.previous.XXXXXX")" || return
+    if ! cp -p -- "$CHATBOTGO_STATE_FILE" "$temporary" || ! mv -- "$temporary" "${CHATBOTGO_STATE_FILE}.previous"; then
+      rm -f -- "$temporary"
+      return 1
+    fi
   fi
 }
 
@@ -221,6 +243,8 @@ keep_previous_chatbotgo_host_files() {
 restore_previous_chatbotgo_install() {
   local previous
 
+  (( CHATBOTGO_INSTALL_PENDING == 1 )) || return 0
+  CHATBOTGO_INSTALL_PENDING=0
   previous="$(chatbotgo_previous_quadlet_dir)"
   if [[ -d "$previous" ]]; then
     rm -rf -- "$CHATBOTGO_QUADLET_DIR" || return 1
@@ -348,7 +372,7 @@ ensure_chatbotgo_postgres() {
 # compose restart: unless-stopped처럼 정지한 writer가 재부팅 뒤에도 정지 상태로 남도록 mask한다.
 # migration 실패·결과 미상이면 mask가 남아 이전 이미지가 부팅 때 기동하지 않는다. 새 bot 기동 직전에만 unmask한다.
 stop_chatbotgo_writer() {
-  local status
+  local status exists_status
 
   systemctl mask --now chatbotgo-bot.service
   if podman container exists chatbotgo-bot; then
@@ -360,6 +384,12 @@ stop_chatbotgo_writer() {
         return 1
         ;;
     esac
+  else
+    exists_status=$?
+    if [[ "$exists_status" -ne 1 ]]; then
+      echo "[chatbotgo-redeploy] failed to inspect chatbotgo-bot presence (exit: ${exists_status})" >&2
+      return "$exists_status"
+    fi
   fi
   echo "[chatbotgo-redeploy] chatbotgo-bot writer stopped"
 }
