@@ -10,9 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/postgres/pgxdb"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 const firstBudgetedMentionMigration = "0036_mention_inbox_terminal_failure.sql"
@@ -30,7 +28,7 @@ func TestMentionConstraintMigrationsValidateRepresentativeDatasetWithinStatement
 		firstBudgetedMentionMigration,
 		"0037_mention_inbox_source_context.sql",
 	} {
-		raw, err := migrations.FS.ReadFile(name)
+		raw, err := readReleasedMigration(t, name)
 		if err != nil {
 			t.Fatalf("read migration %s: %v", name, err)
 		}
@@ -68,7 +66,7 @@ func TestMentionConstraintMigrationFailsWithinLockBudgetWhenBlocked(t *testing.T
 
 	db := setupBeforeMentionConstraintMigrations(t)
 
-	raw, err := migrations.FS.ReadFile(firstBudgetedMentionMigration)
+	raw, err := readReleasedMigration(t, firstBudgetedMentionMigration)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +123,7 @@ func setupBeforeMentionConstraintMigrations(t *testing.T) *pgxpool.Pool {
 
 	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
 
-	names, err := dbmigrate.Manifest()
+	names, err := releasedManifest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +133,7 @@ func setupBeforeMentionConstraintMigrations(t *testing.T) *pgxpool.Pool {
 			break
 		}
 
-		raw, err := migrations.FS.ReadFile(name)
+		raw, err := readReleasedMigration(t, name)
 		if err != nil {
 			t.Fatalf("read migration %s: %v", name, err)
 		}

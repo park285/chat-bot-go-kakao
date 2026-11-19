@@ -38,9 +38,10 @@ type dbMigrateRuntimeConfig struct {
 }
 
 func main() {
-	if len(os.Args) > 1 {
+	verifyOnly := len(os.Args) == 2 && os.Args[1] == "--verify"
+	if len(os.Args) > 1 && !verifyOnly {
 		if len(os.Args) != 3 || os.Args[1] != "--check-database-transport" {
-			log.Print("usage: db-migrate [--check-database-transport runtime|migration]")
+			log.Print("usage: db-migrate [--verify | --check-database-transport runtime|migration]")
 			os.Exit(1)
 		}
 
@@ -53,7 +54,7 @@ func main() {
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	if err := run(ctx); err != nil {
+	if err := run(ctx, verifyOnly); err != nil {
 		log.Print(err)
 		stop()
 		os.Exit(1)
@@ -62,7 +63,7 @@ func main() {
 	stop()
 }
 
-func run(ctx context.Context) (err error) {
+func run(ctx context.Context, verifyOnly bool) (err error) {
 	runtimeCfg, err := loadDBMigrateRuntimeConfig()
 	if err != nil {
 		return fmt.Errorf("load db migrate runtime config: %w", err)
@@ -99,11 +100,20 @@ func run(ctx context.Context) (err error) {
 		}
 	}()
 
+	if verifyOnly {
+		lineage, err := dbmigrate.VerifyInstallation(ctx, conn)
+		if err != nil {
+			return err
+		}
+		log.Printf("verified schema lineage: %s", lineage)
+		return nil
+	}
+
 	if applyErr := applyMigrationsWithSessionGuard(ctx, conn, runtimeCfg); applyErr != nil {
 		return fmt.Errorf("apply schema migrations: %w", applyErr)
 	}
 
-	log.Print("schema migration completed")
+	log.Print("schema ready")
 
 	return nil
 }

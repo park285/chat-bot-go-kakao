@@ -20,7 +20,7 @@ func TestRunRejectsInvalidMigrationTimeoutEnv(t *testing.T) {
 				t.Setenv("DATABASE_MIGRATION_URL", "")
 				t.Setenv(key, value)
 
-				err := run(t.Context())
+				err := run(t.Context(), false)
 				if err == nil {
 					t.Fatal("run() error = nil, want invalid timeout env error")
 				}
@@ -47,7 +47,7 @@ func TestRunRejectsInvalidMigrationSSLModeBeforeConnecting(t *testing.T) {
 			t.Setenv("DATABASE_MIGRATION_URL", dsn)
 			t.Setenv("PGSSLMODE", "disable")
 
-			err := run(t.Context())
+			err := run(t.Context(), false)
 			if err == nil || !strings.Contains(err.Error(), "configure migration session:") {
 				t.Fatalf("run() error=%v, want pre-connection configuration rejection", err)
 			}

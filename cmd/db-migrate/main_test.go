@@ -43,7 +43,7 @@ func TestRunFailsFastWhenMigrationAdvisoryLockIsHeld(t *testing.T) {
 
 	started := time.Now()
 
-	err = run(ctx)
+	err = run(ctx, false)
 
 	elapsed := time.Since(started)
 
@@ -70,7 +70,7 @@ func TestRunHonorsOverallCommandTimeout(t *testing.T) {
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_STATEMENT_TIMEOUT", "1s")
 
-	err := run(t.Context())
+	err := run(t.Context(), false)
 	if err == nil {
 		t.Fatal("run() error = nil, want context deadline error")
 	}
@@ -91,11 +91,11 @@ func TestRunAppliesMigrationsAndReleasesAdvisoryLock(t *testing.T) {
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_STATEMENT_TIMEOUT", "10s")
 
-	if err := run(ctx); err != nil {
+	if err := run(ctx, false); err != nil {
 		t.Fatalf("first run() error = %v", err)
 	}
 
-	if err := run(ctx); err != nil {
+	if err := run(ctx, false); err != nil {
 		t.Fatalf("second run() error = %v", err)
 	}
 

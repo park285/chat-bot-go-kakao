@@ -7,7 +7,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t *testing.T) {
@@ -19,15 +18,8 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 
 	beforeProvenance, afterProvenance := splitManifestAtBindingProvenance(t)
 
-	for _, name := range beforeProvenance {
-		raw, err := migrations.FS.ReadFile(name)
-		if err != nil {
-			t.Fatalf("read migration %s: %v", name, err)
-		}
-
-		if _, err := db.Exec(ctx, string(raw)); err != nil {
-			t.Fatalf("apply migration %s: %v", name, err)
-		}
+	if err := applyReleased(t, db, beforeProvenance...); err != nil {
+		t.Fatal(err)
 	}
 
 	if _, err := db.Exec(ctx, `
@@ -43,7 +35,7 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 		t.Fatalf("seed pre-0032 binding: %v", err)
 	}
 
-	if _, err := db.Exec(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
+	if err := applyReleased(t, db, "0032_session_binding_provenance.sql"); err != nil {
 		t.Fatalf("apply 0032 migration: %v", err)
 	}
 
@@ -67,14 +59,8 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 		t.Fatalf("reapply 0032 migration: %v", err)
 	}
 
-	for _, name := range afterProvenance {
-		if name == inboxCutoverMigration {
-			baselineBeforeInboxCutover(t, db)
-		}
-
-		if _, err := db.Exec(ctx, readMigrationSQL(t, name)); err != nil {
-			t.Fatalf("apply migration %s: %v", name, err)
-		}
+	if err := applyReleased(t, db, afterProvenance...); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := dbmigrate.VerifyRequiredSchema(ctx, pool); err != nil {
@@ -192,7 +178,7 @@ func assertThreadBindingKind(t *testing.T, db *pgxpool.Pool, threadID, want stri
 func splitManifestAtBindingProvenance(t *testing.T) ([]string, []string) {
 	t.Helper()
 
-	names, err := dbmigrate.Manifest()
+	names, err := releasedManifest(t)
 	if err != nil {
 		t.Fatalf("Manifest() error = %v", err)
 	}

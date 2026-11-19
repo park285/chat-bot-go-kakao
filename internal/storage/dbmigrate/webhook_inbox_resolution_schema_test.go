@@ -12,7 +12,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 const (
@@ -39,7 +38,7 @@ func TestWebhookInboxDeadResolutionMigrationPreservesRowsAndReapplies(t *testing
 		t.Fatal(err)
 	}
 
-	raw, readErr := migrations.FS.ReadFile(deadResolutionMigration)
+	raw, readErr := readReleasedMigration(t, deadResolutionMigration)
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
@@ -89,7 +88,7 @@ func setupBeforeDeadResolutionMigration(t *testing.T) *pgxpool.Pool {
 
 	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
 
-	names, err := dbmigrate.Manifest()
+	names, err := releasedManifest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +98,7 @@ func setupBeforeDeadResolutionMigration(t *testing.T) *pgxpool.Pool {
 			break
 		}
 
-		raw, readErr := migrations.FS.ReadFile(name)
+		raw, readErr := readReleasedMigration(t, name)
 		if readErr != nil {
 			t.Fatal(readErr)
 		}

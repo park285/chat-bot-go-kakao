@@ -6,18 +6,17 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 func TestQuestionArtifactSchemaIsVerifiedAndRepaired(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 
-	migration, err := migrations.FS.ReadFile("0028_question_reply_artifacts.sql")
+	migration, err := readReleasedMigration(t, "0028_question_reply_artifacts.sql")
 	if err != nil {
 		t.Fatalf("read artifact migration: %v", err)
 	}
 
-	noticeMigration, err := migrations.FS.ReadFile("0039_question_reply_notice_kind.sql")
+	noticeMigration, err := readReleasedMigration(t, "0039_question_reply_notice_kind.sql")
 	if err != nil {
 		t.Fatalf("read notice migration: %v", err)
 	}

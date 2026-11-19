@@ -2,80 +2,51 @@ package dbmigrate_test
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
+	"io/fs"
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
+	shareddb "github.com/park285/shared-go/v2/pkg/dbmigrate"
+
+	"github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 const migrationChecksumPath = "testdata/applied_migrations.sha256"
 
-var sha256HexPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
 func TestAppliedMigrationChecksumsPinned(t *testing.T) {
 	t.Parallel()
-
-	pinned := readMigrationPins(t)
-
-	names, err := dbmigrate.Manifest()
+	pin, err := os.ReadFile(migrationChecksumPath)
 	if err != nil {
-		t.Fatalf("Manifest() error = %v", err)
+		t.Fatal(err)
 	}
-
-	for _, name := range names {
-		raw, readErr := migrations.FS.ReadFile(name)
-		if readErr != nil {
-			t.Fatalf("read embedded migration %s: %v", name, readErr)
-		}
-
-		sum := sha256.Sum256(raw)
-		got := hex.EncodeToString(sum[:])
-
-		want, ok := pinned[name]
-		delete(pinned, name)
-
-		switch {
-		case !ok:
-			t.Errorf("migration %s is not pinned; after review append this line to %s:\n%s  %s",
-				name, migrationChecksumPath, got, name)
-		case want != got:
-			t.Errorf("migration %s changed after it was pinned (pinned %s, embedded %s); "+
-				"an applied migration must not be edited in place, add a new migration instead",
-				name, want, got)
-		}
-	}
-
-	for name := range pinned {
-		t.Errorf("pinned migration %s is missing from manifest.txt; applied migrations must not be removed", name)
+	got := fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(migrations.Baseline)), migrations.BaselineName)
+	if string(pin) != got {
+		t.Fatalf("applied baseline changed: got %s, want %s", got, pin)
 	}
 }
 
-func readMigrationPins(t *testing.T) map[string]string {
-	t.Helper()
-
-	raw, err := os.ReadFile(migrationChecksumPath)
+func TestReleasedMigrationBytes(t *testing.T) {
+	t.Parallel()
+	files := releasedMigrations(t)
+	names, err := shareddb.Manifest(files)
 	if err != nil {
-		t.Fatalf("read %s: %v", migrationChecksumPath, err)
+		t.Fatal(err)
 	}
-
-	pins := make(map[string]string)
-
-	for line := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
-		sum, name, ok := strings.Cut(line, "  ")
-		if !ok || !sha256HexPattern.MatchString(sum) || name == "" {
-			t.Fatalf("%s: malformed line %q, want sha256sum format", migrationChecksumPath, line)
-		}
-
-		if _, dup := pins[name]; dup {
-			t.Fatalf("%s: duplicate entry for %s", migrationChecksumPath, name)
-		}
-
-		pins[name] = sum
+	pins, err := readReleasedFile(t, "internal/storage/dbmigrate/"+migrationChecksumPath)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	return pins
+	var got strings.Builder
+	for _, name := range names {
+		raw, err := fs.ReadFile(files, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&got, "%x  %s\n", sha256.Sum256(raw), name)
+	}
+	if len(names) != 52 || got.String() != string(pins) {
+		t.Fatal("v12.0.1 migration bytes differ from its published 52-file checksum ledger")
+	}
 }
