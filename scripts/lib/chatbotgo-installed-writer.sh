@@ -36,7 +36,7 @@ prepare_installed_writer_gate() {
     printf '[Unit]\nConditionPathIsDirectory=%s/permit\n' "$gate_runtime"
     printf '[Service]\nRestart=no\nRestartForceExitStatus=\n'
     printf 'ExecCondition=/usr/bin/bash -p %s/scripts/lib/chatbotgo-installed-writer.sh claim %s %s\n' "$ROOT_DIR" "$gate_runtime" "$(</proc/sys/kernel/random/boot_id)"
-  } >"$attempt/writer-policy.conf"
+  } >"${attempt:?installed attempt directory required}/writer-policy.conf"
 }
 
 publish_installed_writer_gate() {

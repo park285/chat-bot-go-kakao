@@ -10,12 +10,14 @@ if [[ $# == 0 ]]; then
   name="chatbotgo-writer-test-$(</proc/sys/kernel/random/uuid)"
   printf 'unit=%s.service\nevidence=%s\n' "$name" "$evidence"
   rc=0
-  sudo -n systemd-run --quiet --wait --collect --unit="$name.service" -p "User=$(id -un)" \
-    -p "RuntimeDirectory=$name" -p RuntimeDirectoryMode=0700 -p Delegate=yes -p DelegateSubgroup=driver \
-    -p RuntimeMaxSec=90s -p TimeoutStopSec=4s -p KillMode=control-group -p NoNewPrivileges=yes -p PrivateTmp=yes \
-    -p "BindPaths=$evidence" -p StandardOutput=journal -p StandardError=journal \
-    /usr/bin/bash "$script" --private "$name" "$evidence" >"$evidence/launcher.stdout" 2>"$evidence/launcher.stderr" || rc=$?
-  sudo -n journalctl --boot --no-pager -q -o cat -u "$name.service" >"$evidence/fixture.journal"
+  {
+    sudo -n systemd-run --quiet --wait --collect --unit="$name.service" -p "User=$(id -un)" \
+      -p "RuntimeDirectory=$name" -p RuntimeDirectoryMode=0700 -p Delegate=yes -p DelegateSubgroup=driver \
+      -p RuntimeMaxSec=90s -p TimeoutStopSec=4s -p KillMode=control-group -p NoNewPrivileges=yes -p PrivateTmp=yes \
+      -p "BindPaths=$evidence" -p StandardOutput=journal -p StandardError=journal \
+      /usr/bin/bash "$script" --private "$name" "$evidence"
+  } >"$evidence/launcher.stdout" 2>"$evidence/launcher.stderr" || rc=$?
+  { sudo -n journalctl --boot --no-pager -q -o cat -u "$name.service"; } >"$evidence/fixture.journal"
   printf '%d\n' "$rc" >"$evidence/exit-code"
   awk '/^fixture |^PASS: /' "$evidence/fixture.journal"
   printf 'fixture exit=%s evidence=%s\n' "$rc" "$evidence"
@@ -163,11 +165,11 @@ PY
     exit 0
   fi
   touch "$r/delay"
-  step=first-job
+  step='first-job'
   first=$(enqueue)
   [[ $first =~ ^[1-9][0-9]*$ ]]
   await_count 2
-  step=merged-job
+  step='merged-job'
   second=$(enqueue)
   [[ $second == "$first" ]]
   rm "$r/delay"

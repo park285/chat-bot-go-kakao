@@ -11,11 +11,39 @@ import (
 
 const chatbotgoFlowInfraOnly = "--infra-only"
 
+func (f *chatbotgoFlowFixture) installedCommand(t *testing.T, script string, args ...string) {
+	t.Helper()
+
+	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"-euc", script, "fixture"}, args...)...) //nolint:gosec // 격리된 fixture의 고정 명령이다.
+
+	cmd.Dir = f.root
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("installed fixture: %v\n%s", err, out)
+	}
+}
+
 func newChatbotgoInstalledFixture(t *testing.T) *chatbotgoFlowFixture {
 	t.Helper()
 
 	f := newChatbotgoFlowFixture(t)
 	candidate := t.TempDir()
+	f.installFixturePredecessor(t, candidate)
+	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+	f.publishFixtureCandidate(t, candidate)
+	f.installFixtureRuntime(t)
+	f.installFixtureTools(t)
+
+	f.script = filepath.Join(candidate, "scripts", "chatbotgo-redeploy.sh")
+	f.env = append(f.env, "FAKE_INSTALLED_ROOT="+f.root, "FAKE_PROFILE="+filepath.Join(filepath.Dir(f.commonEnv), "worker-profile", "stack-worker-profile.json"),
+		"FAKE_INCUMBENT_ID="+chatbotgoFlowOldImage, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+
+	return f
+}
+
+func (f *chatbotgoFlowFixture) installFixturePredecessor(t *testing.T, candidate string) {
+	t.Helper()
+
 	repo := repoRoot(t)
 	secrets := filepath.Dir(f.commonEnv)
 	unitDir := f.copyDeploySources(t)
@@ -24,18 +52,7 @@ func newChatbotgoInstalledFixture(t *testing.T) *chatbotgoFlowFixture {
 		t.Fatal(err)
 	}
 
-	command := func(script string, args ...string) {
-		t.Helper()
-
-		cmd := exec.CommandContext(t.Context(), "bash", append([]string{"-euc", script, "fixture"}, args...)...) //nolint:gosec // 격리된 fixture의 고정 명령이다.
-		cmd.Dir = f.root
-
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("installed fixture: %v\n%s", err, out)
-		}
-	}
-
-	command(`set -o pipefail
+	f.installedCommand(t, `set -o pipefail
 git -C "$1" -c tar.umask=0022 archive v12.1.0 deploy/quadlet deploy/postgres deploy/pgbouncer scripts/init-db | tar -x
 git init -q
 printf '*\n' >.git/info/exclude
@@ -48,6 +65,7 @@ printf '12.1.0\n' >VERSION
 	}
 
 	hostPaths := strings.NewReplacer("/etc/stack-secrets/chatbotgo", secrets, "/var/lib/chat-bot-go-kakao", filepath.Dir(f.stateFile))
+
 	for _, path := range units {
 		writeChatbotgoFlowFile(t, path, hostPaths.Replace(readTempTextFile(t, path)), 0o644)
 	}
@@ -57,7 +75,7 @@ printf '12.1.0\n' >VERSION
 		writeChatbotgoFlowFile(t, path, strings.ReplaceAll(readTempTextFile(t, path), "/etc/stack-secrets/chatbotgo", secrets), 0o644)
 	}
 
-	command(`git add -f VERSION deploy/quadlet deploy/postgres deploy/pgbouncer scripts/init-db
+	f.installedCommand(t, `git add -f VERSION deploy/quadlet deploy/postgres deploy/pgbouncer scripts/init-db
 git -c user.name=fixture -c user.email=fixture@example.invalid commit -qm incumbent
 git switch -q --detach HEAD
 git clone -q --no-local . "$1"
@@ -69,10 +87,15 @@ git add -f go.mod
 sed "s|/etc/stack-secrets/chatbotgo|$3|g" "$2/deploy/quadlet/chat-bot-go-kakao/chatbotgo-migrator.conf" >deploy/quadlet/chat-bot-go-kakao/chatbotgo-migrator.conf
 cp "$2/scripts/init-db/01-init-chatbot-roles.sh" scripts/init-db/
 cp "$2/scripts/chatbotgo-redeploy.sh" scripts/chatbotgo-redeploy.sh`, candidate, repo, secrets)
+}
 
-	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
-	f.script = filepath.Join(candidate, "scripts", "chatbotgo-redeploy.sh")
+func (f *chatbotgoFlowFixture) publishFixtureCandidate(t *testing.T, candidate string) {
+	t.Helper()
+
+	secrets := filepath.Dir(f.commonEnv)
+	repo := repoRoot(t)
 	lib := filepath.Join(f.root, "scripts", "lib")
+
 	for _, name := range []string{"chatbotgo-installed-app.sh", "chatbotgo-installed-writer.sh", "chatbotgo-installed-probe.sh"} {
 		writeChatbotgoFlowSymlink(t, filepath.Join(repo, "scripts/lib", name), filepath.Join(lib, name))
 	}
@@ -80,15 +103,9 @@ cp "$2/scripts/chatbotgo-redeploy.sh" scripts/chatbotgo-redeploy.sh`, candidate,
 	writeChatbotgoFlowFile(t, filepath.Join(lib, "chatbotgo-build-metadata.sh"), ". "+shellQuote(filepath.Join(repo, "scripts/lib/chatbotgo-build-metadata.sh"))+
 		"\nverify_go_build_metadata_entries() { :; }\nverify_production_module_metadata() { :; }\n", 0o600)
 
-	profile := filepath.Join(secrets, "worker-profile", "stack-worker-profile.json")
-	writeChatbotgoFlowFile(t, profile, "{}\n", 0o600)
-	for _, name := range []string{"certs/iris-ca.pem", "certs/metrics-auth-token", "pgbouncer/server.crt", "vertex/adc.json", "secrets/test", "migrator/test"} {
-		writeChatbotgoFlowFile(t, filepath.Join(secrets, name), "fixture\n", 0o600)
-	}
-
-	command(`printf '\nCHATBOTGO_HOST_CERTS_DIR=%q\nCHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT=%q\n' "$1/certs" "$1/certs/metrics-auth-token" >>scripts/lib/chatbotgo-runtime-env.sh
+	f.installedCommand(t, `printf '\nCHATBOTGO_HOST_CERTS_DIR=%q\nCHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT=%q\n' "$1/certs" "$1/certs/metrics-auth-token" >>scripts/lib/chatbotgo-runtime-env.sh
 printf '\nCHATBOTGO_PGBOUNCER_TLS_DIR=%q\n' "$1/pgbouncer" >>scripts/lib/chatbotgo-pgbouncer.sh`, secrets)
-	command(`cp -RL scripts/lib "$1/scripts/lib"
+	f.installedCommand(t, `cp -RL scripts/lib "$1/scripts/lib"
 cd "$1"
 git add -f scripts/lib scripts/chatbotgo-redeploy.sh
 git -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=fixture -c user.email=fixture@example.invalid commit -qam candidate
@@ -96,8 +113,20 @@ git -c tag.gpgsign=false -c user.name=fixture -c user.email=fixture@example.inva
 git switch -q --detach HEAD
 chmod -R go-w .
 `, candidate)
-	command(`git config core.fsmonitor "$1"`, filepath.Join(f.root, "forbidden-old-fsmonitor"))
+	f.installedCommand(t, `git config core.fsmonitor "$1"`, filepath.Join(f.root, "forbidden-old-fsmonitor"))
 	writeChatbotgoFlowFile(t, filepath.Join(f.root, "forbidden-old-fsmonitor"), "#!/bin/sh\n: >"+shellQuote(filepath.Join(f.fakeState, "old-git-executed"))+"\nexit 1\n", 0o700)
+}
+
+func (f *chatbotgoFlowFixture) installFixtureRuntime(t *testing.T) {
+	t.Helper()
+
+	secrets := filepath.Dir(f.commonEnv)
+	profile := filepath.Join(secrets, "worker-profile", "stack-worker-profile.json")
+	writeChatbotgoFlowFile(t, profile, "{}\n", 0o600)
+
+	for _, name := range []string{"certs/iris-ca.pem", "certs/metrics-auth-token", "pgbouncer/server.crt", "vertex/adc.json", "secrets/test", "migrator/test"} {
+		writeChatbotgoFlowFile(t, filepath.Join(secrets, name), "fixture\n", 0o600)
+	}
 
 	stateDir := filepath.Dir(f.stateFile)
 	mounts := []string{
@@ -113,13 +142,17 @@ chmod -R go-w .
 		"/app/logs|" + f.root + "/logs", "/run/chatbotgo/worker-profile|" + filepath.Dir(profile),
 	}
 	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "mounts"), strings.Join(mounts, "\n")+"\n", 0o600)
+}
 
-	bin := filepath.Join(f.root, "fake-bin")
+func (f *chatbotgoFlowFixture) installFixtureTools(t *testing.T) {
+	t.Helper()
+
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	bin := filepath.Join(f.root, "fake-bin")
 	writeChatbotgoFlowFile(t, filepath.Join(bin, "git"), "#!/usr/bin/env bash\nroot="+shellQuote(f.root)+`
 for arg do
   case "$arg" in "$root"|--git-dir="$root/.git"|--work-tree="$root") touch "$root/fake-state/old-git-executed"; exit 95 ;; esac
@@ -135,7 +168,7 @@ if [[ $target == /proc/123/root/* ]]; then
 fi
 exec /usr/bin/stat "$@"
 `, 0o700)
-	command(`mkdir -p "$1/loaded" "$1/manager-config/systemd/system" "$1/manager-run"
+	f.installedCommand(t, `mkdir -p "$1/loaded" "$1/manager-config/systemd/system" "$1/manager-run"
 parent=$(dirname "$2")
 for unit in chatbotgo-{postgres,pgbouncer,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
   dir="$parent/$unit.container.d"
@@ -171,21 +204,19 @@ read -r header
 hash=$(sha256sum <"$FAKE_PROFILE")
 printf 'iris_stack_worker_profile_info{profile_hash="%s"} 1\niris_stack_worker_profile_file_match{service="bot"} 1\niris_stack_worker_running_workers{worker="fixture"} 1\n' "${hash%% *}"
 `, 0o700)
-	f.env = append(f.env, "FAKE_INSTALLED_ROOT="+f.root, "FAKE_PROFILE="+profile,
-		"FAKE_INCUMBENT_ID="+chatbotgoFlowOldImage, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+}
 
-	return f
+type installedFlowCase struct {
+	name, input string
+	stopped     bool
+	accepted    bool
+	unknown     bool
 }
 
 func TestChatbotgoInstalledApp(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name, input string
-		stopped     bool
-		accepted    bool
-		unknown     bool
-	}{
+	for _, tc := range []installedFlowCase{
 		{"legacy", "FAKE_LINEAGE=legacy", true, true, false},
 		{"baseline", "FAKE_LINEAGE=baseline", true, true, false},
 		{"invalid_head", "FAKE_REFUSE_HEAD=pre", false, false, false},
@@ -206,6 +237,7 @@ func TestChatbotgoInstalledApp(t *testing.T) {
 			args := []string{chatbotgoFlowNoBuild, "--installed-app-only"}
 			stage := filepath.Join(filepath.Dir(f.stateFile), "bot-interpolated.env.candidate")
 			writeChatbotgoFlowFile(t, stage, "unrelated staged inputs\n", 0o600)
+
 			stagedImage := "sha256:" + strings.Repeat("7", 64)
 			oldState := readTempTextFile(t, f.stateFile)
 			writeChatbotgoFlowFile(t, f.stateFile, strings.Replace(oldState, "CHATBOTGO_CANDIDATE_IMAGE=sha256:"+chatbotgoFlowOldImage,
@@ -214,67 +246,15 @@ func TestChatbotgoInstalledApp(t *testing.T) {
 			incumbent := readTempTextFile(t, f.stateFile)
 			output, err := f.deployWith(t, args, tc.input)
 			f.assertNoSecretExposure(t, output)
+
 			events := f.events(t)
 
-			if (err == nil) != tc.accepted || countChatbotgoFlowEvents(events, "head pre") != 1 ||
-				(countChatbotgoFlowEvents(events, "head post") == 1) != tc.stopped {
-				receipts, globErr := filepath.Glob(filepath.Join(filepath.Dir(f.stateFile), "installed-app-*", "stages"))
-				if globErr == nil && len(receipts) == 1 {
-					t.Logf("installed attempt stages:\n%s", readTempTextFile(t, receipts[0]))
-				}
+			tc.assertHead(t, f, events, output, err)
+			tc.assertEffects(t, f, events)
+			tc.assertRecovery(t, f, events, incumbent)
 
-				t.Fatalf("installed flow failed its head/stop contract: %v\n%s\n%s", err, output, strings.Join(events, "\n"))
-			}
-
-			if f.exists("old-git-executed") {
-				t.Fatal("installed verification invoked Git in the untrusted protected checkout")
-			}
-
-			for _, prefix := range []string{"podman secret create", "systemctl stop chatbotgo-pgbouncer",
-				"systemctl start chatbotgo-postgres", "systemctl start chatbotgo-pgbouncer", "systemctl restart", chatbotgoFlowMigrateStart} {
-				if countChatbotgoFlowEvents(events, prefix) != 0 {
-					t.Fatalf("installed flow reached prohibited effect %s", prefix)
-				}
-			}
-
-			reloads := 0
-			if tc.stopped {
-				reloads++
-			}
-
-			if tc.accepted {
-				reloads++
-			}
-
-			if got := countChatbotgoFlowEvents(events, "systemctl daemon-reload"); got != reloads {
-				t.Fatalf("writer policy reloads = %d, want %d", got, reloads)
-			}
-
-			if tc.stopped {
-				assertChatbotgoFlowOrder(t, events, "head pre", "systemctl mask --now "+chatbotgoFlowBotService+" deployed=sha256:"+chatbotgoFlowOldImage, "head post")
-			}
-
-			held := tc.stopped && !tc.accepted && !tc.unknown
-			if f.exists("bot-active") == held || f.exists("bot-masked") != held || f.stateValue(t, "CHATBOTGO_CANDIDATE_IMAGE") != stagedImage ||
-				readTempTextFile(t, stage) != "unrelated staged inputs\n" || f.stateValue(t, "CHATBOTGO_ROOT") != f.root {
-				t.Fatal("installed flow lost the writer hold, protected root or unrelated stage")
-			}
-
-			attempts, err := filepath.Glob(filepath.Join(filepath.Dir(f.stateFile), "installed-app-*"))
-			if err != nil || len(attempts) != 1 || readTempTextFile(t, filepath.Join(attempts[0], "incumbent.env")) != incumbent {
-				t.Fatalf("missing incumbent recovery point: %v", attempts)
-			}
-
-			if tc.input == "FAKE_REFUSE_HEAD=pre" && !strings.Contains(output, "pre-stop-head-database-idle-transaction-default-exit-1") {
-				t.Fatal("database contract refusal lost its redacted reason")
-			}
-
-			if tc.unknown {
-				stages := readTempTextFile(t, filepath.Join(attempts[0], "stages"))
-				if countChatbotgoFlowEvents(events, "systemctl mask --now") != 1 ||
-					!strings.Contains(stages, "outcome_unknown") || !strings.Contains(stages, "failed-at-") {
-					t.Fatalf("unsettled start lost its failure or stopped a writer: %s", stages)
-				}
+			if f.stateValue(t, "CHATBOTGO_CANDIDATE_IMAGE") != stagedImage || readTempTextFile(t, stage) != "unrelated staged inputs\n" {
+				t.Fatal("installed flow changed an unrelated stage")
 			}
 
 			if output, err = f.deployWith(t, args, tc.input); err == nil || countChatbotgoFlowEvents(f.events(t), "podman run") != 0 ||
@@ -282,6 +262,79 @@ func TestChatbotgoInstalledApp(t *testing.T) {
 				t.Fatalf("repeated attempt performed a side effect: %v\n%s", err, output)
 			}
 		})
+	}
+}
+
+func (tc installedFlowCase) assertHead(t *testing.T, f *chatbotgoFlowFixture, events []string, output string, err error) {
+	t.Helper()
+
+	if (err == nil) != tc.accepted || countChatbotgoFlowEvents(events, "head pre") != 1 ||
+		(countChatbotgoFlowEvents(events, "head post") == 1) != tc.stopped {
+		receipts, globErr := filepath.Glob(filepath.Join(filepath.Dir(f.stateFile), "installed-app-*", "stages"))
+		if globErr == nil && len(receipts) == 1 {
+			t.Logf("installed attempt stages:\n%s", readTempTextFile(t, receipts[0]))
+		}
+
+		t.Fatalf("installed flow failed its head/stop contract: %v\n%s\n%s", err, output, strings.Join(events, "\n"))
+	}
+
+	if tc.input == "FAKE_REFUSE_HEAD=pre" && !strings.Contains(output, "pre-stop-head-database-idle-transaction-default-exit-1") {
+		t.Fatal("database contract refusal lost its redacted reason")
+	}
+}
+
+func (tc installedFlowCase) assertEffects(t *testing.T, f *chatbotgoFlowFixture, events []string) {
+	t.Helper()
+
+	if f.exists("old-git-executed") {
+		t.Fatal("installed verification invoked Git in the untrusted protected checkout")
+	}
+
+	for _, prefix := range []string{
+		"podman secret create", "systemctl stop chatbotgo-pgbouncer", "systemctl start chatbotgo-postgres",
+		"systemctl start chatbotgo-pgbouncer", "systemctl restart", chatbotgoFlowMigrateStart,
+	} {
+		if countChatbotgoFlowEvents(events, prefix) != 0 {
+			t.Fatalf("installed flow reached prohibited effect %s", prefix)
+		}
+	}
+
+	reloads := 0
+
+	if tc.stopped {
+		reloads++
+
+		assertChatbotgoFlowOrder(t, events, "head pre", "systemctl mask --now "+chatbotgoFlowBotService+" deployed=sha256:"+chatbotgoFlowOldImage, "head post")
+	}
+
+	if tc.accepted {
+		reloads++
+	}
+
+	if got := countChatbotgoFlowEvents(events, "systemctl daemon-reload"); got != reloads {
+		t.Fatalf("writer policy reloads = %d, want %d", got, reloads)
+	}
+
+	held := tc.stopped && !tc.accepted && !tc.unknown
+	if f.exists("bot-active") == held || f.exists("bot-masked") != held || f.stateValue(t, "CHATBOTGO_ROOT") != f.root {
+		t.Fatal("installed flow lost the writer hold or protected root")
+	}
+}
+
+func (tc installedFlowCase) assertRecovery(t *testing.T, f *chatbotgoFlowFixture, events []string, incumbent string) {
+	t.Helper()
+
+	attempts, err := filepath.Glob(filepath.Join(filepath.Dir(f.stateFile), "installed-app-*"))
+	if err != nil || len(attempts) != 1 || readTempTextFile(t, filepath.Join(attempts[0], "incumbent.env")) != incumbent {
+		t.Fatalf("missing incumbent recovery point: %v", attempts)
+	}
+
+	if tc.unknown {
+		stages := readTempTextFile(t, filepath.Join(attempts[0], "stages"))
+		if countChatbotgoFlowEvents(events, "systemctl mask --now") != 1 ||
+			!strings.Contains(stages, "outcome_unknown") || !strings.Contains(stages, "failed-at-") {
+			t.Fatalf("unsettled start lost its failure or stopped a writer: %s", stages)
+		}
 	}
 }
 

@@ -219,7 +219,7 @@ installed_infra_snapshot() (
   installed_blob_inputs
   installed_network_snapshot
   for unit in chatbotgo-postgres chatbotgo-pgbouncer; do
-    installed_service_mcs "$unit"
+    installed_service_mcs "$attempt" "$unit"
     installed_unit_generation "$unit"
     installed_network_attachment "$unit"
   done
@@ -265,7 +265,7 @@ installed_worker_profile() {
 installed_writer_snapshot() {
   local source target options
   installed_unit_generation chatbotgo-bot
-  installed_service_mcs chatbotgo-bot
+  installed_service_mcs "$attempt" chatbotgo-bot
   installed_network_attachment chatbotgo-bot
   [[ $(podman inspect --format '{{.Config.User}}' chatbotgo-bot) == "$CHATBOTGO_UID:$CHATBOTGO_GID" ]]
   while IFS=: read -r source target options; do
@@ -318,6 +318,7 @@ deploy_chatbotgo_installed_app() (
     VERSION=$(chatbotgo_source_git "$ROOT_DIR" cat-file blob "$old_rev:VERSION")
     [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
     CREATED=$(date -u -d "@$(chatbotgo_source_git "$ROOT_DIR" show -s --format=%ct "$old_rev")" +%Y-%m-%dT%H:%M:%SZ)
+    export CREATED
     verify_container_image_provenance "$old_image"
     verify_container_image_provenance chatbotgo-bot
   )
@@ -340,7 +341,7 @@ deploy_chatbotgo_installed_app() (
   chatbotgo_source_git "$ROOT_DIR" archive "$protected_rev" deploy/quadlet deploy/pgbouncer deploy/postgres scripts/init-db | tar -x -C "$attempt/protected"
   chatbotgo_source_git "$ROOT_DIR" ls-tree -rz "$protected_rev" deploy/quadlet deploy/pgbouncer deploy/postgres scripts/init-db >"$attempt/protected-tree"
   verify_installed_archive_blobs
-  installed_generate_units
+  installed_generate_units "$attempt"
   chatbotgo_source_git "$ROOT_DIR" diff --quiet "$protected_rev" "$REVISION" -- deploy/quadlet ':!deploy/quadlet/chat-bot-go-kakao/chatbotgo-migrator.conf'
   diff -u <(grep -v '^Environment=DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime$' "$CHATBOTGO_QUADLET_SOURCE_DIR/chatbotgo-migrator.conf") \
     <(grep -v '^Environment=DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime$' "$CHATBOTGO_QUADLET_DIR/chatbotgo-migrator.conf") >/dev/null
@@ -377,11 +378,11 @@ deploy_chatbotgo_installed_app() (
   installed_app_health
   installed_worker_profile >"$attempt/workers.before"
   stage=pre-stop-head
-  head=$(installed_head)
+  head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage")
   stage=provider-and-transport-preflight
   installed_app_stage "head-before-stop-$head"
-  installed_app_probe runtime /app/db-migrate --verify-installed-runtime >/dev/null 2>&1
-  installed_app_probe runtime /app/chat-bot --check-ai-providers >/dev/null 2>&1
+  installed_app_probe "$attempt" "$network_id" runtime-db >/dev/null 2>&1
+  installed_app_probe "$attempt" "$network_id" providers >/dev/null 2>&1
   installed_infra_snapshot >"$attempt/infra.pre-stop"
   cmp -s "$attempt/infra.before" "$attempt/infra.pre-stop"
   installed_writer_snapshot >"$attempt/writer.pre-stop"
@@ -409,7 +410,7 @@ deploy_chatbotgo_installed_app() (
   installed_infra_snapshot >"$attempt/infra.held"
   cmp -s "$attempt/infra.before" "$attempt/infra.held"
   stage=post-stop-head
-  post_head=$(installed_head)
+  post_head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage")
   [[ $post_head == "$head" ]]
   installed_app_stage "head-after-stop-$head"
   verify_postgres_runtime_role <"$attempt/protected/deploy/postgres/chatbotgo-postgres-runtime-check.sh"
@@ -432,7 +433,7 @@ deploy_chatbotgo_installed_app() (
   jobs=$(systemctl list-jobs --no-legend --no-pager chatbotgo-bot.service)
   [[ $slot_status == 1 && ( $active == inactive || $active == failed ) && -z $jobs ]]
   check_installed_writer_gate
-  stage=start-job
+  stage='start-job'
   installed_app_stage "$stage"
   mkdir -m 0700 -- "$gate_runtime/permit"
   LC_ALL=C SYSTEMD_COLORS=0 SYSTEMD_LOG_LEVEL=info systemctl start --show-transaction --job-mode=fail chatbotgo-bot.service 2>&1 |
