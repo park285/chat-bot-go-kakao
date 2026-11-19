@@ -10,9 +10,9 @@
 
 기존 `markdown` 카드 전송과 `PLAINTEXT_RENDER_ENABLED` 설정은 복구하지 않습니다. 실패 시 평문이나 구형 Markdown으로 다시 보내는 fallback도 없습니다. 평문 전송은 오픈채팅이 아닌 방의 새 답변과, 아래 저장 형식에 따라 `rich_text=false`로 저장된 기존 답변의 재생에만 씁니다.
 
-새 writer 배포 전에 migration `0048_reply_rich_text.sql`을 적용해야 합니다. `question_reply_outbox`와 `mention_digest_claims`의 `rich_text`는 기존 행에서 `false`이며, 새 답변 staging·새 digest 준비 때 오픈채팅이면 `true`, 그 밖의 방이면 `false`를 기록합니다. 재시작·중복 staging은 저장된 본문·형식·ID를 유지하므로 같은 `clientRequestId`의 요청 의미를 바꾸지 않습니다. `rich_text=false` 평문 전송은 일반채팅의 현행 경로이므로 제거 대상이 아닙니다.
+현행 writer는 rich-text 열을 포함한 완료 스키마에서만 기동합니다(구 릴리스에서는 `0048_reply_rich_text.sql`에서 도입). `question_reply_outbox`와 `mention_digest_claims`의 `rich_text`는 기존 행에서 `false`이며, 새 답변 staging·새 digest 준비 때 오픈채팅이면 `true`, 그 밖의 방이면 `false`를 기록합니다. 재시작·중복 staging은 저장된 본문·형식·ID를 유지하므로 같은 `clientRequestId`의 요청 의미를 바꾸지 않습니다. `rich_text=false` 평문 전송은 일반채팅의 현행 경로이므로 제거 대상이 아닙니다.
 
-`0048`을 적용하면 구형 binary의 정확한 열 수 검사가 실패하므로 새 RichText 요청 생성 전에도 구형 binary로 재시작·롤백하지 않습니다. writer를 정지한 뒤 migration과 새 binary 교체를 같은 배포 창에서 수행하고 실패 시 검증된 새 revision으로 forward-fix합니다. 새 요청 저장 이후에는 같은 ID의 타입 변경 위험도 있습니다. 운영 DB에는 2026-10-28 v8.1.0 배포에서 `0048`을 적용했으므로 이 번호는 고정이며, 뒤 migration은 `0049`부터 이어집니다. SDK는 `iris-client-go/v5 v5.0.0`의 `SendRichText`, 서버는 기동 epoch 인증·RichText 지원 Iris와 카카오톡 26.9.1 대응 bridge가 필요합니다.
+`0048`을 적용하면 구형 binary의 정확한 열 수 검사가 실패하므로 새 RichText 요청 생성 전에도 구형 binary로 재시작·롤백하지 않습니다. writer를 정지한 뒤 migration과 새 binary 교체를 같은 배포 창에서 수행하고 실패 시 검증된 새 revision으로 forward-fix합니다. 새 요청 저장 이후에는 같은 ID의 타입 변경 위험도 있습니다. 운영 DB에는 2026-10-28 v8.1.0 배포에서 `0048`을 적용했으므로 당시 파일은 구 릴리스에 고정됐습니다. 현행 설치에는 아래 단일 baseline을 사용합니다. SDK는 `iris-client-go/v5 v5.0.0`의 `SendRichText`, 서버는 기동 epoch 인증·RichText 지원 Iris와 카카오톡 26.9.1 대응 bridge가 필요합니다.
 
 ## 질문 상태와 쓰레드 답장
 
@@ -71,7 +71,7 @@ metadata(`chatbotgo-metadata`, 기본 max 8)와 quota(`chatbotgo-quota`, 기본 
 ### 데이터베이스 배포
 
 
-배포 순서는 기존 서비스 중지, 데이터베이스 백업, `cmd/db-migrate` 실행, 새 `cmd/bot` 바이너리 기동입니다. `0029_drop_long_term_memory.sql`은 장기기억 테이블·열과 `pg_trgm` extension을 제거하는 destructive forward-only migration입니다. 적용 후 이전 바이너리로 되돌리려면 migration 적용 전 백업을 복원해야 합니다. `0030_session_thread_bindings.sql`은 thread binding 기반을 추가하고, `0032_session_binding_provenance.sql`은 자동 reply alias와 명시적 session-load alias를 분리하는 additive migration입니다. rollout·rollback·roll-forward 절차는 아래 `session thread binding 운영` 항목을 따릅니다.
+writer를 중지하고 복구점을 확보한 뒤 `cmd/db-migrate` → `cmd/db-migrate --verify` → `cmd/bot` 순서로 전환합니다. 빈 DB는 현재 이미지의 `0055_chatbotgo_baseline.sql` 하나로 초기화합니다. 완료된 구 DB는 원래 52개 영수증과 스키마를 읽기 전용으로 확인합니다. 미완료 구 DB는 자동 업그레이드하지 않습니다. [계보 판정·부분 설치·복구 절차](docs/current/runbooks/schema-snapshot.md#전환복구)를 따르십시오.
 
 ### 이미지 생성의 durable 실행 경계 (migration 0045)
 
@@ -81,7 +81,7 @@ provider 진입 전에 `provider_started`를 확정합니다. 그 이후 timeout
 
 lease가 지난 `reserved`의 `released`(charged면 환불)와 `provider_started`의 `outcome_unknown` 전이는 `internal/bot/quota`의 `ExpireDraws` 하나가 소유하며, inbox 회수(`quota.InboxDrawReconciler` 주입), 주기 정리, 같은 메시지 재예약이 모두 이 정본을 같은 transaction에서 호출합니다. 미해결 `outcome_unknown`은 자동 만료하지 않습니다. 확정 terminal operation도 `AI_USAGE_RETENTION_DAYS`가 지나고 같은 canonical inbox 행이 없어야 정리합니다. 결과 불명 상태를 임의로 삭제하거나 새 메시지로 재시도하면 별도 실행·과금이 될 수 있으므로 운영자가 증거를 확인해야 합니다.
 
-새 binary는 `0045_draw_operations.sql` 적용을 요구합니다. 운영 migration·배포는 별도 승인 절차이며, 구 binary 혼합 실행이나 구형 in-memory 실행 경로로의 fallback을 제공하지 않습니다. Iris 결과는 canonical `handoff_completed`만 완료로 취급하고 `queued`와 구분합니다. 진단 오류 본문이나 과거 `sent`·`delivered` 같은 별칭은 완료·안전 재발급의 증거가 아닙니다.
+현행 binary는 `draw_operations`가 있는 완료 스키마를 요구합니다. 운영 migration·배포는 별도 승인 절차이며, 구 binary 혼합 실행이나 구형 in-memory 실행 경로로의 fallback을 제공하지 않습니다. Iris 결과는 canonical `handoff_completed`만 완료로 취급하고 `queued`와 구분합니다. 진단 오류 본문이나 과거 `sent`·`delivered` 같은 별칭은 완료·안전 재발급의 증거가 아닙니다.
 
 draw 편집 상태(Valkey `bot:draw:state:{<room>:<user>}:…`, 24시간 TTL)의 전역·사용자별 개수·크기 상한은 저장마다 keyspace를 SCAN하지 않고 같은 접두어의 인덱스로 계산합니다. `bot:draw:state:index:expiry`(ZSET, member=상태 키, score=만료 시각 ms)와 `bot:draw:state:index:bytes`(HASH, 상태 키→인코딩 바이트 수)는 상태 쓰기와 같은 MULTI에서 갱신하며, 저장 전에 만료 시각이 지난 항목을 지웁니다. `bot:draw:state:index:ready` 표식이 없으면(인덱스 도입 뒤 첫 저장, 키 유실) writer 프로세스의 잠금 아래에서 SCAN으로 한 번 재구성한 뒤 표식을 둡니다. 세 키에는 TTL이 없습니다. 인덱스는 단일 `chatbot:writer-guard` 소유자와 standalone·Sentinel Valkey를 전제하므로 cluster client로는 상태를 저장하지 않습니다. 인덱스를 쓰지 않는 이전 binary로 되돌렸다가 다시 올리면 그동안 쓴 상태가 TTL이 끝날 때까지(최대 24시간) 상한 계산에서 빠집니다. 바로 맞추려면 `bot:draw:state:index:ready`를 지워 다음 저장이 재구성하게 합니다.
 
@@ -94,9 +94,9 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
 `0030_session_thread_bindings.sql`은 `session_thread_bindings` table과 자동 reply binding 기반을 추가합니다. `0032_session_binding_provenance.sql`은 기존 행을 삭제하지 않고 `implicit_reply`로 분류하고, 사용자가 `!세션`으로 불러온 alias만 `explicit_load`로 승격합니다. runtime resolution은 exact `(room_id, user_id, thread_id)` metadata를 우선하고, 같은 owner의 `explicit_load`와 `implicit_reply`를 그 다음으로 사용합니다.
 
-* **Rollout:** 표준 경로는 `scripts/chatbotgo-redeploy.sh`이며 bot unit 정지 → one-shot `chatbotgo-db-migrate`(`cmd/db-migrate`) → bot unit 재생성 순으로 진행합니다. 새 binary는 `binding_kind`를 요구하므로 migration 전에는 기동하지 않습니다. 수동 migration은 반드시 `cmd/bot`을 정지한 뒤 실행하십시오. 라이브 `StageReply`와 migration DDL의 lock 경합을 피하고, 실패하면 원인을 조치한 뒤 migration부터 다시 실행합니다.
+* **Rollout:** 표준 경로는 `scripts/chatbotgo-redeploy.sh`이며 bot unit 정지 → one-shot `chatbotgo-db-migrate`(`cmd/db-migrate`) → bot unit 재생성 순으로 진행합니다. 새 binary는 `binding_kind`를 요구하므로 migration 전에는 기동하지 않습니다. 수동 migration은 반드시 `cmd/bot`을 정지한 뒤 실행하십시오. 라이브 `StageReply`와 migration DDL의 lock 경합을 피하고, 결과 불명이나 원장 불일치가 있으면 재실행하지 말고 검증된 복구 절차를 따릅니다.
 * **Rollback:** 질문 root를 `room + user` 활성 포인터로 재사용하는 이전 binary는 독립 질문을 다시 합치므로 이 격리 계약을 보존하는 rollback 대상이 아닙니다. 0032 이전 binary도 현행 binding provenance 계약을 만족하지 않으므로 새 binary와 schema로 roll-forward합니다. 같은 owner의 `implicit_reply` 조회 자체는 현재도 스레드 연속성을 위해 유지합니다.
-* **Roll-forward (schema repair):** 0030을 다시 적용하면 함수와 trigger가 0030 정의로 돌아가므로 반드시 0032와 0051도 같은 maintenance window에서 뒤이어 다시 적용해야 합니다. migration runner로 복구할 때는 `schema_migrations`에서 0030·0032·0051 ledger row를 함께 제거한 뒤 `cmd/db-migrate`를 실행합니다. `session_thread_bindings_owner_fkey`까지 drop한 상태에서 세션 삭제가 있었다면 재적용 전에 orphan binding row를 정리해야 `VALIDATE CONSTRAINT`가 통과합니다.
+* **Roll-forward (schema repair):** 기존 원장을 삭제하거나 과거 SQL을 재생하지 않습니다. 검증된 백업을 복원하거나 별도 승인된 새 정방향 변경에서 현재 제약과 데이터를 함께 복구합니다.
 * **Cap:** binding은 owner(`room_id` + `user_id`)당 최대 200개입니다. 자동 outbox 행은 `implicit_reply`로 남고, 같은 owner가 그 thread에서 후속 `!질문`을 보내면 해당 세션을 이어갑니다. 명시적 load는 같은 thread의 기존 implicit row를 사용자가 선택한 session의 `explicit_load`로 대체합니다. cap 도달 시 가장 오래된 binding을 축출하며, 소유 session 삭제 시 FK cascade로 capacity를 회수합니다.
 * **계측:** binding 실패는 `chat_bot_session_thread_binding_failures_total{code}` counter로 관측하며 `code`는 `ptb01`·`ptb02`·`other`입니다. cap 축출은 PostgreSQL server log의 `session thread binding cap eviction` 라인으로 관측합니다.
 * **thread_id 불변:** `session_metadata.thread_id`는 생성 시점의 정본입니다. `guard_session_metadata_thread`는 이후의 `thread_id` UPDATE를 `55000`으로 거절합니다(0051). 구 binary가 UPDATE로 alias를 만들던 경로와 그 경로 전용 try-lock은 0051에서 퇴역했습니다.

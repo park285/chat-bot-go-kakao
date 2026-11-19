@@ -10,15 +10,16 @@
 ## 사용자 경로
 
 - 주 H3: `GET /health`, `/ready`, `/ready/runtime`, `/metrics`(선택). 진단 listener: `/metrics`, `/diagnostics/workers`; 별도 인증된 pprof listener: `/debug/pprof/`와 `cmdline`, `profile`, `symbol`, `trace`, 등록된 개별 프로필. [주 라우터](../../internal/app/app_routes.go) · [지표](../../internal/app/app_metrics_server.go) · [pprof](../../internal/app/app_pprof_server.go).
-- `cmd/bot --check-worker-profile` 및 `--check-ai-providers`, `cmd/db-migrate`와 `--check-database-transport runtime|migration`, `cmd/healthcheck`가 운영 CLI다. 단일 writer가 기동한 뒤 DB/Valkey의 예약 작업이 돈다. `scripts/systemd/chatbotgo-daily-log-rollup.timer`는 별도 호스트 타이머(00:05)다. 수동 종단 처리의 SQL 절차는 [inbox 운영 문서](../current/runbooks/webhook-inbox.md)를 따른다.
+- `cmd/bot --check-worker-profile` 및 `--check-ai-providers`, `cmd/db-migrate`와 읽기 전용 `--verify`, `--check-database-transport runtime|migration`, `cmd/healthcheck`가 운영 CLI다. 단일 writer가 기동한 뒤 DB/Valkey의 예약 작업이 돈다. `scripts/systemd/chatbotgo-daily-log-rollup.timer`는 별도 호스트 타이머(00:05)다. 수동 종단 처리의 SQL 절차는 [inbox 운영 문서](../current/runbooks/webhook-inbox.md)를 따른다.
 
 ## verify 스크립트로 구동
 
 ```bash
 scripts/verify/chatbotgo-runtime.sh api GET /ready/runtime '' 200 '"status":"ready"'
+scripts/verify/chatbotgo-runtime.sh --released-db api GET /ready/runtime '' 200 '"status":"ready"'
 ```
 
-빈 DB에 실제 migrator 적용, fake 공급자에 사전 점검, 관리자 인증 뒤 같은 빌드의 런타임 준비 상태를 읽는다. `migration.log`, `provider-check.json`, `doctor.json`, `api-response.txt`를 비교한다.
+두 명령은 각자 만든 DB에서 실행한다. 첫 명령은 현재 이미지 외부의 구 migrator가 필요 없는 baseline 설치, 둘째 명령은 고정 구 이미지로 만든 52개 완료 원장을 사용한다. `schema-verify.log`의 실제 계보(`baseline` 또는 `legacy`), `migration.log`, `provider-check.json`, `doctor.json`, `api-response.txt`와 종료 코드를 비교한다.
 
 ## 함정
 

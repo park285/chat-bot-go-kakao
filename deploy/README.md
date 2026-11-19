@@ -20,7 +20,9 @@ ChatBotGo는 자체 Valkey 컨테이너를 띄우지 않습니다. host의 Valke
 
 `sudo ./scripts/chatbotgo-redeploy.sh --no-build --app-only`는 bot만 교체합니다. 기존 revision과 후보 사이의 migration SQL·실행 코드가 같고 PostgreSQL·PgBouncer가 healthy여야 합니다. PostgreSQL 원본·host 값, pooler image·unit·HBA·용량 설정이 실행 중 설정 identity와 다르면 설치·writer 정지 전에 거절합니다. role 재설정·infra 재기동·migration 없이 transport/provider preflight → writer drain → 현재 pooled runtime 인증 → bot 재생성을 수행합니다. `--infra-only`는 배포된 writer가 없는 새 호스트 또는 mask된 restore 준비 상태에서만 허용하며, transport preflight → writer mask/정지 확인 → PostgreSQL·role/auth 정합 → pooler → pooled runtime 인증까지만 수행합니다. migration과 bot 기동은 하지 않습니다.
 
-직접 migration은 성공했지만 그다음 bot 기동이 실패해 컨테이너가 없는 경우에는 `--app-only`를 사용하지 않습니다. 같은 부팅에서 성공한 마지막 `chatbotgo-db-migrate.service`의 systemd invocation ID와 그때 사용한 불변 이미지, 현재 DB의 전체 migration 원장을 먼저 확인합니다. 복구 전 PostgreSQL·PgBouncer의 실행 세대와 설정, 기존 worker profile과 마운트, 이전 복구 입력이 그대로인지 확인합니다. 패키징만 수정한 경우에는 kapu에서 실제 운영 UID/GID로 이미지 속 공개 설정 파일을 읽고 성공한 migration 후보와 세 바이너리의 바이트를 비교합니다.
+**기준선 전환과 인프라 권한:** `/app/db-migrate --verify`는 기존 52개를 읽기 전용으로 판정하지만 배포를 실행하지 않습니다. 전체 redeploy는 migrator 호출 전에 PgBouncer 정지·재기동과 role/SCRAM 정합을 수행합니다. 기준선 입력이 바뀐 전환에는 `--app-only`를 사용할 수 없으며, full-head 확인만으로 인프라 변경까지 승인되는 것은 아닙니다. 그 효과가 승인되지 않았으면 운영 전환을 보류합니다.
+
+직접 migration은 성공했지만 그다음 bot 기동이 실패해 컨테이너가 없는 경우에는 `--app-only`를 사용하지 않습니다. 같은 부팅에서 성공한 마지막 `chatbotgo-db-migrate.service`의 systemd invocation ID와 그때 사용한 불변 이미지, 현재 DB의 정확한 계보(기존 52개 또는 신규 baseline 한 개)·필수 스키마·함수·권한·DB timeout을 같은 읽기 전용 snapshot에서 확인합니다. 복구 전 PostgreSQL·PgBouncer의 실행 세대와 설정, 기존 worker profile과 마운트, 이전 복구 입력이 그대로인지 확인합니다. 패키징만 수정한 경우에는 kapu에서 실제 운영 UID/GID로 이미지 속 공개 설정 파일을 읽고 성공한 migration 후보와 세 바이너리의 바이트를 비교합니다.
 
 승인 후 `sudo ./scripts/chatbotgo-redeploy.sh --no-build --resume-activation <invocation-id>`로 봇 기동만 재개합니다. 직접 migration·role 정합·비밀 교체·인프라 재기동은 하지 않습니다. 조건을 증명하지 못하면 차단 상태를 유지하고, 기동 시도 뒤 실패하면 기존 절차로 봇을 다시 차단합니다. 정상 종료 뒤에도 `/health`·`/ready`·인증된 loaded profile·실행 이미지·`NRestarts`를 확인한 후에만 서비스 복구로 판정합니다.
 

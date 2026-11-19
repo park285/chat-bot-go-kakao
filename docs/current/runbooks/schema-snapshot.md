@@ -5,16 +5,20 @@ Scope: ChatBotGo migration 결과 스키마의 golden 비교, 적용된 migratio
 
 ## 계약
 
-migration ledger(`schema_migrations`)는 filename과 적용 시각만 기록합니다. 이미 적용된 파일을 고쳐도
-운영 DB에는 다시 적용되지 않으므로 fresh DB와 운영 스키마만 갈라집니다. `0024_mention_inbox.sql`을 적용 후
-수정했고, 운영 DB를 맞추려고 `0036_mention_inbox_terminal_failure.sql`이 같은 제약을 다시 만든 선례가 있습니다.
-아래 세 산출물이 이 drift를 막습니다.
+`public.schema_migrations(filename, applied_at)`는 실제 실행만 기록합니다. 새 설치에는 `0055_chatbotgo_baseline.sql`의 영수증 하나, 이전 설치에는 `v12.0.1` (`3ece00ad477541918829de72899e2c4027f21c8d`)의 `0054`까지 52개가 있습니다. `v12.1.0` (`5198afdfaedfe3995d6fec04aa4498a1db75dc6a`)도 이 52개 완료 원장을 사용합니다. 둘을 섞지 않습니다. DB 원장 자체만으로 과거 SQL의 실행 바이트나 영수증 시각의 출처를 인증할 수는 없습니다. 기존 52개에는 SHA 열이 없으며, 원문 SHA는 그 릴리스의 `internal/storage/dbmigrate/testdata/applied_migrations.sha256`에 있습니다.
 
-| 산출물 | 검사 | 역할 |
-| --- | --- | --- |
-| `internal/testsupport/dbtest/queries/schema_snapshot.sql` | `dbtest.SchemaSnapshot` | public 스키마 catalog의 결정적 직렬화. 테스트와 운영 대조가 같은 파일을 실행 |
-| `internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql` | `TestSchemaSnapshotGolden` | manifest 전체를 fresh DB에 적용한 결과. 인덱스·제약·트리거 제거 같은 회귀를 diff로 드러냄 |
-| `internal/storage/dbmigrate/testdata/applied_migrations.sha256` | `TestAppliedMigrationChecksumsPinned` | manifest의 모든 migration 파일 sha256. 적용된 파일의 in-place 수정과 삭제를 막음 |
+| 산출물 | 비교 대상 |
+| --- | --- |
+| `internal/testsupport/dbtest/queries/schema_snapshot.sql` | public의 catalog를 결정적으로 직렬화합니다. `TestSchemaSnapshotGolden`은 새 baseline 결과를 `internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql`과 비교합니다. |
+| `internal/storage/dbmigrate/testdata/applied_migrations.sha256` | `TestAppliedMigrationChecksumsPinned`가 실행된 baseline 원문의 바이트를 고정합니다. 구 릴리스 SQL은 현재 이미지에 넣지 않습니다. |
+| `internal/testsupport/dbtest/queries/installation_privileges.sql` | 격리 비교에서 소유자·ACL·default ACL·DB 설정·시퀀스 속성을 확인합니다. |
+
+## 전환·복구
+
+- writer를 중지하고 복구점을 확보한 뒤, 빈 신규 DB는 현재 이미지의 `/app/db-migrate`만 실행합니다. DDL·DB 기본 timeout·실제 영수증을 한 트랜잭션에 넣습니다. 앱 테이블의 초기 seed 행은 없고 두 시퀀스는 첫 값 1부터 시작합니다. role·default privilege·인증 DB 초기화는 양쪽 모두 기존 `scripts/init-db` 계약을 따릅니다.
+- 완료된 구 DB는 같은 명령이 읽기 전용 트랜잭션에서 정확한 원장과 필수 스키마를 확인하고 종료합니다. `--verify`는 빈 DB도 거절하는 읽기 전용 검사입니다. 영수증의 추가·수정·삭제, 과거 SQL 재실행, 별도 adoption 행은 없습니다. `--app-only`는 migration 입력이 다른 릴리스 경계를 건너지 않습니다.
+- 정상 접두 구간이라도 자동 완료하지 않습니다. writer 정지·백업 후 원장과 해당 지점의 실제 schema·데이터·직전 작업 결과를 대조합니다. 다음 SQL이 이미 실행되고 영수증만 빠진 경우가 아님을 독립적으로 확인한 경우에만 **고정한 구 릴리스의 `/app/db-migrate`**로 미적용 단계를 완료합니다. 전체 52개를 확인한 뒤 새 버전으로 전환합니다. 특히 `0018`은 파괴적 TRUNCATE이며 자동 재시도가 아닙니다. `0041`은 drain·종단 payload 정리·원자적 이관을 요구합니다. `0043`은 보존 행이 있으면 실제 `0041.applied_at`과 마지막 종단 시각에서 모두 7일이 지나야 합니다. 시간을 고쳐 통과시키지 않습니다.
+- 구멍·미등록/혼합 원장·원장 없는 제품 객체·결과 불명·정확하지 않은 스키마는 거절합니다. 추측으로 원장을 수리하지 않습니다. 확인된 백업으로 복원하거나 별도 승인된 새 정방향 변경을 사용합니다. **어느 계보에서든 구 migrator 자동 재실행은 지원하지 않습니다.** 새 DB에는 구 영수증이 없으므로 구 이미지로 단순 되돌리지 않습니다.
 
 스냅샷은 한 줄에 객체 하나를 기록합니다.
 
@@ -34,9 +38,6 @@ migration ledger(`schema_migrations`)는 filename과 적용 시각만 기록합�
 - 컬럼 storage·compression·collation·statistics target, 테이블 replica identity
 - view·materialized view 정의문
 
-스키마를 줄이는 작업(baseline squash 등)에서 이 범위의 동일성이 필요해지면 그 작업 전에 직렬화를 먼저
-확장합니다.
-
 grant는 golden 밖이므로 migration이 정한 함수 EXECUTE 계약은 별도 DB 테스트가 고정합니다.
 `0042_revoke_public_session_binding_execute.sql`은 `bind_explicit_session_thread(text,text,text,text)`,
 `bind_session_thread(text,text,text,text)`, `bind_session_thread_internal(text,text,text,text,boolean,timestamptz)`의
@@ -53,31 +54,29 @@ EXECUTE를 가집니다. 앱 전용 함수를 추가하거나 `DROP` 후 재생�
 목록을 넓히고 golden을 재생성합니다. `pg_get_*def`는 search_path로 보이지 않는 객체를 `public.`으로
 한정하므로, 스냅샷은 `search_path=public` 세션에서 실행합니다.
 
-## 스키마를 바꾸는 변경
+## 격리 검증
 
-1. 새 migration 파일과 `scripts/migrations/manifest.txt` 항목을 추가하고 `TestManifestOrder` 기대값을 갱신합니다.
-2. 새 파일의 checksum을 pin 파일 끝에 추가합니다. `TestAppliedMigrationChecksumsPinned`가 실패하면서 추가할 줄을
-   그대로 출력합니다.
+```bash
+DB_TESTS_ONLY=true DB_TEST_PKGS='./cmd/db-migrate ./internal/storage/dbmigrate ./internal/platform/analytics ./scripts' bash scripts/ci/pre-push-gate.sh
+bash scripts/verify/chatbotgo-lineage.sh
+scripts/verify/chatbotgo-runtime.sh preference
+scripts/verify/chatbotgo-runtime.sh --released-db preference
+```
 
-   ```bash
-   cd scripts/migrations
-   sha256sum NNNN_name.sql >> ../../internal/storage/dbmigrate/testdata/applied_migrations.sha256
-   sha256sum -c --strict --quiet ../../internal/storage/dbmigrate/testdata/applied_migrations.sha256
-   ```
+첫 명령에서 역사 회귀만 고정한 Git commit을 읽습니다. 둘째 명령은 로컬 PG18 이미지와 `v12.0.1`의 실제 migrator 이미지 `3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2`를 사용합니다(arm64 실행 지원 필요). pull·운영 DSN 없이 전용 network namespace에 설치하고, 종료 시 출력한 `/tmp/chatbotgo-lineage.*`에 실제 catalog·ACL·seed/sequence dump, 변경 전후 전체 dump, 개별 로그와 종료 코드를 남깁니다. 정상 prefix의 영수증 보존, 0043 보존 거절, full legacy 무변경, 단일 baseline, 거절·중단의 무변경을 비교합니다. 두 계보는 각자의 골든과 비교합니다. `bind_session_thread_internal`과 `check_chatbot_inbox_resolution`의 본문 안 설명을 새 설치에서만 제거했으므로 두 `pg_get_functiondef` digest는 의도적으로 다릅니다. 기존 함수를 바꾸거나 본문을 정규화해 비교하지 않습니다.
 
-3. 저장소의 일회용 PostgreSQL 하니스로 golden을 재생성하고, 생성된 diff가 의도한 스키마 변경과 일치하는지
-   리뷰한 뒤 같은 커밋에 포함합니다.
+두 Docker target의 실제 embedded 입력도 검증하려면 disposable 로컬 이미지 ID를 추가로 전달합니다. 운영 서비스 이름이나 실행 중인 이미지 태그를 덮어쓰지 않습니다.
 
-   ```bash
-   SCHEMA_SNAPSHOT_UPDATE=1 DB_TESTS_ONLY=true DB_TEST_PKGS=./internal/storage/dbmigrate \
-     bash scripts/ci/pre-push-gate.sh
-   ```
+```bash
+images=$(mktemp -d)
+podman build --pull=never -f deploy/docker/Dockerfile --target bot --iidfile "$images/bot" .
+podman build --pull=never -f deploy/docker/Dockerfile --target bot-workspace \
+  --build-context shared_go_workspace=../shared-go --build-context iris_client_go_workspace=../iris-client-go \
+  --iidfile "$images/workspace" .
+bash scripts/verify/chatbotgo-lineage.sh "$(cat "$images/bot")" "$(cat "$images/workspace")"
+```
 
-4. 이미 pin된 파일은 고치지 않고 새 migration을 추가합니다. pin을 고칠 수 있는 경우는 어느 DB에도 적용된 적
-   없는 파일(같은 미게시 브랜치에서 막 추가한 파일)뿐이며, 그 사실을 리뷰에서 밝힙니다.
-
-`schema_snapshot.sql`을 바꾸면 golden도 함께 재생성합니다. `pg_get_functiondef`가 오류를 내는 aggregate가
-public에 추가되면 스냅샷이 실패하므로, 그때는 직렬화를 확장합니다.
+스키마 변경은 이미 실행된 파일을 편집하지 않고, 양 계보에 적용할 실제 변경과 영수증 규칙을 함께 정의합니다. 의도한 변경의 골든 diff를 별도로 리뷰합니다.
 
 ## 운영 catalog 1회 대조
 
@@ -85,9 +84,7 @@ public에 추가되면 스냅샷이 실패하므로, 그때는 직렬화를 확�
 정한 guarded read(`default_transaction_read_only=on`)로만 실행합니다. 대상 host, container, database, role은
 그 runbook의 ChatBotGo 행을 따르며 여기에 옮겨 적지 않습니다. 쓰기, DDL, 복구는 이 절차에 포함되지 않습니다.
 
-1. 비교 기준을 맞춥니다. 운영 `schema_migrations`의 filename 목록을 bounded read로 확인하고, 대조할 커밋의
-   `manifest.txt`와 같은지 봅니다. 운영에 아직 적용되지 않은 migration이 있으면 그 migration이 들어오기 전 커밋의
-   golden과 비교합니다.
+1. 읽기 전용으로 원장 계보를 확인합니다. baseline이면 현행 golden, 완료된 legacy이면 고정 Git commit의 golden을 선택해 `<workdir>/expected-schema`로 준비합니다. 부분 설치에는 완료된 head의 golden을 쓰지 않습니다.
 2. 같은 guarded read prefix로 `show transaction_read_only`가 `on`이고 `show search_path`가 `public`인지 증명합니다.
 3. 저장소 checkout의 스냅샷 SQL을 stdin으로 넘겨 실행합니다. `-At`, `--no-psqlrc`, `search_path=public`이 있어야
    출력이 golden과 같은 모양이 됩니다. 출력은 스키마 정의만 담지만 저장소 밖의 작업 디렉터리에 둡니다.
@@ -96,7 +93,7 @@ public에 추가되면 스냅샷이 실패하므로, 그때는 직렬화를 확�
    ssh <host> 'sudo podman exec -i -e PGOPTIONS="-c default_transaction_read_only=on -c search_path=public" <container> \
      psql -U <role> -d <database> --no-psqlrc -v ON_ERROR_STOP=1 -At -f -' \
      < internal/testsupport/dbtest/queries/schema_snapshot.sql > <workdir>/chatbotgo-schema-snapshot.txt
-   diff -u internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql <workdir>/chatbotgo-schema-snapshot.txt
+   diff -u <workdir>/expected-schema <workdir>/chatbotgo-schema-snapshot.txt
    ```
 
 4. 기대 결과는 diff 없음입니다. 차이가 있으면 운영 DB를 고치지 말고 줄마다 객체와 원인 후보(적용 후 수정된
