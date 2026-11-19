@@ -7,6 +7,11 @@
 
 ## 미출시
 
+## v13.0.1 - 2026-11-19
+
+- `--no-build --installed-app-only`를 추가했습니다. 릴리스 checkout·후보 OCI는 교체하되 기존 PostgreSQL·PgBouncer·Quadlet·로그의 소스와 마운트는 옮기지 않습니다. v12.1.0의 52개 완료 원장 또는 실제 신규 기준선 head만 writer 정지 전후에 같은 자격과 후보의 `db-migrate --verify`로 수용합니다. migration 실행, 비밀 재발급, role 정합, 인프라 재기동은 없습니다.
+- 앱 전환은 동일 bridge·네트워크 서비스와 실제 컨테이너 연결을 확인합니다. 수용 전에는 writer 전용 systemd 정책이 재부팅 기동·자동 restart를 막고, 해당 부팅에서 살아 있는 배포자의 일회용 허가로만 후보를 시작합니다. 이전 이미지·checkout·프로필과 시도 영수증을 보존합니다. 병합될 수 있는 start job을 단독 소유 증거로 해석하지 않으며 결과 불명 시 보상 정지·재시도·롤백을 하지 않습니다. `--app-only`와 `--resume-activation`의 범위는 그대로입니다.
+
 ## v13.0.0 - 2026-11-19
 
 - 새 PostgreSQL 설치는 `0055_chatbotgo_baseline.sql` 하나만 실행합니다. 0054까지 완료한 DB는 52개의 기존 영수증과 실제 스키마를 읽기 전용으로 검증하고 데이터와 적용 시각을 유지합니다. `db-migrate --verify`는 빈 DB·부분 적용·혼합 이력·손상된 스키마를 거부합니다.
