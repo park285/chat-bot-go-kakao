@@ -34,7 +34,7 @@ func newMentionInboxTestPool(t *testing.T) *pgxpool.Pool {
 	dsn := dbtest.RequireDSN(t)
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 

@@ -30,7 +30,7 @@ func TestHTTPResetManagedAliasesAndActivePointerIntegration(t *testing.T) {
 
 		t.Run(name, func(t *testing.T) {
 			pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-			if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+			if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 				t.Fatal(err)
 			}
 

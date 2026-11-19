@@ -13,7 +13,7 @@ import (
 
 func TestOpenAICostAggregationPreservesHistoricalObservationsIntegration(t *testing.T) {
 	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatal(err)
 	}
 
@@ -46,7 +46,7 @@ func TestOpenAICostAggregationPreservesHistoricalObservationsIntegration(t *test
 
 func TestBillingReceiptPersistenceAndHistoricalTerraRecalculationIntegration(t *testing.T) {
 	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatal(err)
 	}
 
@@ -140,7 +140,7 @@ func seedOpenAIPricingObservations(t *testing.T, repo *Repository, now time.Time
 
 func TestHistoricalPricingWindowsDoNotDuplicateObservationsIntegration(t *testing.T) {
 	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatal(err)
 	}
 

@@ -4,18 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
 func TestNewPGMetadataRepo_NilPool(t *testing.T) {
@@ -158,7 +155,7 @@ func TestPGMetadataRepoNextSeqConcurrentAllocatesUniqueSeqs(t *testing.T) {
 	}
 }
 
-func TestPGMetadataMigrationBackfillsSequenceCounter(t *testing.T) {
+func TestPGMetadataNextSeqStartsAfterExistingRows(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 
@@ -179,8 +176,6 @@ func TestPGMetadataMigrationBackfillsSequenceCounter(t *testing.T) {
 		t.Fatalf("seed session_metadata: %v", err)
 	}
 
-	applyMetadataMigrations(ctx, t)
-
 	seq, err := repo.NextSeq(ctx, roomID, userID)
 	if err != nil {
 		t.Fatalf("NextSeq() error = %v", err)
@@ -191,7 +186,7 @@ func TestPGMetadataMigrationBackfillsSequenceCounter(t *testing.T) {
 	}
 }
 
-func TestPGMetadataMigrationRestoresMissingSequenceCounterPerPair(t *testing.T) {
+func TestPGMetadataNextSeqRecoversMissingSequenceCounterPerPair(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 
@@ -227,15 +222,11 @@ func TestPGMetadataMigrationRestoresMissingSequenceCounterPerPair(t *testing.T) 
 		t.Fatalf("seed pair B counter: %v", err)
 	}
 
-	applyMetadataMigrations(ctx, t)
-
 	if _, err := pool.Exec(ctx,
 		`DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, roomA, userA,
 	); err != nil {
 		t.Fatalf("delete pair A counter: %v", err)
 	}
-
-	applyMetadataMigrations(ctx, t)
 
 	seq, err := repo.NextSeq(ctx, roomA, userA)
 	if err != nil {
@@ -313,46 +304,10 @@ func execCleanup(ctx context.Context, t *testing.T, pool cleanupExecer, query st
 func setupMetadataRepo(t *testing.T) (*PGMetadataRepo, *pgxpool.Pool) {
 	t.Helper()
 
-	dsn := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
+	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
+		t.Fatalf("apply metadata schema: %v", err)
 	}
 
-	applyMetadataMigrations(t.Context(), t)
-
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatalf("pgxpool.ParseConfig() error = %v", err)
-	}
-
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatalf("pgxpool.NewWithConfig() error = %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	repo := NewPGMetadataRepo(pool)
-
-	return repo, pool
-}
-
-func applyMetadataMigrations(ctx context.Context, t *testing.T) {
-	t.Helper()
-
-	dsn := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL not set, skipping integration test")
-	}
-
-	conn, err := pgx.Connect(ctx, dsn)
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-
-	defer testutil.CloseNow(t, "conn.Close", func() error { return conn.Close(ctx) })
-
-	if err := dbmigrate.Apply(ctx, conn); err != nil {
-		t.Fatalf("apply db migrations: %v", err)
-	}
+	return NewPGMetadataRepo(pool), pool
 }

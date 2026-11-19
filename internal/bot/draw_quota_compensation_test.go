@@ -87,7 +87,7 @@ func TestDrawGenerationFailureConsumesReservedQuotaAfterProviderAttemptThroughPr
 	dsn := dbtest.RequireDSN(t)
 	db := dbtest.NewTempDB(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
 		t.Fatalf("apply db migrations: %v", err)
 	}
 
