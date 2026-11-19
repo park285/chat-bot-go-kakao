@@ -85,6 +85,28 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 exec 2> >(tee "$evidence/stderr.log" >&2)
 
+dependency_refusal() (
+  set +e
+  local kind id state
+  for kind do
+    id=$(<"$work/$kind.cid")
+    [[ $id =~ ^[0-9a-f]{64}$ ]] || continue
+    state=$(timeout -k 1 3 podman inspect --format '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}' "$id" 2>/dev/null)
+    [[ $state =~ ^[a-z]+[[:space:]][0-9]+[[:space:]](true|false)$ ]] || state=unknown
+    printf '%s state=%s\n' "$kind" "$state"
+    timeout -k 1 3 podman logs --tail 64 "$id" 2>&1 | head -c 65536 |
+      awk -v kind="$kind" '
+        /evdns_base_new failed/{reason["dns-init"]=1}
+        /[Pp]ermission denied/{reason["permission-denied"]=1}
+        /[Aa]ddress already in use|[Cc]annot bind/{reason["bind"]=1}
+        /[Aa]uthentication failed|[Ll]ogin failed/{reason["authentication"]=1}
+        /[Cc]ertificate verify failed|TLS handshake failed/{reason["tls"]=1}
+        /[Ii]nvalid configuration|[Cc]annot load config/{reason["configuration"]=1}
+        END{if (!length(reason)) print kind " log-reason=unclassified"; for (r in reason) print kind " log-reason=" r}'
+    if (( PIPESTATUS[0] != 0 )); then printf '%s log-sample=incomplete\n' "$kind"; fi
+  done >"$evidence/dependency-refusal.txt"
+)
+
 build() {
   GOMAXPROCS=2 CGO_ENABLED=0 GOPROXY=off go build -p 2 -mod=readonly -o "$work/$1" "$2"
 }
@@ -140,7 +162,7 @@ network=$(podman network create --internal --disable-dns --driver bridge "$prefi
 network_id=$(podman network inspect --format '{{.ID}}' "$network")
 [[ $network_id =~ ^[0-9a-f]{64}$ ]]
 network=$network_id
-podman run --pull=never --http-proxy=false -d --name "$prefix-pg" --cidfile "$work/pg.cid" --network "$network" --add-host api.openai.com:127.0.0.1 --add-host postgres:127.0.0.1 --add-host chatbotgo-pgbouncer:127.0.0.1 --dns none --tmpfs /var/lib/postgresql \
+podman run --pull=never --http-proxy=false -d --name "$prefix-pg" --cidfile "$work/pg.cid" --network "$network" --add-host api.openai.com:127.0.0.1 --add-host postgres:127.0.0.1 --add-host chatbotgo-pgbouncer:127.0.0.1 --dns 127.0.0.1 --dns-search . --tmpfs /var/lib/postgresql \
   -v "$work:/work:Z" -e PGDATA=/var/lib/postgresql/pgdata -e POSTGRES_USER=postgres -e POSTGRES_DB=chatbot -e "POSTGRES_PASSWORD=$(openssl rand -hex 20)" \
   -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --data-checksums --locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8' \
   "$pg_image" "${pg_command[@]}" >"$evidence/pg.id"
@@ -149,7 +171,7 @@ podman run --pull=never --http-proxy=false -d --name "$prefix-vk" --cidfile "$wo
 vk=$(cat "$work/vk.cid")
 deadline=$((SECONDS+60))
 until podman exec "$pg" pg_isready -q -h 127.0.0.1 && podman exec "$vk" valkey-cli ping | grep -qx PONG; do
-  if (( SECONDS >= deadline )); then echo 'Disposable dependencies not ready' >&2; exit 1; fi
+  if (( SECONDS >= deadline )); then dependency_refusal pg vk; echo 'Disposable dependencies not ready' >&2; exit 1; fi
   sleep 0.25
 done
 sql() { podman exec "$pg" psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d chatbot -c "$1"; }
@@ -192,14 +214,15 @@ client_tls_key_file = /pooler/key.pem
 server_tls_sslmode = verify-full
 server_tls_ca_file = /pooler/cert.pem
 EOF
+  printf 'nameserver 127.0.0.1\noptions timeout:1 attempts:1\n' >"$work/pooler/resolv.conf"
   chmod 0755 "$work/pooler"
-  chmod 0644 "$work/pooler"/{cert.pem,pgbouncer.ini,hba.conf}
+  chmod 0644 "$work/pooler"/{cert.pem,pgbouncer.ini,hba.conf,resolv.conf}
   podman unshare chown 10001:10001 "$work/pooler"/{key.pem,users.txt}
   podman run --pull=never --http-proxy=false -d --name "$prefix-pooler" --cidfile "$work/pooler.cid" --network "container:$pg" \
-    -v "$work/pooler:/pooler:ro,Z" "$pool_image" /pooler/pgbouncer.ini >"$evidence/pooler.id"
+    -v "$work/pooler:/pooler:ro,Z" -v "$work/pooler/resolv.conf:/etc/resolv.conf:ro,Z" "$pool_image" /pooler/pgbouncer.ini >"$evidence/pooler.id"
   deadline=$((SECONDS+20))
   until podman exec "$pg" pg_isready -q -h chatbotgo-pgbouncer -p 6432 -U chatbot_runtime -d chatbot; do
-    (( SECONDS < deadline )) || exit 1
+    if (( SECONDS >= deadline )); then dependency_refusal pg pooler; echo 'Disposable pooler not ready' >&2; exit 1; fi
     sleep 0.25
   done
 else
