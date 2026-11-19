@@ -7,7 +7,10 @@
 
 ## 미출시
 
+## v12.0.1 - 2026-11-19
+
 - **웹훅 inbox 수락 순서:** shared-go `postgres`를 v1.0.3으로 올려 같은 파티션의 선두를 수락 시각이 아니라 수락 순번(id)으로 고릅니다. DB 수락 시각이 역행해도 뒤에 수락한 웹훅이 처리 중인 앞 웹훅보다 먼저 처리권을 얻지 않습니다. migration 0054가 `pending`·`processing` 행에 `(scope, ordering_key, id)` 부분 인덱스 `idx_iris_webhook_inbox_head_by_id`를 추가하고, 기동 스키마 검증이 이 인덱스의 누락과 다른 열 정의를 거부합니다. 일반 `CREATE INDEX`가 쓰기를 막으므로 점검 창에서 적용합니다. 구현 전환과 롤백은 수락·claim·만료 복구를 멈춘 상태에서 확인 SQL이 0행일 때만 하고, 구·신 worker를 동시에 실행하지 않습니다(`docs/current/runbooks/webhook-inbox.md`). Fallback delta: none.
+- **배포 영향:** `scripts/init-db/`와 `deploy/postgres/`의 주석 삭제로 PostgreSQL 설정 digest가 달라집니다. 이 릴리스의 전체 재배포는 writer를 정지한 뒤 `chatbotgo-postgres`를 한 번 재시작합니다. `--app-only`는 migration 0054가 있어 쓸 수 없습니다.
 - 결정 기록과 완료된 계획·검토·검증 자료를 폐기했습니다. 과거 결정은 Git 이력에서, 보존한 장애 기록은 `docs/incidents/`에서 확인할 수 있습니다.
 - **주석 금지:** 기계 지시문을 뺀 Go·SQL·shell·Python 주석과 doc 주석을 지웠습니다. checksum 원장에 묶인 적용된 migration 30개는 `scripts/ci/sql-immutable-migrations.txt`에 두고 바이트를 유지합니다. pre-push gate가 `bash scripts/ci/verify-tools.sh scan`으로 강제합니다.
 - **형식 검증:** `verification/tla/WebhookInbox/`이 webhook inbox의 영속 수락과 응답, 그리고 수락 시각이 역행해도 같은 파티션에 두 처리권이 겹치지 않는지를 TLC 기본 설정 하나로 검사합니다.
