@@ -16,7 +16,7 @@ Scope: ChatBotGo migration 결과 스키마의 golden 비교, 적용된 migratio
 ## 전환·복구
 
 - writer를 중지하고 복구점을 확보한 뒤, 빈 신규 DB는 현재 이미지의 `/app/db-migrate`만 실행합니다. DDL·DB 기본 timeout·실제 영수증을 한 트랜잭션에 넣습니다. 앱 테이블의 초기 seed 행은 없고 두 시퀀스는 첫 값 1부터 시작합니다. role·default privilege·인증 DB 초기화는 양쪽 모두 기존 `scripts/init-db` 계약을 따릅니다.
-- 완료된 구 DB는 같은 명령이 읽기 전용 트랜잭션에서 정확한 원장과 필수 스키마를 확인하고 종료합니다. `--verify`는 빈 DB도 거절하는 읽기 전용 검사입니다. 영수증의 추가·수정·삭제, 과거 SQL 재실행, 별도 adoption 행은 없습니다. `--app-only`는 migration 입력이 다른 릴리스 경계를 건너지 않습니다.
+- 완료된 구 DB는 같은 명령이 읽기 전용 트랜잭션에서 정확한 원장과 필수 스키마를 확인하고 종료합니다. `--verify`는 빈 DB도 거절하는 읽기 전용 검사입니다. `DB_MIGRATE_RUNTIME_ROLE`은 필수이며 실제 런타임 DSN과 같은 principal이어야 합니다. 운영 Quadlet과 resume는 PostgreSQL·PgBouncer HBA가 명시한 `chatbot_runtime`을 사용합니다. migrator·관리자 자신의 EXECUTE 권한을 대신 검사하지 않습니다. 영수증의 추가·수정·삭제, 과거 SQL 재실행, 별도 adoption 행은 없습니다. `--app-only`는 migration 입력이 다른 릴리스 경계를 건너지 않습니다. 메타데이터·quota runtime pool은 새 연결에서 public 이외 사용자 스키마가 경로에 있으면 기동을 거절합니다.
 - 정상 접두 구간이라도 자동 완료하지 않습니다. writer 정지·백업 후 원장과 해당 지점의 실제 schema·데이터·직전 작업 결과를 대조합니다. 다음 SQL이 이미 실행되고 영수증만 빠진 경우가 아님을 독립적으로 확인한 경우에만 **고정한 구 릴리스의 `/app/db-migrate`**로 미적용 단계를 완료합니다. 전체 52개를 확인한 뒤 새 버전으로 전환합니다. 특히 `0018`은 파괴적 TRUNCATE이며 자동 재시도가 아닙니다. `0041`은 drain·종단 payload 정리·원자적 이관을 요구합니다. `0043`은 보존 행이 있으면 실제 `0041.applied_at`과 마지막 종단 시각에서 모두 7일이 지나야 합니다. 시간을 고쳐 통과시키지 않습니다.
 - 구멍·미등록/혼합 원장·원장 없는 제품 객체·결과 불명·정확하지 않은 스키마는 거절합니다. 추측으로 원장을 수리하지 않습니다. 확인된 백업으로 복원하거나 별도 승인된 새 정방향 변경을 사용합니다. **어느 계보에서든 구 migrator 자동 재실행은 지원하지 않습니다.** 새 DB에는 구 영수증이 없으므로 구 이미지로 단순 되돌리지 않습니다.
 
@@ -53,6 +53,16 @@ EXECUTE를 가집니다. 앱 전용 함수를 추가하거나 `DROP` 후 재생�
 이스케이프하고, 이 목록 밖의 제어문자가 남으면 `dbtest.SchemaSnapshot`이 실패합니다. 그때는 SQL의 이스케이프
 목록을 넓히고 golden을 재생성합니다. `pg_get_*def`는 search_path로 보이지 않는 객체를 `public.`으로
 한정하므로, 스냅샷은 `search_path=public` 세션에서 실행합니다.
+
+## 다음 증분 작성
+
+`0055`는 빈 DB 전용입니다. 새 단계는 `scripts/migrations/` 바로 아래의 다음 연속 `NNNN_name.sql`(소문자 ASCII)로 작성하고 `manifest.txt`에 `NNNN NNNN_name.sql` 한 줄, `internal/storage/dbmigrate/testdata/applied_migrations.sha256`에 실제 원문 SHA를 추가합니다. 두 계보 모두 같은 suffix를 같은 순서로 실행합니다. 구 52개를 baseline 영수증으로 대체하거나 그 앞에 과거 SQL을 끼워 넣지 않습니다.
+
+필수 스키마가 바뀌면 `internal/storage/dbmigrate/queries/after_NNNN_name.sql`에 **누락된 계약 하나당 설명 한 행**을 반환하는 읽기 전용 쿼리를 둡니다. 기존 단계가 보장한 계약을 새 필수열 조건으로 소급 변경하지 않습니다. 각 `after_` 쿼리는 대응 영수증 이후에만 적용되고 이후 head에서도 검사됩니다. 이전 요구를 의도적으로 퇴역하는 증분은 해당 이전 검사의 적용 구간을 실제 후속 영수증으로 한정합니다. `--verify`·봇 기동·activation resume는 전체 head만 수용합니다.
+
+`Apply`는 기존 head를 읽기 전용으로 검증합니다. 작업이 필요할 때만 공식 migrator의 동일 advisory key를 트랜잭션 안에 잡고 public 원장·적용 지점의 필수 객체를 다시 확인합니다. 정확한 접두사가 아니면 실행하지 않습니다. 남은 SQL·실제 영수증·최종 스키마 검사를 한 트랜잭션으로 확정합니다. 쓰기 전 잠근 원장의 모든 이름과 실제 시각을 보관하고 최종 원장이 기존 행과 방금 기록한 행의 정확한 합인지 확인합니다. 각 단계의 함수 본문 검사를 다시 켜므로 fresh와 legacy가 같은 조건을 적용합니다. SQL은 트랜잭션 제어를 할 수 없는 블록 안에서 실행합니다. 새 SQL은 제품 객체를 `public`으로 한정하고 기존 원장·잠금·역사 데이터의 수동 조작, 별도 세션·외부 효과, `CREATE INDEX CONCURRENTLY`, 롤백 불가능한 기존 시퀀스 조작(`nextval` 기본값 포함)을 사용하지 않습니다. 정상적인 행/DDL 롤백과 달리 PostgreSQL 시퀀스 전진은 롤백되지 않습니다.
+
+`TestOrderedIncrements`는 새 DB·완료 baseline·실제 구 52개 DB에 필수열 추가와 후속 DML을 실행합니다. 마지막 SQL 오류·COMMIT 시도·필수열/인덱스 훼손, 보류 단계·원장 구멍, role 이름 schema의 동명 객체, 원래 영수증 시각과 2회 실행 결과를 검사합니다. `TestIncrementWritersShareAdvisoryLock`은 별도 세션과 경합하는 쓰기 경로를 검사합니다.
 
 ## 격리 검증
 

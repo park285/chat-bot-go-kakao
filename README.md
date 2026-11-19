@@ -71,7 +71,7 @@ metadata(`chatbotgo-metadata`, 기본 max 8)와 quota(`chatbotgo-quota`, 기본 
 ### 데이터베이스 배포
 
 
-writer를 중지하고 복구점을 확보한 뒤 `cmd/db-migrate` → `cmd/db-migrate --verify` → `cmd/bot` 순서로 전환합니다. 빈 DB는 현재 이미지의 `0055_chatbotgo_baseline.sql` 하나로 초기화합니다. 완료된 구 DB는 원래 52개 영수증과 스키마를 읽기 전용으로 확인합니다. 미완료 구 DB는 자동 업그레이드하지 않습니다. [계보 판정·부분 설치·복구 절차](docs/current/runbooks/schema-snapshot.md#전환복구)를 따르십시오.
+writer를 중지하고 복구점을 확보한 뒤 `cmd/db-migrate` → `cmd/db-migrate --verify` → `cmd/bot` 순서로 전환합니다. 빈 DB는 현재 이미지의 `0055_chatbotgo_baseline.sql` 하나로 초기화합니다. 완료된 구 DB는 원래 52개 영수증과 스키마를 읽기 전용으로 확인합니다. 미완료 구 DB는 자동 업그레이드하지 않습니다. 이후 `0056`부터는 두 완료 계보에 같은 manifest의 미적용 접미 구간만 원자적으로 적용하고, 봇은 보류 단계가 있으면 기동하지 않습니다. [계보 판정·부분 설치·복구 절차](docs/current/runbooks/schema-snapshot.md#전환복구)를 따르십시오.
 
 ### 이미지 생성의 durable 실행 경계 (migration 0045)
 
