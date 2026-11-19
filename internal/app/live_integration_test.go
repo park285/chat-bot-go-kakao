@@ -128,7 +128,7 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	cfg.IrisWebhookToken = "webhook-secret"
 	cfg.IrisBotToken = "bot-secret"
 	migratePool, liveDatabaseURL := dbtest.NewTempDBWithDSN(t, databaseURL, t.Name())
-	if err := dbmigrate.Apply(t.Context(), migratePool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), migratePool, migratePool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("dbmigrate.Apply() error = %v", err)
 	}
 	cfg.DatabaseURL = liveDatabaseURL

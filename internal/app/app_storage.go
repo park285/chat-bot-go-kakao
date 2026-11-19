@@ -50,7 +50,7 @@ func openVerifiedMetadataRepo(ctx context.Context, databaseURL string, cfg *conf
 		return nil, nil, fmt.Errorf("open session metadata repo: %w", err)
 	}
 
-	if _, verifyErr := dbmigrate.VerifyInstallation(ctx, pool); verifyErr != nil {
+	if _, verifyErr := dbmigrate.VerifyInstallation(ctx, pool, pool.Config().ConnConfig.User); verifyErr != nil {
 		pool.Close()
 
 		return nil, nil, fmt.Errorf("verify database schema: %w", verifyErr)

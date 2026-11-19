@@ -20,8 +20,6 @@ import (
 )
 
 const (
-	dbMigrateAdvisoryLockKey int64 = 0x4342474b44424d01
-
 	defaultDBMigrateCommandTimeout      = 5 * time.Minute
 	defaultDBMigrateAdvisoryLockTimeout = 30 * time.Second
 	defaultDBMigrateLockTimeout         = 10 * time.Second
@@ -31,6 +29,7 @@ const (
 )
 
 type dbMigrateRuntimeConfig struct {
+	RuntimeRole         string
 	CommandTimeout      time.Duration
 	AdvisoryLockTimeout time.Duration
 	LockTimeout         time.Duration
@@ -100,12 +99,18 @@ func run(ctx context.Context, verifyOnly bool) (err error) {
 		}
 	}()
 
+	if runtimeCfg.RuntimeRole == "" {
+		return errors.New("DB_MIGRATE_RUNTIME_ROLE is required for role verification")
+	}
+
 	if verifyOnly {
-		lineage, err := dbmigrate.VerifyInstallation(ctx, conn)
+		lineage, err := dbmigrate.VerifyInstallation(ctx, conn, runtimeCfg.RuntimeRole)
 		if err != nil {
-			return err
+			return fmt.Errorf("verify schema installation: %w", err)
 		}
+
 		log.Printf("verified schema lineage: %s", lineage)
+
 		return nil
 	}
 
@@ -119,7 +124,7 @@ func run(ctx context.Context, verifyOnly bool) (err error) {
 }
 
 func loadDBMigrateRuntimeConfig() (dbMigrateRuntimeConfig, error) {
-	var cfg dbMigrateRuntimeConfig
+	cfg := dbMigrateRuntimeConfig{RuntimeRole: os.Getenv("DB_MIGRATE_RUNTIME_ROLE")}
 
 	err := errors.Join(
 		positiveDurationEnv("DB_MIGRATE_COMMAND_TIMEOUT", defaultDBMigrateCommandTimeout, &cfg.CommandTimeout),
@@ -139,7 +144,7 @@ func applyMigrationsWithSessionGuard(ctx context.Context, conn *pgx.Conn, cfg db
 	)
 
 	lockErr := sharedmigrate.WithAdvisoryLock(ctx, pgxLockSession{conn: conn}, sharedmigrate.LockConfig{
-		Key:     dbMigrateAdvisoryLockKey,
+		Key:     dbmigrate.AdvisoryLockKey,
 		Acquire: cfg.AdvisoryLockTimeout,
 		OnUnlockError: func(err error) {
 			if migrationErr != nil {
@@ -169,7 +174,7 @@ func applyMigrationsWithSessionGuard(ctx context.Context, conn *pgx.Conn, cfg db
 			return fmt.Errorf("set migration session timeouts: %w", migrationErr)
 		}
 
-		migrationErr = dbmigrate.Apply(lockCtx, conn)
+		migrationErr = dbmigrate.Apply(lockCtx, conn, cfg.RuntimeRole)
 		if migrationErr != nil {
 			return fmt.Errorf("apply migrations: %w", migrationErr)
 		}

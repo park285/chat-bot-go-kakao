@@ -25,7 +25,7 @@ func newLiveStorageAppConfig(t *testing.T) *config.Config {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	migratePool, databaseURL := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), migratePool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), migratePool, migratePool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("dbmigrate.Apply() error = %v", err)
 	}
 
