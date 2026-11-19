@@ -13,6 +13,7 @@ var (
 	constraintModesSQL              = sqlutil.MustQuery(queryFS, "queries/constraint_modes.sql")
 	installationCatalogSQL          = sqlutil.MustQuery(queryFS, "queries/installation_catalog.sql")
 	installationLineageSQL          = sqlutil.MustQuery(queryFS, "queries/installation_lineage.sql")
+	installedReceiptSQL             = sqlutil.MustQuery(queryFS, "queries/installed_receipt.sql")
 	baselineInstallationContractSQL = sqlutil.MustQuery(queryFS, "queries/verify_installation_contract.sql")
 	baselineRequiredQueries         = [...]string{
 		sqlutil.MustQuery(queryFS, "queries/verify_required_schema.sql"),

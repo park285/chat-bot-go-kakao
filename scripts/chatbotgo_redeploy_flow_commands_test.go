@@ -6,9 +6,25 @@ s="$FAKE_STATE"
 state() { sed -n "s/^$1=//p" "$FAKE_STATE_FILE" 2>/dev/null | tail -n 1; }
 record() { printf '%s\n' "$*" >>"$s/events"; }
 unit="${*: -1}"
+gate="$s/manager-config/systemd/system/chatbotgo-bot.service.d/90-chatbotgo-installed-app.conf"
 case "$1" in
   daemon-reload) record "systemctl daemon-reload" ;;
+  list-jobs) exit 0 ;;
   show)
+    if [[ -n ${FAKE_INSTALLED_ROOT:-} ]]; then
+      case "$3" in
+        NeedDaemonReload) echo no; exit ;;
+        DropInPaths) if [[ $unit == chatbotgo-bot.service && -e $gate ]]; then echo "$gate"; fi; exit ;;
+        Restart) if [[ -e $gate ]]; then echo no; else echo always; fi; exit ;;
+        RestartForceExitStatus) exit ;;
+        SourcePath)
+          if [[ $unit == chatbotgo-network.service ]]; then echo "$FAKE_QUADLET_DIR/chatbotgo.network"; else echo "$FAKE_QUADLET_DIR/${unit%.service}.container"; fi; exit ;;
+        FragmentPath) echo "$s/loaded/$unit"; exit ;;
+        NRestarts) echo 0; exit ;;
+        InvocationID)
+          if [[ $unit == chatbotgo-bot.service ]]; then cut -c8-39 "$s/bot-image"; else printf '%032d\n' 1; fi; exit ;;
+      esac
+    fi
     if [[ "$unit" == chatbotgo-bot.service ]]; then
       case "$*" in
         *UnitFileState*) if [[ -e "$s/bot-masked" ]]; then echo "${FAKE_UNIT_FILE_STATE:-masked}"; else echo generated; fi; exit 0 ;;
@@ -23,6 +39,9 @@ case "$1" in
     case "$unit" in
       chatbotgo-postgres.service) [[ -e "$s/postgres-active" ]] ;;
       chatbotgo-pgbouncer.service) [[ -e "$s/pgbouncer-active" ]] ;;
+      chatbotgo-bot.service) [[ -e "$s/bot-active" ]] ;;
+      admin-dashboard-ingress-firewall.service) [[ -e "$s/postgres-active" ]] ;;
+      chatbotgo-network.service) [[ -e "$s/postgres-active" ]] ;;
       *) exit 1 ;;
     esac ;;
   stop)
@@ -70,6 +89,22 @@ case "$1" in
         printf '%s\n' "${FAKE_RUNNING_BOT_IMAGE:-$(state CHATBOTGO_IMAGE)}" >"$s/bot-image"
         touch "$s/bot-active"
         record "systemctl $1 $unit image=$(state CHATBOTGO_IMAGE)"
+        if [[ $* == *'--show-transaction'* ]]; then
+          id=$(state CHATBOTGO_IMAGE); cid=${id#sha256:}; invocation=${cid:0:32}
+          claim_dir=$(sed -n 's|^ConditionPathIsDirectory=\(.*\)/permit$|\1|p' "$gate")
+          claim_lease=$(stat -Lc '%d:%i' "$claim_dir/lease")
+          for fd in /proc/$$/fd/*; do
+            number=${fd##*/}
+            if [[ $number =~ ^[0-9]+$ && -f $fd && $(stat -Lc '%d:%i' "$fd") == "$claim_lease" ]]; then exec {number}>&-; fi
+          done
+          read -r -a claim <<<"$(sed -n 's/^ExecCondition=//p' "$gate")"
+          INVOCATION_ID=$invocation "${claim[@]}"
+          echo 'Enqueued anchor job 314 chatbotgo-bot.service/start.' >&2
+          if [[ ${FAKE_START_RECEIPT:-} == missing ]]; then exit 23; fi
+          printf 'BOOT=current _PID=1 UNIT=chatbotgo-bot.service JOB_TYPE=start JOB_ID=314 JOB_RESULT=done MESSAGE_ID=39f53479d3a045ac8e11786248231fbf INVOCATION_ID=%s\n' "$invocation" >>"$s/journal"
+          printf 'BOOT=current _UID=0 _COMM=podman _SYSTEMD_UNIT=chatbotgo-bot.service _SYSTEMD_INVOCATION_ID=%s PODMAN_EVENT=start PODMAN_NAME=chatbotgo-bot PODMAN_IMAGE=%s PODMAN_ID=%s\n' "$invocation" "$id" "$cid" >>"$s/journal"
+          if [[ ${FAKE_START_RECEIPT:-} == foreign ]]; then printf 'sha256:%064d\n' 9 >"$s/bot-image"; exit 23; fi
+        fi
         if [[ "$unit" == "${FAKE_FAIL_UNIT:-}" ]]; then exit 23; fi ;;
       *)
         record "systemctl $1 $unit candidate=$(state CHATBOTGO_CANDIDATE_IMAGE) deployed=$(state CHATBOTGO_IMAGE)"
@@ -103,6 +138,7 @@ case "$1" in
       localhost/chat-bot-go-kakao-chatbotgo-bot:local|"sha256:$FAKE_BOT_ID") id="$FAKE_BOT_ID" ;;
       localhost/iris-stack-postgres:*|"sha256:$FAKE_PG_ID") id="$FAKE_PG_ID" ;;
       localhost/iris-stack-pgbouncer:1.26.1-guc1|"sha256:$FAKE_POOLER_ID") id="$FAKE_POOLER_ID" ;;
+      "sha256:${FAKE_INCUMBENT_ID:-}") id="$FAKE_INCUMBENT_ID" ;;
       "sha256:${FAKE_MIGRATED_ID:-}") id="$FAKE_MIGRATED_ID" ;;
       *) exit 125 ;;
     esac
@@ -119,11 +155,25 @@ case "$1" in
       *) exit 98 ;;
     esac ;;
   inspect)
+    if [[ $3 == *'.NetworkSettings.Networks'* ]]; then
+      id=6; [[ ! -e $s/network-drift || ${FAKE_NETWORK_DRIFT:-} != attachment || $4 != chatbotgo-postgres ]] || id=9
+      printf '1 chat-bot-go-kakao_default %064d\n' "$id"; exit
+    fi
     case "$3|$4" in
+      '{{.Id}}|chatbotgo-bot') cut -c8- "$s/bot-image" ;;
+      '{{.Id}}|'*) printf '%064d\n' 1 ;;
+      '{{.Config.User}}|chatbotgo-bot') echo "$CHATBOTGO_UID:$CHATBOTGO_GID" ;;
+      '{{.ProcessLabel}}|'*) printf 'system_u:system_r:container_t:s0:c902,c903\n' ;;
+      '{{.State.Pid}}|'*) echo 123 ;;
+      *'.Mounts'*)
+        target=${3#*Destination \"}; target=${target%%\"*}
+        awk -F'|' -v t="$target" '$1==t {print $2}' "$s/mounts" ;;
       *io.iris.config-digest*'|chatbotgo-pgbouncer') cat "$s/pgbouncer-label" 2>/dev/null || true ;;
       *io.iris.config-digest*) cat "$s/postgres-label" 2>/dev/null || true ;;
       '{{.Image}}|chatbotgo-postgres') sed 's/^sha256://' "$s/postgres-image" ;;
       '{{.Image}}|chatbotgo-bot') sed 's/^sha256://' "$s/bot-image" ;;
+      "{{.Image}}|$FAKE_BOT_ID") cut -c8- "$s/bot-image" ;;
+      '{{.State.StartedAt}}|chatbotgo-bot') date -u --iso-8601=ns ;;
       '{{.Image}}|chatbotgo-pgbouncer') sed 's/^sha256://' "$s/pgbouncer-image" ;;
       '{{.State.Status}}|'*) printf 'running\n' ;;
       *.State.Health*'|chatbotgo-pgbouncer') [[ -e "$s/pgbouncer-active" ]] && printf 'healthy\n' || printf 'stopped\n' ;;
@@ -131,6 +181,9 @@ case "$1" in
       *.State.Health*'|chatbotgo-postgres') printf '%s\n' "${FAKE_POSTGRES_HEALTH:-healthy}" ;;
       *org.opencontainers.image.version*) printf '%s\n' "$VERSION" ;;
       *org.opencontainers.image.revision*)
+        if [[ -n ${FAKE_INCUMBENT_ID:-} && ( $4 == "sha256:$FAKE_INCUMBENT_ID" || ( $4 == chatbotgo-bot && $(<"$s/bot-image") == "sha256:$FAKE_INCUMBENT_ID" ) ) ]]; then
+          cat "$FAKE_INSTALLED_ROOT/.git/HEAD"; exit
+        fi
         if [[ "$4" == "sha256:${FAKE_MIGRATED_ID:-}" ]]; then printf '%s\n' dddddddddddddddddddddddddddddddddddddddd
         else printf '%s\n' "$REVISION"; fi ;;
       *org.opencontainers.image.created*) printf '%s\n' "$CREATED" ;;
@@ -144,9 +197,35 @@ case "$1" in
       chatbotgo-bot) if [[ -n "${FAKE_BOT_EXISTS_STATUS:-}" ]]; then exit "$FAKE_BOT_EXISTS_STATUS"; fi; [[ -e "$s/bot-active" ]] ;;
       *) exit 1 ;;
     esac ;;
+  network)
+    [[ $2 == inspect && ${*: -1} == chat-bot-go-kakao_default ]]
+    id=6; iface=pm-cbgk
+    if [[ -e $s/network-drift ]]; then
+      case "${FAKE_NETWORK_DRIFT:-}" in id) id=7 ;; interface) iface=wrong-bridge ;; esac
+    fi
+    if [[ $4 == '{{.ID}}' ]]; then printf '%064d\n' "$id"
+    else printf '%064d chat-bot-go-kakao_default bridge %s 1 172.24.0.0/16 172.24.0.1 false\n' "$id" "$iface"; fi ;;
   volume) [[ "$3" == chat-bot-go-kakao_pgdata18 && -e "$s/postgres-volume" ]] ;;
-  secret) cat >"$s/secret-$4" ;;
+  secret)
+    if [[ $2 == inspect ]]; then echo abcdef0123456789012345678; else cat >"$s/secret-$4"; fi ;;
+  run)
+    [[ $* == *"--pull=never"* && $* == *"sha256:$FAKE_BOT_ID"* && $* == *"--network $(printf '%064d' 6)"* && $* == *"--security-opt label=level:s0:c902,c903"* ]]
+    case "${*: -1}" in
+      --verify)
+        [[ $* == *"--secret abcdef0123456789012345678,type=env,target=DATABASE_MIGRATION_URL"* && $* == *"--entrypoint /app/db-migrate"* ]]
+        cmp -s - "$s/secret-chatbotgo-migration-url"
+        if [[ -e "$s/bot-active" ]]; then stage=pre; else stage=post; fi
+        printf 'head %s\n' "$stage" >>"$s/events"
+        if [[ "$stage" == "${FAKE_REFUSE_HEAD:-}" ]]; then echo 'database idle_in_transaction_session_timeout' >&2; exit 1; fi
+        rows=52; [[ ${FAKE_LINEAGE:-legacy} != baseline ]] || rows=1
+        digest=1; [[ $stage != post || -z ${FAKE_CHANGED_RECEIPT:-} ]] || digest=2
+        printf 'verified schema lineage: %s receipt=%d:%064d\n' "${FAKE_LINEAGE:-legacy}" "$rows" "$digest" ;;
+      --verify-installed-runtime) [[ -e "$s/bot-active" ]] ;;
+      --check-ai-providers) [[ -e "$s/bot-active" ]]; if [[ -n ${FAKE_NETWORK_DRIFT:-} ]]; then touch "$s/network-drift"; fi ;;
+      *) exit 95 ;;
+    esac ;;
   exec)
+    if [[ $* == *'/app/healthcheck '* && $(<"$s/bot-image") == "sha256:$FAKE_BOT_ID" && ${FAKE_REJECT_READY:-} == 1 && $* == */ready ]]; then exit 23; fi
     if [[ "$*" == *01-init-chatbot-roles.sh* ]]; then
       [[ ! -e "$s/bot-active" && ! -e "$s/pgbouncer-active" && -e "$s/postgres-active" ]] || exit 94
       touch "$s/roles-reconciled"
@@ -157,6 +236,10 @@ case "$1" in
     fi
     if [[ "$2" == -i ]]; then
       sql="$(cat)"
+      if [[ "$*" == 'exec -i chatbotgo-postgres /bin/sh -s' ]]; then
+        [[ -e "$s/pgbouncer-active" && ! -e "$s/bot-active" && $sql == *PGSSLMODE=verify-full* ]]
+        touch "$s/runtime-proof"
+      fi
       if [[ "${sql,,}" == *'from public.schema_migrations'* ]]; then
         [[ "$*" == *'--dbname "$POSTGRES_DB"'* && "$*" == *ON_ERROR_STOP=1* ]] || exit 96
         cat "$s/ledger"
@@ -214,7 +297,7 @@ exec /usr/bin/id "$@"
 `
 
 const chatbotgoFlowFakeGo = `#!/bin/sh
-printf 'fixture go build metadata\n'
+printf 'fixture: go1.27.4\n\tbuild\t-pgo=default.pgo\n'
 `
 
 const chatbotgoFlowBuildMetadataStub = `#!/usr/bin/env bash

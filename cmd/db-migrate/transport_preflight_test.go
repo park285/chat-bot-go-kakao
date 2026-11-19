@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func TestValidateDatabaseTransport(t *testing.T) {
@@ -57,6 +59,63 @@ func TestValidateDatabaseTransport(t *testing.T) {
 				t.Fatal("transport error disclosed credential or CA path")
 			}
 		})
+	}
+}
+
+func TestInstalledVerifierBindsCredentialBeforeConnection(t *testing.T) {
+	ca := url.PathEscape(transportTestCA(t))
+
+	const principal = "postgres://chatbot_migrator:credential-canary@"
+
+	dsn := principal + "postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + ca
+	withoutPassword := strings.Replace(dsn, ":credential-canary@", "@", 1)
+
+	t.Setenv("PGPASSWORD", "credential-canary")
+
+	for _, tc := range []struct {
+		name, actual, expected string
+		verify, accepted       bool
+	}{
+		{"approved", dsn, dsn, true, true},
+		{"different secret", dsn, dsn + "x", true, false},
+		{"missing secret", dsn, "", true, false},
+		{"inherited password", withoutPassword, withoutPassword, true, false},
+		{"apply", dsn, dsn, false, false},
+		{"role", strings.Replace(dsn, "chatbot_migrator", "postgres", 1), dsn, true, false},
+		{"database", strings.Replace(dsn, "/chatbot?", "/other?", 1), dsn, true, false},
+		{"pooler", strings.Replace(dsn, "@postgres:5432", "@chatbotgo-pgbouncer:6432", 1), dsn, true, false},
+		{"plaintext", principal + "postgres:5432/chatbot?sslmode=disable", dsn, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := pgxdb.ParseConfig(tc.actual)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = requireInstalledVerifier(tc.verify, "chatbot_runtime", cfg, tc.actual, strings.NewReader(tc.expected))
+			if (err == nil) != tc.accepted || (err != nil && strings.Contains(err.Error(), "credential-canary")) {
+				t.Fatalf("installed credential acceptance=%t, want %t", err == nil, tc.accepted)
+			}
+		})
+	}
+}
+
+func TestInstalledRuntimeRejectsOtherIdentities(t *testing.T) {
+	root := url.PathEscape(transportTestCA(t))
+	t.Setenv("DATABASE_URL_FILE", "")
+	t.Setenv("PGPASSWORD", "credential-canary")
+
+	for _, identity := range []string{
+		"chatbot_migrator:credential-canary@chatbotgo-pgbouncer:6432/chatbot",
+		"chatbot_runtime:credential-canary@chatbotgo-pgbouncer:6432/other",
+		"chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot",
+	} {
+		t.Setenv("DATABASE_URL", "postgres://"+identity+"?sslmode=verify-full&sslrootcert="+root)
+
+		err := verifyInstalledRuntime(t.Context())
+		if err == nil || err.Error() != "installed runtime requires the pooled runtime identity" {
+			t.Fatal("unexpected identity passed the installed runtime credential check")
+		}
 	}
 }
 

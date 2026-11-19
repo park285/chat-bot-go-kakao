@@ -158,10 +158,14 @@ func run() error {
 			return serveIris()
 		case "provider":
 			return serveProvider()
+		case "incumbent-identity":
+			return guardIncumbent(false)
+		case "incumbent-stop":
+			return guardIncumbent(true)
 		}
 	}
 
-	return errors.New("expected iris, provider or http METHOD PATH BODY")
+	return errors.New("expected iris, provider, incumbent-identity, incumbent-stop or http METHOD PATH BODY")
 }
 
 func main() {

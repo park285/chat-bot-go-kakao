@@ -37,29 +37,36 @@ type dbMigrateRuntimeConfig struct {
 }
 
 func main() {
-	verifyOnly := len(os.Args) == 2 && os.Args[1] == "--verify"
-	if len(os.Args) > 1 && !verifyOnly {
-		if len(os.Args) != 3 || os.Args[1] != "--check-database-transport" {
-			log.Print("usage: db-migrate [--verify | --check-database-transport runtime|migration]")
-			os.Exit(1)
-		}
-
-		if err := checkDatabaseTransport(os.Args[2]); err != nil {
-			log.Print(err)
-			os.Exit(1)
-		}
-
-		return
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	if err := run(ctx, verifyOnly); err != nil {
-		log.Print(err)
-		stop()
-		os.Exit(1)
-	}
+	err := dispatchMigrationCommand(ctx, os.Args[1:])
 
 	stop()
+
+	if err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
+
+func dispatchMigrationCommand(ctx context.Context, args []string) error {
+	switch {
+	case len(args) == 0:
+		return run(ctx, false)
+	case len(args) == 1 && args[0] == "--verify":
+		return run(ctx, true)
+	case len(args) == 2 && args[0] == "--check-database-transport":
+		return checkDatabaseTransport(args[1])
+	case len(args) == 1 && args[0] == "--verify-installed-runtime":
+		if err := verifyInstalledRuntime(ctx); err != nil {
+			return err
+		}
+
+		log.Print("verified installed runtime: frontend TLS/SCRAM, PostgreSQL 18 TLS/SCRAM, read-only runtime session")
+
+		return nil
+	default:
+		return errors.New("usage: db-migrate [--verify | --verify-installed-runtime | --check-database-transport runtime|migration]")
+	}
 }
 
 func run(ctx context.Context, verifyOnly bool) (err error) {
@@ -71,23 +78,11 @@ func run(ctx context.Context, verifyOnly bool) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, runtimeCfg.CommandTimeout)
 	defer cancel()
 
-	cfg, err := config.LoadDatabaseMigrateContext(ctx)
-	if err != nil {
-		return fmt.Errorf("load db migrate config: %w", err)
-	}
+	installed := os.Getenv("DB_MIGRATE_VERIFY_INSTALLED") == "1"
 
-	if cfg.DatabaseURL == "" {
-		return errors.New("DATABASE_MIGRATION_URL is required for schema migration")
-	}
-
-	connConfig, err := pgxdb.ParseConfig(cfg.DatabaseURL)
+	conn, err := openMigrationSession(ctx, verifyOnly, installed, runtimeCfg.RuntimeRole)
 	if err != nil {
-		return fmt.Errorf("configure migration session: %w", err)
-	}
-
-	conn, err := pgx.ConnectConfig(ctx, connConfig)
-	if err != nil {
-		return fmt.Errorf("open migration session: %w", err)
+		return err
 	}
 
 	defer func() {
@@ -101,6 +96,21 @@ func run(ctx context.Context, verifyOnly bool) (err error) {
 
 	if runtimeCfg.RuntimeRole == "" {
 		return errors.New("DB_MIGRATE_RUNTIME_ROLE is required for role verification")
+	}
+
+	if installed {
+		if !verifiedPeerTLS(conn, "postgres") {
+			return errors.New("installed migration TLS identity rejected")
+		}
+
+		lineage, receipt, err := dbmigrate.VerifyInstalledReceipt(ctx, conn, runtimeCfg.RuntimeRole)
+		if err != nil {
+			return fmt.Errorf("verify installed migration receipt: %w", err)
+		}
+
+		log.Printf("verified schema lineage: %s receipt=%s", lineage, receipt)
+
+		return nil
 	}
 
 	if verifyOnly {
@@ -121,6 +131,50 @@ func run(ctx context.Context, verifyOnly bool) (err error) {
 	log.Print("schema ready")
 
 	return nil
+}
+
+func openMigrationSession(ctx context.Context, verifyOnly, installed bool, runtimeRole string) (*pgx.Conn, error) {
+	cfg, err := config.LoadDatabaseMigrateContext(ctx)
+	if err != nil {
+		if installed {
+			return nil, errors.New("installed migration credential unavailable")
+		}
+
+		return nil, fmt.Errorf("load db migrate config: %w", err)
+	}
+
+	if cfg.DatabaseURL == "" {
+		return nil, errors.New("DATABASE_MIGRATION_URL is required for schema migration")
+	}
+
+	connConfig, err := pgxdb.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		if installed {
+			return nil, errors.New("installed migration connection configuration rejected")
+		}
+
+		return nil, fmt.Errorf("configure migration session: %w", err)
+	}
+
+	if installed {
+		if checkErr := requireInstalledVerifier(verifyOnly, runtimeRole, connConfig, cfg.DatabaseURL, os.Stdin); checkErr != nil {
+			return nil, checkErr
+		}
+
+		connConfig.RequireAuth = "scram-sha-256"
+		connConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	}
+
+	conn, err := pgx.ConnectConfig(ctx, connConfig)
+	if err != nil {
+		if installed {
+			return nil, errors.New("installed migration TLS/SCRAM connection rejected")
+		}
+
+		return nil, fmt.Errorf("open migration session: %w", err)
+	}
+
+	return conn, nil
 }
 
 func loadDBMigrateRuntimeConfig() (dbMigrateRuntimeConfig, error) {

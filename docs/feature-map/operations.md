@@ -17,9 +17,17 @@
 ```bash
 scripts/verify/chatbotgo-runtime.sh api GET /ready/runtime '' 200 '"status":"ready"'
 scripts/verify/chatbotgo-runtime.sh --released-db api GET /ready/runtime '' 200 '"status":"ready"'
+GOWORK=off scripts/verify/chatbotgo-runtime.sh --installed-app "$CANDIDATE_IMMUTABLE_IMAGE_ID" preference
+GOWORK=off scripts/verify/chatbotgo-runtime.sh --installed-app "$CANDIDATE_IMMUTABLE_IMAGE_ID" missing-db-default
 ```
 
-두 명령은 각자 만든 DB에서 실행한다. 첫 명령은 현재 이미지 외부의 구 migrator가 필요 없는 baseline 설치, 둘째 명령은 고정 구 이미지로 만든 52개 완료 원장을 사용한다. `schema-verify.log`의 실제 계보(`baseline` 또는 `legacy`), `migration.log`, `provider-check.json`, `doctor.json`, `api-response.txt`와 종료 코드를 비교한다.
+각 명령은 격리된 새 DB를 만듭니다. 첫째는 신규 baseline, 둘째는 기존 고정 릴리스로 완료한 52행의 일반 수용을 검증합니다. 셋째는 로컬에 보존한 공식 v12.1.0 arm64 OCI와 현재 checkout의 정확한 후보 OCI에서 bot·migrator 바이너리를 가져옵니다(다른 아키텍처에서는 기존 binfmt 지원 필요). 실제 구 writer의 인증된 readiness, 자격 불일치 거부, 후보의 정지 전후 `--verify`, `ledger.before`와 `ledger.after`의 바이트 일치, 새 writer의 doctor·webhook·inbox·선호 설정을 확인합니다. 이때 후보의 일반 migration은 실행하지 않습니다. systemd job·mount·결과 불명 경계는 별도의 `go test ./scripts -run '^TestChatbotgoInstalledApp$'` fixture 대상입니다. 두 검증 모두 운영 배포가 아닙니다.
+
+네 번째 명령은 별도의 격리 DB에서만 `0046`의 DB 기본값을 없애 `0ms`를 재현합니다. 후보의 `schema-refusal.log`, 기존 writer의 인증된 `incumbent.after-refusal`, 같은 52행 `ledger.before`/`ledger.after`, 복구되지 않은 `0ms`를 확인합니다. 신규 writer는 기동하지 않습니다.
+
+`scripts/verify/chatbotgo-installed-writer.sh`는 kapu에서 시간 제한된 전용 delegated cgroup과 UDS의 사설 systemd manager로 writer 정책을 검증합니다. 기존 writer를 정지한 뒤 미사용 허가·사라진 부팅 상태로 새 manager를 시작해 boot target의 기동 거부를 확인합니다. 이어서 두 start가 같은 job으로 병합돼도 기동 횟수는 한 번인지, 실패 시 자동 restart 및 허가 재사용은 거절되는지, 수용 뒤에만 원래 restart가 복원되는지 실제 invocation·횟수로 대조합니다. 운영 서비스나 Podman을 호출하지 않습니다.
+
+드라이버가 출력한 `evidence=` 디렉터리는 transient unit이 종료되어도 남습니다. 실패 시 `stages`의 scenario·stage·line·종료 코드부터 확인한 후 해당 `*.manager.log`(격리 manager 자체 stderr), `*.driver.stderr`, `*.start-jobs`와 `delegation`을 대조합니다. 외부 unit이 실행되지 못한 경우에는 `launcher.stderr`와 `fixture.journal`을 확인합니다.
 
 ## 함정
 
