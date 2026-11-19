@@ -64,7 +64,7 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 			ctx := t.Context()
 			db, pool := newTempDBAndPool(t, dsn)
 
-			if err := dbmigrate.Apply(ctx, pool); err != nil {
+			if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
 
@@ -93,7 +93,7 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingKeyConstraint(t
 	ctx := t.Context()
 	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(ctx, pool); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 

@@ -22,7 +22,7 @@ func TestSchemaSnapshotGolden(t *testing.T) {
 	ctx := t.Context()
 	pool := dbtest.NewTempDB(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(ctx, pool); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 

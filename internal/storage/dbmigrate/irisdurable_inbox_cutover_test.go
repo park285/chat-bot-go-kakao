@@ -45,6 +45,7 @@ func setupBeforeInboxCutover(t *testing.T) *pgxpool.Pool {
 	if cutover < 1 {
 		t.Fatal("released manifest lacks cutover")
 	}
+
 	if err := applyReleased(t, db, names[:cutover]...); err != nil {
 		t.Fatal(err)
 	}

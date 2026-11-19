@@ -14,7 +14,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxIndex(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -38,7 +38,7 @@ func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -66,7 +66,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionDigestFirstAttemptTrigger(t *t
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 

@@ -75,8 +75,9 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 		t.Fatalf("Apply() %s as migrator error = %v", sessionBindingExecuteMigration, err)
 	}
 
+	reapplySQL := readMigrationSQL(t, sessionBindingExecuteMigration)
 	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, readMigrationSQL(t, sessionBindingExecuteMigration))
+		_, err := tx.Exec(ctx, reapplySQL)
 		return err
 	}); err != nil {
 		t.Fatalf("reapply %s as migrator error = %v", sessionBindingExecuteMigration, err)

@@ -75,7 +75,7 @@ func TestExactThreadMetadataReplacesLegacyImplicitAlias(t *testing.T) {
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, pool); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -113,7 +113,7 @@ func TestExplicitBindingReplacesImplicitAliasForAnotherSession(t *testing.T) {
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, pool); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 

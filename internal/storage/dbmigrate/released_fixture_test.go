@@ -16,40 +16,59 @@ import (
 
 const releasedCommit = "3ece00ad477541918829de72899e2c4027f21c8d"
 
-func releasedMigrations(t *testing.T) fs.FS {
+func releasedArchive(t *testing.T) fs.FS {
 	t.Helper()
-	raw, err := exec.CommandContext(t.Context(), "git", "-C", "../../..", "archive", "--format=zip", releasedCommit, "scripts/migrations").Output()
+
+	raw, err := exec.CommandContext(t.Context(), "git", "-C", "../../..", "archive", "--format=zip", releasedCommit, "scripts/migrations", "internal/storage/dbmigrate/testdata/applied_migrations.sha256").Output()
 	if err != nil {
 		t.Fatalf("export published ChatBotGo v12.0.1 test input: %v", err)
 	}
+
 	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := fs.Sub(archive, "scripts/migrations")
+
+	return archive
+}
+
+func releasedMigrations(t *testing.T) fs.FS {
+	t.Helper()
+
+	files, err := fs.Sub(releasedArchive(t), "scripts/migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return files
 }
 
 func readReleasedFile(t *testing.T, path string) ([]byte, error) {
 	t.Helper()
-	raw, err := exec.CommandContext(t.Context(), "git", "show", releasedCommit+":"+path).Output()
+
+	raw, err := fs.ReadFile(releasedArchive(t), path)
 	if err != nil {
 		return nil, fmt.Errorf("read v12.0.1:%s: %w", path, err)
 	}
+
 	return raw, nil
 }
 
 func readReleasedMigration(t *testing.T, name string) ([]byte, error) {
 	t.Helper()
+
 	return readReleasedFile(t, "scripts/migrations/"+name)
 }
 
 func releasedManifest(t *testing.T) ([]string, error) {
 	t.Helper()
-	return shareddb.Manifest(releasedMigrations(t))
+
+	names, err := shareddb.Manifest(releasedMigrations(t))
+	if err != nil {
+		return nil, fmt.Errorf("read released manifest: %w", err)
+	}
+
+	return names, nil
 }
 
 type releasedDB interface {
@@ -65,11 +84,20 @@ func (q releasedQuerier) QueryRow(ctx context.Context, sql string, args ...any) 
 
 func applyReleased(t *testing.T, db releasedDB, names ...string) error {
 	t.Helper()
+
 	execSQL := func(ctx context.Context, sql string, args ...any) error {
-		_, err := db.Exec(ctx, sql, args...)
-		return err
+		if _, err := db.Exec(ctx, sql, args...); err != nil {
+			return fmt.Errorf("execute released SQL: %w", err)
+		}
+
+		return nil
 	}
-	return shareddb.Apply(t.Context(), releasedMigrations(t), execSQL, shareddb.ApplyOptions{
+
+	if err := shareddb.Apply(t.Context(), releasedMigrations(t), execSQL, shareddb.ApplyOptions{
 		Only: names, Ledger: &shareddb.Ledger{}, LedgerQuerier: releasedQuerier{db},
-	})
+	}); err != nil {
+		return fmt.Errorf("apply released SQL: %w", err)
+	}
+
+	return nil
 }

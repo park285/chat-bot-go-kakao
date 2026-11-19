@@ -60,7 +60,7 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			db, pool := newTempDBAndPool(t, dsn)
-			if applyErr := dbmigrate.Apply(t.Context(), pool); applyErr != nil {
+			if applyErr := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); applyErr != nil {
 				t.Fatalf("Apply() error = %v", applyErr)
 			}
 			if _, breakErr := db.Exec(t.Context(), tc.breakSQL); breakErr != nil {
@@ -88,7 +88,7 @@ func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply
 
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 	if _, err := db.Exec(t.Context(), `

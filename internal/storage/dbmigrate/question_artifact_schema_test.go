@@ -24,7 +24,7 @@ func TestQuestionArtifactSchemaIsVerifiedAndRepaired(t *testing.T) {
 	for _, column := range []string{"artifact_format", "artifact_file_name", "artifact_content_type", "artifact_content"} {
 		t.Run(column, func(t *testing.T) {
 			db, pool := newTempDBAndPool(t, dsn)
-			if applyErr := dbmigrate.Apply(t.Context(), pool); applyErr != nil {
+			if applyErr := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); applyErr != nil {
 				t.Fatalf("Apply() error = %v", applyErr)
 			}
 

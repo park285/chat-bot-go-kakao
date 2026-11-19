@@ -14,13 +14,14 @@ func TestApplyIdempotent(t *testing.T) {
 	ctx := t.Context()
 	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(ctx, pool); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("first Apply() error = %v", err)
 	}
 
 	receipts := installationReceipts(t, pool)
-	lineage, err := dbmigrate.VerifyInstallation(ctx, pool)
-	if err != nil || lineage != "baseline" {
+	lineage, err := dbmigrate.VerifyInstallation(ctx, pool, pool.Config().ConnConfig.User)
+
+	if err != nil || lineage != baselineOrigin {
 		t.Fatalf("verified fresh lineage = %q, %v", lineage, err)
 	}
 
@@ -29,7 +30,7 @@ func TestApplyIdempotent(t *testing.T) {
 		t.Fatalf("first snapshot error = %v", err)
 	}
 
-	if err = dbmigrate.Apply(ctx, pool); err != nil {
+	if err = dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("second Apply() error = %v", err)
 	}
 

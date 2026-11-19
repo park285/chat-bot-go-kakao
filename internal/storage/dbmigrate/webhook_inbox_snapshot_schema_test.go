@@ -14,7 +14,7 @@ func TestWebhookInboxBacklogSnapshotIndexContract(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -74,7 +74,7 @@ func TestRequiredSchemaRejectsWebhookInboxBacklogSnapshotIndexShapeDrift(t *test
 			dsn := dbtest.RequireDSN(t)
 			db, pool := newTempDBAndPool(t, dsn)
 
-			if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+			if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
 

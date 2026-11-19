@@ -56,7 +56,7 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxResolutionContract(t *t
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			db, pool := newTempDBAndPool(t, dsn)
-			if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+			if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 				t.Fatal(err)
 			}
 
