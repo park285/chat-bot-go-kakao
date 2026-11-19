@@ -90,7 +90,7 @@ StartProcess ==
     /\ phase' = [m \in Messages |-> "request"]
     /\ UNCHANGED <<insertedAt, rowID, status, metadata, acknowledged, wrongResponse>>
 
-Older(a, b) == insertedAt[a] < insertedAt[b] \/ (insertedAt[a] = insertedAt[b] /\ rowID[a] < rowID[b])
+Older(a, b) == rowID[a] < rowID[b]
 
 ClaimBatch(m) ==
     /\ Running

@@ -79,6 +79,17 @@ an operating database has already been migrated.
 잠금 대기 기본값은 10초, 문장 제한은 4분입니다. 실패하면 시간 제한을 늘리거나 부하 중에
 반복 실행하지 말고 차단 중인 트랜잭션과 테이블 크기를 확인해 점검 창을 다시 정합니다.
 
+`shared-go/postgres v1.0.3`은 같은 `(scope, ordering_key)`의 미종단 행 중 가장 작은 `id`를
+선두로 삼습니다. DB 수락 시각이 역행해도 처리 중인 선두를 추월하지 않습니다. 0054와 스키마
+검증을 먼저 마친 뒤 전환합니다. 전환과 롤백 모두 다음 순서를 지킵니다.
+
+1. 새 수락·claim·만료 복구를 멈추고 진행 중인 트랜잭션이 끝날 때까지 기다립니다.
+2. [pgstore 전환·롤백 확인 SQL](https://github.com/park285/shared-go/blob/postgres/v1.0.3/README.md#inbox-수락-순서)을 실행합니다.
+   결과가 있으면 수락은 닫아 두고 현재 구현으로 해당 파티션을 정산합니다. claim과 만료 복구를
+   다시 멈추고 진행 중인 트랜잭션이 끝난 뒤 재검사합니다.
+3. 정지 상태에서 조회 결과가 **0행일 때만** 구현을 교체합니다. 구·신 worker를 동시에 실행하지
+   않습니다. 교체 뒤 수락·claim·만료 복구를 재개합니다. 롤백하면 시각 역행에 대한 보호도 사라집니다.
+
 ## SDK v3 and referenced media cutover
 
 `v6.0.0`은 Iris 생산자가 먼저 canonical webhook을 방출한 뒤 적용합니다. 새 payload는 본문

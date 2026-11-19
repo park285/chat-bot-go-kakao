@@ -22,4 +22,4 @@ cat "$run/step-1/webhook.json" "$run/step-1/admission.txt" "$run/step-1/inbox.tx
 
 ## 함정
 
-[WebhookInbox의 보장·반례와 Mermaid 상태도](../../verification/tla/WebhookInbox/COVERAGE.md#발견-db-시각-역행-시-같은-키에-이중-처리권-중간). 기본 모델은 두 메시지의 영속 수락 등을 검사한다. DB 시각 역행 시 같은 파티션 이중 claim이 가능한 별도 설정이 있다. 이 실행은 중복 재전송·프로세스 소실·시계 역행을 주입하지 않는다. 수동 검토 행은 임의 재생하지 않는다([운영 절차](../current/runbooks/webhook-inbox.md)).
+[WebhookInbox 모델](../../verification/tla/WebhookInbox/COVERAGE.md)은 두 메시지의 영속 수락과 응답을 검사한다. `shared-go/postgres v1.0.3`의 수락 순번을 기준으로 DB 시각이 역행해도 같은 파티션에 두 처리권이 겹치지 않는지 기본 설정에서 함께 검사한다. 위 구동 스크립트는 중복 재전송·프로세스 소실·시계 역행을 주입하지 않는다. 수동 검토 행은 임의 재생하지 않는다([운영 절차](../current/runbooks/webhook-inbox.md)).

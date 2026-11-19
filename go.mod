@@ -13,7 +13,7 @@ require (
 	github.com/park285/iris-client-go/v5 v5.2.1
 	github.com/park285/shared-go/core v1.0.0
 	github.com/park285/shared-go/openai v1.0.1
-	github.com/park285/shared-go/postgres v1.0.2
+	github.com/park285/shared-go/postgres v1.0.3
 	github.com/park285/shared-go/transport v1.0.1
 	github.com/park285/shared-go/v2 v2.25.0
 	github.com/quic-go/quic-go v0.65.0

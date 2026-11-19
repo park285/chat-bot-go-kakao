@@ -45,6 +45,6 @@ cat "$run/step-1/inbox.txt" "$run/preferences.txt" "$run/exit-codes.txt" "$run/c
 
 ## 모델과 검증 경계
 
-이 저장소의 형식 모델은 [WebhookInbox](../../verification/tla/WebhookInbox/COVERAGE.md) 하나다. 해당 문서의 「발견: DB 시각 역행 시 같은 키에 이중 처리권」에 Mermaid 상태도와 반례가 있다. 수락과 처리권에 대한 유한 모델이지 모든 명령이나 카카오 전달을 증명하지 않는다.
+이 저장소의 형식 모델은 [WebhookInbox](../../verification/tla/WebhookInbox/COVERAGE.md) 하나다. 같은 파티션의 두 메시지에 대해 수락 시각이 역행해도 처리권이 겹치지 않는지 검사한다. 모든 명령이나 카카오 전달을 증명하지 않는다.
 
 Iris 대역이 확인하는 것은 `/reply`에 도착한 내용과 합성 `handoff_completed` 응답이다. 수신 측 카카오 표시나 실제 Iris의 서명 재검증·멱등성·전달 성공을 뜻하지 않는다. 빈 이력·통계, 한강 고정 측정값, 멘션 최근 창 1ms, 비활성 Toss도 드라이버 조건이다. 공개 서비스의 실제 데이터, 유료 모델 품질, DB 장애, 보존 기간 경과는 이 실행으로 판단하지 않는다.
