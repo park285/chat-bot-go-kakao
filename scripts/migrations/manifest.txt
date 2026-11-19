@@ -51,3 +51,4 @@
 0051 0051_retire_legacy_thread_alias_update.sql
 0052 0052_drop_webhook_inbox_traceparent.sql
 0053 0053_drop_user_preferences_retired_columns.sql
+0054 0054_webhook_inbox_head_by_id.sql

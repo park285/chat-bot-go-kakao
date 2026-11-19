@@ -42,6 +42,7 @@ expected_indexes(table_name, index_name, definition_tokens, predicate_tokens) AS
     VALUES
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_claim', ARRAY['(scope, available_at, created_at, id)'], ARRAY['pending', 'processing']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_head', ARRAY['(scope, ordering_key, created_at, id)'], ARRAY['pending', 'processing']),
+        ('iris_webhook_inbox', 'idx_iris_webhook_inbox_head_by_id', ARRAY['(scope, ordering_key, id)'], ARRAY['pending', 'processing']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_lease', ARRAY['(scope, lease_until, id)'], ARRAY['processing']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_pending_age', ARRAY['(scope, created_at, id)'], ARRAY['pending']),
         ('iris_webhook_inbox', 'idx_iris_webhook_inbox_prune', ARRAY['(scope, terminal_at, id)'], ARRAY['completed']),

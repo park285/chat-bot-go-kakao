@@ -68,6 +68,17 @@ The repository constructor also rejects retention shorter than the shared replay
 worker profile retains terminal identities for eight days (691200000ms); configuration validation is not evidence that
 an operating database has already been migrated.
 
+### 0054: 수락 순번 조회용 인덱스
+
+`0054_webhook_inbox_head_by_id.sql`은 `pending`·`processing` 행에 `(scope, ordering_key, id)`
+부분 인덱스 `idx_iris_webhook_inbox_head_by_id`를 추가합니다. 기존 수락 시각 기준 인덱스
+`idx_iris_webhook_inbox_head`는 유지합니다. 이 변경만으로 기존 worker의 처리 순서는 바뀌지 않습니다.
+
+승인된 점검 창에서 `cmd/db-migrate`로 적용합니다. 일반 `CREATE INDEX`가 테이블에 `SHARE` 잠금을
+잡는 동안 조회는 가능하지만 신규 웹훅 저장과 worker의 claim·완료 기록은 대기합니다.
+잠금 대기 기본값은 10초, 문장 제한은 4분입니다. 실패하면 시간 제한을 늘리거나 부하 중에
+반복 실행하지 말고 차단 중인 트랜잭션과 테이블 크기를 확인해 점검 창을 다시 정합니다.
+
 ## SDK v3 and referenced media cutover
 
 `v6.0.0`은 Iris 생산자가 먼저 canonical webhook을 방출한 뒤 적용합니다. 새 payload는 본문

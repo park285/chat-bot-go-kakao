@@ -7,6 +7,7 @@
 
 ## 미출시
 
+- **웹훅 inbox 인덱스:** migration 0054가 `pending`·`processing` 행에 `(scope, ordering_key, id)` 부분 인덱스 `idx_iris_webhook_inbox_head_by_id`를 추가하고, 기동 스키마 검증이 이 인덱스의 누락과 다른 열 정의를 거부합니다. 같은 파티션의 선두를 수락 순번으로 고르는 shared-go `postgres` 수정(DB 시계 역행 시 이중 처리권)을 받기 위한 선행 준비입니다. 이 변경만으로 처리 순서는 바뀌지 않으며, 이중 처리권은 `postgres` pin을 올린 뒤에 막힙니다. 일반 `CREATE INDEX`가 쓰기를 막으므로 점검 창에서 적용합니다(`docs/current/runbooks/webhook-inbox.md`). Fallback delta: none.
 - 결정 기록과 완료된 계획·검토·검증 자료를 폐기했습니다. 과거 결정은 Git 이력에서, 보존한 장애 기록은 `docs/incidents/`에서 확인할 수 있습니다.
 - **주석 금지:** 기계 지시문을 뺀 Go·SQL·shell·Python 주석과 doc 주석을 지웠습니다. checksum 원장에 묶인 적용된 migration 30개는 `scripts/ci/sql-immutable-migrations.txt`에 두고 바이트를 유지합니다. pre-push gate가 `bash scripts/ci/verify-tools.sh scan`으로 강제합니다.
 - **형식 검증:** `verification/tla/WebhookInbox/`이 webhook inbox 파티션 처리를 TLC로 검사합니다. `WebhookInboxBug.cfg`는 DB 시계가 역행하면 같은 파티션의 두 행이 동시에 처리되는 현재 SQL의 반례를 보존하며 gate에서는 실행하지 않습니다.
