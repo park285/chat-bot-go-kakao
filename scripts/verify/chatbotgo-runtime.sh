@@ -127,6 +127,20 @@ if [[ -n $installed_image ]]; then
     for binary in chat-bot db-migrate; do podman cp "$(<"$work/$kind.cid"):/app/$binary" "$work/$kind-$binary"; done
     printf '%s %s %s\n' "$image" "$rev" "$version" >"$evidence/$kind.identity"
   done
+  incumbent=/work/incumbent-chat-bot
+  if [[ $arch == amd64 ]]; then
+    binfmt=/proc/sys/fs/binfmt_misc/qemu-aarch64
+    [[ $(head -n1 "$binfmt") == enabled ]]
+    interpreter=$(awk '$1=="interpreter"{print $2}' "$binfmt")
+    flags=$(awk '$1=="flags:"{print $2}' "$binfmt")
+    [[ $interpreter == /* && -f $interpreter && -x $interpreter && $flags =~ ^[POCF]*$ ]]
+    stat -Lc '%d %i' "$interpreter" >"$work/incumbent.executable"
+    printf '%s\0' "$interpreter" "$incumbent" >"$work/incumbent.argv"
+    if [[ $flags == *P* ]]; then printf '%s\0' "$incumbent" >>"$work/incumbent.argv"; fi
+  else
+    stat -Lc '%d %i' "$work/incumbent-chat-bot" >"$work/incumbent.executable"
+    printf '%s\0' "$incumbent" >"$work/incumbent.argv"
+  fi
   mv "$work/candidate-chat-bot" "$work/bot"
   mv "$work/candidate-db-migrate" "$work/migrate"
 else
@@ -260,12 +274,13 @@ if [[ -n $installed_image ]]; then
   }
   ledger >"$evidence/ledger.before"
   [[ $(wc -l <"$evidence/ledger.before") == 52 ]]
-  podman exec -d "${bot_env[@]}" "$pg" sh -c 'echo $$ >/work/incumbent.pid; exec /work/incumbent-chat-bot >/work/incumbent.log 2>&1'
+  podman exec -d "${bot_env[@]}" "$pg" sh -ec 'read -r stat </proc/$$/stat; set -- ${stat##*) }; printf "%s %s\n" "$$" "${20}" >/work/incumbent.process; exec /work/incumbent-chat-bot >/work/incumbent.log 2>&1'
   deadline=$((SECONDS+60))
   until podman exec -e "ADMIN_TOKEN=$admin" "$pg" /work/wire http GET /admin/status '' >"$evidence/incumbent.ready" 2>/dev/null && jq -e '.status=="ready" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/incumbent.ready" >/dev/null; do
     (( SECONDS < deadline )) || exit 1
     sleep 0.25
   done
+  podman exec "$pg" /work/wire incumbent-identity >"$evidence/incumbent.process-before"
   case $mode in
     missing-db-default)
       [[ $(sql 'SHOW c1.owner') == "$owner" ]]
@@ -289,7 +304,8 @@ if [[ -n $installed_image ]]; then
     podman exec -e "ADMIN_TOKEN=$admin" "$pg" /work/wire http GET /admin/status '' >"$evidence/incumbent.after-refusal" 2>"$evidence/refusal-http.status"
     grep -qx 'HTTP 200' "$evidence/refusal-http.status"
     jq -e '.status=="ready" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/incumbent.after-refusal" >/dev/null
-    podman exec "$pg" sh -ec 'kill -0 "$(cat /work/incumbent.pid)"'
+    podman exec "$pg" /work/wire incumbent-identity >"$evidence/incumbent.process-after-refusal"
+    cmp "$evidence/incumbent.process-before" "$evidence/incumbent.process-after-refusal"
     ledger >"$evidence/ledger.after"
     cmp "$evidence/ledger.before" "$evidence/ledger.after"
     if [[ $mode == missing-db-default ]]; then
@@ -317,9 +333,9 @@ if [[ -n $installed_image ]]; then
 fi
 podman exec "${bot_env[@]}" "$pg" /work/bot --check-ai-providers >"$evidence/provider-check.json" 2>"$evidence/preflight.log"
 if [[ -n $installed_image ]]; then
-  podman exec "$pg" sh -ec 'pid=$(cat /work/incumbent.pid); test "$(readlink /proc/$pid/exe)" = /work/incumbent-chat-bot || grep -zFxq /work/incumbent-chat-bot /proc/$pid/cmdline; kill -TERM "$pid"'
+  podman exec "$pg" /work/wire incumbent-stop >"$evidence/incumbent.stop"
   deadline=$((SECONDS+60))
-  until podman exec "$pg" sh -c 'test ! -d /proc/$(cat /work/incumbent.pid)'; do
+  until podman exec "$pg" sh -ec 'read -r pid ticks </work/incumbent.process; test -d "/proc/$pid" || exit 0; read -r stat <"/proc/$pid/stat"; set -- ${stat##*) }; test "${20}" != "$ticks"'; do
     (( SECONDS < deadline )) || exit 1
     sleep 0.25
   done
