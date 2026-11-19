@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	iris "github.com/park285/iris-client-go/v5/iris"
@@ -38,35 +39,34 @@ func TestConfirmedDeliveryStatusRetryKeepsAcceptedRequest(t *testing.T) {
 			t.Run(kind+"/"+test.failure, func(t *testing.T) {
 				t.Parallel()
 
-				server, admissions, statusReads := statusRetryPhaseServer(t, kind, test.failure)
-				defer server.Close()
+				synctest.Test(t, func(t *testing.T) {
+					client, admissions, statusReads := statusRetryPhaseClient(t, kind, test.failure)
+					ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 
-				client := testutil.NewIrisClient(t, server, "", iris.WithReplyRetry(1), iris.WithHTTPClient(&http.Client{Timeout: 100 * time.Millisecond}))
-				ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+					defer cancel()
 
-				defer cancel()
+					err := sendConfirmedStatusTest(ctx, client, kind)
 
-				err := sendConfirmedStatusTest(ctx, client, kind)
+					if test.wantError {
+						require.Error(t, err)
+					} else {
+						require.NoError(t, err)
+					}
 
-				if test.wantError {
-					require.Error(t, err)
-				} else {
-					require.NoError(t, err)
-				}
-
-				require.Equal(t, test.wantReads, statusReads.Load())
-				require.EqualValues(t, 1, admissions.Load(), "a status read retry must retain the accepted admission")
+					require.Equal(t, test.wantReads, statusReads.Load())
+					require.EqualValues(t, 1, admissions.Load(), "a status read retry must retain the accepted admission")
+				})
 			})
 		}
 	}
 }
 
-func statusRetryPhaseServer(t *testing.T, kind, failure string) (*httptest.Server, *atomic.Int32, *atomic.Int32) {
+func statusRetryPhaseClient(t *testing.T, kind, failure string) (*iris.APIClient, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
 
 	admissions := &atomic.Int32{}
 	statusReads := &atomic.Int32{}
-	server := httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTestServer(t, testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case iris.PathReply:
 			admission := admissions.Add(1)
@@ -115,7 +115,11 @@ func statusRetryPhaseServer(t *testing.T, kind, failure string) (*httptest.Serve
 		}
 	})))
 
-	return server, admissions, statusReads
+	server.Client().Timeout = 100 * time.Millisecond
+
+	client := testutil.NewIrisClient(t, server, "", iris.WithReplyRetry(1))
+
+	return client, admissions, statusReads
 }
 
 func TestRetryingImageReplyRecoversMissingAdmissionIdentity(t *testing.T) {
@@ -125,17 +129,16 @@ func TestRetryingImageReplyRecoversMissingAdmissionIdentity(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 
-			server, admissions, statusReads := statusRetryPhaseServer(t, kind, "missing admission identity")
-			defer server.Close()
+			synctest.Test(t, func(t *testing.T) {
+				client, admissions, statusReads := statusRetryPhaseClient(t, kind, "missing admission identity")
+				ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 
-			client := testutil.NewIrisClient(t, server, "", iris.WithReplyRetry(1))
-			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+				defer cancel()
 
-			defer cancel()
-
-			require.NoError(t, sendConfirmedStatusTest(ctx, client, kind))
-			require.EqualValues(t, 2, admissions.Load())
-			require.EqualValues(t, 1, statusReads.Load())
+				require.NoError(t, sendConfirmedStatusTest(ctx, client, kind))
+				require.EqualValues(t, 2, admissions.Load())
+				require.EqualValues(t, 1, statusReads.Load())
+			})
 		})
 	}
 }
