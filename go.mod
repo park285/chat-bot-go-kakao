@@ -9,7 +9,7 @@ require (
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oklog/ulid/v2 v2.1.2
-	github.com/openai/openai-go/v3 v3.100.0
+	github.com/openai/openai-go/v3 v3.103.0
 	github.com/park285/iris-client-go/adapters/valkeydedup v1.0.0
 	github.com/park285/iris-client-go/v5 v5.2.1
 	github.com/park285/shared-go/core v1.0.0
@@ -19,10 +19,10 @@ require (
 	github.com/park285/shared-go/v2 v2.25.0
 	github.com/quic-go/quic-go v0.65.0
 	github.com/stretchr/testify v1.12.1
-	github.com/valkey-io/valkey-go v1.0.79
+	github.com/valkey-io/valkey-go v1.0.80
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/net v0.62.0
-	google.golang.org/genai v1.77.0
+	golang.org/x/net v0.63.0
+	google.golang.org/genai v1.79.1
 )
 
 require (
