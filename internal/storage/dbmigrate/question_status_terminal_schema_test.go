@@ -6,17 +6,16 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 //nolint:wsl_v5 // raw migration repair 단계를 table-driven lifecycle로 검증한다.
 func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
-	migration, err := migrations.FS.ReadFile("0026_question_status_dashboard.sql")
+	migration, err := readReleasedMigration(t, "0026_question_status_dashboard.sql")
 	if err != nil {
 		t.Fatalf("read migration: %v", err)
 	}
-	retirement, err := migrations.FS.ReadFile("0029_drop_long_term_memory.sql")
+	retirement, err := readReleasedMigration(t, "0029_drop_long_term_memory.sql")
 	if err != nil {
 		t.Fatalf("read retirement migration: %v", err)
 	}
@@ -61,7 +60,7 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			db, pool := newTempDBAndPool(t, dsn)
-			if applyErr := dbmigrate.Apply(t.Context(), pool); applyErr != nil {
+			if applyErr := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); applyErr != nil {
 				t.Fatalf("Apply() error = %v", applyErr)
 			}
 			if _, breakErr := db.Exec(t.Context(), tc.breakSQL); breakErr != nil {
@@ -89,7 +88,7 @@ func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply
 
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 	if _, err := db.Exec(t.Context(), `
@@ -115,14 +114,14 @@ func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply
 		t.Fatalf("VerifyRequiredSchema() legacy state error = %v", err)
 	}
 
-	migration, err := migrations.FS.ReadFile("0026_question_status_dashboard.sql")
+	migration, err := readReleasedMigration(t, "0026_question_status_dashboard.sql")
 	if err != nil {
 		t.Fatalf("read migration: %v", err)
 	}
 	if _, reapplyErr := db.Exec(t.Context(), string(migration)); reapplyErr != nil {
 		t.Fatalf("raw migration reapply: %v", reapplyErr)
 	}
-	retirement, err := migrations.FS.ReadFile("0029_drop_long_term_memory.sql")
+	retirement, err := readReleasedMigration(t, "0029_drop_long_term_memory.sql")
 	if err != nil {
 		t.Fatalf("read retirement migration: %v", err)
 	}

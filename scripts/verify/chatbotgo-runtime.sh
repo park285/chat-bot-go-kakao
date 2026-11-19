@@ -3,12 +3,14 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/verify/chatbotgo-runtime.sh preference
+Usage: scripts/verify/chatbotgo-runtime.sh [--released-db] preference
        scripts/verify/chatbotgo-runtime.sh message 'CHAT COMMAND' 'EXPECTED REPLY SUBSTRING'
        scripts/verify/chatbotgo-runtime.sh scenario < synthetic-events.jsonl
        scripts/verify/chatbotgo-runtime.sh api GET|POST /local-route 'BODY' STATUS 'EXPECTED SUBSTRING'
        scripts/verify/chatbotgo-runtime.sh --help
 
+--released-db initializes the owned DB with the local v12.0.1 migrator first.
+Without it only the newly built migrator is used; every mode starts a new DB.
 Build bot and migrator, launch owned PostgreSQL/Valkey on an internal bridge,
 check admin status, drive a signed H3 webhook, compare reply and inbox read-back,
 remove the containers and print the private evidence directory. preference also
@@ -23,6 +25,8 @@ images, Podman, Go, openssl and jq. Run from a checkout with dependencies cached
 USAGE
 }
 
+released_db=0
+if [[ ${1:-} == --released-db ]]; then released_db=1; shift; fi
 case ${1:-} in
   --help|-h) usage; exit 0 ;;
   preference) [[ $# == 1 ]] || { usage >&2; exit 2; }; text='!질문 쓰레드 끄기'; expected='질문 답장을 이제 채팅방 루트로 보냅니다.' ;;
@@ -97,9 +101,16 @@ until podman exec "$pg" pg_isready -q -h 127.0.0.1 && podman exec "$vk" valkey-c
 done
 sql() { podman exec "$pg" psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d chatbot -c "$1"; }
 owner=$(openssl rand -hex 12)
-sql "CREATE TABLE c1_owner(token text NOT NULL); INSERT INTO c1_owner VALUES ('$owner')"
+sql "ALTER DATABASE chatbot SET c1.owner = '$owner'"
 podman exec -e "CHATBOT_DB_PASSWORD=$password" -e "CHATBOT_DB_MIGRATOR_PASSWORD=$password" -e "POSTGRES_EXPORTER_PASSWORD=$(openssl rand -hex 18)" "$pg" sh /work/init-roles.sh >"$evidence/roles.log" 2>&1
-podman exec -e "DATABASE_MIGRATION_URL=postgres://chatbot_migrator:$password@127.0.0.1:5432/chatbot?sslmode=disable" "$pg" /work/migrate >"$evidence/migration.log" 2>&1
+migration_url="postgres://chatbot_migrator:$password@127.0.0.1:5432/chatbot?sslmode=disable"
+if (( released_db )); then
+  released_image=3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2
+  podman run --rm --pull=never --http-proxy=false --network "container:$pg" --entrypoint /app/db-migrate \
+    -e "DATABASE_MIGRATION_URL=$migration_url" "$released_image" >"$evidence/released-migration.log" 2>&1
+fi
+podman exec -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/migrate >"$evidence/migration.log" 2>&1
+podman exec -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/migrate --verify >"$evidence/schema-verify.log" 2>&1
 podman exec -d "$pg" sh -c 'exec /work/wire iris >/work/replies.jsonl 2>/work/iris.log' >"$evidence/iris-exec.id"
 podman exec -d "$pg" sh -c 'exec /work/wire provider >/work/provider.log 2>&1' >"$evidence/provider-exec.id"
 bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e LOG_DIR=/tmp/bot-logs -e VALKEY_URL=redis://127.0.0.1:6379/0
@@ -123,7 +134,7 @@ until podman exec -e "ADMIN_TOKEN=$admin" "$pg" /work/wire http GET /admin/statu
   if (( SECONDS >= deadline )); then echo 'Authenticated admin/status did not become ready' >&2; exit 1; fi
   sleep 0.25
 done
-[[ $(sql 'SELECT token FROM c1_owner') == "$owner" ]]
+[[ $(sql 'SHOW c1.owner') == "$owner" ]]
 printf 'network=%s\npg=%s\nvalkey=%s\nsentinel=%s\n' "$network" "$pg" "$vk" "$owner" >"$evidence/identity.txt"
 if [[ $mode == api ]]; then
   printf '%s %s\n%s\n' "$2" "$3" "$4" >"$evidence/api-request.txt"

@@ -7,7 +7,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
@@ -17,7 +16,7 @@ func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, pool); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -188,7 +187,7 @@ func setupThreadBindingBackfillDatabase(t *testing.T) *pgxpool.Pool {
 	ctx := t.Context()
 
 	for _, name := range migrationNamesBeforeThreadBinding(t) {
-		raw, err := migrations.FS.ReadFile(name)
+		raw, err := readReleasedMigration(t, name)
 		if err != nil {
 			t.Fatalf("read migration %s: %v", name, err)
 		}
@@ -288,7 +287,7 @@ func assertNoBackfilledThread(t *testing.T, db *pgxpool.Pool, threadID string) {
 func migrationNamesBeforeThreadBinding(t *testing.T) []string {
 	t.Helper()
 
-	names, err := dbmigrate.Manifest()
+	names, err := releasedManifest(t)
 	if err != nil {
 		t.Fatalf("Manifest() error = %v", err)
 	}

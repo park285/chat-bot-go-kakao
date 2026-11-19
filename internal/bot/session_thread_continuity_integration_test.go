@@ -23,7 +23,7 @@ func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testi
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, db, db.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -97,7 +97,7 @@ func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPos
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, db, db.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -223,7 +223,7 @@ func TestRootOpenedReplyThreadFollowUpReusesSessionThroughPostgresIntegration(t 
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, db); err != nil {
+	if err := dbmigrate.Apply(ctx, db, db.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 

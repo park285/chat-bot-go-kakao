@@ -35,9 +35,9 @@ HTTP 상태는 서버의 `WriteHeader` 호출이지 발신자가 응답을 읽�
 
 | 동작 | 한 단계에 해당하는 소스 지점 |
 |---|---|
-| `AdmitInbox` | `repository.go:Repository.AdmitResult`가 **tx**로 `Store.Admit` → `admit_inbox.sql`을 실행한다. INSERT가 `(scope, ordering_key)`의 advisory xact lock을 얻은 CTE에서 읽으므로 기본 `bigserial` ID는 잠금 안에서 발급된다. 중복은 `ON CONFLICT ... DO NOTHING`이다. `phase=inserted`여도 타 트랜잭션에는 행이 없다. |
+| `AdmitInbox` | `repository.go:Repository.AdmitResult`가 **tx**로 `Store.Admit` → `admit_inbox.sql`을 실행한다. INSERT가 `(scope, ordering_key)`의 advisory xact lock을 얻은 CTE에서 읽으므로 `iris_webhook_inbox_id_seq`의 `nextval` 기본값으로 ID가 잠금 안에서 발급된다. 중복은 `ON CONFLICT ... DO NOTHING`이다. `phase=inserted`여도 타 트랜잭션에는 행이 없다. |
 | `InsertMetadata` | `queries/insert_metadata.sql` 문 하나가 현재 tx에 메타데이터를 넣는다. 조건부 `RecordAdmission`의 내부 자료는 관찰하지 않는다. 그 오류는 이후 rollback으로 나타난다. |
-| `Commit` | `AdmitResult`의 `tx.Commit`이 DB에서 확정되는 순간 inbox·메타데이터가 함께 보이고 잠금이 풀린다. 식별자의 유일성은 `scripts/migrations/0041_irisdurable_inbox.sql`의 `uq_iris_webhook_inbox_identity`에 해당한다. |
+| `Commit` | `AdmitResult`의 `tx.Commit`이 DB에서 확정되는 순간 inbox·메타데이터가 함께 보이고 잠금이 풀린다. 식별자의 유일성은 새 `scripts/migrations/0055_chatbotgo_baseline.sql`과 완료된 구 스키마에서 동일한 `uq_iris_webhook_inbox_identity UNIQUE (scope, message_id)`가 보장한다. |
 | `CommitResult` | 같은 `tx.Commit` 호출이 클라이언트에 돌려준 결과다. 서버 확정과 분리했다. 성공과 응답 소실(`AdmissionOutcomeUnknown`) 둘 다 가능하다. |
 | `Rollback` | 미확정 트랜잭션의 abort/rollback 완료다. 새 행의 준비 값은 사라진다. 중복 경로는 이미 존재하는 행을 그대로 두고 `pgxdb.RollbackDeferred` 뒤 `AdmissionDuplicate`를 돌려준다. |
 | `WriteHeader` | `runtime.go:Runtime.AdmitMessage`의 오류·`ErrAlreadyAdmitted` 매핑을 거친 SDK `Handler.ServeHTTP`의 `w.WriteHeader` 호출이다. `acknowledged`·`wrongResponse`는 결과를 관찰하는 이력이지 제품의 저장 필드가 아니다. |

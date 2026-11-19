@@ -19,7 +19,7 @@ import (
 
 func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatal(err)
 	}
 
@@ -45,12 +45,7 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 
 	first := seedObservations(t, repo, now)
 
-	deleted, err := pool.Exec(t.Context(), "DELETE FROM schema_migrations WHERE filename = $1", "0040_admin_ai_observations.sql")
-	if err != nil || deleted.RowsAffected() != 1 {
-		t.Fatalf("prepare migration replay: rows=%d, error=%v", deleted.RowsAffected(), err)
-	}
-
-	if replayErr := dbmigrate.Apply(t.Context(), pool); replayErr != nil {
+	if replayErr := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); replayErr != nil {
 		t.Fatal(replayErr)
 	}
 
@@ -88,7 +83,7 @@ func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			pool, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-			if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+			if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 				t.Fatal(err)
 			}
 

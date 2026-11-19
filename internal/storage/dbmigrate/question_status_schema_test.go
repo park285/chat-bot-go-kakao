@@ -16,7 +16,7 @@ func TestQuestionStatusMigrationReappliesAndSchemaVerificationDetectsMissingInde
 			ctx := t.Context()
 			db, pool := newTempDBAndPool(t, dsn)
 
-			if err := dbmigrate.Apply(ctx, pool); err != nil {
+			if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
 
@@ -38,7 +38,7 @@ func TestQuestionReplyOutboxSchemaVerificationDetectsMissingExactPayloadColumn(t
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -65,7 +65,7 @@ func TestQuestionStatusSchemaVerificationDetectsMissingUsageConstraints(t *testi
 			ctx := t.Context()
 			db, pool := newTempDBAndPool(t, dsn)
 
-			if err := dbmigrate.Apply(ctx, pool); err != nil {
+			if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
 

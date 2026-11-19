@@ -127,7 +127,7 @@ func newSessionDeletionFixture(t *testing.T, roomID, userID, threadID string, lo
 	t.Helper()
 
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-	if migrateErr := dbmigrate.Apply(t.Context(), db); migrateErr != nil {
+	if migrateErr := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); migrateErr != nil {
 		t.Fatalf("apply migrations: %v", migrateErr)
 	}
 

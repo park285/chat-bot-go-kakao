@@ -1,16 +1,17 @@
 package webhookinbox
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/postgres/pgxdb"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
@@ -161,7 +162,11 @@ func readDeadResolutionSQL(t *testing.T) string {
 	return string(raw)
 }
 
-func execDeadResolutionSetup(t *testing.T, db dbmigrate.DB, query string) {
+type resolutionExecer interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func execDeadResolutionSetup(t *testing.T, db resolutionExecer, query string) {
 	t.Helper()
 
 	if _, err := db.Exec(t.Context(), query); err != nil {

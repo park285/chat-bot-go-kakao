@@ -2,11 +2,15 @@ package app
 
 import (
 	"log/slog"
+	"net/url"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
@@ -32,7 +36,7 @@ func TestOpenVerifiedMetadataRepoPassesAfterMigrations(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	migratePool, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(t.Context(), migratePool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), migratePool, migratePool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -56,5 +60,62 @@ func TestOpenVerifiedMetadataRepoRequiresDatabaseURL(t *testing.T) {
 	pool, repo, err := openVerifiedMetadataRepo(t.Context(), "", &config.Config{}, slog.New(slog.DiscardHandler))
 	if err == nil || pool != nil || repo != nil {
 		t.Fatalf("openVerifiedMetadataRepo(\"\") = (%v, %v, %v), want error", pool, repo, err)
+	}
+}
+
+func TestRuntimePoolRejectsShadowPreferences(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	admin, dsn := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
+	role := admin.Config().ConnConfig.User
+
+	if err := dbmigrate.Apply(ctx, admin, role); err != nil {
+		t.Fatal(err)
+	}
+
+	shadow := pgx.Identifier{role}.Sanitize()
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+shadow+"; CREATE TABLE "+shadow+".user_preferences (LIKE public.user_preferences INCLUDING ALL)"); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{DatabaseMaxOpenConns: 2, DatabaseQuotaMaxOpenConns: 2}
+	logger := slog.New(slog.DiscardHandler)
+
+	if pool, _, err := openVerifiedMetadataRepo(ctx, dsn, cfg, logger); err == nil {
+		pool.Close()
+		t.Fatal("metadata pool accepted shadow schema")
+	}
+
+	if pool, err := openQuotaPool(ctx, dsn, cfg, logger); err == nil {
+		pool.Close()
+		t.Fatal("quota pool accepted shadow schema")
+	}
+
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	params := u.Query()
+	params.Set("search_path", "public,pg_temp")
+
+	u.RawQuery = params.Encode()
+
+	pool, _, err := openVerifiedMetadataRepo(ctx, u.String(), cfg, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	if err = userprefs.NewStore(pool).SetThreadRepliesEnabled(ctx, "role-shadow", false); err != nil {
+		t.Fatal(err)
+	}
+
+	var publicRows, shadowRows int
+
+	if err = admin.QueryRow(ctx, "SELECT (SELECT count(*) FROM public.user_preferences WHERE NOT thread_replies_enabled), (SELECT count(*) FROM "+shadow+".user_preferences)").Scan(&publicRows, &shadowRows); err != nil || publicRows != 1 || shadowRows != 0 {
+		t.Fatalf("preferences: public=%d shadow=%d error=%v", publicRows, shadowRows, err)
 	}
 }

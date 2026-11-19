@@ -71,7 +71,7 @@ func TestRuntimeStaleDiscardCountsCommittedRowsOnce(t *testing.T) {
 			var status string
 
 			require.NoError(t, db.QueryRow(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE id=$1`, item.ID).Scan(&status))
-			require.Equal(t, drawRecoveryCompleted, status)
+			require.Equal(t, testInboxStatusCompleted, status)
 		})
 	}
 }

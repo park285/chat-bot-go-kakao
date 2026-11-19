@@ -9,7 +9,7 @@ import (
 
 func TestRichTextMigrationPreservesLegacyPayloads(t *testing.T) {
 	db, pool := newTempDBAndPool(t, dbtest.RequireDSN(t))
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 

@@ -1,7 +1,6 @@
 package dbmigrate_test
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,13 +8,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/postgres/pgstore"
-	sharedmigrate "github.com/park285/shared-go/v2/pkg/dbmigrate"
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 const (
@@ -28,7 +24,7 @@ const inboxCutoverMigration = "0041_irisdurable_inbox.sql"
 func applyInboxCutover(t *testing.T, db *pgxpool.Pool) error {
 	t.Helper()
 
-	if err := dbmigrate.Apply(t.Context(), db, inboxCutoverMigration); err != nil {
+	if err := applyReleased(t, db, inboxCutoverMigration); err != nil {
 		return fmt.Errorf("apply %s: %w", inboxCutoverMigration, err)
 	}
 
@@ -40,27 +36,19 @@ func setupBeforeInboxCutover(t *testing.T) *pgxpool.Pool {
 
 	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
 
-	names, err := dbmigrate.Manifest()
+	names, err := releasedManifest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, name := range names {
-		if name == inboxCutoverMigration {
-			break
-		}
-
-		raw, readErr := migrations.FS.ReadFile(name)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-
-		if _, execErr := db.Exec(t.Context(), string(raw)); execErr != nil {
-			t.Fatalf("apply %s: %v", name, execErr)
-		}
+	cutover := slices.Index(names, inboxCutoverMigration)
+	if cutover < 1 {
+		t.Fatal("released manifest lacks cutover")
 	}
 
-	baselineBeforeInboxCutover(t, db)
+	if err := applyReleased(t, db, names[:cutover]...); err != nil {
+		t.Fatal(err)
+	}
 
 	return db
 }
@@ -102,7 +90,7 @@ func TestInboxCutoverRetainsTerminalReceiptsAndIsAtomicWithLedger(t *testing.T) 
 		t.Fatalf("receipt mismatches=%d err=%v", mismatches, err)
 	}
 
-	raw, err := migrations.FS.ReadFile(inboxCutoverMigration)
+	raw, err := readReleasedMigration(t, inboxCutoverMigration)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,36 +143,6 @@ func TestInboxCutoverRejectsActiveAndMalformedTerminal(t *testing.T) {
 				t.Fatalf("partial cutover destination=%v receipt=%v err=%v", destination, receipt, err)
 			}
 		})
-	}
-}
-
-func baselineBeforeInboxCutover(t *testing.T, db *pgxpool.Pool) {
-	t.Helper()
-
-	names, err := dbmigrate.Manifest()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	through := slices.Index(names, "0040_admin_ai_observations.sql")
-	if through < 0 {
-		t.Fatal("0040_admin_ai_observations.sql missing from manifest")
-	}
-
-	exec := func(ctx context.Context, query string, args ...any) error {
-		_, execErr := db.Exec(ctx, query, args...)
-		return execErr
-	}
-
-	ledger := sharedmigrate.Ledger{}
-	if err := ledger.Ensure(t.Context(), exec); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, name := range names[:through+1] {
-		if err := ledger.Record(t.Context(), exec, name); err != nil {
-			t.Fatal(err)
-		}
 	}
 }
 

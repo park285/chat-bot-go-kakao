@@ -134,7 +134,7 @@ func newQuotaControlPool(t *testing.T, logger *slog.Logger) *pgxpool.Pool {
 	t.Helper()
 
 	db, dsn := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
 		t.Fatal(err)
 	}
 

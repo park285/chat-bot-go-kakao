@@ -114,6 +114,15 @@ actual_preference_columns AS (
 required(name, present) AS (
     SELECT fixed.name, fixed.present
     FROM (VALUES
+        ('admin_ai_observations.billing jsonb NOT NULL default and object constraint', EXISTS (
+            SELECT FROM pg_attribute a
+            JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+            JOIN pg_constraint c ON c.conrelid = a.attrelid
+            WHERE a.attrelid = to_regclass('public.admin_ai_observations') AND a.attname = 'billing'
+              AND NOT a.attisdropped AND a.attnotnull AND a.atttypid = 'jsonb'::regtype
+              AND pg_get_expr(d.adbin, d.adrelid) = '''{}''::jsonb'
+              AND c.conname = 'admin_ai_observations_billing_check' AND c.contype = 'c' AND c.convalidated
+              AND c.conenforced AND pg_get_expr(c.conbin, c.conrelid) = '(jsonb_typeof(billing) = ''object''::text)')),
         ('table chat_summary_cursors', to_regclass('public.chat_summary_cursors') IS NOT NULL),
         ('table image_quota_usage', to_regclass('public.image_quota_usage') IS NOT NULL),
         ('table draw_operations contract', to_regclass('public.draw_operations') IS NOT NULL AND NOT EXISTS (

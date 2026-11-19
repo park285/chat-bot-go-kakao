@@ -5,7 +5,6 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	migrations "github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
@@ -15,7 +14,7 @@ func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
 	ctx := t.Context()
 	db, pool := newTempDBAndPool(t, dsn)
 
-	if err := dbmigrate.Apply(ctx, pool); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
@@ -66,7 +65,7 @@ func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
 func readMigrationSQL(t *testing.T, name string) string {
 	t.Helper()
 
-	raw, err := migrations.FS.ReadFile(name)
+	raw, err := readReleasedMigration(t, name)
 	if err != nil {
 		t.Fatalf("read migration %s: %v", name, err)
 	}

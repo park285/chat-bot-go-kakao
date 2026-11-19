@@ -18,7 +18,7 @@ func testDB(t *testing.T) *pgxpool.Pool {
 	dsn := dbtest.RequireDSN(t)
 	pool := dbtest.NewTempDB(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(t.Context(), pool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("apply db migrations: %v", err)
 	}
 

@@ -13,7 +13,7 @@ func TestPostgresCursorStoreStoreMonotonic(t *testing.T) {
 
 	pool := dbtest.NewTempDB(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(ctx, pool); err != nil {
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("apply db migrations: %v", err)
 	}
 

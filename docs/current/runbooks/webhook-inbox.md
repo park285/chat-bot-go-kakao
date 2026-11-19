@@ -50,14 +50,14 @@ Terminal identity rows are retained for the worker profile `webhook_inbox.termin
 
 ## Startup prerequisite
 
-운영 실행은 별도 승인과 `chatbotgo-ops`의 정상 배포 절차를 따릅니다. `0041_irisdurable_inbox.sql`은
+신규 설치는 `0055_chatbotgo_baseline.sql`로 현재 inbox를 직접 만듭니다. 기존 full head에는 이관 SQL을 실행하지 않습니다. 아래 0041/0043/0054 작업은 [정상 부분 설치로 확인된 구 릴리스](schema-snapshot.md#전환복구)에만 해당합니다. 운영은 별도 승인과 `chatbotgo-ops`의 배포 절차를 따릅니다. 구 `0041_irisdurable_inbox.sql`은
 종단 receipt만 일회성 이관하며 active 행을 복사·폐기하지 않습니다.
 
 1. 승인된 점검 창에서 상위 전달/admission을 중지하고 기존 worker를 drain합니다. 상위 Iris의
    재시도·보존 한계도 소유 runbook에서 확인해야 하며 중단 시간이 무제한이라고 가정하지 않습니다.
 2. 구 `webhook_inbox`의 `pending`/`processing`/`retry`가 0인지 본문 없이 확인한 뒤 old writer를
    정상 종료합니다. 종료 중 남은 retry가 있으면 전환을 진행하지 않습니다.
-3. 정상 `cmd/db-migrate`가 구 테이블을 잠그고 active=0, 종단 본문 삭제와 종단 시각을 재검사합니다.
+3. 고정한 구 릴리스의 `cmd/db-migrate`가 구 테이블을 잠그고 active=0, 종단 본문 삭제와 종단 시각을 재검사합니다.
    ID·message ID·원래 생성/종단 시각·사유·해결 정보는 새 core/metadata로 원자적으로 복사됩니다.
    schema_migrations receipt도 같은 transaction에 기록하므로 중복 실행은 이관을 반복하지 않습니다.
 4. 구 테이블은 보존하고 write guard로 old binary의 쓰기를 거부합니다. 새 runtime은 core 하나를
@@ -74,7 +74,7 @@ an operating database has already been migrated.
 부분 인덱스 `idx_iris_webhook_inbox_head_by_id`를 추가합니다. 기존 수락 시각 기준 인덱스
 `idx_iris_webhook_inbox_head`는 유지합니다. 이 변경만으로 기존 worker의 처리 순서는 바뀌지 않습니다.
 
-승인된 점검 창에서 `cmd/db-migrate`로 적용합니다. 일반 `CREATE INDEX`가 테이블에 `SHARE` 잠금을
+아직 0054가 미적용인 정상 구 설치에만 승인된 점검 창에서 구 migrator로 적용합니다. 일반 `CREATE INDEX`가 테이블에 `SHARE` 잠금을
 잡는 동안 조회는 가능하지만 신규 웹훅 저장과 worker의 claim·완료 기록은 대기합니다.
 잠금 대기 기본값은 10초, 문장 제한은 4분입니다. 실패하면 시간 제한을 늘리거나 부하 중에
 반복 실행하지 말고 차단 중인 트랜잭션과 테이블 크기를 확인해 점검 창을 다시 정합니다.
@@ -127,8 +127,7 @@ drop·활성 행 초기화는 이 절차의 자동 rollback 경로가 아닙니�
   있어야 합니다. 새 설치처럼 구 행이 0건이면 기다릴 종단 receipt가 없습니다. T18(2026-09-26)에서
   0041 적용 2026-09-18, 구 행 17,581건 모두 종단, 최종 종단 2026-09-18로 확인했으나 적용 직전
   운영 수치로 다시 확인합니다.
-- 배포 경계: `scripts/chatbotgo-redeploy.sh`는 매 재배포마다 `db-migrate-chatbotgo`로 manifest의 미적용
-  migration을 모두 적용합니다. `v5.0.0`의 `0043_drop_retired_webhook_inbox.sql`은 구 테이블과 전용
+- 배포 경계: 구 릴리스 migrator만 그 릴리스 manifest의 미적용 migration을 실행합니다. 현재 migrator는 부분 원장을 거절합니다. `v5.0.0`의 `0043_drop_retired_webhook_inbox.sql`은 구 테이블과 전용
   `reject_retired_webhook_inbox_write()` 함수를 같은 transaction에서 삭제하고 receipt를 남깁니다.
   기존 `0042_revoke_public_session_binding_execute.sql`은 유지합니다. `DROP CASCADE`는 사용하지 않아
   외부 DB 객체가 구 테이블이나 guard 함수에 의존하면 삭제가 실패합니다. 이 drop 전용 릴리스의
@@ -209,7 +208,7 @@ LIMIT 100;
 
 이 종결은 운영상 처리를 마쳤다는 기록입니다. 전송 성공이나 사용자의 미수신을 확정하지 않습니다. inbox의 `status`, `attempts`, `terminal_at`, `payload`, `message_id`와 metadata의 `last_error`와 outbox의 `reply_text`, canonical identity, `client_request_id`를 보존합니다. 재전송하거나 재시도 큐로 되돌리지 않습니다. `terminal_at` 기준 기존 7일 retention을 그대로 적용하므로 종결 시각부터 보존 기간을 다시 계산하지 않습니다. 별도 감사 테이블이나 추가 보존 기간도 없습니다.
 
-운영 종결은 대상 DB, inbox ID, 작업자와 무재전송 종결 범위에 대한 명시적 승인을 받은 뒤 수행합니다. 먼저 정상 migration 경로로 `0041`까지 적용하고 schema verification을 통과시킵니다. 단일 운영 파일 [`scripts/db/maintenance/resolve-webhook-inbox-dead.sql`](../../../scripts/db/maintenance/resolve-webhook-inbox-dead.sql)이 검증과 변경의 원본이며, 로컬 DB 테스트도 그 파일을 그대로 실행합니다. SQL을 별도로 복사·수정해 실행하지 않습니다.
+운영 종결은 대상 DB, inbox ID, 작업자와 무재전송 종결 범위에 대한 명시적 승인을 받은 뒤 수행합니다. 먼저 완료된 구 계보 또는 신규 baseline에서 `db-migrate --verify`를 통과시킵니다. 단일 운영 파일 [`scripts/db/maintenance/resolve-webhook-inbox-dead.sql`](../../../scripts/db/maintenance/resolve-webhook-inbox-dead.sql)이 검증과 변경의 원본이며, 로컬 DB 테스트도 그 파일을 그대로 실행합니다. SQL을 별도로 복사·수정해 실행하지 않습니다.
 
 SQL은 공백 없는 `{id,id,...}` 표기로 양의 bigint ID 1~8개와 작업자를 받습니다. 누락·빈 값·잘못된 ID·중복·상한 초과, 존재하지 않거나 dead가 아닌 inbox, 누락되거나 전달 완료·기타 상태인 outbox, artifact가 하나라도 남아 있는 outbox, 충돌하거나 일부만 있는 종결 메타데이터는 전체 거절합니다. 본문을 출력하지 않고 ID·상태·시각·건수와 artifact 존재 여부만 사전 확인합니다.
 

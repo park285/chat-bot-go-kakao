@@ -11,6 +11,8 @@ import (
 )
 
 const (
+	resumeIncrement1 = "0056_resume_fixture.sql"
+	resumeIncrement2 = "0057_resume_fixture.sql"
 	resumeFlag       = "--resume-activation"
 	resumeInvocation = "0123456789abcdef0123456789abcdef"
 	resumeManager    = "BOOT=current _PID=1 UNIT=chatbotgo-db-migrate.service INVOCATION_ID=" + resumeInvocation
@@ -40,18 +42,9 @@ func newChatbotgoResumeFixture(t *testing.T) *chatbotgoFlowFixture {
 
 	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "journal"), resumeReceipt, 0o600)
 
-	var ledger strings.Builder
-
-	manifest := readTempTextFile(t, filepath.Join(f.root, "scripts", "migrations", "manifest.txt"))
-
-	for line := range strings.SplitSeq(manifest, "\n") {
-		if fields := strings.Fields(line); len(fields) == 2 && !strings.HasPrefix(fields[0], "#") {
-			ledger.WriteString(fields[1])
-			ledger.WriteByte('\n')
-		}
-	}
-
-	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "ledger"), ledger.String(), 0o600)
+	writeChatbotgoFlowFile(t, filepath.Join(f.root, "scripts", "migrations", "manifest.txt"),
+		"0055 0055_chatbotgo_baseline.sql\n0056 "+resumeIncrement1+"\n0057 "+resumeIncrement2+"\n", 0o600)
+	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "ledger"), "legacy\n"+resumeIncrement1+"\n"+resumeIncrement2+"\n", 0o600)
 
 	f.env = append(f.env, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_MIGRATED_ID="+chatbotgoFlowOldImage)
 
@@ -206,7 +199,13 @@ func checkResumeLedger(t *testing.T, f *chatbotgoFlowFixture, args []string) {
 	_, remaining, _ := strings.Cut(ledger, "\n")
 
 	for _, tc := range []struct{ name, rows string }{
-		{"missing_filename", remaining}, {"extra_filename", ledger + "9999_extra.sql\n"}, {"wrong_filename_same_count", "0001_other.sql\n" + remaining},
+		{"no_result", remaining},
+		{"pending_suffix", "legacy\n" + resumeIncrement1 + "\n"},
+		{"gapped_suffix", "baseline\n" + resumeIncrement2 + "\n"},
+		{"unknown_suffix", ledger + "0058_unknown.sql\n"},
+		{"empty_schema_error", ledger + "\n"},
+		{"missing_schema", ledger + "missing index\n"},
+		{"unrecognized_lineage", "unknown, mixed or gapped migration ledger\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeChatbotgoFlowFile(t, ledgerPath, tc.rows, 0o600)

@@ -1,2 +1,0 @@
-ALTER TABLE user_preferences
-    ADD COLUMN IF NOT EXISTS persona_id TEXT NOT NULL DEFAULT '';

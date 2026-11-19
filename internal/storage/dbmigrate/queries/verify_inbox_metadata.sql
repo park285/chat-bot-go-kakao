@@ -32,8 +32,8 @@ WITH expected(column_name, udt_name, nullable, default_value) AS (
                  AND t.tgname = specification.trigger_name AND t.tgenabled = 'O'
                  AND t.tgfoid = to_regprocedure(specification.function_name) AND NOT t.tgisinternal)
     FROM (VALUES
-        ('public.chatbot_webhook_inbox_metadata', 'chatbot_inbox_resolution_guard', 'check_chatbot_inbox_resolution()'),
-        ('public.iris_webhook_inbox', 'chatbot_inbox_resolved_state_guard', 'check_chatbot_inbox_resolved_state()')
+        ('public.chatbot_webhook_inbox_metadata', 'chatbot_inbox_resolution_guard', 'public.check_chatbot_inbox_resolution()'),
+        ('public.iris_webhook_inbox', 'chatbot_inbox_resolved_state_guard', 'public.check_chatbot_inbox_resolved_state()')
     ) specification(table_name, trigger_name, function_name)
 )
 SELECT name FROM required WHERE NOT coalesce(present, false) ORDER BY name;

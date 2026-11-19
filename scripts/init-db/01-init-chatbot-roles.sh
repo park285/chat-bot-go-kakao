@@ -220,7 +220,6 @@ SELECT format(
 
 SELECT format('GRANT pg_monitor TO %I', :'exporter_user') \gexec
 
--- 런타임 role에는 DDL 소유권을 주지 않고 migration role만 database owner로 둔다.
 SELECT format('ALTER DATABASE %I OWNER TO %I', :'chatbot_db', :'chatbot_migrator_user') \gexec
 EOSQL
 
@@ -235,7 +234,6 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 SELECT format('REVOKE CREATE ON SCHEMA public FROM %I', :'chatbot_user') \gexec
 SELECT format('REVOKE CREATE ON DATABASE %I FROM %I', current_database(), :'chatbot_user') \gexec
 
--- 기존 membership/PUBLIC 권한은 임의로 회수하지 않고, 남은 DDL 권한이 있으면 배포를 거부한다.
 SELECT set_config('chatbotgo.runtime_role', :'chatbot_user', false);
 SELECT set_config('chatbotgo.migrator_role', :'chatbot_migrator_user', false);
 DO $policy$

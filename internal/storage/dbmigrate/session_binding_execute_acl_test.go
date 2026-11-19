@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/postgres/pgxdb"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
@@ -59,7 +58,7 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 
 	before, after := splitManifestAt(t, sessionBindingExecuteMigration)
 
-	if err := dbmigrate.Apply(ctx, pool, before...); err != nil {
+	if err := applyReleased(t, pool, before...); err != nil {
 		t.Fatalf("Apply() before %s error = %v", sessionBindingExecuteMigration, err)
 	}
 
@@ -71,13 +70,14 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	}
 
 	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
-		return dbmigrate.Apply(ctx, tx, sessionBindingExecuteMigration)
+		return applyReleased(t, tx, sessionBindingExecuteMigration)
 	}); err != nil {
 		t.Fatalf("Apply() %s as migrator error = %v", sessionBindingExecuteMigration, err)
 	}
 
+	reapplySQL := readMigrationSQL(t, sessionBindingExecuteMigration)
 	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, readMigrationSQL(t, sessionBindingExecuteMigration))
+		_, err := tx.Exec(ctx, reapplySQL)
 		return err
 	}); err != nil {
 		t.Fatalf("reapply %s as migrator error = %v", sessionBindingExecuteMigration, err)
@@ -100,7 +100,7 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 
 	assertRuntimeSessionBinding(t, db, pool, roles)
 
-	if err := dbmigrate.Apply(ctx, pool, after...); err != nil {
+	if err := applyReleased(t, pool, after...); err != nil {
 		t.Fatalf("Apply() after %s error = %v", sessionBindingExecuteMigration, err)
 	}
 
@@ -162,7 +162,7 @@ func assertRuntimeSessionBinding(t *testing.T, db, pool *pgxpool.Pool, roles ses
 func splitManifestAt(t *testing.T, name string) (before, after []string) {
 	t.Helper()
 
-	names, err := dbmigrate.Manifest()
+	names, err := releasedManifest(t)
 	if err != nil {
 		t.Fatalf("Manifest() error = %v", err)
 	}

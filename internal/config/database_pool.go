@@ -1,10 +1,12 @@
 package config
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
@@ -20,7 +22,8 @@ func (c DatabaseConfig) RuntimePoolOptions(maxConns int, poolName string) (pgxdb
 			ConnMaxIdleTime:    c.DatabaseConnMaxIdleTime,
 			AcquirePingTimeout: time.Second,
 		},
-		Ping: pgxdb.PingConfig{PingTimeout: 5 * time.Second},
+		AfterConnect: requirePublicRuntimeSchema,
+		Ping:         pgxdb.PingConfig{PingTimeout: 5 * time.Second},
 		RuntimeParams: map[string]string{
 			"statement_timeout": "10s",
 			"application_name":  poolName,
@@ -46,6 +49,20 @@ func (c DatabaseConfig) PreflightRuntimePools() error {
 		if err := pgxdb.PreflightDSN(c.DatabaseURL, opts); err != nil {
 			return fmt.Errorf("preflight %s database pool: %w", pool.name, err)
 		}
+	}
+
+	return nil
+}
+
+func requirePublicRuntimeSchema(ctx context.Context, conn *pgx.Conn) error {
+	var safe bool
+
+	if err := conn.QueryRow(ctx, `SELECT pg_catalog.current_schemas(false) = ARRAY['public']::name[]`).Scan(&safe); err != nil {
+		return fmt.Errorf("read runtime schema path: %w", err)
+	}
+
+	if !safe {
+		return errors.New("runtime database search path must resolve only to public")
 	}
 
 	return nil

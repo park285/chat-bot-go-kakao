@@ -199,7 +199,7 @@ func TestDrawRecoveryPreservesConcurrentTerminalSettlement(t *testing.T) {
 		t.Fatalf("recovery after settlement=%+v error=%v", result, err)
 	}
 
-	assertDrawRecoveryState(t, db, drawRecoveryCompleted, "handoff_completed")
+	assertDrawRecoveryState(t, db, testInboxStatusCompleted, "handoff_completed")
 }
 
 func TestDrawRecoveryRollsBackWithoutMetadata(t *testing.T) {

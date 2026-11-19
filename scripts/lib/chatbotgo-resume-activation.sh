@@ -22,26 +22,39 @@ require_chatbotgo_migration_journal() {
 }
 
 require_chatbotgo_migration_ledger() {
-  local manifest
-  manifest="$(awk '
-    /^[[:space:]]*(#|$)/ { next }
-    NF != 2 || $1 !~ /^[0-9]+$/ || $2 !~ /^[^/]+\.sql$/ { exit 1 }
-    { print $2; n++ }
-    END { if (!n) exit 1 }
-  ' "$ROOT_DIR/scripts/migrations/manifest.txt" | LC_ALL=C sort)" || return 1
-
-  podman exec -i -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=30s -c lock_timeout=3s' chatbotgo-postgres sh -c \
-    'exec psql --username postgres --dbname "$POSTGRES_DB" --no-psqlrc --quiet --tuples-only --no-align --set=ON_ERROR_STOP=1' \
-    2>/dev/null <<'SQL' | cmp -s - <(printf '%s\n' "$manifest")
-BEGIN READ ONLY;
-DO $$ BEGIN
-  IF current_setting('transaction_read_only') <> 'on' THEN
-    RAISE EXCEPTION 'read-only transaction required';
-  END IF;
-END; $$;
-COPY (SELECT filename FROM public.schema_migrations ORDER BY filename COLLATE "C") TO STDOUT;
+  local queries="$ROOT_DIR/internal/storage/dbmigrate/queries" catalog head expected query
+  expected=$(LC_ALL=C awk '
+    /^[[:space:]]*($|#)/ {next}
+    NF != 2 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]{4}_[a-z0-9_]+[.]sql$/ {exit 1}
+    !n++ {if ($2 != "0055_chatbotgo_baseline.sql") exit 1; next}
+    {print $2}
+    END {if (!n) exit 1}
+  ' "$ROOT_DIR/scripts/migrations/manifest.txt") || return 1
+  catalog=$(cat "$queries/installation_catalog.sql") || return 1
+  {
+    printf 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL search_path TO public, pg_temp;\nSET LOCAL chatbotgo.runtime_role TO chatbot_runtime;\n'
+    printf '%s \\gset\n' "${catalog%;}"
+    cat <<'SQL'
+SELECT :'catalog' = 'ledger' AS valid \gset
+\if :valid
+SQL
+    cat "$queries/installation_lineage.sql" "$queries/verify_required_schema.sql" \
+      "$queries/verify_mention_inbox_schema.sql" "$queries/verify_inbox_metadata.sql" \
+      "$queries/verify_installation_contract.sql" || return 1
+    for query in "$queries"/after_*.sql; do
+      if [[ -e "$query" ]]; then cat -- "$query" || return 1; fi
+    done
+    cat <<'SQL'
+\else
+SELECT :'catalog';
+\endif
 COMMIT;
 SQL
+  } | podman exec -i -e 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=30s -c lock_timeout=3s' chatbotgo-postgres sh -c \
+    'exec psql --username postgres --dbname "$POSTGRES_DB" --no-psqlrc --quiet --tuples-only --no-align --set=ON_ERROR_STOP=1' | {
+      IFS= read -r head && [[ $head == legacy || $head == baseline ]] || return 1
+      if [[ -z $expected ]]; then cmp -s - /dev/null; else cmp -s - <(printf '%s\n' "$expected"); fi
+    }
 }
 
 prepare_chatbotgo_activation_resume() {
@@ -76,7 +89,7 @@ prepare_chatbotgo_activation_resume() {
     return 1
   fi
   if ! require_chatbotgo_migration_ledger; then
-    echo "[chatbotgo-redeploy] cannot confirm the complete migration ledger against the candidate manifest" >&2
+    echo "[chatbotgo-redeploy] cannot confirm the migration lineage and required schema" >&2
     return 1
   fi
 

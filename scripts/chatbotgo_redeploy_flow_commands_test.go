@@ -157,7 +157,7 @@ case "$1" in
     fi
     if [[ "$2" == -i ]]; then
       sql="$(cat)"
-      if [[ "${sql,,}" == *'select filename from public.schema_migrations'* ]]; then
+      if [[ "${sql,,}" == *'from public.schema_migrations'* ]]; then
         [[ "$*" == *'--dbname "$POSTGRES_DB"'* && "$*" == *ON_ERROR_STOP=1* ]] || exit 96
         cat "$s/ledger"
         [[ -z "${FAKE_LEDGER_FAIL:-}" ]] || exit 3

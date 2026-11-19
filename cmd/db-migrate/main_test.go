@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
@@ -25,17 +26,18 @@ func TestRunFailsFastWhenMigrationAdvisoryLockIsHeld(t *testing.T) {
 
 	defer holder.Release()
 
-	if _, err = holder.Exec(ctx, "SELECT pg_advisory_lock($1)", dbMigrateAdvisoryLockKey); err != nil {
+	if _, err = holder.Exec(ctx, "SELECT pg_advisory_lock($1)", dbmigrate.AdvisoryLockKey); err != nil {
 		t.Fatalf("hold advisory lock: %v", err)
 	}
 
 	defer func() {
-		if _, unlockErr := holder.Exec(t.Context(), "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey); unlockErr != nil {
+		if _, unlockErr := holder.Exec(t.Context(), "SELECT pg_advisory_unlock($1)", dbmigrate.AdvisoryLockKey); unlockErr != nil {
 			t.Errorf("release advisory lock: %v", unlockErr)
 		}
 	}()
 
 	t.Setenv("DATABASE_MIGRATION_URL", tempDSN)
+	t.Setenv("DB_MIGRATE_RUNTIME_ROLE", "postgres")
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "2s")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "75ms")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "75ms")
@@ -43,7 +45,7 @@ func TestRunFailsFastWhenMigrationAdvisoryLockIsHeld(t *testing.T) {
 
 	started := time.Now()
 
-	err = run(ctx)
+	err = run(ctx, false)
 
 	elapsed := time.Since(started)
 
@@ -65,12 +67,13 @@ func TestRunHonorsOverallCommandTimeout(t *testing.T) {
 	_, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
 	t.Setenv("DATABASE_MIGRATION_URL", tempDSN)
+	t.Setenv("DB_MIGRATE_RUNTIME_ROLE", "postgres")
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "1ns")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_STATEMENT_TIMEOUT", "1s")
 
-	err := run(t.Context())
+	err := run(t.Context(), false)
 	if err == nil {
 		t.Fatal("run() error = nil, want context deadline error")
 	}
@@ -86,16 +89,17 @@ func TestRunAppliesMigrationsAndReleasesAdvisoryLock(t *testing.T) {
 	_, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
 	t.Setenv("DATABASE_MIGRATION_URL", tempDSN)
+	t.Setenv("DB_MIGRATE_RUNTIME_ROLE", "postgres")
 	t.Setenv("DB_MIGRATE_COMMAND_TIMEOUT", "30s")
 	t.Setenv("DB_MIGRATE_ADVISORY_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "1s")
 	t.Setenv("DB_MIGRATE_STATEMENT_TIMEOUT", "10s")
 
-	if err := run(ctx); err != nil {
+	if err := run(ctx, false); err != nil {
 		t.Fatalf("first run() error = %v", err)
 	}
 
-	if err := run(ctx); err != nil {
+	if err := run(ctx, false); err != nil {
 		t.Fatalf("second run() error = %v", err)
 	}
 
@@ -113,11 +117,11 @@ func TestRunAppliesMigrationsAndReleasesAdvisoryLock(t *testing.T) {
 
 	defer verifier.Release()
 
-	if _, err := verifier.Exec(ctx, "SELECT pg_advisory_lock($1)", dbMigrateAdvisoryLockKey); err != nil {
+	if _, err := verifier.Exec(ctx, "SELECT pg_advisory_lock($1)", dbmigrate.AdvisoryLockKey); err != nil {
 		t.Fatalf("re-acquire advisory lock after run: %v", err)
 	}
 
-	if _, err := verifier.Exec(ctx, "SELECT pg_advisory_unlock($1)", dbMigrateAdvisoryLockKey); err != nil {
+	if _, err := verifier.Exec(ctx, "SELECT pg_advisory_unlock($1)", dbmigrate.AdvisoryLockKey); err != nil {
 		t.Fatalf("release re-acquired advisory lock: %v", err)
 	}
 }
@@ -139,6 +143,7 @@ func TestApplyMigrationsWithSessionGuardSetsSessionTimeouts(t *testing.T) {
 	})
 
 	cfg := dbMigrateRuntimeConfig{
+		RuntimeRole:         "postgres",
 		AdvisoryLockTimeout: time.Second,
 		LockTimeout:         1500 * time.Millisecond,
 		StatementTimeout:    7 * time.Second,

@@ -10,7 +10,13 @@ import (
 var queryFS embed.FS
 
 var (
-	verifyRequiredSchemaSQL     = sqlutil.MustQuery(queryFS, "queries/verify_required_schema.sql")
-	verifyMentionInboxSchemaSQL = sqlutil.MustQuery(queryFS, "queries/verify_mention_inbox_schema.sql")
-	verifyInboxMetadataSQL      = sqlutil.MustQuery(queryFS, "queries/verify_inbox_metadata.sql")
+	constraintModesSQL              = sqlutil.MustQuery(queryFS, "queries/constraint_modes.sql")
+	installationCatalogSQL          = sqlutil.MustQuery(queryFS, "queries/installation_catalog.sql")
+	installationLineageSQL          = sqlutil.MustQuery(queryFS, "queries/installation_lineage.sql")
+	baselineInstallationContractSQL = sqlutil.MustQuery(queryFS, "queries/verify_installation_contract.sql")
+	baselineRequiredQueries         = [...]string{
+		sqlutil.MustQuery(queryFS, "queries/verify_required_schema.sql"),
+		sqlutil.MustQuery(queryFS, "queries/verify_mention_inbox_schema.sql"),
+		sqlutil.MustQuery(queryFS, "queries/verify_inbox_metadata.sql"),
+	}
 )

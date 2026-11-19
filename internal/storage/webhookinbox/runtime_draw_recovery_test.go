@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	drawRecoveryCompleted    = "completed"
+	testInboxStatusCompleted = "completed"
 	drawRecoveryManualReview = "manual_review"
 )
 
@@ -26,10 +26,10 @@ func TestRuntimeDrawRestartPastQueueAge(t *testing.T) {
 	scenarios := []drawRestartScenario{
 		{state: "provider_started", inbox: drawRecoveryManualReview, draw: "outcome_unknown", used: 1},
 		{state: "outcome_unknown", inbox: drawRecoveryManualReview, draw: "outcome_unknown", used: 1},
-		{state: "reserved", inbox: drawRecoveryCompleted, draw: "released", used: 0},
-		{state: "released", inbox: drawRecoveryCompleted, draw: "released", used: 0},
-		{state: "handoff_completed", inbox: drawRecoveryCompleted, draw: "handoff_completed", used: 1},
-		{state: "failed", inbox: drawRecoveryCompleted, draw: "failed", used: 1},
+		{state: "reserved", inbox: testInboxStatusCompleted, draw: "released", used: 0},
+		{state: "released", inbox: testInboxStatusCompleted, draw: "released", used: 0},
+		{state: "handoff_completed", inbox: testInboxStatusCompleted, draw: "handoff_completed", used: 1},
+		{state: "failed", inbox: testInboxStatusCompleted, draw: "failed", used: 1},
 	}
 	for _, scenario := range scenarios {
 		t.Run(scenario.state, func(t *testing.T) {

@@ -468,7 +468,7 @@ func newTestRepositoryWithPolicy(t *testing.T, policy InboxPolicy, options ...Re
 	dsn := dbtest.RequireDSN(t)
 	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
 
-	if err := dbmigrate.Apply(t.Context(), db); err != nil {
+	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
 		t.Fatalf("dbmigrate.Apply() error = %v", err)
 	}
 
