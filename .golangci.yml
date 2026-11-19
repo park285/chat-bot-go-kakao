@@ -109,6 +109,8 @@ linters:
               desc: 표준 라이브러리 uuid 패키지를 쓴다 (iris-stack docs/contracts/go-modernization.md)
             - pkg: github.com/gofrs/uuid
               desc: 표준 라이브러리 uuid 패키지를 쓴다 (iris-stack docs/contracts/go-modernization.md)
+            - pkg: unsafe$
+              desc: unsafe는 금지한다. 표준 라이브러리나 golang.org/x/sys의 안전한 API를 쓴다
         hololive-native-exec:
           list-mode: lax
           files:

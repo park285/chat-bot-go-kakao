@@ -7,6 +7,8 @@
 
 ## 미출시
 
+- 공용 lint 설정이 `unsafe` import를 거부합니다(depguard). 이 저장소에는 현재 `unsafe` 사용이 없습니다.
+
 ## v13.0.1 - 2026-11-19
 
 - `--no-build --installed-app-only`를 추가했습니다. 릴리스 checkout·후보 OCI는 교체하되 기존 PostgreSQL·PgBouncer·Quadlet·로그의 소스와 마운트는 옮기지 않습니다. v12.1.0의 52개 완료 원장 또는 실제 신규 기준선 head만 writer 정지 전후에 같은 자격과 후보의 `db-migrate --verify`로 수용합니다. migration 실행, 비밀 재발급, role 정합, 인프라 재기동은 없습니다.
