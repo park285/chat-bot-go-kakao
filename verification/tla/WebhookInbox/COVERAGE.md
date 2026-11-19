@@ -2,7 +2,7 @@
 
 **결과:** 같은 실행 파티션의 두 메시지에 대해 영속 수락, 메타데이터, HTTP 응답, 처리권 단일성 네 불변식이 모두 통과했다. DB 수락 시각이 역행해도 먼저 수락한 행이 `processing`이면 후속 행은 처리권을 얻지 못한다.
 
-동기화 커밋: ecf07a060ed411156ced40b818bf91a039fdb0b8
+동기화 커밋: 8ca855e6acf883f3d5b35fc5bbf8f03fe6604d92
 
 검사 대상은 `shared-go/postgres` `v1.0.3`의 [Inbox 수락 순서](https://github.com/park285/shared-go/blob/postgres/v1.0.3/README.md#inbox-수락-순서)와 `iris-client-go/v5` `v5.2.1`이다. `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 실행 파티션을 정의한다.
 
@@ -48,7 +48,7 @@ HTTP 상태는 서버의 `WriteHeader` 호출이지 발신자가 응답을 읽�
 
 ## 과거 반례: v1.0.3 채택으로 닫힘
 
-`v1.0.2`에서는 늦게 커밋한 B의 수락 시각이 A보다 이르면 A가 처리 중이어도 B가 선두가 됐다. `fc90c6a3c` 모델의 기본 설정은 처리권을 검사하지 않아 통과했지만, 별도 설정은 두 행이 모두 `processing`이 되어 종료 12였다. `v1.0.3`에서는 B를 커밋해도 더 작은 ID의 A가 선두로 남는다. 시계 범위와 불변식은 바꾸지 않고 이 검사를 기본 설정으로 옮겼다.
+`v1.0.2`에서는 늦게 커밋한 B의 수락 시각이 A보다 이르면 A가 처리 중이어도 B가 선두가 됐다. pin을 올리기 전 모델의 기본 설정은 처리권을 검사하지 않아 통과했지만, 별도 설정은 두 행이 모두 `processing`이 되어 종료 12였다. `v1.0.3`에서는 B를 커밋해도 더 작은 ID의 A가 선두로 남는다. 시계 범위와 불변식은 바꾸지 않고 이 검사를 기본 설정으로 옮겼다.
 
 ## 검출력 확인
 
