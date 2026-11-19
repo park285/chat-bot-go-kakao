@@ -28,6 +28,9 @@ func runChatbotgoDeployLibsOutput(t *testing.T, script string) (string, error) {
 
 func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 	execStart := installChatbotgoQuadletFixture(t)
+	for _, unit := range []string{"postgres", "pgbouncer", "bot", "bot-preflight", "db-transport-preflight", "db-migrate", "db-migrate-preflight"} {
+		assertGeneratedArgs(t, execStart, "chatbotgo-"+unit+".service", []string{"--security-opt label=level:s0:c902,c903 "}, nil)
+	}
 
 	assertGeneratedArgs(t, execStart, "chatbotgo-bot.service", []string{
 		"--env-file /etc/stack-secrets/chatbotgo/bot.env",
@@ -78,8 +81,28 @@ func installChatbotgoQuadletFixture(t *testing.T) map[string]string {
 	}
 
 	output, err := runChatbotgoDeployLibsOutput(t, "CHATBOTGO_QUADLET_DIR="+shellQuote(target)+"\n"+
-		"install_chatbotgo_quadlet_units\n"+
-		"QUADLET_UNIT_DIRS="+shellQuote(etc)+" "+quadletGenerator+" -dryrun 2>/dev/null\n")
+		"attempt="+shellQuote(t.TempDir())+"\n"+`
+install_chatbotgo_quadlet_units
+source "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
+for unit in chatbotgo-{postgres,pgbouncer,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
+  dir="${CHATBOTGO_QUADLET_DIR%/*}/$unit.container.d"
+  install -d -m 0755 "$dir"
+  printf '[Container]\nSecurityLabelLevel=s0:c902,c903\n' | install -m 0644 /dev/stdin "$dir/50-mcs-level.conf"
+done
+mkdir "$attempt/generated" "$attempt/live"
+QUADLET_UNIT_DIRS="${CHATBOTGO_QUADLET_DIR%/*}" "$CHATBOTGO_QUADLET_GENERATOR" -no-kmsg-log "$attempt/live"
+installed_generate_units
+for unit in "$attempt/live/"*.service; do
+  installed_fragments_match "$unit" "$attempt/generated/${unit##*/}"
+  printf -- '---%s---\n' "${unit##*/}"
+  grep '^ExecStart=' "$unit"
+done
+unit=chatbotgo-bot-preflight.service
+for change in 's/--memory 512m/--memory 1024m/' 's/(--env-file [^ ]+) (--env-file [^ ]+)/\2 \1/' 's/(--add-host [^ ]+) (--add-host [^ ]+)/\2 \1/'; do
+  sed -E "/^ExecStart=/$change" "$attempt/live/$unit" >"$attempt/foreign"
+  if installed_fragments_match "$attempt/foreign" "$attempt/generated/$unit"; then exit 1; fi
+done
+`)
 	if err != nil {
 		t.Fatalf("install/dry-run failed: %v\n%s", err, output)
 	}

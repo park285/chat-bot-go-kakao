@@ -2,21 +2,58 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly CHATBOTGO_SOURCE_ROOT=$ROOT_DIR
+PROTECTED_ROOT=$ROOT_DIR
 BUILD_IMAGE=1
 BUILD_NO_CACHE=0
 FOLLOW_LOGS=0
 APP_ONLY=0
+INSTALLED_APP_ONLY=0
 INFRA_ONLY=0
 RESUME_ACTIVATION=""
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"
 export CHATBOTGO_IMAGE_REF="${CHATBOTGO_IMAGE_REF:-localhost/chat-bot-go-kakao-chatbotgo-bot:local}"
 CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN)
 
-. "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"
-. "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"
-. "$ROOT_DIR/scripts/lib/chatbotgo-image-candidate.sh"
-. "$ROOT_DIR/scripts/lib/chatbotgo-quadlet.sh"
-. "$ROOT_DIR/scripts/lib/chatbotgo-pgbouncer.sh"
+chatbotgo_release_git() {
+  env -i PATH="$PATH" LC_ALL=C GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \
+    GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL= \
+    git -C "$CHATBOTGO_SOURCE_ROOT" --git-dir="$CHATBOTGO_SOURCE_ROOT/.git" --work-tree="$CHATBOTGO_SOURCE_ROOT" \
+      -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"
+}
+
+require_installed_app_source_trust() {
+  local path=$ROOT_DIR mode owner invalid target config key version
+  [[ $(realpath -e -- "$path") == "$path" && -d $path/.git && ! -L $path/.git ]]
+  while :; do
+    read -r mode owner < <(stat -c '%a %u' "$path")
+    [[ $owner == 0 || $owner == "$EUID" ]]
+    (( (8#$mode & 022) == 0 || (8#$mode & 01000 && owner == 0) ))
+    [[ $path != / ]] || break
+    path=$(dirname -- "$path")
+  done
+  invalid=$(find "$ROOT_DIR" \( ! -uid "$EUID" -o \( ! -type l -perm /022 \) -o \( ! -type l ! -type f ! -type d \) \) -print -quit)
+  [[ -z $invalid ]]
+  invalid=$(find "$ROOT_DIR/.git" -type l -print -quit)
+  [[ -z $invalid && ! -e $ROOT_DIR/.git/commondir && ! -e $ROOT_DIR/.git/objects/info/alternates && ! -e $ROOT_DIR/.git/objects/info/http-alternates && ! -e $ROOT_DIR/.git/info/grafts ]]
+  while IFS= read -r -d '' path; do
+    target=$(realpath -e -- "$path")
+    [[ $target == "$ROOT_DIR/"* ]]
+  done < <(find "$ROOT_DIR" -type l -print0)
+  config=$(chatbotgo_release_git config --no-includes --file "$ROOT_DIR/.git/config" --name-only --list)
+  while IFS= read -r key; do
+    case "$key" in
+      core.repositoryformatversion|core.filemode|core.bare|core.logallrefupdates|remote.*.url|remote.*.fetch|branch.*.remote|branch.*.merge|user.name|user.email) ;;
+      *) echo '[chatbotgo-redeploy] installed-app requires a standalone trusted release clone without external Git configuration' >&2; return 1 ;;
+    esac
+  done <<<"$config"
+  version=$(<"$ROOT_DIR/VERSION")
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(chatbotgo_release_git cat-file -t "refs/tags/v$version") == tag ]]
+  [[ $(chatbotgo_release_git rev-parse "refs/tags/v$version^{commit}") == "$(chatbotgo_release_git rev-parse HEAD)" ]]
+  for path in VERSION scripts/chatbotgo-redeploy.sh scripts/lib/chatbotgo-{runtime-env,build-metadata,image-candidate,quadlet,pgbouncer,installed-app,installed-writer,installed-probe,resume-activation}.sh; do
+    chatbotgo_release_git cat-file blob "HEAD:$path" | cmp -s - "$ROOT_DIR/$path"
+  done
+}
 
 usage() {
   cat <<'USAGE'
@@ -29,6 +66,7 @@ rootful Podman + Quadlet(/etc/containers/systemd/chat-bot-go-kakao) 배포다.
 Options:
   --no-build       기존 이미지(localhost/chat-bot-go-kakao-chatbotgo-bot:local)를 재사용
   --app-only       검증된 기존 postgres·pooler/schema를 유지하고 bot만 교체(--no-build 필수)
+  --installed-app-only  기존 설치와 원장 head를 보존하는 앱 교체(--no-build, 별도 후보 checkout)
   --infra-only     writer가 없는 호스트에서 postgres·pooler·인증까지만 준비(bot은 mask 유지)
   --resume-activation ID  현재 boot의 성공한 migration invocation으로 차단된 bot만 기동(--no-build 필수)
   --no-cache       layer cache 없이 이미지 재빌드
@@ -62,9 +100,10 @@ ensure_runtime_user_env() {
     echo "[chatbotgo-redeploy] refusing to run containers as root; set CHATBOTGO_UID/GID to a non-root runtime identity" >&2
     exit 1
   fi
-  if [[ -n "$RESUME_ACTIVATION" ]]; then
-    if [[ ! -d "$ROOT_DIR/logs" || -L "$ROOT_DIR/logs" || ! -f "$ROOT_DIR/logs/bot-chatbotgo.log" || -L "$ROOT_DIR/logs/bot-chatbotgo.log" ]]; then
-      echo "[chatbotgo-redeploy] resume requires the existing bot log directory and file" >&2
+  if [[ -n "$RESUME_ACTIVATION" || "$INSTALLED_APP_ONLY" == 1 ]]; then
+    local logs="$PROTECTED_ROOT/logs"
+    if [[ ! -d "$logs" || -L "$logs" || ! -f "$logs/bot-chatbotgo.log" || -L "$logs/bot-chatbotgo.log" ]]; then
+      echo "[chatbotgo-redeploy] activation requires the existing bot log directory and file" >&2
       return 1
     fi
     return 0
@@ -111,7 +150,9 @@ run_postgres18_runtime_contract() {
 }
 
 verify_postgres_runtime_role() {
-  if ! podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh; then
+  local -a args=(exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh)
+  if (( INSTALLED_APP_ONLY )); then args=(exec -i chatbotgo-postgres /bin/sh -s); fi
+  if ! podman "${args[@]}"; then
     echo "[chatbotgo-redeploy] PostgreSQL runtime role check failed (pooled TLS authentication or pg_stat_statements); refusing redeploy" >&2
     return 1
   fi
@@ -199,7 +240,7 @@ verify_container_binary_build_metadata() {
     return 1
   fi
 
-  if ! metadata="$(GOTOOLCHAIN=local go version -m "$tmp_copy" 2>&1)"; then
+  if ! metadata="$(GOWORK=off GOTOOLCHAIN=local go version -m "$tmp_copy" 2>&1)"; then
     echo "[chatbotgo-redeploy] ${name} binary metadata could not be read" >&2
     return 1
   fi
@@ -210,6 +251,14 @@ verify_container_binary_build_metadata() {
 
   if ! verify_production_module_metadata "$name" "$metadata"; then
     return 1
+  fi
+  if (( INSTALLED_APP_ONLY )); then
+    local toolchain
+    toolchain=$(awk '$1=="go" {print $2}' go.mod)
+    if [[ ! $toolchain =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ${metadata%%$'\n'*} != *": go$toolchain" ]] || ! metadata_has_normalized_prefix "$metadata" $'build\t-pgo='; then
+      echo "[chatbotgo-redeploy] installed-app candidate lacks the reviewed production toolchain or PGO" >&2
+      return 1
+    fi
   fi
 
   echo "[chatbotgo-redeploy] ${name} binary build metadata verified"
@@ -292,15 +341,19 @@ run_chatbotgo_candidate_preflights() {
   fi
 }
 
-activate_chatbotgo_candidate() {
-  log_step "starting chatbotgo bot"
-  write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
-  trap stop_chatbotgo_on_activation_failure EXIT
-  systemctl unmask chatbotgo-bot.service
-  start_chatbotgo_service_healthy chatbotgo-bot.service chatbotgo-bot start
+verify_chatbotgo_candidate_container() {
   verify_container_binary_build_metadata "bot" chatbotgo-bot "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot"
   verify_running_chatbotgo_candidate_image chatbotgo-bot
   verify_container_image_provenance chatbotgo-bot
+}
+
+activate_chatbotgo_candidate() {
+  write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
+  trap stop_chatbotgo_on_activation_failure EXIT
+  log_step "starting chatbotgo bot"
+  systemctl unmask chatbotgo-bot.service
+  start_chatbotgo_service_healthy chatbotgo-bot.service chatbotgo-bot start
+  verify_chatbotgo_candidate_container
   trap - EXIT
 }
 
@@ -308,6 +361,7 @@ while (($# > 0)); do
   case "$1" in
     --no-build) BUILD_IMAGE=0 ;;
     --app-only) APP_ONLY=1 ;;
+    --installed-app-only) INSTALLED_APP_ONLY=1 ;;
     --infra-only) INFRA_ONLY=1 ;;
     --resume-activation)
       if [[ -n "$RESUME_ACTIVATION" || ! "${2:-}" =~ ^[0-9a-f]{32}$ ]]; then
@@ -328,6 +382,10 @@ while (($# > 0)); do
   shift
 done
 
+if (( INSTALLED_APP_ONLY )) && { (( BUILD_IMAGE || BUILD_NO_CACHE || APP_ONLY || INFRA_ONLY || FOLLOW_LOGS )) || [[ -n "$RESUME_ACTIVATION" ]]; }; then
+  echo "[chatbotgo-redeploy] --installed-app-only can only be used with --no-build" >&2
+  exit 1
+fi
 if (( APP_ONLY == 1 )) && (( BUILD_IMAGE == 1 || BUILD_NO_CACHE == 1 || INFRA_ONLY == 1 )); then
   echo "[chatbotgo-redeploy] --app-only requires --no-build and cannot be combined with --infra-only" >&2
   exit 1
@@ -338,18 +396,38 @@ if [[ -n "$RESUME_ACTIVATION" ]] && (( BUILD_IMAGE || BUILD_NO_CACHE || APP_ONLY
 fi
 
 require_root
+if (( INSTALLED_APP_ONLY )); then require_installed_app_source_trust; fi
+. "$ROOT_DIR/scripts/lib/chatbotgo-runtime-env.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-image-candidate.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-quadlet.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-pgbouncer.sh"
 for command_name in podman systemctl journalctl go sha256sum flock; do
   require_command "$command_name"
 done
 
-install -d -m 0700 -- "$CHATBOTGO_STATE_DIR"
+if (( INSTALLED_APP_ONLY )); then
+  [[ -d "$CHATBOTGO_STATE_DIR" && ! -L "$CHATBOTGO_STATE_DIR" && -f "$CHATBOTGO_STATE_DIR/.redeploy.lock" ]]
+  [[ ! -L "$CHATBOTGO_STATE_DIR/.redeploy.lock" && $(stat -c '%u:%a' "$CHATBOTGO_STATE_DIR") == "$EUID:700" ]]
+else
+  install -d -m 0700 -- "$CHATBOTGO_STATE_DIR"
+fi
 exec {CHATBOTGO_DEPLOY_LOCK_FD}>>"${CHATBOTGO_STATE_DIR}/.redeploy.lock"
 if ! flock -n "$CHATBOTGO_DEPLOY_LOCK_FD"; then
   echo "[chatbotgo-redeploy] another redeploy owns the deployment state" >&2
   exit 1
 fi
+if [[ -e "$CHATBOTGO_STATE_DIR/installed-app.pending" || -L "$CHATBOTGO_STATE_DIR/installed-app.pending" ||
+      -e "$CHATBOTGO_STATE_DIR/installed-app.transition" || -L "$CHATBOTGO_STATE_DIR/installed-app.transition" ]]; then
+  echo "[chatbotgo-redeploy] unresolved installed-app attempt; keep the hold and inspect its receipt" >&2
+  exit 1
+fi
 
 cd "$ROOT_DIR"
+if (( INSTALLED_APP_ONLY )); then
+  . "$ROOT_DIR/scripts/lib/chatbotgo-installed-app.sh"
+  load_chatbotgo_protected_root
+fi
 ensure_runtime_user_env
 resolve_inventory_addresses
 validate_effective_env_keys "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" -- "${CHATBOTGO_EFFECTIVE_REQUIRED_KEYS[@]}"
@@ -367,6 +445,12 @@ if (( BUILD_IMAGE == 1 )); then
   build_host_binaries_in_temp_dir
   log_step "building chatbotgo image"
   build_chatbotgo_candidate_image
+fi
+
+if (( INSTALLED_APP_ONLY )); then
+  resolve_and_bind_chatbotgo_candidate_image
+  deploy_chatbotgo_installed_app
+  exit 0
 fi
 
 resolve_and_bind_chatbotgo_candidate_image
