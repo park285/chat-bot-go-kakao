@@ -39,7 +39,7 @@ func TestDatabaseRolesSeparateMigrationDDLFromRuntimeDML(t *testing.T) {
 	}
 
 	migratorPool := openRolePool(t, tempDSN, migratorRole, credential)
-	if err := dbmigrate.Apply(ctx, migratorPool); err != nil {
+	if err := dbmigrate.Apply(ctx, migratorPool, runtimeRole); err != nil {
 		t.Fatalf("bootstrap as database owner: %v", err)
 	}
 
@@ -225,7 +225,7 @@ func assertDatabaseRolePermissions(t *testing.T, tempDSN, runtimeRole, migratorR
 		t.Fatalf("migrator DDL: %v", err)
 	}
 
-	if err := dbmigrate.Apply(t.Context(), migratorPool); err != nil {
+	if err := dbmigrate.Apply(t.Context(), migratorPool, runtimeRole); err != nil {
 		t.Fatalf("migrate as database owner: %v", err)
 	}
 

@@ -34,7 +34,7 @@ url() { printf 'postgres://chatbot_migrator@127.0.0.1:5432/%s?sslmode=disable' "
 old() { podman run --rm --pull=never --network "container:$pg" --entrypoint /app/db-migrate -e "DATABASE_MIGRATION_URL=$(url "$1")" "$old_image"; }
 current() {
   local db=$1; shift
-  podman exec -e "DATABASE_MIGRATION_URL=$(url "$db")" "$pg" /tmp/chatbotgo-migrate "$@"
+  podman exec -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e "DATABASE_MIGRATION_URL=$(url "$db")" "$pg" /tmp/chatbotgo-migrate "$@"
 }
 owned_db() {
   sql postgres -c "CREATE DATABASE $1"
@@ -121,7 +121,7 @@ sql postgres -c 'CREATE ROLE baseline_builder LOGIN'
 sql interrupted -c 'GRANT USAGE, CREATE ON SCHEMA public TO baseline_builder'
 interrupt() {
   local diagnostic
-  if diagnostic=$(podman exec -e 'DATABASE_MIGRATION_URL=postgres://baseline_builder@127.0.0.1:5432/interrupted?sslmode=disable' \
+  if diagnostic=$(podman exec -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e 'DATABASE_MIGRATION_URL=postgres://baseline_builder@127.0.0.1:5432/interrupted?sslmode=disable' \
     "$pg" /tmp/chatbotgo-migrate 2>&1); then return 1; fi
   printf '%s\n' "$diagnostic"
   [[ $diagnostic == *'must be owner of database'* ]]
@@ -137,7 +137,7 @@ for requested in "$@"; do
   packaged() {
     local target=$1; shift
     podman run --rm --pull=never --network "container:$pg" --entrypoint /app/db-migrate \
-      -e "DATABASE_MIGRATION_URL=$(url "$target")" "$id" "$@"
+      -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e "DATABASE_MIGRATION_URL=$(url "$target")" "$id" "$@"
   }
   packaged "$db" >"$evidence/$db.bootstrap" 2>&1
   unchanged "$db" "$db.verify" packaged "$db" --verify
@@ -146,4 +146,12 @@ for requested in "$@"; do
   sql "$db" <internal/testsupport/dbtest/queries/schema_snapshot.sql >"$evidence/$db.schema"
   cmp "$evidence/$db.schema" "$evidence/fresh.schema"
   [[ $(sql "$db" -c 'SELECT filename FROM schema_migrations') == 0055_chatbotgo_baseline.sql ]]
+done
+
+for origin in fresh reference; do
+  sql "$origin" -c 'REVOKE EXECUTE ON FUNCTION public.bind_explicit_session_thread(text,text,text,text) FROM chatbot_runtime'
+  unchanged "$origin" "$origin-runtime-grant" refuse "$origin" 'definition or EXECUTE privileges' --verify
+  sql "$origin" -c 'GRANT EXECUTE ON FUNCTION public.bind_explicit_session_thread(text,text,text,text) TO chatbot_runtime'
+  sql "$origin" -c 'ALTER TABLE public.admin_ai_observations DROP COLUMN billing'
+  unchanged "$origin" "$origin-billing-column" refuse "$origin" 'admin_ai_observations.billing' --verify
 done

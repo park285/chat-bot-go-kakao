@@ -109,8 +109,8 @@ if (( released_db )); then
   podman run --rm --pull=never --http-proxy=false --network "container:$pg" --entrypoint /app/db-migrate \
     -e "DATABASE_MIGRATION_URL=$migration_url" "$released_image" >"$evidence/released-migration.log" 2>&1
 fi
-podman exec -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/migrate >"$evidence/migration.log" 2>&1
-podman exec -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/migrate --verify >"$evidence/schema-verify.log" 2>&1
+podman exec -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/migrate >"$evidence/migration.log" 2>&1
+podman exec -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/migrate --verify >"$evidence/schema-verify.log" 2>&1
 podman exec -d "$pg" sh -c 'exec /work/wire iris >/work/replies.jsonl 2>/work/iris.log' >"$evidence/iris-exec.id"
 podman exec -d "$pg" sh -c 'exec /work/wire provider >/work/provider.log 2>&1' >"$evidence/provider-exec.id"
 bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e LOG_DIR=/tmp/bot-logs -e VALKEY_URL=redis://127.0.0.1:6379/0
