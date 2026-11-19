@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/park285/iris-client-go/v5/valkeydedup"
+	"github.com/park285/iris-client-go/adapters/valkeydedup"
 	"github.com/park285/iris-client-go/v5/webhook"
 	"github.com/valkey-io/valkey-go"
 

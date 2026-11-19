@@ -10,6 +10,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/openai/openai-go/v3 v3.100.0
+	github.com/park285/iris-client-go/adapters/valkeydedup v1.0.0
 	github.com/park285/iris-client-go/v5 v5.2.1
 	github.com/park285/shared-go/core v1.0.0
 	github.com/park285/shared-go/openai v1.0.1
