@@ -1,8 +1,8 @@
 package migrations
 
-import _ "embed"
+import "embed"
 
 const BaselineName = "0055_chatbotgo_baseline.sql"
 
-//go:embed 0055_chatbotgo_baseline.sql
-var Baseline string
+//go:embed manifest.txt *.sql
+var FS embed.FS

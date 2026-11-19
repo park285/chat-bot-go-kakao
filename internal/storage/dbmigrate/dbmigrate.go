@@ -4,86 +4,225 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
+const AdvisoryLockKey int64 = 0x4342474b44424d01
+
 type DB interface {
 	BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 }
 
-var errEmptyDatabase = errors.New("empty database; run cmd/db-migrate before service start")
+type installation struct {
+	lineage string
+	next    int
+}
 
-func Apply(ctx context.Context, db DB) error {
-	_, err := VerifyInstallation(ctx, db)
-	if !errors.Is(err, errEmptyDatabase) {
+func Apply(ctx context.Context, db DB, runtimeRole string) error {
+	r, err := loadRelease(migrations.FS, queryFS)
+	if err != nil {
 		return err
 	}
 
-	return pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx pgx.Tx) error {
-		var state string
-		if err := tx.QueryRow(ctx, installationCatalogSQL).Scan(&state); err != nil {
-			return fmt.Errorf("inspect bootstrap catalog: %w", err)
-		}
-		if state != "empty" {
-			return fmt.Errorf("bootstrap catalog changed: %s", state)
-		}
-		if _, err := tx.Exec(ctx, migrations.Baseline); err != nil {
-			return fmt.Errorf("execute %s: %w", migrations.BaselineName, err)
-		}
-		if _, err := tx.Exec(ctx, "INSERT INTO public.schema_migrations (filename) VALUES ($1)", migrations.BaselineName); err != nil {
-			return fmt.Errorf("record executed baseline: %w", err)
-		}
+	r.runtimeRole = runtimeRole
 
-		_, err := verifyHead(ctx, tx)
-		return err
-	})
+	return r.apply(ctx, db)
 }
 
-func VerifyInstallation(ctx context.Context, db DB) (string, error) {
-	var lineage string
-	err := pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		var state string
-		if err := tx.QueryRow(ctx, installationCatalogSQL).Scan(&state); err != nil {
-			return fmt.Errorf("inspect installation catalog: %w", err)
+func (r release) apply(ctx context.Context, db DB) error {
+	s, err := r.readInstallation(ctx, db)
+	if err != nil || s.next == len(r.names) {
+		return err
+	}
+
+	return pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var locked bool
+
+		if err := tx.QueryRow(ctx, "SELECT pg_catalog.pg_try_advisory_xact_lock($1)", AdvisoryLockKey).Scan(&locked); err != nil {
+			return fmt.Errorf("lock migration transaction: %w", err)
 		}
-		switch state {
-		case "empty":
-			return errEmptyDatabase
-		case "ledger":
-			var err error
-			lineage, err = verifyHead(ctx, tx)
+
+		if !locked {
+			return errors.New("another migrator holds the migration advisory lock")
+		}
+
+		current, err := r.inspect(ctx, tx)
+		if err != nil {
 			return err
-		default:
-			return fmt.Errorf("unrecognized installation: %s", state)
 		}
+
+		if applyErr := r.applySuffix(ctx, tx, current.next); applyErr != nil {
+			return applyErr
+		}
+
+		head, err := r.inspect(ctx, tx)
+		if err != nil {
+			return err
+		}
+
+		return r.requireHead(head)
 	})
-	if err != nil {
-		return "", err
-	}
-	return lineage, nil
 }
 
-func verifyHead(ctx context.Context, tx pgx.Tx) (string, error) {
-	var lineage string
-	if err := tx.QueryRow(ctx, installationLineageSQL).Scan(&lineage); err != nil {
-		return "", fmt.Errorf("read migration receipts: %w", err)
+func (r release) execute(ctx context.Context, tx pgx.Tx, name string) error {
+	raw, err := fs.ReadFile(r.files, name)
+	if err != nil {
+		return fmt.Errorf("read migration %s: %w", name, err)
 	}
-	if lineage != "baseline" && lineage != "legacy" {
-		return "", fmt.Errorf("refusing installation: %s; inspect the released migration history before recovery", lineage)
+
+	block, err := stepBlock(raw)
+	if err != nil {
+		return fmt.Errorf("prepare migration %s: %w", name, err)
 	}
-	if err := VerifyRequiredSchema(ctx, tx); err != nil {
-		return "", err
+
+	if _, err := tx.Exec(ctx, block); err != nil {
+		return fmt.Errorf("execute %s: %w", name, err)
 	}
-	missing, err := collectMissing(ctx, tx, verifyInstallationContractSQL)
+
+	return nil
+}
+
+func VerifyInstallation(ctx context.Context, db DB, runtimeRole string) (string, error) {
+	r, err := loadRelease(migrations.FS, queryFS)
 	if err != nil {
 		return "", err
 	}
-	if len(missing) != 0 {
-		return "", errors.New(missingSchemaDetail(missing))
+
+	r.runtimeRole = runtimeRole
+
+	return r.verify(ctx, db)
+}
+
+func (r release) verify(ctx context.Context, db DB) (string, error) {
+	s, err := r.readInstallation(ctx, db)
+	if err != nil {
+		return "", err
 	}
 
-	return lineage, nil
+	if err := r.requireHead(s); err != nil {
+		return "", err
+	}
+
+	return s.lineage, nil
+}
+
+func (r release) requireHead(s installation) error {
+	if s.next == 0 {
+		return errors.New("empty database; run cmd/db-migrate before service start")
+	}
+
+	if s.next < len(r.names) {
+		return fmt.Errorf("pending migration %s", r.names[s.next])
+	}
+
+	return nil
+}
+
+func (r release) readInstallation(ctx context.Context, db DB) (installation, error) {
+	var s installation
+
+	err := pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var err error
+
+		s, err = r.inspect(ctx, tx)
+
+		return err
+	})
+	if err != nil {
+		return installation{}, err
+	}
+
+	return s, nil
+}
+
+func (r release) inspect(ctx context.Context, tx pgx.Tx) (installation, error) {
+	if r.runtimeRole == "" {
+		return installation{}, errors.New("migration verification requires the runtime database role")
+	}
+
+	if _, err := tx.Exec(ctx, "SELECT pg_catalog.set_config('chatbotgo.runtime_role', $1, true)", r.runtimeRole); err != nil {
+		return installation{}, fmt.Errorf("bind runtime privilege checks: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path TO public, pg_temp"); err != nil {
+		return installation{}, fmt.Errorf("select application schema: %w", err)
+	}
+
+	var catalog string
+
+	if err := tx.QueryRow(ctx, installationCatalogSQL).Scan(&catalog); err != nil {
+		return installation{}, fmt.Errorf("inspect installation catalog: %w", err)
+	}
+
+	switch catalog {
+	case "empty":
+		return installation{}, nil
+	case "ledger":
+	default:
+		return installation{}, fmt.Errorf("unrecognized installation: %s", catalog)
+	}
+
+	state, err := r.appliedPrefix(ctx, tx)
+	if err != nil {
+		return installation{}, err
+	}
+
+	if verifyErr := r.verifyRequired(ctx, tx, state.next); verifyErr != nil {
+		return installation{}, verifyErr
+	}
+
+	missing, err := collectMissing(ctx, tx, baselineInstallationContractSQL)
+	if err != nil {
+		return installation{}, err
+	}
+
+	if len(missing) != 0 {
+		return installation{}, errors.New(missingSchemaDetail(missing))
+	}
+
+	return state, nil
+}
+
+func (r release) appliedPrefix(ctx context.Context, tx pgx.Tx) (installation, error) {
+	rows, err := tx.Query(ctx, installationLineageSQL)
+	if err != nil {
+		return installation{}, fmt.Errorf("read migration receipts: %w", err)
+	}
+	defer rows.Close()
+
+	var state installation
+
+	for rows.Next() {
+		var value string
+
+		if err := rows.Scan(&value); err != nil {
+			return installation{}, fmt.Errorf("scan migration receipt: %w", err)
+		}
+
+		if state.next == 0 {
+			if value != "baseline" && value != "legacy" {
+				return installation{}, fmt.Errorf("refusing installation: %s; inspect the released migration history before recovery", value)
+			}
+
+			state.lineage = value
+		} else if state.next == len(r.names) || value != r.names[state.next] {
+			return installation{}, fmt.Errorf("unknown, mixed or gapped migration ledger at %q", value)
+		}
+
+		state.next++
+	}
+
+	if err := rows.Err(); err != nil {
+		return installation{}, fmt.Errorf("read migration ledger: %w", err)
+	}
+
+	if state.next == 0 {
+		return installation{}, errors.New("missing migration lineage")
+	}
+
+	return state, nil
 }

@@ -15,7 +15,8 @@ SELECT r.signature || ' definition or EXECUTE privileges'
 FROM required r CROSS JOIN baseline b
 LEFT JOIN pg_proc p ON p.oid = to_regprocedure(r.signature)
 WHERE md5(pg_get_functiondef(p.oid)) IS DISTINCT FROM CASE WHEN b.installed THEN r.baseline_body ELSE r.legacy_body END
-   OR (r.restricted AND NOT has_function_privilege(current_user, p.oid, 'EXECUTE'))
+   OR (r.restricted AND NOT coalesce((SELECT has_function_privilege(u.oid, p.oid, 'EXECUTE') FROM pg_roles u
+                                 WHERE u.rolname = current_setting('chatbotgo.runtime_role') AND u.rolcanlogin), false))
    OR (r.restricted AND EXISTS (
        SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'

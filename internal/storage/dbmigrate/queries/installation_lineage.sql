@@ -54,15 +54,22 @@ WITH expected(names) AS (
         '0054_webhook_inbox_head_by_id.sql'
     ]::text[])
 ), receipts AS (
-    SELECT array_agg(filename ORDER BY filename COLLATE "C") AS names,
-           bool_and(isfinite(applied_at) AND applied_at <= statement_timestamp()) AS valid_times
+    SELECT array_agg(filename ORDER BY filename COLLATE "C")
+               FILTER (WHERE filename COLLATE "C" <= '0055_chatbotgo_baseline.sql') AS names,
+           bool_and(isfinite(applied_at) AND applied_at <= statement_timestamp()) AS valid_times,
+           bool_and(filename COLLATE "C" ~ '^[0-9]{4}_[a-z0-9_]+[.]sql$') AS valid_names
     FROM public.schema_migrations
-)
-SELECT CASE
+), result(rank, value) AS (
+    SELECT 0, CASE
     WHEN NOT coalesce(r.valid_times, false) THEN 'invalid receipt time or empty ledger'
+    WHEN NOT r.valid_names THEN 'unknown, mixed or gapped migration ledger'
     WHEN r.names = ARRAY['0055_chatbotgo_baseline.sql'] THEN 'baseline'
     WHEN r.names = e.names THEN 'legacy'
     WHEN r.names = e.names[1:cardinality(r.names)] THEN 'partial legacy ledger before ' || e.names[cardinality(r.names) + 1]
     ELSE 'unknown, mixed or gapped migration ledger'
-END
-FROM receipts r CROSS JOIN expected e;
+    END
+    FROM receipts r CROSS JOIN expected e
+    UNION ALL
+    SELECT 1, filename FROM public.schema_migrations WHERE filename COLLATE "C" > '0055_chatbotgo_baseline.sql'
+)
+SELECT value FROM result ORDER BY rank, value COLLATE "C";
