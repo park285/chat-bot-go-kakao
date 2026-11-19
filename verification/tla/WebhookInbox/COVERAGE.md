@@ -2,9 +2,11 @@
 
 **결과:** 같은 실행 파티션의 두 메시지에 대해 영속 수락, 메타데이터, HTTP 응답, 처리권 단일성 네 불변식이 모두 통과했다. DB 수락 시각이 역행해도 먼저 수락한 행이 `processing`이면 후속 행은 처리권을 얻지 못한다.
 
-동기화 커밋: 8ca855e6acf883f3d5b35fc5bbf8f03fe6604d92
+동기화 커밋: b9be6fa6c5227661e2afd42386a1184c71158035
 
 검사 대상은 `shared-go/postgres` `v1.0.3`의 [Inbox 수락 순서](https://github.com/park285/shared-go/blob/postgres/v1.0.3/README.md#inbox-수락-순서)와 `iris-client-go/v5` `v5.2.1`이다. `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 실행 파티션을 정의한다.
+
+13.0.0의 `0055` 기준선은 inbox 시퀀스 기본값, `(scope, message_id)` 유일성, 메타데이터 PK·FK와 미종단 선두 인덱스를 유지합니다. Valkey 어댑터 분리는 모델 진입 전의 변경입니다. 모델·설정·메타데이터 INSERT와 수락·처리권 SQL이 동일하여 아래 음성 대조 결과는 기존 기록을 재사용했습니다. 마이그레이션 러너와 nonce 구현을 이 모델로 검증한 것은 아닙니다.
 
 ## 실행
 
