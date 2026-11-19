@@ -5,72 +5,70 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v5/webhook"
 )
 
+type partitionHandlerStart struct {
+	id                 string
+	release            chan struct{}
+	firstStatusAtEntry string
+	readErr            error
+}
+
 type partitionBlockingHandler struct {
-	started  chan string
-	releases map[string]<-chan struct{}
+	db      *pgxpool.Pool
+	started chan partitionHandlerStart
 }
 
 func (h *partitionBlockingHandler) HandleMessage(ctx context.Context, message *webhook.Message) {
-	messageID := ""
+	start := partitionHandlerStart{release: make(chan struct{})}
 
 	if message != nil && message.JSON != nil {
-		messageID = message.JSON.MessageID
+		start.id = message.JSON.MessageID
 	}
 
-	h.started <- messageID
+	if start.id == "second" {
+		start.readErr = h.db.QueryRow(ctx, `SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:first'`).Scan(&start.firstStatusAtEntry)
+	}
 
-	if release := h.releases[messageID]; release != nil {
-		select {
-		case <-release:
-		case <-ctx.Done():
-		}
+	select {
+	case h.started <- start:
+	case <-ctx.Done():
+		return
+	}
+
+	select {
+	case <-start.release:
+	case <-ctx.Done():
 	}
 }
 
 func TestRuntimeStartsIndependentExecutionPartitionsBeforeBlockedJobCompletes(t *testing.T) {
 	for _, test := range []struct {
 		name       string
-		firstUser  string
-		firstLane  string
 		secondUser string
 		secondLane string
 	}{
-		{name: "cross user standard", firstUser: partitionTestUserA, firstLane: partitionTestStandardLane, secondUser: partitionTestUserB, secondLane: partitionTestStandardLane},
-		{name: "same user cross lane", firstUser: partitionTestUserA, firstLane: partitionTestStandardLane, secondUser: partitionTestUserA, secondLane: partitionTestDrawLane},
+		{name: "cross user standard", secondUser: partitionTestUserB, secondLane: partitionTestStandardLane},
+		{name: "same user cross lane", secondUser: partitionTestUserA, secondLane: partitionTestDrawLane},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			repo, _ := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-			admitPartitionMessage(t, repo, "first", test.firstUser, test.firstLane)
-			admitPartitionMessage(t, repo, "second", test.secondUser, test.secondLane)
+			fixture := startPartitionRuntime(t, test.secondUser, test.secondLane)
+			a, b := fixture.awaitStart(t), fixture.awaitStart(t)
 
-			releaseFirst := make(chan struct{})
-			handler := &partitionBlockingHandler{
-				started: make(chan string, 2),
-				releases: map[string]<-chan struct{}{
-					"first": releaseFirst,
-				},
+			if a.id == "second" {
+				a, b = b, a
 			}
 
-			runtime, err := NewRuntime(t.Context(), repo, handler, partitionRuntimeConfig())
-			if err != nil {
-				t.Fatalf("NewRuntime() error = %v", err)
+			if a.id != "first" || b.id != "second" {
+				t.Fatalf("started jobs = %q, %q; want both first and second", a.id, b.id)
 			}
 
-			t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
-
-			started := map[string]bool{
-				awaitPartitionHandlerStart(t, handler.started): true,
-				awaitPartitionHandlerStart(t, handler.started): true,
-			}
-
-			if !started["first"] || !started["second"] {
-				t.Fatalf("started jobs = %#v, want first and second before first release", started)
-			}
-
-			close(releaseFirst)
+			fixture.assertRow(t, a.id, "processing", 1)
+			fixture.assertRow(t, b.id, "processing", 1)
+			fixture.complete(t, a)
+			fixture.complete(t, b)
 		})
 	}
 }
@@ -78,73 +76,120 @@ func TestRuntimeStartsIndependentExecutionPartitionsBeforeBlockedJobCompletes(t 
 func TestRuntimeDoesNotStartLaterSameLaneJobBeforeFirstCompletes(t *testing.T) {
 	t.Parallel()
 
-	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "first", partitionTestUserA, partitionTestStandardLane)
-	admitPartitionMessage(t, repo, "second", partitionTestUserA, partitionTestStandardLane)
+	fixture := startPartitionRuntime(t, partitionTestUserA, partitionTestStandardLane)
+	first := fixture.awaitStart(t)
 
-	releaseFirst := make(chan struct{})
-	handler := &partitionBlockingHandler{
-		started: make(chan string, 2),
-		releases: map[string]<-chan struct{}{
-			"first": releaseFirst,
-		},
+	if first.id != "first" {
+		t.Fatalf("first started job = %q, want first", first.id)
 	}
 
-	runtime, err := NewRuntime(t.Context(), repo, handler, partitionRuntimeConfig())
+	blocked, err := fixture.repo.Claim(t.Context(), 2)
+	if err != nil || len(blocked.Items) != 0 || len(blocked.DecodeFailedRowIDs) != 0 {
+		t.Fatalf("claim while first handler is blocked = %+v, %v; want no eligible job", blocked, err)
+	}
+
+	fixture.assertRow(t, "first", "processing", 1)
+	fixture.assertRow(t, "second", testInboxStatusPending, 0)
+	fixture.complete(t, first)
+
+	second := fixture.awaitStart(t)
+	if second.id != "second" || second.firstStatusAtEntry != testInboxStatusCompleted {
+		t.Fatalf("next handler = %q, first row at entry = %q; want second after first completed", second.id, second.firstStatusAtEntry)
+	}
+
+	fixture.assertRow(t, "second", "processing", 1)
+	fixture.complete(t, second)
+}
+
+type partitionRuntimeFixture struct {
+	repo           *Repository
+	started        <-chan partitionHandlerStart
+	stopped        <-chan struct{}
+	waitSettlement func(string)
+}
+
+func startPartitionRuntime(t *testing.T, secondUser, secondLane string) *partitionRuntimeFixture {
+	t.Helper()
+
+	budget := testInboxPolicy.Lease
+
+	if deadline, ok := t.Deadline(); ok {
+		budget = min(budget, time.Until(deadline))
+	}
+
+	policy := testInboxPolicy
+
+	policy.Lease = 4 * budget
+
+	repo, db := newTestRepositoryWithPolicy(t, policy, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
+	waitSettlement := observeInboxSettlement(t, db)
+
+	ctx, cancel := context.WithTimeout(t.Context(), budget)
+	t.Cleanup(cancel)
+
+	admitPartitionMessage(t, repo, "first", partitionTestUserA, partitionTestStandardLane)
+	admitPartitionMessage(t, repo, "second", secondUser, secondLane)
+
+	config := testRuntimeConfig()
+
+	config.Workers = 2
+	config.QueueSize = 4
+	config.ClaimBatchSize = 4
+	config.JobTimeout = budget
+	config.MaxQueueAge = budget
+	config.CleanupTimeout = budget
+
+	handler := &partitionBlockingHandler{db: repo.pool, started: make(chan partitionHandlerStart)}
+
+	runtime, err := NewRuntime(ctx, repo, handler, config)
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}
 
 	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
 
-	if got := awaitPartitionHandlerStart(t, handler.started); got != "first" {
-		t.Fatalf("first started job = %q, want first", got)
-	}
-
-	var secondStatus string
-
-	if err := db.QueryRow(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:second'`).Scan(&secondStatus); err != nil {
-		t.Fatalf("query second row status: %v", err)
-	}
-
-	if secondStatus != testInboxStatusPending {
-		t.Fatalf("second row status = %q while first blocked, want pending", secondStatus)
-	}
-
-	select {
-	case got := <-handler.started:
-		t.Fatalf("same-lane job %q started before first completed", got)
-	default:
-	}
-
-	close(releaseFirst)
-
-	if got := awaitPartitionHandlerStart(t, handler.started); got != "second" {
-		t.Fatalf("next started job = %q, want second", got)
-	}
+	return &partitionRuntimeFixture{repo: repo, started: handler.started, stopped: ctx.Done(), waitSettlement: waitSettlement}
 }
 
-func partitionRuntimeConfig() RuntimeConfig {
-	config := testRuntimeConfig()
-
-	config.Workers = 2
-	config.QueueSize = 4
-	config.ClaimBatchSize = 4
-	config.JobTimeout = 2 * time.Second
-	config.MaxQueueAge = 2 * time.Second
-
-	return config
-}
-
-func awaitPartitionHandlerStart(t *testing.T, started <-chan string) string {
+func (f *partitionRuntimeFixture) awaitStart(t *testing.T) partitionHandlerStart {
 	t.Helper()
 
 	select {
-	case messageID := <-started:
-		return messageID
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for partition handler start")
+	case start := <-f.started:
+		if start.readErr != nil {
+			t.Fatalf("read first row at handler entry: %v", start.readErr)
+		}
 
-		return ""
+		return start
+	case <-f.stopped:
+		t.Fatal("partition runtime stopped before handler start")
+
+		return partitionHandlerStart{}
+	}
+}
+
+func (f *partitionRuntimeFixture) complete(t *testing.T, start partitionHandlerStart) {
+	t.Helper()
+	close(start.release)
+	f.waitSettlement("message:" + start.id)
+	f.assertRow(t, start.id, testInboxStatusCompleted, 1)
+}
+
+func (f *partitionRuntimeFixture) assertRow(t *testing.T, id, wantStatus string, wantAttempts int) {
+	t.Helper()
+
+	var (
+		status, reason string
+		attempts       int
+	)
+
+	err := f.repo.pool.QueryRow(t.Context(), `SELECT status, attempts, COALESCE(terminal_reason, '')
+FROM iris_webhook_inbox WHERE message_id = $1`, "message:"+id).Scan(&status, &attempts, &reason)
+	if err != nil {
+		t.Fatalf("query %s: %v", id, err)
+	}
+
+	if status != wantStatus || attempts != wantAttempts || reason != "" {
+		t.Fatalf("%s status=%q attempts=%d reason=%q; want %q, %d, no reason", id, status, attempts, reason, wantStatus, wantAttempts)
 	}
 }
