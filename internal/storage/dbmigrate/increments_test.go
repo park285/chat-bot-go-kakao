@@ -108,6 +108,10 @@ func TestOrderedIncrements(t *testing.T) {
 			t.Parallel()
 
 			fixture := newIncrementFixture(t, origin)
+			if origin != freshOrigin {
+				fixture.assertNextStepNotStarted(t)
+			}
+
 			fixture.assertRollback(t)
 			fixture.advance(t)
 			fixture.assertStableHead(t)
@@ -172,6 +176,31 @@ func createRoleShadow(t *testing.T, db *pgxpool.Pool) {
 
 	if err := db.QueryRow(ctx, "SELECT current_schema()").Scan(&visible); err != nil || visible != role {
 		t.Fatalf("shadow is not first on search path: got %q, want %q, %v", visible, role, err)
+	}
+}
+
+func (f incrementFixture) assertNextStepNotStarted(t *testing.T) {
+	t.Helper()
+
+	ctx := t.Context()
+	if _, err := f.db.Exec(ctx, `CREATE SEQUENCE public.next_step_probe`); err != nil {
+		t.Fatal(err)
+	}
+
+	apply, _ := candidate(t, seedIncrement+` UPDATE public.schema_migrations SET applied_at = applied_at - interval '1 second';`,
+		`SELECT nextval('public.next_step_probe');`)
+	if err := apply(ctx, f.db); err == nil || !strings.Contains(err.Error(), firstIncrement) {
+		t.Fatalf("first increment failed to reject the changed ledger: %v", err)
+	}
+
+	var called bool
+
+	if err := f.db.QueryRow(ctx, `SELECT is_called FROM public.next_step_probe`).Scan(&called); err != nil || called {
+		t.Fatalf("next increment ran before receipt validation: called=%t err=%v", called, err)
+	}
+
+	if installationReceipts(t, f.db) != f.original {
+		t.Fatal("rejected increment changed original receipts")
 	}
 }
 

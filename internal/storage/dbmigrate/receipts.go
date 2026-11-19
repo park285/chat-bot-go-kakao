@@ -12,14 +12,14 @@ import (
 
 type receiptSet map[string]time.Time
 
-func readReceipts(ctx context.Context, tx pgx.Tx) (receiptSet, error) {
+func (receipts receiptSet) load(ctx context.Context, tx pgx.Tx) error {
 	rows, err := tx.Query(ctx, "SELECT filename, applied_at FROM public.schema_migrations")
 	if err != nil {
-		return nil, fmt.Errorf("read original migration receipts: %w", err)
+		return fmt.Errorf("read migration receipts: %w", err)
 	}
 	defer rows.Close()
 
-	receipts := make(receiptSet)
+	clear(receipts)
 
 	for rows.Next() {
 		var name string
@@ -27,17 +27,21 @@ func readReceipts(ctx context.Context, tx pgx.Tx) (receiptSet, error) {
 		var appliedAt time.Time
 
 		if err := rows.Scan(&name, &appliedAt); err != nil {
-			return nil, fmt.Errorf("read recorded timestamp: %w", err)
+			return fmt.Errorf("read recorded timestamp: %w", err)
+		}
+
+		if _, duplicate := receipts[name]; duplicate {
+			return fmt.Errorf("duplicate migration receipt: %s", name)
 		}
 
 		receipts[name] = appliedAt.UTC()
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read migration receipt set: %w", err)
+		return fmt.Errorf("read migration receipt set: %w", err)
 	}
 
-	return receipts, nil
+	return nil
 }
 
 func (r release) applySuffix(ctx context.Context, tx pgx.Tx, first int) error {
@@ -48,17 +52,20 @@ func (r release) applySuffix(ctx context.Context, tx pgx.Tx, first int) error {
 			return fmt.Errorf("lock original receipts: %w", err)
 		}
 
-		original, err := readReceipts(ctx, tx)
-		if err != nil {
+		if err := expected.load(ctx, tx); err != nil {
 			return err
 		}
-
-		expected = original
 	}
+
+	actual := make(receiptSet, len(expected)+len(r.names)-first)
 
 	for _, name := range r.names[first:] {
 		if err := r.execute(ctx, tx, name); err != nil {
 			return err
+		}
+
+		if err := actual.verify(ctx, tx, expected); err != nil {
+			return fmt.Errorf("verify receipts after %s: %w", name, err)
 		}
 
 		var appliedAt time.Time
