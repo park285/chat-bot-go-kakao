@@ -77,12 +77,19 @@ func (r release) applySuffix(ctx context.Context, tx pgx.Tx, first int) error {
 		expected[name] = appliedAt.UTC()
 	}
 
-	actual, err := readReceipts(ctx, tx)
-	if err != nil {
+	return actual.verify(ctx, tx, expected)
+}
+
+func (receipts receiptSet) verify(ctx context.Context, tx pgx.Tx, expected receiptSet) error {
+	if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+		return fmt.Errorf("resolve deferred constraints: %w", err)
+	}
+
+	if err := receipts.load(ctx, tx); err != nil {
 		return err
 	}
 
-	if !maps.Equal(expected, actual) {
+	if !maps.Equal(expected, receipts) {
 		return errors.New("executed migrations modified original receipts")
 	}
 

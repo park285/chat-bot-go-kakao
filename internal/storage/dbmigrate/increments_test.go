@@ -187,10 +187,16 @@ func (f incrementFixture) assertNextStepNotStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	apply, _ := candidate(t, seedIncrement+` UPDATE public.schema_migrations SET applied_at = applied_at - interval '1 second';`,
-		`SELECT nextval('public.next_step_probe');`)
-	if err := apply(ctx, f.db); err == nil || !strings.Contains(err.Error(), firstIncrement) {
-		t.Fatalf("first increment failed to reject the changed ledger: %v", err)
+	for _, change := range []string{
+		`UPDATE public.schema_migrations SET applied_at = applied_at - interval '1 second';`,
+		`CREATE TABLE public.step_parent (id int PRIMARY KEY);
+CREATE TABLE public.step_child (id int REFERENCES public.step_parent DEFERRABLE INITIALLY DEFERRED);
+INSERT INTO public.step_child VALUES (1);`,
+	} {
+		apply, _ := candidate(t, seedIncrement+change, `SELECT nextval('public.next_step_probe');`)
+		if err := apply(ctx, f.db); err == nil || !strings.Contains(err.Error(), firstIncrement) {
+			t.Fatalf("invalid intermediate state not rejected at %s: %v", firstIncrement, err)
+		}
 	}
 
 	var called bool
