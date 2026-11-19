@@ -17,7 +17,6 @@ type stockSearchQuery struct {
 
 var stockFilterGroupPattern = regexp.MustCompile(`[(\[]([^()\[\]]+)[)\]]`)
 
-// 공식명의 별도 단어와 괄호로 명시된 구분만 읽고, 심볼이나 회사명 접미사는 분류하지 않습니다.
 func explicitStockNameFilters(name, symbol string) []string {
 	if normalizeStockName(name) == normalizeStockName(symbol) {
 		return nil
@@ -56,7 +55,6 @@ func bracketedStockFilters(query string) stockSearchQuery {
 	return result
 }
 
-// 상품 구분은 이름에서 삭제하는 장식이 아니라 공급자 메타데이터에 적용할 검색 조건입니다.
 func parseStockSearch(query string) stockSearchQuery {
 	words := strings.FieldsFunc(strings.Map(normalizeStockRune, query), func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("()[]", r) })
 
@@ -71,7 +69,6 @@ func parseStockSearch(query string) stockSearchQuery {
 		result.terms = append(result.terms, stockSearchKey(word))
 	}
 
-	// ETN처럼 상품 구분어 자체가 심볼인 경우에도 거래소를 덧붙여 조회할 수 있습니다.
 	if len(result.terms) == 0 {
 		for index, word := range words {
 			if !slices.ContainsFunc(catalogMarkets, func(market tossinvest.Market) bool {
@@ -176,7 +173,6 @@ func (s catalogStock) matchesShareClass(filter string) bool {
 		return false
 	}
 
-	// 미국 장외 우선주도 일반 STOCK/commonShare=true로 내려올 수 있어 공식명의 명시적 구분을 먼저 봅니다.
 	preferred, common := slices.Contains(s.nameFilters, "우선주"), slices.Contains(s.nameFilters, "보통주")
 	if preferred || common {
 		return preferred != common && preferred == (filter == "우선주")

@@ -38,7 +38,6 @@ const (
 	promptTimeContextLayout = "2006-01-02 15:04"
 )
 
-// NewStructuredComposer는 질문 답변용 structured output 프롬프트를 조립한다.
 func NewStructuredComposer(prompts *prompt.Store, guard Guard, logger *slog.Logger) *Composer {
 	return &Composer{prompts: prompts, guard: guard, logger: logger}
 }

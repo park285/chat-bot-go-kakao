@@ -9,8 +9,6 @@ import (
 	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
-// ClearReply는 delivered reply를 body가 제거된 durable finalized tombstone으로 전이한다.
-//
 //nolint:wsl_v5,nlreturn // 입력 검증 뒤 terminal 전이 결과를 확인한다.
 func (r *Repository) ClearReply(ctx context.Context, canonicalMessageID string) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
@@ -27,7 +25,6 @@ func (r *Repository) ClearReply(ctx context.Context, canonicalMessageID string) 
 	return nil
 }
 
-// PrepareSessionDeletion은 outbox를 변경하지 않고 managed session의 삭제 차단 상태만 준비한다.
 func (r *Repository) PrepareSessionDeletion(ctx context.Context, sessionID string) error {
 	updated, err := r.mutateSessionDeletion(ctx, sessionID, prepareSessionDeletionSQL, "prepare session deletion")
 	if err != nil {
@@ -41,8 +38,6 @@ func (r *Repository) PrepareSessionDeletion(ctx context.Context, sessionID strin
 	return nil
 }
 
-// CommitSessionDeletion은 Catalog 삭제가 확인된 뒤 outbox scrub과 deleted 전이를 원자적으로 확정한다.
-//
 //nolint:wsl_v5 // session별 advisory lock과 삭제 commit을 같은 transaction에 둔다.
 func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string) (err error) {
 	sessionID = strings.TrimSpace(sessionID)
@@ -78,7 +73,6 @@ func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string
 	return nil
 }
 
-// AbortSessionDeletion은 Catalog에 대상이 남아 있음이 확인된 삭제의 pending tombstone만 제거한다.
 func (r *Repository) AbortSessionDeletion(ctx context.Context, sessionID string) error {
 	_, err := r.mutateSessionDeletion(ctx, sessionID, abortSessionDeletionSQL, "abort session deletion")
 	if err != nil {

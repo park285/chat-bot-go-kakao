@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// 키 목록은 load_*.go가 strict envutil 파서로 읽는 설정 전부다.
 func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 	invalidByKind := []struct {
 		kind  string
@@ -29,7 +28,6 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 			"ADMIN_ENABLED", "VALKEY_DISABLE_CACHE", "GUARD_ENABLED", "GUARD_ESCALATION_ENABLED", "TOSSINVEST_ENABLED",
 			"IMAGE_QUOTA_DISABLED", "AI_BREAKER_ENABLED",
 		}},
-		// Go duration 단위가 아닌 접미사는 time.ParseDuration이 거부하는 흔한 설정 실수다.
 		{kind: "duration", value: "30sec", keys: []string{
 			"READY_CACHE_TTL", "READY_TIMEOUT", "ADMIN_RATE_WINDOW", "ADMIN_AUDIT_RETENTION",
 			"GUARD_CACHE_TTL", "GUARD_ESCALATION_WINDOW", "GUARD_ESCALATION_BASE_MUTE", "GUARD_ESCALATION_MAX_MUTE",
@@ -62,8 +60,6 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 	}
 }
 
-// db-migrate(role "database")도 applySharedRuntimeEnvConfig를 먼저 실행하므로 migrator env의 shared typed 키가 잘못되면 DB 연결 전에 거절해야
-// 한다.
 func TestLoadDatabaseMigrateRejectsUnparsableSharedTypedEnvValues(t *testing.T) {
 	invalidByKind := []struct {
 		kind  string

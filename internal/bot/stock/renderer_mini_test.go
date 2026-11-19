@@ -40,7 +40,6 @@ func TestMiniPriceColorsGainsAndLossesAcrossBaseline(t *testing.T) {
 			assert.Equal(t, test.positive, countColor(decoded, rgba(cardTheme.positive)) > 20)
 			assert.Equal(t, test.negative, countColor(decoded, rgba(cardTheme.negative)) > 20)
 
-			// 손익 양쪽을 오가는 자료의 기준선은 중앙에 있으며, 반대쪽에 색이 번지면 안 됩니다.
 			if test.positive && test.negative {
 				for y := range 110 {
 					for x := range 240 {

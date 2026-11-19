@@ -57,7 +57,6 @@ func extractAnswerBody(raw string) string {
 	return trimmed
 }
 
-// 교정에 성공하면 두 호출의 사용량을 합산한 결과와 마지막으로 보낸 요청을 돌려준다.
 func (e GenerationEngine) correctPromiseOnly(
 	ctx context.Context,
 	req *ai.CompletionRequest,
@@ -108,7 +107,6 @@ func (e GenerationEngine) correctPromiseOnly(
 		return ai.CompletionResult{}, nil, checkErr
 	}
 
-	// 첫 호출도 과금됐으므로 staged usage와 일일 사용량에 두 호출을 함께 남긴다.
 	corrected.Usage = answer.Usage.Plus(corrected.Usage)
 
 	return corrected, &correctedReq, nil

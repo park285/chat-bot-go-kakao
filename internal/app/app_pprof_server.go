@@ -9,7 +9,6 @@ import (
 )
 
 func newPprofListener(cfg *config.Config, authorizer *admin.Authorizer) *http.Server {
-	// crosscutting:allow pprof mux 전체를 아래 admin.Authorizer와 rate limiter로 감싸며, 활성화 시 admin token도 설정 검증에서 강제한다
 	mux := http.NewServeMux()
 	mux.HandleFunc("/debug/pprof/", pprof.Index)
 	mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
@@ -18,9 +17,8 @@ func newPprofListener(cfg *config.Config, authorizer *admin.Authorizer) *http.Se
 	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
 
 	return &http.Server{
-		Addr:    cfg.PprofListenAddr,
-		Handler: authorizer.Wrap(admin.RoleAdmin, mux),
-		// /debug/pprof/profile?seconds=N은 N초 동안 응답을 블로킹하므로 Write/ReadTimeout을 0으로 두지 않으면 프로파일이 중간에 끊긴다.
+		Addr:              cfg.PprofListenAddr,
+		Handler:           authorizer.Wrap(admin.RoleAdmin, mux),
 		ReadHeaderTimeout: cfg.HTTPReadHeaderTimeout,
 	}
 }

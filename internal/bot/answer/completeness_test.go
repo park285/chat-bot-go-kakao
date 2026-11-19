@@ -188,13 +188,11 @@ func TestHandleAskFillsUsageForCorrectedAnswer(t *testing.T) {
 
 	ctrl.HandleAsk(t.Context(), testMeta(), "최신 정보를 알려줘")
 
-	// 첫 호출도 과금됐으므로 두 호출의 사용량을 필드별로 합산해 기록한다.
 	want := ai.TokenUsage{InputTokens: inputTokens, OutputTokens: 10, CachedInput: 7, ReasoningOutput: 5}
 	if sessions.appendCalls != 1 || sessions.lastUsage != want {
 		t.Fatalf("stored usage = %#v, want %#v, append calls=%d", sessions.lastUsage, want, sessions.appendCalls)
 	}
 
-	// 생성 전 preflight가 한 번 세고, 입력 토큰은 실제로 마지막에 보낸 교정 요청으로 센다.
 	if len(counted) != 2 || !messagesContain(counted[1].Messages, "이전 출력은 미래 행동 약속뿐") {
 		t.Fatalf("counted requests = %#v, want the preflight and then the corrective request", counted)
 	}

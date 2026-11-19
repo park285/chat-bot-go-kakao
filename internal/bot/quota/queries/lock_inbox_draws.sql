@@ -1,5 +1,3 @@
--- 호출 transaction이 잠근 inbox 행의 draw를 잠근다. 다른 transaction이 잡은 draw와 lease가 살아 있는
--- reserved·provider_started draw는 blocked로 돌려 이번 inbox 회수에서 빼게 한다.
 WITH locked AS MATERIALIZED (
     SELECT message_id, state, claim_expires_at
     FROM draw_operations

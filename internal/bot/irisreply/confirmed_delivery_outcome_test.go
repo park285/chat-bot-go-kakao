@@ -97,11 +97,9 @@ func TestConfirmedReplyRecognizesOnlyValidatedClientRequestIDConflictCodes(t *te
 		wantRequests  int32
 	}{
 		{name: "payload mismatch", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, wantConflict: true, retryAttempts: 1, wantRequests: 1},
-		// FAILED는 pre-handoff 실패라 재발급 사다리를 다 쓴 뒤에야 terminal로 종결한다.
 		{name: "failed", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDFailed, wantConflict: true, retryAttempts: 1, wantRequests: 3},
 		{name: "outcome unknown", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDOutcomeUnknown, wantConflict: true, retryAttempts: 1, wantRequests: 1},
 		{name: "already exists", statusCode: http.StatusConflict, code: iris.HTTPErrorCodeClientRequestIDAlreadyExists, wantConflict: true, retryAttempts: 1, wantRequests: 1},
-		// code가 없거나 계약 밖인 409는 재전송하지 않고 결과 불명으로 끝난다.
 		{name: "unknown", statusCode: http.StatusConflict, code: "UNRECOGNIZED_CONFLICT", retryAttempts: 2, wantRequests: 1},
 		{name: "missing", statusCode: http.StatusConflict, retryAttempts: 2, wantRequests: 1},
 		{name: "known code under service unavailable", statusCode: http.StatusServiceUnavailable, code: iris.HTTPErrorCodeClientRequestIDPayloadMismatch, retryAttempts: 2, wantRequests: 2},

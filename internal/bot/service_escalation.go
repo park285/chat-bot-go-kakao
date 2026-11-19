@@ -33,7 +33,6 @@ func newEscalationController(tracker abuse.Tracker, metrics botMetrics, logger *
 	return escalationController{tracker: tracker, metrics: metrics, logger: logger}
 }
 
-// 사용자를 특정할 수 없으면 빈 문자열을 돌려 에스컬레이션을 건너뛴다.
 func escalationKey(meta *types.MessageContext) string {
 	if meta == nil {
 		return ""
@@ -52,8 +51,6 @@ func escalationKey(meta *types.MessageContext) string {
 	return roomID + "/" + userID
 }
 
-// rejectIfMuted는 임시 mute된 사용자의 명령을 조용히 무시한다. 매번 응답하면 mute 자체가
-// 스팸 증폭이 되므로 응답 없이 ignore로만 집계한다. Valkey 오류는 fail-open(정상 사용자 보호).
 func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.MessageContext) bool {
 	key := escalationKey(meta)
 	if key == "" {
@@ -78,7 +75,6 @@ func (e escalationController) rejectIfMuted(ctx context.Context, meta *types.Mes
 	return true
 }
 
-// 백엔드 오류 시에도 차단하지 않는 fail-open 정책이다.
 func (e escalationController) recordViolation(ctx context.Context, meta *types.MessageContext) {
 	key := escalationKey(meta)
 	if key == "" {

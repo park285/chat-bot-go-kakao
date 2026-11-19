@@ -50,7 +50,6 @@ func (s *Service) handleAskUsageCommand(ctx context.Context, meta *types.Message
 	}
 }
 
-// 창 확인이 Valkey 오류로 실패하면 throttled로 세지 않고 경고 로그를 남긴 뒤 전체 plaintext 도움말을 보낸다.
 func allowQuestionHelpCards(ctx context.Context, s *Service, meta *types.MessageContext) bool {
 	if meta == nil {
 		return false

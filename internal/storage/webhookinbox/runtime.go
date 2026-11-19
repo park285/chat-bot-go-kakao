@@ -20,7 +20,6 @@ import (
 
 var errMaintenanceDeadline = errors.New("webhook inbox maintenance deadline exceeded")
 
-// Runtime은 HTTP admission과 durable inbox consumer를 하나의 수명으로 묶는다.
 type Runtime struct {
 	store         Store
 	downstream    Dispatcher
@@ -53,13 +52,11 @@ type Runtime struct {
 	outcomes    map[workerpool.JobOutcome]uint64
 	transitions map[TransitionKind]uint64
 	deadReasons map[DeadReason]uint64
-	// DB의 공유 eligible snapshot과 별개인, claim 후 handler 시작 전의 로컬 소유 항목이다.
-	buffered map[int64]time.Time
+	buffered    map[int64]time.Time
 }
 
 var _ webhook.MessageAdmitter = (*Runtime)(nil)
 
-// NewRuntime은 durable inbox consumer를 시작한다.
 func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg RuntimeConfig) (*Runtime, error) {
 	if store == nil {
 		return nil, errors.New("webhook inbox store is required")
@@ -93,17 +90,15 @@ func NewRuntime(parent context.Context, store Store, downstream Dispatcher, cfg 
 
 	runCtx, cancel := context.WithCancel(parent)
 	runtime := &Runtime{
-		store:      store,
-		downstream: downstream,
-		config:     cfg,
-		policy:     policy,
-		logger:     cfg.Logger,
-		cancel:     cancel,
-		stopped:    runCtx.Done(),
-		failed:     make(chan struct{}),
-		done:       make(chan struct{}),
-		// maintenance는 claim loop와 별도 goroutine에서 돈다. 회수·sweep SQL은 SKIP LOCKED와 claim token
-		// fencing으로 claim과 동시에 실행해도 같은 행을 두 번 소유하지 않는다.
+		store:           store,
+		downstream:      downstream,
+		config:          cfg,
+		policy:          policy,
+		logger:          cfg.Logger,
+		cancel:          cancel,
+		stopped:         runCtx.Done(),
+		failed:          make(chan struct{}),
+		done:            make(chan struct{}),
 		maintenanceDone: make(chan struct{}),
 		samplerDone:     make(chan struct{}),
 		wake:            make(chan struct{}, 1),
@@ -175,7 +170,6 @@ func (r *Runtime) Err() error {
 	return r.failure
 }
 
-// AdmitMessage는 inbox commit 성공 여부를 Iris HTTP 응답에 직접 연결한다.
 func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message, body []byte) error {
 	if r == nil || r.store == nil {
 		return errors.New("webhook inbox runtime unavailable")
@@ -229,7 +223,6 @@ func (r *Runtime) AdmitMessage(ctx context.Context, message *webhook.Message, bo
 	return nil
 }
 
-// CloseContext는 claim을 멈춘 뒤 queued drop/finalize와 in-flight cancellation을 완료한다.
 func (r *Runtime) CloseContext(ctx context.Context) error {
 	if r == nil {
 		return nil
@@ -315,8 +308,6 @@ func (r *Runtime) poll(ctx context.Context) {
 
 	r.snapshotMu.Unlock()
 
-	// Claim이 오류를 반환해도 함께 돌아온 항목은 claim.sql의 UPDATE ... RETURNING으로
-	// 이미 processing이 확정된 상태다. 여기서 버리면 lease 만료까지 정지한다.
 	for index := range claim.Items {
 		r.submit(ctx, claim.Items[index])
 	}
@@ -328,7 +319,6 @@ func (r *Runtime) maintenanceInterval() time.Duration {
 	return min(30*time.Second, r.policy.Lease/3)
 }
 
-// DB가 느려 cleaner가 예산을 다 써도 claim과 wake 처리는 멈추지 않는다.
 func (r *Runtime) maintain(ctx context.Context) {
 	ticker := time.NewTicker(r.maintenanceInterval())
 

@@ -20,8 +20,6 @@ func loadQuestionReply(ctx context.Context, s *Service, meta *types.MessageConte
 	return staged, found, nil
 }
 
-// resumeQuestionPreparationNotice는 source·session 해석이 바뀌기 전에 이미 선택된 notice만 복원한다.
-// Answer와 no-row는 기존 image/text 경로가 guard와 session 해석을 마친 뒤 다시 조회한다.
 func resumeQuestionPreparationNotice(
 	ctx context.Context,
 	s *Service,

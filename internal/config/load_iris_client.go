@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// LoadIrisClient는 다른 봇 자격을 읽지 않고 송신용 Iris 설정만 불러온다.
 func LoadIrisClient() (*IrisClientConfig, error) {
 	cfg := &Config{}
 	if err := loadIrisClientEnvConfig(cfg); err != nil {

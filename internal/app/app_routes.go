@@ -23,7 +23,6 @@ const (
 )
 
 func (a *App) routes() http.Handler {
-	// crosscutting:allow webhook 경로는 webhook handler의 HMAC 검증으로, admin 경로는 admin.Authorizer로 보호된다
 	mux := http.NewServeMux()
 	mux.Handle(webhook.PathWebhook, a.webhook)
 
@@ -41,8 +40,6 @@ func (a *App) routes() http.Handler {
 		}
 
 		mux.Handle("/admin/", admin.NewHandlerWithAuthorizer(a.adminAuthorizer, a.startedAt, func(ctx context.Context) admin.StatusResponse {
-			// /ready/runtime과 같은 cache·시간 예산을 써서 console 관측 주기마다 의존성을 직접 호출하지 않고,
-			// 멈춘 의존성 하나가 응답을 console GET 예산 밖으로 밀어내지 않게 한다.
 			checkCtx, cancel := context.WithTimeout(ctx, a.cfg.ReadyTimeout)
 			defer cancel()
 
@@ -171,7 +168,6 @@ type irisPinger interface {
 	Ping(context.Context) error
 }
 
-// 갱신 주기 확인과 HTTP read-through가 동시에 확인할 수 있으므로 전환 판단과 로그를 한 잠금 안에서 해, 마지막 로그가 실제 상태와 어긋나지 않게 한다.
 type irisReadyState struct {
 	mu       sync.Mutex
 	failing  bool
@@ -226,7 +222,6 @@ func logIrisReadyFailure(logger *slog.Logger, err error) {
 	}
 }
 
-// SDK Ping은 재시도·로그를 하지 않으므로 실패 원인은 여기서 남기고, 재시도 없이 다음 readiness 갱신 주기가 다시 확인한다.
 func irisReadyProbe(client irisPinger, logger *slog.Logger, state *irisReadyState) func(context.Context) bool {
 	return func(ctx context.Context) bool {
 		if client == nil {

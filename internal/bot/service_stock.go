@@ -22,7 +22,6 @@ type StockCardGenerator interface {
 var errStockImageDeliveryUnknown = errors.New("stock image delivery outcome is unknown")
 
 func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	// 주식 응답은 항상 대화방 루트로 보내며, 원본 수신 컨텍스트와 실행 경계는 유지합니다.
 	meta = cloneMessageContext(meta)
 	meta.ThreadRepliesKnown = true
 	meta.ThreadRepliesEnabled = false
@@ -57,7 +56,6 @@ func (s *Service) handleStockCommand(ctx context.Context, meta *types.MessageCon
 			s.logger.Warn("stock_command_delivery_failed", slog.Any("error", err), slog.String("room", stockRoomID(jobMeta)))
 
 			if errors.Is(err, errStockImageDeliveryUnknown) {
-				// 이미지 전송 오류는 사용자가 카드를 받았는지 확정하지 못하므로 draw와 같이 manual_review로 보낸다.
 				webhookinbox.ReportProcessingUnknown(jobCtx)
 			} else {
 				webhookinbox.ReportProcessingFailure(jobCtx)

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -574,7 +575,7 @@ func writeDelayedImageGenerationEvents(t *testing.T, w http.ResponseWriter, dela
 	}
 
 	flusher.Flush()
-	time.Sleep(delay)
+	synctest.Sleep(delay)
 
 	if _, err := w.Write([]byte(
 		"event: response.output_item.done\n" +
@@ -724,4 +725,20 @@ func newTestClient(tb testing.TB, baseURL, apiKey, model, reasoningEffort string
 	}
 
 	return client
+}
+
+func dialInMemoryImageServer(t *testing.T, client *http.Client, server *httptest.Server) {
+	t.Helper()
+
+	transport, ok := client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("image client transport = %T", client.Transport)
+	}
+
+	serverTransport, ok := server.Client().Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("test server transport = %T", server.Client().Transport)
+	}
+
+	transport.DialContext = serverTransport.DialContext
 }

@@ -15,7 +15,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 )
 
-// 과금되는 OpenAI Responses 실호출 smoke다. 앱과 같은 공식 endpoint에 직접 요청한다.
 func TestOpenAIResponsesLiveSmoke(t *testing.T) {
 	if !llmlive.Enabled("RUN_OPENAI_LIVE_SMOKE") {
 		t.Skip("set RUN_OPENAI_LIVE_SMOKE=true to run billed OpenAI Responses live smoke")

@@ -61,7 +61,6 @@ func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRun
 		return result, fmt.Errorf("build bot core: %w", err)
 	}
 
-	// 오류여도 Service를 돌려줘야 호출자가 이미 시작한 worker를 닫는다.
 	result = builtBotRuntime{Analytics: in.Analytics, Service: service, IrisClient: clients.IrisClient}
 
 	result.Handler, err = bot.NewKakaoFeedEventHandler(in.Logger, in.Metrics, bot.NewIrisMessageHandler(service))

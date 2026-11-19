@@ -119,7 +119,6 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 	return nil
 }
 
-// 관리 표면(HTTP admin·/ready/runtime·pprof·채팅 명령)은 여기서 한 번 만든 Authorizer의 한도와 감사 로그를 함께 쓴다.
 func newBootstrappedApp(cfg *config.Config, runtime *runtimekit.RuntimeBootstrap) *App {
 	return &App{
 		cfg: cfg, logger: runtime.Logger, logCloser: runtime.LogCloser, metrics: runtime.Metrics,

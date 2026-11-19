@@ -19,7 +19,6 @@ const (
 	maxPruneBatches = 4
 )
 
-// 오류에는 대상 이름이 담겨 있어야 한다.
 type PruneTarget func(ctx context.Context, before time.Time, limit int) (int64, error)
 
 type PruneRotation struct {
@@ -29,13 +28,10 @@ type PruneRotation struct {
 	cursor int
 }
 
-// targets 순서가 회전의 기준 순서다.
 func NewPruneRotation(targets ...PruneTarget) *PruneRotation {
 	return &PruneRotation{targets: targets}
 }
 
-// 돌려준 최댓값이 limit이면 남은 행이 있을 수 있다는 포화 신호다. 대상 하나가 실패하면 뒤 대상은 실행하지 않고
-// 그때까지의 최댓값과 오류를 돌려준다.
 func (r *PruneRotation) PruneBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
 	if before.IsZero() {
 		return 0, errors.New("prune boundary is required")
@@ -61,8 +57,6 @@ func (r *PruneRotation) PruneBefore(ctx context.Context, before time.Time, limit
 	return deleted, nil
 }
 
-// 각 대상은 하나의 pass 예산을 나눠 쓰고 autocommit이라, 앞쪽이 예산을 소진하면 뒤쪽은 그 pass에서 아예 실행되지
-// 않는다. 순서가 고정이면 마지막 대상이 영구히 굶는다.
 func (r *PruneRotation) nextStart() int {
 	if len(r.targets) == 0 {
 		return 0
@@ -78,19 +72,16 @@ func (r *PruneRotation) nextStart() int {
 	return start
 }
 
-// Pruner는 사용량 보존 정리 goroutine의 취소와 종료를 소유한다.
 type Pruner struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	stopOnce sync.Once
 }
 
-// PruneSaturationObserver는 bounded pass가 전부 찼을 때만 호출한다.
 type PruneSaturationObserver interface {
 	ObserveQuestionUsagePruneSaturation()
 }
 
-// 반환된 Pruner의 Stop을 소유자가 호출해야 한다.
 func (d *State) StartPruner(logger *slog.Logger, observer PruneSaturationObserver, interval time.Duration) *Pruner {
 	if d == nil || d.Retention == nil || d.RetentionDays < 1 || interval <= 0 {
 		return nil
@@ -168,7 +159,6 @@ func (d *State) ExecutePrunePass(parent context.Context, now time.Time, logger *
 	return nil
 }
 
-// 반복 호출과 nil receiver는 안전하다.
 func (l *Pruner) Stop(ctx context.Context) error {
 	if l == nil {
 		return nil

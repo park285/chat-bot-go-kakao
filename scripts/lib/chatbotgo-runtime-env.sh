@@ -182,7 +182,6 @@ require_runtime_infra_endpoints() {
   [[ -n "$database_url" ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL is required" >&2; exit 1; }
   service_url_targets "$database_url" chatbotgo-pgbouncer 6432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must target chatbotgo-pgbouncer:6432 without routing overrides" >&2; exit 1; }
   [[ -n "$username" && -n "$password_file" && -n "$ca_file" ]] || { echo "[chatbotgo-redeploy] Valkey requires username, password file and trusted CA" >&2; exit 1; }
-  # hololive-seoul에서는 ChatBotGo 자체 Valkey를 띄우지 않고 기존 Valkey HA chatbotgo 그룹을 Sentinel로만 찾는다.
   [[ "$master" == chatbotgo && -n "$addresses" && -z "$valkey_url" ]] || { echo "[chatbotgo-redeploy] select only the chatbotgo Sentinel group; direct VALKEY_URL is not supported" >&2; exit 1; }
   [[ -n "$(read_env_assignment_from_files VALKEY_SENTINEL_USERNAME "$@" || true)" && -n "$(read_env_assignment_from_files VALKEY_SENTINEL_PASSWORD_FILE "$@" || true)" ]] || { echo "[chatbotgo-redeploy] Sentinel discovery credentials are required" >&2; exit 1; }
   IFS=',' read -r -a sentinel_endpoints <<<"$addresses"
@@ -237,8 +236,6 @@ require_migration_database_endpoint() {
   CHATBOTGO_VALIDATED_MIGRATION_URL="$migration_url"
 }
 
-# 호스트에서 파일 존재를 검사하는 preflight 경로다. 컨테이너 안에서 같은 파일을 가리키는
-# bot env 렌더링의 CHATBOTGO_METRICS_AUTH_TOKEN_FILE 기본값(/run/chatbotgo/...)과 값이 다르다.
 CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
 CHATBOTGO_CONTAINER_CERTS_DIR="/run/chatbotgo/certs"
 CHATBOTGO_HOST_CERTS_DIR="/etc/stack-secrets/chatbotgo/certs"
@@ -246,17 +243,12 @@ CHATBOTGO_CONTAINER_SECRETS_DIR="/run/chatbotgo/secrets"
 CHATBOTGO_HOST_SECRETS_DIR="/etc/stack-secrets/chatbotgo/secrets"
 CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR="/run/chatbotgo/migrator"
 CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR="/etc/stack-secrets/chatbotgo/migrator"
-# chatbotgo-runtime.conf·chatbotgo-migrator.conf의 EnvironmentFile과 같은 고정 경로다. helper가 검증한 파일과
-# 컨테이너가 읽는 파일이 갈라지지 않도록 운영 override를 두지 않는다. source한 chatbotgo-redeploy.sh가 쓴다.
 # shellcheck disable=SC2034
 CHATBOTGO_BOT_ENV_FILE="/etc/stack-secrets/chatbotgo/bot.env"
 # shellcheck disable=SC2034
 CHATBOTGO_MIGRATOR_ENV_FILE="/etc/stack-secrets/chatbotgo/migrator.env"
-# 이 값은 source 이후 chatbotgo-redeploy.sh가 podman secret으로 마이그레이션 컨테이너에 명시적으로 전달한다.
 # shellcheck disable=SC2034
 CHATBOTGO_VALIDATED_MIGRATION_URL=""
-# ADMIN_TOKEN 뒤는 internal/config listOrSecretFile/mapOrSecretFile 경유 키: *_FILE 설정 시
-# shared-go envutil secretFile 강한 분기를 타므로 같은 기준으로 검사한다.
 CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
   ADMIN_TOKEN
   ADMIN_ROOM_IDS
@@ -269,8 +261,6 @@ CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
   IMAGE_QUOTA_EXEMPT_USER_IDS
   NICKNAME_HISTORY_DISPLAY_LIMITS
 )
-# envutil.String 경로라 부팅(tls 로딩)은 권한 마스크를 검사하지 않는다.
-# 부팅과 동치 기준(존재·regular·판독 가능·비어있지 않음)만 검사한다.
 CHATBOTGO_UNIT_H3_BOOT_FILES=(
   "CHATBOTGO_H3_CERT_FILE:chatbotgo-h3.crt"
   "CHATBOTGO_H3_KEY_FILE:chatbotgo-h3.key"
@@ -305,7 +295,6 @@ require_secret_file_ready() {
     return 1
   fi
 
-  # shared-go envutil secretFile와 같은 기준: owner read 필수, 0o137(실행·group write·other 전체) 금지.
   if (( (8#$mode & 8#400) == 0 || (8#$mode & 8#137) != 0 )); then
     echo "[chatbotgo-redeploy] ${key}_FILE has insecure permissions ${mode}: ${path}" >&2
     return 1
@@ -342,7 +331,6 @@ require_boot_file_ready() {
   fi
 }
 
-# bot env 렌더링과 같은 순서(shell env -> common.env -> 기본값)로 값을 정한다.
 resolve_metrics_auth_token_file() {
   local common_env_file="$1" value
 
@@ -427,7 +415,6 @@ read_validated_secret_file() {
 require_runtime_secret_files() {
   local common_env_file="$1" key path spec filename bot_visible_migration_path failures=0
 
-  # bot에 migration 권한이 노출되지 않도록 DSN은 migrator 전용 mount로만 전달한다.
   bot_visible_migration_path="${CHATBOTGO_HOST_CERTS_DIR}/database-migration-url"
   if [[ -e "$bot_visible_migration_path" || -L "$bot_visible_migration_path" ]]; then
     echo "[chatbotgo-redeploy] migration credential must not be present in the bot-visible cert directory: ${bot_visible_migration_path}" >&2
@@ -452,7 +439,6 @@ require_runtime_secret_files() {
     require_boot_file_ready "$key" "$path" || failures=$((failures + 1))
   done
 
-  # healthcheck CA는 bot이 mount한 cert directory의 고정 파일만 허용한다.
   path="${CHATBOTGO_H3_CA_CERT_FILE:-}"
   if [[ -z "$path" ]]; then
     path="$(read_env_assignment_from_files CHATBOTGO_H3_CA_CERT_FILE "$common_env_file" || true)"

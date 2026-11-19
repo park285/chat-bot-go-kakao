@@ -8,7 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
-// 생성자가 두 provider만 허용한다.
 func (c *Client) analyticsProvider() analytics.Provider {
 	if c.provider == providerDeepSeekChatCompletions {
 		return analytics.ProviderDeepSeek
@@ -50,7 +49,7 @@ func (c *Client) observeImage(ctx context.Context, req *ai.ImageGenerationReques
 	}
 
 	observation := analytics.Start(c.analyticsProvider(), c.resolvedImageGenerationModel(req), "", operation)
-	// 이미지 토큰 내역과 도구 요금을 확인하지 못한 호출은 비용 미확인을 유지합니다.
+
 	observation.AdditionalCostUnknown = true
 
 	return func(result *ai.ImageGenerationResult, resultErr error) {

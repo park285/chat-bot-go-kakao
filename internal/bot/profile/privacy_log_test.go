@@ -20,7 +20,6 @@ const (
 	privacyCanaryChatLogID = "4611686018427387904"
 )
 
-// 중앙 마스킹을 우회하는 raw JSON handler라 이 파일의 단언은 callsite 위생만 증명하고 end-to-end 로그 파이프라인 위생은 증명하지 않는다.
 func newPrivacyCapturingLogger() (*slog.Logger, *bytes.Buffer) {
 	buf := &bytes.Buffer{}
 

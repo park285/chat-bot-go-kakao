@@ -301,7 +301,6 @@ func newTransactionTestStore(t *testing.T, mini *miniredis.Miniredis) (*ValkeyDr
 	return NewValkeyDrawStateStore(client, time.Hour, slog.Default()), client
 }
 
-// markDrawStateIndexReady는 재구성 MULTI 없이 저장 MULTI 하나만 관찰하도록 빈 인덱스를 준비된 상태로 둔다.
 func markDrawStateIndexReady(t *testing.T, mini *miniredis.Miniredis) {
 	t.Helper()
 

@@ -1,11 +1,13 @@
 package media
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -110,16 +112,20 @@ func writeResponseBody(t *testing.T, w http.ResponseWriter, body []byte) {
 func TestDownloadImage_ClientTimeout(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(2 * time.Second)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
+	synctest.Test(t, func(t *testing.T) {
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(2 * time.Second)
+			w.WriteHeader(http.StatusOK)
+		}))
+		client := server.Client()
 
-	_, err := DownloadMediaWithClient(t.Context(), server.URL+"/slow.jpg", &http.Client{Timeout: 50 * time.Millisecond}, ImageContentType)
-	if err == nil {
-		t.Fatal("expected timeout error from HTTP client")
-	}
+		client.Timeout = 50 * time.Millisecond
+
+		_, err := DownloadMediaWithClient(t.Context(), server.URL+"/slow.jpg", client, ImageContentType)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("download error = %v, want client timeout", err)
+		}
+	})
 }
 
 func TestValidateImageDownloadURL(t *testing.T) {

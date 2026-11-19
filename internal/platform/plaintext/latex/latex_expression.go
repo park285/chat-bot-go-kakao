@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// 중첩 입력은 제한 안에서만 해석하고 초과하면 호출자가 식 전체의 원문을 보존한다.
 const maxMathDepth = 64
 
 type mathValue struct {
@@ -22,15 +21,13 @@ type mathValue struct {
 }
 
 type mathParser struct {
-	input     string
-	pos       int
-	leftDepth int
-	// lineBreaks는 환경 밖 최상위 식에서만 \\를 줄바꿈으로 허용한다. 환경 본문은 각 환경 규칙을 따른다.
+	input      string
+	pos        int
+	leftDepth  int
 	lineBreaks bool
 }
 
 func parseMath(input string, depth int) (mathValue, bool) {
-	// 행·열이나 명령 인자를 나누기 전에 주석을 제거해야 주석 속 구분자가 되살아나지 않는다.
 	p := mathParser{input: stripMathComments(input), lineBreaks: depth == 0}
 	value, ok := p.sequence(0, depth)
 
@@ -49,7 +46,6 @@ func (p *mathParser) sequence(stop byte, depth int) (mathValue, bool) {
 	return value, ok
 }
 
-// 입력 끝까지 읽으려면 stops를 비운다. 중위 명령 \over·\choose는 그 앞뒤 항 전체를 한 분수로 묶는다.
 func (p *mathParser) sequenceUntil(stops string, depth int) (mathValue, byte, bool) {
 	if depth > maxMathDepth {
 		return mathValue{}, 0, false
@@ -115,7 +111,6 @@ func (t *mathTerms) add(atom mathValue) bool {
 		return true
 	}
 
-	// 식 시작이나 관계·연산 기호 뒤의 부호는 단항이므로 피연산자에 붙인다.
 	if signAtom(atom) && t.previous.atoms == 0 {
 		atom.text = strings.TrimSpace(atom.text)
 	}
@@ -208,7 +203,6 @@ func stripMathComments(input string) string {
 				i++
 			}
 
-			// 주석은 개행까지 지운다. 단, 이미 끝난 제어어에 다음 줄의 문자가 붙어서는 안 된다.
 			if controlWord && i+1 < len(input) && isCommandLetter(input[i+1]) {
 				output.WriteByte(' ')
 
@@ -229,7 +223,6 @@ func mathAtomSeparator(previous, current mathValue) string {
 		return separator
 	}
 
-	// 괄호를 생략한 근호 뒤에 문자가 붙으면 근호 안으로 읽히므로 곱셈점을 둔다.
 	if previous.radical && current.atoms > 0 && current.text != "" {
 		if first, _ := utf8.DecodeRuneInString(current.text); unicode.IsLetter(first) || unicode.IsDigit(first) {
 			return " · "
@@ -260,7 +253,6 @@ func (p *mathParser) atom(depth int) (mathValue, bool) {
 	case '\\':
 		return p.command(depth)
 	case '(', '[':
-		// 반열린구간 [0, 1)·(0, 1]처럼 여는 괄호와 다른 괄호로 닫힐 수 있다.
 		value, closed, ok := p.sequenceUntil(")]", depth+1)
 
 		value.text = string(char) + value.text + string(closed)
@@ -279,7 +271,6 @@ func (p *mathParser) atom(depth int) (mathValue, bool) {
 	case '}', '^', '_', '$', '#', '\x00':
 		return mathValue{}, false
 	case '&':
-		// 환경 없이 쓴 정렬 표시는 화면 평문에서 위치 의미가 없다.
 		return mathValue{}, true
 	case '~':
 		return mathValue{text: " "}, true
@@ -342,7 +333,6 @@ func (p *mathParser) argument(depth int) (mathValue, bool) {
 		return p.sequence('}', depth+1)
 	}
 
-	// 중괄호가 없으면 숫자 묶음도 TeX 토큰 하나만 인자로 소비한다.
 	if p.input[p.pos] >= '0' && p.input[p.pos] <= '9' {
 		char := p.input[p.pos : p.pos+1]
 		p.pos++
@@ -417,8 +407,6 @@ func startsWithAny(value, chars string) bool {
 	return strings.ContainsRune(chars, first)
 }
 
-// PercentIsLiteral은 숫자 바로 뒤 %를 TeX 주석이 아닌 백분율 기호로 볼지 판정한다.
-// 같은 줄의 나머지가 비었거나 closeMarker로 수식이 같은 줄에서 닫히면, 주석으로 읽을 때 기호나 닫는 구분자가 사라진다.
 func PercentIsLiteral(input string, index int, closeMarker string) bool {
 	if index == 0 || input[index-1] < '0' || input[index-1] > '9' {
 		return false

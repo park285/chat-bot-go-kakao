@@ -9,7 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// ErrSessionTargetBusy는 관리 대상의 잠금을 이미 다른 작업이 점유해 세션을 바꾸지 않고 거절했음을 뜻한다.
 var ErrSessionTargetBusy = errors.New("session target busy")
 
 func (s Controller) sessionTarget(meta *types.MessageContext) (types.MessageContext, error) {
@@ -35,8 +34,6 @@ func (s Controller) sessionTarget(meta *types.MessageContext) (types.MessageCont
 	return target, nil
 }
 
-// SnapshotTarget은 잠금 없이 owner 포인터를 해석해 활성 세션 ID를 채운 대상을 돌려준다. 조회는 포인터를 바꾸지
-// 않으므로 순간 snapshot이면 충분하고, 대상 사용자의 질문 잠금과 경쟁하지 않는다. 활성 세션이 없으면 빈 ID다.
 func (s Controller) SnapshotTarget(ctx context.Context, meta *types.MessageContext) (types.MessageContext, error) {
 	target, err := s.sessionTarget(meta)
 	if err != nil {
@@ -50,7 +47,6 @@ func (s Controller) SnapshotTarget(ctx context.Context, meta *types.MessageConte
 	return target, nil
 }
 
-// withSessionTarget는 owner 선택과 세션 변경을 같은 잠금 안에서 수행한다. 새 세션을 만들거나 활성 포인터를 전환하지 않는다.
 func (s Controller) withSessionTarget(ctx context.Context, meta *types.MessageContext, operation func(context.Context, *types.MessageContext) error) error {
 	target, err := s.sessionTarget(meta)
 	if err != nil {
@@ -73,7 +69,6 @@ func (s Controller) withSessionTarget(ctx context.Context, meta *types.MessageCo
 		return nil
 	}
 
-	// 질문 append가 끝나기 전에 reset하거나 owner 포인터 변경과 섞이지 않는다.
 	releaseAsk, err := s.Deps.Runtime.AcquireTargetLock(ctx, &target, types.LockScopeAsk)
 	if err != nil {
 		return fmt.Errorf("session target ask: %w", err)
@@ -86,7 +81,6 @@ func (s Controller) withSessionTarget(ctx context.Context, meta *types.MessageCo
 
 func (s Controller) ResetTarget(ctx context.Context, meta *types.MessageContext) error {
 	return s.withSessionTarget(ctx, meta, func(ctx context.Context, target *types.MessageContext) error {
-		// draw/image는 작업 종료 시 세션을 append할 수 있어 reset과 함께 배제한다.
 		releaseDraw, err := s.Deps.Runtime.AcquireTargetLock(ctx, target, types.LockScopeDraw)
 		if err != nil {
 			return fmt.Errorf("session target draw: %w", err)

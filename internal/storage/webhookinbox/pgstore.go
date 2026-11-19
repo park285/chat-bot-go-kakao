@@ -60,12 +60,8 @@ func (r *Repository) inTransaction(ctx context.Context, run func(pgx.Tx, *pgstor
 	return nil
 }
 
-// claimReleaseTimeout은 runtime에 넘기지 못한 claim을 반납하는 상한이다. 호출 context가 취소된 뒤에도
-// 반납해야 같은 ordering key가 lease 만료까지 막히지 않으므로 별도 기한을 둔다.
 const claimReleaseTimeout = 5 * time.Second
 
-// Claim은 준비된 inbox 행을 claim하고 Iris 원본 본문을 Message로 복원한다. ClaimBatch 문 뒤의 오류나 후속 단계
-// 실패에서도 Items로 돌려주는 항목은 processing으로 남기고, 나머지 claim만 같은 token으로 반납한다.
 func (r *Repository) Claim(ctx context.Context, limit int) (ClaimResult, error) {
 	if r == nil || r.pool == nil {
 		return ClaimResult{}, errors.New("webhook inbox repository unavailable")
@@ -141,8 +137,6 @@ func (r *Repository) decodeClaims(ctx context.Context, claims []pgstore.InboxCla
 	return result, nil
 }
 
-// releaseUnreturnedClaims는 이번 claim token이 소유한 행 가운데 runtime에 넘길 항목을 제외하고 반납한다.
-// 넘길 항목을 keep에서 빠뜨리면 다른 poll이 같은 메시지를 다시 처리해 답장이 두 번 나가므로 Items 전체를 넘긴다.
 func (r *Repository) releaseUnreturnedClaims(ctx context.Context, core *pgstore.Store, token string, kept []Item) error {
 	if token == "" {
 		return nil
@@ -185,7 +179,6 @@ func (r *Repository) requireClaimMetadata(ctx context.Context, ids []int64) erro
 	return nil
 }
 
-// RecoverExpiredClaims는 lease_until이 now(Go 시계)와 DB now() 중 이른 시각보다 앞선 processing 행을 회수한다.
 func (r *Repository) RecoverExpiredClaims(ctx context.Context, now time.Time, maxAttempts, limit int) (RecoveryResult, error) {
 	if r == nil || r.pool == nil {
 		return RecoveryResult{}, errors.New("webhook inbox repository unavailable")

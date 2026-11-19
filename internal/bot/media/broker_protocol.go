@@ -9,7 +9,6 @@ import (
 	"github.com/park285/iris-client-go/v5/webhook"
 )
 
-// MediaRef는 webhook에서 받은 인증 대상 identity 전체를 보존하는 media capability다.
 type MediaRef struct {
 	Version            int    `json:"version"`
 	MessageID          string `json:"messageId"`
@@ -116,7 +115,6 @@ func (ref *MediaRef) chunkRequest(offset int64) iris.MediaChunkRequest {
 	}
 }
 
-// ChunkResponse는 Iris의 canonical media chunk JSON만 표현한다.
 type ChunkResponse struct {
 	ChunkBase64 string
 	TotalLength int64
@@ -182,7 +180,6 @@ func (response *ChunkResponse) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Media는 조립과 integrity 검사를 마친 media blob이다.
 type Media struct {
 	Data      []byte
 	MIMEType  string
@@ -190,8 +187,6 @@ type Media struct {
 	Total     int64
 }
 
-// ValidateImage는 generic media 조립 결과를 vision 입력으로 승격할 때만 호출한다.
-// Type=18 조립 자체는 파일 consumer가 사용할 수 있도록 MIME과 magic 검사를 포함하지 않는다.
 func (blob Media) ValidateImage() error {
 	mimeType, err := normalizeMIME(blob.MIMEType)
 	if err != nil || !supportedImageMIME(mimeType) || !validImageMagic(mimeType, blob.Data) {

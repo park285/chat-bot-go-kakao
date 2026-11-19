@@ -91,7 +91,6 @@ func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRe
 	return generationRequest{model: model, contents: contents, config: config, videos: videos}, nil
 }
 
-// Vertex v1은 mediaProcessing을 지원하지 않아 agentic 요청의 생성·집계에 v1beta1을 쓴다.
 func (c *Client) requestHTTPOptions(agenticVideo bool) *genai.HTTPOptions {
 	if agenticVideo && c.provider == providerVertex {
 		return &genai.HTTPOptions{APIVersion: vertexAgenticVideoAPIVersion}
@@ -100,8 +99,6 @@ func (c *Client) requestHTTPOptions(agenticVideo bool) *genai.HTTPOptions {
 	return nil
 }
 
-// Vertex countTokens는 part 단위 해상도를 반영하지 않아 생성·집계 모두 요청 단위 LOW를 쓴다.
-// 같은 요청의 이미지에도 적용된다.
 func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution {
 	if len(videoURLs) == 0 || c.provider != providerVertex {
 		return ""
@@ -110,8 +107,6 @@ func (c *Client) videoMediaResolution(videoURLs []string) genai.MediaResolution 
 	return genai.MediaResolutionLow
 }
 
-// static은 공급자 기본값이며 Vertex v1에는 mediaProcessing이 없어 필드를 생략한다.
-// 공급자는 fps와 재생 구간을 static에서만 지원한다.
 func appendVideoInputs(contents []*genai.Content, req *ai.CompletionRequest) (videoInputs, error) {
 	inputs, err := canonicalVideoInputs(req.InputVideoURLs, req.InputVideoProcessing)
 	if err != nil || len(inputs) == 0 {
@@ -293,8 +288,6 @@ func countTokensConfig(config *genai.GenerateContentConfig) *genai.CountTokensCo
 	}
 }
 
-// SDK가 systemInstruction·tools·generationConfig를 거절하므로 system 지시문을 user content로 센다.
-// 검색 도구(google_search)와 응답 스키마의 토큰은 집계에서 빠진다.
 func contentsOnlyCountRequest(config *genai.GenerateContentConfig, contents []*genai.Content) ([]*genai.Content, *genai.CountTokensConfig) {
 	if config == nil {
 		return contents, nil

@@ -41,7 +41,6 @@ func TestRepositoryIdempotencyAndKSTIntegration(t *testing.T) {
 		}
 	}
 
-	// 같은 canonical message의 재시도는 첫 staged payload와 예약 토큰을 유지한다.
 	stageDeliveredUsage(t, repository, "message:1", 99)
 
 	daily, err := repository.Get(t.Context(), "user-1")
@@ -280,7 +279,6 @@ func TestRepositoryThreadBindingConflictRollsBackOutboxAndUsageIntegration(t *te
 func TestDailyUsageQueryCanUseCoveringIndexIntegration(t *testing.T) {
 	pool := newUsageTestPool(t)
 
-	// SET enable_seqscan은 session-scoped라 EXPLAIN과 같은 연결에서 실행해야 한다.
 	conn, err := pool.Acquire(t.Context())
 	if err != nil {
 		t.Fatalf("acquire EXPLAIN connection: %v", err)

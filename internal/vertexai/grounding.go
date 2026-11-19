@@ -10,11 +10,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
 )
 
-// nativeSearch는 응답에서 관측한 Google Search 실행 근거다. 출처는 groundingMetadata에만 있고,
-// 검색 실행은 grounding 검색어나 server-side toolCall 검색어로 드러난다.
 type nativeSearch struct {
-	grounding *genai.GroundingMetadata
-	// toolQueries는 응답 part로 받은 GOOGLE_SEARCH_WEB toolCall의 검색어 수다.
+	grounding   *genai.GroundingMetadata
 	toolQueries int
 }
 
@@ -30,7 +27,6 @@ func candidateSearch(candidate *genai.Candidate) nativeSearch {
 			continue
 		}
 
-		// 검색어 목록이 없는 호출도 검색 한 번으로 센다.
 		calls := 1
 
 		if queries, ok := part.ToolCall.Args["queries"].([]any); ok && len(queries) > 0 {
@@ -43,7 +39,6 @@ func candidateSearch(candidate *genai.Candidate) nativeSearch {
 	return search
 }
 
-// Stream chunk의 관측을 합친다. 검색 호출 part는 해당 chunk에만 한 번 오고 grounding은 마지막 값이 전체다.
 func (s *nativeSearch) merge(chunk nativeSearch) {
 	if chunk.grounding != nil {
 		s.grounding = chunk.grounding
@@ -52,7 +47,6 @@ func (s *nativeSearch) merge(chunk nativeSearch) {
 	s.toolQueries += chunk.toolQueries
 }
 
-// calls는 같은 검색이 두 근거에 함께 보일 수 있어 더하지 않고 큰 쪽을 쓴다.
 func (s *nativeSearch) calls() int {
 	calls := s.toolQueries
 
@@ -100,7 +94,6 @@ func nativeCitations(metadata *genai.GroundingMetadata) ai.CitationMetadata {
 		})
 	}
 
-	// 공급자 HTML·검색어 본문은 전달하지 않고 기존 HTTPS 출처 정규화 계약만 재사용한다.
 	result := (websearch.Result{Sources: sources}).Normalized()
 
 	return ai.CitationMetadata(result.Sources)

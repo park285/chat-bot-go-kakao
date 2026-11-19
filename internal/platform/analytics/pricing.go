@@ -16,31 +16,22 @@ type tokenPrice struct {
 	Version          string    `json:"version"`
 }
 
-// openAIPrices는 조회 시 기존 unpriced 관측에도 사용하는 Standard 토큰 단가이며, Terra는 단가 인하 이후 가격입니다.
-// 출처: https://developers.openai.com/api/docs/models (gpt-6-luna·gpt-6.1-sol·gpt-5.6-terra), https://developers.openai.com/api/docs/changelog
 var openAIPrices = []tokenPrice{
 	{Model: "gpt-5.6-terra", Since: time.Date(2026, time.July, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 200, CacheWrite: 2500, Output: 12000, LongContextAbove: 272000, Version: "openai-standard-2026-07-30"},
 	{Model: "gpt-6-luna", Since: time.Date(2026, time.September, 22, 0, 0, 0, 0, time.UTC), Input: 100, CachedInput: 10, CacheWrite: 125, Output: 500, LongContextAbove: 272000, Version: "openai-standard-2026-09-22"},
 	{Model: "gpt-6.1-sol", Since: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, CacheWrite: 2500, Output: 10000, LongContextAbove: 272000, Version: "openai-standard-2026-09-30"},
 }
 
-// 두 경로의 단가가 같고 prompt 크기별 구간이 없으며, 2026-12-01부터 입력·캐시·출력이 두 배가 됩니다. 출력에는 thinking이 포함됩니다.
-// https://ai.google.dev/gemini-api/docs/pricing
 var argonPrices = []tokenPrice{
 	{Model: "gemini-4-argon", Since: time.Date(2026, time.October, 20, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, Output: 10000, Version: "gemini-standard-2026-10-20"},
 	{Model: "gemini-4-argon", Since: time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), Input: 4000, CachedInput: 200, Output: 20000, Version: "gemini-standard-2026-12-01"},
 }
 
-// Carbon 단가는 Gemini API 가격표에서만 확인됐고 Argon과 같습니다. Vertex 가격표에는 Carbon이 없어 Vertex 관측은 unpriced로 둡니다.
-// https://aistudio.google.com/docs/pricing
 var geminiAPICarbonPrices = []tokenPrice{
 	{Model: "gemini-4-carbon", Since: time.Date(2026, time.November, 10, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, Output: 10000, Version: "gemini-standard-2026-11-10"},
 	{Model: "gemini-4-carbon", Since: time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), Input: 4000, CachedInput: 200, Output: 20000, Version: "gemini-standard-2026-12-01"},
 }
 
-// Estimate는 확인된 공식 가격표의 토큰·검색 비용을 nanodollar로 계산합니다.
-// Vertex: https://cloud.google.com/vertex-ai/generative-ai/pricing.
-// 검색·이미지 추가 요금과 공급자 미확인은 비용 0으로 취급하지 않습니다.
 func Estimate(observation Observation) (nanodollars *int64, complete bool, version string) {
 	if !valid(observation) || !observation.Usage.Reported {
 		return nil, false, "unpriced"
@@ -102,14 +93,11 @@ func (observation Observation) estimateOpenAIBilling(cost int64, version string)
 
 	cost *= multiplier
 
-	// 저장 단위인 nanodollar보다 작은 절반 단위는 반올림합니다.
 	cost = cost/divisor + cost%divisor
 
 	complete := observation.SearchRequests == 0 && !observation.AdditionalCostUnknown
 
 	if billable := observation.Billing.BillableSearchRequests; billable != nil {
-		// web_search의 search 동작만 $10/1,000회이며 페이지 열기·본문 찾기는 제외합니다.
-		// https://developers.openai.com/api/docs/guides/tools-web-search
 		const searchNanodollars = int64(10000000)
 
 		if *billable > (math.MaxInt64-cost)/searchNanodollars {

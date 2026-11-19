@@ -1,8 +1,5 @@
 //go:build integration
 
-// Package llmlive는 과금되는 대화 provider 실호출 smoke를 provider와 무관한 같은 항목으로 실행한다.
-// 운영 프롬프트·응답 스키마로 생성, token count, 필수 검색+구조화 출력, 이미지·영상 입력, memoryv2 patch를 확인하고
-// 지연·사용량을 같은 형식으로 기록해 provider끼리 비교할 수 있게 한다.
 package llmlive
 
 import (
@@ -35,24 +32,16 @@ type Provider interface {
 }
 
 type Options struct {
-	// Label은 로그 접두어다(예: CLAUDE_LIVE, VERTEX_LIVE).
-	Label string
-	Model string
-	// RepoRoot는 테스트 패키지 기준 저장소 루트 상대 경로다.
-	RepoRoot string
-	// RequireCacheRead는 같은 요청을 두 번 보냈을 때 두 번째 요청의 캐시 읽기를 요구한다.
-	RequireCacheRead bool
-	// CountOverheadTokens는 count가 세지 못하는 요청당 고정 입력 크기다. Google countTokens는 google_search tool
-	// 지시문과 응답 스키마 대부분을 세지 않아 운영 요청에서 약 600~850 tokens 적게 센다.
+	Label               string
+	Model               string
+	RepoRoot            string
+	RequireCacheRead    bool
 	CountOverheadTokens int
-	// VideoURL이 있으면 전체 YouTube 영상 입력도 확인한다.
-	VideoURL string
-	// LongVideoURL이 있으면 길이 추정과 agentic 영상 입력을 확인한다. LongVideoDuration은 그 영상의 실제 길이다.
-	LongVideoURL      string
-	LongVideoDuration time.Duration
+	VideoURL            string
+	LongVideoURL        string
+	LongVideoDuration   time.Duration
 }
 
-// Enabled는 과금 smoke opt-in env가 true인지 확인한다.
 func Enabled(env string) bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv(env)), "true")
 }
@@ -91,7 +80,6 @@ func countTokensAndCache(t *testing.T, client Provider, opts Options) {
 
 	t.Logf("%s count_tokens=%d first_usage=%+v second_usage=%+v", opts.Label, counted, first.Usage, second.Usage)
 
-	// 문맥 압축 기준(수십만 tokens)에서 의미 있는 오차만 실패로 본다: 10%와 provider의 고정 overhead 중 큰 값.
 	allowed := max(first.Usage.InputTokens/10, opts.CountOverheadTokens)
 	if diff := first.Usage.InputTokens - counted; diff < -allowed || diff > allowed {
 		t.Errorf("count_tokens=%d differs from usage input=%d by more than %d tokens", counted, first.Usage.InputTokens, allowed)
@@ -155,7 +143,6 @@ func videoInput(t *testing.T, client Provider, opts Options) {
 		ResponseFormat: &ai.ResponseFormat{Name: "animal", Strict: true, Schema: singleStringSchema("animal")},
 	}
 
-	// 운영은 영상 질문의 token count를 필수로 요구하므로 영상 입력이 count에 포함되는지도 확인한다.
 	counted, err := client.CountInputTokens(t.Context(), request)
 	if err != nil {
 		t.Fatalf("CountInputTokens(video) error = %v", err)
@@ -170,7 +157,6 @@ func videoInput(t *testing.T, client Provider, opts Options) {
 
 	t.Logf("%s video duration=%s count_tokens=%d answer=%s usage=%+v", opts.Label, time.Since(started), counted, result.Text, result.Usage)
 
-	// 과다 집계는 문맥 초과를 만들지 않으므로 과소 집계만 실패로 본다.
 	allowed := max(result.Usage.InputTokens/10, opts.CountOverheadTokens)
 	if result.Usage.InputTokens-counted > allowed {
 		t.Errorf("video count_tokens=%d undercounts usage input=%d by more than %d tokens", counted, result.Usage.InputTokens, allowed)
@@ -179,8 +165,6 @@ func videoInput(t *testing.T, client Provider, opts Options) {
 	requireJSONObject(t, result.Text)
 }
 
-// 영상 하나씩의 static 집계로 환산한 길이가 실제와 맞아야 5분 기준 선택이 의미 있고,
-// 탐색형 요청은 사전 집계와 처리 증거가 있는 정상 완료가 모두 되어야 한다.
 func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 	t.Helper()
 
@@ -231,8 +215,6 @@ func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 	requireJSONObject(t, result.Text)
 }
 
-// clippedVideoInput은 질문에 구간을 지정한 긴 영상 요청을 확인한다. 길이 추정·사전 집계·생성이 모두 같은 구간만
-// 세야 하므로, 추정 길이가 구간 길이와 맞고 생성 입력이 구간 집계를 크게 넘지 않아야 공급자가 구간을 적용한 것이다.
 func clippedVideoInput(t *testing.T, client Provider, opts Options) {
 	t.Helper()
 
@@ -276,7 +258,6 @@ func clippedVideoInput(t *testing.T, client Provider, opts Options) {
 	t.Logf("%s clipped video clip=%s-%s estimate=%v duration=%s count_tokens=%d answer=%s usage=%+v",
 		opts.Label, clip.Start, clip.End, durations, time.Since(started), counted, result.Text, result.Usage)
 
-	// 구간을 무시하면 전체 영상(구간의 약 20배)이 입력되므로 videoInput과 같은 과소 집계 기준으로 잡힌다.
 	allowed := max(result.Usage.InputTokens/10, opts.CountOverheadTokens)
 	if result.Usage.InputTokens-counted > allowed {
 		t.Errorf("clip count_tokens=%d undercounts usage input=%d by more than %d tokens", counted, result.Usage.InputTokens, allowed)
@@ -305,13 +286,11 @@ func memoryPatch(t *testing.T, client Provider, opts Options) {
 		t.Fatalf("GeneratePatch() error = %v", err)
 	}
 
-	// 디코딩뿐 아니라 운영 merge 전에 쓰는 patch 계약 검증까지 통과해야 한다.
 	if err := memoryv2.ValidatePatch(&patch, &memtypes.CanonicalState{}, turns); err != nil {
 		t.Fatalf("ValidatePatch() error = %v (patch %+v)", err, patch)
 	}
 }
 
-// ProductionRequest는 운영 composer·guard·응답 스키마로 실제 질문 요청을 만든다.
 func ProductionRequest(t *testing.T, repoRoot, question string) *ai.CompletionRequest {
 	t.Helper()
 

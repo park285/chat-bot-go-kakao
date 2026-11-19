@@ -117,7 +117,6 @@ func (n ProgressNotifier) maybeSend(ctx context.Context, meta *types.MessageCont
 		return false
 	}
 
-	// 진행 안내와 최종 실패 안내의 본문이 다르므로 전송 ID도 단계별로 분리한다.
 	sent := n.Deps.Runtime.SendReplyWithPolicy(ctx, meta, n.Deps.Messages.Get(msgKey), types.ReplyPolicy{
 		FailureLog: "send_stream_notify_failed", RequestPhase: phase,
 	})
@@ -131,7 +130,6 @@ func (n ProgressNotifier) maybeSend(ctx context.Context, meta *types.MessageCont
 }
 
 func (n ProgressNotifier) log(ctx context.Context, meta *types.MessageContext, msgKey, event string) {
-	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
 	if !n.Deps.Logger.Enabled(ctx, slog.LevelDebug) {
 		return
 	}

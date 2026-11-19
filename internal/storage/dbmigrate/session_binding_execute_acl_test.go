@@ -20,7 +20,6 @@ const sessionBindingExecuteMigration = "0042_revoke_public_session_binding_execu
 
 const insufficientPrivilegeSQLState = "42501"
 
-// publicGrantee는 aclexplode가 PUBLIC 항목의 grantee로 돌려주는 OID 0을 읽기 쉬운 이름으로 표시한다.
 const publicGrantee = "PUBLIC"
 
 var sessionBindingFunctions = []struct {
@@ -67,19 +66,16 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	roles := createSessionBindingACLRoles(t, db)
 	grantLiveSessionBindingACL(t, db, roles)
 
-	// 회수 전 ACL이 운영 관측값(PUBLIC·소유자·runtime)과 같아야 아래 거부 검증이 의미를 가진다.
 	for _, fn := range sessionBindingFunctions {
 		assertExecuteGrantees(t, db, fn.signature, publicGrantee, roles.migrator, roles.runtime)
 	}
 
-	// 운영처럼 superuser가 아닌 함수 소유 migrator가 정상 ledger 경로로 0042를 적용한다.
 	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
 		return dbmigrate.Apply(ctx, tx, sessionBindingExecuteMigration)
 	}); err != nil {
 		t.Fatalf("Apply() %s as migrator error = %v", sessionBindingExecuteMigration, err)
 	}
 
-	// ledger 기록과 무관하게 원문을 다시 실행해도 같은 ACL로 수렴해야 한다.
 	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, readMigrationSQL(t, sessionBindingExecuteMigration))
 		return err
@@ -104,7 +100,6 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 
 	assertRuntimeSessionBinding(t, db, pool, roles)
 
-	// 후속 migration이 bind_session_thread_internal을 다시 만들어도(0051) PUBLIC EXECUTE를 되살리지 않아야 한다.
 	if err := dbmigrate.Apply(ctx, pool, after...); err != nil {
 		t.Fatalf("Apply() after %s error = %v", sessionBindingExecuteMigration, err)
 	}
@@ -133,7 +128,6 @@ func assertRuntimeSessionBinding(t *testing.T, db, pool *pgxpool.Pool, roles ses
 		t.Fatalf("seed runtime session: %v", err)
 	}
 
-	// 앱 쿼리(bind_thread.sql)와 같은 진입점이 SECURITY INVOKER로 나머지 두 함수를 runtime 권한으로 호출한다.
 	var created bool
 
 	if err := runAsRole(t, pool, roles.runtime, func(tx pgx.Tx) error {
@@ -181,7 +175,6 @@ func splitManifestAt(t *testing.T, name string) (before, after []string) {
 	return names[:index], names[index+1:]
 }
 
-// Role은 cluster 전역이므로 임시 DB를 지우기 전에 소유 객체와 권한을 먼저 정리한다.
 func createSessionBindingACLRoles(t *testing.T, db *pgxpool.Pool) sessionBindingACLRoles {
 	t.Helper()
 

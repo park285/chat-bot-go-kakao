@@ -15,7 +15,6 @@ const (
 	schemaRegenCmd   = "SCHEMA_SNAPSHOT_UPDATE=1 DB_TESTS_ONLY=true DB_TEST_PKGS=./internal/storage/dbmigrate bash scripts/ci/pre-push-gate.sh"
 )
 
-// 운영 catalog와의 대조 절차는 docs/current/runbooks/schema-snapshot.md에 있다.
 func TestSchemaSnapshotGolden(t *testing.T) {
 	t.Parallel()
 
@@ -64,7 +63,6 @@ func TestSchemaSnapshotGolden(t *testing.T) {
 		schemaGoldenPath, schemaLineDiff(string(want), got), schemaRegenCmd)
 }
 
-// 스냅샷 한 줄이 객체 하나이므로 줄 단위 집합 차이만으로 바뀐 객체를 특정할 수 있다.
 func schemaLineDiff(want, got string) string {
 	wantLines := lineSet(want)
 	gotLines := lineSet(got)

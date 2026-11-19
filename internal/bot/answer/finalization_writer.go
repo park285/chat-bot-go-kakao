@@ -14,7 +14,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 )
 
-// 실패 원인 로그와 metric은 writer가 남기며, 호출자는 false를 버리지 않고 자기 문맥으로 기록한다.
 func (w FinalizationWriter) Finalize(ctx context.Context, meta *types.MessageContext, promptText, answer string, tokenUsage ai.TokenUsage, model string) bool {
 	target := answerSideEffectTarget{
 		RoomID: meta.RoomID, UserID: meta.UserID, ActiveSessionID: meta.ActiveSessionID,

@@ -54,7 +54,6 @@ func doHTTP(client *http.Client, req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// NewClient는 provider, 연결·breaker 옵션, Responses 기동 조건을 생성 시 검증한다. 인자 baseURL은 /v1까지 포함한 API root다.
 func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *ClientOptions) (*Client, error) {
 	if opt == nil {
 		return nil, errors.New("openaicompat client options are required")
@@ -77,12 +76,10 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *Clien
 	transport := newTransport(opt)
 	normalizedBaseURL := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 
-	// 생성은 모두 스트림으로 받으며, http.Client.Timeout은 본문 수신까지 포함한 요청 전체 상한이다.
 	completionHTTP := &http.Client{
 		Timeout:   opt.Timeout,
 		Transport: transport,
 	}
-	// 재전송은 awaitCompletionRetry 계약만 따른다.
 	client := openai.NewClient(
 		option.WithBaseURL(normalizedBaseURL),
 		option.WithAPIKey(strings.TrimSpace(apiKey)),
@@ -112,8 +109,6 @@ func NewClient(baseURL, apiKey, defaultModel, reasoningEffort string, opt *Clien
 	}, nil
 }
 
-// ErrRequiredWebSearchNotObserved는 RequireWebSearch 요청이 완료된 web_search 호출 없이 끝났다는 요청 단위 결과다.
-// 공급자 장애가 아니라 모델 행동이므로 breaker는 정상 완료된 공급자 호출로 집계하고, analytics는 요청 실패로 기록한다.
 var ErrRequiredWebSearchNotObserved = errors.New("openaicompat required web_search was not observed")
 
 func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (observedResult ai.CompletionResult, observedErr error) {

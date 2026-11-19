@@ -44,7 +44,7 @@ func TestRuntimeClaimsWhileMaintenanceCleanerBlocks(t *testing.T) {
 	}
 
 	cfg := testRuntimeConfig()
-	// cleaner 예산은 lease/9(약 3.3초)이므로 그 안에 claim이 일어나야 claim loop가 분리된 것이다.
+
 	store.policy.Lease = 30 * time.Second
 
 	runtime, err := NewRuntime(t.Context(), store, &recordingHandler{}, cfg)
@@ -58,7 +58,6 @@ func TestRuntimeClaimsWhileMaintenanceCleanerBlocks(t *testing.T) {
 		t.Fatal("lease recovery did not start")
 	}
 
-	// recovery가 막혀 있는 동안 이전 claim 신호를 비우고 새 claim을 기다린다.
 	select {
 	case <-store.claimed:
 	default:

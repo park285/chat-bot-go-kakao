@@ -12,7 +12,6 @@ import (
 //nolint:gosec // 테스트 서버 서명용 고정 fixture이며 실제 자격 증명이 아니다.
 const defaultIrisTestBotToken = "test-bot-token"
 
-// WithIrisAuthEpoch는 보호 route의 기존 시험 의미를 유지하며 SDK 기동 epoch 조회에 응답한다.
 func WithIrisAuthEpoch(tb testing.TB, next http.Handler) http.Handler {
 	tb.Helper()
 
@@ -38,8 +37,6 @@ func WithIrisAuthEpoch(tb testing.TB, next http.Handler) http.Handler {
 	})
 }
 
-// NewIrisClient는 httptest 서버로 보호 route를 보내는 SDK client를 만든다. SDK가 만든 http1 transport는
-// loopback /health·/ready 전용이라 server.Client()를 함께 넘긴다. 빈 token은 테스트 기본 token으로 바꾼다.
 func NewIrisClient(tb testing.TB, server *httptest.Server, botToken string, options ...iris.ClientOption) *iris.APIClient {
 	tb.Helper()
 
@@ -68,8 +65,6 @@ func NewIrisClient(tb testing.TB, server *httptest.Server, botToken string, opti
 	return client
 }
 
-// IrisReplyWire는 테스트 서버가 받은 Iris /reply 요청 본문이다. SDK는 요청 타입을 공개하지 않으므로
-// 테스트가 Iris wire 이름으로 직접 decode한다.
 type IrisReplyWire struct {
 	ClientRequestID *string                `json:"clientRequestId,omitempty"`
 	Type            string                 `json:"type"`
@@ -79,7 +74,6 @@ type IrisReplyWire struct {
 	Mentions        []IrisReplyMentionWire `json:"mentions,omitempty"`
 }
 
-// IrisReplyMentionWire는 /reply 요청의 mention 항목이다.
 type IrisReplyMentionWire struct {
 	UserID   int64  `json:"userId"`
 	Nickname string `json:"nickname,omitempty"`

@@ -57,7 +57,6 @@ func TestValkeySentinelHandshakeHasDeadline(t *testing.T) {
 		result <- err
 	}()
 
-	// TCP 연결은 받되 TLS 응답을 보내지 않아 실제 연결 정체를 재현한다.
 	select {
 	case conn := <-accepted:
 		defer func() {

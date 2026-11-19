@@ -28,8 +28,6 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 
 	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
-	// sync_state 행 락은 tx 첫 문장이어야 AdvanceHead와 락 순서가 일치한다.
-	// 이미 커밋된 as_of가 이번 응답 head보다 크면 stale Iris 응답이므로 통째로 skip한다.
 	currentAsOf, lockErr := s.lockProjectionSyncState(ctx, tx, roomID)
 	if lockErr != nil {
 		return fmt.Errorf("projection write-through lock: %w", lockErr)
@@ -119,8 +117,6 @@ type projectionEventKey struct {
 	sourceLogID int64
 }
 
-// 한 배치에 동일 PK (room_id, user_id, source_log_id)가 두 번 들어가면 ON CONFLICT DO UPDATE가
-// "cannot affect row a second time"로 txn 전체를 실패시키므로, PK 기준으로 dedupe한다(마지막 값 우선).
 func collectProjectionEventRows(roomID string, matches []NicknameLookupResult) projectionEventRows {
 	rows := projectionEventRows{
 		roomIDs:       make([]string, 0),
@@ -293,6 +289,5 @@ func projectionEventSourceLogID(roomID, userID string, idx int, entry NicknameHi
 
 	h = h*31 + entry.Timestamp
 
-	// -h는 h == math.MinInt64에서 여전히 음수다.
 	return h & math.MaxInt64
 }

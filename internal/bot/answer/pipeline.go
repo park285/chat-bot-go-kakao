@@ -17,8 +17,6 @@ import (
 
 var errInvalidGenerationPreparation = errors.New("invalid generation preparation result")
 
-// 모든 답변은 exact outbox에 저장한 뒤 DeliveryCoordinator로 보낸다.
-//
 //nolint:maintidx,wsl_v5 // 답변 수명 주기의 단계별 조기 종료를 한곳에서 조율한다.
 func (s Controller) RunAnswerPipeline(
 	ctx context.Context,
@@ -59,7 +57,6 @@ func (s Controller) RunAnswerPipeline(
 		return
 	}
 
-	// 질문 답변은 structured output 한 경로만 쓴다.
 	composer := s.Deps.Runtime.NewStructuredPromptComposer(meta, s.Deps.Prompts, s.Deps.Guard, s.Deps.Logger)
 
 	generator := GenerationEngine{Deps: s.Deps}
@@ -119,7 +116,6 @@ func (s Controller) RunAnswerPipeline(
 	(DeliveryCoordinator{Deps: s.Deps}).Deliver(ctx, meta, promptText, commandKind, stagedAnswer)
 }
 
-// Notice delivery는 일반 생성 답변과 같은 confirmed/unknown 복원 경로를 사용한다.
 func (s Controller) handleGenerationPreparation(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -162,8 +158,6 @@ func (s Controller) handleGenerationPreparation(
 	return true
 }
 
-// loadQuestionReply는 guard 이전에 durable notice를 식별할 수 있도록 exact outbox를 조회한다.
-// 호출자는 answer/no-row를 기존 guard 뒤에서만 처리한다.
 func (s Controller) loadQuestionReply(ctx context.Context, meta *types.MessageContext) (usage.StagedReply, bool, error) {
 	staged, found, err := s.Deps.Runtime.LoadQuestionReply(ctx, meta)
 	if err != nil {

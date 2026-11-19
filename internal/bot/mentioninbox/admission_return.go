@@ -9,8 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// claim ID는 (room, target, return_message)의 결정적 해시라 재전달된 복귀 웹훅은 이미 terminal인 claim과 PK가 충돌한다.
-// 그 claim에 붙인 항목은 회수할 수 없으므로 삽입이 밀리면 due 항목을 pending으로 남겨 다음 복귀 메시지의 새 claim이 가져가게 한다.
 var errClaimAlreadyRecorded = errors.New("mention digest claim already recorded")
 
 type returnWindow struct {
@@ -67,7 +65,6 @@ func createClaim(
 	returnedAt time.Time,
 	itemIDs []int64,
 ) error {
-	// 행을 잠근 뒤 집계해 동시 정리 작업과 같은 claim 스냅샷을 유지한다.
 	var dueCount int
 
 	countErr := tx.QueryRow(ctx, countDueSQL, input.roomID, input.senderUserID, cutoff).Scan(&dueCount)

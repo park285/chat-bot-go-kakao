@@ -16,7 +16,6 @@ type Controller struct {
 }
 
 type Deps struct {
-	// Catalog는 필수다. 모든 질문·그림 답변이 관리형 세션 ID를 갖는 근거이며 bot.NewService가 nil을 거절한다.
 	Catalog            Catalog
 	MetadataRepo       MetadataRepo
 	ReplyOutbox        SessionReplyDeletionCoordinator
@@ -29,16 +28,12 @@ type Deps struct {
 	Runtime            Runtime
 }
 
-// CommandLockTimeout은 세션 명령과 채팅 관리 대상 변경이 함께 잡는 Ask·Image 잠금의 만료 시간이다.
-// Session·Draw 잠금은 acquire가 만료 없이 release까지 유지한다.
 const CommandLockTimeout = 30 * time.Second
 
 type Runtime interface {
 	types.PolicyReplier
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
 	ResolveActiveSessionUnderLock(ctx context.Context, meta *types.MessageContext) bool
-	// AcquireTargetLock은 관리 대상 변경 잠금을 얻는다. 점유는 ErrSessionTargetBusy를 감싸고, 키 해석·backend 오류는
-	// 그 원인을 감싸 돌려줘야 호출자가 정상 경쟁과 장애를 구분한다.
 	AcquireTargetLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope) (func(), error)
 }
 

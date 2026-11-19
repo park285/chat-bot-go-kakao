@@ -46,7 +46,6 @@ func (s *Service) handleLongTextFailure(ctx context.Context, meta *types.Message
 	if parsed.Kind.IsQuestion() {
 		_, found, loadErr := loadQuestionReply(ctx, s, meta)
 		if loadErr != nil || found {
-			// 이미 저장된 답변의 복구를 첨부 읽기 실패 안내로 대체하거나 종결하지 않는다.
 			reportQuestionProcessingFailure(ctx, s)
 
 			return

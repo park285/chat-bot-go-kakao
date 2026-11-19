@@ -134,7 +134,6 @@ func containsString(values []string, want string) bool {
 	return slices.Contains(values, want)
 }
 
-// writerGuardLossTestTTL은 renew loop(TTL/3 주기)가 다른 owner로 바뀐 key를 곧바로 감지하게 하는 짧은 TTL이다.
 const writerGuardLossTestTTL = 300 * time.Millisecond
 
 func awaitWriterGuardLoss(t *testing.T, guard *runtimekit.ValkeyWriterGuard) {

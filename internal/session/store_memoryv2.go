@@ -218,7 +218,6 @@ func (s *Store) maybeCompactMemoryV2(ctx context.Context, sid string) (bool, err
 	return compactedAny, nil
 }
 
-// 판정이 압축을 요구할 때만 세션 번들 전체를 읽는다.
 func (s *Store) compactMemoryV2WithDecision(ctx context.Context, sid string, decision memoryv2.TriggerDecision) (bool, error) {
 	if decision.UsedFallbackWindow && s.memoryV2.logger != nil {
 		s.memoryV2.logger.Warn("session_memoryv2_context_window_fallback",

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -13,41 +14,43 @@ import (
 func TestPaidWorkAdmissionCanceledWaiterDoesNotLeakCapacity(t *testing.T) {
 	t.Parallel()
 
-	limiter := newPaidWorkLimiter(1, time.Second)
-	partition := mustPaidWorkPartition(t, &types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID}, types.ExecutionLaneStandard)
+	synctest.Test(t, func(t *testing.T) {
+		limiter := newPaidWorkLimiter(1, time.Second)
+		partition := mustPaidWorkPartition(t, &types.MessageContext{RoomID: testRoomID, UserID: captureTestUserID}, types.ExecutionLaneStandard)
 
-	releaseFirst, err := limiter.acquire(t.Context(), partition)
-	if err != nil {
-		t.Fatalf("first acquire: %v", err)
-	}
+		releaseFirst, err := limiter.acquire(t.Context(), partition)
+		if err != nil {
+			t.Fatalf("first acquire: %v", err)
+		}
 
-	waitCtx, cancel := context.WithCancel(t.Context())
-	waitResult := make(chan error, 1)
+		waitCtx, cancel := context.WithCancel(t.Context())
+		waitResult := make(chan error, 1)
 
-	go func() {
-		_, acquireErr := limiter.acquire(waitCtx, partition)
-		waitResult <- acquireErr
-	}()
+		go func() {
+			_, acquireErr := limiter.acquire(waitCtx, partition)
+			waitResult <- acquireErr
+		}()
 
-	waitForPaidWorkWaiters(t, limiter, partition, 1)
-	cancel()
+		waitForPaidWorkWaiters(t, limiter, partition, 1)
+		cancel()
 
-	if waitErr := <-waitResult; !errors.Is(waitErr, context.Canceled) {
-		t.Fatalf("canceled waiter error = %v, want context.Canceled", waitErr)
-	}
+		if waitErr := <-waitResult; !errors.Is(waitErr, context.Canceled) {
+			t.Fatalf("canceled waiter error = %v, want context.Canceled", waitErr)
+		}
 
-	releaseFirst()
+		releaseFirst()
 
-	releaseNext, err := limiter.acquire(t.Context(), partition)
-	if err != nil {
-		t.Fatalf("acquire after canceled waiter: %v", err)
-	}
+		releaseNext, err := limiter.acquire(t.Context(), partition)
+		if err != nil {
+			t.Fatalf("acquire after canceled waiter: %v", err)
+		}
 
-	releaseNext()
+		releaseNext()
 
-	if slots := limiter.activeSlotCount(); slots != 0 {
-		t.Fatalf("active slots after canceled waiter cleanup = %d, want 0", slots)
-	}
+		if slots := limiter.activeSlotCount(); slots != 0 {
+			t.Fatalf("active slots after canceled waiter cleanup = %d, want 0", slots)
+		}
+	})
 }
 
 func TestPaidWorkZeroWaitFailsImmediatelyWithoutWaiterLeak(t *testing.T) {

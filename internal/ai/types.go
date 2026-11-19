@@ -1,4 +1,3 @@
-// Package ai는 공급자 구현에 의존하지 않는 생성 요청과 결과 계약을 정의한다.
 package ai
 
 import (
@@ -28,17 +27,13 @@ type ResponseFormat struct {
 	Strict bool
 }
 
-// VideoProcessing은 영상 입력 하나의 공급자 처리 방식이다.
 type VideoProcessing string
 
 const (
-	// VideoProcessingStatic은 고정 빈도로 추출한 전체 프레임을 한 번에 입력한다.
-	VideoProcessingStatic VideoProcessing = "static"
-	// VideoProcessingAgentic은 모델이 자막·프레임·오디오 중 필요한 구간만 골라 불러온다.
+	VideoProcessingStatic  VideoProcessing = "static"
 	VideoProcessingAgentic VideoProcessing = "agentic"
 )
 
-// VideoClip은 영상 하나에서 보낼 원본 기준 재생 구간이다. End가 0이면 자르지 않는다.
 type VideoClip struct {
 	Start time.Duration
 	End   time.Duration
@@ -46,31 +41,24 @@ type VideoClip struct {
 
 func (c VideoClip) IsZero() bool { return c.End == 0 }
 
-// 각 공급자 어댑터가 요청 모델이 받는 가장 낮은 effort로 바꿔 전송한다.
 const ReasoningEffortLowest = "lowest"
 
 type CompletionRequest struct {
-	Messages    []Message
-	InputImages []ImageGenerationInputImage
-	// InputVideoURLs는 이력에서 복원한 링크가 아닌 현재 차례에 명시된 미디어다.
-	InputVideoURLs []string
-	// InputVideoProcessing은 InputVideoURLs와 같은 순서의 영상별 처리 방식이다. 비어 있으면 공급자 기본값(static)을 쓴다.
+	Messages             []Message
+	InputImages          []ImageGenerationInputImage
+	InputVideoURLs       []string
 	InputVideoProcessing []VideoProcessing
-	// InputVideoFPS는 static 영상 입력의 프레임 추출 빈도다. 0이면 공급자 기본값(1fps)을 쓴다.
-	InputVideoFPS float64
-	// InputVideoClip은 영상이 하나인 요청에서 사용자가 지정한 재생 구간이다. 공급자는 static 처리에서만 구간을 받는다.
-	InputVideoClip VideoClip
-	// InputVideoDurations는 엔진이 사전 집계로 추정한 InputVideoURLs 순서의 영상별 길이(구간이 있으면 구간 길이)다.
-	// static 프레임 상한 계산에만 쓰며 공급자 요청에는 넣지 않는다.
-	InputVideoDurations []time.Duration
-	CacheKey            string
-	AllowWebSearch      bool
-	RequireWebSearch    bool
-	MaxToolCalls        int
-	DisableRetries      bool
-	ReasoningEffort     string
-	Model               string
-	ResponseFormat      *ResponseFormat
+	InputVideoFPS        float64
+	InputVideoClip       VideoClip
+	InputVideoDurations  []time.Duration
+	CacheKey             string
+	AllowWebSearch       bool
+	RequireWebSearch     bool
+	MaxToolCalls         int
+	DisableRetries       bool
+	ReasoningEffort      string
+	Model                string
+	ResponseFormat       *ResponseFormat
 }
 
 type TokenUsage struct {
@@ -80,9 +68,7 @@ type TokenUsage struct {
 	CachedInput     int
 	CacheWrite      int
 	ReasoningOutput int
-	// ToolUseInput은 InputTokens 밖에서 서버 측 도구 결과로 모델에 다시 입력된 토큰이다(Gemini의 영상 탐색 구간 등).
-	// 입력 단가로 과금되지만 대화 기록에는 남지 않는다.
-	ToolUseInput int
+	ToolUseInput    int
 }
 
 func (u TokenUsage) Plus(other TokenUsage) TokenUsage {
@@ -98,18 +84,15 @@ func (u TokenUsage) Plus(other TokenUsage) TokenUsage {
 }
 
 type CompletionResult struct {
-	Text                  string
-	Usage                 TokenUsage
-	UsageReported         bool
-	Billing               analytics.Billing
-	AdditionalCostUnknown bool
-	Model                 string
-	WebSearchCalls        int
-	Citations             CitationMetadata
-	// InputVideoURLs는 처리에 성공한 네이티브 영상 입력만 담는다.
-	InputVideoURLs []string
-	// WebSearchGroundingFailed는 검색 실패·사용 가능한 근거 부재를 뜻하며,
-	// 검색 완료 후 결과가 없음을 확인한 상태와 다르다.
+	Text                     string
+	Usage                    TokenUsage
+	UsageReported            bool
+	Billing                  analytics.Billing
+	AdditionalCostUnknown    bool
+	Model                    string
+	WebSearchCalls           int
+	Citations                CitationMetadata
+	InputVideoURLs           []string
 	WebSearchGroundingFailed bool
 }
 

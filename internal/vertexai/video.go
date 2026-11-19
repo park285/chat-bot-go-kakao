@@ -17,10 +17,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
-// 오디오 포함 저해상도 기준 추정치이므로 무음 영상은 짧게 추정된다.
 const staticVideoTokensPerSecond = 100
 
-// 문서상 agentic 지원이 확인된 모델만 허용한다.
 var agenticVideoModels = map[analytics.Provider][]string{
 	providerVertex: {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
 	providerGemini: {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
@@ -35,8 +33,6 @@ func (c *Client) SupportsAgenticVideo(model string) bool {
 	return model != "" && slices.Contains(agenticVideoModels[c.provider], strings.ToLower(path.Base(model)))
 }
 
-// EstimateVideoDurations는 선택한 재생 구간의 static 토큰 수로 길이를 추정한다.
-// 공급자는 영상 끝을 넘는 구간을 자르며, 시작부터 범위를 벗어나면 0 tokens를 반환해 실패한다.
 func (c *Client) EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error) {
 	if c == nil || c.models == nil {
 		return nil, errors.New("vertex ai client is not configured")
@@ -117,7 +113,6 @@ func distinctVideoURLs(rawURLs []string) (canonical, unique []string, err error)
 	return canonical, unique, nil
 }
 
-// 처리 방식은 생략해 Vertex v1에서도 지원하는 기본 static 처리를 쓴다.
 func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, clip ai.VideoClip) (int, error) {
 	part := &genai.Part{FileData: &genai.FileData{FileURI: url, MIMEType: "video/mp4"}}
 
@@ -128,7 +123,6 @@ func (c *Client) countStaticVideoTokens(ctx context.Context, model, url string, 
 	contents := []*genai.Content{{Role: genai.RoleUser, Parts: []*genai.Part{part}}}
 	config := &genai.CountTokensConfig{}
 
-	// Gemini API countTokens는 generationConfig를 받지 않으며 영상 기본 해상도가 이미 저해상도다.
 	if !c.countContentsOnly {
 		config.GenerationConfig = &genai.GenerationConfig{MediaResolution: c.videoMediaResolution([]string{url})}
 	}

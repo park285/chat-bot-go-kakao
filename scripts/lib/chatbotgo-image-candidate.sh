@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# 이미지 identity 계약: 'sha256:' + podman image inspect .Id(config digest). 실행 중 컨테이너는 'sha256:' + .Image로 확인한다.
-# platform은 이 helper가 도는 대상 호스트의 podman platform(CHATBOTGO_TARGET_PLATFORM)과 같아야 한다.
 
 CHATBOTGO_POSTGRES_OWNED_REF='localhost/iris-stack-postgres:18.6-gosu-4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b'
 CHATBOTGO_POSTGRES_VOLUME=chat-bot-go-kakao_pgdata18
@@ -34,8 +32,6 @@ resolve_and_bind_chatbotgo_candidate_image() {
   echo "[chatbotgo-redeploy] candidate image identity bound before side effects: $CHATBOTGO_CANDIDATE_IMAGE_ID"
 }
 
-# POSTGRES_IMAGE를 따로 주지 않으면 검토한 로컬 빌드만 받는다. 주면 name@sha256 digest 하나여야 한다.
-# 어느 쪽이든 Quadlet에는 해석한 불변 ID만 넘긴다.
 bind_verified_postgres_candidate() {
   local requested="${POSTGRES_IMAGE:-$CHATBOTGO_POSTGRES_OWNED_REF}" image_id platform revision toolchain source
 
@@ -67,8 +63,6 @@ bind_verified_postgres_candidate() {
   echo "[chatbotgo-redeploy] PostgreSQL image identity bound: $POSTGRES_IMAGE_ID"
 }
 
-# 실행 중(또는 남아 있는) postgres와 데이터 volume을 보고 이미지 교체를 막는다.
-# major 교체는 dump->restore가 필요하므로 운영자가 확인한 뒤 ALLOW_PG_IMAGE_SWAP=1로만 진행한다.
 guard_postgres_image_transition() {
   local current=""
 
@@ -107,7 +101,6 @@ verify_running_chatbotgo_candidate_image() {
   fi
 }
 
-# 앱만 교체할 때는 현재 실행본과 후보 사이의 schema 적용 경로가 같아야 한다.
 verify_chatbotgo_app_only_revision() {
   local current_revision="$1"
   if [[ ! "$current_revision" =~ ^[0-9a-f]{40}$ ]] ||

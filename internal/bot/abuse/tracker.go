@@ -17,25 +17,20 @@ const (
 	muteKeyPrefix      = "bot:guard:mute:"
 )
 
-// guardKey는 한 사용자의 위반·단계·mute 키를 hash tag로 같은 slot에 둔다. MULTI/EXEC가 세 키를 함께 쓰므로
-// cluster client에서도 한 transaction으로 보내려면 같은 slot이어야 한다.
 func guardKey(prefix, key string) string {
 	return prefix + "{" + key + "}"
 }
 
-// Result는 위반 1건을 기록한 결과를 담는다. Muted가 true면 이번 기록으로 mute가 발동했다.
 type Result struct {
 	Muted    bool
 	Duration time.Duration
 }
 
-// Tracker는 가드 위반을 누적 추적하고 임계 초과 시 임시 mute를 건다.
 type Tracker interface {
 	Record(ctx context.Context, key string) (Result, error)
 	Muted(ctx context.Context, key string) (bool, error)
 }
 
-// NoopTracker는 에스컬레이션 비활성 시 사용한다. 절대 mute하지 않는다.
 type NoopTracker struct{}
 
 func (NoopTracker) Record(context.Context, string) (Result, error) { return Result{}, nil }
@@ -51,7 +46,6 @@ func NewValkeyTracker(client valkey.Client, policy Policy) *ValkeyTracker {
 	return &ValkeyTracker{client: client, policy: policy}
 }
 
-// 이 기간 안에 재차 임계를 넘기면 이전 단계에서 이어 2배로 늘어난다. 너무 짧으면 백오프가 매번 리셋된다.
 func (t *ValkeyTracker) muteCountTTL() time.Duration {
 	ttl := t.policy.MaxMute * 4
 	if ttl < time.Hour {
@@ -61,8 +55,6 @@ func (t *ValkeyTracker) muteCountTTL() time.Duration {
 	return ttl
 }
 
-// Record는 위반 1건을 기록한다. INCR과 PEXPIRE NX를 한 MULTI/EXEC로 매번 보내므로, 앞선 실패로 TTL을
-// 잃은 카운터도 다음 위반 때 window TTL을 되찾고 영구 누적되지 않는다.
 func (t *ValkeyTracker) Record(ctx context.Context, key string) (Result, error) {
 	if t == nil || t.client == nil {
 		return Result{}, ErrBackendUnavailable
@@ -95,9 +87,6 @@ func (t *ValkeyTracker) Record(ctx context.Context, key string) (Result, error) 
 	return result, nil
 }
 
-// escalate는 위반 카운터 초기화, mute 단계 증가와 TTL, mute 설정을 한 MULTI/EXEC로 적용한다. 키가 서로 다른
-// slot이라 Lua를 쓸 수 없으므로 mute 기간은 직전 단계를 읽어 정한다. 같은 사용자의 동시 escalate가 겹치면 두 번째
-// 기간이 한 단계 짧을 수 있지만, 네 쓰기는 함께 적용되거나 함께 빠져 TTL 없는 키나 mute 없는 단계 증가를 남기지 않는다.
 func (t *ValkeyTracker) escalate(ctx context.Context, key, vioKey string) (Result, error) {
 	mcKey := guardKey(muteCountKeyPrefix, key)
 
@@ -128,7 +117,6 @@ func (t *ValkeyTracker) execMulti(ctx context.Context, commands ...valkey.Comple
 	batch = append(batch, t.client.B().Exec().Build())
 
 	responses := t.client.DoMulti(ctx, batch...)
-	// 응답 수가 batch와 다르면 EXEC 결과 위치를 특정할 수 없다(valkey-go는 빈 batch에 nil을 돌려준다).
 	if len(responses) != len(batch) {
 		return nil, fmt.Errorf("transaction response count %d, want %d", len(responses), len(batch))
 	}

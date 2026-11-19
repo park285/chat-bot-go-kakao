@@ -55,8 +55,6 @@ func (l *ValkeyAuditLog) Append(ctx context.Context, entry *AuditEntry) error {
 		}
 	}
 
-	// 기록은 LPUSH·LTRIM으로 이미 커밋됐다. 만료 정리 실패를 기록 실패로 돌려주면 성공한 reset이 500이 되므로
-	// 경고만 남기고, 남은 만료 항목은 목록 필터가 숨기며 다음 Append가 다시 정리한다.
 	if err := l.pruneExpiredLocked(ctx); err != nil {
 		slog.WarnContext(ctx, "admin_audit_prune_failed", slog.Any("error", err))
 	}

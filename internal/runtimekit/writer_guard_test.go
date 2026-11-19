@@ -167,7 +167,6 @@ func TestValkeyWriterGuardRenewLossDoesNotRecreateExpiredKey(t *testing.T) {
 		t.Fatalf("Renew() error = %v, want %v", renewErr, ErrWriterGuardLost)
 	}
 
-	// 상실한 갱신은 key를 다시 만들면 안 된다.
 	assertWriterGuardKeyAbsent(t, client, key)
 }
 
@@ -203,7 +202,6 @@ func getWriterGuardValue(t *testing.T, client valkey.Client, key string) string 
 	return value
 }
 
-// 실제 miniredis 응답을 bubble 밖에서 만들어 두고 synctest bubble 안에서는 네트워크 없이 차례로 돌려준다.
 type renewScript struct {
 	ok        valkey.ValkeyResult
 	ownerLost valkey.ValkeyResult
@@ -249,7 +247,6 @@ func newRenewScript(t *testing.T) renewScript {
 	return script
 }
 
-// 각 step의 time.Sleep은 synctest의 가짜 시계를 움직여 Valkey 왕복 동안 흐른 시간을 흉내 낸다.
 type scriptedRenewClient struct {
 	valkey.Client
 

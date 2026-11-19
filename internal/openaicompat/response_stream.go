@@ -44,7 +44,6 @@ func (a *boundedTextAccumulator) String() string {
 	return a.buf.String()
 }
 
-// runStream은 응답 본문을 받기 전에만 awaitCompletionRetry 계약으로 재전송하고, 수신 시작 뒤 실패는 그대로 반환한다.
 func (c *Client) runStream(ctx context.Context, req *ai.CompletionRequest, payload []byte, requestedModel string) (ai.CompletionResult, error) {
 	if c == nil || c.openai == nil {
 		return ai.CompletionResult{}, errors.New("streaming client unavailable")
@@ -114,7 +113,6 @@ type sseStreamState struct {
 	refused                bool
 }
 
-// 실패 이벤트에 사용량이 있으면 멈추기 전에 보존한다.
 func (state *sseStreamState) sseHandlers() responseSSEHandlers {
 	return responseSSEHandlers{
 		semantic: map[string]sseEventHandler{
@@ -186,7 +184,6 @@ scanRefusal:
 	return nil
 }
 
-// 실패 응답에 사용량이 있으면 보존하되 실패 상태와 본문 검증은 바꾸지 않습니다.
 func captureFailureBilling(state *sseStreamState, payload string) {
 	var event responseCompletedEvent
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
+	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
@@ -268,7 +269,14 @@ func TestResetClearsOnlyMatchingSession(t *testing.T) {
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
-	store := NewStore(testutil.NewValkeyClient(t), time.Minute)
+	return newTestStoreWithClient(t, testutil.NewValkeyClient(t))
+}
+
+func newTestStoreWithClient(t *testing.T, client valkey.Client) *Store {
+	t.Helper()
+
+	store := NewStore(client, time.Minute)
+
 	t.Cleanup(func() {
 		//nolint:usetesting // Cleanup은 t.Context가 취소된 뒤 실행되므로 독립된 bounded context가 필요하다.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)

@@ -109,7 +109,6 @@ func (p *mathParser) layoutCommand(name string, depth int) (mathValue, bool, boo
 		value, ok := p.pairedDelimiter(name)
 		return value, ok, true
 	case "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr", "Biggl", "Biggr", "bigm", "Bigm", "biggm", "Biggm":
-		// 크기 지정은 화면 평문에 의미가 없으므로 뒤따르는 구분자만 남긴다.
 		value, ok := p.delimiter()
 		return value, ok, true
 	case "begin":
@@ -201,7 +200,6 @@ func (p *mathParser) decoration(name, mark string, depth int) (mathValue, bool) 
 	case utf8.RuneCountInString(value.text) == 1 && !value.compound:
 		value.text += mark
 	case perRuneDecorations[name] && !value.compound && letterRun(value.text):
-		// 선분 AB처럼 여러 글자에 걸친 윗줄·밑줄은 글자마다 결합 표시를 붙인다.
 		value.text = markEachRune(value.text, mark)
 		value.atoms, value.fraction = 1, false
 	default:
@@ -314,7 +312,6 @@ func (p *mathParser) escapedSymbol() (mathValue, bool) {
 		return mathValue{text: " "}, true
 	}
 
-	// 환경 밖의 \\는 여러 줄 식의 줄바꿈이며 바로 붙은 [간격] 옵션은 버린다.
 	if char == '\\' && p.lineBreaks {
 		if option, _, found := strings.Cut(p.input[p.pos:], "]"); found && strings.HasPrefix(option, "[") && rowDimension.MatchString(strings.TrimSpace(option[1:])) {
 			p.pos += len(option) + 1
@@ -353,7 +350,6 @@ func (p *mathParser) sqrt(depth int) (mathValue, bool) {
 
 	value, ok := p.argument(depth)
 
-	// 숫자 하나나 글자 하나인 근호는 √2처럼 괄호 없이 쓰고, 뒤 항과의 경계는 mathAtomSeparator가 맡는다.
 	if !strings.HasPrefix(root, "root[") && simpleRadicand(value) {
 		return mathValue{text: root + value.text, atoms: 1, radical: true}, ok
 	}

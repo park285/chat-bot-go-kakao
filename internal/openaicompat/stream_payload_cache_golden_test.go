@@ -195,8 +195,6 @@ func TestConvertRawCacheAwareMessagesMergesBreakpointWithImages(t *testing.T) {
 	}
 }
 
-// OpenAI /responses/input_tokens가 받아들이는 최상위 요청 인자다. 실측에서 temperature·prompt_cache_key·max_tool_calls·
-// prompt_cache_options·store를 실으면 400 unknown_parameter로 거부되고 아래 필드만 200으로 통과한다.
 var inputTokenSchemaFields = []string{
 	payloadFieldModel,
 	payloadFieldInput,
@@ -207,7 +205,6 @@ var inputTokenSchemaFields = []string{
 	payloadFieldParallelToolCalls,
 }
 
-// CountInputTokens는 그 400을 ErrInputTokenCountUnsupported로 접어 compaction만 건너뛰므로 생성은 계속되지만 예산 preflight가 빠진다.
 func TestBuildInputTokenRequestBodyOmitsNonSchemaParams(t *testing.T) {
 	client := newGoldenStreamClient(t)
 

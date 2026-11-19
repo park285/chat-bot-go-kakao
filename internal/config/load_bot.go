@@ -252,11 +252,9 @@ func applyBotAIEnvConfig(cfg *Config) error {
 
 	switch cfg.ChatProvider {
 	case ChatProviderOpenAI:
-		// defaultChatModel이 OpenAI 기본 모델이다.
 	case ChatProviderVertex:
 		defaultModel = DefaultVertexChatModel
 	case ChatProviderAnthropic, ChatProviderGemini, ChatProviderDeepSeek:
-		// 공급자별 별칭을 추정하지 않고 명시한 CHAT_MODEL을 사용한다.
 		defaultModel = ""
 	}
 
@@ -299,7 +297,6 @@ func parseModelContextWindows(raw string) (map[string]int, error) {
 			return nil, fmt.Errorf("entry %q: empty model key", trimmed)
 		}
 
-		// gpt-5.6 계열 window는 internal/ai가 고정한다. override를 받아 두고 조회에서 무시하지 않고 기동을 거절한다.
 		if ai.IsGPT56Family(model) {
 			return nil, fmt.Errorf("entry %q: gpt-5.6 context window is fixed and cannot be overridden", trimmed)
 		}

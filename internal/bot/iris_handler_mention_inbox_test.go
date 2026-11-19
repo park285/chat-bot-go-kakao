@@ -160,7 +160,6 @@ func TestIrisMessageHandlerObserverRouteIgnoresInvalidDirectImage(t *testing.T) 
 		{name: "non-image type", msgType: "1", attachment: `{"url":"https://dn.kakaocdn.net/not-image.jpg"}`},
 		{name: "malformed attachment", msgType: webhook.MessageTypePhoto, attachment: `{not-json`},
 		{name: "missing media marker", msgType: webhook.MessageTypePhoto, attachment: `{"caption":"no image url"}`},
-		// Iris는 직접 이미지에 url을 싣지 않는다. marker 없는 url attachment는 관찰하지 않는다.
 		{name: "url without media marker", msgType: webhook.MessageTypePhoto, attachment: `{"url":"https://dn.kakaocdn.net/no-marker.jpg"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {

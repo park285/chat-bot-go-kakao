@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	// 요약의 1년 수익률에 필요한 252거래일 전 종가까지 조회합니다.
 	targetCandleCount  = 253
 	maximumCandlePages = 4
 	candlePageSize     = 200
@@ -115,8 +114,6 @@ func (b *SnapshotBuilder) Build(ctx context.Context, query string) (Snapshot, er
 		return Snapshot{}, fmt.Errorf("calculate available price range: %w", err)
 	}
 
-	// 현재가가 속한 거래일의 일봉은 장중에도 최신 항목으로 포함될 수 있으므로,
-	// 등락 기준은 그 직전 거래일 종가로 고정합니다.
 	var previousClose, change, changePercent *float64
 
 	if len(candles) > 1 {

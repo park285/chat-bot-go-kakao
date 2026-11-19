@@ -1,0 +1,23 @@
+# 최근 채팅 요약
+
+요청자가 최근 대화를 요약해 달라고 하면 진행 안내 뒤 결과 또는 새 메시지가 없다는 안내를 받는다.
+
+## 하위 기능
+
+최근 7일·최대 1,000건의 새 채팅, 건별 입력 제한, 방·사용자·스레드의 요약 위치, 진행과 결과를 구분한 전송.
+
+## 사용자 경로
+
+추가 인자 없이 `!요약`. [워크 큐와 발송](../../internal/bot/chatstats/summary_handler.go) · [cursor 이후 조회](../../internal/bot/chatstats/summary_loader.go).
+
+## verify 스크립트로 구동
+
+```bash
+scripts/verify/chatbotgo-runtime.sh message '!요약' '요약할 새 채팅이 없습니다'
+```
+
+Iris 대역의 `/query/recent-messages`가 빈 목록을 준다. `step-1/replies.jsonl`에서 진행 안내와 빈 결과의 서로 다른 `clientRequestId`를 비교한다.
+
+## 함정
+
+진행 안내만 왔다고 완료가 아니다. 빈 결과는 실제 메시지 요약 품질, 1,000건 페이지 경계나 최종 발송 뒤의 cursor 저장을 검증하지 않는다.

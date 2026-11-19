@@ -12,7 +12,6 @@ var (
 	ErrProviderFailure       = errors.New("stock provider request failed")
 )
 
-// Class는 stock_cards_failed 로그의 error_class 값이며 provider 오류 종류를 포함한다.
 type ProviderError struct {
 	Category error
 	Class    string

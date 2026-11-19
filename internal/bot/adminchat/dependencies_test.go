@@ -89,7 +89,6 @@ func TestChat_RoomAllowed(t *testing.T) {
 func TestChat_RoomAllowed_Disabled(t *testing.T) {
 	t.Parallel()
 
-	// nil authorizer이면 Enabled()가 false → RoomAllowed는 항상 false
 	chat := NewChat(&Options{RoomIDs: []string{"room-A"}})
 	assert.False(t, chat.RoomAllowed("room-A"))
 }

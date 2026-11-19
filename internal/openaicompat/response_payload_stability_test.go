@@ -15,7 +15,6 @@ import (
 func TestResponsePayloadKeepsSchemaOrderingStable(t *testing.T) {
 	t.Parallel()
 
-	// JSON 구조 비교는 스키마 속성 순서 변화를 놓치므로 실제 운영 스키마의 전송 바이트를 비교한다.
 	raw, err := os.ReadFile("../../configs/schemas/bot.json")
 	if err != nil {
 		t.Fatal(err)

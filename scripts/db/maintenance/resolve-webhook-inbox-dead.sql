@@ -1,5 +1,3 @@
--- 명시적 트랜잭션에서 transaction-local dead_resolution_ids와 dead_resolution_operator를 설정한 뒤 실행한다.
--- 보존 종결만 허용하며 재전송과 본문 변경은 수행하지 않는다.
 DO $$
 DECLARE
     raw_ids TEXT := current_setting('chatbotgo.dead_resolution_ids', true);
@@ -15,7 +13,6 @@ DECLARE
     actual_inbox JSONB;
     actual_outbox JSONB;
 BEGIN
-    -- 정수 배열의 제한된 표기만 받아 NULL, 중첩 배열, 중복, 무제한 배치를 거절한다.
     IF raw_ids IS NULL OR length(raw_ids) > 161
        OR raw_ids !~ '^\{[1-9][0-9]{0,18}(,[1-9][0-9]{0,18}){0,7}\}$' THEN
         RAISE EXCEPTION 'dead resolution requires 1..8 positive bigint IDs in {id,...} form';
@@ -30,8 +27,6 @@ BEGIN
         RAISE EXCEPTION 'dead resolution operator must contain 1..128 trimmed characters';
     END IF;
 
-    -- 모든 inbox를 id 순서로, 이어서 모든 outbox를 canonical identity 순서로 잠근다.
-    -- 잠금 후 전체 조건을 확인하므로 prune/다른 종결 작업과 경합해도 부분 변경하지 않는다.
     PERFORM id FROM public.iris_webhook_inbox
     WHERE id = ANY(target_ids) ORDER BY id FOR UPDATE;
     IF (SELECT count(id) FROM public.iris_webhook_inbox WHERE id = ANY(target_ids)) <> target_count THEN
@@ -74,7 +69,6 @@ BEGIN
         RAISE EXCEPTION 'dead resolution preconditions failed: require dead inbox, text-only staged/blocked outbox and matching or absent resolution';
     END IF;
 
-    -- 최대 8행의 예상 결과를 서버 메모리에서만 비교한다. 본문/identity/실패 정보와 기존 감사값은 출력하거나 덮어쓰지 않는다.
     SELECT count(inbox.id) FILTER (WHERE resolved_at IS NULL),
            jsonb_agg(to_jsonb(inbox) || to_jsonb(metadata) || CASE WHEN resolved_at IS NULL THEN jsonb_build_object(
                'resolved_at', resolution_time, 'resolved_by', operator_name,

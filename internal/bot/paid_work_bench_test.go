@@ -16,7 +16,6 @@ func TestPaidWorkLimiterAllocationBudget(t *testing.T) {
 		t.Fatal("ResolveExecutionPartition() failed")
 	}
 
-	// 최초 할당을 측정에서 제외하도록 맵과 풀을 예열한다.
 	release, err := limiter.acquire(t.Context(), partition)
 	if err != nil {
 		t.Fatalf("warm acquire: %v", err)
@@ -49,7 +48,6 @@ func BenchmarkPaidWorkLimiterUncontended(b *testing.B) {
 		b.Fatal("ResolveExecutionPartition() failed")
 	}
 
-	// 최초 할당을 측정에서 제외하도록 맵과 풀을 예열한다.
 	release, err := limiter.acquire(b.Context(), partition)
 	if err != nil {
 		b.Fatalf("warm acquire: %v", err)

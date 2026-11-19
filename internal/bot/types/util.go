@@ -2,7 +2,6 @@ package types
 
 import "strings"
 
-// ResolveStoredModel은 공백뿐이 아닌 첫 값을 trim해 반환한다. 모델 이름처럼 저장·비교 시 앞뒤 공백이 없어야 하는 식별자에 쓴다.
 func ResolveStoredModel(values ...string) string {
 	for _, value := range values {
 		if trimmed := strings.TrimSpace(value); trimmed != "" {

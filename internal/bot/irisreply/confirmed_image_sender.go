@@ -129,7 +129,6 @@ func (s *ConfirmedIrisImageReplySender) imageRepliesAttempt(commands []bottypes.
 			}
 
 			batchClientRequestID := BatchClientRequestID(commands)
-			// SendMultipleImages는 per-image content type override를 거부한다.
 			opts := NewReplySendOptions(
 				batchClientRequestID,
 				BuildIrisSendOptions(first.ThreadID, batchClientRequestID),
@@ -275,7 +274,6 @@ func ReplyStatusDetail(status *iris.ReplyStatusSnapshot) string {
 	return strings.TrimSpace(*status.Detail)
 }
 
-// Iris는 threadId가 있으면 항상 thread 범위로 전달하므로 threadScope는 보내지 않는다.
 func BuildIrisSendOptions(threadID, clientRequestID string) []iris.SendOption {
 	var opts []iris.SendOption
 

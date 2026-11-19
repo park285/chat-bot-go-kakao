@@ -33,7 +33,6 @@ func decodeTerminalGeneratedImageCall(imageCall responses.ResponseOutputItemImag
 	return imageData, mimeType, nil
 }
 
-// 호출자가 이미 풀어 보유한 원문(receivedResult)과 같은 result는 새 이미지가 아니므로 풀지 않고 ErrNoGeneratedImage로 넘긴다.
 func decodeCompletedGeneratedImageCall(
 	imageCall responses.ResponseOutputItemImageGenerationCall,
 	outputFormat, receivedResult string,
@@ -73,7 +72,6 @@ func decodeGeneratedImageResult(result, outputFormat string) ([]byte, string, er
 
 func hasFinalGeneratedImageResult(imageCall responses.ResponseOutputItemImageGenerationCall) bool {
 	status := strings.TrimSpace(imageCall.Status)
-	// Codex Responses SSE는 terminal event의 image_generation_call에서 status를 생략한다.
 	return (status == "" || status == responseStatusCompleted) && strings.TrimSpace(imageCall.Result) != ""
 }
 

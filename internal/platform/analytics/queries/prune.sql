@@ -1,4 +1,3 @@
--- 잠금 CTE는 한 번만 실행되어 nested-loop 재스캔이 다음 배치를 끌어오지 않습니다.
 WITH selected AS MATERIALIZED (
     SELECT id
     FROM admin_ai_observations

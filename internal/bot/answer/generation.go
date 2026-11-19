@@ -117,14 +117,11 @@ func (e GenerationEngine) generateAnswer(
 		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer.Text))),
 	}, usageAttrs(answer.Usage)...))
 
-	// 성공 경로만 관측한다. 실패·취소·시간 초과는 HandleGenerationError의 실패 counter, 차단은 HandleAnswerBlocked가 맡는다.
 	e.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput, answer.Usage.CacheWrite)
 
 	return answer, nil
 }
 
-// usageAttrs는 공급자가 보고한 사용량이다. 실패 시에는 stream이 끊기기 전까지 받은 값이며 받지 못했으면 0이다.
-// 영상 처리 기준값(프레임 상한·agentic 선택 길이)을 운영 데이터로 조정하려고 남긴다.
 func usageAttrs(usage ai.TokenUsage) []slog.Attr {
 	return []slog.Attr{
 		slog.Int("input_tokens", usage.InputTokens),

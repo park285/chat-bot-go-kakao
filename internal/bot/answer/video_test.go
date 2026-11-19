@@ -347,9 +347,7 @@ func TestOverLimitAgenticVideoSwitchesToStaticFrameFitting(t *testing.T) {
 		wantErr        error
 	}{
 		{name: "one hour stays agentic", seconds: 3600, wantProcessing: [][]ai.VideoProcessing{{agentic}}, wantFPS: []float64{0}},
-		// 4시간은 프레임 상한(5,400장, 0.37fps)만으로 한도 안에 든다.
 		{name: "four hours caps static frames", seconds: 4 * 3600, wantProcessing: [][]ai.VideoProcessing{{agentic}, {static}}, wantFPS: []float64{0, 0.37}},
-		// 7시간은 상한 fps(0.21)로도 넘어 그 fps에서 시작해 한도에 맞춘다.
 		{
 			name: "seven hours fits below frame cap fps", seconds: 7 * 3600,
 			wantProcessing: [][]ai.VideoProcessing{{agentic}, {static}, {static}, {static}}, wantFPS: []float64{0, 0.21, minVideoFPS, 0.13},
@@ -465,7 +463,6 @@ func TestClippedVideoIsSentStaticWithRangeInstruction(t *testing.T) {
 	}
 }
 
-// Vertex는 1fps 9,579장 영상을 입력에서 빼고 답했으므로 모든 영상이 static이면 처음 집계부터 프레임 상한 fps를 쓴다.
 func TestStaticVideoFramesCappedByTotalDuration(t *testing.T) {
 	t.Parallel()
 

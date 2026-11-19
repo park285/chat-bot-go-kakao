@@ -247,8 +247,6 @@ func TestValidateBotRejectsInvalidIrisBaseURL(t *testing.T) {
 	)
 }
 
-// EXPIRE는 초 단위 절삭이라 1초 미만 TTL은 EXPIRE 0이 되고, Valkey는 그것을 즉시 삭제로
-// 처리한다. 실패 모드가 기동 에러가 아니라 세션 데이터 파괴이므로 기동에서 막아야 한다.
 func TestValidateBotRejectsSubSecondSessionTTL(t *testing.T) {
 	t.Parallel()
 
@@ -276,7 +274,6 @@ func TestValidateIrisTransportAcceptsOnlySDKVocabulary(t *testing.T) {
 		}
 	}
 
-	// 정본 어휘(h3·http1)가 아닌 별칭은 SDK 생성에서 거절되므로 기동 검증에서 먼저 거절해야 한다.
 	for _, transport := range []string{"", testUnsupportedIrisTransport, "quic", "http3", "http/3", "http", "http/1.1"} {
 		if problems := validateIrisTransport(transport); len(problems) != 1 {
 			t.Fatalf("validateIrisTransport(%q) problems = %#v, want one", transport, problems)
@@ -398,7 +395,6 @@ func TestValidateRejectsZeroReadyCacheTTL(t *testing.T) {
 
 	cfg := newValidConfig()
 
-	// TTL이 0이면 ready 캐시와 warmer가 만들어지지 않아 /ready가 계속 503이다.
 	cfg.ReadyCacheTTL = 0
 
 	assertErrorContainsAll(t, cfg.ValidateBot(), "READY_CACHE_TTL must be > 0")

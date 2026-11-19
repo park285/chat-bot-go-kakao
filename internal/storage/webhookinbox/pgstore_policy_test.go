@@ -13,7 +13,6 @@ import (
 func TestRepositoryValidatesRetentionBeforeRuntimeStarts(t *testing.T) {
 	t.Parallel()
 
-	// 생성자는 쿼리를 실행하지 않는다. 연결되지 않은 pool로도 설정 오류를 즉시 판정한다.
 	pool := &pgxpool.Pool{}
 	if _, err := NewRepository(pool, InboxPolicy{Lease: time.Minute, TerminalRetention: time.Hour}, quota.InboxDrawReconciler{}); err == nil {
 		t.Fatal("repository accepted retention shorter than the Iris admission retention")

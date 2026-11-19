@@ -24,7 +24,6 @@ func handlePersonaStatus(ctx context.Context, s *Service, meta *types.MessageCon
 	cancel()
 
 	if err != nil {
-		// 조회 실패를 기본 persona로 표시하면 사용자에게 틀린 현재 상태를 보여 주므로 실패 안내만 보낸다.
 		logUserPreferenceLookupFailure(s, meta, err)
 		s.sendReplyWithPolicy(ctx, meta, s.messages.Get("bot.persona.status_failed"), types.ReplyPolicy{FailureLog: "send_persona_status_failure_message_failed"})
 

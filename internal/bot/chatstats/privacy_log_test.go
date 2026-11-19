@@ -22,7 +22,6 @@ func newChatStatsPrivacyController() (Controller, *bytes.Buffer) {
 	return Controller{Deps: Deps{Logger: slog.New(slog.NewJSONHandler(buf, nil))}}, buf
 }
 
-// Kakao user id는 2^53을 넘어 JSON number면 float64 파서가 값을 깨고, 리포의 나머지 user_id도 전부 문자열이다.
 func assertTargetUserIDRenamedToCanonicalKey(t *testing.T, logs, event string) {
 	t.Helper()
 

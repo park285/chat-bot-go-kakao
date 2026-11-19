@@ -253,7 +253,6 @@ func readBoundedBody(body io.Reader) ([]byte, error) {
 	return raw, nil
 }
 
-// 공급자 오류의 message는 공급자가 제어하는 자유 문자열이라 오류 문구에 싣지 않고 type만 꺼낸다.
 func statusError(statusCode int, raw []byte) *ai.ProviderStatusError {
 	statusErr := &ai.ProviderStatusError{Operation: "anthropic messages", StatusCode: statusCode}
 

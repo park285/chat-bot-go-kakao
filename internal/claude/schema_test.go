@@ -39,7 +39,6 @@ func TestOutputSchemaAcceptsProductionSchemas(t *testing.T) {
 				t.Fatalf("encode transformed schema: %v", err)
 			}
 
-			// Claude가 400으로 거절하는 키워드와 SDK가 파싱하지 못하는 타입 배열이 남으면 안 된다.
 			for _, rejected := range []string{`"maxItems":`, `"maxLength":`, `"minLength":`, `"minimum":`, `"type":[`} {
 				if strings.Contains(string(encoded), rejected) {
 					t.Fatalf("transformed schema still contains %s: %s", rejected, encoded)

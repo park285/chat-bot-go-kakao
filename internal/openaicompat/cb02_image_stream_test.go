@@ -7,7 +7,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
-// partial image는 요청하지 않으므로 모르는 이벤트처럼 JSON만 검증하고 base64는 풀지 않는다.
 func TestCB02PartialImageEventIsIgnored_46d97e36(t *testing.T) {
 	state := &imageGenerationStreamState{}
 

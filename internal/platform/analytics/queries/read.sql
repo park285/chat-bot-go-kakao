@@ -16,7 +16,6 @@ WITH prices AS (
            CASE WHEN o.operation = 'request' THEN 'requests' ELSE 'calls' END AS kind,
            date_bin(make_interval(secs => $3::double precision), o.started_at, '2000-01-01 UTC'::timestamptz) AS bucket
     FROM admin_ai_observations o
-    -- 저장된 가격은 보존하고 기존 미계산 텍스트 호출만 조회 시 계산합니다.
     LEFT JOIN prices p ON o.provider = 'openai' AND o.model = p.model AND o.started_at >= p.since
         AND (p.until IS NULL OR o.started_at < p.until)
         AND o.estimated_cost_nanousd IS NULL AND o.price_version = 'unpriced'

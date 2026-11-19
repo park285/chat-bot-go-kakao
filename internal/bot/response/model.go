@@ -37,14 +37,12 @@ type Artifact struct {
 }
 
 type AssistantResponse struct {
-	ResponseMode Mode      `json:"response_mode"`
-	AnswerBody   string    `json:"answer_body"`
-	Artifact     *Artifact `json:"artifact,omitempty"`
-	// SearchStatus는 모델 출력이 아니다. provider 검색 metadata로 applySearchMetadata만 채운다.
-	SearchStatus SearchStatus `json:"-"`
-	Sources      []Source     `json:"sources"`
-	// InputVideoURLs는 처리에 성공한 네이티브 입력의 애플리케이션 소유 근거다.
-	InputVideoURLs []string `json:"-"`
+	ResponseMode   Mode         `json:"response_mode"`
+	AnswerBody     string       `json:"answer_body"`
+	Artifact       *Artifact    `json:"artifact,omitempty"`
+	SearchStatus   SearchStatus `json:"-"`
+	Sources        []Source     `json:"sources"`
+	InputVideoURLs []string     `json:"-"`
 }
 
 func (r *AssistantResponse) Normalize() {

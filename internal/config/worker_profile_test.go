@@ -177,7 +177,6 @@ func TestWorkerProfileRejectsTerminalRetentionWithinIrisAdmissionRetention(t *te
 		t.Fatal(err)
 	}
 
-	// 168h와 같은 값은 inbox 저장소 생성에서 거절되므로 사전 검증도 거절해야 한다.
 	profile.WebhookInbox.TerminalRetentionMS = 604800000
 	if err := validateBotWorkerProfile(profile); err == nil || !strings.Contains(err.Error(), "terminal_retention_ms must be in 604800001..2592000000") {
 		t.Fatalf("terminal retention within Iris admission retention accepted: %v", err)

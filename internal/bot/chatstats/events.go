@@ -12,8 +12,6 @@ import (
 	types "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// 이벤트 종류와 시각은 payload가 아니라 record의 eventType·createdAtMs가 정본이다.
-// Iris sqlite/read_model/event_payload.rs는 payload에 시각 키를 싣지 않는다.
 type chatStatsEventPayload struct {
 	Text       string  `json:"text"`
 	Attachment *string `json:"attachment"`
@@ -31,8 +29,6 @@ func decodeChatStatsEventPayload(raw string) chatStatsEventPayload {
 	return payload
 }
 
-// chatStatsEventTime은 Iris가 millisecond로 채우는 record.CreatedAtMs만 쓴다. 값이 없으면 현재 시각이나
-// epoch로 대신하지 않고 오류를 돌려준다.
 func chatStatsEventTime(record iris.RoomEventRecord) (time.Time, error) {
 	if record.CreatedAtMs <= 0 {
 		return time.Time{}, fmt.Errorf("room event %d: %w", record.ID, errChatStatsEventTimeMissing)

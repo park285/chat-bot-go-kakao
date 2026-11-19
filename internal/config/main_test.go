@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// 개발자 셸의 비밀 파일 설정이 테스트 로더에 영향을 주지 않도록 격리한다.
 func failClosedEnvKeys() []struct {
 	key            string
 	inlineRejected bool

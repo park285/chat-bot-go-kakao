@@ -1,4 +1,3 @@
-// Package workerbudget은 worker, provider, cleanup 계층이 공유하는 timeout 계약을 계산한다.
 package workerbudget
 
 import (
@@ -7,8 +6,7 @@ import (
 )
 
 const (
-	maxDuration = time.Duration(1<<63 - 1)
-	// QuotaReleaseTimeout은 취소 뒤에도 실행하는 quota 반환의 최대 수명이다.
+	maxDuration                    = time.Duration(1<<63 - 1)
 	QuotaReleaseTimeout            = 3 * time.Second
 	MaxReferencedImageCount        = 10
 	ReferencedImageDownloadTimeout = 15 * time.Second
@@ -16,7 +14,6 @@ const (
 	ImageCommandExecutionMargin    = 15 * time.Second
 )
 
-// AskTimeoutBudget은 provider stream과 terminal cleanup을 모두 포함하는 command ask 예산이다.
 type AskTimeoutBudget struct {
 	StreamTimeout    time.Duration
 	CleanupTimeout   time.Duration
@@ -24,8 +21,6 @@ type AskTimeoutBudget struct {
 	Minimum          time.Duration
 }
 
-// ImageTimeoutBudget은 참조 이미지 순차 download와 vision provider 호출을 포함하는 command image 실행 예산이다.
-// Managed finalizer cleanup은 callback 시작 시점에 별도 context를 받으므로 이 예산에 중복 포함하지 않는다.
 type ImageTimeoutBudget struct {
 	ImageCount      int
 	DownloadTimeout time.Duration
@@ -35,8 +30,6 @@ type ImageTimeoutBudget struct {
 	Minimum         time.Duration
 }
 
-// CalculateAskTimeoutBudget은 command ask worker가 가져야 할 최소 timeout을 계산한다.
-// 덧셈이 time.Duration으로 표현되지 않으면 포화시키지 않고 오류를 반환한다.
 func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout time.Duration) (AskTimeoutBudget, error) {
 	if streamTimeout <= 0 {
 		return AskTimeoutBudget{}, fmt.Errorf("AI_STREAM_TIMEOUT must be positive: %s", streamTimeout)
@@ -67,7 +60,6 @@ func CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout t
 	}, nil
 }
 
-// ValidateAskTimeout은 명시적 ask timeout이 provider와 cleanup 예산을 모두 포함하는지 검증한다.
 func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTimeout time.Duration) error {
 	budget, err := CalculateAskTimeoutBudget(streamTimeout, cleanupTimeout, groundingTimeout)
 	if err != nil {
@@ -105,7 +97,6 @@ func ValidateAskTimeout(askTimeout, streamTimeout, cleanupTimeout, groundingTime
 	)
 }
 
-// CalculateImageTimeoutBudget은 command image worker가 가져야 할 최소 실행 timeout을 계산한다.
 func CalculateImageTimeoutBudget(imageCount int, downloadTimeout, visionTimeout time.Duration) (ImageTimeoutBudget, error) {
 	if imageCount < 1 {
 		return ImageTimeoutBudget{}, fmt.Errorf("referenced image count must be positive: %d", imageCount)
@@ -152,7 +143,6 @@ func CalculateImageTimeoutBudget(imageCount int, downloadTimeout, visionTimeout 
 	}, nil
 }
 
-// ValidateImageTimeout은 명시적 image timeout이 순차 download와 vision provider 예산을 모두 포함하는지 검증한다.
 func ValidateImageTimeout(imageTimeout time.Duration, imageCount int, downloadTimeout, visionTimeout time.Duration) error {
 	budget, err := CalculateImageTimeoutBudget(imageCount, downloadTimeout, visionTimeout)
 	if err != nil {

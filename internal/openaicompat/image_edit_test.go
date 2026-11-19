@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -21,23 +22,26 @@ const testImageEditModel = "gpt-image-2"
 func TestGenerateImageEditWaitsForBufferedResponseHeaders(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		time.Sleep(40 * time.Millisecond)
-		writeImageEditResponse(t, w)
-	}))
-	defer server.Close()
+	synctest.Test(t, func(t *testing.T) {
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(40 * time.Millisecond)
+			writeImageEditResponse(t, w)
+		}))
 
-	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
-		ResponseHeaderTimeout: 10 * time.Millisecond,
-		BreakerEnabled:        false,
+		client := newTestClient(t, "http://example.com/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
+			ResponseHeaderTimeout: 10 * time.Millisecond,
+			BreakerEnabled:        false,
+		})
+
+		dialInMemoryImageServer(t, client.imagesHTTP, server)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		if _, err := client.GenerateImageEdit(ctx, testImageEditRequest()); err != nil {
+			t.Fatalf("GenerateImageEdit() error = %v, want parent deadline to own buffered edit", err)
+		}
 	})
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-
-	if _, err := client.GenerateImageEdit(ctx, testImageEditRequest()); err != nil {
-		t.Fatalf("GenerateImageEdit() error = %v, want parent deadline to own buffered edit", err)
-	}
 }
 
 func TestGenerateImageEditHonorsParentDeadline(t *testing.T) {

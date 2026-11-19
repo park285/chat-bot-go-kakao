@@ -5,7 +5,6 @@ import (
 	"unicode/utf8"
 )
 
-// RenderLaTeX는 지원하는 수식을 평문으로 변환하고 미지원·불완전·깊이 초과 식은 원문 그대로 반환한다.
 func RenderLaTeX(input string) string {
 	if !utf8.ValidString(input) {
 		return input

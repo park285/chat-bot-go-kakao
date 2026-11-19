@@ -21,9 +21,6 @@ func parseLogLevel(raw string) (slog.Level, error) {
 	}
 }
 
-// loadEnvInto는 envutil strict 파서(IntE·BoolE·FloatE·DurationE 등)로 key를 읽어 dst에 쓴다.
-// 빈 값은 def로 두고, 파싱할 수 없는 값은 기본값으로 대체하지 않고 key가 담긴 설정 오류로
-// 돌려 기동을 실패시킨다. 실패 시 dst는 건드리지 않으며 오류에 원문 값을 싣지 않는다.
 func loadEnvInto[T any](parse func(key string, def T) (T, error), key string, def T, dst *T) error {
 	value, err := parse(key, def)
 	if err != nil {

@@ -194,7 +194,6 @@ func TestHTTPSessionTargetsReadWithoutLocksAndRejectBusyResetWithConflict(t *tes
 	auth := admin.NewAuthorizer("token", []string{testOperatorID}, map[string]string{testOperatorID: admin.RoleOperator.String()}, nil)
 	handler := admin.NewHandlerWithAuthorizer(auth, time.Now(), nil, mustSessionTargets(t, svc), &stubAdminAudit{}, nil)
 
-	// 대상 사용자의 질문이 처리 중인 상태를 흉내 낸다.
 	key, err := resolveUserLockKey(&types.MessageContext{RoomID: testRoomID, UserID: "alice", ThreadID: "thread", ActiveSessionID: testManagedResetSessionID}, types.LockScopeAsk)
 	if err != nil {
 		t.Fatal(err)
@@ -222,7 +221,6 @@ func TestHTTPSessionTargetsReadWithoutLocksAndRejectBusyResetWithConflict(t *tes
 		t.Fatalf("busy reset mutated session: resetCalls=%d", store.resetCalls)
 	}
 
-	// 관리 조회가 잠금을 잡지 않으므로 조회 직후에도 같은 사용자의 ask 잠금을 다시 얻을 수 있다.
 	if err = handle.Release(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +269,7 @@ func (o *sessionTargetDrawOperations) ReserveDraw(ctx context.Context, meta *typ
 	o.reservedLease = lease
 
 	if o.reserveDelay > 0 {
-		time.Sleep(o.reserveDelay)
+		synctest.Sleep(o.reserveDelay)
 	}
 
 	if o.reserveErr != nil {
@@ -414,7 +412,6 @@ func runSessionTargetDrawLifetime(t *testing.T, entry string) {
 	jobCtx := fixture.prepareDraw(t, entry, creator.started)
 	assertSessionTargetDrawBudgets(jobCtx, t, fixture.operations)
 
-	// 준비 90초를 더해 660초를 넘겨도 provider 예산(약 585초)은 준비 시간을 포함하지 않아 자식 작업이 살아 있고 Draw 잠금도 유지된다.
 	synctest.Sleep(571 * time.Second)
 
 	if err := jobCtx.Err(); err != nil {
@@ -461,7 +458,7 @@ func (f *sessionTargetDrawFixture) prepareDraw(t *testing.T, entry string, start
 		defer close(prepared)
 
 		invokeSessionTargetDraw(ctx, f.controller, f.meta, entry, func(context.Context) (types.ImageDownloadResult, error) {
-			time.Sleep(90 * time.Second)
+			synctest.Sleep(90 * time.Second)
 
 			return types.ImageDownloadResult{Data: []byte("base"), MIMEType: testMIMEImagePNG}, nil
 		})
@@ -481,9 +478,11 @@ func assertSessionTargetDrawBudgets(jobCtx context.Context, t *testing.T, operat
 		t.Fatalf("exempt durable reservation lost its independent lease: exempt=%v lease=%v", operations.reservedExempt, operations.reservedLease)
 	}
 
+	const wantRemaining = 585*time.Second - 10*time.Millisecond
+
 	deadline, ok := jobCtx.Deadline()
-	if !ok || time.Until(deadline) >= 585*time.Second || time.Until(deadline) < 584*time.Second {
-		t.Fatalf("provider deadline does not reserve cleanup: remaining=%v", time.Until(deadline))
+	if !ok || time.Until(deadline) != wantRemaining {
+		t.Fatalf("provider deadline remaining = %v, want %v", time.Until(deadline), wantRemaining)
 	}
 }
 

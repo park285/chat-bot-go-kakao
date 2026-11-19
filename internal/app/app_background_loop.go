@@ -31,7 +31,6 @@ func startBackgroundLoop(ctx context.Context, logger *slog.Logger, name string, 
 	return loop
 }
 
-// 이미 끝난 loop는 만료된 ctx에서도 nil을 반환한다.
 func (l *backgroundLoop) stop(ctx context.Context) error {
 	if l == nil {
 		return nil

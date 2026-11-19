@@ -50,8 +50,6 @@ func describeStreamFailure(eventType, payload string) string {
 	return fmt.Sprintf("%s (%s)", eventType, code)
 }
 
-// provider가 제어하는 자유 텍스트가 오류 문자열로 새지 않도록 열거형 식별자(credit_balance_exhausted 등) 형태를 벗어난 코드는 통째로 버린다.
-// 응답의 message 필드는 어떤 경우에도 노출하지 않는다.
 func sanitizeStreamFailureCode(code string) string {
 	code = strings.TrimSpace(code)
 	if code == "" || len(code) > maxStreamFailureCodeLen {

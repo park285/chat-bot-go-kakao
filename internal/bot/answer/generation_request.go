@@ -13,7 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 )
 
-// prompt 준비와 web search grounding까지 진행 알림 타이머 안에 넣어 사용자가 첫 반응을 받기까지 grounding 소요 시간만큼 더 기다리지 않게 한다.
 func (e GenerationEngine) generateAskWithProgress(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -67,8 +66,6 @@ func (e GenerationEngine) generateAsk(
 	return answer, nil
 }
 
-// PrepareQuestionRequest는 토큰 사전 검사·세션 재구성에서도 명시적 미디어를 보존한다.
-// 이미지만 있는 요청은 기존 준비 경로를 유지한다.
 func (e GenerationEngine) PrepareQuestionRequest(
 	ctx context.Context,
 	meta *types.MessageContext,

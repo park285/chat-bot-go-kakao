@@ -20,8 +20,6 @@ func buildUsageRetention(in *botBuildInput) *question.PruneRotation {
 	return newUsageRetention(in.QuotaPool)
 }
 
-// 목록 순서가 회전의 기준 순서이며 lease가 지난 draw의 만료 전이가 terminal draw 정리보다 앞서야 한다.
-// 세션 소유 테이블도 metadata pool이 아닌 같은 QuotaPool로 정리한다.
 func newUsageRetention(pool *pgxpool.Pool) *question.PruneRotation {
 	return question.NewPruneRotation(
 		bindPrunePool(pool, quota.ExpireDueDrawClaims),

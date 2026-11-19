@@ -37,8 +37,6 @@ var ImageHTTPClient = &http.Client{
 
 type imageDownloadByteLimitContextKey struct{}
 
-// WithDownloadByteLimit은 미디어 다운로드에 기본 20 MiB보다 작은 양의 바이트 상한을 적용한다.
-// 범위 밖 값은 기존 기본 상한을 유지하며, 반환 context는 다운로드 요청에 전달해야 한다.
 func WithDownloadByteLimit(ctx context.Context, maxBytes int) context.Context {
 	if maxBytes <= 0 || maxBytes >= MaxImageBytes {
 		return ctx
@@ -84,10 +82,8 @@ func IsAllowedImageHost(host string) bool {
 	return false
 }
 
-// ContentTypeResolver는 응답 Content-Type 헤더와 본문으로 허용할 MIME 타입을 결정한다.
 type ContentTypeResolver func(rawContentType string, data []byte) (string, error)
 
-// ImageContentType은 image/* 응답만 허용하고 헤더 값을 그대로 돌려주는 기본 정책이다.
 func ImageContentType(rawContentType string, _ []byte) (string, error) {
 	if !strings.HasPrefix(rawContentType, "image/") {
 		return "", fmt.Errorf("%w: %s", ErrImageDownloadContentType, rawContentType)
@@ -105,7 +101,6 @@ func DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadRe
 	return result, nil
 }
 
-// DownloadMedia는 URL을 검증한 뒤 기본 클라이언트로 미디어를 내려받고 resolve로 MIME 타입을 결정한다.
 func DownloadMedia(ctx context.Context, mediaURL string, resolve ContentTypeResolver) (*types.ImageDownloadResult, error) {
 	if _, err := ValidateImageDownloadURL(mediaURL); err != nil {
 		return nil, fmt.Errorf("validate image url: %w", err)
@@ -119,7 +114,6 @@ func DownloadMedia(ctx context.Context, mediaURL string, resolve ContentTypeReso
 	return result, nil
 }
 
-// DownloadMediaWithClient는 단일 다운로드 코어다. 바이트 상한은 ctx의 제한을 따르고 MIME 허용 여부는 resolve가 정한다.
 func DownloadMediaWithClient(ctx context.Context, mediaURL string, client *http.Client, resolve ContentTypeResolver) (*types.ImageDownloadResult, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, mediaURL, http.NoBody)
 	if err != nil {

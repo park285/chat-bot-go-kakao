@@ -20,13 +20,11 @@ const (
 	outputTextDeltaEventType = "response.output_text.delta"
 )
 
-// sseStreamOrder는 종단 이벤트 뒤에 [DONE] 한 번만 받도록 readResponseSSE가 기록하는 순서다.
 type sseStreamOrder struct {
 	terminal bool
 	done     bool
 }
 
-// 이벤트의 delta는 output_text.delta가 아니면 문자열이 아닐 수 있어 원문으로 받는다.
 type responseStreamEnvelope struct {
 	Type  string         `json:"type"`
 	Delta jsontext.Value `json:"delta"`
@@ -34,15 +32,11 @@ type responseStreamEnvelope struct {
 
 type sseEventHandler func(envelope responseStreamEnvelope, payload string) (terminal bool, err error)
 
-// 실패 판정, type 검증, 모르는 이벤트 처리는 readResponseSSE가 두 경로에 같은 규칙으로 적용한다.
 type responseSSEHandlers struct {
-	// semantic의 key는 payload type과 정확히 일치해야 하는 의미 이벤트 type이다.
 	semantic map[string]sseEventHandler
-	// failure가 있으면 실패 이벤트로 멈추기 전에 data 원문을 넘긴다. 원문은 JSON이 아닐 수 있다.
-	failure func(payload string)
+	failure  func(payload string)
 }
 
-// 실패 이벤트나 처리 오류를 만나면 그 자리에서 읽기를 멈추므로 뒤따르는 이벤트가 결과를 바꾸지 못한다.
 func readResponseSSE(body io.Reader, order *sseStreamOrder, handlers responseSSEHandlers) error {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
@@ -112,8 +106,6 @@ func (order *sseStreamOrder) dispatch(event *sseEventBuffer, handlers responseSS
 	return nil
 }
 
-// process는 header type을 우선해 실패 이벤트를 판정하고, header가 없으면 payload type으로 판정한다.
-// 실패가 아닌 이벤트는 header와 payload type이 같아야 하며, semantic에 없는 type은 JSON 전체를 엄격히 푼 뒤 무시한다.
 func (handlers responseSSEHandlers) process(eventType, payload string) (bool, error) {
 	headerType := strings.TrimSpace(eventType)
 	if isStreamFailureEventType(headerType) {

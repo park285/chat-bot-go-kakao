@@ -18,14 +18,11 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-// Controller은 멘션 알림 claim의 잠금·검증·전송·완료를 소유한다.
-// 같은 인스턴스는 claim 잠금을 공유하며 시작 후 Deps를 바꾸지 않는다.
 type Controller struct {
 	Deps       Dependencies
 	claimLocks mentionInboxClaimLocks
 }
 
-// Dependencies는 멘션 알림 전송의 저장소와 정책이다. 소유 Service가 한 번 조립한다.
 type Dependencies struct {
 	Repository mentioninbox.DeliveryRepository
 	Failures   mentioninbox.FailureRepository
@@ -40,8 +37,6 @@ type Dependencies struct {
 	Logger        *slog.Logger
 }
 
-// HandleReturn은 복귀 사용자의 기존 claim을 처리한다. 반환값이 true면 원래 메시지 처리를 계속하고,
-// 반환값이 false면 inbox가 재시도하도록 처리 실패를 기록한다. 불명확한 전송은 성공으로 바꾸지 않는다.
 func (delivery *Controller) HandleReturn(ctx context.Context, msg *types.IncomingMessage, meta *types.MessageContext) bool {
 	roomID, userID, eligible := delivery.returnIdentity(msg, meta)
 	if !eligible {
@@ -212,7 +207,6 @@ func (delivery *Controller) handleSendFailure(
 	return true
 }
 
-// prepareDigest는 본문과 함께 방 유형에 따른 전송 형식을 저장해 재시도가 같은 wire 요청을 보내게 한다.
 func (delivery *Controller) prepareDigest(ctx context.Context, claim mentioninbox.Claim, openChat bool) (mentioninbox.Claim, error) {
 	items, err := delivery.Deps.Repository.ListClaimItems(ctx, claim.ID)
 	if err != nil {
@@ -344,7 +338,6 @@ func (delivery *Controller) failDigest(
 
 		delivery.observeFailure(event, claim, mentioninbox.SendResultPermanent)
 
-		// 요약 처리를 종료한 뒤 원래 메시지 처리를 이어가 잘못된 claim이 후속 명령을 막지 않게 한다.
 		return true
 	}
 

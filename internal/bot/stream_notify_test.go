@@ -125,7 +125,7 @@ func TestRunStreamNotifiers_ContextCancelStops(t *testing.T) {
 	svc.streamNotifySecondDelay = 400 * time.Millisecond
 
 	ctx, cancel := context.WithCancel(t.Context())
-	cancel() // 즉시 취소
+	cancel()
 
 	_, err := (botanswer.ProgressNotifier{Deps: answerDepsVal(svc)}).Run(ctx, &types.MessageContext{UserID: captureTestUserID, RoomID: captureTestRoomID},
 		func() (ai.CompletionResult, error) {

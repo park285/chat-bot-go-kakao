@@ -27,9 +27,6 @@ func NewValkeyClient(tb testing.TB) valkey.Client {
 	return client
 }
 
-// RunMiniredis는 DELIFEQ를 등록한 miniredis를 띄운다. Valkey 9.0의 DELIFEQ가 miniredis v2.40.0에는 없어
-// 해제 경로를 지나가기만 하는 시험도 unknown command로 실패한다. 이 흉내는 호출 형태만 받아 주며 원자성과
-// WRONGTYPE 같은 서버 의미는 보장하지 않으므로, 그 의미를 검증하는 시험은 valkeytest의 실제 Valkey를 쓴다.
 func RunMiniredis(tb testing.TB) *miniredis.Miniredis {
 	tb.Helper()
 

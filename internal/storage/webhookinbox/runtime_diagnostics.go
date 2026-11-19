@@ -46,12 +46,10 @@ func (r *Runtime) WorkerTotalsSnapshot() workercontract.WorkerTotals {
 	return r.workerTotals.Snapshot()
 }
 
-// Diagnostics는 worker outcome이 아니라 저장소 전이 기준으로 집계한 inbox 관측치다.
 type Diagnostics struct {
-	Transitions map[TransitionKind]uint64
-	DeadReasons map[DeadReason]uint64
-	DeadRows    int
-	// UnresolvedDeadRows는 종결 메타데이터가 없는 dead 잔량이며 DeadRows에서 제외하지 않는다.
+	Transitions            map[TransitionKind]uint64
+	DeadReasons            map[DeadReason]uint64
+	DeadRows               int
 	UnresolvedDeadRows     int
 	OldestRetryAge         time.Duration
 	OldestDeadAge          time.Duration
@@ -59,7 +57,6 @@ type Diagnostics struct {
 	OldestLocalBufferedAge time.Duration
 }
 
-// Snapshot의 queue와 in-flight는 로컬 executor만 표현한다. 공유 DB 표본과 합산하지 않는다.
 func (r *Runtime) Snapshot() workerpool.ManagedSnapshot {
 	if r == nil || r.pool == nil {
 		return workerpool.ManagedSnapshot{Outcomes: map[workerpool.JobOutcome]uint64{}}
@@ -82,7 +79,6 @@ type LabelCount struct {
 	Count uint64
 }
 
-// exposedTransitionKinds와 exposedDeadReasons는 Prometheus label로 노출하는 닫힌 집합과 그 순서다.
 var (
 	exposedTransitionKinds = []TransitionKind{
 		TransitionSucceeded, TransitionRetry, TransitionDead, TransitionStale, TransitionClaimLost, TransitionFailed, TransitionReleased,
@@ -90,12 +86,10 @@ var (
 	exposedDeadReasons = []DeadReason{DeadReasonPermanent, DeadReasonMaxAttempts, DeadReasonDecodeFailure, DeadReasonUnknown}
 )
 
-// TransitionCounts는 모든 전이 종류를 고정 순서로 돌려주며 집계되지 않은 종류는 0이다.
 func (d Diagnostics) TransitionCounts() []LabelCount {
 	return labelCounts(exposedTransitionKinds, d.Transitions)
 }
 
-// DeadReasonCounts는 모든 dead 사유를 고정 순서로 돌려주며 집합 밖의 키는 버린다.
 func (d Diagnostics) DeadReasonCounts() []LabelCount {
 	return labelCounts(exposedDeadReasons, d.DeadReasons)
 }
@@ -308,8 +302,6 @@ func classifyTransitionFailure(err error) TransitionKind {
 	return failedTransition(err).Kind
 }
 
-// refreshBacklogIfDue는 active(5초)와 terminal(1분) backlog를 독립 주기로 갱신한다.
-// 두 조회를 한 스냅샷으로 합치면 5초마다 manual_review 행까지 다시 집계하게 된다.
 func (r *Runtime) refreshBacklogIfDue(ctx context.Context, now time.Time) {
 	r.refreshActiveBacklogIfDue(ctx, now)
 	r.refreshTerminalBacklogIfDue(ctx, now)

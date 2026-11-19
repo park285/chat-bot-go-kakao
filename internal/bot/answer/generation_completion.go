@@ -9,8 +9,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-// 단계별 적용 여부는 ledger 입력 토큰과 추가 LLM 호출 수를 바꾼다.
-// 질문 답변은 생성자가 강제한 strict structured output이라 생성 원문의 출력 보호 검사는 최종 출력 검증이 맡는다.
 type CompletionSteps struct {
 	CorrectPromiseOnly bool
 	FillInputTokens    bool
@@ -40,7 +38,6 @@ func (e GenerationEngine) Complete(
 	}
 
 	if steps.FillInputTokens {
-		// 교정 호출이 있었으면 실제로 마지막에 보낸 교정 요청으로 입력 토큰을 센다.
 		e.fillMissingInputTokens(ctx, meta, commandKind, sentReq, &answer)
 	}
 

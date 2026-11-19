@@ -19,8 +19,6 @@ func (c *Client) buildStreamRequestBody(req *ai.CompletionRequest) ([]byte, erro
 		return nil, fmt.Errorf("build response request payload: %w", err)
 	}
 
-	// 스키마를 포함한 캐시 prefix가 매번 같도록 결정적으로 직렬화한다.
-	// 비결정적 map 순서는 text.format 스키마를 바꿔 캐시 미스를 일으킨다.
 	raw, err := jsonv2.Marshal(payload, jsonv2.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("marshal streaming payload: %w", err)
@@ -35,7 +33,6 @@ func (c *Client) buildInputTokenRequestBody(req *ai.CompletionRequest) ([]byte, 
 		return nil, fmt.Errorf("build response input token request payload: %w", err)
 	}
 
-	// 생성과 같은 결정적 직렬화를 유지해야 사전 계산도 동일한 스키마 순서의 입력을 계산한다.
 	raw, err := jsonv2.Marshal(payload, jsonv2.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("marshal input token payload: %w", err)
@@ -57,7 +54,6 @@ func (c *Client) buildResponseRequestPayload(req *ai.CompletionRequest, mode res
 	}
 
 	model := c.resolvedModel(req)
-	// input_tokens 엔드포인트는 캐시 필드를 계약에 두지 않고 토큰 수도 캐시와 무관하므로 stream만 켠다.
 	cacheable := mode == responsePayloadStream && modelSupportsExplicitPromptCache(model)
 
 	input := convertRawMessages(nil)
@@ -71,7 +67,6 @@ func (c *Client) buildResponseRequestPayload(req *ai.CompletionRequest, mode res
 		"input": input,
 	}
 
-	// temperature와 stream은 /responses 전용이다. input_tokens 계약에는 없어 400 unknown_parameter로 거부된다.
 	if mode == responsePayloadStream {
 		payload["temperature"] = fixedCompletionTemperature
 		payload["stream"] = true
@@ -94,7 +89,6 @@ func (c *Client) buildResponseRequestPayload(req *ai.CompletionRequest, mode res
 	c.applyStreamResponseFormatPayload(payload, req)
 	c.applyStreamReasoningPayload(payload, req)
 
-	// prompt_cache_key도 input_tokens 계약 밖이다.
 	if mode == responsePayloadStream {
 		c.applyStreamCacheKeyPayload(payload, req)
 	}

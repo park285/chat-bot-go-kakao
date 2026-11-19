@@ -30,7 +30,6 @@ type RuntimeBootstrap struct {
 	WriterGuard  *ValkeyWriterGuard
 }
 
-// 도중에 실패하면 이미 만든 자원을 닫고 nil을 돌려준다.
 func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBootstrap, error) {
 	runtime := &RuntimeBootstrap{}
 
@@ -68,7 +67,6 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 	return runtime, nil
 }
 
-// 연결 설정 오류(errValkeyConfiguration)는 재시도해도 바뀌지 않으므로 바로 돌려준다.
 func createBootstrapValkeyClient(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -203,7 +201,6 @@ func (r *RuntimeBootstrap) Close(ctx context.Context) error {
 		}},
 	}
 
-	// logger도 정리 대상이므로 종료 오류는 닫힌 logger에 쓰지 않고 호출자에게 반환한다.
 	if err := lifecycle.RunCloseSteps(ctx, slog.New(slog.DiscardHandler), steps); err != nil {
 		return fmt.Errorf("close runtime bootstrap: %w", err)
 	}

@@ -244,7 +244,6 @@ func runConfirmedImageReplySenderTest(t *testing.T, requestID string, statusFn f
 	assert.GreaterOrEqual(t, state.statusCount, wantPolls)
 }
 
-// 빈 clientRequestId는 전송 경계에서 거절되므로 확인 경로 테스트는 항상 식별자를 싣는다.
 const testConfirmedImageClientRequestID = "chatbotgo:v1:test-image:image:0"
 
 func assertConfirmedImageReplyRequest(t *testing.T, w http.ResponseWriter, r *http.Request) bool {
@@ -253,5 +252,4 @@ func assertConfirmedImageReplyRequest(t *testing.T, w http.ResponseWriter, r *ht
 	return assertConfirmedImageReplyHeaders(t, w, r) && assertConfirmedImageReplyMultipart(t, w, r)
 }
 
-// testConfirmedImagePNG는 SDK가 형식을 판별할 수 있는 PNG magic으로 시작하는 이미지 본문이다.
 const testConfirmedImagePNG = "\x89PNG\r\n\x1a\nconfirmed-image"

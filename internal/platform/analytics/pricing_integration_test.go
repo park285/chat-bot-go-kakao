@@ -29,7 +29,6 @@ func TestOpenAICostAggregationPreservesHistoricalObservationsIntegration(t *test
 		t.Fatal(err)
 	}
 
-	// 확인된 네 호출의 토큰 비용만 합산하고 검색이 있는 두 건은 부분 비용을 유지합니다.
 	if value.Calls.Count != 9 || value.Calls.CostComplete != 2 || value.Calls.EstimatedCostUSD == nil || *value.Calls.EstimatedCostUSD != "1.1459427000000000" || value.Calls.SearchRequests != 3 {
 		t.Fatalf("calls = %+v", value.Calls)
 	}

@@ -46,13 +46,12 @@ type App struct {
 	valkeyClient      valkey.Client
 	writerGuard       *runtimekit.ValkeyWriterGuard
 	quotaPool         *pgxpool.Pool
-	metadataPool      *pgxpool.Pool // 세션 메타데이터용 pgx pool (nil이면 비활성화)
+	metadataPool      *pgxpool.Pool
 	workerRegistry    *workercontract.Registry
 	workerProfileLoop *backgroundLoop
 	adminAuthorizer   *admin.Authorizer
 	adminAudit        *audit.ValkeyAuditLog
 
-	// 아래 loop는 공유 pool·Valkey를 쓰므로 하나라도 멈추지 않으면 Close가 공유 자원을 닫지 않는다.
 	ghostPrune     *backgroundLoop
 	readyWarmer    *backgroundLoop
 	valkeySampler  *backgroundLoop

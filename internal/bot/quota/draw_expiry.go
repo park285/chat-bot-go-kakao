@@ -9,8 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ExpireDraws는 draw 만료 전이와 환불의 유일한 정본이다. Inbox 회수·주기 정리·재처리 예약이 모두 이 함수로
-// 같은 transaction 안에서 lease가 지난 draw를 종결한다. 바꾼 draw 수를 돌려준다.
 func ExpireDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (int64, error) {
 	if len(messageIDs) == 0 {
 		return 0, nil
@@ -39,12 +37,8 @@ func expireDueDraws(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
 	return ExpireDraws(ctx, tx, messageIDs)
 }
 
-// InboxDrawReconciler는 webhookinbox.RecoveryReconciler 구현이다. Inbox 회수가 draw 상태 기계를 직접 다루지 않고
-// 이 구현이 돌려준 전이 전 상태로만 분류하게 한다.
 type InboxDrawReconciler struct{}
 
-// ReconcileInboxDraws는 잠근 inbox 행의 draw를 잠그고 lease가 지난 draw를 종결한다. 반환값 states는 회수에 쓸
-// draw의 전이 전 상태, blocked는 다른 transaction이 잡았거나 lease가 살아 있어 이번 회수에서 뺄 message_id다.
 func (InboxDrawReconciler) ReconcileInboxDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (map[string]string, []string, error) {
 	rows, err := tx.Query(ctx, lockInboxDrawsSQL, messageIDs)
 	if err != nil {

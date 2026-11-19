@@ -72,7 +72,6 @@ func TestProgressNoticesDoNotSuppressTerminalFailure(t *testing.T) {
 			notifier := botanswer.ProgressNotifier{Deps: answerDepsVal(svc)}
 			extended := svc.messages.Get("bot.notify.progress_extended")
 
-			// 같은 canonical message의 재진입에도 각 단계의 안내는 한 번만 전달되어야 한다.
 			for range 2 {
 				_, err := notifier.Run(t.Context(), meta, func() (ai.CompletionResult, error) {
 					return ai.CompletionResult{}, awaitSentMessage(replier.sent, extended)

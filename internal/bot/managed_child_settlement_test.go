@@ -72,7 +72,6 @@ func TestManagedChildJobSettlesOncePerOutcome(t *testing.T) {
 					t.Fatal("child job was not settled")
 				}
 
-				// pool 종료는 이미 시작된 finalizer가 실제로 반환할 때까지 기다린다.
 				closeChildSettlementPool(t, probe.pool)
 
 				if got := probe.count(); got != 1 {
@@ -148,7 +147,6 @@ func newImageSettlementProbe(t *testing.T, panicRun bool) childSettlementProbe {
 	}
 }
 
-// 이 잠금은 quota 정산을 끝낸 draw finalizer 안에서만 풀린다.
 type countingDrawLocker struct {
 	userlock.Locker
 

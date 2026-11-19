@@ -23,7 +23,6 @@ func PromptCacheKey(meta *types.MessageContext) string {
 		strings.TrimSpace(meta.UserID),
 	}
 
-	// 단일 공유 key가 동일한 prompt prefix를 conversation별로 다시 예열하지 않게 한다.
 	for _, part := range parts {
 		if part != "" {
 			return sharedPromptCacheKey

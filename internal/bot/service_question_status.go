@@ -13,8 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
-// loadUserPreferences는 user_preferences 행을 한 번 읽어 요청한 필드만 meta에 채운다. 조회가 실패하면 어느 필드도
-// known으로 표시하지 않아 이후 단계가 기본 정책을 쓴다.
 func loadUserPreferences(ctx context.Context, s *Service, meta *types.MessageContext, threadReplies, persona bool) {
 	if meta == nil || (!threadReplies && !persona) {
 		return
@@ -141,7 +139,6 @@ func threadStatus(ctx context.Context, s *Service, meta *types.MessageContext) s
 
 	enabled := prefs.ThreadRepliesEnabled
 
-	// 상태 응답 자체도 저장된 outbound 정책을 따르도록 같은 조회 결과를 재사용한다.
 	meta.ThreadRepliesEnabled = enabled
 	meta.ThreadRepliesKnown = true
 

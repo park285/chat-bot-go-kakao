@@ -93,8 +93,6 @@ var imageGroundingFactArraySchema = map[string]any{
 	"maxItems": maxImageGroundingFacts,
 }
 
-// imageGroundingSchema는 한 번만 만드는 읽기 전용 schema다. 모든 provider adapter는 이 map을 바꾸지 않고
-// 직렬화하거나 사본으로 변환하므로 동시 grounding 요청이 같은 map을 공유한다.
 var imageGroundingSchema = map[string]any{
 	"type":                 "object",
 	"additionalProperties": false,

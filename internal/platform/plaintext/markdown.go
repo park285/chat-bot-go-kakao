@@ -20,8 +20,6 @@ var (
 	reMarkdownStrike      = regexp.MustCompile(`~~(.*?)~~`)
 )
 
-// RenderMarkdown은 Markdown 서식을 카카오 표시용 텍스트로 바꾸며 LaTeX 수식은 해석하지 않는다.
-// NUL 또는 잘못된 UTF-8이 있으면 입력을 그대로 반환한다.
 func RenderMarkdown(input string) string {
 	if strings.TrimSpace(input) == "" || strings.ContainsRune(input, 0) || !utf8.ValidString(input) {
 		return input

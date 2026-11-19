@@ -179,7 +179,6 @@ func (s *Store) runMemoryV2CompactionOnce(parent context.Context, sid string) bo
 		return false
 	}
 
-	// Debug가 꺼져 있으면 privacylog.Ref의 해시 계산까지 건너뛴다.
 	if compacted && s.memoryV2.logger != nil && s.memoryV2.logger.Enabled(parent, slog.LevelDebug) {
 		s.memoryV2.logger.Debug("session_memoryv2_compacted", slog.String("sid_ref", privacylog.Ref(sid)))
 	}

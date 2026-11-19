@@ -23,6 +23,6 @@ func ValidateSessionID(id string) bool {
 }
 
 type SessionRef struct {
-	SessionID    string    // ULID 세션 식별자
-	LastActivity time.Time // 마지막 활동 시각 (ZSET score 기반)
+	SessionID    string
+	LastActivity time.Time
 }

@@ -10,18 +10,13 @@ const (
 	executionFallbackPrefix     = "room-thread"
 )
 
-// ExecutionLane은 서로 독립적으로 실행할 수 있는 작업 순서 lane이다.
 type ExecutionLane string
 
 const (
-	// ExecutionLaneStandard는 일반 대화와 상태 변경 명령을 직렬화한다.
 	ExecutionLaneStandard ExecutionLane = "standard"
-	// ExecutionLaneDraw는 이미지 생성과 이미지 수정을 직렬화한다.
-	ExecutionLaneDraw ExecutionLane = "draw"
+	ExecutionLaneDraw     ExecutionLane = "draw"
 )
 
-// ExecutionPartition은 durable inbox와 paid-work limiter가 공유하는 불변 실행 경계다. 필드를 비공개로 두어 resolver 밖에서 key를 조립하지 못한다.
-// Webhook 변환 hot path에서는 정규화한 좌표만 값으로 전달하고, canonical 문자열은 DB 저장이나 외부 표현이 필요할 때만 만든다.
 type ExecutionPartition struct {
 	identity string
 	roomID   string
@@ -30,10 +25,6 @@ type ExecutionPartition struct {
 	fallback bool
 }
 
-// ExecutionPartitionKey는 paid-work limiter가 사용하는 allocation-free comparable key다.
-// 외부 패키지는 생성할 수 없고 ExecutionPartition.PaidWorkCoordinate로만 얻는다.
-// Fallback key에는 lane을 저장하지 않아 identity-less standard/draw가 반드시 같은
-// room/thread 직렬화 경계를 공유한다.
 type ExecutionPartitionKey struct {
 	identity string
 	roomID   string
@@ -42,8 +33,6 @@ type ExecutionPartitionKey struct {
 	fallback bool
 }
 
-// ResolveExecutionPartition은 실행 partition을 만드는 유일한 생성자다.
-// Identified key의 canonical raw encoding은 "<trimmed-user-id>\x1f<lane>"이다.
 func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLane) (ExecutionPartition, bool) {
 	if !lane.Valid() {
 		return ExecutionPartition{}, false
@@ -72,7 +61,6 @@ func ResolveExecutionPartition(userID, roomID, threadID string, lane ExecutionLa
 	}, true
 }
 
-// Fallback partition이면 빈 문자열이다.
 func (p ExecutionPartition) Identity() string {
 	return p.identity
 }
@@ -81,7 +69,6 @@ func (p ExecutionPartition) Lane() ExecutionLane {
 	return p.lane
 }
 
-// OrderingPartitionKey는 durable inbox가 persistence 전에 digest할 canonical raw key를 반환한다.
 func (p ExecutionPartition) OrderingPartitionKey() string {
 	if !p.Valid() {
 		return ""
@@ -141,7 +128,6 @@ func (k ExecutionPartitionKey) Hash(seed maphash.Seed) uint64 {
 	return maphash.Comparable(seed, k)
 }
 
-// String은 limiter와 durable inbox가 공유하는 canonical raw encoding을 반환한다.
 func (k ExecutionPartitionKey) String() string {
 	if !k.Valid() {
 		return ""

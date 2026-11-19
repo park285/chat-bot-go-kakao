@@ -328,7 +328,6 @@ func TestHandleDrawImage_PaidWorkGateDeniedLeavesOnlyAdmissionNotice(t *testing.
 		}
 	})
 
-	// core admission은 거절할 때 already_processing 안내를 직접 보낸다.
 	h.ctrl.Deps.AcquirePaidWork = func(ctx context.Context, jobMeta *types.MessageContext) (func(), bool) {
 		h.sendReplyWithPolicy(ctx, jobMeta, testAlreadyProcessing, types.ReplyPolicy{})
 

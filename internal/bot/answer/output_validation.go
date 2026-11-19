@@ -8,7 +8,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
-// PostgreSQL text에 저장할 수 없는 NUL을 거부하되, 첨부 파일의 바이너리 내용에는 이 제약을 적용하지 않는다.
 func validateOutputs(
 	protection prompt.GenerationProtection,
 	output AnswerOutput,

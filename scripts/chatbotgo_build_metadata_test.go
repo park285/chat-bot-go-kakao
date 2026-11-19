@@ -174,7 +174,6 @@ printf '%s\n' "$VERSION" "$REVISION" "$CREATED"
 func TestConfigureChatbotgoBuildMetadataDoesNotRewriteIndex(t *testing.T) {
 	root := initBuildMetadataGitRepo(t, "chatbotgo")
 
-	// 내용은 같고 stat만 다른 추적 파일이 있으면 git status는 index를 다시 써서 갱신하려 한다.
 	stale := time.Now().Add(-time.Hour)
 	if err := os.Chtimes(filepath.Join(root, "tracked.txt"), stale, stale); err != nil {
 		t.Fatalf("Chtimes tracked.txt: %v", err)

@@ -8,8 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// CheckSessionReplyAllowed는 generation 전에 pending/완료된 deletion을 fail-closed로 차단한다.
-// 일반 ask 경로는 managed session ask lock을 보유하고, StageReply도 advisory lock 아래 다시 확인한다.
 func (r *Repository) CheckSessionReplyAllowed(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return nil

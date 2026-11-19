@@ -54,9 +54,6 @@ func TestDeleteSessionDeletesAllSessionKeys(t *testing.T) {
 		}
 	}
 
-	// 이 경로의 유일한 프로덕션 호출자는 Store.Reset(!초기화)이다. 여기서 pin 마커까지 지우면
-	// PG의 pinned=true는 남아 재핀 명령이 조기 반환하므로, 핀된 세션이 TTL 뒤 조용히 사라진다.
-	// 진짜 세션 삭제는 catalog가 자기 키 목록으로 pin 마커를 따로 지운다.
 	pinned, err := client.Do(t.Context(), client.B().Exists().Key(PinnedKey(sid)).Build()).AsInt64()
 	if err != nil {
 		t.Fatalf("Exists(pinned) error = %v", err)

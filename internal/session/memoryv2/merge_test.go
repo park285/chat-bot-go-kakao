@@ -163,8 +163,6 @@ func TestMergePatchLeavesTheInputStateAndPriorResultIntact(t *testing.T) {
 	t.Parallel()
 
 	goal := memtypes.GoalField{Text: "원래 목표"}
-	// cap이 len과 같으면 clone이 없어도 upsert의 append가 반드시 재할당돼 마지막 단언이
-	// 항진명제가 된다. 공유 backing array를 실제로 만들려면 여유 용량이 있어야 한다.
 	state := memtypes.CanonicalState{
 		SessionGoal: &goal,
 		Facts:       append(make([]memtypes.Item, 0, 4), memtypes.Item{ID: "fact_001", Text: "원래 사실"}),

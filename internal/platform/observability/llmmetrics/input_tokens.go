@@ -1,6 +1,5 @@
 package llmmetrics
 
-// InputTokenPreflightOutcome은 실제 사전 계산 시도의 결과이며 생성 지속 여부를 바꾸지 않는다.
 type InputTokenPreflightOutcome string
 
 const (
@@ -9,7 +8,6 @@ const (
 	InputTokenPreflightFailed  InputTokenPreflightOutcome = "failed"
 )
 
-// InputTokenPreflightReason은 provider 본문·사용자 식별자를 담지 않는 제한된 분류다.
 type InputTokenPreflightReason string
 
 const (
@@ -25,8 +23,6 @@ const (
 	InputTokenReasonUnknown          InputTokenPreflightReason = "unknown"
 )
 
-// InputTokenPreflightReasons는 계측 가능한 분류의 복사본이다. 최초 실패도 counter 증가로
-// 관측되도록 메트릭 소유자가 시작 시 0을 노출하는 데 사용한다.
 func InputTokenPreflightReasons() []InputTokenPreflightReason {
 	return []InputTokenPreflightReason{
 		InputTokenReasonNone, InputTokenReasonInvalidRequest, InputTokenReasonNotFound,

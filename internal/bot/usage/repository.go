@@ -27,8 +27,6 @@ type DailyUsage struct {
 	Tokens   int64
 }
 
-// StagedReplyKind는 outbox payload의 durable side-effect 종류다.
-// Zero value는 기존 answer writer와 migration default에 대응한다.
 type StagedReplyKind uint8
 
 const (
@@ -63,7 +61,6 @@ func parseStagedReplyKind(value string) (StagedReplyKind, error) {
 	}
 }
 
-// StagedReply의 RichText가 false인 구형 저장 답변은 기존 평문 wire 형식을 유지한다.
 type StagedReply struct {
 	CanonicalMessageID string
 	UserID             string

@@ -59,7 +59,6 @@ func (r Resolver) download(ctx context.Context, metadata attachment, preview str
 			return "", ErrContent
 		}
 
-		// URL 오류에는 첨부 capability 경로가 들어 있으므로 외부로 감싸서 전파하지 않는다.
 		return "", ErrDownload
 	}
 

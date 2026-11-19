@@ -77,7 +77,6 @@ func (c Controller) tryIncrementalFetch(ctx context.Context, meta *types.Message
 		return nil, false, false, fmt.Errorf("load chat summary messages after cursor: %w", err)
 	}
 
-	// afterId는 오름차순이다. 꽉 찬 첫 페이지도 처리해야 미요약 구간을 건너뛰지 않는다.
 	if len(messages) > 0 {
 		return messages, true, false, nil
 	}

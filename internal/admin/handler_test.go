@@ -373,7 +373,6 @@ func TestHandlerAuditList(t *testing.T) {
 	}
 }
 
-// iris-console은 items가 null이거나 빠진 감사 응답을 upstream invalid로 거절하므로, 빈 목록도 배열이어야 한다.
 func TestHandlerAuditListEncodesEmptyItemsAsArray(t *testing.T) {
 	t.Parallel()
 

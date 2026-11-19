@@ -14,13 +14,10 @@ type InboxLabelCount struct {
 	Count uint64
 }
 
-// InboxDiagnostics는 inbox 저장소 전이와 보존 잔량을 도메인 지표로 전달한다.
-// Transitions와 DeadReasons는 inbox가 정한 닫힌 label 집합을 그 순서대로 담는다.
 type InboxDiagnostics struct {
-	Transitions []InboxLabelCount
-	DeadReasons []InboxLabelCount
-	DeadRows    int
-	// UnresolvedDeadRows는 보존된 dead 행 중 운영상 종결되지 않은 행 수다.
+	Transitions            []InboxLabelCount
+	DeadReasons            []InboxLabelCount
+	DeadRows               int
 	UnresolvedDeadRows     int
 	OldestRetryAge         time.Duration
 	OldestDeadAge          time.Duration

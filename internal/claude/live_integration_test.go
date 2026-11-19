@@ -12,7 +12,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/llmlive"
 )
 
-// 과금되는 실호출 smoke다. Claude는 명시 cache_control을 쓰므로 같은 요청의 두 번째 호출에서 캐시 읽기를 요구한다.
 func TestClaudeLiveSmoke(t *testing.T) {
 	if !llmlive.Enabled("RUN_CLAUDE_LIVE_SMOKE") {
 		t.Skip("set RUN_CLAUDE_LIVE_SMOKE=true to run billed Claude live smoke")

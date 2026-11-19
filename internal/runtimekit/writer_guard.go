@@ -141,7 +141,6 @@ func (g *ValkeyWriterGuard) CloseContext(ctx context.Context) error {
 		}
 	}
 
-	// DELIFEQ는 값이 token일 때만 지운다. 0(key 없음·다른 owner)은 이미 소유권이 없어 해제할 것이 없다는 뜻이다.
 	if err := g.client.Do(ctx, g.client.B().Delifeq().Key(g.key).Value(g.token).Build()).Error(); err != nil {
 		return fmt.Errorf("delete writer guard: %w", err)
 	}

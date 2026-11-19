@@ -70,12 +70,10 @@ func (fetcher irisChunkFetcher) FetchChunk(
 	}, nil
 }
 
-// Assembler는 iris-client-go의 BotControl 인증 transport만 사용한다.
 type Assembler struct {
 	fetcher chunkFetcher
 }
 
-// NewAssembler는 인증된 iris.MediaClient를 media 조립 경로에 연결한다.
 func NewAssembler(client iris.MediaClient) (*Assembler, error) {
 	if client == nil {
 		return nil, ErrMediaClientNil
@@ -84,7 +82,6 @@ func NewAssembler(client iris.MediaClient) (*Assembler, error) {
 	return &Assembler{fetcher: irisChunkFetcher{client: client}}, nil
 }
 
-// BatchBudget는 type=27 메시지 하나의 전체 20 MiB 한도를 공유한다.
 type BatchBudget struct {
 	mu        sync.Mutex
 	identity  batchIdentity
@@ -113,7 +110,6 @@ type mediaAssemblyState struct {
 	finishReservation func(bool)
 }
 
-// NewBatchBudget는 type=27 ref와 동일한 메시지에만 사용할 aggregate budget을 만든다.
 func NewBatchBudget(ref MediaRef) (*BatchBudget, error) {
 	if err := ref.Validate(); err != nil {
 		return nil, fmt.Errorf("validate batch budget media ref: %w", err)
@@ -195,7 +191,6 @@ func (budget *BatchBudget) finish(index int, commit bool) {
 	budget.used -= total
 }
 
-// type=27에는 공유 budget을 요구한다.
 func (assembler *Assembler) Assemble(
 	ctx context.Context,
 	ref MediaRef,

@@ -41,7 +41,6 @@ func memberIdentityMetaFrom(meta *types.MessageContext) *types.MessageContext {
 		return &types.MessageContext{}
 	}
 
-	// nickname 변경 알림도 reply이므로 canonical message ID를 보존해야 clientRequestId를 만든다.
 	return &types.MessageContext{
 		RoomID:             meta.RoomID,
 		ThreadID:           meta.ThreadID,

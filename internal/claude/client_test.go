@@ -129,7 +129,6 @@ func TestCompleteSendsStructuredClaudeRequest(t *testing.T) {
 		t.Fatalf("messages = %v", messages)
 	}
 
-	// 공급자 wire 형식을 렌더링한 문자열로 비교해 SDK 직렬화 변경을 잡는다.
 	exact := map[string]string{
 		"model":      testModel,
 		"max_tokens": fmt.Sprint(maxOutputTokens),
@@ -189,7 +188,6 @@ func TestCompleteParsesSearchUsageAndCitations(t *testing.T) {
 		t.Fatalf("search calls = %d additionalCostUnknown:%t", result.WebSearchCalls, result.AdditionalCostUnknown)
 	}
 
-	// http 출처는 기존 정규화 계약에 따라 제외된다.
 	if len(result.Citations) != 1 || result.Citations[0].URL != "https://example.com/a" || result.Citations[0].Title != "Source" {
 		t.Fatalf("citations = %#v", result.Citations)
 	}
@@ -374,7 +372,6 @@ func TestBuildRequestRejectsUnsupportedInputs(t *testing.T) {
 		},
 	}
 
-	// 부모 Cleanup은 병렬 subtest가 모두 끝난 뒤 실행된다.
 	t.Cleanup(func() {
 		if hits.Load() != 0 {
 			t.Errorf("provider hits = %d, want 0 for rejected requests", hits.Load())

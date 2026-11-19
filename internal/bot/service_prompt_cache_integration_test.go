@@ -92,7 +92,6 @@ func TestPromptCacheIntegrationReusesPrefixAcrossConversations(t *testing.T) {
 func completePromptCacheSmoke(t *testing.T, client *openaicompat.Client, messages []ai.Message, cacheKey string, responseFormat *ai.ResponseFormat) ai.CompletionResult {
 	t.Helper()
 
-	// 운영 생성 경로와 실제 출력 스키마를 함께 검증해 SDK 단독 smoke의 직렬화 사각지대를 막는다.
 	result, err := client.Complete(t.Context(), &ai.CompletionRequest{
 		Messages:       messages,
 		CacheKey:       cacheKey,
@@ -110,7 +109,6 @@ func completePromptCacheSmoke(t *testing.T, client *openaicompat.Client, message
 func composePromptCacheSmokeMessages(t *testing.T) ([]ai.Message, []ai.Message) {
 	t.Helper()
 
-	// 웹 검색 도구가 있는 요청은 짧은 공통 지침도 캐시될 수 있어 run 식별자를 첫 경계 앞에 둔다.
 	prompts, err := prompt.NewStoreFromYAML(fmt.Sprintf(`
 bot:
   system: "Cache smoke run %d. Follow developer instructions."

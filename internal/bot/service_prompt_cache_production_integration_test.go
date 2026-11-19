@@ -418,7 +418,6 @@ func completeProductionPromptCacheCall(
 func assertProductionPromptCacheUsage(t *testing.T, first, second ai.CompletionResult) {
 	t.Helper()
 
-	// 실행별 첫 요청 상태는 보장되지 않으므로 cold-start 가정은 두지 않는다.
 	t.Logf(
 		"prompt_cache_usage first_input_tokens=%d first_cached_input_tokens=%d first_cache_write_tokens=%d second_input_tokens=%d second_cached_input_tokens=%d second_cache_write_tokens=%d",
 		first.Usage.InputTokens,

@@ -19,7 +19,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-// 카카오 일반채팅은 RichText 서식을 표시하지 않으므로 오픈채팅만 richtext로 보내고 나머지는 평문으로 보낸다.
 func TestNewAnswerWireFormatFollowsRoomType(t *testing.T) {
 	t.Parallel()
 

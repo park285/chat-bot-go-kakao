@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/park285/iris-client-go/v5/webhook"
@@ -98,107 +99,84 @@ func TestRuntimeParentTimeoutCannotCommitPrematureSuccess(t *testing.T) {
 func TestRuntimeClaimsOnlyAvailableManagedQueueCapacity(t *testing.T) {
 	t.Parallel()
 
-	store := newFakeStore()
+	synctest.Test(t, func(t *testing.T) {
+		store := newFakeStore()
 
-	store.claims = [][]Item{{
-		{ID: 7, MessageID: "message:7", Message: webhook.Message{Msg: "one", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now()},
-		{ID: 8, MessageID: "message:8", Message: webhook.Message{Msg: "two", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now()},
-		{ID: 9, MessageID: "message:9", Message: webhook.Message{Msg: "three", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now()},
-	}}
+		store.claims = [][]Item{{
+			{ID: 7, MessageID: "message:7", Message: webhook.Message{Msg: "one", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now()},
+			{ID: 8, MessageID: "message:8", Message: webhook.Message{Msg: "two", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now()},
+			{ID: 9, MessageID: "message:9", Message: webhook.Message{Msg: "three", Room: testInboxRoom}, Attempts: 1, CreatedAt: time.Now()},
+		}}
 
-	handler := &blockingInboxHandler{started: make(chan struct{}, 1), release: make(chan struct{})}
-	config := testRuntimeConfig()
+		handler := &blockingInboxHandler{started: make(chan struct{}, 1), release: make(chan struct{})}
+		config := testRuntimeConfig()
 
-	config.QueueSize = 1
-	config.ClaimBatchSize = 3
+		config.QueueSize = 1
+		config.ClaimBatchSize = 3
 
-	runtime, err := NewRuntime(t.Context(), store, handler, config)
-	if err != nil {
-		t.Fatalf("NewRuntime() error = %v", err)
-	}
+		runtime, err := NewRuntime(t.Context(), store, handler, config)
+		if err != nil {
+			t.Fatalf("NewRuntime() error = %v", err)
+		}
 
-	t.Cleanup(func() {
-		close(handler.release)
-		closeRuntimeForTest(t, runtime)
-	})
+		t.Cleanup(func() {
+			close(handler.release)
+			closeRuntimeForTest(t, runtime)
+		})
 
-	select {
-	case <-handler.started:
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for first inbox job")
-	}
+		select {
+		case <-handler.started:
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for first inbox job")
+		}
 
-	deadline := time.Now().Add(time.Second)
+		synctest.Sleep(config.PollInterval)
 
-	for {
 		store.mu.Lock()
+		defer store.mu.Unlock()
 
-		remaining := 0
-
-		if len(store.claims) > 0 {
-			remaining = len(store.claims[0])
+		if len(store.claims) != 1 || len(store.claims[0]) != 1 {
+			t.Fatalf("remaining durable claims = %+v, want one", store.claims)
 		}
 
-		limits := append([]int(nil), store.claimLimits...)
-		retried := len(store.retried)
-		store.mu.Unlock()
-
-		if remaining == 1 {
-			for _, limit := range limits {
-				if limit > 1 {
-					t.Fatalf("Claim() limit = %d, want managed queue capacity <= 1", limit)
-				}
+		for _, limit := range store.claimLimits {
+			if limit > 1 {
+				t.Fatalf("Claim() limit = %d, want managed queue capacity <= 1", limit)
 			}
-
-			if retried != 0 {
-				t.Fatalf("retried = %d, want 0 for local pool saturation", retried)
-			}
-
-			break
 		}
 
-		if time.Now().After(deadline) {
-			t.Fatalf("remaining durable claims = %d, want 1 while worker and queue are occupied", remaining)
+		if retried := len(store.retried); retried != 0 {
+			t.Fatalf("retried = %d, want 0 for local pool saturation", retried)
 		}
-
-		time.Sleep(time.Millisecond)
-	}
+	})
 }
 
 func TestRuntimeSnapshotDoesNotCountDurableProcessingAsLocalAttempts(t *testing.T) {
 	t.Parallel()
 
-	store := newFakeStore()
+	synctest.Test(t, func(t *testing.T) {
+		store := newFakeStore()
 
-	store.ready = ReadySnapshot{Depth: 4, OldestAge: time.Minute}
+		store.ready = ReadySnapshot{Depth: 4, OldestAge: time.Minute}
 
-	runtime, err := NewRuntime(t.Context(), store, &recordingHandler{}, testRuntimeConfig())
-	if err != nil {
-		t.Fatalf("NewRuntime() error = %v", err)
-	}
-
-	t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
-
-	deadline := time.Now().Add(time.Second)
-
-	for {
-		shared := runtime.WorkerQueueSnapshot()
-		snapshot := runtime.Snapshot()
-
-		if shared.Depth != nil && *shared.Depth == 4 {
-			if snapshot.QueueDepth != 0 || snapshot.InFlight != 0 || snapshot.OldestQueueAge != 0 {
-				t.Fatalf("durable backlog was merged into local executor: %#v", snapshot)
-			}
-
-			return
+		runtime, err := NewRuntime(t.Context(), store, &recordingHandler{}, testRuntimeConfig())
+		if err != nil {
+			t.Fatalf("NewRuntime() error = %v", err)
 		}
 
-		if time.Now().After(deadline) {
+		t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
+
+		synctest.Wait()
+
+		shared := runtime.WorkerQueueSnapshot()
+		if shared.Depth == nil || *shared.Depth != 4 {
 			t.Fatalf("shared snapshot = %#v, want independently sampled pending=4", shared)
 		}
 
-		time.Sleep(time.Millisecond)
-	}
+		if snapshot := runtime.Snapshot(); snapshot.QueueDepth != 0 || snapshot.InFlight != 0 || snapshot.OldestQueueAge != 0 {
+			t.Fatalf("durable backlog was merged into local executor: %#v", snapshot)
+		}
+	})
 }
 
 func TestRuntimeCloseDeadlineStillCancelsManagedJobs(t *testing.T) {

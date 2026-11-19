@@ -41,7 +41,6 @@ func (a *Sender) SendFileReplyConfirmed(
 
 	var accepted *iris.ReplyAcceptedResponse
 
-	// 접수 전 재시도만 같은 ReaderAt을 읽으며 접수 후에는 같은 reply의 상태만 확인한다.
 	if err := a.withTransientReplyRetry(ctx, func(attemptCtx context.Context) error {
 		if accepted == nil {
 			response, err := ObserveIrisReplyAdmission(attemptCtx, func(admissionCtx context.Context) (*iris.ReplyAcceptedResponse, error) {

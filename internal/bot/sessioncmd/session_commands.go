@@ -155,8 +155,6 @@ func (s Controller) HandleSessionPinCommand(ctx context.Context, meta *types.Mes
 		return
 	}
 
-	// 이미 고정됐다는 PG 값만으로 Valkey의 TTL 상태를 추정하지 않는다.
-	// 이전 부분 실패도 같은 session ID의 멱등 갱신으로 수렴시킨다.
 	if !md.Pinned && !ensureSessionPinAllowed(ctx, meta, s.Deps.MetadataRepo, s.Deps.Runtime, s.Deps.Messages, s.Deps.Logger, s.Deps.SessionMaxPinned) {
 		return
 	}
@@ -256,8 +254,6 @@ func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.M
 		return
 	}
 
-	// 해제 의도를 PG에 확정하기 전에는 Valkey 만료 시간을 부여하지 않는다.
-	// 이후 Valkey 실패는 고정 상태를 보존하며 명시적 재시도로 수렴한다.
 	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, false); metaErr != nil {
 		if s.Deps.Logger != nil {
 			s.Deps.Logger.Warn("session_unpin_metadata_failed", slog.Any("error", metaErr))
@@ -298,7 +294,6 @@ func (s Controller) HandleSessionNewCommand(ctx context.Context, meta *types.Mes
 
 	defer releaseSession()
 
-	// 새로 연 명령의 스레드에서 후속 질문이 이 세션을 찾도록 명령 root를 origin으로 저장한다.
 	seq, createErr := s.createAndActivateSessionLocked(ctx, meta, strings.TrimSpace(meta.ThreadID))
 	if createErr != nil {
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_new_create_error_message_failed"})
@@ -312,7 +307,6 @@ func (s Controller) HandleSessionNewCommand(ctx context.Context, meta *types.Mes
 	)
 }
 
-// createAndActivateSessionLocked는 caller가 확정한 origin을 저장한다. 질문 재처리는 생성 전에 같은 origin을 조회해야 한다.
 func (s Controller) createAndActivateSessionLocked(ctx context.Context, meta *types.MessageContext, threadID string) (int, error) {
 	if err := s.ensureSessionBelowMaxCount(ctx, meta); err != nil {
 		return 0, fmt.Errorf("check session count limit: %w", err)

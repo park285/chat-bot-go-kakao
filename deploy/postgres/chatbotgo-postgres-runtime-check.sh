@@ -1,5 +1,4 @@
 #!/bin/sh
-# 기존 PG 컨테이너의 비밀을 재사용하며 pooler 준비 뒤에만 실행한다.
 set -eu
 set +x
 export PGSSLMODE=verify-full PGSSLROOTCERT=/run/chatbotgo/certs/iris-ca.pem

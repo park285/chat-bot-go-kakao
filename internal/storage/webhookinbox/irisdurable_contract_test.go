@@ -19,10 +19,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-// TestIrisDurableContract는 PostgreSQL webhook inbox가 irisdurable 계약을 지키는지 스택 공통
-// 스위트로 검증한다. NonceStore는 iris-client-go의 Valkey nonce store(app_iris_webhook.go)이고
-// auth nonce는 Valkey가 소유한다. Question reply/usage는 회계·세션 tombstone을 함께 저장하는
-// 도메인 transaction이므로 generic ReplyOutbox 절 대신 usage 회귀 스위트로 검증한다.
 func TestIrisDurableContract(t *testing.T) {
 	preHandoff := newClientRequestIDConflict(t, iris.HTTPErrorCodeClientRequestIDFailed)
 	terminal := newClientRequestIDConflict(t, iris.HTTPErrorCodeClientRequestIDOutcomeUnknown)
@@ -55,9 +51,6 @@ type inboxAdmitter struct {
 	tb         testing.TB
 }
 
-// Admit은 AdmissionInput을 webhook.Message로 옮긴다. MessageID는 StableMessageID가 우선하는
-// JSON.MessageID로, OrderingKey는 StableOrderingKey의 입력인 Room으로 매핑한다. 저장소는
-// Iris 원본 본문을 저장하므로 input.Payload 대신 같은 메시지의 Iris 본문을 만든다.
 func (a inboxAdmitter) Admit(ctx context.Context, input irisdurable.AdmissionInput) (workercontract.AdmissionResult, error) {
 	message := &webhook.Message{
 		Room: input.OrderingKey,

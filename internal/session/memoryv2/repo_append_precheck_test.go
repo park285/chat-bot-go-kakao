@@ -31,8 +31,6 @@ func TestAppendExchangeRejectsOldRecentOnlySnapshotWithoutWriting(t *testing.T) 
 	assertKeyMissing(t, client, RecentMetaKey(sid))
 }
 
-// append 사전 확인은 SISMEMBER, HGETALL, LLEN, EXISTS 응답을 한 파이프라인으로 해석하므로
-// 아래 세 시험은 실제 Valkey 응답 형식으로 확인한다.
 func TestRealValkeyAppendExchangeSkipsAppliedKeyAndAdvancesSequences(t *testing.T) {
 	t.Parallel()
 

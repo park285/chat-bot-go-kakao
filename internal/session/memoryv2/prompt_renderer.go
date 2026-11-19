@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// 불변 prompt는 컴파일 때 문자열로 넣어 patch 생성마다 embed.FS를 다시 읽고 복사하지 않는다.
-//
 //go:embed prompts/session_memory_patch_system.txt
 var patchSystemPrompt string
 

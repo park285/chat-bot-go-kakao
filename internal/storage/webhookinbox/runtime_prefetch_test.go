@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/workercontract"
@@ -28,82 +29,68 @@ func TestLocalPrefetchDoesNotBecomeAnAttemptOrMaskSharedSnapshotFailure(t *testi
 		{name: "unavailable shared snapshot", snapshotErr: errors.New("snapshot unavailable")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store := &prefetchSnapshotStore{fakeStore: newFakeStore(), snapshotErr: tc.snapshotErr}
+			synctest.Test(t, func(t *testing.T) {
+				store := &prefetchSnapshotStore{fakeStore: newFakeStore(), snapshotErr: tc.snapshotErr}
 
-			now := time.Now()
+				now := time.Now()
+				eligibleAt := now.Add(-10 * time.Second)
 
-			store.claims = [][]Item{{
-				{ID: 1, CreatedAt: now, EligibleAt: now.Add(-10 * time.Second)},
-				{ID: 2, CreatedAt: now, EligibleAt: now.Add(-10 * time.Second)},
-				{ID: 3, CreatedAt: now, EligibleAt: now.Add(-10 * time.Second)},
-			}}
+				store.claims = [][]Item{{
+					{ID: 1, CreatedAt: now, EligibleAt: eligibleAt},
+					{ID: 2, CreatedAt: now, EligibleAt: eligibleAt},
+					{ID: 3, CreatedAt: now, EligibleAt: eligibleAt},
+				}}
 
-			handler := &blockingInboxHandler{started: make(chan struct{}, 3), release: make(chan struct{})}
-			cfg := testRuntimeConfig()
+				handler := &blockingInboxHandler{started: make(chan struct{}, 3), release: make(chan struct{})}
+				cfg := testRuntimeConfig()
 
-			cfg.JobTimeout = 5 * time.Second
-			cfg.MaxQueueAge = time.Minute
-			cfg.ClaimBatchSize = 1
-			store.policy.Lease = 2 * time.Minute
+				cfg.JobTimeout = 5 * time.Second
+				cfg.MaxQueueAge = time.Minute
+				cfg.ClaimBatchSize = 1
+				store.policy.Lease = 2 * time.Minute
 
-			runtime, err := NewRuntime(t.Context(), store, handler, cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
-
-			released := false
-
-			t.Cleanup(func() {
-				if !released {
-					close(handler.release)
+				runtime, err := NewRuntime(t.Context(), store, handler, cfg)
+				if err != nil {
+					t.Fatal(err)
 				}
+
+				t.Cleanup(func() { closeRuntimeForTest(t, runtime) })
+
+				released := false
+
+				t.Cleanup(func() {
+					if !released {
+						close(handler.release)
+					}
+				})
+
+				synctest.Sleep(2 * cfg.PollInterval)
+				assertPrefetchAccounting(t, runtime, time.Since(eligibleAt), tc.snapshotErr != nil)
+
+				close(handler.release)
+
+				released = true
+
+				for range 3 {
+					waitForStoreResult(t, store.fakeStore)
+				}
+
+				assertPrefetchedAttempts(t, runtime)
 			})
-
-			waitForLocalPrefetch(t, runtime)
-			assertPrefetchAccounting(t, runtime, tc.snapshotErr != nil)
-
-			close(handler.release)
-
-			released = true
-
-			for range 3 {
-				waitForStoreResult(t, store.fakeStore)
-			}
-
-			waitForPrefetchedAttempts(t, runtime)
 		})
 	}
 }
 
-func waitForLocalPrefetch(t *testing.T, runtime *Runtime) {
-	t.Helper()
-
-	deadline := time.Now().Add(time.Second)
-
-	for {
-		sample := runtime.WorkerQueueSnapshot()
-		sampled := sample.Status == workercontract.QueueSnapshotCurrent || sample.ErrorCode != nil && *sample.ErrorCode == workercontract.QueueSnapshotFailed
-
-		if runtime.Diagnostics().LocalBufferedDepth == 2 && sampled {
-			return
-		}
-
-		if time.Now().After(deadline) {
-			t.Fatal("prefetch did not reach two waiting items")
-		}
-
-		time.Sleep(time.Millisecond)
-	}
-}
-
-func assertPrefetchAccounting(t *testing.T, runtime *Runtime, snapshotFailed bool) {
+func assertPrefetchAccounting(t *testing.T, runtime *Runtime, wantAge time.Duration, snapshotFailed bool) {
 	t.Helper()
 
 	local := runtime.Diagnostics()
-	if local.OldestLocalBufferedAge < 10*time.Second || local.OldestLocalBufferedAge > 15*time.Second {
-		t.Fatalf("local eligibility age = %v", local.OldestLocalBufferedAge)
+	if local.LocalBufferedDepth != 2 {
+		t.Fatalf("buffered depth = %d, want two waiting items", local.LocalBufferedDepth)
+	}
+
+	if local.OldestLocalBufferedAge != wantAge {
+		t.Fatalf("local eligibility age = %v, want %v", local.OldestLocalBufferedAge, wantAge)
 	}
 
 	if executor := runtime.WorkerExecutorSnapshot(); executor.InFlight != 1 {
@@ -116,25 +103,21 @@ func assertPrefetchAccounting(t *testing.T, runtime *Runtime, snapshotFailed boo
 
 	shared := runtime.WorkerQueueSnapshot()
 	if snapshotFailed {
-		if shared.Status != workercontract.QueueSnapshotUnavailable || shared.Depth != nil {
+		if shared.Status != workercontract.QueueSnapshotUnavailable || shared.Depth != nil || shared.ErrorCode == nil || *shared.ErrorCode != workercontract.QueueSnapshotFailed {
 			t.Fatalf("local buffer masked failed shared snapshot: %#v", shared)
 		}
-	} else if shared.Depth == nil || *shared.Depth != 0 {
+	} else if shared.Status != workercontract.QueueSnapshotCurrent || shared.Depth == nil || *shared.Depth != 0 {
 		t.Fatalf("local work added to independently sampled shared depth: %#v", shared)
 	}
 }
 
-func waitForPrefetchedAttempts(t *testing.T, runtime *Runtime) {
+func assertPrefetchedAttempts(t *testing.T, runtime *Runtime) {
 	t.Helper()
 
-	deadline := time.Now().Add(time.Second)
+	synctest.Wait()
 
-	for runtime.WorkerTotalsSnapshot().Attempts.Success != 3 {
-		if time.Now().After(deadline) {
-			t.Fatal("genuine attempts did not settle")
-		}
-
-		time.Sleep(time.Millisecond)
+	if got := runtime.WorkerTotalsSnapshot().Attempts.Success; got != 3 {
+		t.Fatalf("successful attempts = %d, want 3", got)
 	}
 
 	if local := runtime.Diagnostics(); local.LocalBufferedDepth != 0 || local.OldestLocalBufferedAge != 0 {

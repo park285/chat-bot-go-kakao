@@ -94,7 +94,6 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 
 	applyTestStateStores(t, &opts)
 
-	// 질문 답변은 structured output 한 경로만 쓰므로 Service는 schema와 renderer를 항상 요구한다.
 	if opts.StructuredOutputSchema == nil && opts.StructuredOutputRenderer == nil {
 		applyStructuredOutputTestOptions(t, &opts)
 	}
@@ -112,16 +111,12 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 		t.Fatalf("NewService() error = %v", err)
 	}
 
-	// 기본 noop 저장소에는 정리할 행이 없다. 정리 goroutine을 멈춰 두어야 테스트가 questionStatus를
-	// 바꿔 끼울 때 그 goroutine의 읽기와 경합하지 않는다.
 	if defaultUsage {
 		if err := svc.questionPruner.Stop(t.Context()); err != nil {
 			t.Fatalf("stop default question pruner: %v", err)
 		}
 	}
 
-	// 테스트에서는 URL 신뢰 경계 검증을 우회하여 HTTP 테스트 서버에 접근한다.
-	// URL 검증 자체는 attachment_test.go에서 별도로 보호한다.
 	svc.downloadImageFn = func(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error) {
 		return media.DownloadMediaWithClient(ctx, imageURL, nil, media.ImageContentType)
 	}
@@ -132,8 +127,6 @@ func newTestService(t *testing.T, sessions sessionStore, preferences userPrefere
 
 func identityAnswerRenderer(answer string) string { return answer }
 
-// 작업과 finalizer는 pool goroutine에서 실행되고, 제출 호출이 돌아온 뒤에는 작업이 남긴 결과를 동기화 없이 읽을 수 있다.
-// 작업 안에서 t.FailNow를 부르면 worker가 finalizer 없이 끝나 제출자가 깨어나지 않는다.
 type finalizeAwaitingCommandPool struct {
 	managedTaskQueue
 }

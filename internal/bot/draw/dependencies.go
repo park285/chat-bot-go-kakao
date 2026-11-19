@@ -73,7 +73,6 @@ type Metrics interface {
 type Runtime interface {
 	types.PolicyReplier
 	DownloadImage(ctx context.Context, imageURL string) (*types.ImageDownloadResult, error)
-	// ReportProcessingUnknown은 사용자가 그림 결과를 받았는지 알 수 없는 현재 inbox 처리를 재시도 대신 수동 검토로 넘긴다.
 	ReportProcessingUnknown(ctx context.Context)
 	NewDependencyContext(ctx context.Context) (context.Context, context.CancelFunc)
 	AcquireUserLock(ctx context.Context, meta *types.MessageContext, scope types.LockScope, ttl time.Duration) (func(), bool)
@@ -106,10 +105,9 @@ type Deps struct {
 	AcquirePaidWork func(ctx context.Context, meta *types.MessageContext) (func(), bool)
 	JobTimeout      time.Duration
 	MaxQueueAge     time.Duration
-	// QuotaLease는 worker 예산을 덮는 영속 quota claim lease로, release가 소유하는 draw 잠금과는 분리된다.
-	QuotaLease     time.Duration
-	QuotaLimit     int
-	AskLockTimeout time.Duration
+	QuotaLease      time.Duration
+	QuotaLimit      int
+	AskLockTimeout  time.Duration
 }
 
 type Controller struct {

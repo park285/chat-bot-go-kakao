@@ -14,7 +14,6 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
-// Repository는 기존 봇 PostgreSQL pool을 빌리며 연결 수명은 호출자가 소유합니다.
 type Repository struct {
 	writer          *workerpool.ManagedPool
 	closed          atomic.Bool
@@ -24,7 +23,6 @@ type Repository struct {
 	now             func() time.Time
 }
 
-// NewRepository는 외부 I/O 없이 recorder와 조회 경계를 준비합니다.
 func NewRepository(pool *pgxpool.Pool, logger *slog.Logger) *Repository {
 	return &Repository{pool: pool, logger: logger, now: time.Now}
 }
@@ -58,7 +56,6 @@ var openAIPricesJSON = sync.OnceValues(func() (string, error) {
 	return string(prices), err
 })
 
-// Read는 고정 기간의 수치만 반환하고 DB 장애·계약 위반을 빈 성공으로 바꾸지 않습니다.
 func (r *Repository) Read(ctx context.Context, window string) (Snapshot, error) {
 	if r == nil || r.pool == nil {
 		return Snapshot{}, errors.New("analytics repository unavailable")

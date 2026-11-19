@@ -190,8 +190,6 @@ func admissionReturnSteps(returnedAt time.Time) []admissionCaseStep {
 	}
 }
 
-// 활성 claim이 있는 복귀는 due 항목을 잠그지 않는다. 잠그면 커밋 전까지 동시 정리 작업의 SKIP LOCKED가
-// 그 항목을 건너뛴다.
 func admitReturnWhileClaimIsActive(
 	t *testing.T,
 	pool *pgxpool.Pool,

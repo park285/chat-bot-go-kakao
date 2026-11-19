@@ -22,7 +22,6 @@ for image in "$pool_image" "$pg_image"; do
     exit 1
   fi
 done
-# 독립 fixture는 revision=unknown도 허용한다. 운영 bind_verified_pgbouncer_candidate는 호출·변경하지 않는다.
 if [[ "$(podman --remote=false image inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "$pool_image")" != 1.26.1-guc1 ]] ||
   [[ "$(podman --remote=false image inspect --format '{{index .Labels "org.opencontainers.image.title"}}' "$pool_image")" != iris-stack-pgbouncer ]] ||
   [[ "$(podman --remote=false image inspect --format '{{index .Labels "org.opencontainers.image.source"}}' "$pool_image")" != https://github.com/park285/hololive-bot ]]; then
@@ -69,7 +68,6 @@ cleanup() {
     printf 'Network cleanup failed: %s\n' "$network" >>"$diagnostics/result.log"
     status=1
   fi
-  # 하위 UID 소유 키까지 회수하되 이 호출이 만든 디렉터리 외에는 건드리지 않는다.
   if ! podman --remote=false unshare rm -rf -- "$fixture"; then
     printf 'Private fixture cleanup failed: %s\n' "$fixture" >>"$diagnostics/result.log"
     status=1
@@ -107,7 +105,6 @@ ip -o -4 route show table all | awk '
     if (prefix ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\/[0-9]+$/ && prefix != "0.0.0.0/0") print prefix
   }' >>"$fixture/subnets"
 "$fixture/probe" network-check <"$fixture/subnets" 2>&1 | tee -a "$diagnostics/result.log"
-# 실제 정책의 고정 source 주소를 사용하며 충돌 시 subnet/HBA 우회 없이 종료한다.
 podman --remote=false network create --internal --subnet 172.24.0.0/16 "$network" >/dev/null
 network_created=true
 podman --remote=false volume create --driver local --opt type=tmpfs --opt device=tmpfs --opt o=size=16m,mode=3775 "$socket" >/dev/null
@@ -219,7 +216,6 @@ runtime_check() {
 }
 check_startup_dns_readiness() {
   local unpublished=chatbotgo-unpublished.invalid
-  # hosts 조회와 Unix peer 성공만으로는 frontend의 DNS 공개를 증명할 수 없다.
   podman --remote=false exec "$pooler" getent hosts "$unpublished" >/dev/null
   podman --remote=false exec "$pooler" psql -X -w -h /tmp -p 6432 -U pgbouncer -d pgbouncer -Atc 'SHOW VERSION' >/dev/null
   if podman --remote=false exec "$pooler" /usr/local/bin/pgbouncer-startup-health "$unpublished" postgres >"$fixture/dns-health.log" 2>&1; then

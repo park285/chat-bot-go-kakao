@@ -11,9 +11,6 @@ import (
 	"testing"
 )
 
-// 재배포 helper 전체를 가짜 podman·systemctl·journalctl·quadlet으로 실행해 부수 효과의 순서를 확인한다.
-// 가짜 명령은 호출을 events 파일에 한 줄씩 남기고, systemd가 EnvironmentFile을 읽듯 quadlet.env의 이미지 값을 함께 기록한다.
-
 const (
 	chatbotgoFlowOldImage      = "1111111111111111111111111111111111111111111111111111111111111111"
 	chatbotgoFlowNewImage      = "2222222222222222222222222222222222222222222222222222222222222222"
@@ -24,8 +21,6 @@ const (
 	chatbotgoFlowNoBuild       = "--no-build"
 )
 
-// 각 env 파일에 넣는 비밀 canary로, podman secret stdin이나 0600 env 파일로만 가야 한다.
-// 값은 실행 중에 만든다. 고정 리터럴이면 저장소 비밀 탐지기가 시험 canary를 실제 비밀로 보고한다.
 var chatbotgoFlowSecrets = chatbotgoFlowCanaries(
 	"POSTGRES_PASSWORD",
 	"CHATBOT_DB_PASSWORD",
@@ -386,7 +381,6 @@ func TestChatbotgoRedeployFlowStopsWriterBeforeMigrationAndSwitchesImageLast(t *
 	oldImage, newImage := "sha256:"+chatbotgoFlowOldImage, "sha256:"+chatbotgoFlowNewImage
 	events := f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
 
-	// 사전 검사와 migration은 후보 이미지로 돌고, bot 배포 이미지는 migration이 끝난 뒤에만 후보로 바뀐다.
 	assertChatbotgoFlowOrder(t, events,
 		"quadlet -dryrun",
 		"podman secret create --replace chatbotgo-migration-url -",
@@ -432,7 +426,6 @@ func TestChatbotgoRedeployFlowRestartsPostgresOnlyWhenConfigDigestChanges(t *tes
 		t.Fatalf("unchanged configuration must keep postgres running:\n%s", strings.Join(events, "\n"))
 	}
 
-	// 바뀐 설정은 writer를 멈춘 뒤에만 postgres 재시작으로 반영한다.
 	f.writeCommonEnv(t, "192.0.2.11")
 	assertChatbotgoFlowOrder(t, f.mustDeploy(t, image),
 		"systemctl mask --now "+chatbotgoFlowBotService+" deployed=sha256:"+chatbotgoFlowOldImage,
@@ -466,7 +459,6 @@ func TestChatbotgoRedeployFlowKeepsBotStoppedAfterUnknownMigrationOutcome(t *tes
 		t.Fatal("bot must stay masked with the previous deployed image after an unknown migration outcome")
 	}
 
-	// 운영자가 확인한 뒤의 다음 재배포는 mask된 bot unit을 생성 실패로 오인하지 않고 끝까지 진행해야 한다.
 	events = f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
 
 	assertChatbotgoFlowOrder(t, events,
@@ -510,8 +502,6 @@ func TestChatbotgoRedeployFlowRestoresPreviousInstallWhenPreflightFails(t *testi
 		t.Fatal("Quadlet host state or bot env kept the rejected values after a failed preflight")
 	}
 
-	// Podman은 재시작마다 env 파일을 다시 읽는다. 사전 검사 중 실행 중 bot이 재시작해도 검증 전 값으로 뜨지 않게
-	// bot이 읽는 파일은 그대로 두고, 사전 검사는 후보 파일로 바뀐 값을 검사해야 한다.
 	if got := readTempTextFile(t, filepath.Join(f.fakeState, "live-env-at-preflight")); got != botEnvBefore {
 		t.Fatalf("running bot's env file changed before the writer stopped:\n%s", got)
 	}
@@ -522,7 +512,6 @@ func TestChatbotgoRedeployFlowRestoresPreviousInstallWhenPreflightFails(t *testi
 
 	assertChatbotgoFlowOrder(t, events, "systemctl start chatbotgo-bot-preflight.service candidate=sha256:"+chatbotgoFlowNewImage+" deployed=sha256:"+chatbotgoFlowOldImage, "systemctl daemon-reload")
 
-	// 복원한 이전본은 다음 성공 배포가 정리한다. 남으면 이후 실패가 오래된 설치본으로 되돌린다.
 	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
 
 	leftovers, err := filepath.Glob(filepath.Join(filepath.Dir(f.stateFile), "*.previous"))
@@ -568,7 +557,6 @@ func TestChatbotgoRedeployFlowInstallsNothingWhenDryRunFails(t *testing.T) {
 	stateBefore := readTempTextFile(t, f.stateFile)
 	botEnv := filepath.Join(filepath.Dir(f.stateFile), "bot-interpolated.env")
 	botEnvBefore := readTempTextFile(t, botEnv)
-	// 실행 중 bot이 다음 재시작 때 읽는 bot env 값을 바꾸는 입력이다.
 	changedQuota := "IMAGE_QUOTA_DAILY=25"
 
 	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_QUADLET_FAIL=1", changedQuota)
@@ -594,7 +582,6 @@ func TestChatbotgoRedeployFlowInstallsNothingWhenDryRunFails(t *testing.T) {
 		t.Fatalf("rejected dry-run must not touch systemd or podman secrets:\n%s", strings.Join(events, "\n"))
 	}
 
-	// 같은 입력이 통과하면 bot env가 실제로 바뀌어야 위 무변경 검사가 의미를 가진다.
 	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, changedQuota)
 
 	if !strings.Contains(readTempTextFile(t, botEnv), changedQuota+"\n") {

@@ -15,7 +15,6 @@ import (
 
 var ErrInvalidMediaMarker = errors.New("invalid media marker")
 
-// decodeUniqueObject는 허용 key set을 조회만 하므로 호출마다 만들지 않고 공유한다.
 var (
 	mediaMarkerFields     = map[string]struct{}{"version": {}, "type": {}, "count": {}, "items": {}}
 	mediaMarkerItemFields = map[string]struct{}{"index": {}}
@@ -37,7 +36,6 @@ type parsedMarker struct {
 	Indices []int
 }
 
-// ParseDirectSources는 canonical media marker를 outer webhook identity에 결합한다.
 func ParseDirectSources(messageType, attachment string, identity CapabilityIdentity) ([]ImageSource, bool, error) {
 	fields, err := decodeOuterAttachment(attachment)
 	if err != nil {
@@ -70,7 +68,6 @@ func ParseDirectSources(messageType, attachment string, identity CapabilityIdent
 	return sources, true, nil
 }
 
-// ParseReferencedSources는 canonical src_media marker를 outer webhook identity에 결합한다.
 func ParseReferencedSources(attachment string, identity CapabilityIdentity) ([]ImageSource, bool, error) {
 	fields, err := decodeOuterAttachment(attachment)
 	if err != nil {

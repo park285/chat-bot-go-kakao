@@ -45,7 +45,6 @@ func TestEstimateArgonStandardTokens(t *testing.T) {
 		{"vertex global standard", "vertex", "global", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// 입력 1,000 중 캐시 200, 출력 100(thinking 70 포함): 800×입력 + 200×캐시 + 100×출력.
 			observation := Observation{Provider: tc.provider, Model: "gemini-4-argon", Region: tc.region, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
 			cost, complete, version := Estimate(observation)
 
@@ -69,7 +68,6 @@ func TestEstimateArgonStandardTokens(t *testing.T) {
 
 func TestEstimateCarbonPricesOnlyGeminiAPI(t *testing.T) {
 	usage := Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}
-	// 빈 관측의 version이 unpriced 기준값이다.
 	_, _, unpriced := Estimate(Observation{})
 
 	for _, tc := range []struct {
@@ -81,7 +79,6 @@ func TestEstimateCarbonPricesOnlyGeminiAPI(t *testing.T) {
 	}{
 		{ProviderGeminiAPI, "", time.Date(2026, time.November, 10, 0, 0, 0, 0, time.UTC), 2620000, "gemini-standard-2026-11-10"},
 		{ProviderGeminiAPI, "", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
-		// 0은 출시 전 관측과 단가표에 없는 Vertex 관측이 unpriced로 남는다는 뜻이다.
 		{ProviderGeminiAPI, "", time.Date(2026, time.November, 9, 23, 59, 59, 0, time.UTC), 0, ""},
 		{ProviderVertex, "global", time.Date(2026, time.November, 11, 0, 0, 0, 0, time.UTC), 0, ""},
 	} {

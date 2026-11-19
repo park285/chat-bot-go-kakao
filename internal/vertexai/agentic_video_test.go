@@ -319,7 +319,6 @@ func TestEstimateVideoDurationsCountsEachVideoAlone(t *testing.T) {
 	}
 }
 
-// 운영 영상 요청과 같은 동시 집계를 -race로 확인한다.
 func TestEstimateVideoDurationsConcurrentSDKCounts(t *testing.T) {
 	t.Parallel()
 

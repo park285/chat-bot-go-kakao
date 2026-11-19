@@ -34,8 +34,6 @@ func requireNoPartiallyAppliedCollections(t *testing.T, rejectedKey string, cfg 
 	}
 }
 
-// 5개 ACL 키가 먼저 성공하고 room display 키가 뒤에 실패하는 조합에서만 부분 적용이
-// 드러난다. 키 하나만 세팅하는 케이스들은 나머지가 어차피 비어 있어 이 회귀를 못 잡는다.
 func TestSharedAccessControlRejectionAppliesNoACLField(t *testing.T) {
 	for _, failing := range []string{envDesignatedUserNames, envNicknameHistoryDisplayLimits} {
 		t.Run(failing, func(t *testing.T) {

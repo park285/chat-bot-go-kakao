@@ -18,7 +18,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
-// StatusUnavailable은 조회하지 못한 상태를 성공 값과 구분하는 표시다.
 const StatusUnavailable = "확인 불가"
 
 var ErrReplyIdentityRequired = errors.New("question reply requires canonical message, user and room identity")
@@ -46,7 +45,6 @@ func (d *State) UsageStatus(ctx context.Context, meta *types.MessageContext) str
 	return fmt.Sprintf("%d 토큰", daily.Tokens)
 }
 
-// LoadPreparationNotice는 세션을 다시 해석하기 전에 이미 저장된 notice만 조회한다.
 func (d *State) LoadPreparationNotice(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -105,7 +103,6 @@ func (d *State) LoadReply(ctx context.Context, logger *slog.Logger, meta *types.
 	return staged, found, nil
 }
 
-// DB 호출 시작 flag는 성공 receipt가 아니다.
 func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext, staged usage.StagedReply) (usage.StagedReply, error) {
 	if meta == nil || strings.TrimSpace(meta.CanonicalMessageID) == "" || strings.TrimSpace(meta.UserID) == "" || strings.TrimSpace(meta.RoomID) == "" {
 		return usage.StagedReply{}, ErrReplyIdentityRequired
@@ -141,8 +138,6 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 
 	result, err := d.Usage.StageReply(writeCtx, staged)
 	if err != nil {
-		// thread binding permanent 실패는 HandleQuestionReplyError가 sqlstate와 함께
-		// 분류 로그를 남기므로 여기서 중복 방출하지 않는다.
 		if !session.IsThreadBindingPermanentError(err) {
 			logUsageFailure(logger, meta, err)
 		}
@@ -153,7 +148,6 @@ func (d *State) StageReply(ctx context.Context, logger *slog.Logger, meta *types
 	return result, nil
 }
 
-// MarkReplyDelivered는 확인된 전송의 outbox 전달 상태와 예약 usage를 함께 확정한다. 저장소 실패는 false다.
 func (d *State) MarkReplyDelivered(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
 	if meta == nil {
 		return true
@@ -190,7 +184,6 @@ func (d *State) ClearReply(ctx context.Context, logger *slog.Logger, meta *types
 	return true
 }
 
-// Usage 저장소 부재나 기록 실패는 false다.
 func (d *State) BlockReply(ctx context.Context, logger *slog.Logger, meta *types.MessageContext) bool {
 	if d.Usage == nil || meta == nil {
 		return false

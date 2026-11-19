@@ -57,7 +57,6 @@ func (s Controller) deleteSessionBySeq(ctx context.Context, meta *types.MessageC
 		return deleteResult{Seq: seq, Failed: true}
 	}
 
-	// 진행 중인 질문 완료를 대기하기 위해 대상 세션의 ask lock 획득
 	meta.ActiveSessionID = md.SessionID
 
 	releaseAsk, askOK := s.Deps.Runtime.AcquireUserLock(ctx, meta, types.LockScopeAsk, CommandLockTimeout)
@@ -131,7 +130,6 @@ func (s Controller) abortSessionDeletion(ctx context.Context, sessionID string) 
 	}
 }
 
-// deleteSessionCatalog는 멱등 삭제의 ambiguous/transient 실패를 한 번 재시도한다.
 func (s Controller) deleteSessionCatalog(ctx context.Context, meta *types.MessageContext, sessionID string) bool {
 	for attempt := 1; attempt <= sessionDeleteAttempts; attempt++ {
 		err := s.Deps.Catalog.DeleteSession(ctx, meta.RoomID, meta.UserID, sessionID)
@@ -151,7 +149,6 @@ func (s Controller) deleteSessionCatalog(ctx context.Context, meta *types.Messag
 	return false
 }
 
-// deleteSessionMetadata는 commit 결과가 모호한 PostgreSQL 삭제를 같은 키로 한 번 재시도한다.
 func (s Controller) deleteSessionMetadata(ctx context.Context, sessionID string) bool {
 	for attempt := 1; attempt <= sessionDeleteAttempts; attempt++ {
 		err := s.Deps.MetadataRepo.Delete(ctx, sessionID)
@@ -174,7 +171,7 @@ func (s Controller) deleteSessionMetadata(ctx context.Context, sessionID string)
 type deleteResult struct {
 	Seq      int
 	NotFound bool
-	Failed   bool // 조회/삭제 오류 (PG 장애 등)
+	Failed   bool
 }
 
 func parseDeleteSeqs(raw string) ([]int, error) {

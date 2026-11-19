@@ -233,8 +233,6 @@ func enqueueCommandJob(ctx context.Context, s *Service, commandKind string, meta
 	})
 }
 
-// 제출이 finalizer 예약 없이 거절되면(pool 없음 포함) 요청 context의 취소만 떼어 여기서 바로 정산한다.
-// 정산은 작업당 한 번이며 Settle → Release → inbox 완료 순서를 지킨다.
 func submitManagedChildJob(ctx context.Context, pool managedTaskQueue, meta *types.MessageContext, job types.ManagedChildJob) bool {
 	jobMeta := cloneMessageContext(meta)
 	finishInbox := webhookinbox.BeginManagedChild(ctx)
@@ -269,7 +267,6 @@ func submitManagedChildJob(ctx context.Context, pool managedTaskQueue, meta *typ
 	return result.Accepted
 }
 
-// Settle이 panic해도 잠금을 푼다. TTL 없는 draw 잠금이 사용자에게 영구히 남지 않게 한다.
 func settleThenRelease(ctx context.Context, job types.ManagedChildJob, meta *types.MessageContext, outcome workerpool.JobOutcome) workerpool.JobOutcome {
 	if job.Release != nil {
 		defer job.Release()
@@ -294,13 +291,10 @@ func startedCommandTimeoutOutcome(outcome workerpool.JobOutcome, replyStageStart
 	}
 
 	if replyStageStarted {
-		// COMMIT 결과 불명 뒤의 일시적인 SELECT 부재는 stage 실패를 확정하지 않는다.
 		return outcome, true
 	}
 
 	if sideEffectStarted {
-		// outbox 없는 명령이 전송을 시작한 뒤 timeout되면 사용자가 결과를 받았는지 알 수 없다.
-		// 실패 안내를 보내거나 permanent로 닫지 않고 manual_review로 넘긴다.
 		return webhookinbox.JobOutcomeUnknown, true
 	}
 
@@ -339,7 +333,6 @@ func summaryLockTimeout(s *Service) time.Duration {
 	return s.workerPolicy.chatSummaryMaxQueueAge + s.workerPolicy.chatSummaryJobTimeout + s.workerPolicy.chatSummaryCleanupTimeout + userLockSlack
 }
 
-// 그림 quota claim lease는 대기·실행·정리 예산과 잠금 여유를 모두 덮어야 한다.
 func drawQuotaLease(s *Service) time.Duration {
 	return s.workerPolicy.drawMaxQueueAge + s.workerPolicy.drawJobTimeout + max(s.workerPolicy.drawCleanupTimeout, 0) + userLockSlack
 }

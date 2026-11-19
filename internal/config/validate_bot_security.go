@@ -21,7 +21,6 @@ func (c *Config) validateBotDiagnostics() []string {
 	return problems
 }
 
-// 두 조건은 /metrics 라우트가 등록되는 경우 전부이므로, 토큰 요구도 같은 조건을 따라야 한다.
 func (c *Config) validateBotMetricsExposure() []string {
 	const minMetricsAuthTokenBytes = 32
 

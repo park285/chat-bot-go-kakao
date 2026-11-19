@@ -121,7 +121,6 @@ func (c *Client) runChatCompletionStream(ctx context.Context, req *ai.Completion
 
 	stream := c.openai.Chat.Completions.NewStreaming(ctx, *params)
 
-	// SDK는 첫 요청 실패를 Next 전에 Err로 드러내므로 본문 수신 전에만 재전송한다.
 	for retry := 0; stream.Err() != nil; retry++ {
 		startErr := stream.Err()
 		c.closeChatCompletionStream(stream)
@@ -192,7 +191,6 @@ func (c *Client) resolveReasoningEffort(req *ai.CompletionRequest) shared.Reason
 }
 
 func lowestReasoningEffort(model string) shared.ReasoningEffort {
-	// gpt-6.1-sol은 none을 지원하지 않는다.
 	if model == "gpt-6.1-sol" {
 		return shared.ReasoningEffortLow
 	}

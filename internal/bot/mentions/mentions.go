@@ -1,4 +1,3 @@
-// Package mentions는 들어온 메시지의 멘션 타깃 파싱과 프롬프트 표시 이름 보정을 담당한다.
 package mentions
 
 import (
@@ -9,10 +8,8 @@ import (
 )
 
 const (
-	// 한 명령이 유발할 수 있는 member/history lookup 수를 고정 상한으로 제한한다.
 	maxMentionTargets = 8
-	// Kakao user ID는 uint64 범위의 decimal identity로만 수용한다.
-	maxUserIDDigits = 20
+	maxUserIDDigits   = 20
 )
 
 func canonicalUserID(raw string) string {
@@ -35,7 +32,6 @@ func canonicalUserID(raw string) string {
 	return strconv.FormatUint(value, 10)
 }
 
-// NormalizedTargets는 숫자 UserID만 허용하고 중복 제거 및 고정 상한을 적용한다.
 func NormalizedTargets(targets []bottypes.IncomingMentionTarget) []bottypes.IncomingMentionTarget {
 	if len(targets) == 0 {
 		return nil
@@ -70,7 +66,6 @@ func NormalizedTargets(targets []bottypes.IncomingMentionTarget) []bottypes.Inco
 	return out
 }
 
-// TargetsWithPromptNames는 프롬프트에 실제 언급된 멘션 타깃만 남기며, 표시 이름은 프롬프트 파생값이 아니라 metadata 원본을 유지한다.
 func TargetsWithPromptNames(prompt string, targets []bottypes.IncomingMentionTarget) []bottypes.IncomingMentionTarget {
 	normalized := NormalizedTargets(targets)
 	if len(normalized) == 0 {

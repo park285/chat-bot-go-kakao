@@ -74,7 +74,6 @@ func TestValkeyAuditLogPrunesExpiredEntriesAcrossChunks_76f6db7f(t *testing.T) {
 		t.Fatalf("page.TotalCount = %d, want 1 with expired entries filtered", page.TotalCount)
 	}
 
-	// 조회(viewer GET)는 쓰기 명령을 보내지 않는다.
 	if length := auditRawLength(t, env); length != int64(len(expired)+1) {
 		t.Fatalf("raw audit list length after List = %d, want %d (List must not prune)", length, len(expired)+1)
 	}

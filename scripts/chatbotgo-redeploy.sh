@@ -47,7 +47,6 @@ require_command() {
   fi
 }
 
-# rootful podman·systemd·/etc/stack-secrets 읽기가 모두 root를 요구한다. 권한 상승 대체 경로는 두지 않는다.
 require_root() {
   if [[ "$(id -u)" != 0 ]]; then
     echo "[chatbotgo-redeploy] run as root (sudo); rootful Podman and system units require it" >&2
@@ -71,15 +70,11 @@ ensure_runtime_user_env() {
     return 0
   fi
 
-  # 기존 로그 디렉터리·파일의 소유는 바꾸지 않고, 없을 때만 runtime identity 소유로 만든다.
-  # -Z: 새로 만든 항목은 부모 label(usr_t)을 이어받아 container_t가 쓰지 못하므로, 정책의 기본 label
-  # (hololive-seoul.conf CONTAINER_RW_PATHS의 container_file_t)로 만든다. SELinux가 꺼진 호스트에서는 무시된다.
   [[ -d "$ROOT_DIR/logs" ]] || install -Z -d -o "$CHATBOTGO_UID" -g "$CHATBOTGO_GID" -- "$ROOT_DIR/logs"
   [[ -e "$ROOT_DIR/logs/bot-chatbotgo.log" ]] ||
     install -Z -m 0644 -o "$CHATBOTGO_UID" -g "$CHATBOTGO_GID" /dev/null "$ROOT_DIR/logs/bot-chatbotgo.log"
 }
 
-# common.env inventory와 다른 주소를 shell에서 주면 거부한다(compose wrapper가 하던 검사).
 resolve_inventory_addresses() {
   local canonical_bind canonical_peer
 
@@ -107,8 +102,6 @@ run_postgres18_runtime_contract() {
     return 1
   fi
 
-  # dbname을 컨테이너의 POSTGRES_DB에서 읽는다. 계약의 pg_extension 검사는 DB 스코프라
-  # 기본 postgres DB로 접속하면 통과 여부가 뒤집힌다.
   if ! podman exec -i chatbotgo-postgres sh -c \
     'exec psql --username postgres --dbname "$POSTGRES_DB" --no-psqlrc --set=ON_ERROR_STOP=1' \
     < "$contract_sql"; then
@@ -117,7 +110,6 @@ run_postgres18_runtime_contract() {
   fi
 }
 
-# 기존 PostgreSQL secret을 exec 안에서 읽고 pooler frontend의 현재 TLS/SCRAM 인증을 확인한다.
 verify_postgres_runtime_role() {
   if ! podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh; then
     echo "[chatbotgo-redeploy] PostgreSQL runtime role check failed (pooled TLS authentication or pg_stat_statements); refusing redeploy" >&2
@@ -132,7 +124,6 @@ reconcile_postgres_roles() {
   run_postgres18_runtime_contract
 }
 
-# writer 정지 전 단계가 실패하면 이전 unit·state·bot env로 되돌린다(EXIT trap). 종료 코드는 그대로 둔다.
 restore_chatbotgo_install_on_failure() {
   local status=$?
 
@@ -145,13 +136,11 @@ restore_chatbotgo_install_on_failure() {
   exit "$status"
 }
 
-# writer 정지 전 단계를 모두 통과했다. 이후 실패는 bot을 mask한 채 운영자 복구로 넘기므로 되돌리지 않는다.
 commit_chatbotgo_install() {
   trap - EXIT
   preserve_previous_chatbotgo_install
 }
 
-# migration 이후에는 이전 이미지로 복원하지 않고 실패한 후보 writer만 정지한다.
 stop_chatbotgo_on_activation_failure() {
   local status=$?
 
@@ -173,8 +162,6 @@ build_chatbotgo_candidate_image() {
   podman "${args[@]}" "$ROOT_DIR"
 }
 
-# 실행 중 bot이 재시작돼도 migration 전 schema에 맞는 이미지를 쓰도록, bot의 CHATBOTGO_IMAGE는
-# migration이 끝난 뒤에만 후보로 바꾼다. 사전 검사·migration unit은 CHATBOTGO_CANDIDATE_IMAGE를 쓴다.
 render_chatbotgo_state() {
   CHATBOTGO_STATE_LINES=(
     "CHATBOTGO_ROOT=${ROOT_DIR}"
@@ -286,7 +273,6 @@ require_unchanged_chatbotgo_infra() {
     echo "[chatbotgo-redeploy] app-only requires a healthy chatbotgo-postgres" >&2
     return 1
   fi
-  # 다음 postgres 재시작도 같은 이미지·설정이어야 한다.
   POSTGRES_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" POSTGRES_IMAGE || true)"
   CHATBOTGO_POSTGRES_CONFIG_DIGEST="$(chatbotgo_postgres_config_digest)"
   if [[ "$(chatbotgo_running_postgres_config_digest)" != "$CHATBOTGO_POSTGRES_CONFIG_DIGEST" ]]; then
@@ -395,7 +381,6 @@ fi
 
 CURRENT_BOT_IMAGE_ID=""
 if [[ -e "$CHATBOTGO_STATE_FILE" || -L "$CHATBOTGO_STATE_FILE" ]]; then
-  # state가 있는데 배포 이미지를 읽지 못하면 첫 설치로 보지 않는다. 첫 설치 분기는 아래 --infra-only 거절을 건너뛰고 bot을 mask한다.
   if [[ ! -f "$CHATBOTGO_STATE_FILE" ]] ||
     ! CURRENT_BOT_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_IMAGE)" ||
     ! chatbotgo_state_value_is_plain "$CURRENT_BOT_IMAGE_ID"; then
@@ -448,9 +433,6 @@ if [[ "$(systemctl show -p LoadState --value chatbotgo-bot.service 2>/dev/null |
 fi
 if (( INFRA_ONLY == 1 )) && [[ -n "$CURRENT_BOT_IMAGE_ID" ]] &&
   [[ "$(systemctl show -p LoadState --value chatbotgo-bot.service 2>/dev/null || true)" != masked ]]; then
-  # --infra-only는 bot-preflight 없이 bot unit까지 확정한다. 배포된 bot이 다음 재시작에 검증되지 않은 unit으로 뜨지 않도록
-  # bot이 없는 새 host(restore 준비)에서만 허용한다. 정상 배포만 bot mask를 풀므로, mask된 bot은 state에 이전
-  # --infra-only의 후보 image가 남아 있어도 배포된 적이 없거나 기동하지 않는다.
   echo "[chatbotgo-redeploy] --infra-only is only for a host without a deployed bot; run a normal redeploy instead" >&2
   exit 1
 fi
@@ -471,17 +453,13 @@ else
 fi
 
 log_step "installing Quadlet units and host values"
-# dry-run이 거부하면 호스트 값·bot env·podman secret도 그대로 두도록 unit 설치를 먼저 한다.
-# 새 unit은 아래 daemon-reload 전까지 systemd에 반영되지 않는다. 여기부터 writer 정지 전까지 실패하면 이전본으로 되돌린다.
 trap restore_chatbotgo_install_on_failure EXIT
 if [[ -z "$CURRENT_BOT_IMAGE_ID" ]]; then
-  # 첫 설치는 dry-run을 통과한 뒤 unit 게시 전에 mask해 migration 전 재부팅 기동을 막는다.
   install_chatbotgo_quadlet_units --mask-bot
 else
   install_chatbotgo_quadlet_units
 fi
 keep_previous_chatbotgo_host_files
-# 기존 infra의 자동 재시작은 아직 후보 image·설정을 읽으면 안 된다.
 if [[ -n "$CURRENT_BOT_IMAGE_ID" ]]; then
   (
     POSTGRES_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" POSTGRES_IMAGE)"
@@ -494,7 +472,6 @@ else
   write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
 fi
 rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"
-# 실행 중 bot이 읽는 파일은 writer 정지 뒤에 바꾼다. 사전 검사는 후보 파일을 읽는다.
 write_chatbotgo_bot_interpolated_env "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"
 if (( APP_ONLY == 0 )); then
   stage_chatbotgo_pgbouncer_config
@@ -513,7 +490,6 @@ if (( INFRA_ONLY == 0 )); then
 fi
 
 if (( APP_ONLY == 0 )); then
-  # 같은 비밀번호 bootstrap도 SCRAM salt를 바꾼다. 기존 frontend proof를 남긴 채 backend만 재연결하면 안 된다.
   systemctl stop chatbotgo-pgbouncer.service
   if ! require_chatbotgo_container_stopped chatbotgo-pgbouncer; then
     echo "[chatbotgo-redeploy] PgBouncer stop is unconfirmed; refusing to reset SCRAM credentials" >&2

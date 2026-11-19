@@ -99,7 +99,6 @@ func TestHandleAdminCommand_DisabledChat_NoReply(t *testing.T) {
 	t.Parallel()
 
 	reply := &replyCapture{}
-	// authorizer가 nil이면 Enabled() == false
 	chat := NewChat(&Options{RoomIDs: []string{testRoomID}})
 	ctrl := NewController(Dependencies{
 		Chat:    chat,
@@ -483,7 +482,6 @@ func TestHandleAdminCommand_ErrorPropagation(t *testing.T) {
 			t.Parallel()
 
 			reply := &replyCapture{}
-			// admin으로 모든 권한 게이트 통과
 			ctrl := newTestController(
 				newTestChat([]string{testRoomID}, []string{testAdminID}, nil),
 				tt.sess, &stubAuditLogger{}, reply,

@@ -6,7 +6,6 @@ import (
 	"unicode"
 )
 
-// 명령 지원 여부는 수식 파서가 소유하며 여기서는 구간 후보만 찾는다.
 var reLooseLatexCommand = regexp.MustCompile(`\\[A-Za-z]+`)
 
 func NormalizeLooseDisplayMathBlocks(input string) string {
@@ -53,8 +52,6 @@ func NormalizeLooseDisplayMathBlocks(input string) string {
 	return strings.Join(output, "\n")
 }
 
-// TransformLooseInlineLatexParens는 일반 괄호 속 LaTeX를 변환하고 수식 결과에만 format을 적용한다.
-// 설명문의 식별자와 Markdown은 유지하며 실패한 명령은 원문으로 남긴다.
 func TransformLooseInlineLatexParens(input string, format func(string) string) string {
 	var (
 		builder strings.Builder
@@ -124,7 +121,6 @@ func looseProse(input string) bool {
 		}
 	}
 
-	// 구분자 없는 id_a 같은 식별자는 명시된 명령과 달리 첨자로 해석하지 않는다.
 	return prose || reLooseIdentifier.MatchString(input)
 }
 
@@ -133,7 +129,6 @@ func renderLooseContent(input string, format func(string) string) string {
 		return input
 	}
 
-	// 일반 문장의 식별자·첨자처럼 보이는 문자는 그대로 두고 명시된 명령만 변환한다.
 	var output strings.Builder
 
 	for index := 0; index < len(input); {
@@ -154,7 +149,6 @@ func renderLooseContent(input string, format func(string) string) string {
 
 		value, ok = parser.scripts(value, 0)
 		if !ok || consumesProse(input[index:parser.pos]) {
-			// (\frac 명령)처럼 명령 이름을 설명하는 문장에서 한글을 인자로 삼으면 문장이 깨진다.
 			return input
 		}
 

@@ -42,8 +42,6 @@ type Service struct {
 	queueFullNotices     *queueFullNoticeGate
 }
 
-// NewService는 조립된 저장소·전송 의존성을 사용한다. 메모리 backend를 암묵 생성하지 않으며,
-// 시작한 worker와 maintenance는 CloseContext로 종료해야 한다.
 func NewService(
 	sessions sessionStore,
 	preferences userPreferencesStore,

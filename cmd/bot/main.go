@@ -69,7 +69,6 @@ func reportStartupFailure(writer io.Writer, stage string, err error) {
 }
 
 func reportAppRunFailure(writer io.Writer, err error) {
-	// application logger는 Run 종료 과정에서 닫히므로 process-owned stderr sink를 사용한다.
 	slog.New(slog.NewJSONHandler(writer, nil)).Error(
 		"app_run_failed",
 		slog.String("error", sharedlogging.RedactDiagnostic(err.Error())),

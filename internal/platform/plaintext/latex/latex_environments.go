@@ -100,7 +100,6 @@ func (p *mathParser) environmentOptions(name string) (int, bool) {
 			return 0, false
 		}
 
-		// 선·삽입식·매크로 열 명세를 버리면 의미가 달라질 수 있어 기본 정렬만 지원한다.
 		columns := 0
 
 		for _, char := range raw {
@@ -119,7 +118,6 @@ func (p *mathParser) environmentOptions(name string) (int, bool) {
 	return 0, true
 }
 
-// 배치 옵션은 수식 내용이 아니므로 소비하고, 미지원 옵션은 원문 보존 경로로 돌린다.
 func (p *mathParser) optionalPosition(allowed string) bool {
 	p.skipSpaces()
 
@@ -179,7 +177,6 @@ func renderEnvironmentRow(name, row string, columns, depth int) (string, bool) {
 		return "│ " + values[0] + " if " + strings.TrimPrefix(condition, "if "), true
 	}
 
-	// 이어 쓰는 환경의 행 첫 부호는 앞 줄에 이어지는 이항 연산이므로 단항처럼 붙이지 않는다.
 	switch strings.TrimSuffix(name, "*") {
 	case "align", "aligned", "alignat", "alignedat", "split", "multline":
 		if len(values) > 0 {
@@ -187,7 +184,6 @@ func renderEnvironmentRow(name, row string, columns, depth int) (string, bool) {
 		}
 	}
 
-	// 여러 등식 쌍이 한 행에 있을 때 다음 좌변이 앞 등식의 곱처럼 붙지 않게 구분한다.
 	switch strings.TrimSuffix(name, "*") {
 	case "align", "aligned", "alignat", "alignedat":
 		pairs := make([]string, 0, (len(values)+1)/2)
@@ -198,7 +194,6 @@ func renderEnvironmentRow(name, row string, columns, depth int) (string, bool) {
 		return "│ " + strings.Join(pairs, " ; "), true
 	}
 
-	// &는 정렬 위치이므로 관계 연산자는 입력에 있는 것만 사용한다.
 	return "│ " + strings.Join(values, " "), true
 }
 
@@ -255,7 +250,6 @@ func splitMathParts(input, separator string, arraySpaces bool) ([]string, bool) 
 func mathRowStart(input string, start int, arraySpaces bool) (int, bool) {
 	p := mathParser{input: input, pos: start}
 
-	// 기본 array는 AMS 환경과 달리 선택 인자 앞 공백을 건너뛴다.
 	if arraySpaces {
 		p.skipSpaces()
 	}
@@ -270,7 +264,6 @@ func mathRowStart(input string, start int, arraySpaces bool) (int, bool) {
 
 	start = p.pos
 
-	// AMS 환경에서 공백 뒤 [는 수식이고, 바로 붙은 [dimension]만 행 간격이다.
 	if start >= len(input) || input[start] != '[' {
 		return start, true
 	}

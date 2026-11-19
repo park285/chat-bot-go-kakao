@@ -45,8 +45,6 @@ func NewRendererFromPath(path string, labels *LabelCatalog) (*Renderer, error) {
 		return nil, fmt.Errorf("new renderer: %w", err)
 	}
 
-	// fallback locale은 요청 locale 라벨이 없을 때의 유일한 대체 대상이다. 라벨이 없으면 render마다
-	// 해석이 실패하므로 암묵적인 "en" 후보를 두지 않고 생성 시 거절한다.
 	if !labels.has(config.FallbackLocale) {
 		return nil, fmt.Errorf("new renderer: labels for fallback_locale %q not found", config.FallbackLocale)
 	}
@@ -265,7 +263,6 @@ func renderSourcesSection(title string, sources []Source) string {
 	return header + ": " + strings.Join(labels, " · ")
 }
 
-// 출처마다 새로 만들면 256칸 치환 표를 매번 할당하므로 한 번만 만든다. Replacer는 동시 사용에 안전하다.
 var markdownLinkTextEscaper = strings.NewReplacer(
 	`\`, `\\`,
 	`[`, `\[`,

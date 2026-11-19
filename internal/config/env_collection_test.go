@@ -170,8 +170,6 @@ func TestCollectionEnvFileRejectsFIFOWithoutBlocking(t *testing.T) {
 	}
 }
 
-// 방별 표시 설정(DESIGNATED_USER_NAMES·NICKNAME_HISTORY_DISPLAY_LIMITS)은 roomID/userID key만 받으므로 공통 표본도 그 형식을 쓴다. 다른
-// collection에는 '/'가 든 일반 문자열이다.
 func TestCollectionEnvFileLoadsSecureFile(t *testing.T) {
 	for name, testCase := range collectionEnvCases() {
 		t.Run(name, func(t *testing.T) {
@@ -355,7 +353,6 @@ func TestUnorderedCollectionMapsMatchEnvutilSemantics(t *testing.T) {
 			samples: []string{"", "alpha:1,beta=2", " alpha : 1 , beta = 2 ", "alpha:1\nbeta:2", "alpha:1,alpha:2"},
 		},
 		{
-			// DESIGNATED_USER_NAMES는 roomID/userID key만 받으므로 같은 파싱 표본을 그 형식으로 쓴다.
 			key:     envDesignatedUserNames,
 			get:     func(acl sharedAccessControlConfig) map[string]string { return acl.designatedUserNames },
 			samples: []string{"", "r/alpha:1,r/beta=2", " r/alpha : 1 , r/beta = 2 ", "r/alpha:1\nr/beta:2", "r/alpha:1,r/alpha:2"},

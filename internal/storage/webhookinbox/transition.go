@@ -17,7 +17,6 @@ const (
 	TransitionFailed    TransitionKind = "failed"
 )
 
-// DeadReason은 dead-letter 확정 원인이다. Prometheus label로 노출되므로 상수 집합만 사용한다.
 type DeadReason string
 
 const (
@@ -40,7 +39,7 @@ type ClaimResult struct {
 type RecoveryResult struct {
 	Retried   int64
 	Dead      int64
-	Unknown   int64 // Dead 중 결과 불명인 행
+	Unknown   int64
 	Completed int64
 	Stale     int64
 }

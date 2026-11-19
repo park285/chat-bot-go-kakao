@@ -42,7 +42,7 @@ func forceReopenAroundSlowProbe(t *testing.T, b *responseBreaker) breakerExecuti
 		t.Fatalf("half-open probe rejected: %v", err)
 	}
 
-	time.Sleep(60 * time.Millisecond)
+	synctest.Sleep(60 * time.Millisecond)
 
 	if _, err := b.beforeExecute(); !errors.Is(err, errResponseBreakerOpen) {
 		t.Fatalf("traffic during slow probe error = %v, want %v", err, errResponseBreakerOpen)
@@ -69,7 +69,7 @@ func admitSlowHalfOpenProbe(t *testing.T, b *responseBreaker, failureThreshold u
 		t.Fatalf("state = %q, want open", state)
 	}
 
-	time.Sleep(60 * time.Millisecond)
+	synctest.Sleep(60 * time.Millisecond)
 
 	return forceReopenAroundSlowProbe(t, b)
 }

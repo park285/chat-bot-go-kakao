@@ -63,7 +63,6 @@ func TestQuestionHelpCardLimiterWindowSurvivesRestartAndExpires(t *testing.T) {
 
 	client, mini := newQuestionHelpLimiterTestClient(t)
 	limiter := questionhelp.NewLimiter(ttlwindow.NewValkeyStore(client), time.Minute)
-	// 같은 Valkey를 쓰는 두 번째 limiter는 재시작하거나 인계받은 writer를 뜻한다.
 	restarted := questionhelp.NewLimiter(ttlwindow.NewValkeyStore(client), time.Minute)
 
 	if allowed, err := limiter.Allow(t.Context(), testRoomID, "user"); err != nil || !allowed {

@@ -9,17 +9,12 @@ import (
 	"github.com/park285/shared-go/postgres/pgstore"
 )
 
-// claim 뒤 단계가 실패하면 runtime에 넘기는 항목만 processing으로 남고, 나머지는 같은 token으로 즉시
-// pending에 반납돼야 한다. keep을 잘못 만들면 처리 중인 행이 다시 claim되어 답장이 두 번 나가고,
-// 반납을 빠뜨리면 lease 만료까지 같은 ordering key가 막힌다.
-
 func TestRepositoryClaimReleasesAllRowsWhenTraceLookupFails(t *testing.T) {
 	t.Parallel()
 
 	repo, db := newTestRepository(t)
 	admitTransitionRows(t, repo, "first", "second", "third")
 
-	// 한 행의 trace metadata를 지워 claim 뒤 trace 조회만 실패하게 한다. claim 문은 metadata를 읽지 않는다.
 	execClaimReleaseFixture(t, db, `DELETE FROM chatbot_webhook_inbox_metadata WHERE inbox_id = (SELECT id FROM iris_webhook_inbox WHERE message_id = 'message:second')`)
 
 	claim, err := repo.Claim(t.Context(), 3)
@@ -58,7 +53,6 @@ FOR EACH ROW WHEN (NEW.status = 'manual_review') EXECUTE FUNCTION fail_manual_re
 		t.Fatalf("Claim() decode failures = %#v, want none when the manual review transition fails", claim.DecodeFailedRowIDs)
 	}
 
-	// keep 경로를 실제로 거치는지 보려면 실패 행보다 먼저 처리된 항목이 하나 이상 있어야 한다.
 	if len(claim.Items) == 0 {
 		t.Fatal("Claim() items = none, want rows handled before the failing row")
 	}
@@ -78,7 +72,6 @@ func TestRepositoryClaimKeepsScannedItemsWhenClaimBatchScanFails(t *testing.T) {
 	repo, db := newTestRepository(t)
 	admitTransitionRows(t, repo, "first", "broken", "third")
 
-	// claim UPDATE는 commit되지만 broken 행의 RETURNING 값이 Go 쪽 scan에서 실패하게 한다.
 	execClaimReleaseFixture(t, db, `ALTER TABLE iris_webhook_inbox ALTER COLUMN created_at DROP NOT NULL`)
 	execClaimReleaseFixture(t, db, `UPDATE iris_webhook_inbox SET created_at = NULL WHERE message_id = 'message:broken'`)
 
@@ -87,7 +80,6 @@ func TestRepositoryClaimKeepsScannedItemsWhenClaimBatchScanFails(t *testing.T) {
 		t.Fatalf("Claim() error = %v, want ClaimBatchError", err)
 	}
 
-	// keep 경로를 실제로 거치는지 보려면 실패 행보다 먼저 처리된 항목이 하나 이상 있어야 한다.
 	if len(claim.Items) == 0 {
 		t.Fatal("Claim() items = none, want rows handled before the failing row")
 	}

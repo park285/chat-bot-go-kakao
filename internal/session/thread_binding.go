@@ -20,8 +20,6 @@ const (
 	threadBindingOwnerSQLState    = "PTB02"
 )
 
-// ResolveThread는 exact metadata, 명시적 session-load, 같은 owner implicit_reply 순으로 조회한다.
-// 암시적(implicit) 조회는 root에서 열린 기존 답장 스레드의 연속성을 보존하며 다른 room/user의 문맥을 허용하지 않는다.
 func (r *PGMetadataRepo) ResolveThread(
 	ctx context.Context,
 	roomID, userID, threadID string,
@@ -60,7 +58,6 @@ func (r *PGMetadataRepo) BindThread(ctx context.Context, binding ThreadBinding) 
 	return created, nil
 }
 
-// DeleteThreadBinding은 호출자가 방금 만든 정확한 binding만 보상 삭제한다.
 func (r *PGMetadataRepo) DeleteThreadBinding(ctx context.Context, binding ThreadBinding) error {
 	binding = normalizeThreadBinding(binding)
 	if err := validateThreadBinding(binding); err != nil {
@@ -76,7 +73,6 @@ func (r *PGMetadataRepo) DeleteThreadBinding(ctx context.Context, binding Thread
 	return nil
 }
 
-// IsThreadBindingPermanentError는 retry로 바뀌지 않는 binding 불변식 위반을 판별한다.
 func IsThreadBindingPermanentError(err error) bool {
 	if errors.Is(err, ErrThreadBindingConflict) ||
 		errors.Is(err, ErrThreadBindingOwnerUnavailable) {

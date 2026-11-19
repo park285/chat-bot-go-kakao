@@ -37,8 +37,6 @@ type valkeyMetrics struct {
 	observation valkeyObservation
 }
 
-// ObserveValkeyInfo는 네 섹션과 실제 조회한 노드를 검증한 뒤 숫자 표본만 보관한다.
-// 실패한 원문이나 부분 값은 보관·노출하지 않는다.
 func (m *Metrics) ObserveValkeyInfo(info, endpoint string, now time.Time) error {
 	observation, err := parseValkeyInfo(info)
 	if err != nil {
@@ -75,7 +73,6 @@ func (m *Metrics) ObserveValkeyUnavailable() {
 }
 
 func parseValkeyInfo(info string) (valkeyObservation, error) {
-	// valkey-go는 RESP3 원문 문자열의 형식 태그를 보존하며 RESP2에는 태그가 없다.
 	info = strings.TrimPrefix(info, "txt:")
 
 	var (
@@ -119,7 +116,6 @@ func parseValkeyInfo(info string) (valkeyObservation, error) {
 		fields |= bit
 	}
 
-	// Errorstats 헤더가 있어야 OOM 행 부재를 서버 오류 0건으로 해석할 수 있다.
 	if sections != 15 || fields&(31|64|128|256) != 31|64|128|256 {
 		return valkeyObservation{}, errValkeyInfoUnavailable
 	}
@@ -293,7 +289,6 @@ func (m *Metrics) writeValkeyMetrics(w io.Writer, now time.Time) bool {
 		}
 	}
 
-	// 노드가 바뀐 누적값을 같은 counter로 이어 붙이면 실제 없던 증가로 해석될 수 있다.
 	const nodeMetrics = "# HELP chat_bot_valkey_node_info Endpoint of the observed Valkey node.\n# TYPE chat_bot_valkey_node_info gauge\nchat_bot_valkey_node_info{valkey_endpoint=%q} 1\n" +
 		"# HELP chat_bot_valkey_evicted_keys_total Server evicted keys since Valkey statistics were reset.\n# TYPE chat_bot_valkey_evicted_keys_total counter\nchat_bot_valkey_evicted_keys_total{valkey_endpoint=%q} %d\n" +
 		"# HELP chat_bot_valkey_oom_errors_total Server OOM errors since Valkey error statistics were reset.\n# TYPE chat_bot_valkey_oom_errors_total counter\nchat_bot_valkey_oom_errors_total{valkey_endpoint=%q} %d\n"

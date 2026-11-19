@@ -25,8 +25,6 @@ func MergePatch(state *memtypes.CanonicalState, patch *memtypes.Patch) memtypes.
 	return next
 }
 
-// 호출마다 복사하는 것 자체가 불변식이다. 얕은 복사만 하면 upsert의 제자리 쓰기와
-// PruneState의 정렬이 입력 snapshot state와 직전 반환값까지 흔든다.
 func cloneCanonicalState(state *memtypes.CanonicalState) memtypes.CanonicalState {
 	next := *state
 

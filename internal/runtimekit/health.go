@@ -9,7 +9,6 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-// DependencyStatus는 /ready/runtime·/admin/status 응답의 dependencies JSON 필드다.
 type DependencyStatus struct {
 	Valkey   bool `json:"valkey"`
 	Postgres bool `json:"postgres"`

@@ -21,16 +21,11 @@ const providerOperation = "claude"
 var (
 	ErrProviderRequest = errors.New("claude provider request failed")
 	ErrInvalidResponse = errors.New("claude response is invalid")
-	// ErrRefused는 Claude 안전 분류기가 답변을 거절한 결과다. 다른 모델로 자동 재요청하지 않는다.
-	ErrRefused = errors.New("claude declined the request")
+	ErrRefused         = errors.New("claude declined the request")
 )
 
-// 서버 측 검색 반복은 요청당 기본 10회에서 pause_turn을 반환하며, 그 응답을 같은 대화에 붙여 다시 보내면 서버가 이어서 진행한다(Messages API 계약).
-// 상한을 넘으면 pause_turn이 종료 사유로 남아 요청 실패가 된다.
 const maxPauseContinuations = 5
 
-// Complete는 스트리밍으로 받는다. SDK는 비스트리밍 요청의 max_tokens를 10분 timeout 기준(약 21k)으로 막으므로,
-// 하나의 스트림 경로로 긴 artifact 답변까지 같은 출력 상한과 호출자 context deadline을 적용한다.
 func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (result ai.CompletionResult, resultErr error) {
 	if c == nil {
 		return result, errors.New("claude client is nil")
@@ -67,7 +62,6 @@ func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (resul
 			break
 		}
 
-		// 멈춘 assistant 응답을 그대로 붙인다. 별도 "계속" user 메시지는 넣지 않는다.
 		params.Messages = append(slices.Clone(params.Messages), message.ToParam())
 	}
 
@@ -82,7 +76,6 @@ func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (resul
 func (c *Client) streamMessage(ctx context.Context, params anthropic.MessageNewParams) (anthropic.Message, error) {
 	stream := c.messages.NewStreaming(ctx, params)
 
-	// 결과는 stream.Err와 종료 사유로 판정한다. 응답 body 정리 실패는 결과를 바꾸지 않고 기록만 한다.
 	defer func() {
 		if closeErr := stream.Close(); closeErr != nil && c.logger != nil {
 			c.logger.Warn("claude_stream_body_close_failed", slog.Any("error", sanitizeProviderError(closeErr)))
@@ -144,7 +137,6 @@ func (c *Client) CountInputTokens(ctx context.Context, req *ai.CompletionRequest
 	return int(response.InputTokens), nil
 }
 
-// 실패해도 관측용 사용량은 채워 반환한다.
 func completionResult(req *ai.CompletionRequest, message *anthropic.Message, fallbackModel string) (ai.CompletionResult, error) {
 	if message == nil {
 		return ai.CompletionResult{Model: fallbackModel}, fmt.Errorf("nil message: %w", ErrInvalidResponse)
@@ -190,7 +182,6 @@ func partialResult(message *anthropic.Message, fallbackModel string) ai.Completi
 	result.Usage = tokenUsage(message.Usage)
 	result.UsageReported = message.Usage.JSON.InputTokens.Valid()
 	result.WebSearchCalls = int(message.Usage.ServerToolUse.WebSearchRequests)
-	// 검색 요청당 추가 요금은 가격표에 반영하지 않으므로 비용 계산을 미완으로 표시한다.
 	result.AdditionalCostUnknown = result.WebSearchCalls > 0
 
 	return result
@@ -223,13 +214,11 @@ func searchCitations(content []anthropic.ContentBlockUnion) ai.CitationMetadata 
 		}
 	}
 
-	// 검색 결과 본문(encrypted_content)은 전달하지 않고 기존 HTTPS 출처 정규화 계약만 재사용한다.
 	normalized := (websearch.Result{Sources: sources}).Normalized()
 
 	return ai.CitationMetadata(normalized.Sources)
 }
 
-// tokenUsage는 Claude의 분리된 캐시 수치를 합쳐 공통 계약(InputTokens가 캐시 포함 전체 입력)에 맞춘다.
 func tokenUsage(usage anthropic.Usage) ai.TokenUsage {
 	input := int(usage.InputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens)
 	output := int(usage.OutputTokens)
@@ -246,7 +235,6 @@ func tokenUsage(usage anthropic.Usage) ai.TokenUsage {
 func observedUsage(result ai.CompletionResult) analytics.Usage {
 	usage := result.Usage
 
-	// Claude의 output_tokens는 thinking을 포함한 과금 출력이라 별도 reasoning 수치가 없다.
 	return analytics.Usage{
 		Reported: result.UsageReported, Input: int64(usage.InputTokens), Output: int64(usage.OutputTokens),
 		CachedInput: int64(usage.CachedInput), CacheWrite: int64(usage.CacheWrite),
@@ -267,7 +255,6 @@ func sanitizeProviderError(err error) error {
 	}
 
 	if apiErr, ok := errors.AsType[*anthropic.Error](err); ok {
-		// 오류 type은 공급자 고정 분류값이라 남기고, 입력을 되풀이할 수 있는 message 본문은 버린다.
 		statusErr := &ai.ProviderStatusError{
 			Operation: providerOperation, StatusCode: apiErr.StatusCode, Type: string(apiErr.Type()), RequestID: apiErr.RequestID,
 		}
@@ -275,7 +262,6 @@ func sanitizeProviderError(err error) error {
 		return fmt.Errorf("%w: %w", statusErr, ErrProviderRequest)
 	}
 
-	// SDK 오류 문자열에 요청·응답 본문이 포함될 수 있으므로 전송 오류 여부와 오류 식별자만 남긴다.
 	if netErr, ok := errors.AsType[net.Error](err); ok {
 		return fmt.Errorf("%w: %w", ai.NewProviderTransportError(providerOperation, netErr), ErrProviderRequest)
 	}

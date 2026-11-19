@@ -88,7 +88,6 @@ func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 같은 키의 inline 값과 _FILE을 함께 설정하면 어느 쪽도 고르지 않고 거절한다.
 	t.Setenv("DATABASE_MIGRATION_URL", migratorDSN)
 
 	if err := checkDatabaseTransport("migration"); err == nil {

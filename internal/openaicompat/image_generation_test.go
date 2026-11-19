@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -153,41 +154,44 @@ func TestGenerateImageEditIncludesInputImage(t *testing.T) {
 func TestGenerateImageIgnoresHTTPClientTimeoutWhenStreamStillProgresses(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != testResponsesPath {
-			t.Fatalf("path = %q, want %q", r.URL.Path, testResponsesPath)
+	synctest.Test(t, func(t *testing.T) {
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != testResponsesPath {
+				t.Fatalf("path = %q, want %q", r.URL.Path, testResponsesPath)
+			}
+
+			body := decodeRequestBody(t, r)
+			assertImageGenerationRequestBody(t, body)
+
+			writeDelayedImageGenerationEvents(t, w, 40*time.Millisecond)
+		}))
+
+		client := newTestClient(t, "http://example.com/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
+			Timeout:               20 * time.Millisecond,
+			ResponseHeaderTimeout: time.Second,
+		})
+
+		dialInMemoryImageServer(t, client.streamHTTP, server)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		got, err := client.GenerateImage(ctx, &ai.ImageGenerationRequest{
+			Prompt:       testImagePrompt,
+			Instructions: testDrawInstructions,
+			Size:         defaultSize,
+			Moderation:   imageGenerationModerationLow,
+			Action:       defaultAction,
+			OutputFormat: defaultOutputFormat,
+		})
+		if err != nil {
+			t.Fatalf("GenerateImage() error = %v", err)
 		}
 
-		body := decodeRequestBody(t, r)
-		assertImageGenerationRequestBody(t, body)
-
-		writeDelayedImageGenerationEvents(t, w, 40*time.Millisecond)
-	}))
-	defer server.Close()
-
-	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{
-		Timeout:               20 * time.Millisecond,
-		ResponseHeaderTimeout: time.Second,
+		if string(got.ImageData) != testGeneratedImagePayload {
+			t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), testGeneratedImagePayload)
+		}
 	})
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-
-	got, err := client.GenerateImage(ctx, &ai.ImageGenerationRequest{
-		Prompt:       testImagePrompt,
-		Instructions: testDrawInstructions,
-		Size:         defaultSize,
-		Moderation:   imageGenerationModerationLow,
-		Action:       defaultAction,
-		OutputFormat: defaultOutputFormat,
-	})
-	if err != nil {
-		t.Fatalf("GenerateImage() error = %v", err)
-	}
-
-	if string(got.ImageData) != testGeneratedImagePayload {
-		t.Fatalf("GenerateImage().ImageData = %q, want %q", string(got.ImageData), testGeneratedImagePayload)
-	}
 }
 
 func TestGenerateImageIgnoresBlankKeepaliveFrames(t *testing.T) {

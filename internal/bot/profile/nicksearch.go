@@ -164,8 +164,6 @@ func resolveNickSearchCurrentNicknames(matchByID map[string]*NickSearchMatch, or
 	}
 }
 
-// NewNickname이 빈 old-only 최신 이벤트(탈퇴·닉 삭제 등)는 현재 닉을 알 수 없어 빈 문자열을 돌려 과거 닉이 현재 닉처럼 보이지 않게 한다.
-// SearchNicknameByExact가 history를 최신순으로 넘기므로 history[0]이 최신 이벤트다.
 func confirmedCurrentNicknameFromHistory(history []NicknameHistoryEntry) string {
 	if len(history) == 0 {
 		return ""
@@ -269,7 +267,6 @@ func nickSearchSourceLabel(sources []NickSearchSource, query string) string {
 		case NickSearchSourceCurrent:
 			labels = append(labels, "현재 닉")
 		case NickSearchSourcePast:
-			// 현재 닉으로도 매칭된 사용자에게 "이전 닉 '<현재닉>'"은 모순이므로 생략한다.
 			if !hasCurrent {
 				labels = append(labels, "이전 닉 '"+designatedDisplayName(query)+"'")
 			}

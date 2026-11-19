@@ -95,8 +95,6 @@ func stringLiteral(expr ast.Expr) (string, bool) {
 	return value, true
 }
 
-// 파일 하나만 파싱하므로 다른 파일/패키지의 상수는 해석되지 않는다. 같은 이름이 서로 다른
-// 값으로 두 번 선언되면 어느 쪽인지 확정할 수 없어 해석 대상에서 뺀다.
 func collectStringConstants(file *ast.File) map[string]string {
 	consts := make(map[string]string)
 	conflicting := make(map[string]bool)
@@ -134,9 +132,6 @@ func collectStringConstants(file *ast.File) map[string]string {
 	return consts
 }
 
-// slog은 가변 인자에서 Attr 하나를 한 칸으로, 그 외 값을 key/value 두 칸으로 소비한다.
-// 정적으로는 Attr을 만드는 호출과 slog.Attr 리터럴만 한 칸으로 볼 수 있고, Attr 변수는
-// 구분할 수 없어 key 자리로 오인된다. 그런 인자는 unresolved로 남긴다.
 func (s *keyScanner) scanKeyValueArgs(call *ast.CallExpr, start int) {
 	if start < 0 {
 		return
@@ -247,8 +242,6 @@ func (s *keyScanner) visitCall(call *ast.CallExpr) {
 	s.scanKeyValueArgs(call, shape.kvStart)
 }
 
-// ghostprune처럼 Ref 결과를 지역 변수에 담아 error 메시지와 attr에 함께 쓰는 자리가 있어,
-// 값 표현식이 호출 자체가 아니라 그 변수인 경우도 해시된 것으로 인정한다.
 func (s *keyScanner) collectRefBoundIdents(root ast.Node) {
 	ast.Inspect(root, func(node ast.Node) bool {
 		assign, ok := node.(*ast.AssignStmt)

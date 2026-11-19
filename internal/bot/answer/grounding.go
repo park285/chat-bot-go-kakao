@@ -30,8 +30,6 @@ type askGrounding struct {
 	applied         bool
 }
 
-// runAskGrounding은 grounding을 호출 goroutine에서 실행한다. 결과를 token preflight 전에 요청에 주입해야 하므로
-// 순차 실행이 계약이며, panic은 상위 worker pool의 panic outcome이 맡는다.
 func (e GenerationEngine) runAskGrounding(
 	ctx context.Context,
 	meta *types.MessageContext,
@@ -42,7 +40,6 @@ func (e GenerationEngine) runAskGrounding(
 		return askGrounding{}
 	}
 
-	// grounder가 있으면 Service 검증이 양수 timeout을 보장한다.
 	groundCtx, cancel := context.WithTimeout(ctx, e.Deps.WebSearchGroundingTimeout)
 	defer cancel()
 
@@ -101,7 +98,6 @@ func successfulAskGrounding(result websearch.Result, facts ai.Message) askGround
 		facts,
 	)
 
-	// 출처를 개별 문맥으로 넣어 요약 길이와 무관하게 보존하고, 렌더링에는 원본 URL을 쓴다.
 	for _, source := range result.Sources {
 		contextMessages = append(contextMessages, prompt.BuildUntrustedContextMessage(
 			webSearchGroundingSourcesTitle, source.Title+"\n"+source.URL,
@@ -116,7 +112,6 @@ func successfulAskGrounding(result websearch.Result, facts ai.Message) askGround
 
 func unavailableAskGrounding(searchRequests int) askGrounding {
 	return askGrounding{
-		// 실패한 검색의 부분 근거는 주입·인용하지 않는다.
 		result: websearch.Result{SearchRequests: max(searchRequests, 0)},
 		status: websearch.GroundingStatusFailed,
 		contextMessages: []ai.Message{{

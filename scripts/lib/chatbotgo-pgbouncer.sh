@@ -25,7 +25,6 @@ bind_verified_pgbouncer_candidate() {
 
 chatbotgo_runtime_pool_limit() {
   local key="$1" default="$2" value
-  # 이 두 키는 보간 대상이 아니므로 common.env·호스트 환경이 아니라 bot.env만 실제 컨테이너에 전달된다.
   value="$(read_env_assignment_from_files "$key" "$CHATBOTGO_BOT_ENV_FILE" || true)"
   value="$(trim_env_whitespace "$value")"
   [[ -n "$value" ]] || value="$default"
@@ -43,7 +42,6 @@ render_chatbotgo_pgbouncer_config() {
   local metadata quota
   metadata="$(chatbotgo_runtime_pool_limit DATABASE_MAX_OPEN_CONNS 8)" || return 1
   quota="$(chatbotgo_runtime_pool_limit DATABASE_QUOTA_MAX_OPEN_CONNS 4)" || return 1
-  # app 외 8개(auth 1, role check 1, migration 1, exporter 2, nightly 2, health 1), 일반 정비 슬롯 최소 1개.
   if (( metadata + quota + 8 >= 37 )); then
     echo "[chatbotgo-redeploy] runtime pools exhaust the ordinary PostgreSQL connection budget" >&2
     return 1
