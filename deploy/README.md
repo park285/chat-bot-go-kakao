@@ -2,7 +2,9 @@
 
 ## Image
 
-- `docker/Dockerfile`: 운영 target `bot`은 checksum을 검증한 게시 모듈만 사용하며 redeploy helper는 항상 `podman build --platform <target host platform> --target bot`으로 빌드합니다. 개발용 `bot-workspace`에는 `shared_go_workspace`와 `iris_client_go_workspace` build context를 직접 전달해야 합니다. 개발 stage에서만 shared-go root·core·postgres·transport·openai와 iris-client-go를 sibling 소스로 대체하므로 네 하위 모듈의 로컬 수정도 이미지에 반영됩니다. 이 산출물은 운영 pin/checksum 검증을 대신하지 않습니다.
+- `docker/Dockerfile`: 운영 target `bot`은 게시 모듈만 사용합니다. redeploy helper는 `podman build --platform <target host platform> --target bot`으로 빌드하고 바이너리의 Iris SDK(`v5.2.1`)와 별도 Valkey nonce 어댑터(`v1.0.0`)를 각각 `go.mod`의 버전과 `go.sum`의 checksum에 대조합니다. 어댑터의 게시 태그는 `adapters/valkeydedup/v1.0.0`입니다.
+- 개발용 `bot-workspace`에는 `--build-context shared_go_workspace=../shared-go --build-context iris_client_go_workspace=../iris-client-go`를 전달합니다. 이 stage에서만 shared-go root·core·postgres·transport·openai와 Iris SDK·`adapters/valkeydedup`의 manifests 및 소스를 sibling checkout에서 사용합니다. 이미지 밖에서 로컬 `go.work`로 빌드할 때도 SDK와 그 하위 어댑터 디렉터리를 별도 모듈로 포함해야 합니다. 개발 산출물은 운영 pin/checksum 검증을 대신하지 않습니다.
+  미게시 어댑터를 캐시 없이 검증할 때는 스택 루트 `go.work`에 `replace github.com/park285/iris-client-go/adapters/valkeydedup v1.0.0 => ./iris-client-go/adapters/valkeydedup`도 둡니다. 운영 `go.mod`에는 이 대체를 넣지 않습니다.
 
 ## Quadlet
 
