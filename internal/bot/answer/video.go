@@ -139,7 +139,7 @@ func (e GenerationEngine) selectVideoProcessing(
 	var totalDuration time.Duration
 
 	agentic := 0
-	agenticAllowed := req.InputVideoClip.IsZero() && estimator.SupportsAgenticVideo(req.Model)
+	agenticAllowed := req.InputVideoClip.IsZero()
 
 	for i, duration := range durations {
 		processing[i] = ai.VideoProcessingStatic
@@ -190,6 +190,16 @@ func staticFrameCapFPS(durations []time.Duration) float64 {
 	return max(math.Floor(maxStaticVideoFrames/total.Seconds()*100)/100, minVideoFPS)
 }
 
+func useStaticVideoProcessing(req *ai.CompletionRequest) {
+	processing := make([]ai.VideoProcessing, len(req.InputVideoProcessing))
+	for i := range processing {
+		processing[i] = ai.VideoProcessingStatic
+	}
+
+	req.InputVideoProcessing = processing
+	req.InputVideoFPS = staticFrameCapFPS(req.InputVideoDurations)
+}
+
 func hasAgenticVideo(req *ai.CompletionRequest) bool {
 	return slices.Contains(req.InputVideoProcessing, ai.VideoProcessingAgentic)
 }
@@ -202,13 +212,7 @@ func (e GenerationEngine) switchAgenticVideosToStatic(
 	req *ai.CompletionRequest,
 	agenticTokens, limit int,
 ) (int, error) {
-	processing := make([]ai.VideoProcessing, len(req.InputVideoProcessing))
-	for i := range processing {
-		processing[i] = ai.VideoProcessingStatic
-	}
-
-	req.InputVideoProcessing = processing
-	req.InputVideoFPS = staticFrameCapFPS(req.InputVideoDurations)
+	useStaticVideoProcessing(req)
 
 	staticTokens, err := counter.CountInputTokens(ctx, req)
 	if err != nil {

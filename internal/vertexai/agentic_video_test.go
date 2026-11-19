@@ -398,35 +398,34 @@ func TestEstimateVideoDurationsFailsWithoutPartialEstimates(t *testing.T) {
 	}
 }
 
-func TestSupportsAgenticVideoFollowsProviderModelList(t *testing.T) {
+func TestAgenticVideoRejectionIsClassifiedWithoutProviderMessage(t *testing.T) {
 	t.Parallel()
 
+	const rejection = "Agentic video processing is not enabled for this model"
+
 	for _, tc := range []struct {
-		provider analytics.Provider
-		model    string
-		want     bool
+		name string
+		err  genai.APIError
+		want bool
 	}{
-		{provider: providerVertex, model: "gemini-4-argon", want: true},
-		{provider: providerVertex, model: " publishers/google/models/GEMINI-4-ARGON ", want: true},
-		{provider: providerVertex, model: "gemini-4-carbon", want: true},
-		{provider: providerGemini, model: "models/gemini-4-carbon", want: true},
-		{provider: providerGemini, model: "gemini-4-carbon-cyber-permissive"},
-		{provider: providerVertex, model: "gemini-3.7-flash", want: true},
-		{provider: providerGemini, model: "gemini-3.7-flash"},
-		{provider: providerGemini, model: "models/gemini-3.8-flash", want: true},
-		{provider: providerVertex, model: "gemini-3.1-pro-preview"},
-		{provider: providerVertex, model: "gemini-4-argon-preview"},
-		{provider: providerVertex, want: true},
+		{name: "agentic rejection", err: genai.APIError{Code: 400, Status: "INVALID_ARGUMENT", Message: rejection}, want: true},
+		{name: "other invalid argument", err: genai.APIError{Code: 400, Status: "INVALID_ARGUMENT", Message: "Request contains an invalid argument."}},
+		{name: "rejection text with other status", err: genai.APIError{Code: 429, Status: "RESOURCE_EXHAUSTED", Message: rejection}},
 	} {
-		t.Run(string(tc.provider)+"/"+tc.model, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			client := newClient(&stubModels{}, "gemini-3.8-flash")
+			models := &stubModels{streamResponses: []streamItem{{err: tc.err}}}
+			client := newClient(models, "gemini-3.1-pro-preview")
 
-			client.provider = tc.provider
+			_, err := client.Complete(t.Context(), &ai.CompletionRequest{
+				Messages:             []ai.Message{{Role: ai.MessageRoleUser, Content: "summarize"}},
+				InputVideoURLs:       []string{testVideoURL},
+				InputVideoProcessing: []ai.VideoProcessing{ai.VideoProcessingAgentic},
+			})
 
-			if got := client.SupportsAgenticVideo(tc.model); got != tc.want {
-				t.Fatalf("SupportsAgenticVideo(%q) = %t, want %t", tc.model, got, tc.want)
+			if got := errors.Is(err, ai.ErrAgenticVideoUnsupported); got != tc.want || err == nil || strings.Contains(err.Error(), tc.err.Message) {
+				t.Fatalf("Complete() error = %v, agentic rejection = %t, want %t without provider message", err, got, tc.want)
 			}
 		})
 	}

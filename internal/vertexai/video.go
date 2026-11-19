@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -13,25 +12,10 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 	"github.com/kapu/chat-bot-go-kakao/internal/youtube"
 )
 
 const staticVideoTokensPerSecond = 100
-
-var agenticVideoModels = map[analytics.Provider][]string{
-	providerVertex: {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
-	providerGemini: {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"},
-}
-
-func (c *Client) SupportsAgenticVideo(model string) bool {
-	model = strings.TrimSpace(model)
-	if model == "" {
-		model = c.model
-	}
-
-	return model != "" && slices.Contains(agenticVideoModels[c.provider], strings.ToLower(path.Base(model)))
-}
 
 func (c *Client) EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error) {
 	if c == nil || c.models == nil {

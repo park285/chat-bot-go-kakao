@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"iter"
 	"net"
+	"net/http"
 	"runtime"
 	"strings"
 
@@ -16,6 +17,8 @@ import (
 )
 
 const providerOperation = "vertex ai"
+
+const agenticVideoRejectionMessage = "Agentic video processing is not enabled"
 
 var (
 	ErrProviderRequest = errors.New("vertex ai provider request failed")
@@ -355,6 +358,10 @@ func sanitizeProviderError(err error) error {
 
 	if apiErr, ok := errors.AsType[genai.APIError](err); ok {
 		statusErr := &ai.ProviderStatusError{Operation: providerOperation, StatusCode: apiErr.Code, Type: canonicalStatus(apiErr.Status)}
+		if isAgenticVideoRejection(apiErr) {
+			return fmt.Errorf("%w: %w: %w", ai.ErrAgenticVideoUnsupported, statusErr, ErrProviderRequest)
+		}
+
 		return fmt.Errorf("%w: %w", statusErr, ErrProviderRequest)
 	}
 
@@ -363,6 +370,10 @@ func sanitizeProviderError(err error) error {
 	}
 
 	return ErrProviderRequest
+}
+
+func isAgenticVideoRejection(apiErr genai.APIError) bool {
+	return apiErr.Code == http.StatusBadRequest && apiErr.Status == "INVALID_ARGUMENT" && strings.Contains(apiErr.Message, agenticVideoRejectionMessage)
 }
 
 func canonicalStatus(status string) string {

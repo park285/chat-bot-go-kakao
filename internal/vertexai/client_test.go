@@ -154,6 +154,10 @@ func assertCapturedVertexConfig(t *testing.T, models *stubModels) {
 		t.Fatalf("thinking config = %#v", models.config.ThinkingConfig)
 	}
 
+	if models.config.Temperature != nil {
+		t.Fatalf("temperature = %v, want provider default", *models.config.Temperature)
+	}
+
 	if models.config.ResponseMIMEType != "application/json" || models.config.ResponseJsonSchema == nil || len(models.config.Tools) != 0 {
 		t.Fatalf("response/tool config = %#v", models.config)
 	}
@@ -381,6 +385,10 @@ func TestThinkingLevelAppliesToGeneration(t *testing.T) {
 			}
 
 			assertThinkingLevel(t, models.countCfg.GenerationConfig.ThinkingConfig, tc.want)
+
+			if models.countCfg.GenerationConfig.Temperature != nil {
+				t.Fatalf("count temperature = %v, want provider default", *models.countCfg.GenerationConfig.Temperature)
+			}
 		})
 	}
 }

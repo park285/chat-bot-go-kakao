@@ -10,6 +10,7 @@ const (
 	contextWindowGemini3 = 272000
 	modelGeminiArgon     = "gemini-4-argon"
 	modelGeminiCarbon    = "gemini-4-carbon"
+	modelGeminiNeon      = "gemini-4-neon"
 	modelGPT54           = "gpt-5.4"
 	modelGPT55           = "gpt-5.5"
 )
@@ -25,6 +26,7 @@ const (
 var knownContextWindows = map[string]int{
 	modelGeminiArgon:      272000,
 	modelGeminiCarbon:     272000,
+	modelGeminiNeon:       272000,
 	"gpt-5.1-codex-max":   272000,
 	"gpt-5.1-codex-mini":  272000,
 	"gpt-5.2":             272000,
@@ -58,6 +60,7 @@ var knownContextWindowPrefixes = []struct {
 var knownInputTokenLimits = map[string]int{
 	modelGeminiArgon:  1048576,
 	modelGeminiCarbon: 1048576 - 65536,
+	modelGeminiNeon:   1048576 - 65536,
 }
 
 type ContextWindowResolver struct {

@@ -49,7 +49,7 @@ func TestGemini4InputAdmissionSeparatesCompactionBudget(t *testing.T) {
 	for _, m := range []struct {
 		model    string
 		reserved int
-	}{{model: "gemini-4-argon", reserved: 1030480}, {model: "gemini-4-carbon", reserved: 964944}} {
+	}{{model: "gemini-4-argon", reserved: 1030480}, {model: "gemini-4-carbon", reserved: 964944}, {model: "gemini-4-neon", reserved: 964944}} {
 		model := m.model
 
 		for _, tc := range []struct {

@@ -159,3 +159,5 @@ var ErrMalformedModelOutput = errors.New("provider model output is malformed")
 var ErrInputTokenCountUnsupported = errors.New("provider input token count unavailable")
 
 var ErrVideoInputUnsupported = errors.New("provider does not support native video input")
+
+var ErrAgenticVideoUnsupported = errors.New("provider model does not support agentic video processing")

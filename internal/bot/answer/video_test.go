@@ -3,6 +3,7 @@ package answer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -227,19 +228,22 @@ func TestLargeVideoProceedsAfterHistoryCompactionPasses(t *testing.T) {
 type agenticVideoGenerator struct {
 	groundingRequestGenerator
 
-	supported         bool
-	durations         []time.Duration
-	estimateErr       error
-	fixed             int
-	perFPS            int
-	estimates         int
-	estimatedClip     ai.VideoClip
-	countedProcessing [][]ai.VideoProcessing
-	countedFPS        []float64
+	rejectAgentic       bool
+	rejectedUsage       ai.TokenUsage
+	staticErr           error
+	completedProcessing [][]ai.VideoProcessing
+	completedFPS        []float64
+	durations           []time.Duration
+	estimateErr         error
+	fixed               int
+	perFPS              int
+	estimates           int
+	estimatedClip       ai.VideoClip
+	countedProcessing   [][]ai.VideoProcessing
+	countedFPS          []float64
 }
 
-func (*agenticVideoGenerator) SupportsVideoInput() bool           { return true }
-func (g *agenticVideoGenerator) SupportsAgenticVideo(string) bool { return g.supported }
+func (*agenticVideoGenerator) SupportsVideoInput() bool { return true }
 
 func (g *agenticVideoGenerator) EstimateVideoDurations(_ context.Context, req *ai.CompletionRequest) ([]time.Duration, error) {
 	g.estimates++
@@ -259,6 +263,25 @@ func (g *agenticVideoGenerator) CountInputTokens(_ context.Context, req *ai.Comp
 	}
 
 	return g.fixed + int(float64(g.perFPS)*fps), nil
+}
+
+func (g *agenticVideoGenerator) Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
+	g.completedProcessing = append(g.completedProcessing, slices.Clone(req.InputVideoProcessing))
+	g.completedFPS = append(g.completedFPS, req.InputVideoFPS)
+
+	if g.rejectAgentic && slices.Contains(req.InputVideoProcessing, ai.VideoProcessingAgentic) {
+		g.completeCalls++
+
+		return ai.CompletionResult{Usage: g.rejectedUsage}, fmt.Errorf("consume stream: %w", ai.ErrAgenticVideoUnsupported)
+	}
+
+	if g.staticErr != nil {
+		g.completeCalls++
+
+		return ai.CompletionResult{}, g.staticErr
+	}
+
+	return g.groundingRequestGenerator.Complete(ctx, req)
 }
 
 func askVideoQuestion(t *testing.T, generator *agenticVideoGenerator, sessions SessionStore, question string) error {
@@ -284,7 +307,6 @@ func TestVideoProcessingFollowsEstimatedDuration(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		question      string
-		unsupported   bool
 		durations     []time.Duration
 		want          []ai.VideoProcessing
 		wantEstimates int
@@ -292,12 +314,11 @@ func TestVideoProcessingFollowsEstimatedDuration(t *testing.T) {
 		{name: "just under five minutes stays static", question: oneVideo, durations: []time.Duration{5*time.Minute - time.Second}, want: []ai.VideoProcessing{static}, wantEstimates: 1},
 		{name: "five minutes uses agentic", question: oneVideo, durations: []time.Duration{5 * time.Minute}, want: []ai.VideoProcessing{agentic}, wantEstimates: 1},
 		{name: "each video uses its own length", question: twoVideos, durations: []time.Duration{30 * time.Second, 2 * time.Hour}, want: []ai.VideoProcessing{static, agentic}, wantEstimates: 1},
-		{name: "unsupported model keeps every video static", question: oneVideo, unsupported: true, durations: []time.Duration{2 * time.Hour}, want: []ai.VideoProcessing{static}, wantEstimates: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			generator := &agenticVideoGenerator{supported: !tc.unsupported, durations: tc.durations, fixed: 10000}
+			generator := &agenticVideoGenerator{durations: tc.durations, fixed: 10000}
 
 			if err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, tc.question); err != nil {
 				t.Fatalf("generateAskWithProgress() error = %v", err)
@@ -320,11 +341,53 @@ func TestVideoProcessingFollowsEstimatedDuration(t *testing.T) {
 	}
 }
 
+func TestAgenticVideoRejectionRetriesOnceAsStatic(t *testing.T) {
+	t.Parallel()
+
+	static, agentic := ai.VideoProcessingStatic, ai.VideoProcessingAgentic
+	staticErr := errors.New("static generation failed")
+
+	for _, tc := range []struct {
+		name          string
+		rejectedUsage ai.TokenUsage
+		staticErr     error
+		wantErr       error
+		wantCompleted [][]ai.VideoProcessing
+		wantFPS       []float64
+	}{
+		{name: "rejected before output retries static", wantCompleted: [][]ai.VideoProcessing{{agentic}, {static}}, wantFPS: []float64{0, 0.75}},
+		{name: "rejection after output is final", rejectedUsage: ai.TokenUsage{InputTokens: 1}, wantErr: ai.ErrAgenticVideoUnsupported, wantCompleted: [][]ai.VideoProcessing{{agentic}}, wantFPS: []float64{0}},
+		{name: "static failure is final", staticErr: staticErr, wantErr: staticErr, wantCompleted: [][]ai.VideoProcessing{{agentic}, {static}}, wantFPS: []float64{0, 0.75}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			generator := &agenticVideoGenerator{
+				rejectAgentic: true, rejectedUsage: tc.rejectedUsage, staticErr: tc.staticErr,
+				durations: []time.Duration{2 * time.Hour}, fixed: 10000,
+			}
+			err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, "https://youtu.be/J-uSa6gguww 요약해줘")
+
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("generateAskWithProgress() error = %v, want %v", err, tc.wantErr)
+			}
+
+			if !slices.EqualFunc(generator.completedProcessing, tc.wantCompleted, slices.Equal) || !slices.Equal(generator.completedFPS, tc.wantFPS) {
+				t.Fatalf("generations processing=%v fps=%v, want %v at %v", generator.completedProcessing, generator.completedFPS, tc.wantCompleted, tc.wantFPS)
+			}
+
+			if last := generator.countedProcessing[len(generator.countedProcessing)-1]; len(tc.wantCompleted) == 2 && !slices.Equal(last, []ai.VideoProcessing{static}) {
+				t.Fatalf("last preflight processing = %v, want the static retry recounted", last)
+			}
+		})
+	}
+}
+
 func TestVideoDurationEstimateFailureStopsBeforeGeneration(t *testing.T) {
 	t.Parallel()
 
 	estimateErr := errors.New("video unavailable")
-	generator := &agenticVideoGenerator{supported: true, estimateErr: estimateErr, fixed: 10000}
+	generator := &agenticVideoGenerator{estimateErr: estimateErr, fixed: 10000}
 	err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, "https://youtu.be/J-uSa6gguww 요약해줘")
 
 	if !errors.Is(err, estimateErr) || generator.completeCalls != 0 || len(generator.countedProcessing) != 0 {
@@ -361,8 +424,8 @@ func TestOverLimitAgenticVideoSwitchesToStaticFrameFitting(t *testing.T) {
 			t.Parallel()
 
 			generator := &agenticVideoGenerator{
-				supported: true, durations: []time.Duration{time.Duration(tc.seconds) * time.Second},
-				fixed: 3000 + 31*tc.seconds, perFPS: 65 * tc.seconds,
+				durations: []time.Duration{time.Duration(tc.seconds) * time.Second},
+				fixed:     3000 + 31*tc.seconds, perFPS: 65 * tc.seconds,
 			}
 			err := askVideoQuestion(t, generator, &admissionSessions{limit: limit}, "https://youtu.be/J-uSa6gguww 요약해줘")
 
@@ -432,7 +495,7 @@ func TestClippedVideoIsSentStaticWithRangeInstruction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			generator := &agenticVideoGenerator{supported: true, durations: slices.Repeat([]time.Duration{15 * time.Minute}, tc.videos), fixed: 10000}
+			generator := &agenticVideoGenerator{durations: slices.Repeat([]time.Duration{15 * time.Minute}, tc.videos), fixed: 10000}
 
 			if err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, tc.question); err != nil {
 				t.Fatalf("generateAskWithProgress() error = %v", err)
@@ -467,20 +530,18 @@ func TestStaticVideoFramesCappedByTotalDuration(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name        string
-		question    string
-		unsupported bool
-		durations   []time.Duration
-		wantFPS     float64
+		name      string
+		question  string
+		durations []time.Duration
+		wantFPS   float64
 	}{
-		{name: "unsupported model long video", question: "https://youtu.be/J-uSa6gguww 요약해줘", unsupported: true, durations: []time.Duration{3 * time.Hour}, wantFPS: 0.5},
 		{name: "two hour clip", question: "https://youtu.be/J-uSa6gguww 0:00:00~2:00:00 요약해줘", durations: []time.Duration{2 * time.Hour}, wantFPS: 0.75},
 		{name: "short static video keeps provider default", question: "https://youtu.be/J-uSa6gguww 요약해줘", durations: []time.Duration{3 * time.Minute}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			generator := &agenticVideoGenerator{supported: !tc.unsupported, durations: tc.durations, fixed: 10000}
+			generator := &agenticVideoGenerator{durations: tc.durations, fixed: 10000}
 
 			if err := askVideoQuestion(t, generator, &admissionSessions{limit: 1030480}, tc.question); err != nil {
 				t.Fatalf("generateAskWithProgress() error = %v", err)

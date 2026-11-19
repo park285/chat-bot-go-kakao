@@ -52,11 +52,7 @@ func (e GenerationEngine) generateAsk(
 		grounding.applyTo(&req)
 	}
 
-	if err := e.PrepareQuestionRequest(ctx, meta, promptText, parse.CommandAsk, &req, grounding.contextMessages); err != nil {
-		return ai.CompletionResult{}, fmt.Errorf("prepare ask request: %w", err)
-	}
-
-	answer, err := e.Complete(ctx, meta, parse.CommandAsk, &req, CompletionSteps{CorrectPromiseOnly: true, FillInputTokens: true})
+	answer, err := e.CompleteQuestion(ctx, meta, promptText, parse.CommandAsk, &req, grounding.contextMessages, CompletionSteps{CorrectPromiseOnly: true, FillInputTokens: true})
 	if err != nil {
 		return answer, fmt.Errorf("complete ask request: %w", err)
 	}
@@ -66,25 +62,60 @@ func (e GenerationEngine) generateAsk(
 	return answer, nil
 }
 
-func (e GenerationEngine) PrepareQuestionRequest(
+func (e GenerationEngine) CompleteQuestion(
 	ctx context.Context,
 	meta *types.MessageContext,
 	promptText string,
 	commandKind parse.CommandKind,
 	req *ai.CompletionRequest,
 	pinnedContext []ai.Message,
-) error {
+	steps CompletionSteps,
+) (ai.CompletionResult, error) {
+	pinned, err := e.prepareQuestionRequest(ctx, meta, promptText, commandKind, req, pinnedContext)
+	if err != nil {
+		return ai.CompletionResult{}, fmt.Errorf("prepare question request: %w", err)
+	}
+
+	answer, err := e.Complete(ctx, meta, commandKind, req, steps)
+	if !errors.Is(err, ai.ErrAgenticVideoUnsupported) || !hasAgenticVideo(req) || answer.Usage != (ai.TokenUsage{}) || answer.Text != "" {
+		return answer, err
+	}
+
+	useStaticVideoProcessing(req)
+
+	e.Deps.Runtime.LogAnswerPipelineStage(ctx, meta, commandKind, "video_agentic_rejected_switched_to_static", []slog.Attr{
+		slog.String("model", req.Model),
+		slog.Int("videos", len(req.InputVideoProcessing)),
+		slog.Float64("video_fps", req.InputVideoFPS),
+	})
+
+	req.Messages, err = e.prepareQuestionMessagesForGeneration(ctx, meta, promptText, commandKind, req, pinned)
+	if err != nil {
+		return ai.CompletionResult{}, fmt.Errorf("prepare static video request after agentic rejection: %w", err)
+	}
+
+	return e.Complete(ctx, meta, commandKind, req, steps)
+}
+
+func (e GenerationEngine) prepareQuestionRequest(
+	ctx context.Context,
+	meta *types.MessageContext,
+	promptText string,
+	commandKind parse.CommandKind,
+	req *ai.CompletionRequest,
+	pinnedContext []ai.Message,
+) ([]ai.Message, error) {
 	if req == nil {
-		return errors.New("completion request is nil")
+		return nil, errors.New("completion request is nil")
 	}
 
 	videoContext, err := e.prepareVideoInputs(req, promptText)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if len(videoContext) == 0 && commandKind == parse.CommandAskImage {
-		return nil
+		return pinnedContext, nil
 	}
 
 	if len(videoContext) > 0 {
@@ -92,18 +123,18 @@ func (e GenerationEngine) PrepareQuestionRequest(
 		pinnedContext = append(pinnedContext, videoContext...)
 
 		if selectErr := e.selectVideoProcessing(ctx, meta, commandKind, req); selectErr != nil {
-			return selectErr
+			return nil, selectErr
 		}
 	}
 
 	preparedMessages, err := e.prepareQuestionMessagesForGeneration(ctx, meta, promptText, commandKind, req, pinnedContext)
 	if err != nil {
-		return fmt.Errorf("prepare ask messages for generation: %w", err)
+		return nil, fmt.Errorf("prepare ask messages for generation: %w", err)
 	}
 
 	req.Messages = preparedMessages
 
-	return nil
+	return pinnedContext, nil
 }
 
 var errSessionLoad = errors.New("answer session load failed")
