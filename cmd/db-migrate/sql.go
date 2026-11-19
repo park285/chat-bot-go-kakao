@@ -10,6 +10,7 @@ import (
 var queryFS embed.FS
 
 var (
-	tryAdvisoryLockSQL = sqlutil.MustQuery(queryFS, "queries/try_advisory_lock.sql")
-	advisoryUnlockSQL  = sqlutil.MustQuery(queryFS, "queries/advisory_unlock.sql")
+	tryAdvisoryLockSQL  = sqlutil.MustQuery(queryFS, "queries/try_advisory_lock.sql")
+	advisoryUnlockSQL   = sqlutil.MustQuery(queryFS, "queries/advisory_unlock.sql")
+	installedRuntimeSQL = sqlutil.MustQuery(queryFS, "queries/installed_runtime.sql")
 )

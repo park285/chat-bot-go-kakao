@@ -34,7 +34,7 @@ func Apply(ctx context.Context, db DB, runtimeRole string) error {
 }
 
 func (r release) apply(ctx context.Context, db DB) error {
-	s, err := r.readInstallation(ctx, db)
+	s, err := r.readInstallation(ctx, db, nil)
 	if err != nil || s.next == len(r.names) {
 		return err
 	}
@@ -97,8 +97,24 @@ func VerifyInstallation(ctx context.Context, db DB, runtimeRole string) (string,
 	return r.verify(ctx, db)
 }
 
+func VerifyInstalledReceipt(ctx context.Context, db DB, runtimeRole string) (lineage, receipt string, err error) {
+	r, err := loadRelease(migrations.FS, queryFS)
+	if err != nil {
+		return "", "", err
+	}
+
+	r.runtimeRole = runtimeRole
+
+	s, err := r.readInstallation(ctx, db, &receipt)
+	if err != nil {
+		return "", "", err
+	}
+
+	return s.lineage, receipt, nil
+}
+
 func (r release) verify(ctx context.Context, db DB) (string, error) {
-	s, err := r.readInstallation(ctx, db)
+	s, err := r.readInstallation(ctx, db, nil)
 	if err != nil {
 		return "", err
 	}
@@ -122,15 +138,26 @@ func (r release) requireHead(s installation) error {
 	return nil
 }
 
-func (r release) readInstallation(ctx context.Context, db DB) (installation, error) {
+func (r release) readInstallation(ctx context.Context, db DB, receipt *string) (installation, error) {
 	var s installation
 
 	err := pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var err error
 
 		s, err = r.inspect(ctx, tx)
+		if err != nil || receipt == nil {
+			return err
+		}
 
-		return err
+		if err := r.requireHead(s); err != nil {
+			return err
+		}
+
+		if err := tx.QueryRow(ctx, installedReceiptSQL).Scan(receipt); err != nil {
+			return fmt.Errorf("read installed migration receipt: %w", err)
+		}
+
+		return nil
 	})
 	if err != nil {
 		return installation{}, err
