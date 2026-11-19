@@ -46,11 +46,8 @@ func (s *Service) runImageAnswer(ctx context.Context, pending *imageAnswerReques
 
 		result, err := (botanswer.ProgressNotifier{Deps: ac.Deps}).Run(ctx, meta, func() (ai.CompletionResult, error) {
 			engine := botanswer.GenerationEngine{Deps: ac.Deps}
-			if err := engine.PrepareQuestionRequest(ctx, meta, pending.prompt, parse.CommandAskImage, &req, nil); err != nil {
-				return ai.CompletionResult{}, fmt.Errorf("prepare image and video question: %w", err)
-			}
 
-			return engine.Complete(ctx, meta, parse.CommandAskImage, &req, botanswer.CompletionSteps{})
+			return engine.CompleteQuestion(ctx, meta, pending.prompt, parse.CommandAskImage, &req, nil, botanswer.CompletionSteps{})
 		})
 		if err != nil {
 			return result, fmt.Errorf("run with progress notifiers: %w", err)

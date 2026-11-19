@@ -58,11 +58,8 @@ func (c *Client) buildGenerationRequest(req *ai.CompletionRequest) (generationRe
 		return generationRequest{}, errors.New("vertex ai model is required")
 	}
 
-	resolvedTemperature := float32(fixedTemperature)
-
 	config := &genai.GenerateContentConfig{
 		SystemInstruction: systemInstruction,
-		Temperature:       &resolvedTemperature,
 		ThinkingConfig: &genai.ThinkingConfig{
 			IncludeThoughts: false,
 			ThinkingLevel:   c.thinkingLevel,
@@ -276,7 +273,6 @@ func countTokensConfig(config *genai.GenerateContentConfig) *genai.CountTokensCo
 		ResponseJsonSchema: config.ResponseJsonSchema,
 		ResponseMIMEType:   config.ResponseMIMEType,
 		ThinkingConfig:     config.ThinkingConfig,
-		Temperature:        config.Temperature,
 		MediaResolution:    config.MediaResolution,
 	}
 

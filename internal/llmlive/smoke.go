@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -169,15 +170,10 @@ func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 	t.Helper()
 
 	estimator, ok := client.(interface {
-		SupportsAgenticVideo(model string) bool
 		EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error)
 	})
 	if !ok {
 		t.Fatal("provider does not estimate video durations")
-	}
-
-	if !estimator.SupportsAgenticVideo(opts.Model) {
-		t.Skipf("%s does not support agentic video", opts.Model)
 	}
 
 	request := &ai.CompletionRequest{
@@ -206,6 +202,10 @@ func agenticVideoInput(t *testing.T, client Provider, opts Options) {
 	started := time.Now()
 
 	result, err := client.Complete(t.Context(), request)
+	if errors.Is(err, ai.ErrAgenticVideoUnsupported) {
+		t.Skipf("%s rejects agentic video: %v", opts.Model, err)
+	}
+
 	if err != nil {
 		t.Fatalf("Complete(agentic video) error = %v", err)
 	}

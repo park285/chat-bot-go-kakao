@@ -22,9 +22,10 @@ var openAIPrices = []tokenPrice{
 	{Model: "gpt-6.1-sol", Since: time.Date(2026, time.September, 30, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, CacheWrite: 2500, Output: 10000, LongContextAbove: 272000, Version: "openai-standard-2026-09-30"},
 }
 
-var argonPrices = []tokenPrice{
+var geminiStandardPrices = []tokenPrice{
 	{Model: "gemini-4-argon", Since: time.Date(2026, time.October, 20, 0, 0, 0, 0, time.UTC), Input: 2000, CachedInput: 100, Output: 10000, Version: "gemini-standard-2026-10-20"},
 	{Model: "gemini-4-argon", Since: time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), Input: 4000, CachedInput: 200, Output: 20000, Version: "gemini-standard-2026-12-01"},
+	{Model: "gemini-4-neon", Since: time.Date(2026, time.November, 18, 0, 0, 0, 0, time.UTC), Input: 3000, CachedInput: 150, Output: 15000, Version: "gemini-standard-2026-11-18"},
 }
 
 var geminiAPICarbonPrices = []tokenPrice{
@@ -155,7 +156,7 @@ func gemini4TokenPrice(observation Observation) *tokenPrice {
 		return nil
 	}
 
-	return latestTokenPrice(argonPrices, observation.Model, observation.StartedAt)
+	return latestTokenPrice(geminiStandardPrices, observation.Model, observation.StartedAt)
 }
 
 func latestTokenPrice(prices []tokenPrice, model string, startedAt time.Time) *tokenPrice {

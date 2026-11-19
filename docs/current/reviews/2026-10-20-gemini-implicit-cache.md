@@ -289,7 +289,7 @@ shared-go v2.15.0 릴리스와 소비자 pin 갱신은 2026-10-20에 했다. 운
 ### 6. 관측 공백
 
 - Argon 단가는 2026-10-20 00:00 UTC 이후 관측부터 `internal/platform/analytics/pricing.go`의
-  `argonPrices`로 계산한다(Gemini API·Vertex global 공통: 입력 $2, 캐시 $0.1, thinking 포함 출력 $10,
+  `geminiStandardPrices`로 계산한다(Gemini API·Vertex global 공통: 입력 $2, 캐시 $0.1, thinking 포함 출력 $10,
   2026-12-01 00:00 UTC부터 $4, $0.2, $20). 그 전 행과 non-global Vertex는 `unpriced`로 남는다.
   검색이 있는 요청은 월 무료 할당 때문에 검색 요금을 계산하지 않아 비용 미완료다.
 - `chat_bot_llm_cached_input_tokens_total`은 모든 모델의 합계라서 Argon만 따로 볼 수 없다.

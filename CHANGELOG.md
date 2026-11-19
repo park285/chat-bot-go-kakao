@@ -7,6 +7,14 @@
 
 ## 미출시
 
+## v12.1.0 - 2026-11-19
+
+- **Iris 웹훅:** Valkey nonce 저장소를 독립 모듈 `github.com/park285/iris-client-go/adapters/valkeydedup v1.0.0`에서 가져옵니다. 루트 SDK는 `v5.2.1`을 유지합니다. 운영 바이너리의 버전·checksum 대조에 어댑터를 포함하며, 개발용 이미지에서만 sibling 소스로 대체합니다. 웹훅 서명과 nonce 중복 거부 동작은 바뀌지 않습니다.
+- **Go 의존성:** OpenAI SDK v3.100.0 → v3.103.0, Google GenAI v1.77.0 → v1.79.1, Valkey 클라이언트 v1.0.79 → v1.0.80, `golang.org/x/net` v0.62.0 → v0.63.0으로 갱신합니다. GenAI의 Gemini API 기본 버전이 바뀌어도 앱은 `v1beta`를 명시하고, Vertex는 기존처럼 일반 요청에 `v1`, agentic 영상 요청에 `v1beta1`을 지정합니다. Go 1.27.4·컨테이너 베이스 이미지·DB 스키마는 그대로입니다. 의존성 변경의 Fallback delta: none.
+- **CI:** PR 검사와 수동 보안 검사의 `actions/setup-go`를 v7.0.0 → v7.1.0의 전체 커밋 SHA로 갱신합니다. 두 워크플로는 계속 `go.mod`에서 Go 버전을 읽습니다.
+- **agentic 영상 모델 목록 제거·거절 시 static 재생성:** 5분 이상 영상은 모델 목록(`SupportsAgenticVideo`) 없이 먼저 agentic으로 보냅니다. 공급자가 출력 전에 `400 INVALID_ARGUMENT`(`Agentic video processing is not enabled`)로 거절하면 모든 영상을 static·프레임 상한으로 바꾸고 입력 예산을 다시 맞춘 뒤 한 번만 다시 생성합니다. context window가 해석되는 모델(등록 모델, `gemini-3.*`, `AI_MODEL_CONTEXT_WINDOWS` 지정)은 agentic 목록 등록 없이 agentic을 씁니다. context window가 없는 새 모델(예: `gemini-4-hydrogen`)의 영상 질문은 여전히 context window 등록이나 지정이 필요합니다. Fallback delta: 예외 1건. trigger는 agentic 영상 요청이 사용량·본문 없이 받은 위 거절, 제한은 질문당 static 재생성 1회와 원래 deadline, 종단은 두 번째 실패의 기존 영상 실패 처리, telemetry는 `video_agentic_rejected_switched_to_static`, 근거는 2026-11-19 Vertex 실측(미지원 4개 모델 거절, 같은 영상 static 성공)입니다. Gemini API 거절 문구는 확인하지 못했으며, 예전에 static으로 처리하던 Gemini API 3.7 Flash의 5분 이상 영상은 문구가 다르면 이제 실패합니다.
+- **Gemini 4 Neon 등록·temperature 제거:** `gemini-4-neon`을 Gemini 4 모델 표에 등록합니다. 대화 압축 기준은 272,000 tokens, 입력 허용 한도는 Carbon과 같은 983,040 tokens(통합 1,048,576 − 동기 출력 65,536)입니다. 비용은 2026-11-18 UTC부터 Gemini API·Vertex global 공통 Standard 단가(입력 $3, 캐시 $0.15, thinking 포함 출력 $15 / 1M tokens)로 계산합니다. Vertex·Gemini API 생성·`CountTokens` 요청은 temperature를 더 보내지 않고 모델 기본값을 씁니다. 운영 `CHAT_MODEL`은 바꾸지 않습니다. Vertex Neon은 2026-11-19 실측에서 운영 시스템 지시가 붙은 요청에 검색 출처(`groundingChunks`)를 붙이지 않아, 출처가 structured output `sources` fallback으로만 표시됩니다. Fallback delta: none.
+
 ## v12.0.1 - 2026-11-19
 
 - **웹훅 inbox 수락 순서:** shared-go `postgres`를 v1.0.3으로 올려 같은 파티션의 선두를 수락 시각이 아니라 수락 순번(id)으로 고릅니다. DB 수락 시각이 역행해도 뒤에 수락한 웹훅이 처리 중인 앞 웹훅보다 먼저 처리권을 얻지 않습니다. migration 0054가 `pending`·`processing` 행에 `(scope, ordering_key, id)` 부분 인덱스 `idx_iris_webhook_inbox_head_by_id`를 추가하고, 기동 스키마 검증이 이 인덱스의 누락과 다른 열 정의를 거부합니다. 일반 `CREATE INDEX`가 쓰기를 막으므로 점검 창에서 적용합니다. 구현 전환과 롤백은 수락·claim·만료 복구를 멈춘 상태에서 확인 SQL이 0행일 때만 하고, 구·신 worker를 동시에 실행하지 않습니다(`docs/current/runbooks/webhook-inbox.md`). Fallback delta: none.

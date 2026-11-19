@@ -13,8 +13,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
-const fixedTemperature = 1.0
-
 const (
 	vertexAPIVersion             = "v1"
 	vertexAgenticVideoAPIVersion = "v1beta1"

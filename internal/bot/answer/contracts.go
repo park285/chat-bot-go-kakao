@@ -100,7 +100,6 @@ type InputTokenCounter interface {
 }
 
 type AgenticVideoEstimator interface {
-	SupportsAgenticVideo(model string) bool
 	EstimateVideoDurations(ctx context.Context, req *ai.CompletionRequest) ([]time.Duration, error)
 }
 

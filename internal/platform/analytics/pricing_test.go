@@ -13,10 +13,11 @@ const (
 	testSolModel            = "gpt-6.1-sol"
 	testGenerationOperation = "generation"
 	testSucceededOutcome    = "succeeded"
+	testGlobalRegion        = "global"
 )
 
 func TestEstimatePreservesCacheAndReasoningSubsets(t *testing.T) {
-	observation := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
+	observation := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: testGlobalRegion, Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
 	cost, complete, version := Estimate(observation)
 
 	if cost == nil || *cost != 990000 || !complete || version != "vertex-global-2026-09-13" {
@@ -42,7 +43,7 @@ func TestEstimateArgonStandardTokens(t *testing.T) {
 	}{
 		{"gemini api introductory", "gemini_api", "", time.Date(2026, time.November, 30, 23, 59, 59, 0, time.UTC), 2620000, "gemini-standard-2026-10-20"},
 		{"gemini api standard", "gemini_api", "", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
-		{"vertex global standard", "vertex", "global", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
+		{"vertex global standard", "vertex", testGlobalRegion, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			observation := Observation{Provider: tc.provider, Model: "gemini-4-argon", Region: tc.region, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
@@ -66,6 +67,38 @@ func TestEstimateArgonStandardTokens(t *testing.T) {
 	}
 }
 
+func TestEstimateNeonStandardTokens(t *testing.T) {
+	usage := Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}
+
+	for _, tc := range []struct {
+		provider  Provider
+		region    string
+		startedAt time.Time
+		priced    bool
+	}{
+		{ProviderGeminiAPI, "", time.Date(2026, time.November, 18, 0, 0, 0, 0, time.UTC), true},
+		{ProviderGeminiAPI, "", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), true},
+		{ProviderVertex, testGlobalRegion, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), true},
+		{ProviderGeminiAPI, "", time.Date(2026, time.November, 17, 23, 59, 59, 0, time.UTC), false},
+		{ProviderVertex, "us-central1", time.Date(2026, time.November, 19, 0, 0, 0, 0, time.UTC), false},
+	} {
+		observation := Observation{Provider: tc.provider, Model: "gemini-4-neon", Region: tc.region, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: usage}
+		cost, complete, version := Estimate(observation)
+
+		if !tc.priced {
+			if cost != nil || complete || version != "unpriced" {
+				t.Fatalf("%s %s neon price = %v, %v, %s; want unpriced", tc.provider, tc.startedAt, cost, complete, version)
+			}
+
+			continue
+		}
+
+		if cost == nil || *cost != 3930000 || !complete || version != "gemini-standard-2026-11-18" {
+			t.Fatalf("%s %s neon price = %v, %v, %s; want 3930000, true, gemini-standard-2026-11-18", tc.provider, tc.startedAt, cost, complete, version)
+		}
+	}
+}
+
 func TestEstimateCarbonPricesOnlyGeminiAPI(t *testing.T) {
 	usage := Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}
 	_, _, unpriced := Estimate(Observation{})
@@ -80,7 +113,7 @@ func TestEstimateCarbonPricesOnlyGeminiAPI(t *testing.T) {
 		{ProviderGeminiAPI, "", time.Date(2026, time.November, 10, 0, 0, 0, 0, time.UTC), 2620000, "gemini-standard-2026-11-10"},
 		{ProviderGeminiAPI, "", time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
 		{ProviderGeminiAPI, "", time.Date(2026, time.November, 9, 23, 59, 59, 0, time.UTC), 0, ""},
-		{ProviderVertex, "global", time.Date(2026, time.November, 11, 0, 0, 0, 0, time.UTC), 0, ""},
+		{ProviderVertex, testGlobalRegion, time.Date(2026, time.November, 11, 0, 0, 0, 0, time.UTC), 0, ""},
 	} {
 		observation := Observation{Provider: tc.provider, Model: "gemini-4-carbon", Region: tc.region, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: usage}
 		cost, complete, version := Estimate(observation)
@@ -100,7 +133,7 @@ func TestEstimateCarbonPricesOnlyGeminiAPI(t *testing.T) {
 }
 
 func TestEstimateDoesNotInventMissingOrAdditionalCosts(t *testing.T) {
-	base := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: "global", Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 100}}
+	base := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: testGlobalRegion, Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 100}}
 
 	for _, mutate := range []func(*Observation){
 		func(o *Observation) { o.Provider = "openaicompat" },
