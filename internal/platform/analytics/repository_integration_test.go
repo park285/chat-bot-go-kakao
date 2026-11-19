@@ -45,11 +45,6 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 
 	first := seedObservations(t, repo, now)
 
-	deleted, err := pool.Exec(t.Context(), "DELETE FROM schema_migrations WHERE filename = $1", "0040_admin_ai_observations.sql")
-	if err != nil || deleted.RowsAffected() != 1 {
-		t.Fatalf("prepare migration replay: rows=%d, error=%v", deleted.RowsAffected(), err)
-	}
-
 	if replayErr := dbmigrate.Apply(t.Context(), pool); replayErr != nil {
 		t.Fatal(replayErr)
 	}

@@ -38,6 +38,11 @@ func TestDatabaseRolesSeparateMigrationDDLFromRuntimeDML(t *testing.T) {
 		t.Fatalf("apply database role init script: %v\n%s", err, output)
 	}
 
+	migratorPool := openRolePool(t, tempDSN, migratorRole, credential)
+	if err := dbmigrate.Apply(ctx, migratorPool); err != nil {
+		t.Fatalf("bootstrap as database owner: %v", err)
+	}
+
 	legacyTable := pgx.Identifier{"public", "legacy_runtime_owned"}.Sanitize()
 	if _, err := admin.Exec(ctx, "CREATE TABLE "+legacyTable+" (id bigint PRIMARY KEY)"); err != nil {
 		t.Fatalf("create legacy table: %v", err)
