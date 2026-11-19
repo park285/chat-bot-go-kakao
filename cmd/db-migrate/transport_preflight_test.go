@@ -64,10 +64,12 @@ func TestValidateDatabaseTransport(t *testing.T) {
 
 func TestInstalledVerifierBindsCredentialBeforeConnection(t *testing.T) {
 	ca := url.PathEscape(transportTestCA(t))
+
 	const principal = "postgres://chatbot_migrator:credential-canary@"
 
 	dsn := principal + "postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + ca
 	withoutPassword := strings.Replace(dsn, ":credential-canary@", "@", 1)
+
 	t.Setenv("PGPASSWORD", "credential-canary")
 
 	for _, tc := range []struct {

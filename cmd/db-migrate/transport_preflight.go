@@ -50,8 +50,8 @@ func validateParsedTransport(cfg *pgx.ConnConfig, host string, port uint16) erro
 		return errors.New("database transport preflight: endpoint does not match selected credential")
 	}
 
-	tls := cfg.TLSConfig
-	if tls == nil || tls.InsecureSkipVerify || tls.ServerName != host || tls.RootCAs == nil {
+	tlsConfig := cfg.TLSConfig
+	if tlsConfig == nil || tlsConfig.InsecureSkipVerify || tlsConfig.ServerName != host || tlsConfig.RootCAs == nil {
 		return errors.New("database transport preflight: verify-full with a readable CA required")
 	}
 
@@ -99,11 +99,12 @@ func verifyInstalledRuntime(ctx context.Context) (err error) {
 		return errors.New("installed runtime requires the pooled runtime identity")
 	}
 
-	if err := validateParsedTransport(cfg, "chatbotgo-pgbouncer", 6432); err != nil {
-		return err
+	if transportErr := validateParsedTransport(cfg, "chatbotgo-pgbouncer", 6432); transportErr != nil {
+		return transportErr
 	}
 
 	cfg.RequireAuth = "scram-sha-256"
+
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
@@ -127,7 +128,8 @@ func verifyInstalledRuntime(ctx context.Context) (err error) {
 
 	err = pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var verified bool
-		if err := tx.QueryRow(ctx, installedRuntimeSQL).Scan(&verified); err != nil || !verified {
+
+		if scanErr := tx.QueryRow(ctx, installedRuntimeSQL).Scan(&verified); scanErr != nil || !verified {
 			return errors.New("installed runtime backend identity rejected")
 		}
 

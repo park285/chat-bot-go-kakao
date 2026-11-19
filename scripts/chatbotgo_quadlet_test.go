@@ -28,6 +28,7 @@ func runChatbotgoDeployLibsOutput(t *testing.T, script string) (string, error) {
 
 func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 	execStart := installChatbotgoQuadletFixture(t)
+
 	for _, unit := range []string{"postgres", "pgbouncer", "bot", "bot-preflight", "db-transport-preflight", "db-migrate", "db-migrate-preflight"} {
 		assertGeneratedArgs(t, execStart, "chatbotgo-"+unit+".service", []string{"--security-opt label=level:s0:c902,c903 "}, nil)
 	}
@@ -91,7 +92,7 @@ for unit in chatbotgo-{postgres,pgbouncer,bot,bot-preflight,db-transport-preflig
 done
 mkdir "$attempt/generated" "$attempt/live"
 QUADLET_UNIT_DIRS="${CHATBOTGO_QUADLET_DIR%/*}" "$CHATBOTGO_QUADLET_GENERATOR" -no-kmsg-log "$attempt/live"
-installed_generate_units
+installed_generate_units "$attempt"
 for unit in "$attempt/live/"*.service; do
   installed_fragments_match "$unit" "$attempt/generated/${unit##*/}"
   printf -- '---%s---\n' "${unit##*/}"

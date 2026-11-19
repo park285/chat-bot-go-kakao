@@ -13,7 +13,7 @@ installed_mcs_policy() {
 }
 
 installed_generate_units() {
-  local unit level policy="$attempt/quadlet-policy"
+  local attempt=$1 unit level policy="$1/quadlet-policy"
   mkdir -- "$policy" || return 1
   for unit in chatbotgo-{postgres,pgbouncer,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
     level=$(installed_mcs_policy "$unit") || return 1
@@ -73,13 +73,13 @@ PY
 }
 
 installed_unit_env_files() {
-  awk -v group="[$2]" '/^\[/{active=($0==group)} active && /^EnvironmentFile=/{print substr($0,17); found++} END{if (!found) exit 1}' "$attempt/generated/$1.service"
+  awk -v group="[$3]" '/^\[/{active=($0==group)} active && /^EnvironmentFile=/{print substr($0,17); found++} END{if (!found) exit 1}' "$1/generated/$2.service"
 }
 
 installed_generated_mcs() {
-  local unit=$1 level start
+  local attempt=$1 unit=$2 level start
   installed_service_matches "$unit" || return 1
-  [[ $(installed_unit_env_files "$unit" Service) == "$CHATBOTGO_STATE_FILE" ]] || return 1
+  [[ $(installed_unit_env_files "$attempt" "$unit" Service) == "$CHATBOTGO_STATE_FILE" ]] || return 1
   level=$(installed_mcs_policy "$unit") || return 1
   start=$(grep '^ExecStart=' "$attempt/generated/$unit.service") || return 1
   [[ $start != *$'\n'* && $start == *" --security-opt label=level:$level "* ]] || return 1
@@ -87,8 +87,8 @@ installed_generated_mcs() {
 }
 
 installed_service_mcs() {
-  local unit=$1 level label
-  level=$(installed_generated_mcs "$unit") || return 1
+  local attempt=$1 unit=$2 level label
+  level=$(installed_generated_mcs "$attempt" "$unit") || return 1
   [[ $(getenforce) == Enforcing ]] || return 1
   label=$(podman inspect --format '{{.ProcessLabel}}' "$unit") || return 1
   [[ $label == "system_u:system_r:container_t:$level" ]] || return 1
@@ -96,30 +96,34 @@ installed_service_mcs() {
 }
 
 installed_app_probe() {
-  local kind=$1 entry=$2 unit anchor level live merged line value inputs
-  shift 2
+  local attempt=$1 network_id=$2 kind=$3 entry command unit anchor level live merged line value inputs
   [[ $network_id =~ ^[0-9a-f]{64}$ ]] || return 1
   local -a args=(run --rm --pull=never --timeout=120 --read-only --read-only-tmpfs=false --userns=auto:size=65536 --user "$CHATBOTGO_UID:$CHATBOTGO_GID"
-    --network "$network_id" --cap-drop=all --security-opt=no-new-privileges --memory=512m --pids-limit=256 --tmpfs /tmp:size=64m,mode=1777,noexec,nosuid,nodev --log-driver=none)
-  [[ $# == 1 ]] || return 1
-  case "$kind:$entry:$1" in
-    migration:/app/db-migrate:--verify)
-      unit=chatbotgo-db-migrate anchor=chatbotgo-postgres
+    --network "$network_id" --cap-drop=all --security-opt=no-new-privileges --memory=512m --pids-limit=256 --tmpfs '/tmp:size=64m,mode=1777,noexec,nosuid,nodev' --log-driver=none)
+  case "$kind" in
+    migration)
+      [[ $# == 4 && $4 =~ ^[a-zA-Z0-9]{20,64}$ ]] || return 1
+      entry=/app/db-migrate command=--verify unit=chatbotgo-db-migrate anchor=chatbotgo-postgres
       inputs=$CHATBOTGO_MIGRATOR_ENV_FILE
-      args+=(-i --env-file "$CHATBOTGO_MIGRATOR_ENV_FILE" --secret "$secret_id,type=env,target=DATABASE_MIGRATION_URL") ;;
-    runtime:/app/db-migrate:--verify-installed-runtime|runtime:/app/chat-bot:--check-ai-providers)
-      if [[ $entry == /app/db-migrate ]]; then unit=chatbotgo-db-transport-preflight; else unit=chatbotgo-bot-preflight; fi
+      args+=(-i --env-file "$CHATBOTGO_MIGRATOR_ENV_FILE" --secret "$4,type=env,target=DATABASE_MIGRATION_URL") ;;
+    runtime-db|providers)
+      [[ $# == 3 ]] || return 1
+      if [[ $kind == runtime-db ]]; then
+        entry=/app/db-migrate command=--verify-installed-runtime unit=chatbotgo-db-transport-preflight
+      else
+        entry=/app/chat-bot command=--check-ai-providers unit=chatbotgo-bot-preflight
+      fi
       anchor=chatbotgo-bot
       inputs="$CHATBOTGO_BOT_ENV_FILE"$'\n'"$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE"
-      [[ $(installed_unit_env_files "$anchor" X-Container) == "$inputs" ]] || return 1
+      [[ $(installed_unit_env_files "$attempt" "$anchor" X-Container) == "$inputs" ]] || return 1
       inputs+=.candidate
       args+=(--env-file "$CHATBOTGO_BOT_ENV_FILE" --env-file "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE") ;;
     *) return 1 ;;
   esac
-  level=$(installed_generated_mcs "$unit") || return 1
-  live=$(installed_service_mcs "$anchor") || return 1
+  level=$(installed_generated_mcs "$attempt" "$unit") || return 1
+  live=$(installed_service_mcs "$attempt" "$anchor") || return 1
   [[ $level == "$live" ]] || return 1
-  [[ $(installed_unit_env_files "$unit" X-Container) == "$inputs" ]] || return 1
+  [[ $(installed_unit_env_files "$attempt" "$unit" X-Container) == "$inputs" ]] || return 1
   args+=(--security-opt "label=level:$level")
   merged=$(awk '/^\[/{active=($0=="[X-Container]")} active && /^(Environment|AddHost|Volume)=/{print}' "$attempt/generated/$unit.service") || return 1
   [[ -n $merged ]] || return 1
@@ -134,12 +138,12 @@ installed_app_probe() {
     esac
   done <<<"$merged"
   if [[ $kind == migration ]]; then args+=(--env DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime --env DB_MIGRATE_VERIFY_INSTALLED=1); fi
-  podman "${args[@]}" --entrypoint "$entry" "$CHATBOTGO_CANDIDATE_IMAGE_ID" "$@"
+  podman "${args[@]}" --entrypoint "$entry" "$CHATBOTGO_CANDIDATE_IMAGE_ID" "$command"
 }
 
 installed_head() {
-  local result rc reason=verification-unconfirmed
-  result=$(printf '%s' "$CHATBOTGO_VALIDATED_MIGRATION_URL" | installed_app_probe migration /app/db-migrate --verify 2>&1) || {
+  local attempt=$1 network_id=$2 secret_id=$3 stage=$4 result rc reason=verification-unconfirmed
+  result=$(printf '%s' "$CHATBOTGO_VALIDATED_MIGRATION_URL" | installed_app_probe "$attempt" "$network_id" migration "$secret_id" 2>&1) || {
     rc=$?
     case $result in
       *'database idle_in_transaction_session_timeout'*) reason=database-idle-transaction-default ;;
