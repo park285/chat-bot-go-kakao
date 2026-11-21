@@ -48,8 +48,8 @@ require_installed_app_source_trust() {
     esac
   done <<<"$config"
   version=$(<"$ROOT_DIR/VERSION")
-  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(chatbotgo_release_git cat-file -t "refs/tags/v$version") == tag ]]
-  [[ $(chatbotgo_release_git rev-parse "refs/tags/v$version^{commit}") == "$(chatbotgo_release_git rev-parse HEAD)" ]]
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(chatbotgo_release_git cat-file -t "refs/tags/r$version") == tag ]]
+  [[ $(chatbotgo_release_git rev-parse "refs/tags/r$version^{commit}") == "$(chatbotgo_release_git rev-parse HEAD)" ]]
   for path in VERSION scripts/chatbotgo-redeploy.sh scripts/lib/chatbotgo-{runtime-env,build-metadata,image-candidate,quadlet,pgbouncer,installed-app,installed-writer,installed-probe,resume-activation}.sh; do
     chatbotgo_release_git cat-file blob "HEAD:$path" | cmp -s - "$ROOT_DIR/$path"
   done
