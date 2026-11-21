@@ -1,7 +1,7 @@
-# Schema snapshot golden runbook
+# Schema snapshot runbook
 
 Status: active
-Scope: ChatBotGo migration 결과 스키마의 golden 비교, 적용된 migration 파일 고정, 운영 catalog 1회 대조
+Scope: ChatBotGo migration 결과 스키마의 스냅샷 비교, 적용된 migration 파일 고정, 운영 catalog 1회 대조
 
 ## 계약
 
@@ -9,7 +9,7 @@ Scope: ChatBotGo migration 결과 스키마의 golden 비교, 적용된 migratio
 
 | 산출물 | 비교 대상 |
 | --- | --- |
-| `internal/testsupport/dbtest/queries/schema_snapshot.sql` | public의 catalog를 결정적으로 직렬화합니다. `TestSchemaSnapshotGolden`은 새 baseline 결과를 `internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql`과 비교합니다. |
+| `internal/testsupport/dbtest/queries/schema_snapshot.sql` | public의 catalog를 결정적으로 직렬화합니다. 계보 검증과 운영 catalog 대조가 같은 SQL로 기준 DB와 대상 DB를 비교합니다. |
 | `internal/storage/dbmigrate/testdata/applied_migrations.sha256` | `TestAppliedMigrationChecksumsPinned`가 실행된 baseline 원문의 바이트를 고정합니다. 구 릴리스 SQL은 현재 이미지에 넣지 않습니다. |
 | `internal/testsupport/dbtest/queries/installation_privileges.sql` | 격리 비교에서 소유자·ACL·default ACL·DB 설정·시퀀스 속성을 확인합니다. |
 
@@ -52,7 +52,7 @@ EXECUTE를 가집니다. 앱 전용 함수를 추가하거나 `DROP` 후 재생�
 
 정렬은 `COLLATE "C"`로 고정합니다. 정의 안의 역슬래시·개행·CR·탭·FF·VT는 `\\`, `\n`, `\r`, `\t`, `\f`, `\v`로
 이스케이프하고, 이 목록 밖의 제어문자가 남으면 `dbtest.SchemaSnapshot`이 실패합니다. 그때는 SQL의 이스케이프
-목록을 넓히고 golden을 재생성합니다. `pg_get_*def`는 search_path로 보이지 않는 객체를 `public.`으로
+목록을 넓힙니다. `pg_get_*def`는 search_path로 보이지 않는 객체를 `public.`으로
 한정하므로, 스냅샷은 `search_path=public` 세션에서 실행합니다.
 
 ## 다음 증분 작성
@@ -78,7 +78,7 @@ scripts/verify/chatbotgo-runtime.sh preference
 scripts/verify/chatbotgo-runtime.sh --released-db preference
 ```
 
-첫 명령에서 역사 회귀만 고정한 Git commit을 읽습니다. 둘째 명령은 로컬 PG19 이미지와 `v12.0.1`의 실제 migrator 이미지 `3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2`를 사용합니다(arm64 실행 지원 필요). pull·운영 DSN 없이 전용 network namespace에 설치하고, 종료 시 출력한 `/tmp/chatbotgo-lineage.*`에 실제 catalog·ACL·seed/sequence dump, 변경 전후 전체 dump, 개별 로그와 종료 코드를 남깁니다. 정상 prefix의 영수증 보존, 0043 보존 거절, full legacy 무변경, 단일 baseline, 거절·중단의 무변경을 비교합니다. 두 계보는 각자의 골든과 비교합니다. `bind_session_thread_internal`과 `check_chatbot_inbox_resolution`의 본문 안 설명을 새 설치에서만 제거했으므로 두 `pg_get_functiondef` digest는 의도적으로 다릅니다. 기존 함수를 바꾸거나 본문을 정규화해 비교하지 않습니다.
+첫 명령에서 역사 회귀만 고정한 Git commit을 읽습니다. 둘째 명령은 로컬 PG19 이미지와 `v12.0.1`의 실제 migrator 이미지 `3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2`를 사용합니다(arm64 실행 지원 필요). pull·운영 DSN 없이 전용 network namespace에 설치하고, 종료 시 출력한 `/tmp/chatbotgo-lineage.*`에 실제 catalog·ACL·seed/sequence dump, 변경 전후 전체 dump, 개별 로그와 종료 코드를 남깁니다. 정상 prefix의 영수증 보존, 0043 보존 거절, full legacy 무변경, 단일 baseline, 거절·중단의 무변경을 비교합니다. legacy 계보는 고정 commit의 골든과 비교하고, 신규 기준선에서 만든 다른 DB는 같은 실행의 fresh 스냅샷과 비교합니다. `bind_session_thread_internal`과 `check_chatbot_inbox_resolution`의 본문 안 설명을 새 설치에서만 제거했으므로 두 `pg_get_functiondef` digest는 의도적으로 다릅니다. 기존 함수를 바꾸거나 본문을 정규화해 비교하지 않습니다.
 
 두 Docker target의 실제 embedded 입력도 검증하려면 disposable 로컬 이미지 ID를 추가로 전달합니다. 운영 서비스 이름이나 실행 중인 이미지 태그를 덮어쓰지 않습니다.
 
@@ -91,7 +91,7 @@ podman build --pull=never -f deploy/docker/Dockerfile --target bot-workspace \
 bash scripts/verify/chatbotgo-lineage.sh "$(cat "$images/bot")" "$(cat "$images/workspace")"
 ```
 
-스키마 변경은 이미 실행된 파일을 편집하지 않고, 양 계보에 적용할 실제 변경과 영수증 규칙을 함께 정의합니다. 의도한 변경의 골든 diff를 별도로 리뷰합니다.
+스키마 변경은 이미 실행된 파일을 편집하지 않고, 양 계보에 적용할 실제 변경과 영수증 규칙을 함께 정의합니다. 의도한 변경은 변경 전후 fresh DB 스냅샷의 diff로 리뷰합니다.
 
 ## 운영 catalog 1회 대조
 
@@ -99,10 +99,10 @@ bash scripts/verify/chatbotgo-lineage.sh "$(cat "$images/bot")" "$(cat "$images/
 정한 guarded read(`default_transaction_read_only=on`)로만 실행합니다. 대상 host, container, database, role은
 그 runbook의 ChatBotGo 행을 따르며 여기에 옮겨 적지 않습니다. 쓰기, DDL, 복구는 이 절차에 포함되지 않습니다.
 
-1. 읽기 전용으로 원장 계보를 확인합니다. baseline이면 현행 golden, 완료된 legacy이면 고정 Git commit의 golden을 선택해 `<workdir>/expected-schema`로 준비합니다. 부분 설치에는 완료된 head의 golden을 쓰지 않습니다.
+1. 읽기 전용으로 원장 계보를 확인합니다. baseline이면 운영과 같은 major의 일회용 PostgreSQL에서 현재 이미지의 `/app/db-migrate`로 만든 DB의 스냅샷을, 완료된 legacy이면 고정 Git commit의 golden을 `<workdir>/expected-schema`로 준비합니다. 부분 설치는 완료된 head와 비교하지 않습니다.
 2. 같은 guarded read prefix로 `show transaction_read_only`가 `on`이고 `show search_path`가 `public`인지 증명합니다.
 3. 저장소 checkout의 스냅샷 SQL을 stdin으로 넘겨 실행합니다. `-At`, `--no-psqlrc`, `search_path=public`이 있어야
-   출력이 golden과 같은 모양이 됩니다. 출력은 스키마 정의만 담지만 저장소 밖의 작업 디렉터리에 둡니다.
+   출력이 기준 스냅샷과 같은 모양이 됩니다. 출력은 스키마 정의만 담지만 저장소 밖의 작업 디렉터리에 둡니다.
 
    ```bash
    ssh <host> 'sudo podman exec -i -e PGOPTIONS="-c default_transaction_read_only=on -c search_path=public" <container> \
@@ -115,9 +115,8 @@ bash scripts/verify/chatbotgo-lineage.sh "$(cat "$images/bot")" "$(cat "$images/
    migration, 수동 maintenance DDL, 실패한 `CREATE INDEX CONCURRENTLY` 등)를 기록합니다. 스키마를 맞추는 작업은
    별도 승인을 받아 새 migration으로 수행합니다.
 
-golden은 테스트 이미지(PostgreSQL 18.6)의 deparse 결과입니다. 운영 PostgreSQL major 버전이 다르면
-`pg_get_*def` 표기만 다른 줄이 생길 수 있으므로 버전을 함께 기록합니다. 테스트 하니스에서는 `db-migrate`로 만든
-DB에 같은 `psql` 명령을 실행한 출력이 golden과 바이트 단위로 같음을 확인했습니다.
+`pg_get_*def` 표기는 PostgreSQL major 버전마다 다를 수 있으므로 기준 DB는 운영과 같은 major로 만들고
+버전을 함께 기록합니다.
 
 fresh 스키마와 운영 스키마가 같다는 이 증거는 baseline squash, 은퇴 테이블 drop, 인덱스 제거처럼 스키마를
-줄이는 작업의 전제입니다. 그런 migration은 golden 재생성 diff로 제거 범위를 드러냅니다.
+줄이는 작업의 전제입니다. 그런 migration은 변경 전후 fresh 스냅샷 diff로 제거 범위를 드러냅니다.

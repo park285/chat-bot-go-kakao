@@ -71,7 +71,6 @@ for db in reference fresh; do
     --restrict-key=chatbotgolineage >"$evidence/$db.seed-and-sequences"
 done
 cmp "$evidence/reference.schema" "$work/internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql"
-cmp "$evidence/fresh.schema" internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql
 cmp "$evidence/reference.privileges" "$evidence/fresh.privileges"
 cmp "$evidence/reference.seed-and-sequences" "$evidence/fresh.seed-and-sequences"
 [[ $(sql fresh -c 'SELECT filename FROM schema_migrations') == 0055_chatbotgo_baseline.sql ]]

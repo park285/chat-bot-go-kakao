@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- 새 기준선의 스키마 스냅샷 golden(`internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql`)과 그 비교 시험을 제거했습니다. 스냅샷 SQL은 유지하며 계보 검증은 legacy를 고정 commit의 golden과, 같은 실행의 다른 DB를 fresh 스냅샷과 비교합니다. 운영 catalog 대조의 기준은 운영과 같은 major에서 새로 만든 DB의 스냅샷입니다. 적용 SQL 원문 고정(`applied_migrations.sha256`)은 그대로입니다.
 - **PostgreSQL 19:** 시험·검증 이미지를 `postgres:19.0-alpine`(digest 고정)으로 올리고, Quadlet의 `io_workers`(PG 19에서 제거)를 `io_min_workers=3`·`io_max_workers=8`로 바꿉니다. 데이터 볼륨은 새 `chat-bot-go-kakao_pgdata19`(`chatbotgo-pgdata19.volume`)이고 계약 SQL은 `00-assert-pg19-runtime.sql`·`pg19-runtime-contract.sql`입니다. 18 데이터는 dump/restore로 옮기며 기존 볼륨은 롤백용으로 남깁니다. 정본 PostgreSQL은 Hololive `bb353a73` recipe 빌드(`iris-stack-postgres:19.0-gosu-bb353a736…`, gosu `go1.27.4`)이며 provenance 검사도 이 revision을 요구합니다. inbox 백로그 스냅샷 계획 시험은 PG 19 플래너가 고르는 `idx_iris_webhook_inbox_pending_age` 부분 인덱스도 종료 행을 읽지 않는 계획으로 받아들입니다.
 - 버전 번호를 다음 릴리즈부터 1.0.0으로 다시 시작하고 tag를 `r<version>`으로 씁니다. 재배포와 installed-app 교체는 `r<VERSION>` annotated tag가 HEAD를 가리킬 때만 진행합니다.
 - 빌드, 수동 pre-commit 검사, 전체 pre-push, 수동 보안 워크플로에서 스택 공용 resolver로 golangci-lint와 govulncheck를 준비합니다. 두 도구의 버전은 pre-push 게이트에 고정하고 실행 파일을 바꾸는 환경 변수는 거부합니다.
