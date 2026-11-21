@@ -45,6 +45,11 @@ case "$1" in
       *) exit 1 ;;
     esac ;;
   stop)
+    if [[ "$unit" == chatbotgo-postgres.service ]]; then
+      record "systemctl stop $unit"
+      rm -f "$s/postgres-active"
+      exit 0
+    fi
     [[ "$unit" == chatbotgo-pgbouncer.service ]] || exit 99
     [[ ! -e "$s/bot-active" ]] || exit 94
     record "systemctl stop $unit"
@@ -236,6 +241,13 @@ case "$1" in
     fi
     if [[ "$2" == -i ]]; then
       sql="$(cat)"
+      if [[ "$*" == *" pg_restore "* && -n "${FAKE_RESTORE_FAIL:-}" ]]; then exit 1; fi
+      if [[ "$sql" == *server_version_num* ]]; then printf '%s\n' "${FAKE_SERVER_VERSION_NUM:-190000}"; fi
+      if [[ "$sql" == *pg_database_size* ]]; then printf '1000\n'; fi
+      if [[ "$sql" == *pg_catalog.pg_sequences* ]]; then
+        if [[ -n "${FAKE_FINGERPRINT_DRIFT:-}" && -e "$s/fingerprint-seen" ]]; then printf 'drift\n'; fi
+        touch "$s/fingerprint-seen"
+      fi
       if [[ "$*" == 'exec -i chatbotgo-postgres /bin/sh -s' ]]; then
         [[ -e "$s/pgbouncer-active" && ! -e "$s/bot-active" && $sql == *PGSSLMODE=verify-full* ]]
         touch "$s/runtime-proof"

@@ -1,7 +1,7 @@
-# ChatBotGo PostgreSQL 18. 호스트 값(${...})은 scripts/chatbotgo-redeploy.sh가 쓰는
+# ChatBotGo PostgreSQL 19. 호스트 값(${...})은 scripts/chatbotgo-redeploy.sh가 쓰는
 # /var/lib/chat-bot-go-kakao/quadlet.env에서 systemd가 채운다. 이미지는 검증한 불변 ID만 받는다.
 [Unit]
-Description=ChatBotGo PostgreSQL 18
+Description=ChatBotGo PostgreSQL 19
 # 게시 포트 5432의 출처 제한은 hololive-bot 방화벽 table에 있다. 그 unit 없이 기동하면 tailnet 전체에 열린다.
 After=tailscaled.service admin-dashboard-ingress-firewall.service
 Requires=admin-dashboard-ingress-firewall.service
