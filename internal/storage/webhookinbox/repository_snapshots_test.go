@@ -1,6 +1,7 @@
 package webhookinbox
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,14 +135,16 @@ func TestRepositoryBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 				t.Fatalf("iterate %s explain plan: %v", test.name, rows.Err())
 			}
 
-			index := "idx_chatbot_inbox_backlog"
+			indexes := []string{"idx_chatbot_inbox_backlog", "idx_iris_webhook_inbox_pending_age"}
 
 			if test.name == "terminal" {
-				index = "idx_iris_webhook_inbox_prune_manual_review"
+				indexes = []string{"idx_iris_webhook_inbox_prune_manual_review"}
 			}
 
-			if !strings.Contains(plan.String(), "Index Only Scan using "+index) {
-				t.Fatalf("%s snapshot plan did not use covering index:\n%s", test.name, plan.String())
+			if !slices.ContainsFunc(indexes, func(index string) bool {
+				return strings.Contains(plan.String(), "Index Only Scan using "+index+" ")
+			}) {
+				t.Fatalf("%s snapshot plan did not use a partial covering index %v:\n%s", test.name, indexes, plan.String())
 			}
 
 			t.Logf("%s snapshot plan:\n%s", test.name, plan.String())

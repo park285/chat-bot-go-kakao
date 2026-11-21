@@ -10,7 +10,7 @@ if [[ -n "${CONTAINER_HOST:-}${CONTAINER_CONNECTION:-}${TEST_DATABASE_URL:-}${CH
   exit 1
 fi
 pool_image="${PGBOUNCER_TEST_IMAGE:?set PGBOUNCER_TEST_IMAGE to the locally built native test image}"
-pg_image="${DB_TEST_IMAGE:-docker.io/library/postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873}"
+pg_image="${DB_TEST_IMAGE:-docker.io/library/postgres:19.0-alpine@sha256:8b0ff4cdf221f0c53d7fcda681d3b461be725c492cd881c5ec9c0ad25023f188}"
 case "$(uname -m)" in
   x86_64) architecture=amd64 ;;
   aarch64) architecture=arm64 ;;

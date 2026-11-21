@@ -17,7 +17,7 @@ cleanup() {
 trap cleanup EXIT
 release=3ece00ad477541918829de72899e2c4027f21c8d
 old_image=3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2
-pg_image=docker.io/library/postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+pg_image=docker.io/library/postgres:19.0-alpine@sha256:8b0ff4cdf221f0c53d7fcda681d3b461be725c492cd881c5ec9c0ad25023f188
 [[ $(podman image inspect "$old_image" --format '{{index .Labels "org.opencontainers.image.revision"}}') == "$release" ]]
 git archive "$release" scripts/migrations internal/storage/dbmigrate/testdata | tar -x -C "$work"
 GOWORK=off CGO_ENABLED=0 GOPROXY=off go build -mod=readonly -o "$work/current" ./cmd/db-migrate

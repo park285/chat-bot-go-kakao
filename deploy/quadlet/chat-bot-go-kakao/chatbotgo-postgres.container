@@ -22,8 +22,7 @@ Network=chatbotgo.network
 NetworkAlias=postgres
 PublishPort=127.0.0.1:5432:5432
 PublishPort=${TAILSCALE_BIND_IP}:5432:5432
-# PG18 parent mount를 사용하되 기존 volume의 pgdata 상대 경로는 유지한다.
-Volume=chatbotgo-pgdata18.volume:/var/lib/postgresql:idmap
+Volume=chatbotgo-pgdata19.volume:/var/lib/postgresql:idmap
 # 볼륨 재초기화 시 01-init-chatbot-roles.sh가 비특권 롤을 다시 만든다. 재배포 helper도 같은 스크립트로 롤을 맞춘다.
 Volume=${CHATBOTGO_ROOT}/scripts/init-db:/docker-entrypoint-initdb.d:ro
 Volume=/etc/stack-secrets/chatbotgo/postgres-tls:/run/chatbotgo/postgres-tls:ro,idmap
@@ -91,7 +90,8 @@ Exec=postgres \
   -c maintenance_work_mem=64MB \
   -c work_mem=8MB \
   -c io_method=worker \
-  -c io_workers=3 \
+  -c io_min_workers=3 \
+  -c io_max_workers=8 \
   -c effective_io_concurrency=16 \
   -c maintenance_io_concurrency=16 \
   -c ssl=on \

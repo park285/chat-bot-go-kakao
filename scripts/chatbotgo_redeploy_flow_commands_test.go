@@ -147,8 +147,8 @@ case "$1" in
       '{{.Os}}/{{.Architecture}}')
         if [[ "$id" == "$FAKE_POOLER_ID" ]]; then printf '%s\n' "${FAKE_POOLER_PLATFORM:-$FAKE_PLATFORM}"
         else printf '%s\n' "$FAKE_PLATFORM"; fi ;;
-      *org.opencontainers.image.revision*) printf '%s\n' 4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b ;;
-      *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.3 ;;
+      *org.opencontainers.image.revision*) printf '%s\n' bb353a7364528c67350c1eae7a6d7699cae4c8cf ;;
+      *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.4 ;;
       *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
       *org.opencontainers.image.title*) printf '%s\n' "${FAKE_POOLER_TITLE:-iris-stack-pgbouncer}" ;;
       *org.opencontainers.image.version*) printf '%s\n' 1.26.1-guc1 ;;
@@ -205,7 +205,7 @@ case "$1" in
     fi
     if [[ $4 == '{{.ID}}' ]]; then printf '%064d\n' "$id"
     else printf '%064d chat-bot-go-kakao_default bridge %s 1 172.24.0.0/16 172.24.0.1 false\n' "$id" "$iface"; fi ;;
-  volume) [[ "$3" == chat-bot-go-kakao_pgdata18 && -e "$s/postgres-volume" ]] ;;
+  volume) [[ "$3" == chat-bot-go-kakao_pgdata19 && -e "$s/postgres-volume" ]] ;;
   secret)
     if [[ $2 == inspect ]]; then echo abcdef0123456789012345678; else cat >"$s/secret-$4"; fi ;;
   run)

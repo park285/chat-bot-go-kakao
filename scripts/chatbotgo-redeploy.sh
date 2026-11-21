@@ -61,7 +61,7 @@ Usage: sudo scripts/chatbotgo-redeploy.sh [options]
 
 rootful Podman + Quadlet(/etc/containers/systemd/chat-bot-go-kakao) 배포다.
 순서: candidate provenance·platform 검증 → Quadlet 설치 → DB transport·AI 사전 검사 → bot 정지
-→ postgres healthy·롤 정합·PG18 계약 → pooler healthy·runtime 인증 → 직접 migration → bot 재생성·이미지 확인.
+→ postgres healthy·롤 정합·PG19 계약 → pooler healthy·runtime 인증 → 직접 migration → bot 재생성·이미지 확인.
 
 Options:
   --no-build       기존 이미지(localhost/chat-bot-go-kakao-chatbotgo-bot:local)를 재사용
@@ -133,8 +133,8 @@ log_step() {
   printf '\n[chatbotgo-redeploy] %s\n' "$1"
 }
 
-run_postgres18_runtime_contract() {
-  local contract_sql="$ROOT_DIR/scripts/db/maintenance/pg18-runtime-contract.sql"
+run_postgres19_runtime_contract() {
+  local contract_sql="$ROOT_DIR/scripts/db/maintenance/pg19-runtime-contract.sql"
 
   if [[ ! -f "$contract_sql" || -L "$contract_sql" ]]; then
     echo "[chatbotgo-redeploy] PostgreSQL 18 runtime contract must be a checked-in regular file: $contract_sql" >&2
@@ -162,7 +162,7 @@ reconcile_postgres_roles() {
   log_step "reconciling PostgreSQL runtime and migration roles"
   podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh
   log_step "PostgreSQL 18 runtime contract preflight"
-  run_postgres18_runtime_contract
+  run_postgres19_runtime_contract
 }
 
 restore_chatbotgo_install_on_failure() {
