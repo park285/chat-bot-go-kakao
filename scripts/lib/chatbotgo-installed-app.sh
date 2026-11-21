@@ -295,7 +295,7 @@ deploy_chatbotgo_installed_app() (
   require_command curl
   require_command nsenter
   require_command systemd-path
-  [[ $(chatbotgo_source_git "$ROOT_DIR" rev-parse "v$VERSION^{commit}") == "$REVISION" ]]
+  [[ $(chatbotgo_source_git "$ROOT_DIR" rev-parse "r$VERSION^{commit}") == "$REVISION" ]]
   [[ $(installed_source_head "$ROOT_DIR") == "$REVISION" ]]
   old_image=$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_IMAGE)
   old_candidate=$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_CANDIDATE_IMAGE)

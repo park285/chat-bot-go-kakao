@@ -109,7 +109,7 @@ printf '\nCHATBOTGO_PGBOUNCER_TLS_DIR=%q\n' "$1/pgbouncer" >>scripts/lib/chatbot
 cd "$1"
 git add -f scripts/lib scripts/chatbotgo-redeploy.sh
 git -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=fixture -c user.email=fixture@example.invalid commit -qam candidate
-git -c tag.gpgsign=false -c user.name=fixture -c user.email=fixture@example.invalid tag -am candidate v13.0.1
+git -c tag.gpgsign=false -c user.name=fixture -c user.email=fixture@example.invalid tag -am candidate r13.0.1
 git switch -q --detach HEAD
 chmod -R go-w .
 `, candidate)

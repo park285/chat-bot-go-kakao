@@ -1,11 +1,12 @@
 # 변경 이력
 
-현재 릴리즈 버전은 루트 `VERSION`에서 관리하고 Git tag는 `v<version>` 형식을 사용합니다.
+현재 릴리즈 버전은 루트 `VERSION`에서 관리하고 Git tag는 `r<version>` 형식을 사용합니다. 다음 릴리즈부터 번호를 1.0.0으로 다시 시작하며, `v<version>` tag와 절은 이전 번호 체계의 기록입니다.
 버전은 배포하거나 게시할 때만 올리며, 절차는 [릴리즈 버전 관리](docs/RELEASE_VERSIONING.md)를 따릅니다.
 이 문서는 `미출시`와 최근 세 버전 구간(그 사이의 tag 없는 준비 구간은 세지 않음)만 유지하며, 이전 기록은 이 파일의 Git 이력과 tag에서 확인합니다.
 
 ## 미출시
 
+- 버전 번호를 다음 릴리즈부터 1.0.0으로 다시 시작하고 tag를 `r<version>`으로 씁니다. 재배포와 installed-app 교체는 `r<VERSION>` annotated tag가 HEAD를 가리킬 때만 진행합니다.
 - 빌드, 수동 pre-commit 검사, 전체 pre-push, 수동 보안 워크플로에서 스택 공용 resolver로 golangci-lint와 govulncheck를 준비합니다. 두 도구의 버전은 pre-push 게이트에 고정하고 실행 파일을 바꾸는 환경 변수는 거부합니다.
 - 공용 lint 매트릭스는 빌드 제약에서 도출한 구성마다 모듈 전체(`./...`)와 해당 독립 도구를 검사하고, 추적 중인 수기 Go 파일이 검사 범위에서 빠지면 실패합니다. 수동 pre-commit 검사의 `patch` 모드는 스테이징된 트리를 독립 Git 저장소에 복원합니다. 두 모드 모두 외부 `GOFLAGS`의 테스트 필터를 배제하고 privacylog 테스트를 실행하며, 매트릭스 실행 전에 호출자의 Git 인증 설정으로 의존성을 받습니다.
 - 공용 lint 설정이 `unsafe` import를 거부합니다(depguard). 이 저장소에는 현재 `unsafe` 사용이 없습니다.

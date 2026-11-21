@@ -1,8 +1,15 @@
 # 릴리즈 버전 관리
 
 ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSION`입니다. 값은 `v` 접두사
-없는 안정 SemVer `MAJOR.MINOR.PATCH` 형식으로 관리하며 Git tag에는 `v` 접두사를 붙입니다.
+없는 안정 SemVer `MAJOR.MINOR.PATCH` 형식으로 관리하며 Git tag에는 `r` 접두사를 붙입니다(`r<version>`).
 배포 build metadata와 container image label도 이 값을 사용합니다.
+
+## 번호 재시작
+
+스택 전체 결정으로 앱 버전 번호를 1.0.0부터 다시 시작합니다. 다음 릴리즈가 `VERSION` 1.0.0이고 tag는 `r1.0.0`입니다.
+그때까지 `VERSION`은 직전 릴리즈 값을 그대로 둡니다. 기존 `v<version>` tag와 `CHANGELOG.md`의 `## v<version>` 절은
+이전 번호 체계의 기록으로 남기고, 새 tag를 `v` 접두사로 만들지 않습니다. 두 체계의 번호는 겹치므로 버전 숫자만으로
+신구를 비교하지 않고 tag 접두사나 Git 계보로 구분합니다.
 
 ## 릴리즈 시점
 
@@ -21,7 +28,7 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
 ## 릴리즈 절차
 
 1. `VERSION`을 변경합니다.
-2. `CHANGELOG.md`의 `미출시` 항목을 `## v<version> - YYYY-MM-DD` 구간으로 옮기고, 이 버전과 tag가
+2. `CHANGELOG.md`의 `미출시` 항목을 `## r<version> - YYYY-MM-DD` 구간으로 옮기고, 이 버전과 tag가
    붙은 최근 두 버전까지 남기고 그보다 오래된 구간은 지웁니다. 그 사이에 tag 없이 준비만 된 구간은 세지 않고 남깁니다.
 3. 저장소의 pre-push gate를 `FULL_PRE_PUSH=true`로 통과시킵니다. 릴리즈 commit은 `VERSION`·Markdown만 바꾸므로
    이 값이 없으면 문서 전용 경로로 끝납니다. 릴리즈 버전·CHANGELOG는 변경 검토에서 확인합니다.
@@ -33,7 +40,7 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
    `podman create`로 만든 컨테이너에서 `/app/chat-bot`을 꺼내 `go version -m`으로 읽고 `deploy/README.md`의 일곱 게시 모듈
    버전·checksum과 일치하는지 확인합니다. 실패하면 같은 `VERSION`에서 고친 뒤 2단계부터 다시 진행합니다.
 6. tag 생성·push 승인을 받고 같은 이름의 tag가 로컬과 원격에 없는지 확인한 뒤, 4단계에서 기록한 `main`
-   commit에 annotated tag `v<version>`을 만들어 승인된 publish 절차로 push합니다. 배포는 `v<VERSION>` tag가 가리키는 commit의 깨끗한 checkout에서만 합니다. 릴리즈 사이의 `main`은 직전 릴리즈의 `VERSION`을 그대로 가지므로 tag 없는 commit을 그 이름으로 배포하지 않습니다.
+   commit에 annotated tag `r<version>`을 만들어 승인된 publish 절차로 push합니다. 배포는 `r<VERSION>` tag가 가리키는 commit의 깨끗한 checkout에서만 합니다. 릴리즈 사이의 `main`은 직전 릴리즈의 `VERSION`을 그대로 가지므로 tag 없는 commit을 그 이름으로 배포하지 않습니다.
 
 지운 구간은 `CHANGELOG.md`의 Git 이력과 tag에 남습니다. tag가 없는 과거 버전에 추정 SemVer나 새 tag를 소급해서 붙이지 않습니다.
 
