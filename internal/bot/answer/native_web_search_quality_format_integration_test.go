@@ -20,6 +20,7 @@ func newNativeQualityResponseFormat(t *testing.T) *ai.ResponseFormat {
 	}
 
 	var schema map[string]any
+
 	if err := jsonv2.Unmarshal(raw, &schema); err != nil {
 		t.Fatalf("decode production bot response schema: %v", err)
 	}

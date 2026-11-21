@@ -268,7 +268,7 @@ func TestRunPipelineConflictDoesNotFinalize(t *testing.T) {
 	runtime := &stubRuntime{deliveryOutcome: DeliveryConflict}
 	ctrl := Controller{Deps: Deps{Runtime: runtime, Sessions: &stubSessionStore{}, Guard: &stubGuard{}, Metrics: &stubMetrics{}, Logger: testLogger()}}
 	ctrl.RunAnswerPipeline(t.Context(), testMeta(), answerTestQuestion, parse.CommandAsk, time.Second, func(context.Context, []ai.Message) (ai.CompletionResult, error) {
-		return ai.CompletionResult{Text: "answer", Usage: ai.TokenUsage{TotalTokens: 3}}, nil
+		return ai.CompletionResult{Text: testAnswerText, Usage: ai.TokenUsage{TotalTokens: 3}}, nil
 	})
 	assert.NotContains(t, runtime.events, "finalize_usage")
 	assert.Equal(t, 1, runtime.usageFailureReports)
@@ -438,7 +438,7 @@ func TestRunPipeline_SendAnswerFailed_SkipsFinalize(t *testing.T) {
 		parse.CommandAsk,
 		5*time.Second,
 		func(_ context.Context, _ []ai.Message) (ai.CompletionResult, error) {
-			return ai.CompletionResult{Text: "answer", Model: testModel}, nil
+			return ai.CompletionResult{Text: testAnswerText, Model: testModel}, nil
 		},
 	)
 
@@ -568,7 +568,7 @@ func TestRunPipeline_StructuredOutputsComposer(t *testing.T) {
 		5*time.Second,
 		func(_ context.Context, msgs []ai.Message) (ai.CompletionResult, error) {
 			receivedMessages = msgs
-			return ai.CompletionResult{Text: "answer", Model: testModel}, nil
+			return ai.CompletionResult{Text: testAnswerText, Model: testModel}, nil
 		},
 	)
 

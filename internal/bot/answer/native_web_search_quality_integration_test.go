@@ -30,6 +30,8 @@ import (
 )
 
 const (
+	nativeQualityPass               = "PASS"
+	nativeQualityFail               = "FAIL"
 	runNativeWebSearchQualityE2EEnv = "RUN_NATIVE_WEB_SEARCH_QUALITY_E2E"
 	nativeWebSearchQualityModel     = "gpt-5.6-terra"
 )
@@ -47,6 +49,7 @@ type nativeQualityGenerator struct {
 
 func (g *nativeQualityGenerator) Complete(ctx context.Context, req *ai.CompletionRequest) (ai.CompletionResult, error) {
 	g.calls++
+
 	if req != nil {
 		g.requests = append(g.requests, *req)
 	}
@@ -117,9 +120,11 @@ func TestNativeWebSearchQualityE2E(t *testing.T) {
 	for _, testCase := range selected {
 		report := runNativeQualityCase(t.Context(), fixture, testCase)
 		contractFailed, qualityFailed := nativeQualityFailures(report)
+
 		if contractFailed {
 			contractFailures++
 		}
+
 		if qualityFailed {
 			qualityFailures++
 		}
@@ -127,8 +132,10 @@ func TestNativeWebSearchQualityE2E(t *testing.T) {
 		encoded, err := jsonv2.Marshal(report)
 		if err != nil {
 			t.Errorf("marshal native quality report %s: %v", testCase.ID, err)
+
 			continue
 		}
+
 		t.Logf("NATIVE_WEB_SEARCH_QUALITY_E2E %s", encoded)
 	}
 
@@ -138,13 +145,14 @@ func TestNativeWebSearchQualityE2E(t *testing.T) {
 		qualityFailures,
 		len(selected),
 	)
+
 	if contractFailures != 0 {
 		t.Fatalf("native web-search E2E contract failures = %d/%d", contractFailures, len(selected))
 	}
 }
 
 func nativeQualityFailures(report nativeQualityReport) (bool, bool) {
-	return !report.ContractPassed, report.ContractPassed && report.QualityVerdict == "FAIL"
+	return !report.ContractPassed, report.ContractPassed && report.QualityVerdict == nativeQualityFail
 }
 
 func recordNativeQualityAnswer(report *nativeQualityReport, result ai.CompletionResult, completionErr error) error {
@@ -153,6 +161,7 @@ func recordNativeQualityAnswer(report *nativeQualityReport, result ai.Completion
 	}
 
 	answer, sourceCandidateCount := nativeQualityAnswer(result.Text)
+
 	report.Answer = boundedQualityText(answer, 4000)
 	report.AnswerBytes = len(answer)
 	report.AnswerCitationCount = len(result.Citations)
@@ -174,12 +183,15 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 	if err := checkPrompt(fixture.guard, testCase.Question); err != nil {
 		report.AnswerModelCalls = fixture.generator.calls - beforeCalls
 		report.QualityReason = boundedQualityText(fmt.Sprintf("check production answer prompt: %v", err), 500)
+
 		return report
 	}
+
 	messages, err := fixture.composer.Compose(session.Session{}, testCase.Question)
 	if err != nil {
 		report.AnswerModelCalls = fixture.generator.calls - beforeCalls
 		report.QualityReason = boundedQualityText(fmt.Sprintf("compose production answer prompt: %v", err), 500)
+
 		return report
 	}
 
@@ -191,47 +203,24 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 		StreamNotifyFirstDelay: time.Hour, StreamNotifySecondDelay: 2 * time.Hour,
 	}}
 	result, err := (GenerationEngine{Deps: controller.Deps}).generateAskWithProgress(ctx, testMeta(), testCase.Question, messages)
+
 	report.AnswerDurationMS = time.Since(started).Milliseconds()
 	report.AnswerModelCalls = fixture.generator.calls - beforeCalls
 	report.AnswerWebSearchCalls = result.WebSearchCalls
 	report.AnswerCitationCount = len(result.Citations)
 
-	if report.AnswerModelCalls != 1 {
-		report.QualityReason = fmt.Sprintf("answer_model_calls=%d, want 1", report.AnswerModelCalls)
-		return report
-	}
-	if len(fixture.generator.requests) == 0 {
-		report.QualityReason = "production answer request was not captured"
-		return report
-	}
-
-	request := fixture.generator.requests[len(fixture.generator.requests)-1]
-	if !request.AllowWebSearch || request.RequireWebSearch || !request.DisableRetries {
-		report.QualityReason = fmt.Sprintf(
-			"answer request flags allow=%t require=%t disable_retries=%t",
-			request.AllowWebSearch, request.RequireWebSearch, request.DisableRetries,
-		)
-		return report
-	}
-	if err := recordNativeQualityAnswer(&report, result, err); err != nil {
-		report.QualityReason = boundedQualityText(fixture.redact(err).Error(), 500)
-		return report
-	}
-
-	if testCase.ExpectSearch && result.WebSearchCalls == 0 {
-		report.QualityReason = "answer completed without an observed web_search call"
-		return report
-	}
-	if testCase.ExpectSearch && report.AnswerCitationCount == 0 && report.AnswerSourceCandidateCount == 0 {
-		report.QualityReason = "answer completed without a final-answer citation annotation or structured source candidate"
+	if reason := fixture.checkAndRecordAnswer(&report, testCase.ExpectSearch, result, err); reason != "" {
+		report.QualityReason = reason
 		return report
 	}
 
 	judgeResult, judgeCalls, judgeSearchCalls, judgeErr := runNativeQualityExternalJudge(ctx, fixture, testCase.Question, nativeQualityAnswerText(result.Text))
+
 	report.ExternalJudgeProvider = string(fixture.judgeProvider)
 	report.ExternalJudgeModel = fixture.judgeModel
 	report.ExternalJudgeModelCalls = judgeCalls
 	report.ExternalJudgeSearchCalls = judgeSearchCalls
+
 	if judgeErr != nil {
 		report.QualityReason = boundedQualityText(fixture.redact(judgeErr).Error(), 500)
 		return report
@@ -242,6 +231,40 @@ func runNativeQualityCase(parent context.Context, fixture nativeQualityFixture, 
 	report.ContractPassed = true
 
 	return report
+}
+
+func (f nativeQualityFixture) checkAndRecordAnswer(
+	report *nativeQualityReport, expectSearch bool, result ai.CompletionResult, completionErr error,
+) string {
+	if report.AnswerModelCalls != 1 {
+		return fmt.Sprintf("answer_model_calls=%d, want 1", report.AnswerModelCalls)
+	}
+
+	if len(f.generator.requests) == 0 {
+		return "production answer request was not captured"
+	}
+
+	request := f.generator.requests[len(f.generator.requests)-1]
+	if !request.AllowWebSearch || request.RequireWebSearch || !request.DisableRetries {
+		return fmt.Sprintf(
+			"answer request flags allow=%t require=%t disable_retries=%t",
+			request.AllowWebSearch, request.RequireWebSearch, request.DisableRetries,
+		)
+	}
+
+	if err := recordNativeQualityAnswer(report, result, completionErr); err != nil {
+		return boundedQualityText(f.redact(err).Error(), 500)
+	}
+
+	if expectSearch && result.WebSearchCalls == 0 {
+		return "answer completed without an observed web_search call"
+	}
+
+	if expectSearch && report.AnswerCitationCount == 0 && report.AnswerSourceCandidateCount == 0 {
+		return "answer completed without a final-answer citation annotation or structured source candidate"
+	}
+
+	return ""
 }
 
 func runNativeQualityExternalJudge(
@@ -269,14 +292,18 @@ func runNativeQualityExternalJudge(
 	}
 
 	var verdict nativeQualityJudgeResult
+
 	if err := jsonv2.Unmarshal([]byte(result.Text), &verdict); err != nil {
 		return nativeQualityJudgeResult{}, 1, result.WebSearchCalls, fmt.Errorf("decode external quality judge: %w", err)
 	}
+
 	verdict.Verdict = strings.ToUpper(strings.TrimSpace(verdict.Verdict))
 	verdict.Reason = strings.TrimSpace(verdict.Reason)
-	if (verdict.Verdict != "PASS" && verdict.Verdict != "FAIL") || verdict.Reason == "" {
+
+	if (verdict.Verdict != nativeQualityPass && verdict.Verdict != nativeQualityFail) || verdict.Reason == "" {
 		return nativeQualityJudgeResult{}, 1, result.WebSearchCalls, errors.New("external quality judge returned an invalid verdict contract")
 	}
+
 	if result.WebSearchCalls < 1 {
 		return nativeQualityJudgeResult{}, 1, result.WebSearchCalls, errors.New("external quality judge did not call web_search")
 	}
@@ -288,7 +315,7 @@ func nativeQualityJudgeSchema() map[string]any {
 	return map[string]any{
 		"type": "object", "additionalProperties": false,
 		"properties": map[string]any{
-			"verdict": map[string]any{"type": "string", "enum": []string{"PASS", "FAIL"}},
+			"verdict": map[string]any{"type": "string", "enum": []string{nativeQualityPass, nativeQualityFail}},
 			"reason":  map[string]any{"type": "string", "minLength": 1, "maxLength": 500},
 		},
 		"required": []string{"verdict", "reason"},
@@ -442,10 +469,12 @@ func newNativeQualityProductionComposer(t *testing.T) (*promptcomposer.Composer,
 	t.Helper()
 
 	root := filepath.Join("..", "..", "..")
+
 	promptStore, err := prompt.NewStoreFromPath(filepath.Join(root, "configs", "prompts.ko.yml"))
 	if err != nil {
 		t.Fatalf("load production prompts: %v", err)
 	}
+
 	guard, err := promptguard.NewGuard(promptguard.Config{
 		Enabled: true, UseEmbeddedDefaults: true, CacheMaxSize: 1000, CacheTTL: time.Hour,
 	}, slog.New(slog.DiscardHandler))
@@ -474,7 +503,9 @@ func redactNativeQualityError(err error, apiKeys ...string) error {
 
 func TestRedactNativeQualityErrorRemovesExactAPIKey(t *testing.T) {
 	const key = "native-quality-secret-sentinel"
+
 	err := redactNativeQualityError(fmt.Errorf("request failed with %s", key), key)
+
 	if err == nil || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "[REDACTED]") {
 		t.Fatalf("redacted error = %v", err)
 	}

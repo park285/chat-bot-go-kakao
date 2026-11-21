@@ -13,7 +13,6 @@ import (
 	"os"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go"
@@ -21,13 +20,19 @@ import (
 )
 
 func main() {
-	var targetURL string
-	var caFile string
-	var serverName string
-	var transportName string
-	var duration time.Duration
-	var concurrency int
-	var timeout time.Duration
+	os.Exit(run())
+}
+
+func run() int {
+	var (
+		targetURL     string
+		caFile        string
+		serverName    string
+		transportName string
+		duration      time.Duration
+		concurrency   int
+		timeout       time.Duration
+	)
 
 	flag.StringVar(&targetURL, "url", "", "HTTP/3 URL to GET")
 	flag.StringVar(&caFile, "ca", "", "PEM CA file")
@@ -41,9 +46,11 @@ func main() {
 	if targetURL == "" {
 		fatalf("-url is required")
 	}
+
 	if concurrency <= 0 {
 		fatalf("-concurrency must be positive")
 	}
+
 	if duration <= 0 {
 		fatalf("-duration must be positive")
 	}
@@ -58,92 +65,116 @@ func main() {
 		Timeout:   timeout,
 	}
 
-	stopCtx, stopCancel := context.WithTimeout(context.Background(), duration)
+	ctx := context.Background()
+	stopCtx, stopCancel := context.WithTimeout(ctx, duration)
+
 	defer stopCancel()
 
-	var okCount atomic.Int64
-	var failCount atomic.Int64
-	var statusFailures atomic.Int64
-	var bytesRead atomic.Int64
-	var firstErr atomic.Value
-	var latMu sync.Mutex
-	latencies := make([]time.Duration, 0, concurrency*128)
+	results := loadResults{latencies: make([]time.Duration, 0, concurrency*128)}
 
 	var wg sync.WaitGroup
+
 	for range concurrency {
 		wg.Go(func() {
-			for {
-				select {
-				case <-stopCtx.Done():
-					return
-				default:
-				}
-
-				start := time.Now()
-				reqCtx, cancel := context.WithTimeout(context.Background(), timeout)
-				req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetURL, nil)
-				if err != nil {
-					cancel()
-					failCount.Add(1)
-					storeFirstErr(&firstErr, err)
-					continue
-				}
-
-				resp, err := client.Do(req)
-				elapsed := time.Since(start)
-				if err != nil {
-					cancel()
-					failCount.Add(1)
-					storeFirstErr(&firstErr, err)
-					continue
-				}
-
-				n, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-				_ = resp.Body.Close()
-				cancel()
-				if readErr != nil {
-					failCount.Add(1)
-					storeFirstErr(&firstErr, readErr)
-					continue
-				}
-				if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-					statusFailures.Add(1)
-					failCount.Add(1)
-					storeFirstErr(&firstErr, fmt.Errorf("status %d", resp.StatusCode))
-					continue
-				}
-
-				bytesRead.Add(n)
-				okCount.Add(1)
-				latMu.Lock()
-				latencies = append(latencies, elapsed)
-				latMu.Unlock()
+			for stopCtx.Err() == nil {
+				results.record(measureRequest(ctx, client, targetURL, timeout))
 			}
 		})
 	}
 
 	wg.Wait()
 
-	latMu.Lock()
-	slices.Sort(latencies)
-	summary := latencySummary(latencies)
-	latMu.Unlock()
+	results.printSummary(transportName, targetURL, duration, concurrency)
 
-	totalOK := okCount.Load()
-	totalFail := failCount.Load()
-	total := totalOK + totalFail
+	if len(results.latencies) == 0 || results.failCount > 0 {
+		return 1
+	}
+
+	return 0
+}
+
+type loadResults struct {
+	mu             sync.Mutex
+	latencies      []time.Duration
+	bytesRead      int64
+	failCount      int
+	statusFailures int
+	firstErr       error
+}
+
+type measurement struct {
+	latency   time.Duration
+	bytesRead int64
+	status    int
+}
+
+func (r *loadResults) printSummary(transportName, targetURL string, duration time.Duration, concurrency int) {
+	slices.Sort(r.latencies)
+
+	summary := latencySummary(r.latencies)
+	totalOK := len(r.latencies)
 	rps := float64(totalOK) / duration.Seconds()
 
 	fmt.Printf("transport=%s url=%s duration=%s concurrency=%d total=%d ok=%d fail=%d status_fail=%d rps=%.2f bytes=%d\n",
-		transportName, targetURL, duration, concurrency, total, totalOK, totalFail, statusFailures.Load(), rps, bytesRead.Load())
+		transportName, targetURL, duration, concurrency, totalOK+r.failCount, totalOK, r.failCount, r.statusFailures, rps, r.bytesRead)
 	fmt.Printf("latency min=%s p50=%s p95=%s p99=%s max=%s\n",
 		summary.min, summary.p50, summary.p95, summary.p99, summary.max)
-	if v := firstErr.Load(); v != nil {
-		fmt.Printf("first_error=%v\n", v)
+
+	if r.firstErr != nil {
+		fmt.Printf("first_error=%v\n", r.firstErr)
 	}
-	if totalOK == 0 || totalFail > 0 {
-		os.Exit(1)
+}
+
+func (r *loadResults) record(m measurement, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if err == nil && (m.status < http.StatusOK || m.status >= http.StatusMultipleChoices) {
+		r.statusFailures++
+
+		err = fmt.Errorf("status %d", m.status)
 	}
+
+	if err != nil {
+		r.failCount++
+		if r.firstErr == nil {
+			r.firstErr = err
+		}
+
+		return
+	}
+
+	r.bytesRead += m.bytesRead
+
+	r.latencies = append(r.latencies, m.latency)
+}
+
+func measureRequest(ctx context.Context, client *http.Client, url string, timeout time.Duration) (measurement, error) {
+	start := time.Now()
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
+
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil) //nolint:gocritic // quic-go는 본문이 nil일 때만 측정 경로에서 송신 고루틴과 8 KiB 버퍼를 생략한다.
+	if err != nil {
+		return measurement{}, fmt.Errorf("create request: %w", err)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return measurement{}, err
+	}
+
+	elapsed := time.Since(start)
+
+	defer resp.Body.Close()
+
+	n, err := io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return measurement{}, fmt.Errorf("read response: %w", err)
+	}
+
+	return measurement{latency: elapsed, bytesRead: n, status: resp.StatusCode}, nil
 }
 
 func buildTransport(name, caFile, serverName string) (http.RoundTripper, io.Closer) {
@@ -152,6 +183,7 @@ func buildTransport(name, caFile, serverName string) (http.RoundTripper, io.Clos
 		if caFile == "" {
 			fatalf("-ca is required for h3")
 		}
+
 		roots := loadCertPool(caFile)
 		transport := &http3.Transport{
 			TLSClientConfig: &tls.Config{
@@ -163,28 +195,40 @@ func buildTransport(name, caFile, serverName string) (http.RoundTripper, io.Clos
 				InitialPacketSize: 1200,
 			},
 		}
+
 		return transport, transport
 	case "http1", "http":
-		transport := http.DefaultTransport.(*http.Transport).Clone()
+		base, ok := http.DefaultTransport.(*http.Transport)
+		if !ok {
+			fatalf("unexpected default HTTP transport: %T", http.DefaultTransport)
+		}
+
+		transport := base.Clone()
 		protocols := new(http.Protocols)
 		protocols.SetHTTP1(true)
+
 		transport.Protocols = protocols
+
 		return transport, nil
 	default:
 		fatalf("unsupported transport: %s", name)
+
 		return nil, nil
 	}
 }
 
 func loadCertPool(caFile string) *x509.CertPool {
 	roots := x509.NewCertPool()
-	pemBytes, err := os.ReadFile(caFile)
+
+	pemBytes, err := os.ReadFile(caFile) // #nosec G304 -- CA 파일 경로는 호출자가 -ca 인자로 직접 지정한다.
 	if err != nil {
 		fatalf("read ca: %v", err)
 	}
+
 	if !roots.AppendCertsFromPEM(pemBytes) {
 		fatalf("ca file has no PEM certificates")
 	}
+
 	return roots
 }
 
@@ -200,6 +244,7 @@ func latencySummary(latencies []time.Duration) latencyStats {
 	if len(latencies) == 0 {
 		return latencyStats{}
 	}
+
 	return latencyStats{
 		min: latencies[0],
 		p50: percentile(latencies, 0.50),
@@ -213,15 +258,10 @@ func percentile(sorted []time.Duration, p float64) time.Duration {
 	if len(sorted) == 0 {
 		return 0
 	}
-	index := int(float64(len(sorted)-1) * p)
-	return sorted[index]
-}
 
-func storeFirstErr(target *atomic.Value, err error) {
-	if err == nil || target.Load() != nil {
-		return
-	}
-	target.Store(err)
+	index := int(float64(len(sorted)-1) * p)
+
+	return sorted[index]
 }
 
 func fatalf(format string, args ...any) {

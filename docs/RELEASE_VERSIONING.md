@@ -36,12 +36,11 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
   실행하지 않습니다.
   모듈 정합성은 DB 기동·전체 분석 전에, 빌드 lint는 session race 전에 실행해 실패를 일찍
   드러냅니다. 빌드 검증 시작 전 기존 바이너리를 제거하는 계약은 유지합니다.
-- golangci-lint는 자체 기본 분석 캐시를 사용합니다. 저장소별 캐시 경로·디렉터리 생성 코드는
-  두지 않으며, 명시한 `GOLANGCI_LINT_CACHE`는 도구가 그대로 적용합니다.
+- 공용 lint 매트릭스는 빌드 구성별로 `GOCACHE` 아래에 Go 빌드 캐시와 golangci-lint 분석 캐시를 분리합니다.
 - GitHub Actions의 `ci`는 `main` 대상 PR과 수동 실행에서 돌며, 그 `fast-gate`가 `main` ruleset의 required check입니다.
   `security`는 수동 실행 전용입니다. `ci`는 shell 구문·gofmt만 검사하므로 Go 의존성
   캐시를 복원·저장하지 않습니다. shell 구문을 먼저 검사해 오류가 있으면 Go 준비 전에
-  중단합니다. `security`는 Go만 준비해 govulncheck를 실행합니다.
+  중단합니다. `security`는 Go와 Python을 준비하고 로컬 pre-push와 같은 경로로 govulncheck를 실행합니다.
 - SQL 검사는 `go run ./scripts/check-sql.go` 한 경로에서 migration 번호·위험한 `SET NOT NULL`,
   runtime SQL의 DDL·공유 inbox 직접 쓰기를 확인합니다. SQL 자산은 하위 디렉터리와
   `.sql.tpl`까지 순회하고, 인라인 Go 문자열·리터럴 연결은 표준 `go/parser`·`strconv.Unquote`로

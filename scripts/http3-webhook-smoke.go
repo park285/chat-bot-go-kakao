@@ -4,9 +4,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -21,12 +23,21 @@ import (
 )
 
 func main() {
-	var targetURL string
-	var caFile string
-	var serverName string
-	var tokenEnv string
-	var messageID string
-	var timeout time.Duration
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	var (
+		targetURL  string
+		caFile     string
+		serverName string
+		tokenEnv   string
+		messageID  string
+		timeout    time.Duration
+	)
 
 	flag.StringVar(&targetURL, "url", "https://127.0.0.1:31001/webhook/iris", "HTTP/3 webhook URL")
 	flag.StringVar(&caFile, "ca", "", "PEM CA file")
@@ -37,47 +48,33 @@ func main() {
 	flag.Parse()
 
 	if caFile == "" {
-		fatalf("-ca is required")
+		return errors.New("-ca is required")
 	}
+
 	token := strings.TrimSpace(os.Getenv(tokenEnv))
 	if token == "" {
-		fatalf("%s is required", tokenEnv)
+		return fmt.Errorf("%s is required", tokenEnv)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
 	if err != nil {
-		fatalf("read stdin: %v", err)
-	}
-	if len(bytes.TrimSpace(body)) == 0 {
-		fatalf("stdin JSON body is required")
+		return fmt.Errorf("read stdin: %w", err)
 	}
 
-	var payload struct {
-		MessageID string `json:"messageId"`
+	messageID, err = webhookMessageID(body, messageID)
+	if err != nil {
+		return err
 	}
-
-	if err := jsonv2.Unmarshal(body, &payload); err != nil {
-		fatalf("stdin must be valid JSON with a string messageId")
-	}
-
-	bodyMessageID := strings.TrimSpace(payload.MessageID)
-	if bodyMessageID == "" {
-		fatalf("stdin JSON messageId is required")
-	}
-
-	if messageID != "" && strings.TrimSpace(messageID) != bodyMessageID {
-		fatalf("-message-id must match stdin JSON messageId")
-	}
-
-	messageID = bodyMessageID
 
 	roots := x509.NewCertPool()
-	caPEM, err := os.ReadFile(caFile)
+
+	caPEM, err := os.ReadFile(caFile) // #nosec G304 -- CA 파일 경로는 호출자가 -ca 인자로 직접 지정한다.
 	if err != nil {
-		fatalf("read ca: %v", err)
+		return fmt.Errorf("read ca: %w", err)
 	}
+
 	if !roots.AppendCertsFromPEM(caPEM) {
-		fatalf("ca file has no PEM certificates")
+		return errors.New("ca file has no PEM certificates")
 	}
 
 	transport := &http3.Transport{
@@ -90,36 +87,72 @@ func main() {
 			InitialPacketSize: 1200,
 		},
 	}
-	defer func() { _ = transport.Close() }()
+
+	defer func() {
+		if closeErr := transport.Close(); closeErr != nil {
+			fmt.Fprintf(os.Stderr, "close HTTP/3 transport: %v\n", closeErr)
+		}
+	}()
 
 	client := &http.Client{Transport: transport, Timeout: timeout}
-	req, err := http.NewRequest(http.MethodPost, targetURL, bytes.NewReader(body))
+
+	return sendWebhook(context.Background(), client, targetURL, messageID, token, body)
+}
+
+func sendWebhook(ctx context.Context, client *http.Client, targetURL, messageID, token string, body []byte) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(body))
 	if err != nil {
-		fatalf("create request: %v", err)
+		return fmt.Errorf("create request: %w", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Iris-Message-Id", messageID)
-	if err := webhooksign.SignRequest(req, token, body); err != nil {
-		fatalf("sign request: %v", err)
+
+	if err = webhooksign.SignRequest(req, token, body); err != nil {
+		return fmt.Errorf("sign request: %w", err)
 	}
 
 	resp, err := client.Do(req)
 	if err != nil {
-		fatalf("POST webhook over HTTP/3: %v", err)
+		return fmt.Errorf("POST webhook over HTTP/3: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if err != nil {
-		fatalf("read response: %v", err)
+		return fmt.Errorf("read response: %w", err)
 	}
+
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		fatalf("POST webhook status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+		return fmt.Errorf("POST webhook status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(respBody)))
 	}
+
 	fmt.Printf("HTTP/3 webhook ok: status=%d message_id=%s body=%s\n", resp.StatusCode, messageID, strings.TrimSpace(string(respBody)))
+
+	return nil
 }
 
-func fatalf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, format+"\n", args...)
-	os.Exit(1)
+func webhookMessageID(body []byte, requested string) (string, error) {
+	if len(bytes.TrimSpace(body)) == 0 {
+		return "", errors.New("stdin JSON body is required")
+	}
+
+	var payload struct {
+		MessageID string `json:"messageId"`
+	}
+
+	if err := jsonv2.Unmarshal(body, &payload); err != nil {
+		return "", errors.New("stdin must be valid JSON with a string messageId")
+	}
+
+	id := strings.TrimSpace(payload.MessageID)
+	if id == "" {
+		return "", errors.New("stdin JSON messageId is required")
+	}
+
+	if requested != "" && strings.TrimSpace(requested) != id {
+		return "", errors.New("-message-id must match stdin JSON messageId")
+	}
+
+	return id, nil
 }
