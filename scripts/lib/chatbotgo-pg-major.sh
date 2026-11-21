@@ -8,7 +8,7 @@ CHATBOTGO_PG_MAJOR_DIR=""
 CHATBOTGO_PG_MAJOR_GLOBALS=""
 
 chatbotgo_pg_major_psql() {
-  podman exec -i chatbotgo-postgres psql \
+  podman exec -i ${PGOPTIONS:+-e PGOPTIONS} chatbotgo-postgres psql \
     --username postgres \
     --dbname chatbot \
     --no-psqlrc \
@@ -20,19 +20,9 @@ chatbotgo_pg_major_psql() {
     --quiet "$@"
 }
 
-chatbotgo_pg_major_preflight() {
-  local source version size avail unit volume_status=0
+chatbotgo_pg_major_require_source() {
+  local source version volume_status=0
 
-  if [[ -z "$CURRENT_BOT_IMAGE_ID" ]]; then
-    echo "[chatbotgo-redeploy] --pg-major-upgrade requires an existing deployment" >&2
-    exit 1
-  fi
-  for unit in chatbotgo-postgres.service admin-dashboard-ingress-firewall.service; do
-    if ! systemctl is-active --quiet "$unit"; then
-      echo "[chatbotgo-redeploy] --pg-major-upgrade requires active ${unit}" >&2
-      exit 1
-    fi
-  done
   source="$(podman inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' chatbotgo-postgres)"
   if [[ -z "$source" || "$source" == "$CHATBOTGO_POSTGRES_VOLUME" ]]; then
     echo "[chatbotgo-redeploy] running chatbotgo-postgres must use a volume other than ${CHATBOTGO_POSTGRES_VOLUME}; observed: ${source:-none}" >&2
@@ -48,6 +38,23 @@ chatbotgo_pg_major_preflight() {
     echo "[chatbotgo-redeploy] --pg-major-upgrade supports PostgreSQL 18 sources only; observed server_version_num=${version:-unknown}" >&2
     exit 1
   fi
+  echo "[chatbotgo-redeploy] PostgreSQL major upgrade source: server_version_num=${version}, ${source} -> ${CHATBOTGO_POSTGRES_VOLUME}"
+}
+
+chatbotgo_pg_major_preflight() {
+  local size avail unit
+
+  if [[ -z "$CURRENT_BOT_IMAGE_ID" ]]; then
+    echo "[chatbotgo-redeploy] --pg-major-upgrade requires an existing deployment" >&2
+    exit 1
+  fi
+  for unit in chatbotgo-postgres.service admin-dashboard-ingress-firewall.service; do
+    if ! systemctl is-active --quiet "$unit"; then
+      echo "[chatbotgo-redeploy] --pg-major-upgrade requires active ${unit}" >&2
+      exit 1
+    fi
+  done
+  chatbotgo_pg_major_require_source
   size="$(chatbotgo_pg_major_psql <<<"SELECT pg_database_size('chatbot');")"
   avail="$(df --output=avail -B1 -- "$CHATBOTGO_STATE_DIR" | tail -n 1 | tr -d ' ')"
   if [[ ! "$size" =~ ^[0-9]+$ || ! "$avail" =~ ^[0-9]+$ ]] || (( avail < size * 3 )); then
@@ -59,7 +66,6 @@ chatbotgo_pg_major_preflight() {
     echo "[chatbotgo-redeploy] cluster role inventory cannot be carried to the new cluster; writer was not stopped" >&2
     exit 1
   fi
-  echo "[chatbotgo-redeploy] PostgreSQL major upgrade preflight: server_version_num=${version}, ${source} -> ${CHATBOTGO_POSTGRES_VOLUME}"
 }
 
 chatbotgo_pg_major_abort() {
@@ -94,6 +100,7 @@ chatbotgo_pg_major_begin() {
 }
 
 chatbotgo_pg_major_export() {
+  chatbotgo_pg_major_require_source
   log_step "PostgreSQL major upgrade: dump to ${CHATBOTGO_PG_MAJOR_DIR}"
   (
     umask 077
@@ -109,7 +116,7 @@ chatbotgo_pg_major_export() {
 
 chatbotgo_pg_major_restore() {
   log_step "PostgreSQL major upgrade: roles, database settings and restore"
-  if ! chatbotgo_pg_major_psql --single-transaction <<<"$CHATBOTGO_PG_MAJOR_GLOBALS" >/dev/null; then
+  if ! PGOPTIONS='-c log_statement=none -c log_min_duration_statement=-1 -c log_min_error_statement=panic -c log_min_messages=panic -c pg_stat_statements.track=none' chatbotgo_pg_major_psql --single-transaction <<<"$CHATBOTGO_PG_MAJOR_GLOBALS" >/dev/null; then
     echo "[chatbotgo-redeploy] carrying cluster roles to the new cluster failed" >&2
     exit 1
   fi
@@ -125,6 +132,7 @@ chatbotgo_pg_major_restore() {
     exit 1
   fi
   echo "[chatbotgo-redeploy] restored cluster matches the source fingerprint"
+  chatbotgo_pg_major_psql <<<'ANALYZE;'
 }
 
 chatbotgo_pg_major_finish() {

@@ -199,3 +199,21 @@ func TestChatbotgoPgMajorUpgradeRefusesUnsupportedSourcesBeforeWriterStop(t *tes
 		})
 	}
 }
+
+func TestChatbotgoPgMajorUpgradeRechecksSourceBeforeDump(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoPgMajorFixture(t)
+
+	output, err := f.pgMajorDeploy(t, "FAKE_TARGET_APPEARS_AT_POOLER_STOP=1")
+	events := f.events(t)
+
+	if err == nil || !strings.Contains(output, "already exists or cannot be confirmed") ||
+		!strings.Contains(output, "PostgreSQL major upgrade aborted") {
+		t.Fatalf("error = %v, want a source recheck abort\n%s", err, output)
+	}
+
+	if countChatbotgoFlowEvents(events, chatbotgoPgMajorDump) != 0 || !f.exists("bot-masked") {
+		t.Fatalf("source recheck must stop before pg_dump and keep the bot masked:\n%s", strings.Join(events, "\n"))
+	}
+}

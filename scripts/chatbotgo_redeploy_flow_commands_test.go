@@ -54,6 +54,7 @@ case "$1" in
     [[ ! -e "$s/bot-active" ]] || exit 94
     record "systemctl stop $unit"
     touch "$s/pgbouncer-stop-requested"
+    if [[ -n "${FAKE_TARGET_APPEARS_AT_POOLER_STOP:-}" ]]; then touch "$s/postgres-volume"; fi
     rm -f "$s/runtime-proof"
     if [[ -z "${FAKE_KEEP_POOLER:-}" ]]; then rm -f "$s/pgbouncer-active"; fi ;;
   mask)
