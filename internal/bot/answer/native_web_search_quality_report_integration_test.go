@@ -18,10 +18,10 @@ func TestNativeQualityFailuresSeparatesContractAndSemanticVerdicts(t *testing.T)
 		contractFailure bool
 		qualityFailure  bool
 	}{
-		{name: "pass", report: nativeQualityReport{ContractPassed: true, QualityVerdict: "PASS"}},
-		{name: "semantic fail", report: nativeQualityReport{ContractPassed: true, QualityVerdict: "FAIL"}, qualityFailure: true},
+		{name: "pass", report: nativeQualityReport{ContractPassed: true, QualityVerdict: nativeQualityPass}},
+		{name: "semantic fail", report: nativeQualityReport{ContractPassed: true, QualityVerdict: nativeQualityFail}, qualityFailure: true},
 		{name: "contract fail", report: nativeQualityReport{QualityVerdict: "NOT_EVALUATED"}, contractFailure: true},
-		{name: "contract fail with stale semantic fail", report: nativeQualityReport{QualityVerdict: "FAIL"}, contractFailure: true},
+		{name: "contract fail with stale semantic fail", report: nativeQualityReport{QualityVerdict: nativeQualityFail}, contractFailure: true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -50,9 +50,11 @@ func TestRecordNativeQualityAnswerRejectsFailedCompletionText(t *testing.T) {
 		ai.CompletionResult{Text: "protected prompt material"},
 		completionErr,
 	)
+
 	if !errors.Is(err, completionErr) {
 		t.Fatalf("recordNativeQualityAnswer() error = %v, want %v", err, completionErr)
 	}
+
 	if report.Answer != "" || report.AnswerBytes != 0 {
 		t.Fatalf("failed completion text was recorded: answer=%q bytes=%d", report.Answer, report.AnswerBytes)
 	}
@@ -69,6 +71,7 @@ func TestRecordNativeQualityAnswerStoresSuccessfulCompletionText(t *testing.T) {
 	); err != nil {
 		t.Fatalf("recordNativeQualityAnswer() error = %v", err)
 	}
+
 	if report.Answer != "safe answer" || report.AnswerBytes != len("safe answer") {
 		t.Fatalf("successful completion text = (%q, %d)", report.Answer, report.AnswerBytes)
 	}
@@ -86,6 +89,7 @@ func TestRecordNativeQualityAnswerExtractsStructuredBodyAndCitationCount(t *test
 	if err := recordNativeQualityAnswer(&report, result, nil); err != nil {
 		t.Fatalf("recordNativeQualityAnswer() error = %v", err)
 	}
+
 	if report.Answer != "검증된 본문" || report.AnswerCitationCount != 1 || report.AnswerSourceCandidateCount != 1 {
 		t.Fatalf("structured answer report = %#v", report)
 	}

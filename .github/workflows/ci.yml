@@ -1,9 +1,5 @@
 name: ci
 
-# 이 workflow는 main PR의 required check(durable-fast 예외)이자 수동 실행용 secret-free smoke gate다.
-# 실제 push 차단용 full lint/build/test, race, canonical binary build, govulncheck는
-# 로컬 pre-push gate가 책임진다.
-
 on:
   pull_request:
     branches:
@@ -26,7 +22,7 @@ jobs:
         shell: bash
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
@@ -34,7 +30,7 @@ jobs:
         run: find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
 
       - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: go.mod
           cache: false

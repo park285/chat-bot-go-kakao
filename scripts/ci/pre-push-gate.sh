@@ -1,18 +1,43 @@
 #!/usr/bin/env bash
+GOLANGCI_LINT_VERSION="v2.15.0"
+GOVULNCHECK_VERSION="v1.9.0"
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  return 0
+fi
+
 set -euo pipefail
+unset CDPATH
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-GOVULNCHECK_VERSION="v1.9.0"
 DEFAULT_DB_TEST_IMAGE="docker.io/library/postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
 DEFAULT_VALKEY_TEST_IMAGE="docker.io/valkey/valkey:9.1.3-alpine3.24@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b"
-source "${ROOT_DIR}/scripts/ci/lib/nilaway.sh"
-
 cd "${ROOT_DIR}"
 export GOWORK=off
+source scripts/lib/go-tooling.sh
+
+run_govulncheck() {
+  local binary
+  binary="$(resolve_go_tool govulncheck "$GOVULNCHECK_VERSION")" || return
+  echo "[pre-push] govulncheck ./..."
+  "$binary" ./...
+}
+
+if (( $# )); then
+  case "$*" in
+    --lint)
+      binary="$(resolve_go_tool golangci-lint "$GOLANGCI_LINT_VERSION")"
+      run_go_lint_matrix "$binary" "$GOLANGCI_LINT_VERSION"
+      exit
+      ;;
+    --govulncheck) run_govulncheck; exit ;;
+    *) echo "usage: $0 [--lint|--govulncheck]" >&2; exit 2 ;;
+  esac
+fi
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
 
+source scripts/ci/lib/nilaway.sh
 source scripts/ci/lib/ephemeral-postgres.sh
 source scripts/ci/lib/ephemeral-valkey.sh
 # shellcheck disable=SC2034 # ephemeral-postgres.sh의 cleanup_ephemeral_postgres가 읽는다.
@@ -128,19 +153,7 @@ echo "[pre-push] go test -race -count=1 (${#RACE_TEST_PARTITION[@]} pkgs)"
 go test -race -count=1 "${RACE_TEST_PARTITION[@]}"
 cleanup_ephemeral_postgres
 
-source scripts/lib/go-tooling.sh
-govulncheck_bin="$(go_bin_tool govulncheck "${GOVULNCHECK_VERSION}")"
-if [[ -z "${govulncheck_bin}" ]]; then
-  echo "[pre-push] installing govulncheck ${GOVULNCHECK_VERSION}"
-  go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
-  govulncheck_bin="$(go_bin_tool govulncheck "${GOVULNCHECK_VERSION}")"
-fi
-[[ -n "${govulncheck_bin}" ]] || {
-  echo "[pre-push] govulncheck >= ${GOVULNCHECK_VERSION} is required" >&2
-  exit 1
-}
-echo "[pre-push] govulncheck ./..."
-"${govulncheck_bin}" ./...
+run_govulncheck
 
 if [[ -f "${ROOT_DIR}/../go.work" ]]; then
   echo "[pre-push] workspace compatibility smoke (sibling HEAD)"

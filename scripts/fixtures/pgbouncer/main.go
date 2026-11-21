@@ -128,7 +128,6 @@ func leafFiles(root *os.Root, path string, cert, ca *x509.Certificate, caKey *ec
 		return fmt.Errorf("marshal fixture key: %w", err)
 	}
 
-	// 공개 인증서·디렉터리의 컨테이너 읽기 권한은 실행 스크립트가 별도로 부여한다.
 	if err = root.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create fixture TLS directory: %w", err)
 	}
@@ -271,7 +270,6 @@ func denied(ctx context.Context, label, host, role, database, generation, sslmod
 
 	rejected := pgErr.Code == "28000" || pgErr.Code == "28P01"
 	if pgErr.Code == "08P01" {
-		// PgBouncer의 공통 프로토콜 코드만으로 자원 거부를 인증 성공 증거로 삼지 않는다.
 		switch pgErr.Message {
 		case "SSL required", "no authentication method is found", "login rejected",
 			"SASL authentication failed", "password authentication failed", "no such user":
@@ -525,7 +523,6 @@ func main() {
 	defer cancel()
 
 	if err := run(ctx, os.Args[1:]); err != nil {
-		// 드라이버 오류에는 단계명·SQLSTATE만 보존하고 접속 문자열·서버 원문은 출력하지 않는다.
 		fmt.Fprintln(os.Stderr, "FAIL:", err)
 		os.Exit(1)
 	}

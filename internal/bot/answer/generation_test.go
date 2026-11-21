@@ -53,7 +53,7 @@ func TestExecuteGeneratePreservesCanonicalInstructionAndDataRoles(t *testing.T) 
 		func(_ context.Context, got []ai.Message) (ai.CompletionResult, error) {
 			assert.Equal(t, wantMessages, got)
 
-			return ai.CompletionResult{Text: "answer"}, nil
+			return ai.CompletionResult{Text: testAnswerText}, nil
 		},
 	)
 
