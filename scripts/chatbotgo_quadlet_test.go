@@ -278,8 +278,8 @@ podman() {
         '{{.Id}}|localhost/iris-stack-postgres:'*) printf '%s\n' "$fixture_pg" ;;
         '{{.Id}}|'*) return 125 ;;
         '{{.Os}}/{{.Architecture}}|'*) printf '%s\n' "${FIXTURE_PLATFORM:-linux/arm64}" ;;
-        *org.opencontainers.image.revision*) printf '%s\n' "${FIXTURE_REVISION:-4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b}" ;;
-        *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.3 ;;
+        *org.opencontainers.image.revision*) printf '%s\n' "${FIXTURE_REVISION:-5e9b9b1f8bccd56da16b0b762439da37d678ec56}" ;;
+        *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.4 ;;
         *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
         *) return 98 ;;
       esac ;;
@@ -300,14 +300,14 @@ func TestChatbotgoImageBindingAndPostgresTransitionGuard(t *testing.T) {
 		{name: "candidate bound with prefix", script: "resolve_and_bind_chatbotgo_candidate_image\n[[ $CHATBOTGO_CANDIDATE_IMAGE_ID == sha256:$fixture_bot ]]\n"},
 		{name: "candidate wrong platform", script: "FIXTURE_PLATFORM=linux/amd64\nresolve_and_bind_chatbotgo_candidate_image\n", wantError: "does not match target linux/arm64"},
 		{name: "reviewed postgres bound", script: "bind_verified_postgres_candidate\n[[ $POSTGRES_IMAGE_ID == sha256:$fixture_pg ]]\n"},
-		{name: "postgres mutable override", script: "POSTGRES_IMAGE=postgres:18.6-alpine\nbind_verified_postgres_candidate\n", wantError: "reviewed local build or one name@sha256 digest"},
+		{name: "postgres mutable override", script: "POSTGRES_IMAGE=postgres:19.0-alpine\nbind_verified_postgres_candidate\n", wantError: "reviewed local build or one name@sha256 digest"},
 		{name: "postgres provenance", script: "FIXTURE_REVISION=other\nbind_verified_postgres_candidate\n", wantError: "provenance mismatch"},
 		{name: "postgres wrong platform", script: "FIXTURE_PLATFORM=linux/amd64\nbind_verified_postgres_candidate\n", wantError: "does not match target linux/arm64"},
 		{name: "fresh host", script: "POSTGRES_IMAGE_ID=sha256:$fixture_bot\nguard_postgres_image_transition\n"},
 		{name: "same running image", script: "FIXTURE_CONTAINER=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_pg\nguard_postgres_image_transition\n"},
 		{name: "different running image", script: "FIXTURE_CONTAINER=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_bot\nguard_postgres_image_transition\n", wantError: "image transition pending"},
 		{name: "approved swap", script: "FIXTURE_CONTAINER=1\nALLOW_PG_IMAGE_SWAP=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_bot\nguard_postgres_image_transition\n"},
-		{name: "volume without container", script: "FIXTURE_VOLUME=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_pg\nguard_postgres_image_transition\n", wantError: "absent-container-with-chat-bot-go-kakao_pgdata18"},
+		{name: "volume without container", script: "FIXTURE_VOLUME=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_pg\nguard_postgres_image_transition\n", wantError: "absent-container-with-chat-bot-go-kakao_pgdata19"},
 		{name: "running bot image check", script: "fixture_running=$fixture_bot\nCHATBOTGO_CANDIDATE_IMAGE_ID=sha256:$fixture_bot\nverify_running_chatbotgo_candidate_image chatbotgo-bot\n"},
 		{name: "running bot other image", script: "CHATBOTGO_CANDIDATE_IMAGE_ID=sha256:$fixture_bot\nverify_running_chatbotgo_candidate_image chatbotgo-bot\n", wantError: "differs from the bound candidate"},
 	} {

@@ -45,10 +45,16 @@ case "$1" in
       *) exit 1 ;;
     esac ;;
   stop)
+    if [[ "$unit" == chatbotgo-postgres.service ]]; then
+      record "systemctl stop $unit"
+      rm -f "$s/postgres-active"
+      exit 0
+    fi
     [[ "$unit" == chatbotgo-pgbouncer.service ]] || exit 99
     [[ ! -e "$s/bot-active" ]] || exit 94
     record "systemctl stop $unit"
     touch "$s/pgbouncer-stop-requested"
+    if [[ -n "${FAKE_TARGET_APPEARS_AT_POOLER_STOP:-}" ]]; then touch "$s/postgres-volume"; fi
     rm -f "$s/runtime-proof"
     if [[ -z "${FAKE_KEEP_POOLER:-}" ]]; then rm -f "$s/pgbouncer-active"; fi ;;
   mask)
@@ -147,8 +153,8 @@ case "$1" in
       '{{.Os}}/{{.Architecture}}')
         if [[ "$id" == "$FAKE_POOLER_ID" ]]; then printf '%s\n' "${FAKE_POOLER_PLATFORM:-$FAKE_PLATFORM}"
         else printf '%s\n' "$FAKE_PLATFORM"; fi ;;
-      *org.opencontainers.image.revision*) printf '%s\n' 4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b ;;
-      *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.3 ;;
+      *org.opencontainers.image.revision*) printf '%s\n' 5e9b9b1f8bccd56da16b0b762439da37d678ec56 ;;
+      *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.4 ;;
       *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
       *org.opencontainers.image.title*) printf '%s\n' "${FAKE_POOLER_TITLE:-iris-stack-pgbouncer}" ;;
       *org.opencontainers.image.version*) printf '%s\n' 1.26.1-guc1 ;;
@@ -205,7 +211,7 @@ case "$1" in
     fi
     if [[ $4 == '{{.ID}}' ]]; then printf '%064d\n' "$id"
     else printf '%064d chat-bot-go-kakao_default bridge %s 1 172.24.0.0/16 172.24.0.1 false\n' "$id" "$iface"; fi ;;
-  volume) [[ "$3" == chat-bot-go-kakao_pgdata18 && -e "$s/postgres-volume" ]] ;;
+  volume) [[ "$3" == chat-bot-go-kakao_pgdata19 && -e "$s/postgres-volume" ]] ;;
   secret)
     if [[ $2 == inspect ]]; then echo abcdef0123456789012345678; else cat >"$s/secret-$4"; fi ;;
   run)
@@ -236,6 +242,13 @@ case "$1" in
     fi
     if [[ "$2" == -i ]]; then
       sql="$(cat)"
+      if [[ "$*" == *" pg_restore "* && -n "${FAKE_RESTORE_FAIL:-}" ]]; then exit 1; fi
+      if [[ "$sql" == *server_version_num* ]]; then printf '%s\n' "${FAKE_SERVER_VERSION_NUM:-190000}"; fi
+      if [[ "$sql" == *pg_database_size* ]]; then printf '1000\n'; fi
+      if [[ "$sql" == *pg_catalog.pg_sequences* ]]; then
+        if [[ -n "${FAKE_FINGERPRINT_DRIFT:-}" && -e "$s/fingerprint-seen" ]]; then printf 'drift\n'; fi
+        touch "$s/fingerprint-seen"
+      fi
       if [[ "$*" == 'exec -i chatbotgo-postgres /bin/sh -s' ]]; then
         [[ -e "$s/pgbouncer-active" && ! -e "$s/bot-active" && $sql == *PGSSLMODE=verify-full* ]]
         touch "$s/runtime-proof"

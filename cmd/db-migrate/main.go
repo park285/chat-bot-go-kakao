@@ -61,7 +61,7 @@ func dispatchMigrationCommand(ctx context.Context, args []string) error {
 			return err
 		}
 
-		log.Print("verified installed runtime: frontend TLS/SCRAM, PostgreSQL 18 TLS/SCRAM, read-only runtime session")
+		log.Print("verified installed runtime: frontend TLS/SCRAM, PostgreSQL 19 TLS/SCRAM, read-only runtime session")
 
 		return nil
 	default:

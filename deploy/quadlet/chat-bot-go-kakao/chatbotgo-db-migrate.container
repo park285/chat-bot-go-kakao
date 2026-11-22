@@ -1,4 +1,4 @@
-# 재배포 순서: 사전 검사 -> writer 정지 -> postgres healthy·롤 정합 -> PG18 계약 -> 이 migration -> bot 재생성.
+# 재배포 순서: 사전 검사 -> writer 정지 -> postgres healthy·롤 정합 -> PG19 계약 -> 이 migration -> bot 재생성.
 # helper만 systemctl start로 실행한다. 결과를 모르는 실행은 재시도하지 않는다.
 [Unit]
 Description=ChatBotGo schema migration

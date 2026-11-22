@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-CHATBOTGO_POSTGRES_OWNED_REF='localhost/iris-stack-postgres:18.6-gosu-4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b'
-CHATBOTGO_POSTGRES_VOLUME=chat-bot-go-kakao_pgdata18
+CHATBOTGO_POSTGRES_OWNED_REF='localhost/iris-stack-postgres:19.0-gosu-5e9b9b1f8bccd56da16b0b762439da37d678ec56'
+CHATBOTGO_POSTGRES_VOLUME=chat-bot-go-kakao_pgdata19
 
 chatbotgo_image_id() {
   local id
@@ -52,8 +52,8 @@ bind_verified_postgres_candidate() {
     revision="$(podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_id" 2>/dev/null || true)"
     toolchain="$(podman image inspect --format '{{index .Config.Labels "io.hololive.gosu.toolchain"}}' "$image_id" 2>/dev/null || true)"
     source="$(podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$image_id" 2>/dev/null || true)"
-    if [[ "$revision" != 4a64b7bc340e17e828288d2dcefb7f6dd0ffdc8b ||
-          "$toolchain" != go1.27.3 || "$source" != https://github.com/park285/hololive-bot ]]; then
+    if [[ "$revision" != 5e9b9b1f8bccd56da16b0b762439da37d678ec56 ||
+          "$toolchain" != go1.27.4 || "$source" != https://github.com/park285/hololive-bot ]]; then
       echo "[chatbotgo-redeploy] source-built PostgreSQL image provenance mismatch" >&2
       return 1
     fi
@@ -61,6 +61,19 @@ bind_verified_postgres_candidate() {
   POSTGRES_IMAGE_ID="$image_id"
   export POSTGRES_IMAGE_ID
   echo "[chatbotgo-redeploy] PostgreSQL image identity bound: $POSTGRES_IMAGE_ID"
+}
+
+require_chatbotgo_postgres_volume() {
+  local status=0
+
+  [[ -n "$CURRENT_BOT_IMAGE_ID" ]] && (( INFRA_ONLY == 0 )) || return 0
+  podman volume exists "$CHATBOTGO_POSTGRES_VOLUME" || status=$?
+  case "$status" in
+    0) return 0 ;;
+    1) echo "[chatbotgo-redeploy] existing installation has no ${CHATBOTGO_POSTGRES_VOLUME} volume; an empty cluster would replace its data. Use --pg-major-upgrade" >&2 ;;
+    *) echo "[chatbotgo-redeploy] cannot confirm PostgreSQL volume ${CHATBOTGO_POSTGRES_VOLUME}; refusing redeploy" >&2 ;;
+  esac
+  return 1
 }
 
 guard_postgres_image_transition() {
@@ -86,7 +99,7 @@ guard_postgres_image_transition() {
   fi
 
   echo "[chatbotgo-redeploy] postgres image transition pending: running=${current}, target=${POSTGRES_IMAGE_ID}" >&2
-  echo "[chatbotgo-redeploy] refusing to recreate postgres; verify the data volume matches the target version (major upgrades need dump->restore), then re-run with ALLOW_PG_IMAGE_SWAP=1" >&2
+  echo "[chatbotgo-redeploy] refusing to recreate postgres; verify the data volume matches the target version, then re-run with ALLOW_PG_IMAGE_SWAP=1 (major upgrades use --pg-major-upgrade)" >&2
   return 1
 }
 

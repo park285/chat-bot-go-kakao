@@ -145,7 +145,7 @@ write_chatbotgo_state_file() {
 chatbotgo_postgres_config_digest() {
   local file
   {
-    for file in chatbotgo-postgres.container chatbotgo.network chatbotgo-pgdata18.volume; do
+    for file in chatbotgo-postgres.container chatbotgo.network chatbotgo-pgdata19.volume; do
       printf '%s\0' "$file"
       cat -- "${CHATBOTGO_QUADLET_SOURCE_DIR}/${file}"
     done

@@ -10,6 +10,7 @@ FOLLOW_LOGS=0
 APP_ONLY=0
 INSTALLED_APP_ONLY=0
 INFRA_ONLY=0
+PG_MAJOR_UPGRADE=0
 RESUME_ACTIVATION=""
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"
 export CHATBOTGO_IMAGE_REF="${CHATBOTGO_IMAGE_REF:-localhost/chat-bot-go-kakao-chatbotgo-bot:local}"
@@ -61,7 +62,7 @@ Usage: sudo scripts/chatbotgo-redeploy.sh [options]
 
 rootful Podman + Quadlet(/etc/containers/systemd/chat-bot-go-kakao) 배포다.
 순서: candidate provenance·platform 검증 → Quadlet 설치 → DB transport·AI 사전 검사 → bot 정지
-→ postgres healthy·롤 정합·PG18 계약 → pooler healthy·runtime 인증 → 직접 migration → bot 재생성·이미지 확인.
+→ postgres healthy·롤 정합·PG19 계약 → pooler healthy·runtime 인증 → 직접 migration → bot 재생성·이미지 확인.
 
 Options:
   --no-build       기존 이미지(localhost/chat-bot-go-kakao-chatbotgo-bot:local)를 재사용
@@ -69,6 +70,7 @@ Options:
   --installed-app-only  기존 설치와 원장 head를 보존하는 앱 교체(--no-build, 별도 후보 checkout)
   --infra-only     writer가 없는 호스트에서 postgres·pooler·인증까지만 준비(bot은 mask 유지)
   --resume-activation ID  현재 boot의 성공한 migration invocation으로 차단된 bot만 기동(--no-build 필수)
+  --pg-major-upgrade  PostgreSQL 18 클러스터를 새 볼륨의 19 클러스터로 dump/restore하고 지문이 같을 때만 설치를 확정
   --no-cache       layer cache 없이 이미지 재빌드
   --follow-logs    배포 성공 후 bot journal follow
   -h, --help       도움말
@@ -133,18 +135,18 @@ log_step() {
   printf '\n[chatbotgo-redeploy] %s\n' "$1"
 }
 
-run_postgres18_runtime_contract() {
-  local contract_sql="$ROOT_DIR/scripts/db/maintenance/pg18-runtime-contract.sql"
+run_postgres19_runtime_contract() {
+  local contract_sql="$ROOT_DIR/scripts/db/maintenance/pg19-runtime-contract.sql"
 
   if [[ ! -f "$contract_sql" || -L "$contract_sql" ]]; then
-    echo "[chatbotgo-redeploy] PostgreSQL 18 runtime contract must be a checked-in regular file: $contract_sql" >&2
+    echo "[chatbotgo-redeploy] PostgreSQL 19 runtime contract must be a checked-in regular file: $contract_sql" >&2
     return 1
   fi
 
   if ! podman exec -i chatbotgo-postgres sh -c \
     'exec psql --username postgres --dbname "$POSTGRES_DB" --no-psqlrc --set=ON_ERROR_STOP=1' \
     < "$contract_sql"; then
-    echo "[chatbotgo-redeploy] PostgreSQL 18 runtime contract failed; refusing redeploy" >&2
+    echo "[chatbotgo-redeploy] PostgreSQL 19 runtime contract failed; refusing redeploy" >&2
     return 1
   fi
 }
@@ -161,8 +163,8 @@ verify_postgres_runtime_role() {
 reconcile_postgres_roles() {
   log_step "reconciling PostgreSQL runtime and migration roles"
   podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh
-  log_step "PostgreSQL 18 runtime contract preflight"
-  run_postgres18_runtime_contract
+  log_step "PostgreSQL 19 runtime contract preflight"
+  run_postgres19_runtime_contract
 }
 
 restore_chatbotgo_install_on_failure() {
@@ -363,6 +365,7 @@ while (($# > 0)); do
     --app-only) APP_ONLY=1 ;;
     --installed-app-only) INSTALLED_APP_ONLY=1 ;;
     --infra-only) INFRA_ONLY=1 ;;
+    --pg-major-upgrade) PG_MAJOR_UPGRADE=1 ;;
     --resume-activation)
       if [[ -n "$RESUME_ACTIVATION" || ! "${2:-}" =~ ^[0-9a-f]{32}$ ]]; then
         echo "[chatbotgo-redeploy] --resume-activation requires one lowercase hex32 migration invocation ID" >&2
@@ -388,6 +391,10 @@ if (( INSTALLED_APP_ONLY )) && { (( BUILD_IMAGE || BUILD_NO_CACHE || APP_ONLY ||
 fi
 if (( APP_ONLY == 1 )) && (( BUILD_IMAGE == 1 || BUILD_NO_CACHE == 1 || INFRA_ONLY == 1 )); then
   echo "[chatbotgo-redeploy] --app-only requires --no-build and cannot be combined with --infra-only" >&2
+  exit 1
+fi
+if (( PG_MAJOR_UPGRADE )) && { (( APP_ONLY || INSTALLED_APP_ONLY || INFRA_ONLY )) || [[ -n "$RESUME_ACTIVATION" ]]; }; then
+  echo "[chatbotgo-redeploy] --pg-major-upgrade cannot be combined with app-only, installed-app, infra-only or resume modes" >&2
   exit 1
 fi
 if [[ -n "$RESUME_ACTIVATION" ]] && (( BUILD_IMAGE || BUILD_NO_CACHE || APP_ONLY || INFRA_ONLY || FOLLOW_LOGS )); then
@@ -420,6 +427,10 @@ fi
 if [[ -e "$CHATBOTGO_STATE_DIR/installed-app.pending" || -L "$CHATBOTGO_STATE_DIR/installed-app.pending" ||
       -e "$CHATBOTGO_STATE_DIR/installed-app.transition" || -L "$CHATBOTGO_STATE_DIR/installed-app.transition" ]]; then
   echo "[chatbotgo-redeploy] unresolved installed-app attempt; keep the hold and inspect its receipt" >&2
+  exit 1
+fi
+if [[ -e "$CHATBOTGO_STATE_DIR/.pg-major.pending" || -L "$CHATBOTGO_STATE_DIR/.pg-major.pending" ]]; then
+  echo "[chatbotgo-redeploy] unresolved PostgreSQL major upgrade recorded in $CHATBOTGO_STATE_DIR/.pg-major.pending; inspect it before any deployment" >&2
   exit 1
 fi
 
@@ -532,7 +543,13 @@ if (( APP_ONLY == 1 )); then
 else
   log_step "checking PostgreSQL image transition"
   bind_verified_postgres_candidate
-  guard_postgres_image_transition
+  if (( PG_MAJOR_UPGRADE )); then
+    . "$ROOT_DIR/scripts/lib/chatbotgo-pg-major.sh"
+    chatbotgo_pg_major_preflight
+  else
+    require_chatbotgo_postgres_volume
+    guard_postgres_image_transition
+  fi
   CHATBOTGO_POSTGRES_CONFIG_DIGEST="$(chatbotgo_postgres_config_digest)"
 fi
 
@@ -565,7 +582,11 @@ reload_chatbotgo_quadlet_units
 
 run_chatbotgo_candidate_preflights
 
-commit_chatbotgo_install
+if (( PG_MAJOR_UPGRADE )); then
+  chatbotgo_pg_major_begin
+else
+  commit_chatbotgo_install
+fi
 log_step "stopping chatbotgo before application replacement"
 stop_chatbotgo_writer
 write_chatbotgo_state "${CURRENT_BOT_IMAGE_ID:-$CHATBOTGO_CANDIDATE_IMAGE_ID}"
@@ -579,10 +600,16 @@ if (( APP_ONLY == 0 )); then
     echo "[chatbotgo-redeploy] PgBouncer stop is unconfirmed; refusing to reset SCRAM credentials" >&2
     exit 1
   fi
+  if (( PG_MAJOR_UPGRADE )); then chatbotgo_pg_major_export; fi
   log_step "applying PostgreSQL configuration"
   store_chatbotgo_postgres_secrets
   ensure_chatbotgo_postgres
   reconcile_postgres_roles
+  if (( PG_MAJOR_UPGRADE )); then
+    chatbotgo_pg_major_restore
+    commit_chatbotgo_install
+    chatbotgo_pg_major_finish
+  fi
   activate_chatbotgo_pgbouncer_config
   preserve_previous_chatbotgo_install
   start_chatbotgo_service_healthy chatbotgo-pgbouncer.service chatbotgo-pgbouncer start

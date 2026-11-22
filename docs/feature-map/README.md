@@ -4,7 +4,7 @@
 
 ## 시작 조건
 
-저장소 루트에서 [드라이버](../../scripts/verify/chatbotgo-runtime.sh)를 실행한다. Go 1.27.4와 캐시된 의존성, 사용 가능한 로컬 Podman, `openssl`, `jq`가 필요하다. Podman 저장소에 `scripts/ci/pre-push-gate.sh`와 같은 digest의 PostgreSQL 18.6 및 Valkey 9.1.3 이미지가 있어야 한다. 없으면 실패하며 다른 DB나 이미지를 선택하지 않는다.
+저장소 루트에서 [드라이버](../../scripts/verify/chatbotgo-runtime.sh)를 실행한다. Go 1.27.4와 캐시된 의존성, 사용 가능한 로컬 Podman, `openssl`, `jq`가 필요하다. Podman 저장소에 `scripts/ci/pre-push-gate.sh`와 같은 digest의 PostgreSQL 19.0 및 Valkey 9.1.3 이미지가 있어야 한다. 없으면 실패하며 다른 DB나 이미지를 선택하지 않는다.
 
 매번 비공개 `/tmp` 작업 영역, `c1-chatbotgo-`로 시작하는 새 내부 브리지와 두 컨테이너, 새 토큰·TLS 인증서를 만든다. PostgreSQL·Valkey·봇·대역은 그 실행의 네트워크 네임스페이스에서만 loopback을 사용한다. 호스트에 포트를 공개하지 않으며 SQL 재조회는 그 PG 컨테이너의 유닉스 소켓으로 한다. `.env`, `kimi.env`, 운영 CA·키·세션을 넘기지 않는다.
 
