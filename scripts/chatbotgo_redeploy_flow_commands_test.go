@@ -153,7 +153,7 @@ case "$1" in
       '{{.Os}}/{{.Architecture}}')
         if [[ "$id" == "$FAKE_POOLER_ID" ]]; then printf '%s\n' "${FAKE_POOLER_PLATFORM:-$FAKE_PLATFORM}"
         else printf '%s\n' "$FAKE_PLATFORM"; fi ;;
-      *org.opencontainers.image.revision*) printf '%s\n' bb353a7364528c67350c1eae7a6d7699cae4c8cf ;;
+      *org.opencontainers.image.revision*) printf '%s\n' 5e9b9b1f8bccd56da16b0b762439da37d678ec56 ;;
       *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.4 ;;
       *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
       *org.opencontainers.image.title*) printf '%s\n' "${FAKE_POOLER_TITLE:-iris-stack-pgbouncer}" ;;

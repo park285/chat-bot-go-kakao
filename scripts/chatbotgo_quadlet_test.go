@@ -278,7 +278,7 @@ podman() {
         '{{.Id}}|localhost/iris-stack-postgres:'*) printf '%s\n' "$fixture_pg" ;;
         '{{.Id}}|'*) return 125 ;;
         '{{.Os}}/{{.Architecture}}|'*) printf '%s\n' "${FIXTURE_PLATFORM:-linux/arm64}" ;;
-        *org.opencontainers.image.revision*) printf '%s\n' "${FIXTURE_REVISION:-bb353a7364528c67350c1eae7a6d7699cae4c8cf}" ;;
+        *org.opencontainers.image.revision*) printf '%s\n' "${FIXTURE_REVISION:-5e9b9b1f8bccd56da16b0b762439da37d678ec56}" ;;
         *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.4 ;;
         *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
         *) return 98 ;;

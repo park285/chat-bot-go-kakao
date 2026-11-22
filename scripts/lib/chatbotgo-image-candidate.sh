@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-CHATBOTGO_POSTGRES_OWNED_REF='localhost/iris-stack-postgres:19.0-gosu-bb353a7364528c67350c1eae7a6d7699cae4c8cf'
+CHATBOTGO_POSTGRES_OWNED_REF='localhost/iris-stack-postgres:19.0-gosu-5e9b9b1f8bccd56da16b0b762439da37d678ec56'
 CHATBOTGO_POSTGRES_VOLUME=chat-bot-go-kakao_pgdata19
 
 chatbotgo_image_id() {
@@ -52,7 +52,7 @@ bind_verified_postgres_candidate() {
     revision="$(podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_id" 2>/dev/null || true)"
     toolchain="$(podman image inspect --format '{{index .Config.Labels "io.hololive.gosu.toolchain"}}' "$image_id" 2>/dev/null || true)"
     source="$(podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$image_id" 2>/dev/null || true)"
-    if [[ "$revision" != bb353a7364528c67350c1eae7a6d7699cae4c8cf ||
+    if [[ "$revision" != 5e9b9b1f8bccd56da16b0b762439da37d678ec56 ||
           "$toolchain" != go1.27.4 || "$source" != https://github.com/park285/hololive-bot ]]; then
       echo "[chatbotgo-redeploy] source-built PostgreSQL image provenance mismatch" >&2
       return 1
