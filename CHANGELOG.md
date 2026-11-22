@@ -7,6 +7,9 @@
 ## 미출시
 
 - 의존성을 최신 안정판으로 올렸습니다. `anthropic-sdk-go`를 v2.13.0으로 옮겨 마지막 메시지에 이미지를 붙일 때 user·assistant 메시지 내용을 직접 갱신하고, SDK가 API 키를 `Authorization: Bearer` 헤더로 보냅니다. YAML 파서는 `go.yaml.in/yaml/v4` v4.0.0, `google.golang.org/api` v0.316.0, `openai-go/v3` v3.105.0 등 Go 모듈과 빌드·실행 기반 이미지(golang 1.27.4-trixie, distroless static-debian13) digest, Dockerfile 프런트엔드 1.29.0, `actions/setup-python` v7.1.0, govulncheck 핀 v1.10.0을 갱신했습니다.
+- Valkey 클라이언트가 TLS 1.3만 씁니다. Valkey HA 서버가 이미 `tls-protocols "TLSv1.3"`만 받으므로 운영 동작은 같고, TLS 1.2까지 내려가던 클라이언트 설정을 서버와 맞췄습니다.
+- **PostgreSQL 직접 연결:** 내부 `chatbotgo-pgbouncer`를 없앴습니다. runtime도 migration처럼 `postgres:5432`에 verify-full TLS로 직접 연결하고, transport 사전 검사는 두 자격을 role(`chatbot_runtime`, `chatbot_migrator`)로 구분합니다. HBA는 runtime SCRAM을 `chatbotgo.network`(`172.24.0.0/16`)에서만 받고, init script는 pooler 인증 DB·role·lookup 함수를 더 만들지 않습니다. 배포 helper는 pooler 설정·이미지 검사 대신 두 pool 합계가 29 이하인지 확인하며, 이전 pooler가 실행 중이면 role 재설정 전에 정지를 확인합니다. Quadlet이 바뀌므로 전환은 전체 재배포로만 할 수 있습니다. 운영자는 재배포 전에 `/etc/stack-secrets/chatbotgo/bot.env`의 `DATABASE_URL`을 `postgres:5432`로 바꿔야 합니다. 남은 `/var/lib/chat-bot-go-kakao/pgbouncer*`, `/etc/stack-secrets/chatbotgo/pgbouncer`, 데이터베이스 `chatbot_auth`, role `chatbot_pgbouncer_auth`는 승인 후 따로 정리합니다.
+
 ## r1.0.0 - 2026-11-22
 
 - 새 기준선의 스키마 스냅샷 golden(`internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql`)과 그 비교 시험을 제거했습니다. 스냅샷 SQL은 유지하며 계보 검증은 legacy를 고정 commit의 golden과, 같은 실행의 다른 DB를 fresh 스냅샷과 비교합니다. 운영 catalog 대조의 기준은 운영과 같은 major에서 새로 만든 DB의 스냅샷입니다. 적용 SQL 원문 고정(`applied_migrations.sha256`)은 그대로입니다.

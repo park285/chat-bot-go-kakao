@@ -15,7 +15,7 @@ installed_mcs_policy() {
 installed_generate_units() {
   local attempt=$1 unit level policy="$1/quadlet-policy"
   mkdir -- "$policy" || return 1
-  for unit in chatbotgo-{postgres,pgbouncer,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
+  for unit in chatbotgo-{postgres,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
     level=$(installed_mcs_policy "$unit") || return 1
     mkdir -- "$policy/$unit.container.d" || return 1
     printf '[Container]\nSecurityLabelLevel=%s\n' "$level" >"$policy/$unit.container.d/50-mcs-level.conf" || return 1

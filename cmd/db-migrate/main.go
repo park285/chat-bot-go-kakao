@@ -99,7 +99,7 @@ func run(ctx context.Context, verifyOnly bool) (err error) {
 	}
 
 	if installed {
-		if !verifiedPeerTLS(conn, "postgres") {
+		if !verifiedPeerTLS(conn) {
 			return errors.New("installed migration TLS identity rejected")
 		}
 

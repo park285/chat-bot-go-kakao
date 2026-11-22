@@ -51,7 +51,7 @@ require_installed_app_source_trust() {
   version=$(<"$ROOT_DIR/VERSION")
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(chatbotgo_release_git cat-file -t "refs/tags/r$version") == tag ]]
   [[ $(chatbotgo_release_git rev-parse "refs/tags/r$version^{commit}") == "$(chatbotgo_release_git rev-parse HEAD)" ]]
-  for path in VERSION scripts/chatbotgo-redeploy.sh scripts/lib/chatbotgo-{runtime-env,build-metadata,image-candidate,quadlet,pgbouncer,installed-app,installed-writer,installed-probe,resume-activation}.sh; do
+  for path in VERSION scripts/chatbotgo-redeploy.sh scripts/lib/chatbotgo-{runtime-env,build-metadata,image-candidate,quadlet,installed-app,installed-writer,installed-probe,resume-activation}.sh; do
     chatbotgo_release_git cat-file blob "HEAD:$path" | cmp -s - "$ROOT_DIR/$path"
   done
 }
@@ -62,13 +62,13 @@ Usage: sudo scripts/chatbotgo-redeploy.sh [options]
 
 rootful Podman + Quadlet(/etc/containers/systemd/chat-bot-go-kakao) 배포다.
 순서: candidate provenance·platform 검증 → Quadlet 설치 → DB transport·AI 사전 검사 → bot 정지
-→ postgres healthy·롤 정합·PG19 계약 → pooler healthy·runtime 인증 → 직접 migration → bot 재생성·이미지 확인.
+→ postgres healthy·롤 정합·PG19 계약 → runtime 인증 → migration → bot 재생성·이미지 확인.
 
 Options:
   --no-build       기존 이미지(localhost/chat-bot-go-kakao-chatbotgo-bot:local)를 재사용
-  --app-only       검증된 기존 postgres·pooler/schema를 유지하고 bot만 교체(--no-build 필수)
+  --app-only       검증된 기존 postgres/schema를 유지하고 bot만 교체(--no-build 필수)
   --installed-app-only  기존 설치와 원장 head를 보존하는 앱 교체(--no-build, 별도 후보 checkout)
-  --infra-only     writer가 없는 호스트에서 postgres·pooler·인증까지만 준비(bot은 mask 유지)
+  --infra-only     writer가 없는 호스트에서 postgres·인증까지만 준비(bot은 mask 유지)
   --resume-activation ID  현재 boot의 성공한 migration invocation으로 차단된 bot만 기동(--no-build 필수)
   --pg-major-upgrade  PostgreSQL 18 클러스터를 새 볼륨의 19 클러스터로 dump/restore하고 지문이 같을 때만 설치를 확정
   --no-cache       layer cache 없이 이미지 재빌드
@@ -155,7 +155,7 @@ verify_postgres_runtime_role() {
   local -a args=(exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh)
   if (( INSTALLED_APP_ONLY )); then args=(exec -i chatbotgo-postgres /bin/sh -s); fi
   if ! podman "${args[@]}"; then
-    echo "[chatbotgo-redeploy] PostgreSQL runtime role check failed (pooled TLS authentication or pg_stat_statements); refusing redeploy" >&2
+    echo "[chatbotgo-redeploy] PostgreSQL runtime role check failed (TLS authentication or pg_stat_statements); refusing redeploy" >&2
     return 1
   fi
 }
@@ -214,8 +214,6 @@ render_chatbotgo_state() {
     "IRIS_PEER_IPV4=${IRIS_PEER_IPV4}"
     "POSTGRES_IMAGE=${POSTGRES_IMAGE_ID}"
     "CHATBOTGO_POSTGRES_CONFIG_DIGEST=${CHATBOTGO_POSTGRES_CONFIG_DIGEST}"
-    "PGBOUNCER_IMAGE=${PGBOUNCER_IMAGE_ID}"
-    "CHATBOTGO_PGBOUNCER_CONFIG_DIGEST=${CHATBOTGO_PGBOUNCER_CONFIG_DIGEST}"
     "CHATBOTGO_IMAGE=$1"
     "CHATBOTGO_CANDIDATE_IMAGE=$2"
   )
@@ -330,7 +328,6 @@ require_unchanged_chatbotgo_infra() {
     echo "[chatbotgo-redeploy] app-only cannot change the PostgreSQL configuration (unit sources or host values); run a full redeploy" >&2
     return 1
   fi
-  require_unchanged_chatbotgo_pgbouncer
 }
 
 run_chatbotgo_candidate_preflights() {
@@ -408,7 +405,6 @@ if (( INSTALLED_APP_ONLY )); then require_installed_app_source_trust; fi
 . "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-image-candidate.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-quadlet.sh"
-. "$ROOT_DIR/scripts/lib/chatbotgo-pgbouncer.sh"
 for command_name in podman systemctl journalctl go sha256sum flock; do
   require_command "$command_name"
 done
@@ -466,10 +462,7 @@ fi
 
 resolve_and_bind_chatbotgo_candidate_image
 render_chatbotgo_bot_interpolated_env
-bind_verified_pgbouncer_candidate
-render_chatbotgo_pgbouncer_config
-require_chatbotgo_pgbouncer_tls
-CHATBOTGO_PGBOUNCER_CONFIG_DIGEST="$(chatbotgo_pgbouncer_config_digest)"
+require_runtime_pool_budget
 if (( APP_ONLY == 0 )) && [[ -z "$RESUME_ACTIVATION" ]]; then
   check_chatbotgo_postgres_secrets
 fi
@@ -565,8 +558,6 @@ if [[ -n "$CURRENT_BOT_IMAGE_ID" ]]; then
   (
     POSTGRES_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" POSTGRES_IMAGE)"
     CHATBOTGO_POSTGRES_CONFIG_DIGEST="$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_POSTGRES_CONFIG_DIGEST)"
-    PGBOUNCER_IMAGE_ID="$(read_env_assignment "$CHATBOTGO_STATE_FILE" PGBOUNCER_IMAGE || printf '%s' "$PGBOUNCER_IMAGE_ID")"
-    CHATBOTGO_PGBOUNCER_CONFIG_DIGEST="$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_PGBOUNCER_CONFIG_DIGEST || printf '%s' "$CHATBOTGO_PGBOUNCER_CONFIG_DIGEST")"
     write_chatbotgo_state "$CURRENT_BOT_IMAGE_ID"
   )
 else
@@ -574,9 +565,6 @@ else
 fi
 rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"
 write_chatbotgo_bot_interpolated_env "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"
-if (( APP_ONLY == 0 )); then
-  stage_chatbotgo_pgbouncer_config
-fi
 store_chatbotgo_podman_secret "$CHATBOTGO_MIGRATION_URL_SECRET" "$CHATBOTGO_VALIDATED_MIGRATION_URL"
 reload_chatbotgo_quadlet_units
 
@@ -595,11 +583,7 @@ if (( INFRA_ONLY == 0 )); then
 fi
 
 if (( APP_ONLY == 0 )); then
-  systemctl stop chatbotgo-pgbouncer.service
-  if ! require_chatbotgo_container_stopped chatbotgo-pgbouncer; then
-    echo "[chatbotgo-redeploy] PgBouncer stop is unconfirmed; refusing to reset SCRAM credentials" >&2
-    exit 1
-  fi
+  retire_chatbotgo_pgbouncer
   if (( PG_MAJOR_UPGRADE )); then chatbotgo_pg_major_export; fi
   log_step "applying PostgreSQL configuration"
   store_chatbotgo_postgres_secrets
@@ -610,18 +594,12 @@ if (( APP_ONLY == 0 )); then
     commit_chatbotgo_install
     chatbotgo_pg_major_finish
   fi
-  activate_chatbotgo_pgbouncer_config
   preserve_previous_chatbotgo_install
-  start_chatbotgo_service_healthy chatbotgo-pgbouncer.service chatbotgo-pgbouncer start
-  if [[ "$(podman inspect --format '{{.Image}}' chatbotgo-pgbouncer)" != "${PGBOUNCER_IMAGE_ID#sha256:}" ]]; then
-    echo "[chatbotgo-redeploy] running PgBouncer differs from the bound immutable image" >&2
-    exit 1
-  fi
 fi
 verify_postgres_runtime_role
 
 if (( INFRA_ONLY == 1 )); then
-  log_step "--infra-only: PostgreSQL and PgBouncer are ready; bot remains masked"
+  log_step "--infra-only: PostgreSQL is ready; bot remains masked"
   exit 0
 fi
 

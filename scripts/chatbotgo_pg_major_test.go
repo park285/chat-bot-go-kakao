@@ -58,13 +58,11 @@ func TestChatbotgoPgMajorUpgradeRestoresIntoNewClusterBeforeBotRecreation(t *tes
 		"quadlet -dryrun",
 		"systemctl start chatbotgo-db-transport-preflight.service candidate="+newImage+" deployed="+oldImage,
 		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+oldImage,
-		"systemctl stop chatbotgo-pgbouncer.service",
 		chatbotgoPgMajorDump,
 		"systemctl stop chatbotgo-postgres.service",
 		"systemctl start chatbotgo-postgres.service",
 		chatbotgoPgMajorRoles,
 		chatbotgoPgMajorRestore,
-		"systemctl start chatbotgo-pgbouncer.service",
 		chatbotgoFlowMigrateStart+" candidate="+newImage+" deployed="+oldImage,
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+newImage,
@@ -114,7 +112,7 @@ func TestChatbotgoPgMajorUpgradeAbortKeepsPreviousUnitsAndBlocksLaterDeploys(t *
 			f.assertNoSecretExposure(t, output)
 
 			if countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 || countChatbotgoFlowEvents(events, "systemctl unmask") != 0 ||
-				!f.exists("bot-masked") || f.exists("postgres-active") || f.exists("pgbouncer-active") {
+				!f.exists("bot-masked") || f.exists("postgres-active") {
 				t.Fatalf("aborted upgrade must leave the bot masked, PostgreSQL stopped and migration unrun:\n%s", strings.Join(events, "\n"))
 			}
 
@@ -205,7 +203,7 @@ func TestChatbotgoPgMajorUpgradeRechecksSourceBeforeDump(t *testing.T) {
 
 	f := newChatbotgoPgMajorFixture(t)
 
-	output, err := f.pgMajorDeploy(t, "FAKE_TARGET_APPEARS_AT_POOLER_STOP=1")
+	output, err := f.pgMajorDeploy(t, "FAKE_TARGET_APPEARS_AT_WRITER_STOP=1")
 	events := f.events(t)
 
 	if err == nil || !strings.Contains(output, "already exists or cannot be confirmed") ||

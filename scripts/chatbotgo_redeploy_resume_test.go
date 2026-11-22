@@ -106,7 +106,7 @@ func assertChatbotgoResumeInfraUntouched(t *testing.T, events []string) {
 
 	for _, prefix := range []string{
 		"systemctl stop", "systemctl restart", "systemctl daemon-reload", "systemctl start chatbotgo-postgres.service",
-		"systemctl start chatbotgo-pgbouncer.service", chatbotgoFlowMigrateStart, "podman secret", "quadlet -dryrun",
+		chatbotgoFlowMigrateStart, "podman secret", "quadlet -dryrun",
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
 	} {
 		if countChatbotgoFlowEvents(events, prefix) != 0 {
@@ -219,9 +219,8 @@ func checkResumeInstall(t *testing.T, f *chatbotgoFlowFixture, args []string) {
 	t.Helper()
 
 	for _, path := range []string{
-		filepath.Join(f.fakeState, "postgres-image"), filepath.Join(f.fakeState, "pgbouncer-image"),
-		filepath.Join(f.fakeState, "postgres-label"), filepath.Join(f.fakeState, "pgbouncer-label"),
-		filepath.Join(f.quadletDir, "chatbotgo-bot.container"), filepath.Join(filepath.Dir(f.stateFile), "pgbouncer", "pgbouncer.ini"),
+		filepath.Join(f.fakeState, "postgres-image"), filepath.Join(f.fakeState, "postgres-label"),
+		filepath.Join(f.quadletDir, "chatbotgo-bot.container"),
 	} {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			prior := readTempTextFile(t, path)

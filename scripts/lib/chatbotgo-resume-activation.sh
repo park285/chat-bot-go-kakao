@@ -73,8 +73,8 @@ prepare_chatbotgo_activation_resume() {
   require_unchanged_chatbotgo_infra
   postgres_image="$(podman inspect --format '{{.Image}}' chatbotgo-postgres)"
   if [[ ! "$POSTGRES_IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ || "sha256:${postgres_image#sha256:}" != "$POSTGRES_IMAGE_ID" ]] ||
-    ! systemctl is-active --quiet chatbotgo-postgres.service || ! systemctl is-active --quiet chatbotgo-pgbouncer.service; then
-    echo "[chatbotgo-redeploy] resume requires active unchanged PostgreSQL and PgBouncer" >&2
+    ! systemctl is-active --quiet chatbotgo-postgres.service; then
+    echo "[chatbotgo-redeploy] resume requires active unchanged PostgreSQL" >&2
     return 1
   fi
 

@@ -54,14 +54,15 @@ case "$1" in
     [[ ! -e "$s/bot-active" ]] || exit 94
     record "systemctl stop $unit"
     touch "$s/pgbouncer-stop-requested"
-    if [[ -n "${FAKE_TARGET_APPEARS_AT_POOLER_STOP:-}" ]]; then touch "$s/postgres-volume"; fi
-    rm -f "$s/runtime-proof"
     if [[ -z "${FAKE_KEEP_POOLER:-}" ]]; then rm -f "$s/pgbouncer-active"; fi ;;
   mask)
     record "systemctl $* deployed=$(state CHATBOTGO_IMAGE)"
     if [[ -n "${FAKE_FAIL_ACTIVE_BOT_STOP:-}" && -e "$s/bot-active" ]]; then exit 24; fi
     touch "$s/bot-masked"
-    if [[ "$2" == --now ]]; then rm -f "$s/bot-active" "$s/runtime-proof"; fi ;;
+    if [[ "$2" == --now ]]; then
+      rm -f "$s/bot-active" "$s/runtime-proof"
+      if [[ -n "${FAKE_TARGET_APPEARS_AT_WRITER_STOP:-}" ]]; then touch "$s/postgres-volume"; fi
+    fi ;;
   unmask)
     record "systemctl $*"
     rm -f "$s/bot-masked"
@@ -76,15 +77,6 @@ case "$1" in
         state CHATBOTGO_POSTGRES_CONFIG_DIGEST >"$s/postgres-label"
         state POSTGRES_IMAGE >"$s/postgres-image"
         touch "$s/postgres-active" "$s/postgres-volume"
-        record "systemctl $1 $unit" ;;
-      chatbotgo-pgbouncer.service)
-        [[ -e "$s/roles-reconciled" && ! -e "$s/bot-active" ]] || exit 94
-        [[ "$unit" != "${FAKE_FAIL_UNIT:-}" ]] || exit 1
-        state CHATBOTGO_PGBOUNCER_CONFIG_DIGEST >"$s/pgbouncer-label"
-        state PGBOUNCER_IMAGE >"$s/pgbouncer-image"
-        cp "$(dirname "$FAKE_STATE_FILE")/pgbouncer/pgbouncer.ini" "$s/running-pgbouncer.ini"
-        touch "$s/pgbouncer-active"
-        rm -f "$s/pgbouncer-stop-requested"
         record "systemctl $1 $unit" ;;
       chatbotgo-bot.service)
         [[ -e "$s/runtime-proof" ]] || exit 94
@@ -143,21 +135,16 @@ case "$1" in
     case "$5" in
       localhost/chat-bot-go-kakao-chatbotgo-bot:local|"sha256:$FAKE_BOT_ID") id="$FAKE_BOT_ID" ;;
       localhost/iris-stack-postgres:*|"sha256:$FAKE_PG_ID") id="$FAKE_PG_ID" ;;
-      localhost/iris-stack-pgbouncer:1.26.1-guc1|"sha256:$FAKE_POOLER_ID") id="$FAKE_POOLER_ID" ;;
       "sha256:${FAKE_INCUMBENT_ID:-}") id="$FAKE_INCUMBENT_ID" ;;
       "sha256:${FAKE_MIGRATED_ID:-}") id="$FAKE_MIGRATED_ID" ;;
       *) exit 125 ;;
     esac
     case "$4" in
       '{{.Id}}') printf '%s\n' "$id" ;;
-      '{{.Os}}/{{.Architecture}}')
-        if [[ "$id" == "$FAKE_POOLER_ID" ]]; then printf '%s\n' "${FAKE_POOLER_PLATFORM:-$FAKE_PLATFORM}"
-        else printf '%s\n' "$FAKE_PLATFORM"; fi ;;
+      '{{.Os}}/{{.Architecture}}') printf '%s\n' "$FAKE_PLATFORM" ;;
       *org.opencontainers.image.revision*) printf '%s\n' 5e9b9b1f8bccd56da16b0b762439da37d678ec56 ;;
       *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.4 ;;
       *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
-      *org.opencontainers.image.title*) printf '%s\n' "${FAKE_POOLER_TITLE:-iris-stack-pgbouncer}" ;;
-      *org.opencontainers.image.version*) printf '%s\n' 1.26.1-guc1 ;;
       *) exit 98 ;;
     esac ;;
   inspect)
@@ -174,15 +161,12 @@ case "$1" in
       *'.Mounts'*)
         target=${3#*Destination \"}; target=${target%%\"*}
         awk -F'|' -v t="$target" '$1==t {print $2}' "$s/mounts" ;;
-      *io.iris.config-digest*'|chatbotgo-pgbouncer') cat "$s/pgbouncer-label" 2>/dev/null || true ;;
       *io.iris.config-digest*) cat "$s/postgres-label" 2>/dev/null || true ;;
       '{{.Image}}|chatbotgo-postgres') sed 's/^sha256://' "$s/postgres-image" ;;
       '{{.Image}}|chatbotgo-bot') sed 's/^sha256://' "$s/bot-image" ;;
       "{{.Image}}|$FAKE_BOT_ID") cut -c8- "$s/bot-image" ;;
       '{{.State.StartedAt}}|chatbotgo-bot') date -u --iso-8601=ns ;;
-      '{{.Image}}|chatbotgo-pgbouncer') sed 's/^sha256://' "$s/pgbouncer-image" ;;
       '{{.State.Status}}|'*) printf 'running\n' ;;
-      *.State.Health*'|chatbotgo-pgbouncer') [[ -e "$s/pgbouncer-active" ]] && printf 'healthy\n' || printf 'stopped\n' ;;
       *.State.Health*'|chatbotgo-bot') printf '%s\n' "${FAKE_BOT_HEALTH:-healthy}" ;;
       *.State.Health*'|chatbotgo-postgres') printf '%s\n' "${FAKE_POSTGRES_HEALTH:-healthy}" ;;
       *org.opencontainers.image.version*) printf '%s\n' "$VERSION" ;;
@@ -237,7 +221,7 @@ case "$1" in
       touch "$s/roles-reconciled"
     fi
     if [[ "$*" == *chatbotgo-postgres-runtime-check.sh* ]]; then
-      [[ -e "$s/pgbouncer-active" && ! -e "$s/bot-active" ]] || exit 94
+      [[ -e "$s/postgres-active" && ! -e "$s/pgbouncer-active" && ! -e "$s/bot-active" ]] || exit 94
       touch "$s/runtime-proof"
     fi
     if [[ "$2" == -i ]]; then
@@ -250,7 +234,7 @@ case "$1" in
         touch "$s/fingerprint-seen"
       fi
       if [[ "$*" == 'exec -i chatbotgo-postgres /bin/sh -s' ]]; then
-        [[ -e "$s/pgbouncer-active" && ! -e "$s/bot-active" && $sql == *PGSSLMODE=verify-full* ]]
+        [[ -e "$s/postgres-active" && ! -e "$s/pgbouncer-active" && ! -e "$s/bot-active" && $sql == *PGSSLMODE=verify-full* ]]
         touch "$s/runtime-proof"
       fi
       if [[ "${sql,,}" == *'from public.schema_migrations'* ]]; then

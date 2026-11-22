@@ -15,7 +15,6 @@ const (
 	chatbotgoFlowOldImage      = "1111111111111111111111111111111111111111111111111111111111111111"
 	chatbotgoFlowNewImage      = "2222222222222222222222222222222222222222222222222222222222222222"
 	chatbotgoFlowPostgresImage = "3333333333333333333333333333333333333333333333333333333333333333"
-	chatbotgoFlowPoolerImage   = "4444444444444444444444444444444444444444444444444444444444444444"
 	chatbotgoFlowBotService    = "chatbotgo-bot.service"
 	chatbotgoFlowMigrateStart  = "systemctl start chatbotgo-db-migrate.service"
 	chatbotgoFlowNoBuild       = "--no-build"
@@ -99,7 +98,6 @@ func newChatbotgoFlowFixture(t *testing.T) *chatbotgoFlowFixture {
 		"FAKE_QUADLET_DIR=" + f.quadletDir,
 		"FAKE_PLATFORM=linux/arm64",
 		"FAKE_PG_ID=" + chatbotgoFlowPostgresImage,
-		"FAKE_POOLER_ID=" + chatbotgoFlowPoolerImage,
 	}
 
 	return f
@@ -125,9 +123,6 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 		"require_runtime_secret_files() { :; }",
 	}, "\n")+"\n", 0o600)
 	writeChatbotgoFlowFile(t, filepath.Join(root, "scripts", "lib", "chatbotgo-build-metadata.sh"), chatbotgoFlowBuildMetadataStub, 0o600)
-	writeChatbotgoFlowFile(t, filepath.Join(root, "scripts", "lib", "chatbotgo-pgbouncer.sh"),
-		". "+shellQuote(filepath.Join(repo, "scripts", "lib", "chatbotgo-pgbouncer.sh"))+
-			"\nrequire_chatbotgo_pgbouncer_tls() { :; }\n", 0o600)
 
 	fake := filepath.Join(root, "fake-bin")
 
@@ -145,7 +140,7 @@ func writeChatbotgoFlowInputs(t *testing.T, root, secrets string) {
 	t.Helper()
 
 	writeChatbotgoFlowFile(t, filepath.Join(secrets, "bot.env"), strings.Join([]string{
-		"DATABASE_URL=postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?sslmode=verify-full",
+		"DATABASE_URL=postgres://chatbot_runtime@postgres:5432/chatbot?sslmode=verify-full",
 		"IRIS_BASE_URL=https://iris.example.test",
 		"IRIS_BOT_TOKEN=" + chatbotgoFlowSecrets["IRIS_BOT_TOKEN"],
 		"IRIS_WEBHOOK_TOKEN=" + chatbotgoFlowSecrets["IRIS_WEBHOOK_TOKEN"],
@@ -343,11 +338,9 @@ func TestChatbotgoRedeployFlowPreflightsBeforeInfrastructureOnFreshHost(t *testi
 		"systemctl daemon-reload",
 		"systemctl start chatbotgo-db-transport-preflight.service candidate="+image+" deployed="+image,
 		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+image,
-		"systemctl stop chatbotgo-pgbouncer.service",
 		"podman secret create --replace chatbotgo-postgres-password -",
 		"systemctl start chatbotgo-postgres.service",
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
-		"systemctl start chatbotgo-pgbouncer.service",
 		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
 		chatbotgoFlowMigrateStart+" candidate="+image+" deployed="+image,
 		"systemctl unmask "+chatbotgoFlowBotService,
@@ -390,10 +383,8 @@ func TestChatbotgoRedeployFlowStopsWriterBeforeMigrationAndSwitchesImageLast(t *
 		"systemctl start chatbotgo-db-migrate-preflight.service candidate="+newImage+" deployed="+oldImage,
 		"systemctl start chatbotgo-bot-preflight.service candidate="+newImage+" deployed="+oldImage,
 		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+oldImage,
-		"systemctl stop chatbotgo-pgbouncer.service",
 		"systemctl start chatbotgo-postgres.service (already active)",
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
-		"systemctl start chatbotgo-pgbouncer.service",
 		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
 		chatbotgoFlowMigrateStart+" candidate="+newImage+" deployed="+oldImage,
 		"systemctl unmask "+chatbotgoFlowBotService,
@@ -536,7 +527,6 @@ func TestChatbotgoRedeployFlowStopsBeforeMigrationWhenRuntimeRoleCheckFails(t *t
 
 	assertChatbotgoFlowOrder(t, events,
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
-		"systemctl start chatbotgo-pgbouncer.service",
 		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
 	)
 

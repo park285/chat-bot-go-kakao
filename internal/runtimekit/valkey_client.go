@@ -122,7 +122,7 @@ func valkeyDirectOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error) 
 }
 
 func valkeyTLSConfig(caFile string) (*tls.Config, error) {
-	transport := &tls.Config{MinVersion: tls.VersionTLS12}
+	transport := &tls.Config{MinVersion: tls.VersionTLS13}
 
 	if caFile == "" {
 		return transport, nil

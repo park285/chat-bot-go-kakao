@@ -16,7 +16,7 @@ func runChatbotgoDeployLibsOutput(t *testing.T, script string) (string, error) {
 	root := repoRoot(t)
 	prefix := "set -euo pipefail\nROOT_DIR=" + shellQuote(root) + "\n"
 
-	for _, lib := range []string{"chatbotgo-runtime-env.sh", "chatbotgo-image-candidate.sh", "chatbotgo-quadlet.sh", "chatbotgo-pgbouncer.sh"} {
+	for _, lib := range []string{"chatbotgo-runtime-env.sh", "chatbotgo-image-candidate.sh", "chatbotgo-quadlet.sh"} {
 		prefix += "source " + shellQuote(filepath.Join(root, "scripts", "lib", lib)) + "\n"
 	}
 
@@ -29,7 +29,7 @@ func runChatbotgoDeployLibsOutput(t *testing.T, script string) (string, error) {
 func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 	execStart := installChatbotgoQuadletFixture(t)
 
-	for _, unit := range []string{"postgres", "pgbouncer", "bot", "bot-preflight", "db-transport-preflight", "db-migrate", "db-migrate-preflight"} {
+	for _, unit := range []string{"postgres", "bot", "bot-preflight", "db-transport-preflight", "db-migrate", "db-migrate-preflight"} {
 		assertGeneratedArgs(t, execStart, "chatbotgo-"+unit+".service", []string{"--security-opt label=level:s0:c902,c903 "}, nil)
 	}
 
@@ -54,12 +54,6 @@ func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 
 	assertGeneratedArgs(t, execStart, "chatbotgo-postgres.service",
 		[]string{"--secret chatbotgo-postgres-password,type=env,target=POSTGRES_PASSWORD"}, []string{"--env-file"})
-
-	assertGeneratedArgs(t, execStart, "chatbotgo-pgbouncer.service", []string{
-		"--user 10001:10001", "--ip 172.24.255.254", "--read-only", "--cap-drop all",
-		"/etc/stack-secrets/chatbotgo/pgbouncer:/run/chatbotgo/pgbouncer:ro,idmap",
-		"/etc/stack-secrets/chatbotgo/certs/iris-ca.pem:/run/chatbotgo/certs/iris-ca.pem:ro,idmap",
-	}, []string{"--publish", "--secret", "--env-file", "bot.env", "/etc/stack-secrets/chatbotgo/secrets"})
 }
 
 func installChatbotgoQuadletFixture(t *testing.T) map[string]string {
@@ -85,7 +79,7 @@ func installChatbotgoQuadletFixture(t *testing.T) map[string]string {
 		"attempt="+shellQuote(t.TempDir())+"\n"+`
 install_chatbotgo_quadlet_units
 source "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
-for unit in chatbotgo-{postgres,pgbouncer,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
+for unit in chatbotgo-{postgres,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
   dir="${CHATBOTGO_QUADLET_DIR%/*}/$unit.container.d"
   install -d -m 0755 "$dir"
   printf '[Container]\nSecurityLabelLevel=s0:c902,c903\n' | install -m 0644 /dev/stdin "$dir/50-mcs-level.conf"
@@ -367,22 +361,23 @@ func TestChatbotgoWriterStopDistinguishesContainerPresence(t *testing.T) {
 	}
 }
 
-func TestChatbotgoPoolerCapacityUsesEffectiveBotEnvironment(t *testing.T) {
+func TestChatbotgoRuntimePoolBudgetUsesEffectiveBotEnvironment(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
 		name     string
 		metadata string
 		quota    string
-		want     string
+		accepted bool
 	}{
-		{name: "defaults", want: "13"},
-		{name: "overrides", metadata: "10", quota: "6", want: "17"},
-		{name: "atoi decimal and whitespace", metadata: " +008 ", quota: " 04 ", want: "13"},
-		{name: "blank uses defaults", metadata: " ", quota: "", want: "13"},
+		{name: "defaults", accepted: true},
+		{name: "overrides", metadata: "10", quota: "6", accepted: true},
+		{name: "atoi decimal and whitespace", metadata: " +008 ", quota: " 04 ", accepted: true},
+		{name: "blank uses defaults", metadata: " ", quota: "", accepted: true},
+		{name: "largest ordinary budget", metadata: "25", quota: "4", accepted: true},
 		{name: "control reserve missing", metadata: "1"},
 		{name: "invalid integer", metadata: "0x08"},
-		{name: "ordinary budget exhausted", metadata: "25", quota: "4"},
+		{name: "ordinary budget exhausted", metadata: "26", quota: "4"},
 		{name: "overflow", metadata: "999999999999999999999999999"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -394,30 +389,23 @@ func TestChatbotgoPoolerCapacityUsesEffectiveBotEnvironment(t *testing.T) {
 			output, err := runChatbotgoDeployLibsOutput(t,
 				"CHATBOTGO_BOT_ENV_FILE="+shellQuote(env)+"\n"+
 					"DATABASE_MAX_OPEN_CONNS=99\nDATABASE_QUOTA_MAX_OPEN_CONNS=99\n"+
-					"render_chatbotgo_pgbouncer_config\n"+
-					"printf '%s\\n' \"$CHATBOTGO_PGBOUNCER_CONFIG\" | awk '/^chatbot_runtime = / {sub(/.*=/, \"\"); print}'\n")
+					"require_runtime_pool_budget\n")
 
-			if tc.want == "" {
-				if err == nil {
-					t.Fatalf("invalid capacity accepted: %s", output)
-				}
-			} else if err != nil || strings.TrimSpace(output) != tc.want {
-				t.Fatalf("rendered backend capacity=%q err=%v, want %s", output, err, tc.want)
+			if (err == nil) != tc.accepted {
+				t.Fatalf("runtime pool budget err=%v, want accepted=%v: %s", err, tc.accepted, output)
 			}
 		})
 	}
 }
 
-func TestChatbotgoQuadletAppOnlyKeepsPoolerRecoveryGeneration(t *testing.T) {
+func TestChatbotgoQuadletAppOnlyKeepsRecoveryGeneration(t *testing.T) {
 	t.Parallel()
 
 	state := t.TempDir()
 
 	for path, contents := range map[string]string{
-		"quadlet.env":                      "GENERATION=second\n",
-		"bot.env":                          "DATABASE_MAX_OPEN_CONNS=12\n",
-		"pgbouncer/pgbouncer.ini":          "max_db_connections=17\n",
-		"pgbouncer.rollback/pgbouncer.ini": "max_db_connections=13\n",
+		"quadlet.env": "GENERATION=second\n",
+		"bot.env":     "DATABASE_MAX_OPEN_CONNS=12\n",
 	} {
 		target := filepath.Join(state, path)
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
@@ -442,10 +430,8 @@ preserve_previous_chatbotgo_install
 	}
 
 	for path, want := range map[string]string{
-		"quadlet.env.rollback":             "GENERATION=second\n",
-		"bot.env.rollback":                 "DATABASE_MAX_OPEN_CONNS=12\n",
-		"pgbouncer.rollback/pgbouncer.ini": "max_db_connections=17\n",
-		"pgbouncer/pgbouncer.ini":          "max_db_connections=17\n",
+		"quadlet.env.rollback": "GENERATION=second\n",
+		"bot.env.rollback":     "DATABASE_MAX_OPEN_CONNS=12\n",
 	} {
 		if got := readTempTextFile(t, filepath.Join(state, path)); got != want {
 			t.Fatalf("recovery input %s belongs to another generation: got %q want %q", path, got, want)

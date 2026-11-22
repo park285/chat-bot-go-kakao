@@ -3,7 +3,7 @@
 CHATBOTGO_PG_MAJOR_MARKER="${CHATBOTGO_STATE_DIR}/.pg-major.pending"
 CHATBOTGO_PG_MAJOR_SOURCE_MIN=180000
 CHATBOTGO_PG_MAJOR_SOURCE_MAX=189999
-CHATBOTGO_PG_MAJOR_BOOTSTRAP_ROLES=postgres,chatbot_runtime,chatbot_migrator,postgres_exporter,chatbot_pgbouncer_auth
+CHATBOTGO_PG_MAJOR_BOOTSTRAP_ROLES=postgres,chatbot_runtime,chatbot_migrator,postgres_exporter
 CHATBOTGO_PG_MAJOR_DIR=""
 CHATBOTGO_PG_MAJOR_GLOBALS=""
 
@@ -79,7 +79,7 @@ chatbotgo_pg_major_abort() {
   cat >&2 <<EOF
 [chatbotgo-redeploy] PostgreSQL major upgrade aborted. chatbotgo-postgres is stopped, chatbotgo-bot is masked and the previous units are installed.
 [chatbotgo-redeploy] The previous data volume was only read. The dump and fingerprints are kept in ${CHATBOTGO_PG_MAJOR_DIR}.
-[chatbotgo-redeploy] To resume on the previous cluster: systemctl start chatbotgo-postgres.service chatbotgo-pgbouncer.service, then systemctl unmask chatbotgo-bot.service and systemctl start chatbotgo-bot.service.
+[chatbotgo-redeploy] To resume on the previous cluster: systemctl start chatbotgo-postgres.service, then systemctl unmask chatbotgo-bot.service and systemctl start chatbotgo-bot.service.
 [chatbotgo-redeploy] Before retrying, inspect and remove the volume ${CHATBOTGO_POSTGRES_VOLUME} and ${CHATBOTGO_PG_MAJOR_MARKER}.
 EOF
   exit "$status"

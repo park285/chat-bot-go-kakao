@@ -10,7 +10,6 @@ CHATBOTGO_QUADLET_GENERATOR="${CHATBOTGO_QUADLET_GENERATOR:-/usr/libexec/podman/
 CHATBOTGO_INSTALL_PENDING=0
 CHATBOTGO_QUADLET_UNITS=(
   chatbotgo-postgres.service
-  chatbotgo-pgbouncer.service
   chatbotgo-db-transport-preflight.service
   chatbotgo-db-migrate-preflight.service
   chatbotgo-bot-preflight.service
@@ -217,9 +216,6 @@ keep_previous_chatbotgo_host_files() {
   if [[ ! -e "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.previous" && -e "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" ]]; then
     cp -p -- "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.previous"
   fi
-  if [[ ! -e "${CHATBOTGO_STATE_DIR}/pgbouncer.previous" && -d "${CHATBOTGO_STATE_DIR}/pgbouncer" ]]; then
-    cp -a -- "${CHATBOTGO_STATE_DIR}/pgbouncer" "${CHATBOTGO_STATE_DIR}/pgbouncer.previous"
-  fi
 }
 
 restore_previous_chatbotgo_install() {
@@ -233,7 +229,6 @@ restore_previous_chatbotgo_install() {
     mv -- "$previous" "$CHATBOTGO_QUADLET_DIR" || return 1
   fi
   rm -f -- "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate" || return 1
-  rm -rf -- "${CHATBOTGO_STATE_DIR}/pgbouncer.candidate" || return 1
   if [[ -e "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.previous" ]]; then
     mv -f -- "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.previous" "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" || return 1
   fi
@@ -254,7 +249,7 @@ preserve_previous_chatbotgo_install() {
       mv -- "$previous" "${previous}.rollback"
     fi
   fi
-  for item in "$CHATBOTGO_STATE_FILE" "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" "${CHATBOTGO_STATE_DIR}/pgbouncer"; do
+  for item in "$CHATBOTGO_STATE_FILE" "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE"; do
     if [[ -e "${item}.previous" ]]; then
       if [[ "${CHATBOTGO_RETAIN_ROLLBACK:-0}" == 1 && -e "${item}.rollback" ]]; then
         rm -rf -- "${item}.previous"
@@ -360,6 +355,16 @@ ensure_chatbotgo_postgres() {
     fi
   fi
   start_chatbotgo_service_healthy chatbotgo-postgres.service chatbotgo-postgres start
+}
+
+retire_chatbotgo_pgbouncer() {
+  if systemctl is-active --quiet chatbotgo-pgbouncer.service; then
+    systemctl stop chatbotgo-pgbouncer.service
+  fi
+  if ! require_chatbotgo_container_stopped chatbotgo-pgbouncer; then
+    echo "[chatbotgo-redeploy] retired PgBouncer stop is unconfirmed; refusing to reset SCRAM credentials" >&2
+    return 1
+  fi
 }
 
 require_chatbotgo_container_stopped() {

@@ -126,7 +126,31 @@ func TestValkeyAddressAndServerName(t *testing.T) {
 	}
 }
 
+func TestValkeyClientRejectsTLS12OnlyServer(t *testing.T) {
+	t.Parallel()
+
+	server, caFile := newTLSValkeyTestServerWithMaxVersion(t, tls.VersionTLS12)
+
+	client, err := NewValkeyClient(config.ValkeyConfig{
+		ValkeyURL: "rediss://" + server.Addr(), ValkeyDisableCache: true, ValkeyTLSCAFile: caFile,
+	})
+	if client != nil {
+		client.Close()
+		t.Fatal("TLS 1.2 Valkey connection was accepted")
+	}
+
+	if err == nil || server.CommandCount() != 0 {
+		t.Fatalf("client reached a TLS 1.2 server: %v", err)
+	}
+}
+
 func newTLSValkeyTestServer(t *testing.T) (*miniredis.Miniredis, string) {
+	t.Helper()
+
+	return newTLSValkeyTestServerWithMaxVersion(t, tls.VersionTLS13)
+}
+
+func newTLSValkeyTestServerWithMaxVersion(t *testing.T, maxVersion uint16) (*miniredis.Miniredis, string) {
 	t.Helper()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -150,6 +174,7 @@ func newTLSValkeyTestServer(t *testing.T) (*miniredis.Miniredis, string) {
 	server := miniredis.NewMiniRedis()
 	if err := server.StartTLS(&tls.Config{
 		MinVersion:   tls.VersionTLS12,
+		MaxVersion:   maxVersion,
 		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 	}); err != nil {
 		t.Fatal(err)
