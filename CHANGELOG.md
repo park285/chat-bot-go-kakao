@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- 의존성을 최신 안정판으로 올렸습니다. `anthropic-sdk-go`를 v2.13.0으로 옮겨 마지막 메시지에 이미지를 붙일 때 user·assistant 메시지 내용을 직접 갱신하고, SDK가 API 키를 `Authorization: Bearer` 헤더로 보냅니다. YAML 파서는 `go.yaml.in/yaml/v4` v4.0.0, `google.golang.org/api` v0.316.0, `openai-go/v3` v3.105.0 등 Go 모듈과 빌드·실행 기반 이미지(golang 1.27.4-trixie, distroless static-debian13) digest, `actions/setup-python` v7.1.0, govulncheck 핀 v1.10.0을 갱신했습니다.
 ## r1.0.0 - 2026-11-22
 
 - 새 기준선의 스키마 스냅샷 golden(`internal/storage/dbmigrate/testdata/schema_snapshot.golden.sql`)과 그 비교 시험을 제거했습니다. 스냅샷 SQL은 유지하며 계보 검증은 legacy를 고정 commit의 golden과, 같은 실행의 다른 DB를 fresh 스냅샷과 비교합니다. 운영 catalog 대조의 기준은 운영과 같은 major에서 새로 만든 DB의 스냅샷입니다. 적용 SQL 원문 고정(`applied_migrations.sha256`)은 그대로입니다.

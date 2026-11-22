@@ -44,7 +44,7 @@ func newTestServer(t *testing.T, status int, contentType, body string) (*Client,
 		}
 
 		captured.path = r.URL.Path
-		captured.apiKey = r.Header.Get("X-Api-Key")
+		captured.apiKey = r.Header.Get("Authorization")
 		captured.workspace = r.Header.Get("Anthropic-Workspace-Id")
 		captured.body = map[string]any{}
 
@@ -114,8 +114,8 @@ func TestCompleteSendsStructuredClaudeRequest(t *testing.T) {
 		t.Fatalf("Complete() error = %v", err)
 	}
 
-	if captured.path != "/v1/messages" || captured.apiKey != "test-key" || captured.workspace != "wrkspc_test" {
-		t.Fatalf("request path/key/workspace = %q/%t/%q", captured.path, captured.apiKey == "test-key", captured.workspace)
+	if captured.path != "/v1/messages" || captured.apiKey != "Bearer test-key" || captured.workspace != "wrkspc_test" {
+		t.Fatalf("request path/key/workspace = %q/%t/%q", captured.path, captured.apiKey == "Bearer test-key", captured.workspace)
 	}
 
 	for _, field := range []string{"temperature", "thinking", "tool_choice"} {
