@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/park285/shared-go/v2/pkg/httputil"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const (

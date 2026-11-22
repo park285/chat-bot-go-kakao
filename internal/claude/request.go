@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/v2"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
@@ -147,13 +147,24 @@ func appendImages(messages []anthropic.MessageParam, images []ai.ImageGeneration
 
 	last := &messages[len(messages)-1]
 
+	var content *[]anthropic.ContentBlockParamUnion
+
+	switch {
+	case last.OfUser != nil:
+		content = &last.OfUser.Content
+	case last.OfAssistant != nil:
+		content = &last.OfAssistant.Content
+	default:
+		return errors.New("claude image input: last message has no content blocks")
+	}
+
 	for i, image := range images {
 		mimeType, err := ai.InlineImageMIMEType(image)
 		if err != nil {
 			return fmt.Errorf("claude image input %d: %w", i, err)
 		}
 
-		last.Content = append(last.Content, anthropic.NewImageBlockBase64(strings.ToLower(mimeType), base64.StdEncoding.EncodeToString(image.Data)))
+		*content = append(*content, anthropic.NewImageBlockBase64(strings.ToLower(mimeType), base64.StdEncoding.EncodeToString(image.Data)))
 	}
 
 	return nil

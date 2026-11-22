@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 GOLANGCI_LINT_VERSION="v2.15.0"
-GOVULNCHECK_VERSION="v1.9.0"
+GOVULNCHECK_VERSION="v1.10.0"
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   return 0
 fi
