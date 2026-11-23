@@ -26,7 +26,10 @@ const (
 	maxSourceBytes = 384 << 20
 )
 
-var fencedSourceUsers = []string{"default", "health", "chatbotgo-cache", importUser}
+var (
+	fencedSourceUsers = []string{"default", "health", "chatbotgo-cache", importUser}
+	stateKeyPrefixes  = [...]string{"chatbot:session:", "chatbot:session-index:", "chatbot:session-pinned:", "chatbot:active-session:", "bot:guard:", "bot:draw:state:", "bot:observed:image:"}
+)
 
 func lockCutoverTables(ctx context.Context, tx pgx.Tx, requireEmpty bool) error {
 	rows, err := tx.Query(ctx, listCutoverTablesSQL)
@@ -87,7 +90,7 @@ func classifiedKey(key string) bool {
 		return true
 	}
 
-	for _, prefix := range [...]string{"chatbot:session:", "chatbot:session-index:", "chatbot:session-pinned:", "chatbot:active-session:", "bot:guard:", "bot:draw:state:", "bot:observed:image:"} {
+	for _, prefix := range stateKeyPrefixes {
 		if strings.HasPrefix(key, prefix) {
 			return true
 		}
@@ -166,7 +169,7 @@ func checkCutoverSource(ctx context.Context, src valkey.Client, tx pgx.Tx, runID
 		return p, err
 	}
 
-	if !countersUnchanged(ctx, src, p.writes) {
+	if !sourceSealed(ctx, src, runID, p.writes) {
 		return p, errSourceInventoryChanged
 	}
 
@@ -257,15 +260,16 @@ func sourceInventory(ctx context.Context, src valkey.Client) (map[string]int64, 
 
 var errSourceInventoryChanged = errors.New("source inventory is incomplete or changed during scan")
 
-func countersUnchanged(ctx context.Context, src valkey.Client, before map[string]uint64) bool {
-	info, err := src.Do(ctx, src.B().Info().Section("memory", "stats", "commandstats").Build()).ToString()
-	if err != nil {
-		return false
-	}
+func sourceSealed(ctx context.Context, src valkey.Client, runID string, before map[string]uint64) bool {
+	info, err := src.Do(ctx, src.B().Info().Section("server", "replication", "persistence", "memory", "stats", "commandstats").Build()).ToString()
 
+	return err == nil && sealedSourceInfo(info, runID, before)
+}
+
+func sealedSourceInfo(info, runID string, before map[string]uint64) bool {
 	after, err := sourceWriteCounters(info)
 
-	return err == nil && maps.Equal(before, after)
+	return err == nil && selectedPersistentPrimary(info, runID) && maps.Equal(before, after)
 }
 
 func inventoryUnchanged(ctx context.Context, src valkey.Client, keys map[string]int64) bool {
@@ -352,20 +356,7 @@ func checkSourceUsers(ctx context.Context, src valkey.Client) error {
 		return errors.New("cannot verify source reader privileges")
 	}
 
-	for _, probe := range [][]string{
-		{"set", writerGuardKey, "1"},
-		{"del", writerGuardKey},
-		{"pexpire", writerGuardKey, "1"},
-		{"hset", "chatbot:session:{probe}:meta", "probe", "1"},
-		{"rpush", "chatbot:admin:audit", "1"},
-		{"sadd", "chatbot:session:{probe}:applied_exchanges", "1"},
-		{"zadd", "chatbot:session-index:{probe}:probe", "1", "1"},
-		{"xadd", "chatbot:session:{probe}:segments", "*", "field", "1"},
-		{"incr", "bot:guard:vio:{probe/probe}"},
-		{"flushdb"},
-		{"acl", "setuser", importUser, "on"},
-		{"eval", "return 1", "0"},
-	} {
+	for _, probe := range sourceWriteProbes() {
 		reply, err := aclDryrun(ctx, src, importUser, probe)
 		if err != nil {
 			return errors.New("cannot verify source reader privileges")
@@ -384,14 +375,31 @@ func checkSourceUsers(ctx context.Context, src valkey.Client) error {
 	return nil
 }
 
-var nonImportWriteProbes = [][]string{
-	{"set", writerGuardKey, "1"},
-	{"del", writerGuardKey},
-	{"hset", "chatbot:session:{probe}:meta", "probe", "1"},
-	{"rpush", "chatbot:admin:audit", "1"},
-	{"flushdb"},
-	{"eval", "return 1", "0"},
-	{"acl", "setuser", importUser, "on"},
+func sourceWriteProbes() [][]string {
+	keys := append(make([]string, 0, 3+len(stateKeyPrefixes)), writerGuardKey, audit.DefaultAuditLogKey, "POST\n/webhook/iris\n1\nprobe")
+
+	for _, prefix := range stateKeyPrefixes {
+		keys = append(keys, prefix+"{probe}:probe")
+	}
+
+	probes := append(make([][]string, 0, 10+2*len(keys)),
+		[]string{"pexpire", writerGuardKey, "1"},
+		[]string{"hset", "chatbot:session:{probe}:meta", "probe", "1"},
+		[]string{"rpush", audit.DefaultAuditLogKey, "1"},
+		[]string{"sadd", "chatbot:session:{probe}:applied_exchanges", "1"},
+		[]string{"zadd", "chatbot:session-index:{probe}:probe", "1", "1"},
+		[]string{"xadd", "chatbot:session:{probe}:segments", "*", "field", "1"},
+		[]string{"incr", "bot:guard:vio:{probe/probe}"},
+		[]string{"flushdb"},
+		[]string{"acl", "setuser", importUser, "on"},
+		[]string{"eval", "return 1", "0"},
+	)
+
+	for _, key := range keys {
+		probes = append(probes, []string{"set", key, "1"}, []string{"del", key})
+	}
+
+	return probes
 }
 
 func requireNonImportUsersCannotWrite(ctx context.Context, src valkey.Client, users []string) error {
@@ -400,7 +408,7 @@ func requireNonImportUsersCannotWrite(ctx context.Context, src valkey.Client, us
 			continue
 		}
 
-		for _, probe := range nonImportWriteProbes {
+		for _, probe := range sourceWriteProbes() {
 			reply, err := aclDryrun(ctx, src, user, probe)
 			if err != nil || !strings.HasPrefix(reply, "User "+user+" has no permissions to ") {
 				return errors.New("source principals other than the importer can write or their privileges cannot be verified")

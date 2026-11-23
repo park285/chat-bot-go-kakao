@@ -111,24 +111,58 @@ func TestCutoverSourceFenceAdmitsOnlyImportAndCacheReaders(t *testing.T) {
 func TestCutoverSourceRejectsWritableNonImportPrincipal(t *testing.T) {
 	ctx := t.Context()
 	src := valkeytest.NewClient(t)
-	reader := "fence-reader-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-
-	if err := src.Do(ctx, src.B().AclSetuser().Username(reader).Rule("on", "nopass", "+ping", "+info").Build()).Error(); err != nil {
-		t.Fatal(err)
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	users := map[string][]string{
+		"fence-reader-" + suffix:    {"on", "nopass", "+ping", "+info"},
+		"fence-cache-" + suffix:     {"on", "nopass", "~chatbot:question-help-cards:*", "~chatbot:queue-full-notice:*", "+set", "+delifeq", "+ping", "+info"},
+		"fence-widened-" + suffix:   {"on", "nopass", "~chatbot:question-help-cards:*", "~bot:draw:state:*", "+set", "+delifeq", "+ping", "+info"},
+		"fence-increment-" + suffix: {"on", "nopass", "~*", "+incr"},
 	}
 
-	t.Cleanup(func() {
-		if err := src.Do(context.WithoutCancel(ctx), src.B().AclDeluser().Username(reader).Build()).Error(); err != nil {
-			t.Error(err)
+	for user, rules := range users {
+		if err := src.Do(ctx, src.B().AclSetuser().Username(user).Rule(rules...).Build()).Error(); err != nil {
+			t.Fatal(err)
 		}
-	})
 
-	if err := requireNonImportUsersCannotWrite(ctx, src, []string{reader, importUser}); err != nil {
+		t.Cleanup(func() {
+			if err := src.Do(context.WithoutCancel(ctx), src.B().AclDeluser().Username(user).Build()).Error(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	if err := requireNonImportUsersCannotWrite(ctx, src, []string{"fence-reader-" + suffix, "fence-cache-" + suffix, importUser}); err != nil {
 		t.Fatal(err)
 	}
 
-	if requireNonImportUsersCannotWrite(ctx, src, []string{"default", reader}) == nil {
-		t.Fatal("writable default user accepted as fenced")
+	for _, user := range []string{"default", "fence-widened-" + suffix, "fence-increment-" + suffix} {
+		if requireNonImportUsersCannotWrite(ctx, src, []string{user}) == nil {
+			t.Fatalf("%s accepted as unable to write migrated state", user)
+		}
+	}
+}
+
+func TestCutoverSourceSealRequiresTheSameServerAndCounters(t *testing.T) {
+	runID := strings.Repeat("a", 40)
+	info := "# Server\r\nrun_id:" + runID + "\r\n# Replication\r\nrole:master\r\nconnected_slaves:0\r\n# Persistence\r\nloading:0\r\n" +
+		"aof_enabled:1\r\naof_last_write_status:ok\r\naof_last_bgrewrite_status:ok\r\n# Memory\r\nused_memory_dataset:1\r\n# Stats\r\n" +
+		"evicted_keys:0\r\n# Commandstats\r\ncmdstat_set:calls=1,usec=1\r\n"
+
+	before, err := sourceWriteCounters(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !sealedSourceInfo(info, runID, before) {
+		t.Fatal("unchanged source rejected")
+	}
+
+	if sealedSourceInfo(strings.Replace(info, runID, strings.Repeat("b", 40), 1), runID, before) {
+		t.Fatal("restarted source with equal counters accepted")
+	}
+
+	if sealedSourceInfo(strings.Replace(info, "calls=1", "calls=2", 1), runID, before) {
+		t.Fatal("source write during inventory accepted")
 	}
 }
 
