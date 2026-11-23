@@ -135,7 +135,7 @@ require_chatbotgo_valkey_stage_tool() {
 
 record_chatbotgo_valkey_source() {
   require_chatbotgo_valkey_stage_tool || return 1
-  python3 -I /opt/iris-stack/valkey-ha/stage.py record-source chatbotgo "--source-run-id=$CUTOVER_SOURCE" "--target-id=$CUTOVER_TARGET" >/dev/null || {
+  python3 -I /opt/iris-stack/valkey-ha/stage.py record-source chatbotgo "--source-run-id=$CUTOVER_SOURCE" "--target-id=$CUTOVER_TARGET" --require-contract=record-source-confirmed-commit-1 >/dev/null || {
     echo '[chatbotgo-redeploy] fence 원본 세대를 단계 기록에 남기지 못했습니다. 이관기를 실행하지 않습니다.' >&2
     return 1
   }

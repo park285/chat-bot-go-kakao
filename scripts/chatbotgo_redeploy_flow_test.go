@@ -668,6 +668,7 @@ func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
 		{"destination-changed-after-commit", pendingLegacy, selectedSource, "target-drift", false, true},
 		{"writer-returned-after-commit", pendingLegacy, selectedSource, "writer-returned", false, true},
 		{"source-not-recorded", pendingLegacy, selectedSource, "record-refused", false, false},
+		{"stage-tool-replaced-before-record", pendingLegacy, selectedSource, "stage-swapped", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -689,7 +690,7 @@ func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
 				t.Fatalf("이관 또는 writer 기동 결과 불일치: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
 			}
 
-			requireChatbotgoSourceRecordedBeforeImport(t, events, tc.pending == pendingLegacy && tc.arg == selectedSource)
+			requireChatbotgoSourceRecordedBeforeImport(t, events, tc.pending == pendingLegacy && tc.arg == selectedSource && tc.result != "stage-swapped")
 
 			if !tc.start && tc.attempted {
 				if _, retryErr := f.deployWith(t, args, env...); retryErr == nil || countChatbotgoFlowEvents(f.events(t), chatbotgoFlowMigrateStart) != 0 {

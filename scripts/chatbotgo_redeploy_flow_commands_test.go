@@ -19,7 +19,12 @@ if [[ $* == '-I /opt/iris-stack/valkey-ha/stage.py --contract' ]]; then
   exit
 fi
 if [[ ${1:-} == -I && ${2:-} == /opt/iris-stack/valkey-ha/stage.py ]]; then
-  [[ $# == 6 && $3 == record-source && $4 == chatbotgo && $5 == --source-run-id=* && $6 == --target-id=11111111-1111-4111-8111-111111111111 ]]
+  if [[ ${FAKE_IMPORT_RESULT:-ok} == stage-swapped && $* == *--require-contract=* ]]; then
+    printf 'stage.py: error: unrecognized arguments: %s\n' "${*: -1}" >&2
+    exit 2
+  fi
+  [[ $3 == record-source && $4 == chatbotgo && $5 == --source-run-id=* && $6 == --target-id=11111111-1111-4111-8111-111111111111 ]]
+  [[ ${FAKE_IMPORT_RESULT:-ok} == stage-swapped || ($# == 7 && $7 == --require-contract=record-source-confirmed-commit-1) ]]
   [[ $(<"$s/cutover-receipt") == pending_legacy && -e $s/bot-masked && ! -e $s/bot-active ]]
   printf 'record-source %s\n' "${5#--source-run-id=}" >>"$s/events"
   [[ ${FAKE_IMPORT_RESULT:-ok} != record-refused ]]
