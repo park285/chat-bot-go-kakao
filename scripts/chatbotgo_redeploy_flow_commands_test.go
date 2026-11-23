@@ -1,5 +1,18 @@
 package scripts
 
+const chatbotgoFlowFakePython = `#!/usr/bin/env bash
+set -euo pipefail
+s="$FAKE_STATE"
+if [[ ${1:-} == -I && ${2:-} == /opt/iris-stack/valkey-ha/stage.py ]]; then
+  [[ $# == 5 && $3 == record-source && $4 == chatbotgo && $5 == --source-run-id=* ]]
+  [[ $(<"$s/cutover-receipt") == pending_legacy && -e $s/bot-masked && ! -e $s/bot-active ]]
+  printf 'record-source %s\n' "${5#--source-run-id=}" >>"$s/events"
+  [[ ${FAKE_IMPORT_RESULT:-ok} != record-refused ]]
+  exit
+fi
+exec /usr/bin/python3 "$@"
+`
+
 const chatbotgoFlowFakeSystemctl = `#!/usr/bin/env bash
 set -euo pipefail
 s="$FAKE_STATE"

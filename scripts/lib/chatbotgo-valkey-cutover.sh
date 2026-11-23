@@ -98,6 +98,13 @@ chatbotgo_scoped_container_args() {
     --network "$2" --cap-drop=all --security-opt=no-new-privileges --memory=512m --pids-limit=256 --tmpfs '/tmp:size=64m,mode=1777,noexec,nosuid,nodev' --log-driver=none)
 }
 
+record_chatbotgo_valkey_source() {
+  python3 -I /opt/iris-stack/valkey-ha/stage.py record-source chatbotgo "--source-run-id=$CUTOVER_SOURCE" >/dev/null || {
+    echo '[chatbotgo-redeploy] fence 원본 세대를 단계 기록에 남기지 못했습니다. 이관기를 실행하지 않습니다.' >&2
+    return 1
+  }
+}
+
 confirm_chatbotgo_cutover_hold() {
   if require_chatbotgo_writer_absent; then return 0; fi
   if ! stop_chatbotgo_writer || ! require_chatbotgo_writer_absent; then
@@ -115,6 +122,7 @@ complete_chatbotgo_valkey_cutover() {
     pending_fresh) [[ $CUTOVER_SOURCE == fresh ]] || return 1 ;;
     pending_legacy)
       [[ $CUTOVER_SOURCE =~ ^[0-9a-f]{40}$ ]] || return 1
+      record_chatbotgo_valkey_source || return 1
       if [[ -z $CUTOVER_SECRET_ID ]]; then CUTOVER_SECRET_ID=$(chatbotgo_import_secret_id) || return 1; fi ;;
     *) return 1 ;;
   esac

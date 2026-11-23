@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"io"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -108,19 +109,36 @@ func TestCutoverSourceFenceAdmitsOnlyImportAndCacheReaders(t *testing.T) {
 	}
 }
 
+func createFenceUser(t *testing.T, src valkey.Client, user string, rules ...string) {
+	t.Helper()
+
+	ctx := t.Context()
+	if err := src.Do(ctx, src.B().AclSetuser().Username(user).Rule(rules...).Build()).Error(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		if err := src.Do(context.WithoutCancel(ctx), src.B().AclDeluser().Username(user).Build()).Error(); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func fenceContractRules(contract string, extra ...string) []string {
+	granted := []string{"on", "nopass", "+auth", "+hello"}
+
+	for _, command := range fencedSourceCommands[contract] {
+		granted = append(granted, "+"+command)
+	}
+
+	return append(granted, extra...)
+}
+
 func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
 	ctx := t.Context()
 	src := valkeytest.NewClient(t)
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
-	rules := func(contract string, extra ...string) []string {
-		granted := []string{"on", "nopass", "+auth", "+hello"}
-
-		for _, command := range fencedSourceCommands[contract] {
-			granted = append(granted, "+"+command)
-		}
-
-		return append(granted, extra...)
-	}
+	rules := fenceContractRules
 	cacheKeys := []string{"~chatbot:question-help-cards:*", "~chatbot:queue-full-notice:*"}
 	principals := []struct {
 		name, contract string
@@ -143,19 +161,20 @@ func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
 		{"cache-draw-index", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:draw:state:index:*")...), false},
 		{"import-without-exec", importUser, append(rules(importUser, "~*"), "-exec"), false},
 		{"health-without-info", healthUser, append(rules(healthUser), "-info"), false},
+		{"health-shutdown-safe", healthUser, rules(healthUser, "+shutdown|safe"), false},
+		{"health-shutdown-failover", healthUser, rules(healthUser, "+shutdown|failover"), false},
+		{"cache-session-state", cacheUser, rules(cacheUser, append(cacheKeys, "~chatbot:session:*:state")...), false},
+		{"cache-session-recent-meta", cacheUser, rules(cacheUser, append(cacheKeys, "~chatbot:session:*:recent_meta")...), false},
+		{"cache-session-pin", cacheUser, rules(cacheUser, append(cacheKeys, "~chatbot:session-pinned:{*}")...), false},
+		{"cache-draw-room-root", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:draw:state:*:room-root:*")...), false},
+		{"cache-draw-thread", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:draw:state:*:thread:*")...), false},
+		{"cache-draw-anchor", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:draw:state:*:anchor:*")...), false},
+		{"import-other-database", importUser, rules(importUser, "~*", "resetdbs", "db=1"), false},
 	}
 
 	for _, principal := range principals {
 		user := "fence-" + principal.name + "-" + suffix
-		if err := src.Do(ctx, src.B().AclSetuser().Username(user).Rule(principal.rules...).Build()).Error(); err != nil {
-			t.Fatal(err)
-		}
-
-		t.Cleanup(func() {
-			if err := src.Do(context.WithoutCancel(ctx), src.B().AclDeluser().Username(user).Build()).Error(); err != nil {
-				t.Error(err)
-			}
-		})
+		createFenceUser(t, src, user, principal.rules...)
 
 		writers, err := checkSourcePrincipals(ctx, src, []string{user}, map[string][]string{user: fencedSourceCommands[principal.contract]})
 		if err == nil {
@@ -163,12 +182,22 @@ func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
 		}
 
 		if (err == nil) != principal.accepted {
-			t.Fatalf("%s: accepted=%v, err=%v", principal.name, principal.accepted, err)
+			t.Errorf("%s: accepted=%v, err=%v", principal.name, principal.accepted, err)
 		}
 	}
 
 	if _, err := checkSourcePrincipals(ctx, src, []string{"default"}, fencedSourceCommands); err == nil {
 		t.Fatal("unrestricted default user accepted")
+	}
+}
+
+func TestCutoverSourceCommandTableCoversEveryContract(t *testing.T) {
+	src := valkeytest.NewClient(t)
+	user := "fence-missing-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	createFenceUser(t, src, user, fenceContractRules(healthUser)...)
+
+	if _, err := checkSourcePrincipals(t.Context(), src, []string{user}, map[string][]string{user: append(slices.Clone(fencedSourceCommands[healthUser]), "renamed-away")}); err == nil {
+		t.Fatal("contract command absent from the source command table accepted")
 	}
 }
 

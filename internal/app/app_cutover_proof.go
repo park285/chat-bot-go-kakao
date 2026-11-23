@@ -41,14 +41,16 @@ var (
 	}
 	stateKeyPrefixes = [...]string{"chatbot:session:", "chatbot:session-index:", "chatbot:session-pinned:", "chatbot:active-session:", "bot:guard:", "bot:draw:state:", "bot:observed:image:"}
 	stateProbeKeys   = [...]string{
-		"chatbot:session:{probe}:meta", "chatbot:session:{probe}:recent", "chatbot:session:{probe}:segments", "chatbot:session:{probe}:applied_exchanges",
-		"chatbot:session-index:probe", "chatbot:session-pinned:probe", "chatbot:active-session:probe",
+		"chatbot:session:{probe}:state", "chatbot:session:{probe}:meta", "chatbot:session:{probe}:recent_meta", "chatbot:session:{probe}:recent",
+		"chatbot:session:{probe}:segments", "chatbot:session:{probe}:applied_exchanges",
+		"chatbot:session-index:probe", "chatbot:session-pinned:probe", "chatbot:session-pinned:{probe}", "chatbot:active-session:probe",
 		"bot:guard:vio:{probe/probe}", "bot:guard:mc:{probe/probe}", "bot:guard:mute:{probe/probe}", "bot:guard:vio:probe/probe",
-		"bot:draw:state:{probe:probe}:probe", "bot:draw:state:index:expiry", "bot:draw:state:index:bytes", "bot:draw:state:index:ready",
+		"bot:draw:state:{probe:probe}:probe", "bot:draw:state:{probe:probe}:room-root:probe", "bot:draw:state:{probe:probe}:thread:probe:probe",
+		"bot:draw:state:{probe:probe}:anchor:probe:probe", "bot:draw:state:index:expiry", "bot:draw:state:index:bytes", "bot:draw:state:index:ready",
 		observed.KeyPrefix + "index",
 	}
 	destructiveFirstArgs = map[string][]string{
-		"flushall": {"async", "sync"}, "flushdb": {"async", "sync"}, "shutdown": {"nosave", "save", "now", "force", "abort"},
+		"flushall": {"async", "sync"}, "flushdb": {"async", "sync"}, "shutdown": {"nosave", "save", "now", "force", "abort", "safe", "failover"},
 		"swapdb":    {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"},
 		"replicaof": {"no"}, "slaveof": {"no"}, "failover": {"to", "force", "abort", "timeout"}, "bgsave": {"schedule"},
 	}
@@ -396,6 +398,14 @@ func checkSourcePrincipals(ctx context.Context, src valkey.Client, users []strin
 	commands, err := sourceCommands(ctx, src)
 	if err != nil {
 		return nil, errors.New("cannot enumerate source commands")
+	}
+
+	for _, user := range users {
+		for _, name := range allowed[user] {
+			if !slices.ContainsFunc(commands, func(command sourceCommand) bool { return command.name == name }) {
+				return nil, errors.New("source command table lacks a contracted command")
+			}
+		}
 	}
 
 	var writers []keyWriter

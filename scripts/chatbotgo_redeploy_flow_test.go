@@ -131,7 +131,7 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 
 	for name, content := range map[string]string{
 		"podman": chatbotgoFlowFakePodman, "systemctl": chatbotgoFlowFakeSystemctl, "journalctl": chatbotgoFlowFakeJournalctl,
-		"quadlet": chatbotgoFlowFakeQuadlet, "id": chatbotgoFlowFakeID, "go": chatbotgoFlowFakeGo,
+		"quadlet": chatbotgoFlowFakeQuadlet, "id": chatbotgoFlowFakeID, "go": chatbotgoFlowFakeGo, "python3": chatbotgoFlowFakePython,
 	} {
 		writeChatbotgoFlowFile(t, filepath.Join(fake, name), content, 0o700)
 	}
@@ -667,6 +667,7 @@ func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
 		{"source-changed-after-commit", pendingLegacy, selectedSource, "source-drift", false, true},
 		{"destination-changed-after-commit", pendingLegacy, selectedSource, "target-drift", false, true},
 		{"writer-returned-after-commit", pendingLegacy, selectedSource, "writer-returned", false, true},
+		{"source-not-recorded", pendingLegacy, selectedSource, "record-refused", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -688,6 +689,8 @@ func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
 				t.Fatalf("이관 또는 writer 기동 결과 불일치: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
 			}
 
+			requireChatbotgoSourceRecordedBeforeImport(t, events, tc.pending == pendingLegacy && tc.arg == selectedSource)
+
 			if !tc.start && tc.attempted {
 				if _, retryErr := f.deployWith(t, args, env...); retryErr == nil || countChatbotgoFlowEvents(f.events(t), chatbotgoFlowMigrateStart) != 0 {
 					t.Fatal("미해결 이관 뒤 migration을 재시도함")
@@ -700,5 +703,16 @@ func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func requireChatbotgoSourceRecordedBeforeImport(t *testing.T, events []string, recorded bool) {
+	t.Helper()
+
+	at := slices.Index(events, "record-source "+chatbotgoSourceRunID)
+	imported := slices.IndexFunc(events, func(event string) bool { return strings.HasPrefix(event, "import ") })
+
+	if (at >= 0) != recorded || countChatbotgoFlowEvents(events, "record-source ") > 1 || (recorded && imported >= 0 && at > imported) {
+		t.Fatalf("이관 원본 세대를 이관기 실행 전에 한 번 기록하지 않음\n%s", strings.Join(events, "\n"))
 	}
 }
