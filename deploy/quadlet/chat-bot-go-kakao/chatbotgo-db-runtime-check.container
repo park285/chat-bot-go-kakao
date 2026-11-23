@@ -1,0 +1,15 @@
+[Unit]
+Description=ChatBotGo runtime DB 인증 검사
+
+[Container]
+ContainerName=chatbotgo-db-runtime-check
+Image=${CHATBOTGO_CANDIDATE_IMAGE}
+EnvironmentFile=/etc/stack-secrets/chatbotgo/bot.env
+EnvironmentFile=/var/lib/chat-bot-go-kakao/bot-interpolated.env
+Entrypoint=/app/db-migrate
+Exec=--verify-installed-runtime
+
+[Service]
+Type=oneshot
+EnvironmentFile=/var/lib/chat-bot-go-kakao/quadlet.env
+TimeoutStartSec=120

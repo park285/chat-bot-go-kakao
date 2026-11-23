@@ -29,7 +29,7 @@ func runChatbotgoDeployLibsOutput(t *testing.T, script string) (string, error) {
 func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 	execStart := installChatbotgoQuadletFixture(t)
 
-	for _, unit := range []string{"postgres", "bot", "bot-preflight", "db-transport-preflight", "db-migrate", "db-migrate-preflight"} {
+	for _, unit := range []string{"postgres", "bot", "bot-preflight", "db-transport-preflight", "db-runtime-check", "db-migrate", "db-migrate-preflight"} {
 		assertGeneratedArgs(t, execStart, "chatbotgo-"+unit+".service", []string{"--security-opt label=level:s0:c902,c903 "}, nil)
 	}
 
@@ -46,6 +46,12 @@ func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 		},
 			[]string{"/etc/stack-secrets/chatbotgo/migrator", "common.env", "chatbotgo-migration-url", "--publish"})
 	}
+
+	assertGeneratedArgs(t, execStart, "chatbotgo-db-runtime-check.service", []string{
+		"--env-file /etc/stack-secrets/chatbotgo/bot.env",
+		"--env-file /var/lib/chat-bot-go-kakao/bot-interpolated.env ",
+		"--verify-installed-runtime",
+	}, []string{"/etc/stack-secrets/chatbotgo/migrator", "common.env", "chatbotgo-migration-url", "--publish", "bot-interpolated.env.candidate"})
 
 	assertGeneratedArgs(t, execStart, "chatbotgo-db-migrate.service", []string{
 		"--env-file /etc/stack-secrets/chatbotgo/migrator.env",
@@ -79,7 +85,7 @@ func installChatbotgoQuadletFixture(t *testing.T) map[string]string {
 		"attempt="+shellQuote(t.TempDir())+"\n"+`
 install_chatbotgo_quadlet_units
 source "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
-for unit in chatbotgo-{postgres,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
+for unit in chatbotgo-{postgres,bot,bot-preflight,db-transport-preflight,db-runtime-check,db-migrate,db-migrate-preflight}; do
   dir="${CHATBOTGO_QUADLET_DIR%/*}/$unit.container.d"
   install -d -m 0755 "$dir"
   printf '[Container]\nSecurityLabelLevel=s0:c902,c903\n' | install -m 0644 /dev/stdin "$dir/50-mcs-level.conf"

@@ -114,6 +114,79 @@ func TestDatabaseRoleInitRejectsInheritedDDLAuthority(t *testing.T) {
 	}
 }
 
+func TestDatabaseRoleInitClearsRuntimeBypassRLS(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	migratorRole := dbtest.UniqueDatabaseName(t, "chatbot_migrator_test")
+	runtimeRole := dbtest.UniqueDatabaseName(t, "chatbot_runtime_test")
+	exporterRole := dbtest.UniqueDatabaseName(t, "chatbot_exporter_test")
+	credential := dbtest.UniqueDatabaseName(t, "chatbot_role_credential")
+
+	t.Cleanup(func() {
+		cleanupDatabaseRoles(t, dsn, []string{runtimeRole, migratorRole, exporterRole})
+	})
+
+	admin, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+	if output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential); err != nil {
+		t.Fatalf("apply database role init script: %v\n%s", err, output)
+	}
+
+	if _, err := admin.Exec(t.Context(), "ALTER ROLE "+pgx.Identifier{runtimeRole}.Sanitize()+" BYPASSRLS"); err != nil {
+		t.Fatalf("grant legacy runtime BYPASSRLS: %v", err)
+	}
+
+	if output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential); err != nil {
+		t.Fatalf("reapply database role init script: %v\n%s", err, output)
+	}
+
+	var bypassRLS bool
+
+	if err := admin.QueryRow(t.Context(), "SELECT rolbypassrls FROM pg_roles WHERE rolname = $1", runtimeRole).Scan(&bypassRLS); err != nil {
+		t.Fatalf("query runtime BYPASSRLS: %v", err)
+	}
+
+	if bypassRLS {
+		t.Fatal("runtime role kept BYPASSRLS after role init")
+	}
+}
+
+func TestDatabaseRoleInitRejectsRuntimeMembership(t *testing.T) {
+	dsn := dbtest.RequireDSN(t)
+	migratorRole := dbtest.UniqueDatabaseName(t, "chatbot_migrator_test")
+	runtimeRole := dbtest.UniqueDatabaseName(t, "chatbot_runtime_test")
+	exporterRole := dbtest.UniqueDatabaseName(t, "chatbot_exporter_test")
+	credential := dbtest.UniqueDatabaseName(t, "chatbot_role_credential")
+
+	t.Cleanup(func() {
+		cleanupDatabaseRoles(t, dsn, []string{runtimeRole, migratorRole, exporterRole})
+	})
+
+	admin, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+	if output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential); err != nil {
+		t.Fatalf("apply database role init script: %v\n%s", err, output)
+	}
+
+	if _, err := admin.Exec(t.Context(), "GRANT pg_monitor TO "+pgx.Identifier{runtimeRole}.Sanitize()+" WITH INHERIT FALSE, SET FALSE"); err != nil {
+		t.Fatalf("grant runtime membership: %v", err)
+	}
+
+	output, err := runDatabaseRoleInitScript(t, tempDSN, runtimeRole, migratorRole, exporterRole, credential)
+	exitError, ok := errors.AsType[*exec.ExitError](err)
+
+	if !ok || exitError.ExitCode() != 3 {
+		t.Fatalf("runtime membership init = %v\n%s, want rejected membership", err, output)
+	}
+
+	var member bool
+
+	if err := admin.QueryRow(t.Context(), "SELECT pg_has_role($1, 'pg_monitor', 'MEMBER')", runtimeRole).Scan(&member); err != nil {
+		t.Fatalf("query retained runtime membership: %v", err)
+	}
+
+	if !member {
+		t.Fatal("role init removed the runtime membership instead of rejecting it")
+	}
+}
+
 func TestDatabaseRoleCleanupHandlesPartialSetup(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	createdRole := dbtest.UniqueDatabaseName(t, "chatbot_partial_role")

@@ -128,7 +128,7 @@ func testResponseRendererPath() string {
 
 func loadDatabaseEnvValues() map[string]string {
 	return map[string]string{
-		"DATABASE_MAX_OPEN_CONNS":     "30",
+		"DATABASE_MAX_OPEN_CONNS":     "20",
 		"DATABASE_CONN_MAX_LIFETIME":  "2h",
 		"DATABASE_CONN_MAX_IDLE_TIME": "20m",
 		"MESSAGES_PATH":               "messages.yml",
@@ -416,8 +416,8 @@ func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 
 	assertLoadedSessionConfig(t, cfg)
 
-	if cfg.DatabaseMaxOpenConns != 30 {
-		t.Fatalf("database pool size = %d, want 30", cfg.DatabaseMaxOpenConns)
+	if cfg.DatabaseMaxOpenConns != 20 {
+		t.Fatalf("database pool size = %d, want 20", cfg.DatabaseMaxOpenConns)
 	}
 
 	if cfg.DatabaseConnMaxLifetime != 2*time.Hour || cfg.DatabaseConnMaxIdleTime != 20*time.Minute {

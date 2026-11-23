@@ -79,9 +79,16 @@ chatbotgo_pg_major_abort() {
   cat >&2 <<EOF
 [chatbotgo-redeploy] PostgreSQL major upgrade aborted. chatbotgo-postgres is stopped, chatbotgo-bot is masked and the previous units are installed.
 [chatbotgo-redeploy] The previous data volume was only read. The dump and fingerprints are kept in ${CHATBOTGO_PG_MAJOR_DIR}.
-[chatbotgo-redeploy] To resume on the previous cluster: systemctl start chatbotgo-postgres.service, then systemctl unmask chatbotgo-bot.service and systemctl start chatbotgo-bot.service.
 [chatbotgo-redeploy] Before retrying, inspect and remove the volume ${CHATBOTGO_POSTGRES_VOLUME} and ${CHATBOTGO_PG_MAJOR_MARKER}.
 EOF
+  if [[ -f "${CHATBOTGO_QUADLET_DIR}/chatbotgo-pgbouncer.container" ]]; then
+    cat >&2 <<EOF
+[chatbotgo-redeploy] The restored units still route the bot through chatbotgo-pgbouncer. Before starting anything, return ${ROOT_DIR} to the previous revision so deploy/postgres/pg_hba.conf accepts the pooler again, and restore the pooler DATABASE_URL in ${CHATBOTGO_BOT_ENV_FILE} from the copy taken before this redeploy.
+[chatbotgo-redeploy] Then systemctl start chatbotgo-postgres.service chatbotgo-pgbouncer.service, confirm a chatbot_runtime TLS login through chatbotgo-pgbouncer:6432 with that URL, and only then systemctl unmask chatbotgo-bot.service and systemctl start chatbotgo-bot.service.
+EOF
+  else
+    echo "[chatbotgo-redeploy] To resume on the previous cluster: systemctl start chatbotgo-postgres.service, then systemctl unmask chatbotgo-bot.service and systemctl start chatbotgo-bot.service." >&2
+  fi
   exit "$status"
 }
 

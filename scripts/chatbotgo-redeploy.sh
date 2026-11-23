@@ -160,7 +160,24 @@ verify_postgres_runtime_role() {
   fi
 }
 
+hold_postgres_runtime_logins() {
+  local idle
+
+  if ! idle="$(podman exec -i chatbotgo-postgres sh -c \
+    'exec psql --username postgres --dbname "$POSTGRES_DB" --no-psqlrc --set=ON_ERROR_STOP=1 -Atq' \
+    <"$ROOT_DIR/scripts/db/maintenance/hold-runtime-logins.sql")"; then
+    echo "[chatbotgo-redeploy] could not hold chatbot_runtime logins; refusing the role reset" >&2
+    return 1
+  fi
+  if [[ "$idle" != t ]]; then
+    echo "[chatbotgo-redeploy] chatbot_runtime sessions remain after the writer stop; the role stays NOLOGIN until a redeploy reconciles roles, inspect pg_stat_activity first" >&2
+    return 1
+  fi
+}
+
 reconcile_postgres_roles() {
+  log_step "holding chatbot_runtime logins and checking for remaining sessions"
+  hold_postgres_runtime_logins
   log_step "reconciling PostgreSQL runtime and migration roles"
   podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh
   log_step "PostgreSQL 19 runtime contract preflight"
@@ -405,6 +422,7 @@ if (( INSTALLED_APP_ONLY )); then require_installed_app_source_trust; fi
 . "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-image-candidate.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-quadlet.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
 for command_name in podman systemctl journalctl go sha256sum flock; do
   require_command "$command_name"
 done
@@ -454,6 +472,7 @@ if (( BUILD_IMAGE == 1 )); then
   build_chatbotgo_candidate_image
 fi
 
+require_runtime_pool_budget
 if (( INSTALLED_APP_ONLY )); then
   resolve_and_bind_chatbotgo_candidate_image
   deploy_chatbotgo_installed_app
@@ -462,7 +481,6 @@ fi
 
 resolve_and_bind_chatbotgo_candidate_image
 render_chatbotgo_bot_interpolated_env
-require_runtime_pool_budget
 if (( APP_ONLY == 0 )) && [[ -z "$RESUME_ACTIVATION" ]]; then
   check_chatbotgo_postgres_secrets
 fi
@@ -534,6 +552,7 @@ if (( APP_ONLY == 1 )); then
   verify_chatbotgo_app_only_revision "$(container_image_label chatbotgo-bot org.opencontainers.image.revision)"
   require_unchanged_chatbotgo_infra
 else
+  require_chatbotgo_writer_stopped_while_pooler_serves
   log_step "checking PostgreSQL image transition"
   bind_verified_postgres_candidate
   if (( PG_MAJOR_UPGRADE )); then
@@ -546,6 +565,7 @@ else
   CHATBOTGO_POSTGRES_CONFIG_DIGEST="$(chatbotgo_postgres_config_digest)"
 fi
 
+require_chatbotgo_mcs_policies
 log_step "installing Quadlet units and host values"
 trap restore_chatbotgo_install_on_failure EXIT
 if [[ -z "$CURRENT_BOT_IMAGE_ID" ]]; then
@@ -601,6 +621,12 @@ verify_postgres_runtime_role
 if (( INFRA_ONLY == 1 )); then
   log_step "--infra-only: PostgreSQL is ready; bot remains masked"
   exit 0
+fi
+
+log_step "verifying runtime database authentication with the bot environment"
+if ! run_chatbotgo_oneshot chatbotgo-db-runtime-check.service; then
+  echo "[chatbotgo-redeploy] runtime database authentication with bot.env failed; bot remains stopped, fix DATABASE_URL and redeploy" >&2
+  exit 1
 fi
 
 if (( APP_ONLY == 0 )); then

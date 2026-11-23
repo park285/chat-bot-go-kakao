@@ -69,6 +69,27 @@ func TestValidateBotRejectsZeroQuotaConnsWhenDatabaseConfigured(t *testing.T) {
 	)
 }
 
+func TestValidateBotRejectsRuntimePoolsOverPostgresBudget(t *testing.T) {
+	t.Parallel()
+
+	for metadata, wantErr := range map[int]bool{25: false, 26: true} {
+		cfg := newValidConfig()
+
+		cfg.DatabaseMaxOpenConns = metadata
+		cfg.DatabaseQuotaMaxOpenConns = 4
+
+		if !wantErr {
+			if err := cfg.ValidateBot(); err != nil {
+				t.Fatalf("ValidateBot() with %d+4 pools: %v", metadata, err)
+			}
+
+			continue
+		}
+
+		assertErrorContainsAll(t, cfg.ValidateBot(), "DATABASE_MAX_OPEN_CONNS + DATABASE_QUOTA_MAX_OPEN_CONNS must be <= 29")
+	}
+}
+
 func TestValidateBotRequiresControlReserveInBothPools(t *testing.T) {
 	t.Parallel()
 

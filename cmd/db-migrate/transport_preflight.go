@@ -48,6 +48,10 @@ func validateDatabaseTransport(dsn, user string) error {
 		return errors.New("database transport preflight: role does not match selected credential")
 	}
 
+	if cfg.Database != "chatbot" {
+		return errors.New("database transport preflight: database does not match selected credential")
+	}
+
 	return validateParsedTransport(cfg)
 }
 

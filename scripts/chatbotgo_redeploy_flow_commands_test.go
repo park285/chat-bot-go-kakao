@@ -217,7 +217,8 @@ case "$1" in
   exec)
     if [[ $* == *'/app/healthcheck '* && $(<"$s/bot-image") == "sha256:$FAKE_BOT_ID" && ${FAKE_REJECT_READY:-} == 1 && $* == */ready ]]; then exit 23; fi
     if [[ "$*" == *01-init-chatbot-roles.sh* ]]; then
-      [[ ! -e "$s/bot-active" && ! -e "$s/pgbouncer-active" && -e "$s/postgres-active" ]] || exit 94
+      [[ ! -e "$s/bot-active" && ! -e "$s/pgbouncer-active" && -e "$s/postgres-active" && -e "$s/runtime-logins-held" ]] || exit 94
+      rm -f "$s/runtime-logins-held"
       touch "$s/roles-reconciled"
     fi
     if [[ "$*" == *chatbotgo-postgres-runtime-check.sh* ]]; then
@@ -229,6 +230,11 @@ case "$1" in
       if [[ "$*" == *" pg_restore "* && -n "${FAKE_RESTORE_FAIL:-}" ]]; then exit 1; fi
       if [[ "$sql" == *server_version_num* ]]; then printf '%s\n' "${FAKE_SERVER_VERSION_NUM:-190000}"; fi
       if [[ "$sql" == *pg_database_size* ]]; then printf '1000\n'; fi
+      if [[ "$sql" == *'ALTER ROLE chatbot_runtime NOLOGIN'* ]]; then
+        [[ ! -e "$s/bot-active" && -e "$s/postgres-active" ]] || exit 94
+        touch "$s/runtime-logins-held"
+        if [[ -n "${FAKE_RUNTIME_SESSIONS:-}" ]]; then printf 'f\n'; else printf 't\n'; fi
+      fi
       if [[ "$sql" == *pg_catalog.pg_sequences* ]]; then
         if [[ -n "${FAKE_FINGERPRINT_DRIFT:-}" && -e "$s/fingerprint-seen" ]]; then printf 'drift\n'; fi
         touch "$s/fingerprint-seen"

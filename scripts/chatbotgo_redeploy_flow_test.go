@@ -75,6 +75,7 @@ func newChatbotgoFlowFixture(t *testing.T) *chatbotgoFlowFixture {
 
 	writeChatbotgoFlowInputs(t, root, secrets)
 	f.writeCommonEnv(t, "192.0.2.10")
+	f.writeMCSPolicies(t)
 
 	canaries := make([]string, 0, len(chatbotgoFlowSecrets))
 	for _, secret := range chatbotgoFlowSecrets {
@@ -111,7 +112,7 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 	for _, rel := range []string{
 		"deploy", "scripts/chatbotgo-redeploy.sh", "scripts/db", "scripts/init-db", "internal/storage/dbmigrate/queries",
 		"scripts/lib/chatbotgo-image-candidate.sh", "scripts/lib/chatbotgo-quadlet.sh", "scripts/lib/chatbotgo-resume-activation.sh",
-		"scripts/lib/chatbotgo-pg-major.sh",
+		"scripts/lib/chatbotgo-pg-major.sh", "scripts/lib/chatbotgo-installed-probe.sh",
 	} {
 		writeChatbotgoFlowSymlink(t, filepath.Join(repo, rel), filepath.Join(root, rel))
 	}
@@ -185,6 +186,23 @@ func writeChatbotgoFlowSymlink(t *testing.T, target, link string) {
 
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func (f *chatbotgoFlowFixture) mcsPolicyDir(unit string) string {
+	return filepath.Join(filepath.Dir(f.quadletDir), unit+".container.d")
+}
+
+func (f *chatbotgoFlowFixture) writeMCSPolicies(t *testing.T) {
+	t.Helper()
+
+	for _, unit := range []string{"postgres", "bot", "bot-preflight", "db-transport-preflight", "db-runtime-check", "db-migrate", "db-migrate-preflight"} {
+		dir := f.mcsPolicyDir("chatbotgo-" + unit)
+		writeChatbotgoFlowFile(t, filepath.Join(dir, "50-mcs-level.conf"), "[Container]\nSecurityLabelLevel=s0:c902,c903\n", 0o644)
+
+		if err := os.Chmod(dir, 0o755); err != nil { //nolint:gosec // installed_mcs_policy는 Quadlet drop-in 디렉터리 권한 0755를 요구한다.
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -386,6 +404,7 @@ func TestChatbotgoRedeployFlowStopsWriterBeforeMigrationAndSwitchesImageLast(t *
 		"systemctl start chatbotgo-postgres.service (already active)",
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
 		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
+		"systemctl start chatbotgo-db-runtime-check.service candidate="+newImage+" deployed="+oldImage,
 		chatbotgoFlowMigrateStart+" candidate="+newImage+" deployed="+oldImage,
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+newImage,

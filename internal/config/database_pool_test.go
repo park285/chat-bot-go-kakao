@@ -16,8 +16,6 @@ func TestValidateBotPreflightsRuntimeDatabasePools(t *testing.T) {
 		{name: "missing CA", configure: func(cfg *Config) {
 			cfg.DatabaseURL = "postgres://127.0.0.1:1/chatbot?sslmode=verify-full&sslrootcert=" + filepath.Join(t.TempDir(), "missing-ca.pem")
 		}, want: "preflight chatbotgo-metadata"},
-		{name: "metadata capacity", configure: func(cfg *Config) { cfg.DatabaseMaxOpenConns = 2147483648 }, want: "chatbotgo-metadata"},
-		{name: "quota capacity", configure: func(cfg *Config) { cfg.DatabaseQuotaMaxOpenConns = 2147483648 }, want: "chatbotgo-quota"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := newValidConfig()
@@ -30,6 +28,26 @@ func TestValidateBotPreflightsRuntimeDatabasePools(t *testing.T) {
 
 			if strings.Contains(err.Error(), "synthetic-password") {
 				t.Fatal("database preflight exposed a password")
+			}
+		})
+	}
+}
+
+func TestPreflightRuntimePoolsNamesOversizedPool(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		configure func(*Config)
+		want      string
+	}{
+		{name: "metadata capacity", configure: func(cfg *Config) { cfg.DatabaseMaxOpenConns = 2147483648 }, want: "chatbotgo-metadata"},
+		{name: "quota capacity", configure: func(cfg *Config) { cfg.DatabaseQuotaMaxOpenConns = 2147483648 }, want: "chatbotgo-quota"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := newValidConfig()
+			tc.configure(cfg)
+
+			if err := cfg.PreflightRuntimePools(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("PreflightRuntimePools() = %v, want %q", err, tc.want)
 			}
 		})
 	}

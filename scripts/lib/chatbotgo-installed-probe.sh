@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+CHATBOTGO_MCS_UNITS=(chatbotgo-{postgres,bot,bot-preflight,db-transport-preflight,db-runtime-check,db-migrate,db-migrate-preflight})
+
 installed_mcs_policy() {
   local dir="${CHATBOTGO_QUADLET_DIR%/*}/$1.container.d" level=s0:c902,c903 file extra
   file="$dir/50-mcs-level.conf"
@@ -12,10 +14,19 @@ installed_mcs_policy() {
   printf '%s\n' "$level"
 }
 
+require_chatbotgo_mcs_policies() {
+  local unit
+  for unit in "${CHATBOTGO_MCS_UNITS[@]}"; do
+    installed_mcs_policy "$unit" >/dev/null && continue
+    echo "[chatbotgo-redeploy] ${unit} has no host MCS policy; run deploy/rhel-host-security/install.sh on this host before redeploying" >&2
+    return 1
+  done
+}
+
 installed_generate_units() {
   local attempt=$1 unit level policy="$1/quadlet-policy"
   mkdir -- "$policy" || return 1
-  for unit in chatbotgo-{postgres,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
+  for unit in "${CHATBOTGO_MCS_UNITS[@]}"; do
     level=$(installed_mcs_policy "$unit") || return 1
     mkdir -- "$policy/$unit.container.d" || return 1
     printf '[Container]\nSecurityLabelLevel=%s\n' "$level" >"$policy/$unit.container.d/50-mcs-level.conf" || return 1

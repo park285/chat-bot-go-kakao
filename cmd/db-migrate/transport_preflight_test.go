@@ -28,7 +28,7 @@ func TestValidateDatabaseTransport(t *testing.T) {
 	}{
 		{"verified URI", base + "sslmode=verify-full&sslrootcert=" + root, true},
 		{"normalized mode", base + "sslmode=%20VERIFY-FULL%20&sslrootcert=" + root, true},
-		{"quoted keyword", "host=postgres port=5432 user=chatbot_runtime password='credential-canary \\' quoted' sslmode='verify-full' sslrootcert='" + ca + "'", true},
+		{"quoted keyword", "host=postgres port=5432 dbname=chatbot user=chatbot_runtime password='credential-canary \\' quoted' sslmode='verify-full' sslrootcert='" + ca + "'", true},
 		{"raw semicolon password", "postgres://chatbot_runtime:credential;canary@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, true},
 		{"disabled", base + "sslmode=disable", false},
 		{"prefer fallback", base + "sslmode=prefer&sslrootcert=" + root, false},
@@ -45,6 +45,7 @@ func TestValidateDatabaseTransport(t *testing.T) {
 		{"wrong port", "host=postgres port=5433 user=chatbot_runtime sslmode=verify-full sslrootcert='" + ca + "'", false},
 		{"former pooler", "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
 		{"other role", "postgres://chatbot_migrator@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
+		{"other database", "postgres://chatbot_runtime@postgres:5432/postgres?sslmode=verify-full&sslrootcert=" + root, false},
 		{"malformed credential", "postgres://credential-canary%zz@postgres:5432/chatbot?sslmode=verify-full", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -123,7 +124,7 @@ func TestInstalledRuntimeRejectsOtherIdentities(t *testing.T) {
 
 func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 	ca := transportTestCA(t)
-	migratorDSN := "host=postgres port=5432 user=chatbot_migrator sslmode=verify-full sslrootcert='" + ca + "'"
+	migratorDSN := "host=postgres port=5432 dbname=chatbot user=chatbot_migrator sslmode=verify-full sslrootcert='" + ca + "'"
 	runtimeDSN := "postgres://chatbot_runtime@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + url.PathEscape(ca)
 	t.Setenv("DATABASE_URL", runtimeDSN)
 	t.Setenv("DATABASE_URL_FILE", "")

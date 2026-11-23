@@ -13,6 +13,7 @@ CHATBOTGO_QUADLET_UNITS=(
   chatbotgo-db-transport-preflight.service
   chatbotgo-db-migrate-preflight.service
   chatbotgo-bot-preflight.service
+  chatbotgo-db-runtime-check.service
   chatbotgo-db-migrate.service
   chatbotgo-bot.service
 )
@@ -355,6 +356,25 @@ ensure_chatbotgo_postgres() {
     fi
   fi
   start_chatbotgo_service_healthy chatbotgo-postgres.service chatbotgo-postgres start
+}
+
+require_chatbotgo_writer_stopped_while_pooler_serves() {
+  local status=0 state
+
+  podman container exists chatbotgo-pgbouncer || status=$?
+  case "$status" in
+    0) ;;
+    1) systemctl is-active --quiet chatbotgo-pgbouncer.service || return 0 ;;
+    *) echo "[chatbotgo-redeploy] cannot confirm whether the internal PgBouncer is still serving" >&2; return 1 ;;
+  esac
+  if ! state="$(systemctl show -p ActiveState --value chatbotgo-bot.service)"; then
+    echo "[chatbotgo-redeploy] cannot confirm the bot state while the internal PgBouncer is serving" >&2
+    return 1
+  fi
+  if [[ "$state" != inactive && "$state" != failed ]]; then
+    echo "[chatbotgo-redeploy] the internal PgBouncer still serves the running bot; stop chatbotgo-bot.service before switching bot.env to postgres:5432 so a restart cannot meet the pooler-era HBA" >&2
+    return 1
+  fi
 }
 
 retire_chatbotgo_pgbouncer() {

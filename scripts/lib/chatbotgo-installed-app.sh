@@ -283,7 +283,6 @@ deploy_chatbotgo_installed_app() (
   local -a protected_credentials=()
   local pending="$CHATBOTGO_STATE_DIR/installed-app.pending" transition="$CHATBOTGO_STATE_DIR/installed-app.transition"
   . "$ROOT_DIR/scripts/lib/chatbotgo-resume-activation.sh"
-  . "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
   . "$ROOT_DIR/scripts/lib/chatbotgo-installed-writer.sh"
   require_command curl
   require_command nsenter

@@ -46,7 +46,7 @@ SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'chatbot_user', :'chatbot_use
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'chatbot_user') \gexec
 
 SELECT format(
-  'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT PASSWORD %L',
+  'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT PASSWORD %L',
   :'chatbot_user', :'chatbot_user_password'
 ) \gexec
 
@@ -54,7 +54,7 @@ SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'chatbot_migrator_user', :'ch
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'chatbot_migrator_user') \gexec
 
 SELECT format(
-  'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT PASSWORD %L',
+  'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT PASSWORD %L',
   :'chatbot_migrator_user', :'chatbot_migrator_password'
 ) \gexec
 
@@ -62,7 +62,7 @@ SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'exporter_user', :'exporter_u
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'exporter_user') \gexec
 
 SELECT format(
-  'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT PASSWORD %L',
+  'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT PASSWORD %L',
   :'exporter_user', :'exporter_user_password'
 ) \gexec
 
@@ -86,10 +86,17 @@ SELECT set_config('chatbotgo.runtime_role', :'chatbot_user', false);
 SELECT set_config('chatbotgo.migrator_role', :'chatbot_migrator_user', false);
 DO $policy$
 BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_auth_members AS m
+    JOIN pg_roles AS r ON r.oid = m.member
+    WHERE r.rolname = current_setting('chatbotgo.runtime_role')
+  ) THEN
+    RAISE EXCEPTION 'runtime role is a member of another role; revoke its role memberships';
+  END IF;
   IF has_database_privilege(current_setting('chatbotgo.runtime_role'), current_database(), 'CREATE')
-    OR has_schema_privilege(current_setting('chatbotgo.runtime_role'), 'public', 'CREATE')
-    OR pg_has_role(current_setting('chatbotgo.runtime_role'), current_setting('chatbotgo.migrator_role'), 'SET') THEN
-    RAISE EXCEPTION 'runtime role retains CREATE or migrator SET ROLE authority; review inherited or PUBLIC grants';
+    OR has_schema_privilege(current_setting('chatbotgo.runtime_role'), 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'runtime role retains CREATE authority; review PUBLIC grants';
   END IF;
 END
 $policy$;

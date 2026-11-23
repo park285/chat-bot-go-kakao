@@ -89,6 +89,35 @@ func TestChatbotgoPgMajorUpgradeRestoresIntoNewClusterBeforeBotRecreation(t *tes
 	}
 }
 
+func TestChatbotgoPgMajorUpgradeAbortGuidesRecoveryForThePreviousGeneration(t *testing.T) {
+	t.Parallel()
+
+	for name, pooler := range map[string]bool{"direct": false, "pooler": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoPgMajorFixture(t)
+
+			if pooler {
+				writeChatbotgoFlowFile(t, filepath.Join(f.quadletDir, "chatbotgo-pgbouncer.container"), "[Container]\nImage=localhost/pooler:1\n", 0o600)
+			}
+
+			output, err := f.pgMajorDeploy(t, "FAKE_RESTORE_FAIL=1")
+			if err == nil || !strings.Contains(output, "PostgreSQL major upgrade aborted") {
+				t.Fatalf("error = %v, want an aborted upgrade\n%s", err, output)
+			}
+
+			directResume := strings.Contains(output, "To resume on the previous cluster: systemctl start chatbotgo-postgres.service, then systemctl unmask")
+			poolerResume := strings.Contains(output, "pg_hba.conf accepts the pooler again") &&
+				strings.Contains(output, "confirm a chatbot_runtime TLS login through chatbotgo-pgbouncer:6432")
+
+			if directResume == pooler || poolerResume != pooler {
+				t.Fatalf("recovery guidance does not match the restored generation (pooler=%t):\n%s", pooler, output)
+			}
+		})
+	}
+}
+
 func TestChatbotgoPgMajorUpgradeAbortKeepsPreviousUnitsAndBlocksLaterDeploys(t *testing.T) {
 	t.Parallel()
 
