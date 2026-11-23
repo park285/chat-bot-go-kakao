@@ -230,6 +230,7 @@ func TestChatbotgoInstalledAppImportsLegacyState(t *testing.T) {
 			events := f.events(t)
 			assertChatbotgoFlowOrder(t, events, "head pre", "systemctl mask --now "+chatbotgoFlowBotService+" deployed=sha256:"+chatbotgoFlowOldImage,
 				"head post", "apply held schema", "head post", "import --source-run-id="+chatbotgoSourceRunID)
+			requireChatbotgoSourceRecordedBeforeImport(t, events, true)
 
 			if outcome == "ok" {
 				if err != nil || !f.exists("bot-active") || f.exists("bot-masked") {

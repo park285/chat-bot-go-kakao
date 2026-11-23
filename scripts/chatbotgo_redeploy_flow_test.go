@@ -715,4 +715,50 @@ func requireChatbotgoSourceRecordedBeforeImport(t *testing.T, events []string, r
 	if (at >= 0) != recorded || countChatbotgoFlowEvents(events, "record-source ") > 1 || (recorded && imported >= 0 && at > imported) {
 		t.Fatalf("이관 원본 세대를 이관기 실행 전에 한 번 기록하지 않음\n%s", strings.Join(events, "\n"))
 	}
+
+	firstMask := slices.IndexFunc(events, func(event string) bool { return strings.HasPrefix(event, "systemctl mask") })
+	trusted := slices.Index(events, "stage-tool-trusted")
+
+	if recorded && (events[at-1] != "stage-tool-trusted" || trusted < 0 || (firstMask >= 0 && trusted > firstMask)) {
+		t.Fatalf("writer 정지 전과 기록 직전에 단계 도구의 root 소유 경로를 확인하지 않음\n%s", strings.Join(events, "\n"))
+	}
+}
+
+func TestChatbotgoStageToolPathMustBeRootOwnedAndUnshared(t *testing.T) {
+	t.Parallel()
+
+	userFile := filepath.Join(t.TempDir(), "stage.py")
+	if err := os.WriteFile(userFile, []byte("print()\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := map[string]bool{userFile: false, "/usr/bin/env": true, "/usr/bin": false}
+
+	if info, err := os.Lstat("/bin"); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		cases["/bin/sh"] = false
+	}
+
+	library := filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-valkey-cutover.sh")
+
+	for path, trusted := range cases {
+		cmd := exec.CommandContext(t.Context(), "bash", "-c", `. "$1"; chatbotgo_root_exec_path_trusted "$2"`, "trust", library, path) //nolint:gosec // 테스트는 저장소의 고정 라이브러리와 고정 경로 목록만 실행한다.
+		if out, err := cmd.CombinedOutput(); (err == nil) != trusted {
+			t.Errorf("%s: trusted=%v, err=%v\n%s", path, trusted, err, out)
+		}
+	}
+}
+
+func TestChatbotgoRedeployRefusesUntrustedStageToolBeforeStoppingWriter(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoFlowFixture(t)
+	args := []string{chatbotgoFlowNoBuild, "--source-run-id=" + chatbotgoSourceRunID}
+	out, err := f.deployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_INITIAL_RECEIPT=pending_legacy", "FAKE_IMPORT_RESULT=stage-untrusted")
+	f.assertNoSecretExposure(t, out)
+
+	events := f.events(t)
+	if err == nil || f.exists("bot-masked") || countChatbotgoFlowEvents(events, "stage-tool-trusted") != 1 ||
+		countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 {
+		t.Fatalf("검증되지 않은 단계 도구로 writer를 정지하거나 배포를 진행함: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
+	}
 }

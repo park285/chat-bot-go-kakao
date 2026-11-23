@@ -3,8 +3,14 @@ package scripts
 const chatbotgoFlowFakePython = `#!/usr/bin/env bash
 set -euo pipefail
 s="$FAKE_STATE"
+if [[ $* == '-I -S - /opt/iris-stack/valkey-ha/stage.py' ]]; then
+  cat >/dev/null
+  printf 'stage-tool-trusted\n' >>"$s/events"
+  [[ ${FAKE_IMPORT_RESULT:-ok} != stage-untrusted ]]
+  exit
+fi
 if [[ ${1:-} == -I && ${2:-} == /opt/iris-stack/valkey-ha/stage.py ]]; then
-  [[ $# == 5 && $3 == record-source && $4 == chatbotgo && $5 == --source-run-id=* ]]
+  [[ $# == 6 && $3 == record-source && $4 == chatbotgo && $5 == --source-run-id=* && $6 == --target-id=11111111-1111-4111-8111-111111111111 ]]
   [[ $(<"$s/cutover-receipt") == pending_legacy && -e $s/bot-masked && ! -e $s/bot-active ]]
   printf 'record-source %s\n' "${5#--source-run-id=}" >>"$s/events"
   [[ ${FAKE_IMPORT_RESULT:-ok} != record-refused ]]

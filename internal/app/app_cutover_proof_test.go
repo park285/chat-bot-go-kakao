@@ -170,6 +170,13 @@ func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
 		{"cache-draw-thread", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:draw:state:*:thread:*")...), false},
 		{"cache-draw-anchor", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:draw:state:*:anchor:*")...), false},
 		{"import-other-database", importUser, rules(importUser, "~*", "resetdbs", "db=1"), false},
+		{"health-bitop-and", healthUser, rules(healthUser, "~*", "+bitop|and"), false},
+		{"import-xreadgroup-group", importUser, rules(importUser, "~*", "+xreadgroup|group"), false},
+		{"health-bgsave-cancel", healthUser, rules(healthUser, "+bgsave|cancel"), false},
+		{"cache-session-ulid", cacheUser, rules(cacheUser, append(cacheKeys, "~chatbot:session:{??????????????????????????}:*")...), false},
+		{"cache-session-pin-ulid", cacheUser, rules(cacheUser, append(cacheKeys, "~chatbot:session-pinned:{??????????????????????????}")...), false},
+		{"cache-guard-mc-retired", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:guard:mc:[^{]*")...), false},
+		{"cache-guard-mute-retired", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:guard:mute:[^{]*")...), false},
 	}
 
 	for _, principal := range principals {
@@ -189,6 +196,93 @@ func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
 	if _, err := checkSourcePrincipals(ctx, src, []string{"default"}, fencedSourceCommands); err == nil {
 		t.Fatal("unrestricted default user accepted")
 	}
+}
+
+func TestCutoverSourceProbesEveryEnumeratedFirstArgument(t *testing.T) {
+	src := valkeytest.NewClient(t)
+
+	docs, err := src.Do(t.Context(), src.B().CommandDocs().Build()).AsMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, doc := range docs {
+		fields, err := doc.AsMap()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		nested, arguments := fields["subcommands"], fields["arguments"]
+		if subcommands, nestedErr := nested.AsMap(); nestedErr == nil && len(subcommands) > 0 {
+			continue
+		}
+
+		args, argsErr := arguments.ToArray()
+		if argsErr != nil {
+			continue
+		}
+
+		for _, arg := range args {
+			tokens, optional, tokenErr := commandArgumentTokens(arg)
+			if tokenErr != nil {
+				t.Fatal(tokenErr)
+			}
+
+			for _, token := range tokens {
+				if !slices.Contains(enumeratedFirstArgs[name], token) {
+					t.Errorf("%s %s first argument is never probed", name, token)
+				}
+			}
+
+			if !optional {
+				break
+			}
+		}
+	}
+}
+
+func commandArgumentTokens(arg valkey.ValkeyMessage) ([]string, bool, error) {
+	fields, err := arg.AsMap()
+	if err != nil {
+		return nil, false, err
+	}
+
+	flagsField, typeField, argsField := fields["flags"], fields["type"], fields["arguments"]
+	flags, flagsErr := flagsField.AsStrSlice()
+	optional := flagsErr == nil && slices.Contains(flags, "optional")
+
+	if token, ok := fields["token"]; ok {
+		word, tokenErr := token.ToString()
+
+		return []string{strings.ToLower(word)}, optional, tokenErr
+	}
+
+	kind, err := typeField.ToString()
+	if err != nil || (kind != "oneof" && kind != "block") {
+		return nil, optional, err
+	}
+
+	children, err := argsField.ToArray()
+	if err != nil || len(children) == 0 {
+		return nil, optional, err
+	}
+
+	if kind == "block" {
+		children = children[:1]
+	}
+
+	var tokens []string
+
+	for _, child := range children {
+		words, _, childErr := commandArgumentTokens(child)
+		if childErr != nil {
+			return nil, optional, childErr
+		}
+
+		tokens = append(tokens, words...)
+	}
+
+	return tokens, optional, nil
 }
 
 func TestCutoverSourceCommandTableCoversEveryContract(t *testing.T) {

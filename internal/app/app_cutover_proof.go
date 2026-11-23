@@ -27,6 +27,7 @@ const (
 	writerGuardKey = "chatbot:writer-guard"
 	maxSourceKeys  = 16_384
 	maxSourceBytes = 384 << 20
+	probeSessionID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 )
 
 var (
@@ -41,18 +42,21 @@ var (
 	}
 	stateKeyPrefixes = [...]string{"chatbot:session:", "chatbot:session-index:", "chatbot:session-pinned:", "chatbot:active-session:", "bot:guard:", "bot:draw:state:", "bot:observed:image:"}
 	stateProbeKeys   = [...]string{
-		"chatbot:session:{probe}:state", "chatbot:session:{probe}:meta", "chatbot:session:{probe}:recent_meta", "chatbot:session:{probe}:recent",
-		"chatbot:session:{probe}:segments", "chatbot:session:{probe}:applied_exchanges",
-		"chatbot:session-index:probe", "chatbot:session-pinned:probe", "chatbot:session-pinned:{probe}", "chatbot:active-session:probe",
-		"bot:guard:vio:{probe/probe}", "bot:guard:mc:{probe/probe}", "bot:guard:mute:{probe/probe}", "bot:guard:vio:probe/probe",
+		"chatbot:session:{" + probeSessionID + "}:state", "chatbot:session:{" + probeSessionID + "}:meta",
+		"chatbot:session:{" + probeSessionID + "}:recent_meta", "chatbot:session:{" + probeSessionID + "}:recent",
+		"chatbot:session:{" + probeSessionID + "}:segments", "chatbot:session:{" + probeSessionID + "}:applied_exchanges",
+		"chatbot:session-index:probe", "chatbot:session-pinned:probe", "chatbot:session-pinned:{" + probeSessionID + "}", "chatbot:active-session:probe",
+		"bot:guard:vio:{probe/probe}", "bot:guard:mc:{probe/probe}", "bot:guard:mute:{probe/probe}",
+		"bot:guard:vio:probe/probe", "bot:guard:mc:probe/probe", "bot:guard:mute:probe/probe",
 		"bot:draw:state:{probe:probe}:probe", "bot:draw:state:{probe:probe}:room-root:probe", "bot:draw:state:{probe:probe}:thread:probe:probe",
 		"bot:draw:state:{probe:probe}:anchor:probe:probe", "bot:draw:state:index:expiry", "bot:draw:state:index:bytes", "bot:draw:state:index:ready",
 		observed.KeyPrefix + "index",
 	}
-	destructiveFirstArgs = map[string][]string{
+	enumeratedFirstArgs = map[string][]string{
 		"flushall": {"async", "sync"}, "flushdb": {"async", "sync"}, "shutdown": {"nosave", "save", "now", "force", "abort", "safe", "failover"},
 		"swapdb":    {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"},
-		"replicaof": {"no"}, "slaveof": {"no"}, "failover": {"to", "force", "abort", "timeout"}, "bgsave": {"schedule"},
+		"replicaof": {"no"}, "slaveof": {"no"}, "failover": {"to", "force", "abort", "timeout"}, "bgsave": {"schedule", "cancel"},
+		"bitop": {"and", "or", "xor", "not"}, "xreadgroup": {"group"}, "xread": {"count", "block", "streams"}, "lolwut": {"version"},
 	}
 )
 
@@ -482,7 +486,7 @@ func appendSourceCommands(commands []sourceCommand, entries []valkey.ValkeyMessa
 			continue
 		}
 
-		for _, first := range append([]string{""}, destructiveFirstArgs[name]...) {
+		for _, first := range append([]string{""}, enumeratedFirstArgs[name]...) {
 			args := strings.Split(name, "|")
 
 			if first != "" {

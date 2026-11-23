@@ -476,6 +476,9 @@ if [[ -e "$CHATBOTGO_STATE_DIR/.pg-major.pending" || -L "$CHATBOTGO_STATE_DIR/.p
   echo "[chatbotgo-redeploy] unresolved PostgreSQL major upgrade recorded in $CHATBOTGO_STATE_DIR/.pg-major.pending; inspect it before any deployment" >&2
   exit 1
 fi
+if [[ $CUTOVER_SOURCE =~ ^[0-9a-f]{40}$ ]] && ! require_chatbotgo_valkey_stage_tool; then
+  exit 1
+fi
 
 cd "$ROOT_DIR"
 if (( INSTALLED_APP_ONLY )); then

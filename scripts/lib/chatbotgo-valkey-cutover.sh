@@ -98,8 +98,39 @@ chatbotgo_scoped_container_args() {
     --network "$2" --cap-drop=all --security-opt=no-new-privileges --memory=512m --pids-limit=256 --tmpfs '/tmp:size=64m,mode=1777,noexec,nosuid,nodev' --log-driver=none)
 }
 
+chatbotgo_root_exec_path_trusted() {
+  python3 -I -S - "$1" <<'PY'
+import os
+import stat
+import sys
+
+path = sys.argv[1]
+chain = [path]
+while os.path.isabs(path) and chain[-1] != "/":
+    chain.append(os.path.dirname(chain[-1]))
+for entry in chain:
+    try:
+        info = os.lstat(entry)
+        acl = any(name.startswith("system.posix_acl_") for name in os.listxattr(entry, follow_symlinks=False))
+    except OSError as error:
+        sys.exit(f"cannot inspect {entry}: {error.strerror}")
+    if stat.S_ISLNK(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or acl:
+        sys.exit(f"untrusted root execution path: {entry}")
+if not os.path.isabs(path) or not stat.S_ISREG(os.lstat(path).st_mode):
+    sys.exit(f"not an absolute regular file: {path}")
+PY
+}
+
+require_chatbotgo_valkey_stage_tool() {
+  chatbotgo_root_exec_path_trusted /opt/iris-stack/valkey-ha/stage.py || {
+    echo '[chatbotgo-redeploy] /opt/iris-stack/valkey-ha/stage.py와 모든 상위 경로가 root 소유이고 그룹·기타 쓰기, 심볼릭 링크, POSIX ACL이 없어야 합니다. 이 도구를 실행하지 않습니다.' >&2
+    return 1
+  }
+}
+
 record_chatbotgo_valkey_source() {
-  python3 -I /opt/iris-stack/valkey-ha/stage.py record-source chatbotgo "--source-run-id=$CUTOVER_SOURCE" >/dev/null || {
+  require_chatbotgo_valkey_stage_tool || return 1
+  python3 -I /opt/iris-stack/valkey-ha/stage.py record-source chatbotgo "--source-run-id=$CUTOVER_SOURCE" "--target-id=$CUTOVER_TARGET" >/dev/null || {
     echo '[chatbotgo-redeploy] fence 원본 세대를 단계 기록에 남기지 못했습니다. 이관기를 실행하지 않습니다.' >&2
     return 1
   }
