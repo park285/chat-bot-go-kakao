@@ -76,6 +76,13 @@ complete_cutover() {
     grep -Fq 'old writer lease is present or cannot be checked' "$evidence/guard-refusal.log"
     [[ $(vcli get chatbot:writer-guard) == c1-fence && $(vcli del chatbot:writer-guard) == 1 ]]
     cutover_row | cmp "$evidence/cutover.before.json" -
+    if podman exec "${import_env[@]}" "$pg" "${command[@]}" >"$evidence/writable-default-refusal.log" 2>&1; then return 1; fi
+    grep -Fq 'source principals other than the importer can write' "$evidence/writable-default-refusal.log"
+    cutover_row | cmp "$evidence/cutover.before.json" -
+    vcli acl setuser default off resetpass resetkeys resetchannels -@all >/dev/null
+    vk_user=chatbotgo-import vk_auth=$import_password
+    if VALKEYCLI_AUTH=$vk_password podman exec -e VALKEYCLI_AUTH "$vk" "${valkey_command[@]}" SET chatbot:writer-guard c1-default NX >"$evidence/default-fenced" 2>&1; then return 1; fi
+    grep -Eq 'WRONGPASS|NOAUTH' "$evidence/default-fenced"
     podman exec "${import_env[@]}" "$pg" /work/bot --verify-valkey-source "--source-run-id=$source_id" "--target-id=$target_id" >"$evidence/source-preflight.log" 2>&1
     podman exec "${import_env[@]}" "$pg" "${command[@]}" >"$evidence/cutover.log" 2>&1
     cutover_row >"$evidence/cutover.after.json"
@@ -102,6 +109,7 @@ replace_valkey() {
   rm -f -- "$work/vk.cid"
   vk_password=$(openssl rand -hex 24)
   printf %s "$vk_password" >"$work/valkey-password"
+  vk_user=default vk_auth=$vk_password
   start_valkey no
   deadline=$((SECONDS+30))
   until vcli ping | grep -qx PONG; do (( SECONDS < deadline )) || return 1; sleep .25; done

@@ -208,7 +208,7 @@ func (c *checker) sql(path, source string, line int, migration, inline bool) {
 		return
 	}
 
-	migrator := strings.HasPrefix(path, "internal/storage/dbmigrate/queries/")
+	migrator := path == "internal/storage/dbmigrate/queries/migration_step.sql.tpl"
 
 	for i, tok := range tokens {
 		if !inline && !migrator && !tok.quoted && (i == 0 || matches(tokens, i-1, ";")) &&

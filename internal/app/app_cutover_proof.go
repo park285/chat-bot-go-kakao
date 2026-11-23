@@ -21,6 +21,7 @@ import (
 
 const (
 	importUser     = "chatbotgo-import"
+	writerGuardKey = "chatbot:writer-guard"
 	maxSourceKeys  = 16_384
 	maxSourceBytes = 384 << 20
 )
@@ -151,7 +152,7 @@ func checkCutoverSource(ctx context.Context, src valkey.Client, tx pgx.Tx, runID
 		return p, err
 	}
 
-	n, err := src.Do(ctx, b.Exists().Key("chatbot:writer-guard").Build()).AsInt64()
+	n, err := src.Do(ctx, b.Exists().Key(writerGuardKey).Build()).AsInt64()
 	if err != nil || n != 0 {
 		return p, errors.New("old writer lease is present or cannot be checked")
 	}
@@ -163,6 +164,10 @@ func checkCutoverSource(ctx context.Context, src valkey.Client, tx pgx.Tx, runID
 	p.keys, err = sourceInventory(ctx, src)
 	if err != nil {
 		return p, err
+	}
+
+	if !countersUnchanged(ctx, src, p.writes) {
+		return p, errSourceInventoryChanged
 	}
 
 	p.at, err = valkeyimport.SourceTime(ctx, src)
@@ -252,6 +257,17 @@ func sourceInventory(ctx context.Context, src valkey.Client) (map[string]int64, 
 
 var errSourceInventoryChanged = errors.New("source inventory is incomplete or changed during scan")
 
+func countersUnchanged(ctx context.Context, src valkey.Client, before map[string]uint64) bool {
+	info, err := src.Do(ctx, src.B().Info().Section("memory", "stats", "commandstats").Build()).ToString()
+	if err != nil {
+		return false
+	}
+
+	after, err := sourceWriteCounters(info)
+
+	return err == nil && maps.Equal(before, after)
+}
+
 func inventoryUnchanged(ctx context.Context, src valkey.Client, keys map[string]int64) bool {
 	size, err := src.Do(ctx, src.B().Dbsize().Build()).AsInt64()
 	if err != nil {
@@ -327,15 +343,19 @@ func checkSourceUsers(ctx context.Context, src valkey.Client) error {
 		return errors.New("source accepts principals outside the import fence or their removal cannot be verified")
 	}
 
+	if writeErr := requireNonImportUsersCannotWrite(ctx, src, users); writeErr != nil {
+		return writeErr
+	}
+
 	allow, err := src.Do(ctx, b.AclDryrun().Username(importUser).Command("ping").Build()).ToString()
 	if err != nil || allow != "OK" {
 		return errors.New("cannot verify source reader privileges")
 	}
 
 	for _, probe := range [][]string{
-		{"set", "chatbot:writer-guard", "1"},
-		{"del", "chatbot:writer-guard"},
-		{"pexpire", "chatbot:writer-guard", "1"},
+		{"set", writerGuardKey, "1"},
+		{"del", writerGuardKey},
+		{"pexpire", writerGuardKey, "1"},
 		{"hset", "chatbot:session:{probe}:meta", "probe", "1"},
 		{"rpush", "chatbot:admin:audit", "1"},
 		{"sadd", "chatbot:session:{probe}:applied_exchanges", "1"},
@@ -346,16 +366,9 @@ func checkSourceUsers(ctx context.Context, src valkey.Client) error {
 		{"acl", "setuser", importUser, "on"},
 		{"eval", "return 1", "0"},
 	} {
-		result := src.Do(ctx, b.AclDryrun().Username(importUser).Command(probe[0]).Arg(probe[1:]...).Build())
-
-		reply, err := result.ToString()
+		reply, err := aclDryrun(ctx, src, importUser, probe)
 		if err != nil {
-			problem, ok := valkey.IsValkeyErr(err)
-			if !ok {
-				return errors.New("cannot verify source reader privileges")
-			}
-
-			reply = problem.Error()
+			return errors.New("cannot verify source reader privileges")
 		}
 
 		name := probe[0]
@@ -369,6 +382,47 @@ func checkSourceUsers(ctx context.Context, src valkey.Client) error {
 	}
 
 	return nil
+}
+
+var nonImportWriteProbes = [][]string{
+	{"set", writerGuardKey, "1"},
+	{"del", writerGuardKey},
+	{"hset", "chatbot:session:{probe}:meta", "probe", "1"},
+	{"rpush", "chatbot:admin:audit", "1"},
+	{"flushdb"},
+	{"eval", "return 1", "0"},
+	{"acl", "setuser", importUser, "on"},
+}
+
+func requireNonImportUsersCannotWrite(ctx context.Context, src valkey.Client, users []string) error {
+	for _, user := range users {
+		if user == importUser {
+			continue
+		}
+
+		for _, probe := range nonImportWriteProbes {
+			reply, err := aclDryrun(ctx, src, user, probe)
+			if err != nil || !strings.HasPrefix(reply, "User "+user+" has no permissions to ") {
+				return errors.New("source principals other than the importer can write or their privileges cannot be verified")
+			}
+		}
+	}
+
+	return nil
+}
+
+func aclDryrun(ctx context.Context, src valkey.Client, user string, probe []string) (string, error) {
+	reply, err := src.Do(ctx, src.B().AclDryrun().Username(user).Command(probe[0]).Arg(probe[1:]...).Build()).ToString()
+	if err == nil {
+		return reply, nil
+	}
+
+	problem, ok := valkey.IsValkeyErr(err)
+	if !ok {
+		return "", err
+	}
+
+	return problem.Error(), nil
 }
 
 func onlyFencedSourceUsers(users []string) bool {

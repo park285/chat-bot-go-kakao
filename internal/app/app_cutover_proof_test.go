@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
 
 func TestCutoverRejectsUnknownAndRetiredNamespaces(t *testing.T) {
@@ -103,6 +105,30 @@ func TestCutoverSourceFenceAdmitsOnlyImportAndCacheReaders(t *testing.T) {
 
 	if !selectedPersistentPrimary(info, runID) || selectedPersistentPrimary(strings.Replace(info, "connected_slaves:0", "connected_slaves:1", 1), runID) {
 		t.Fatal("attached replica not detected")
+	}
+}
+
+func TestCutoverSourceRejectsWritableNonImportPrincipal(t *testing.T) {
+	ctx := t.Context()
+	src := valkeytest.NewClient(t)
+	reader := "fence-reader-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+
+	if err := src.Do(ctx, src.B().AclSetuser().Username(reader).Rule("on", "nopass", "+ping", "+info").Build()).Error(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		if err := src.Do(context.WithoutCancel(ctx), src.B().AclDeluser().Username(reader).Build()).Error(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	if err := requireNonImportUsersCannotWrite(ctx, src, []string{reader, importUser}); err != nil {
+		t.Fatal(err)
+	}
+
+	if requireNonImportUsersCannotWrite(ctx, src, []string{"default", reader}) == nil {
+		t.Fatal("writable default user accepted as fenced")
 	}
 }
 

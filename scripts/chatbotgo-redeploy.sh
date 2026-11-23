@@ -374,6 +374,8 @@ verify_chatbotgo_candidate_container() {
 activate_chatbotgo_candidate() {
   require_chatbotgo_writer_absent
   require_chatbotgo_cutover_receipt
+  rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"
+  sync -f "$CHATBOTGO_STATE_DIR"
   write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
   trap stop_chatbotgo_on_activation_failure EXIT
   log_step "starting chatbotgo bot"
@@ -680,7 +682,6 @@ if (( APP_ONLY == 0 )); then
     echo '[chatbotgo-redeploy] 상태 이관을 수용하지 않았습니다. writer를 열지 말고 차단 상태·대상 영수증을 확인하십시오. 원본과 AOF는 보존합니다.' >&2
     exit 1
   fi
-  rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"
 fi
 
 activate_chatbotgo_candidate

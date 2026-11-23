@@ -147,6 +147,20 @@ func TestChatbotgoRedeployFlowResumesOnlyActivation(t *testing.T) {
 	}
 }
 
+func TestChatbotgoRedeployFlowResumeClearsInitialInstallProof(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoResumeFixture(t)
+	proof := filepath.Join(filepath.Dir(f.stateFile), ".fresh-install.pending")
+	writeChatbotgoFlowFile(t, proof, "sha256:"+chatbotgoFlowNewImage+"\n", 0o600)
+
+	f.mustDeployWith(t, []string{chatbotgoFlowNoBuild, resumeFlag, resumeInvocation})
+
+	if _, err := os.Lstat(proof); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("activated host kept its initial installation proof: %v", err)
+	}
+}
+
 func TestChatbotgoRedeployFlowResumeRejectsBeforeWriting(t *testing.T) {
 	f := newChatbotgoResumeFixture(t)
 	args := []string{chatbotgoFlowNoBuild, resumeFlag, resumeInvocation}

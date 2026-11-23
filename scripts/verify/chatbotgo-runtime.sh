@@ -205,6 +205,7 @@ podman run --pull=never --http-proxy=false -d --name "$prefix-pg" --cidfile "$wo
 pg=$(cat "$work/pg.cid")
 vk_password=$(openssl rand -hex 24)
 printf %s "$vk_password" >"$work/valkey-password"
+vk_user=default vk_auth=$vk_password
 mkdir -m 0755 "$work/valkey-tls"
 cp "$work"/{cert,key}.pem "$work/valkey-tls/"
 chmod 0444 "$work/valkey-tls"/{cert,key}.pem
@@ -217,7 +218,7 @@ start_valkey() {
   vk=$(<"$work/vk.cid")
 }
 valkey_command=(valkey-cli --tls --cacert /fixture/cert.pem -h 127.0.0.1 -e --raw)
-vcli() { VALKEYCLI_AUTH=$vk_password podman exec -e VALKEYCLI_AUTH "$vk" "${valkey_command[@]}" "$@"; }
+vcli() { VALKEYCLI_AUTH=$vk_auth podman exec -e VALKEYCLI_AUTH "$vk" "${valkey_command[@]}" --user "$vk_user" "$@"; }
 configure_cache_acl() {
   local digest
   digest=$(sha256sum "$work/valkey-cache-password")

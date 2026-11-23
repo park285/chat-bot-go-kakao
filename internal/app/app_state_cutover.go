@@ -257,7 +257,7 @@ func importStoppedSource(ctx context.Context, src valkey.Client, tx pgx.Tx, sour
 	var fence []byte
 
 	err := src.Dedicated(func(w valkey.DedicatedClient) error {
-		if err := w.Do(ctx, w.B().Watch().Key("chatbot:writer-guard").Build()).Error(); err != nil {
+		if err := w.Do(ctx, w.B().Watch().Key(writerGuardKey).Build()).Error(); err != nil {
 			return errors.New("cannot watch old writer lease")
 		}
 
