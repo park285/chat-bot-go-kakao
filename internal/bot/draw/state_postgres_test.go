@@ -72,7 +72,7 @@ func TestDrawPostgresAliasSelectionAndExpiry(t *testing.T) {
 	}
 
 	got, ok, keyErr := reopened.Get(ctx, meta)
-	if keyErr != nil || !ok || got.Prompt != state.Prompt {
+	if keyErr != nil || !ok || got == nil || got.Prompt != state.Prompt {
 		t.Fatal("valid second alias was lost or overwritten by a stale update")
 	}
 
@@ -89,7 +89,7 @@ func assertReopenedDrawAliases(t *testing.T, reopened *PostgresDrawStateStore, m
 		{RoomID: meta.RoomID, UserID: meta.UserID, RoomType: "OD", ChatLogID: meta.ObservedThreadID},
 	} {
 		got, ok, err := reopened.Get(ctx, lookup)
-		if err != nil || !ok || !bytes.Equal(got.Image.Data, state.Image.Data) || got.Prompt != state.Prompt || got.EditCount != state.EditCount || !got.StoredAt.Equal(now) {
+		if err != nil || !ok || got == nil || !bytes.Equal(got.Image.Data, state.Image.Data) || got.Prompt != state.Prompt || got.EditCount != state.EditCount || !got.StoredAt.Equal(now) {
 			t.Fatal("reopened store did not preserve both edit aliases")
 		}
 	}
@@ -201,7 +201,7 @@ CHECK (scope_id <> sha256('bot:draw:state:{open-room:open-user}:anchor:observed-
 	replacement.Prompt = "sensitive-test-prompt"
 
 	err = store.Store(ctx, replacement, meta)
-	if !errors.Is(err, errDrawStateDatabase) || strings.Contains(err.Error(), replacement.Prompt) || strings.Contains(err.Error(), meta.RoomID) {
+	if err == nil || !errors.Is(err, errDrawStateDatabase) || strings.Contains(err.Error(), replacement.Prompt) || strings.Contains(err.Error(), meta.RoomID) {
 		t.Fatal("failed alias replacement did not return a redacted database error")
 	}
 
@@ -210,7 +210,7 @@ CHECK (scope_id <> sha256('bot:draw:state:{open-room:open-user}:anchor:observed-
 		{RoomID: meta.RoomID, UserID: meta.UserID, RoomType: "OD", ChatLogID: meta.ObservedThreadID},
 	} {
 		got, ok, err := store.Get(ctx, lookup)
-		if err != nil || !ok || got.Prompt != state.Prompt {
+		if err != nil || !ok || got == nil || got.Prompt != state.Prompt {
 			t.Fatal("database failure replaced part of an existing alias pair")
 		}
 	}

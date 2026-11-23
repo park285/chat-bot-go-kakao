@@ -25,6 +25,8 @@ const (
 	maxSourceBytes = 384 << 20
 )
 
+var fencedSourceUsers = []string{"default", "health", "chatbotgo-cache", importUser}
+
 func lockCutoverTables(ctx context.Context, tx pgx.Tx, requireEmpty bool) error {
 	rows, err := tx.Query(ctx, listCutoverTablesSQL)
 	if err != nil {
@@ -175,7 +177,7 @@ func checkCutoverSource(ctx context.Context, src valkey.Client, tx pgx.Tx, runID
 }
 
 func selectedPersistentPrimary(info, runID string) bool {
-	for _, field := range [...]string{"run_id:" + runID, "role:master", "aof_enabled:1", "aof_last_write_status:ok", "aof_last_bgrewrite_status:ok", "loading:0"} {
+	for _, field := range [...]string{"run_id:" + runID, "role:master", "connected_slaves:0", "aof_enabled:1", "aof_last_write_status:ok", "aof_last_bgrewrite_status:ok", "loading:0"} {
 		if !strings.Contains(info, "\r\n"+field+"\r\n") {
 			return false
 		}
@@ -241,12 +243,40 @@ func sourceInventory(ctx context.Context, src valkey.Client) (map[string]int64, 
 		return nil, fmt.Errorf("check source inventory: %w", scanErr)
 	}
 
-	size, err = src.Do(ctx, b.Dbsize().Build()).AsInt64()
-	if err != nil || size != int64(len(keys)) {
-		return nil, errors.New("source inventory is incomplete or changed during scan")
+	if !inventoryUnchanged(ctx, src, keys) {
+		return nil, errSourceInventoryChanged
 	}
 
 	return keys, nil
+}
+
+var errSourceInventoryChanged = errors.New("source inventory is incomplete or changed during scan")
+
+func inventoryUnchanged(ctx context.Context, src valkey.Client, keys map[string]int64) bool {
+	size, err := src.Do(ctx, src.B().Dbsize().Build()).AsInt64()
+	if err != nil {
+		return false
+	}
+
+	if size == int64(len(keys)) {
+		return true
+	}
+
+	now, err := valkeyimport.SourceTime(ctx, src)
+
+	return err == nil && inventoryExplainedByExpiry(size, keys, now.UnixMilli())
+}
+
+func inventoryExplainedByExpiry(size int64, keys map[string]int64, nowMS int64) bool {
+	var due int64
+
+	for _, deadline := range keys {
+		if deadline >= 0 && deadline <= nowMS {
+			due++
+		}
+	}
+
+	return size <= int64(len(keys)) && size >= int64(len(keys))-due
 }
 
 func verifyNoticeMarker(ctx context.Context, src valkey.Client, key string, expires int64) error {
@@ -293,8 +323,8 @@ func checkSourceUsers(ctx context.Context, src valkey.Client) error {
 	}
 
 	users, err := src.Do(ctx, b.AclUsers().Build()).AsStrSlice()
-	if err != nil || !slices.Contains(users, importUser) || slices.Contains(users, "chatbotgo") {
-		return errors.New("old writer principal is present or its removal cannot be verified")
+	if err != nil || !onlyFencedSourceUsers(users) {
+		return errors.New("source accepts principals outside the import fence or their removal cannot be verified")
 	}
 
 	allow, err := src.Do(ctx, b.AclDryrun().Username(importUser).Command("ping").Build()).ToString()
@@ -339,6 +369,20 @@ func checkSourceUsers(ctx context.Context, src valkey.Client) error {
 	}
 
 	return nil
+}
+
+func onlyFencedSourceUsers(users []string) bool {
+	if !slices.Contains(users, importUser) {
+		return false
+	}
+
+	for _, user := range users {
+		if !slices.Contains(fencedSourceUsers, user) {
+			return false
+		}
+	}
+
+	return true
 }
 
 func sourceWriteCounters(info string) (map[string]uint64, error) {

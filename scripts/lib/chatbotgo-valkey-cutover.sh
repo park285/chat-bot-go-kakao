@@ -78,11 +78,18 @@ run_chatbotgo_valkey_import() {
     podman "${args[@]}" --entrypoint /app/chat-bot "$CHATBOTGO_CANDIDATE_IMAGE_ID" --verify-valkey-source "--target-id=$CUTOVER_TARGET" "--source-run-id=$CUTOVER_SOURCE" >/dev/null 2>&1 || return 1
   fi
   require_chatbotgo_writer_absent || return 1
+  record_chatbotgo_valkey_import_pending || return 1
   podman "${args[@]}" --entrypoint /app/chat-bot "$CHATBOTGO_CANDIDATE_IMAGE_ID" "${command[@]}" >/dev/null 2>&1 || return 1
   if [[ $CUTOVER_SOURCE != fresh ]]; then
     require_chatbotgo_writer_absent || return 1
     podman "${args[@]}" --entrypoint /app/chat-bot "$CHATBOTGO_CANDIDATE_IMAGE_ID" --verify-valkey-source "--target-id=$CUTOVER_TARGET" "--source-run-id=$CUTOVER_SOURCE" >/dev/null 2>&1 || return 1
   fi
+}
+
+record_chatbotgo_valkey_import_pending() {
+  local pending="$CHATBOTGO_STATE_DIR/valkey-import.pending"
+  (umask 077; set -o noclobber; printf '%s\n' "$CHATBOTGO_CANDIDATE_IMAGE_ID" "$CUTOVER_TARGET" "$CUTOVER_SOURCE" >"$pending") || return 1
+  sync -f "$pending" && sync -f "$CHATBOTGO_STATE_DIR"
 }
 
 chatbotgo_scoped_container_args() {
@@ -111,8 +118,6 @@ complete_chatbotgo_valkey_cutover() {
       if [[ -z $CUTOVER_SECRET_ID ]]; then CUTOVER_SECRET_ID=$(chatbotgo_import_secret_id) || return 1; fi ;;
     *) return 1 ;;
   esac
-  (umask 077; set -o noclobber; printf '%s\n' "$CHATBOTGO_CANDIDATE_IMAGE_ID" "$CUTOVER_TARGET" "$CUTOVER_SOURCE" >"$pending") || return 1
-  sync -f "$pending" && sync -f "$CHATBOTGO_STATE_DIR" || return 1
   if ! run_chatbotgo_valkey_import; then
     confirm_chatbotgo_cutover_hold || return 1
     if read_chatbotgo_valkey_receipt && chatbotgo_cutover_receipt_matches "$CUTOVER_RECEIPT"; then

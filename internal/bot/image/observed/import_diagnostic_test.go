@@ -40,7 +40,7 @@ func TestObservedRefusalIdentifiesDatabaseFailureWithoutRowData(t *testing.T) {
 		_, copyErr := ImportValkey(ctx, client, tx)
 		return copyErr
 	})
-	if valkeyimport.Diagnostic(err) != "destination-write SQLSTATE=23514" || strings.Contains(err.Error(), "private_import_fixture") || strings.Contains(err.Error(), KeyPrefix) {
+	if err == nil || valkeyimport.Diagnostic(err) != "destination-write SQLSTATE=23514" || strings.Contains(err.Error(), "private_import_fixture") || strings.Contains(err.Error(), KeyPrefix) {
 		t.Fatal("missing safe database phase or diagnostic contained source metadata")
 	}
 }

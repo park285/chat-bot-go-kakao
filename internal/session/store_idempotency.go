@@ -6,7 +6,7 @@ import (
 )
 
 func (s *Store) RemoveAppliedExchange(ctx context.Context, sessionID, idempotencyKey string) error {
-	if !s.hasRepository() {
+	if s == nil || !s.hasRepository() {
 		return errStoreUnavailable
 	}
 

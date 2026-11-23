@@ -45,7 +45,7 @@ func NewStore(pool *pgxpool.Pool, ttl time.Duration) *Store {
 }
 
 func (s *Store) Load(ctx context.Context, sessionID string) (Session, error) {
-	if !s.hasRepository() {
+	if s == nil || !s.hasRepository() {
 		return Session{}, errStoreUnavailable
 	}
 
@@ -76,7 +76,7 @@ func (s *Store) AppendTurnPairIdempotent(ctx context.Context, sessionID, roomID,
 }
 
 func (s *Store) appendTurnPair(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
-	if !s.hasRepository() {
+	if s == nil || !s.hasRepository() {
 		return errStoreUnavailable
 	}
 
@@ -93,7 +93,7 @@ func (s *Store) appendTurnPair(ctx context.Context, sessionID, roomID, userID, p
 }
 
 func (s *Store) Reset(ctx context.Context, sessionID string) error {
-	if !s.hasRepository() {
+	if s == nil || !s.hasRepository() {
 		return errStoreUnavailable
 	}
 
@@ -160,5 +160,5 @@ func (s *Store) CompactionPoolSnapshot() (workerpool.ManagedSnapshot, bool) {
 }
 
 func (s *Store) hasRepository() bool {
-	return s != nil && s.pool != nil && s.memoryV2 != nil && s.memoryV2.repo != nil
+	return s.pool != nil && s.memoryV2 != nil && s.memoryV2.repo != nil
 }

@@ -621,7 +621,6 @@ if [[ -n "$CURRENT_BOT_IMAGE_ID" ]]; then
 else
   write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
 fi
-if (( INFRA_ONLY == 0 )); then rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"; fi
 write_chatbotgo_bot_interpolated_env "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"
 store_chatbotgo_podman_secret "$CHATBOTGO_MIGRATION_URL_SECRET" "$CHATBOTGO_VALIDATED_MIGRATION_URL"
 reload_chatbotgo_quadlet_units
@@ -681,6 +680,7 @@ if (( APP_ONLY == 0 )); then
     echo '[chatbotgo-redeploy] 상태 이관을 수용하지 않았습니다. writer를 열지 말고 차단 상태·대상 영수증을 확인하십시오. 원본과 AOF는 보존합니다.' >&2
     exit 1
   fi
+  rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"
 fi
 
 activate_chatbotgo_candidate

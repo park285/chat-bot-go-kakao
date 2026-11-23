@@ -28,17 +28,31 @@ func TestEscalationBuilderUsesMetadataDatabaseWithoutCache(t *testing.T) {
 	cfg.GuardEscalationMaxMute = time.Hour
 
 	tracker := buildEscalationTracker(in)
+	if tracker == nil {
+		t.Fatal("enabled escalation guard built no tracker")
+	}
 
 	if _, err := tracker.Muted(ctx, "test/unit"); !errors.Is(err, abuse.ErrBackendUnavailable) {
 		t.Fatalf("missing database error = %v", err)
 	}
 
 	in.MetadataPool = migrateddb.New(t)
-	if result, err := buildEscalationTracker(in).Record(ctx, "test/unit"); err != nil || !result.Muted {
+
+	recorder := buildEscalationTracker(in)
+	if recorder == nil {
+		t.Fatal("enabled escalation guard built no tracker")
+	}
+
+	if result, err := recorder.Record(ctx, "test/unit"); err != nil || !result.Muted {
 		t.Fatalf("record without cache: %+v, %v", result, err)
 	}
 
-	if muted, err := buildEscalationTracker(in).Muted(ctx, "test/unit"); err != nil || !muted {
+	rebuilt := buildEscalationTracker(in)
+	if rebuilt == nil {
+		t.Fatal("enabled escalation guard built no tracker")
+	}
+
+	if muted, err := rebuilt.Muted(ctx, "test/unit"); err != nil || !muted {
 		t.Fatalf("mute after rebuilding bot: %v, %v", muted, err)
 	}
 }

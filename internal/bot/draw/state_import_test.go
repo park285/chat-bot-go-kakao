@@ -69,7 +69,7 @@ func TestDrawImportRestoresExactAliasesAndRejectsDivergence(t *testing.T) {
 		t.Fatal("import changed source record or expiry")
 	}
 
-	if got, ok, err := store.Get(ctx, meta); err != nil || !ok || !bytes.Equal(got.Image.Data, state.Image.Data) {
+	if got, ok, err := store.Get(ctx, meta); err != nil || !ok || got == nil || !bytes.Equal(got.Image.Data, state.Image.Data) {
 		t.Fatal("imported image is not usable for editing")
 	}
 

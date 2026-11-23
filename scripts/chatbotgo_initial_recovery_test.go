@@ -82,6 +82,26 @@ func TestChatbotgoInitialInstallationResumesRecordedPreparation(t *testing.T) {
 	}
 }
 
+func TestChatbotgoInitialInstallationResumesAfterRuntimeCheckFailure(t *testing.T) {
+	f := newChatbotgoFlowFixture(t)
+	args := []string{chatbotgoFlowNoBuild, "--fresh-install"}
+
+	output, err := f.deployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_FAIL_UNIT=chatbotgo-db-runtime-check.service")
+	if err == nil || f.exists("bot-active") {
+		t.Fatalf("runtime check failure continued the first installation: %v\n%s", err, output)
+	}
+
+	f.mustDeployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+
+	if !f.exists("bot-active") || f.exists("bot-masked") {
+		t.Fatal("first installation did not resume with the same candidate")
+	}
+
+	if _, err := os.Stat(filepath.Join(filepath.Dir(f.stateFile), ".fresh-install.pending")); !os.IsNotExist(err) {
+		t.Fatalf("completed first installation kept its preparation proof: %v", err)
+	}
+}
+
 func TestChatbotgoInitialRecoveryRejectsAnotherCandidate(t *testing.T) {
 	f := interruptedChatbotgoInitialInstall(t, "mask")
 	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)

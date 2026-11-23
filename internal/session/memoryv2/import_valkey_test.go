@@ -89,7 +89,7 @@ func TestImportPreservesExchangeSegmentsStateAndExactExpiryAcrossRestart(t *test
 
 	execTestSQL(t, r, "UPDATE session_context_items SET body='private-conflict' WHERE part='recent' AND ordinal=3")
 
-	if n, err := importTx(t, r, src); n != 0 || !errors.Is(err, errImport) || strings.Contains(err.Error(), "private-conflict") {
+	if n, err := importTx(t, r, src); n != 0 || err == nil || !errors.Is(err, errImport) || strings.Contains(err.Error(), "private-conflict") {
 		t.Fatal("conflicting retry accepted or disclosed data")
 	}
 }
@@ -166,7 +166,7 @@ func TestImportMalformedLineageRollsBackWithoutChangingSource(t *testing.T) {
 		}
 	}
 
-	if n, err := importTx(t, r, src); n != 0 || !errors.Is(err, errImport) || strings.Contains(err.Error(), "private") {
+	if n, err := importTx(t, r, src); n != 0 || err == nil || !errors.Is(err, errImport) || strings.Contains(err.Error(), "private") {
 		t.Fatal("malformed source accepted or disclosed")
 	}
 

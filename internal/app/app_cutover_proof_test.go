@@ -87,6 +87,39 @@ func TestCutoverSourceProofRejectsTransientWritesAndEarlyDisappearance(t *testin
 	}
 }
 
+func TestCutoverSourceFenceAdmitsOnlyImportAndCacheReaders(t *testing.T) {
+	if !onlyFencedSourceUsers([]string{"default", "health", "chatbotgo-cache", importUser}) || !onlyFencedSourceUsers([]string{importUser}) {
+		t.Fatal("fenced source rejected")
+	}
+
+	for _, users := range [][]string{{"default", "health"}, {importUser, "chatbotgo"}, {importUser, "chatbot-writer"}, {importUser, "operator"}, {importUser, "replication"}} {
+		if onlyFencedSourceUsers(users) {
+			t.Fatalf("source that still admits %v accepted", users)
+		}
+	}
+
+	runID := strings.Repeat("a", 40)
+	info := "\r\nrun_id:" + runID + "\r\nrole:master\r\nconnected_slaves:0\r\naof_enabled:1\r\naof_last_write_status:ok\r\naof_last_bgrewrite_status:ok\r\nloading:0\r\n"
+
+	if !selectedPersistentPrimary(info, runID) || selectedPersistentPrimary(strings.Replace(info, "connected_slaves:0", "connected_slaves:1", 1), runID) {
+		t.Fatal("attached replica not detected")
+	}
+}
+
+func TestCutoverInventoryToleratesOnlyDueExpiry(t *testing.T) {
+	keys := map[string]int64{"due": 1000, "later": 5000, "persistent": -1}
+
+	for size, want := range map[int64]bool{4: false, 3: true, 2: true, 1: false} {
+		if inventoryExplainedByExpiry(size, keys, 1500) != want {
+			t.Fatalf("size %d after one due expiry: want %v", size, want)
+		}
+	}
+
+	if inventoryExplainedByExpiry(2, keys, 900) {
+		t.Fatal("disappearance before its deadline accepted")
+	}
+}
+
 func TestCutoverNoncePreservesExactLongReplayIdentityAndExpiry(t *testing.T) {
 	ctx := t.Context()
 	db := migrateddb.New(t)

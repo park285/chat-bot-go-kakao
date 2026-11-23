@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Store) CompactBeforeGeneration(ctx context.Context, sessionID, model string, inputTokens int, requireBudget bool) (bool, error) {
-	if !s.hasRepository() {
+	if s == nil || !s.hasRepository() {
 		return false, errStoreUnavailable
 	}
 

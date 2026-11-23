@@ -51,57 +51,18 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	defer server.Close()
 
 	webhookBody := `{"text":"!변환","room":"room-live","sender":"user","userId":"user-live","threadId":"101","messageId":"mid-live-1"}`
-	reqBody := bytes.NewBufferString(webhookBody)
-
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
-	if err != nil {
-		t.Fatalf("NewRequest() error = %v", err)
-	}
-
-	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
-	req.Header.Set("Content-Type", "application/json")
-	signIrisWebhookTestRequest(t, req, "webhook-secret", webhookBody)
-
-	requireLiveOK(t, req)
-
-	select {
-	case reply := <-replyCh:
-		if reply.Room != "room-live" || reply.Data == "" {
-			t.Fatalf("reply = %#v", reply)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for Iris /reply")
-	}
-
-	store := app.sessionStore
+	req := postLiveWebhook(t, server.URL, replyCh, webhookBody)
 	sessionID := seedRouteSession(t, app, "room-other", "thread-other", "user-other")
-	if err = store.AppendTurnPairIdempotent(t.Context(), sessionID, "room-other", "user-other", "p", "a", ai.TokenUsage{}, "", "message:live-reset"); err != nil {
+
+	if err := app.sessionStore.AppendTurnPairIdempotent(t.Context(), sessionID, "room-other", "user-other", "p", "a", ai.TokenUsage{}, "", "message:live-reset"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
-	if err := closeFirst(); err != nil {
-		t.Fatal(err)
-	}
-	if err := cache.Do(t.Context(), cache.B().Flushdb().Build()).Error(); err != nil {
-		t.Fatalf("reset exclusive test cache: %v", err)
-	}
-	reopened, err := New(t.Context(), app.cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+
+	reopened := reopenLiveIntegrationApp(t, app, cache, closeFirst)
 	defer testutil.CloseNow(t, "reopened app.Close", func() error { return reopened.Close(t.Context()) })
-	recovered, err := reopened.sessionTargets.Load(t.Context(), "room-other", "thread-other", "user-other")
-	if err != nil || len(recovered.Turns) != 2 || recovered.Turns[0].Content != "p" || recovered.Turns[1].Content != "a" {
-		t.Fatalf("session after cold cache restart: turns=%d, error=%v", len(recovered.Turns), err)
-	}
 
 	restartedRoutes := reopened.routes()
-	replay := httptest.NewRequestWithContext(t.Context(), http.MethodPost, req.URL.String(), strings.NewReader(webhookBody))
-	replay.Header = req.Header.Clone()
-	replayRec := httptest.NewRecorder()
-	restartedRoutes.ServeHTTP(replayRec, replay)
-	if validated := reopened.webhook.SignatureVersionDiagnostics().V3Validated; replayRec.Code != http.StatusUnauthorized || validated != 1 {
-		t.Fatalf("signed replay after restart: status=%d, validated=%d; want 401 after validating the signature", replayRec.Code, validated)
-	}
+	requireLiveReplayRejected(t, reopened, restartedRoutes, req, webhookBody)
 
 	restartedServer := httptest.NewServer(restartedRoutes)
 	defer restartedServer.Close()
@@ -124,6 +85,73 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 
 	if len(loaded.Turns) != 0 {
 		t.Fatalf("loaded turns = %#v, want empty", loaded.Turns)
+	}
+}
+
+func postLiveWebhook(t *testing.T, serverURL string, replyCh <-chan testutil.IrisReplyWire, body string) *http.Request {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+webhook.PathWebhook, bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatalf("NewRequest() error = %v", err)
+	}
+
+	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
+	req.Header.Set("Content-Type", "application/json")
+	signIrisWebhookTestRequest(t, req, "webhook-secret", body)
+
+	requireLiveOK(t, req)
+
+	select {
+	case reply := <-replyCh:
+		if reply.Room != "room-live" || reply.Data == "" {
+			t.Fatalf("reply = %#v", reply)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for Iris /reply")
+	}
+
+	return req
+}
+
+func reopenLiveIntegrationApp(t *testing.T, app *App, cache valkey.Client, closeFirst func() error) *App {
+	t.Helper()
+
+	if err := closeFirst(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cache.Do(t.Context(), cache.B().Flushdb().Build()).Error(); err != nil {
+		t.Fatalf("reset exclusive test cache: %v", err)
+	}
+
+	reopened, err := New(t.Context(), app.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	recovered, err := reopened.sessionTargets.Load(t.Context(), "room-other", "thread-other", "user-other")
+	if err != nil || len(recovered.Turns) != 2 || recovered.Turns[0].Content != "p" || recovered.Turns[1].Content != "a" {
+		testutil.CloseNow(t, "reopened app.Close", func() error { return reopened.Close(t.Context()) })
+		t.Fatalf("session after cold cache restart: turns=%d, error=%v", len(recovered.Turns), err)
+	}
+
+	return reopened
+}
+
+func requireLiveReplayRejected(t *testing.T, reopened *App, routes http.Handler, req *http.Request, body string) {
+	t.Helper()
+
+	replay := httptest.NewRequestWithContext(t.Context(), http.MethodPost, req.URL.String(), strings.NewReader(body))
+
+	replay.Header = req.Header.Clone()
+
+	replayRec := httptest.NewRecorder()
+
+	routes.ServeHTTP(replayRec, replay)
+
+	if validated := reopened.webhook.SignatureVersionDiagnostics().V3Validated; replayRec.Code != http.StatusUnauthorized || validated != 1 {
+		t.Fatalf("signed replay after restart: status=%d, validated=%d; want 401 after validating the signature", replayRec.Code, validated)
 	}
 }
 

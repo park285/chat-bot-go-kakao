@@ -693,6 +693,12 @@ func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
 					t.Fatal("미해결 이관 뒤 migration을 재시도함")
 				}
 			}
+
+			if !tc.attempted {
+				if _, statErr := os.Stat(filepath.Join(filepath.Dir(f.stateFile), "valkey-import.pending")); !os.IsNotExist(statErr) {
+					t.Fatalf("이관을 시작하지 않은 실패가 미해결 표식을 남김: %v", statErr)
+				}
+			}
 		})
 	}
 }

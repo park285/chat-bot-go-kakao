@@ -38,4 +38,5 @@ var (
 	deleteExpiredPartsSQL        = sqlutil.MustQuery(queryFS, "queries/delete_expired_parts.sql")
 	savePartSQL                  = sqlutil.MustQuery(queryFS, "queries/save_part.sql")
 	pruneContextPartsSQL         = sqlutil.MustQuery(queryFS, "queries/prune_context_parts.sql")
+	refreshExpirySQL             = sqlutil.MustQuery(queryFS, "queries/refresh_expiry.sql")
 )
