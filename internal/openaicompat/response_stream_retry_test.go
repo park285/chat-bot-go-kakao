@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -163,11 +164,13 @@ func TestCompleteTimeoutCoversStreamBody(t *testing.T) {
 func TestCompleteDoesNotRetryAmbiguousHeaderTimeout(t *testing.T) {
 	t.Parallel()
 
-	arrived := make(chan struct{}, 2)
+	arrived := make(chan struct{})
 	release := make(chan struct{})
 
+	var arrival sync.Once
+
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-		arrived <- struct{}{}
+		arrival.Do(func() { close(arrived) })
 
 		<-release
 	}))
