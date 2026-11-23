@@ -63,7 +63,8 @@ func (f *chatbotgoFlowFixture) resumeFiles(t *testing.T, allowBinding bool) map[
 				return err
 			}
 
-			if allowBinding && (path == stateDir || path == f.stateFile || path == filepath.Join(stateDir, "bot-interpolated.env.candidate")) {
+			if allowBinding && (path == stateDir || path == f.stateFile || path == filepath.Join(stateDir, "bot-interpolated.env.candidate") ||
+				path == filepath.Join(stateDir, ".activation.pending")) {
 				return nil
 			}
 
@@ -140,6 +141,10 @@ func TestChatbotgoRedeployFlowResumesOnlyActivation(t *testing.T) {
 
 	assertChatbotgoResumeInfraUntouched(t, events)
 	assertChatbotgoResumeFiles(t, before, f.resumeFiles(t, true))
+
+	if _, err := os.Lstat(filepath.Join(filepath.Dir(f.stateFile), ".activation.pending")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("completed activation kept the pending-activation marker: %v", err)
+	}
 }
 
 func TestChatbotgoRedeployFlowResumeRejectsBeforeWriting(t *testing.T) {

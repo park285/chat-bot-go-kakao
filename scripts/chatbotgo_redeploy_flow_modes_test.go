@@ -671,3 +671,68 @@ func TestChatbotgoRedeployFlowUnconfirmedPoolerStopDoesNotResetCredentials(t *te
 		})
 	}
 }
+
+func TestChatbotgoRedeployFlowRefusesPoolerEraWriterThatIsNotHeld(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		pooler string
+		masked bool
+		env    []string
+	}{
+		{name: "runtime mask", pooler: "running", masked: true, env: []string{"FAKE_UNIT_FILE_STATE=masked-runtime"}},
+		{name: "remaining bot container", pooler: "running", masked: true, env: []string{"FAKE_BOT_EXISTS_STATUS=0"}},
+		{name: "installed but stopped pooler", pooler: "installed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoFlowFixture(t)
+			f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+
+			if tc.pooler == "running" {
+				writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "pgbouncer-active"), "", 0o600)
+			} else {
+				writeChatbotgoFlowFile(t, filepath.Join(f.quadletDir, "chatbotgo-pgbouncer.container"), "[Container]\nImage=localhost/pooler:1\n", 0o600)
+			}
+
+			if tc.masked {
+				require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
+				writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
+			}
+
+			stateBefore := readTempTextFile(t, f.stateFile)
+			output, err := f.deploy(t, append([]string{"FAKE_BOT_ID=" + chatbotgoFlowNewImage}, tc.env...)...)
+
+			if err == nil || !strings.Contains(output, "systemctl mask --now chatbotgo-bot.service before switching bot.env") ||
+				countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 || readTempTextFile(t, f.stateFile) != stateBefore {
+				t.Fatalf("a pooler-era writer that can return passed into the direct cutover: err=%v\n%s", err, output)
+			}
+		})
+	}
+}
+
+func TestChatbotgoRedeployFlowOperatorMaskKeepsCurrentInstallAsRollback(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoFlowFixture(t)
+	f.mustDeploy(t, "FAKE_BOT_ID="+strings.Repeat("a", 64))
+	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+
+	current := readTempTextFile(t, f.stateFile)
+
+	require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
+	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
+
+	for attempt := range 2 {
+		output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_FAIL_UNIT="+chatbotgoFlowBotService)
+		if err == nil || !f.exists("bot-masked") || f.exists("bot-active") {
+			t.Fatalf("attempt %d: failed activation did not hold the writer: err=%v\n%s", attempt, err, output)
+		}
+
+		if got := readTempTextFile(t, f.stateFile+".rollback"); got != current {
+			t.Fatalf("attempt %d: rollback state belongs to another generation:\n%s\nwant the install that ran before the operator mask:\n%s", attempt, got, current)
+		}
+	}
+}

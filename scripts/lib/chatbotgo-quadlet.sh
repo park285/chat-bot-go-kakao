@@ -5,6 +5,7 @@ CHATBOTGO_QUADLET_DIR="${CHATBOTGO_QUADLET_DIR:-/etc/containers/systemd/chat-bot
 CHATBOTGO_STATE_DIR="${CHATBOTGO_STATE_DIR:-/var/lib/chat-bot-go-kakao}"
 CHATBOTGO_STATE_FILE="${CHATBOTGO_STATE_DIR}/quadlet.env"
 CHATBOTGO_FRESH_INSTALL_FILE="${CHATBOTGO_STATE_DIR}/.fresh-install.pending"
+CHATBOTGO_ACTIVATION_PENDING_FILE="${CHATBOTGO_STATE_DIR}/.activation.pending"
 CHATBOTGO_BOT_INTERPOLATED_ENV_FILE="${CHATBOTGO_STATE_DIR}/bot-interpolated.env"
 CHATBOTGO_QUADLET_GENERATOR="${CHATBOTGO_QUADLET_GENERATOR:-/usr/libexec/podman/quadlet}"
 CHATBOTGO_INSTALL_PENDING=0
@@ -359,24 +360,28 @@ ensure_chatbotgo_postgres() {
 }
 
 require_chatbotgo_writer_stopped_while_pooler_serves() {
-  local status=0 load active
+  local status=0
 
   podman container exists chatbotgo-pgbouncer || status=$?
   case "$status" in
     0) ;;
-    1) systemctl is-active --quiet chatbotgo-pgbouncer.service || return 0 ;;
+    1)
+      if ! systemctl is-active --quiet chatbotgo-pgbouncer.service &&
+        [[ ! -e "${CHATBOTGO_QUADLET_DIR}/chatbotgo-pgbouncer.container" ]]; then
+        return 0
+      fi ;;
     *) echo "[chatbotgo-redeploy] cannot confirm whether the internal PgBouncer is still serving" >&2; return 1 ;;
   esac
-  if ! load="$(systemctl show -p LoadState --value chatbotgo-bot.service)" ||
-    ! active="$(systemctl show -p ActiveState --value chatbotgo-bot.service)"; then
-    echo "[chatbotgo-redeploy] cannot confirm the bot state while the internal PgBouncer is serving" >&2
+  status=0
+  podman container exists chatbotgo-bot || status=$?
+  if (( status > 1 )); then
+    echo "[chatbotgo-redeploy] cannot confirm chatbotgo-bot absence (podman exit ${status})" >&2
     return 1
   fi
-  if [[ "$load" != masked || ( "$active" != inactive && "$active" != failed ) ]]; then
-    echo "[chatbotgo-redeploy] the internal PgBouncer still serves the bot generation; run systemctl mask --now chatbotgo-bot.service before switching bot.env to postgres:5432 so neither a restart nor a reboot can meet the pooler-era HBA" >&2
+  if ! require_chatbotgo_writer_absent; then
+    echo "[chatbotgo-redeploy] the internal PgBouncer generation is still installed and its bot is not held; run systemctl mask --now chatbotgo-bot.service before switching bot.env to postgres:5432 (a persistent mask, not --runtime, with no chatbotgo-bot container left) so neither a restart nor a reboot can meet the pooler-era HBA" >&2
     return 1
   fi
-  require_chatbotgo_container_stopped chatbotgo-bot
 }
 
 retire_chatbotgo_pgbouncer() {
@@ -410,6 +415,14 @@ require_chatbotgo_container_stopped() {
     echo "[chatbotgo-redeploy] cannot confirm ${container} absence (podman exit ${status})" >&2
     return 1
   fi
+}
+
+require_chatbotgo_writer_absent() {
+  local mask active exists=0
+  mask="$(systemctl show -p UnitFileState --value chatbotgo-bot.service)" || return 1
+  active="$(systemctl show -p ActiveState --value chatbotgo-bot.service)" || return 1
+  podman container exists chatbotgo-bot || exists=$?
+  [[ "$mask" == masked && ( "$active" == failed || "$active" == inactive ) && "$exists" == 1 ]]
 }
 
 stop_chatbotgo_writer() {

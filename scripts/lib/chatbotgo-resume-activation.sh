@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
 
-require_chatbotgo_writer_absent() {
-  local mask active exists=0
-  mask="$(systemctl show -p UnitFileState --value chatbotgo-bot.service)" || return 1
-  active="$(systemctl show -p ActiveState --value chatbotgo-bot.service)" || return 1
-  podman container exists chatbotgo-bot || exists=$?
-  [[ "$mask" == masked && ( "$active" == failed || "$active" == inactive ) && "$exists" == 1 ]]
-}
-
 require_chatbotgo_migration_journal() {
   local unit=chatbotgo-db-migrate.service id="$RESUME_ACTIVATION"
   local -a journal=(journalctl -b --no-pager -q -o cat)

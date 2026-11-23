@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -63,6 +65,7 @@ func TestChatbotgoPgMajorUpgradeRestoresIntoNewClusterBeforeBotRecreation(t *tes
 		"systemctl start chatbotgo-postgres.service",
 		chatbotgoPgMajorRoles,
 		chatbotgoPgMajorRestore,
+		chatbotgoPgMajorRoles,
 		chatbotgoFlowMigrateStart+" candidate="+newImage+" deployed="+oldImage,
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+newImage,
@@ -100,6 +103,8 @@ func TestChatbotgoPgMajorUpgradeAbortGuidesRecoveryForThePreviousGeneration(t *t
 
 			if pooler {
 				writeChatbotgoFlowFile(t, filepath.Join(f.quadletDir, "chatbotgo-pgbouncer.container"), "[Container]\nImage=localhost/pooler:1\n", 0o600)
+				require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
+				writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
 			}
 
 			output, err := f.pgMajorDeploy(t, "FAKE_RESTORE_FAIL=1")
@@ -262,5 +267,44 @@ func TestChatbotgoPgMajorUpgradeRechecksSourceBeforeDump(t *testing.T) {
 
 	if countChatbotgoFlowEvents(events, chatbotgoPgMajorDump) != 0 || !f.exists("bot-masked") {
 		t.Fatalf("source recheck must stop before pg_dump and keep the bot masked:\n%s", strings.Join(events, "\n"))
+	}
+}
+
+func TestChatbotgoPgMajorUpgradeAbortWithholdsResumeGuidanceWhileWriterOrServerMayReturn(t *testing.T) {
+	t.Parallel()
+
+	for name, env := range map[string]string{
+		"runtime mask":             "FAKE_UNIT_FILE_STATE=masked-runtime",
+		"server container unknown": "FAKE_STOPPED_POSTGRES_EXISTS_STATUS=125",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoPgMajorFixture(t)
+
+			output, err := f.pgMajorDeploy(t, "FAKE_RESTORE_FAIL=1", env)
+			if err == nil || !strings.Contains(output, "PostgreSQL major upgrade aborted, but recovery is unconfirmed") ||
+				strings.Contains(output, "systemctl unmask chatbotgo-bot.service") {
+				t.Fatalf("error = %v, want an unconfirmed recovery without resume guidance\n%s", err, output)
+			}
+		})
+	}
+}
+
+func TestChatbotgoPgMajorUpgradeRequiresInstalledUnitsAsRecoveryPoint(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoPgMajorFixture(t)
+	require.NoError(t, os.RemoveAll(f.quadletDir))
+
+	output, err := f.pgMajorDeploy(t)
+	events := f.events(t)
+
+	if err == nil || !strings.Contains(output, "installed Quadlet units") {
+		t.Fatalf("error = %v, want a refusal without a recovery point\n%s", err, output)
+	}
+
+	if countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, "quadlet") != 0 || !f.exists("bot-active") {
+		t.Fatalf("refused upgrade touched the writer or units:\n%s", strings.Join(events, "\n"))
 	}
 }

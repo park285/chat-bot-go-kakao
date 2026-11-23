@@ -48,6 +48,10 @@ chatbotgo_pg_major_preflight() {
     echo "[chatbotgo-redeploy] --pg-major-upgrade requires an existing deployment" >&2
     exit 1
   fi
+  if [[ ! -d "$CHATBOTGO_QUADLET_DIR" || -L "$CHATBOTGO_QUADLET_DIR" ]]; then
+    echo "[chatbotgo-redeploy] --pg-major-upgrade requires the installed Quadlet units in ${CHATBOTGO_QUADLET_DIR} as its recovery point" >&2
+    exit 1
+  fi
   for unit in chatbotgo-postgres.service admin-dashboard-ingress-firewall.service; do
     if ! systemctl is-active --quiet "$unit"; then
       echo "[chatbotgo-redeploy] --pg-major-upgrade requires active ${unit}" >&2
@@ -75,8 +79,9 @@ chatbotgo_pg_major_abort() {
   trap - EXIT
   set +e
   systemctl stop chatbotgo-postgres.service || failed+=("stop chatbotgo-postgres.service")
+  require_chatbotgo_container_stopped chatbotgo-postgres || failed+=("confirm the chatbotgo-postgres container stopped")
   restore_previous_chatbotgo_install || failed+=("restore the previous units")
-  [[ "$(systemctl show -p LoadState --value chatbotgo-bot.service)" == masked ]] || failed+=("confirm chatbotgo-bot.service is masked")
+  require_chatbotgo_writer_absent || failed+=("confirm chatbotgo-bot.service is persistently masked and inactive with no container")
   if (( ${#failed[@]} )); then
     printf '[chatbotgo-redeploy] PostgreSQL major upgrade aborted, but recovery is unconfirmed; failed to: %s.\n' "$(IFS=';'; echo "${failed[*]}")" >&2
     cat >&2 <<EOF
@@ -102,6 +107,11 @@ EOF
 
 chatbotgo_pg_major_begin() {
   local stamp temporary
+
+  if [[ ! -d "$(chatbotgo_previous_quadlet_dir)" ]]; then
+    echo "[chatbotgo-redeploy] the previous Quadlet units were not kept; refusing to stop the writer for a major upgrade" >&2
+    exit 1
+  fi
 
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   install -d -m 0700 -- "${CHATBOTGO_STATE_DIR}/pg-major"

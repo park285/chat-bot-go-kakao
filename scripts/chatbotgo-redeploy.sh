@@ -370,6 +370,7 @@ activate_chatbotgo_candidate() {
   systemctl unmask chatbotgo-bot.service
   start_chatbotgo_service_healthy chatbotgo-bot.service chatbotgo-bot start
   verify_chatbotgo_candidate_container
+  rm -f -- "$CHATBOTGO_ACTIVATION_PENDING_FILE"
   trap - EXIT
 }
 
@@ -534,7 +535,7 @@ if [[ -z "$CURRENT_BOT_IMAGE_ID" ]] && podman container exists chatbotgo-bot; th
   exit 1
 fi
 CHATBOTGO_RETAIN_ROLLBACK=0
-if [[ "$(systemctl show -p LoadState --value chatbotgo-bot.service 2>/dev/null || true)" == masked ]]; then
+if [[ -e "$CHATBOTGO_ACTIVATION_PENDING_FILE" ]]; then
   CHATBOTGO_RETAIN_ROLLBACK=1
 fi
 if (( INFRA_ONLY == 1 )) && [[ -n "$CURRENT_BOT_IMAGE_ID" ]] &&
@@ -596,6 +597,7 @@ else
   commit_chatbotgo_install
 fi
 log_step "stopping chatbotgo before application replacement"
+touch -- "$CHATBOTGO_ACTIVATION_PENDING_FILE"
 stop_chatbotgo_writer
 write_chatbotgo_state "${CURRENT_BOT_IMAGE_ID:-$CHATBOTGO_CANDIDATE_IMAGE_ID}"
 if (( INFRA_ONLY == 0 )); then
@@ -611,6 +613,7 @@ if (( APP_ONLY == 0 )); then
   reconcile_postgres_roles
   if (( PG_MAJOR_UPGRADE )); then
     chatbotgo_pg_major_restore
+    reconcile_postgres_roles
     commit_chatbotgo_install
     chatbotgo_pg_major_finish
   fi

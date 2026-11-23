@@ -183,7 +183,9 @@ case "$1" in
   container)
     if [[ "$3" == chatbotgo-pgbouncer && -e "$s/pgbouncer-stop-requested" && -n "${FAKE_POOLER_STOP_LOOKUP_ERROR:-}" ]]; then exit 125; fi
     case "$3" in
-      chatbotgo-postgres) [[ -e "$s/postgres-active" ]] ;;
+      chatbotgo-postgres)
+        if [[ ! -e "$s/postgres-active" && -n "${FAKE_STOPPED_POSTGRES_EXISTS_STATUS:-}" ]]; then exit "$FAKE_STOPPED_POSTGRES_EXISTS_STATUS"; fi
+        [[ -e "$s/postgres-active" ]] ;;
       chatbotgo-pgbouncer) [[ -e "$s/pgbouncer-active" ]] ;;
       chatbotgo-bot) if [[ -n "${FAKE_BOT_EXISTS_STATUS:-}" ]]; then exit "$FAKE_BOT_EXISTS_STATUS"; fi; [[ -e "$s/bot-active" ]] ;;
       *) exit 1 ;;
