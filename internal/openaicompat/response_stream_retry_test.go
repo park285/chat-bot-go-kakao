@@ -163,12 +163,12 @@ func TestCompleteTimeoutCoversStreamBody(t *testing.T) {
 func TestCompleteDoesNotRetryAmbiguousHeaderTimeout(t *testing.T) {
 	t.Parallel()
 
-	var calls atomic.Int32
-
+	arrived := make(chan struct{}, 2)
 	release := make(chan struct{})
 
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-		calls.Add(1)
+		arrived <- struct{}{}
+
 		<-release
 	}))
 	defer server.Close()
@@ -179,13 +179,34 @@ func TestCompleteDoesNotRetryAmbiguousHeaderTimeout(t *testing.T) {
 		ResponseHeaderTimeout: 50 * time.Millisecond,
 	})
 
+	transport, ok := client.streamHTTP.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("client transport = %T, want *http.Transport", client.streamHTTP.Transport)
+	}
+
+	var dials atomic.Int32
+
+	dial := transport.DialContext
+
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		dials.Add(1)
+
+		return dial(ctx, network, address)
+	}
+
 	_, err := client.Complete(t.Context(), &ai.CompletionRequest{Messages: []ai.Message{{Role: testRoleUser, Content: "hi"}}})
 	if err == nil {
 		t.Fatal("Complete() error = nil, want header timeout")
 	}
 
-	if calls.Load() != 1 {
-		t.Fatalf("HTTP calls = %d, want 1 for an ambiguous outcome", calls.Load())
+	if got := dials.Load(); got != 1 {
+		t.Fatalf("connection attempts = %d, want 1 for an ambiguous outcome", got)
+	}
+
+	select {
+	case <-arrived:
+	case <-time.After(5 * time.Second):
+		t.Fatal("server never received the request")
 	}
 }
 
