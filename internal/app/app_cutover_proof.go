@@ -40,6 +40,18 @@ var (
 		},
 	}
 	stateKeyPrefixes = [...]string{"chatbot:session:", "chatbot:session-index:", "chatbot:session-pinned:", "chatbot:active-session:", "bot:guard:", "bot:draw:state:", "bot:observed:image:"}
+	stateProbeKeys   = [...]string{
+		"chatbot:session:{probe}:meta", "chatbot:session:{probe}:recent", "chatbot:session:{probe}:segments", "chatbot:session:{probe}:applied_exchanges",
+		"chatbot:session-index:probe", "chatbot:session-pinned:probe", "chatbot:active-session:probe",
+		"bot:guard:vio:{probe/probe}", "bot:guard:mc:{probe/probe}", "bot:guard:mute:{probe/probe}", "bot:guard:vio:probe/probe",
+		"bot:draw:state:{probe:probe}:probe", "bot:draw:state:index:expiry", "bot:draw:state:index:bytes", "bot:draw:state:index:ready",
+		observed.KeyPrefix + "index",
+	}
+	destructiveFirstArgs = map[string][]string{
+		"flushall": {"async", "sync"}, "flushdb": {"async", "sync"}, "shutdown": {"nosave", "save", "now", "force", "abort"},
+		"swapdb":    {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"},
+		"replicaof": {"no"}, "slaveof": {"no"}, "failover": {"to", "force", "abort", "timeout"}, "bgsave": {"schedule"},
+	}
 )
 
 func lockCutoverTables(ctx context.Context, tx pgx.Tx, requireEmpty bool) error {
@@ -416,6 +428,8 @@ func checkSourcePrincipals(ctx context.Context, src valkey.Client, users []strin
 				return nil, denied
 			case command.write:
 				writers = append(writers, keyWriter{user: user, args: command.args, key: command.key})
+			case replies[i] != "OK":
+				return nil, denied
 			}
 		}
 	}
@@ -458,14 +472,21 @@ func appendSourceCommands(commands []sourceCommand, entries []valkey.ValkeyMessa
 			continue
 		}
 
-		args := strings.Split(name, "|")
-		for int64(len(args)) < max(arity, -arity) {
-			args = append(args, "probe")
-		}
+		for _, first := range append([]string{""}, destructiveFirstArgs[name]...) {
+			args := strings.Split(name, "|")
 
-		commands = append(commands, sourceCommand{
-			name: name, args: args, key: key, write: slices.Contains(flags, "write"), noAuth: slices.Contains(flags, "no_auth"),
-		})
+			if first != "" {
+				args = append(args, first)
+			}
+
+			for int64(len(args)) < max(arity, -arity) {
+				args = append(args, "probe")
+			}
+
+			commands = append(commands, sourceCommand{
+				name: name, args: args, key: key, write: slices.Contains(flags, "write"), noAuth: slices.Contains(flags, "no_auth"),
+			})
+		}
 	}
 
 	return commands, nil
@@ -510,14 +531,14 @@ func deniedSourceKeys(inventory map[string]int64) []string {
 }
 
 func sourceProbeKeys() []string {
-	keys := append(make([]string, 0, 4+len(stateKeyPrefixes)),
+	keys := append(make([]string, 0, 4+len(stateKeyPrefixes)+len(stateProbeKeys)),
 		writerGuardKey, audit.DefaultAuditLogKey, "POST\n/webhook/iris\n1\nprobe", observed.KeyPrefix+"probe:anchor:probe")
 
 	for _, prefix := range stateKeyPrefixes {
 		keys = append(keys, prefix+"{probe}:probe")
 	}
 
-	return keys
+	return append(keys, stateProbeKeys[:]...)
 }
 
 func cacheNoticeKey(key string) bool {

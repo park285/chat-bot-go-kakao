@@ -136,6 +136,13 @@ func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
 		{"import-delifeq", importUser, rules(importUser, "~*", "+delifeq"), false},
 		{"health-unlink", healthUser, rules(healthUser, "~*", "+unlink"), false},
 		{"health-resetstat", healthUser, rules(healthUser, "+config|resetstat"), false},
+		{"health-flushall-async", healthUser, rules(healthUser, "+flushall|async"), false},
+		{"health-swapdb", healthUser, rules(healthUser, "+swapdb|1"), false},
+		{"cache-session-meta", cacheUser, rules(cacheUser, append(cacheKeys, "~chatbot:session:*:meta")...), false},
+		{"cache-guard-vio", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:guard:vio:*")...), false},
+		{"cache-draw-index", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:draw:state:index:*")...), false},
+		{"import-without-exec", importUser, append(rules(importUser, "~*"), "-exec"), false},
+		{"health-without-info", healthUser, append(rules(healthUser), "-info"), false},
 	}
 
 	for _, principal := range principals {
