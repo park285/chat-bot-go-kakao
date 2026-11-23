@@ -9,13 +9,13 @@ if [[ $* == '-I -S - /opt/iris-stack/valkey-ha/stage.py' ]]; then
   [[ ${FAKE_IMPORT_RESULT:-ok} != stage-untrusted ]]
   exit
 fi
-if [[ $* == '-I /opt/iris-stack/valkey-ha/stage.py --help' ]]; then
+if [[ $* == '-I /opt/iris-stack/valkey-ha/stage.py --contract' ]]; then
   printf 'stage-tool-contract\n' >>"$s/events"
-  if [[ ${FAKE_IMPORT_RESULT:-ok} == stage-old ]]; then
-    printf 'usage: stage.py [-h] [--source-run-id SOURCE_RUN_ID]\n'
-  else
-    printf 'usage: stage.py [-h] [--source-run-id SOURCE_RUN_ID] [--target-id TARGET_ID]\n'
-  fi
+  case ${FAKE_IMPORT_RESULT:-ok} in
+    stage-old) printf 'stage.py: error: unrecognized arguments: --contract\n' >&2; exit 2 ;;
+    stage-other-contract) printf 'record-source-confirmed-commit-0\n' ;;
+    *) printf 'record-source-confirmed-commit-1\n' ;;
+  esac
   exit
 fi
 if [[ ${1:-} == -I && ${2:-} == /opt/iris-stack/valkey-ha/stage.py ]]; then
