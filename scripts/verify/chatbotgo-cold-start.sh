@@ -62,7 +62,7 @@ complete_cutover() {
     digest=$(sha256sum "$work/import-password")
     vcli acl setuser chatbotgo-import on "#${digest%% *}" '~*' \
       +info +scan +exists +get +type +pexpiretime +strlen +llen +lrange +sscan +scard +hgetall +zrange +zscore +xrange \
-      +auth +ping +hello +select '+client|setinfo' '+client|setname' '+client|info' '+acl|users' '+acl|whoami' '+acl|dryrun' +time +dbsize +watch +multi +exec >/dev/null
+      +auth +ping +hello +select '+client|setinfo' '+client|setname' '+client|info' '+acl|users' '+acl|whoami' '+acl|dryrun' '+command|info' +time +dbsize +watch +multi +exec >/dev/null
     if VALKEYCLI_AUTH=$import_password podman exec -e VALKEYCLI_AUTH "$vk" "${valkey_command[@]}" --user chatbotgo-import SET chatbot:writer-guard forbidden NX >"$evidence/import-write-refusal" 2>&1; then return 1; fi
     grep -Fq 'NOPERM' "$evidence/import-write-refusal"
     local -a import_env=("${bot_env[@]}" -e VALKEY_USERNAME=chatbotgo-import -e VALKEY_PASSWORD_FILE=/work/import-password)

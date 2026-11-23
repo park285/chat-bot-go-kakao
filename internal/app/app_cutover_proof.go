@@ -15,20 +15,31 @@ import (
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/valkeyimport"
 )
 
 const (
 	importUser     = "chatbotgo-import"
+	healthUser     = "health"
+	cacheUser      = "chatbotgo-cache"
 	writerGuardKey = "chatbot:writer-guard"
 	maxSourceKeys  = 16_384
 	maxSourceBytes = 384 << 20
 )
 
 var (
-	fencedSourceUsers = []string{"default", "health", "chatbotgo-cache", importUser}
-	stateKeyPrefixes  = [...]string{"chatbot:session:", "chatbot:session-index:", "chatbot:session-pinned:", "chatbot:active-session:", "bot:guard:", "bot:draw:state:", "bot:observed:image:"}
+	fencedSourceCommands = map[string][]string{
+		"default":  nil,
+		healthUser: {"ping", "info"},
+		cacheUser:  {"ping", "select", "role", "client|setinfo", "client|tracking", "set", "delifeq", "info"},
+		importUser: {
+			"ping", "select", "client|setinfo", "client|setname", "client|info", "acl|whoami", "acl|dryrun", "acl|users", "command|info", "info", "time", "dbsize",
+			"watch", "multi", "exec", "scan", "exists", "get", "type", "pexpiretime", "strlen", "llen", "lrange", "sscan", "scard", "hgetall", "zrange", "zscore", "xrange",
+		},
+	}
+	stateKeyPrefixes = [...]string{"chatbot:session:", "chatbot:session-index:", "chatbot:session-pinned:", "chatbot:active-session:", "bot:guard:", "bot:draw:state:", "bot:observed:image:"}
 )
 
 func lockCutoverTables(ctx context.Context, tx pgx.Tx, requireEmpty bool) error {
@@ -160,13 +171,18 @@ func checkCutoverSource(ctx context.Context, src valkey.Client, tx pgx.Tx, runID
 		return p, errors.New("old writer lease is present or cannot be checked")
 	}
 
-	if userErr := checkSourceUsers(ctx, src); userErr != nil {
-		return p, userErr
+	writers, err := checkSourceUsers(ctx, src)
+	if err != nil {
+		return p, err
 	}
 
 	p.keys, err = sourceInventory(ctx, src)
 	if err != nil {
 		return p, err
+	}
+
+	if keyErr := requireKeysDenied(ctx, src, writers, deniedSourceKeys(p.keys)); keyErr != nil {
+		return p, keyErr
 	}
 
 	if !sourceSealed(ctx, src, runID, p.writes) {
@@ -237,7 +253,7 @@ func sourceInventory(ctx context.Context, src valkey.Client) (map[string]int64, 
 			return nil
 		}
 
-		if strings.HasPrefix(key, "chatbot:question-help-cards:") || strings.HasPrefix(key, "chatbot:queue-full-notice:") {
+		if cacheNoticeKey(key) {
 			if markerErr := verifyNoticeMarker(ctx, src, key, expires); markerErr != nil {
 				return markerErr
 			}
@@ -333,84 +349,146 @@ func verifyNoticeMarker(ctx context.Context, src valkey.Client, key string, expi
 	return nil
 }
 
-func checkSourceUsers(ctx context.Context, src valkey.Client) error {
+func checkSourceUsers(ctx context.Context, src valkey.Client) ([]keyWriter, error) {
 	b := src.B()
 	identity, err := src.Do(ctx, b.ClientInfo().Build()).ToString()
 	fields := strings.Fields(identity)
 
 	if err != nil || !slices.Contains(fields, "user="+importUser) || !slices.Contains(fields, "db=0") {
-		return errors.New("unexpected source database or authenticated user")
+		return nil, errors.New("unexpected source database or authenticated user")
 	}
 
 	users, err := src.Do(ctx, b.AclUsers().Build()).AsStrSlice()
 	if err != nil || !onlyFencedSourceUsers(users) {
-		return errors.New("source accepts principals outside the import fence or their removal cannot be verified")
+		return nil, errors.New("source accepts principals outside the import fence or their removal cannot be verified")
 	}
 
-	if writeErr := requireNonImportUsersCannotWrite(ctx, src, users); writeErr != nil {
-		return writeErr
-	}
-
-	allow, err := src.Do(ctx, b.AclDryrun().Username(importUser).Command("ping").Build()).ToString()
-	if err != nil || allow != "OK" {
-		return errors.New("cannot verify source reader privileges")
-	}
-
-	for _, probe := range sourceWriteProbes() {
-		reply, err := aclDryrun(ctx, src, importUser, probe)
-		if err != nil {
-			return errors.New("cannot verify source reader privileges")
-		}
-
-		name := probe[0]
-		if name == "acl" {
-			name += "|" + probe[1]
-		}
-
-		if !strings.HasSuffix(reply, "has no permissions to run the '"+name+"' command") {
-			return errors.New("source reader permissions exceed import contract or cannot be verified")
-		}
-	}
-
-	return nil
+	return checkSourcePrincipals(ctx, src, users, fencedSourceCommands)
 }
 
-func sourceWriteProbes() [][]string {
-	keys := append(make([]string, 0, 3+len(stateKeyPrefixes)), writerGuardKey, audit.DefaultAuditLogKey, "POST\n/webhook/iris\n1\nprobe")
-
-	for _, prefix := range stateKeyPrefixes {
-		keys = append(keys, prefix+"{probe}:probe")
-	}
-
-	probes := append(make([][]string, 0, 10+2*len(keys)),
-		[]string{"pexpire", writerGuardKey, "1"},
-		[]string{"hset", "chatbot:session:{probe}:meta", "probe", "1"},
-		[]string{"rpush", audit.DefaultAuditLogKey, "1"},
-		[]string{"sadd", "chatbot:session:{probe}:applied_exchanges", "1"},
-		[]string{"zadd", "chatbot:session-index:{probe}:probe", "1", "1"},
-		[]string{"xadd", "chatbot:session:{probe}:segments", "*", "field", "1"},
-		[]string{"incr", "bot:guard:vio:{probe/probe}"},
-		[]string{"flushdb"},
-		[]string{"acl", "setuser", importUser, "on"},
-		[]string{"eval", "return 1", "0"},
-	)
-
-	for _, key := range keys {
-		probes = append(probes, []string{"set", key, "1"}, []string{"del", key})
-	}
-
-	return probes
+type sourceCommand struct {
+	name   string
+	args   []string
+	key    int64
+	write  bool
+	noAuth bool
 }
 
-func requireNonImportUsersCannotWrite(ctx context.Context, src valkey.Client, users []string) error {
+type keyWriter struct {
+	user string
+	args []string
+	key  int64
+}
+
+func checkSourcePrincipals(ctx context.Context, src valkey.Client, users []string, allowed map[string][]string) ([]keyWriter, error) {
+	commands, err := sourceCommands(ctx, src)
+	if err != nil {
+		return nil, errors.New("cannot enumerate source commands")
+	}
+
+	var writers []keyWriter
+
 	for _, user := range users {
+		denied := errors.New("source principals other than the importer can write or their privileges cannot be verified")
+
 		if user == importUser {
+			denied = errors.New("source reader permissions exceed import contract or cannot be verified")
+		}
+
+		probes := make([][]string, 0, len(commands))
+		for _, command := range commands {
+			probes = append(probes, command.args)
+		}
+
+		replies, err := aclDryrun(ctx, src, user, probes)
+		if err != nil {
+			return nil, denied
+		}
+
+		for i, command := range commands {
+			switch {
+			case command.noAuth:
+			case !slices.Contains(allowed[user], command.name):
+				if replies[i] != "User "+user+" has no permissions to run the '"+command.name+"' command" {
+					return nil, denied
+				}
+			case command.write && command.key < 1:
+				return nil, denied
+			case command.write:
+				writers = append(writers, keyWriter{user: user, args: command.args, key: command.key})
+			}
+		}
+	}
+
+	return writers, nil
+}
+
+func sourceCommands(ctx context.Context, src valkey.Client) ([]sourceCommand, error) {
+	entries, err := src.Do(ctx, src.B().CommandInfo().Build()).ToArray()
+	if err != nil {
+		return nil, err
+	}
+
+	return appendSourceCommands(nil, entries)
+}
+
+func appendSourceCommands(commands []sourceCommand, entries []valkey.ValkeyMessage) ([]sourceCommand, error) {
+	for _, entry := range entries {
+		fields, err := entry.ToArray()
+		if err != nil || len(fields) < 10 {
+			return nil, errors.New("invalid source command table")
+		}
+
+		name, nameErr := fields[0].ToString()
+		arity, arityErr := fields[1].AsInt64()
+		flags, flagsErr := fields[2].AsStrSlice()
+		key, keyErr := fields[3].AsInt64()
+		subcommands, subcommandsErr := fields[9].ToArray()
+
+		if joined := errors.Join(nameErr, arityErr, flagsErr, keyErr, subcommandsErr); joined != nil || name == "" {
+			return nil, errors.New("invalid source command table")
+		}
+
+		if len(subcommands) > 0 {
+			commands, err = appendSourceCommands(commands, subcommands)
+			if err != nil {
+				return nil, err
+			}
+
 			continue
 		}
 
-		for _, probe := range sourceWriteProbes() {
-			reply, err := aclDryrun(ctx, src, user, probe)
-			if err != nil || !strings.HasPrefix(reply, "User "+user+" has no permissions to ") {
+		args := strings.Split(name, "|")
+		for int64(len(args)) < max(arity, -arity) {
+			args = append(args, "probe")
+		}
+
+		commands = append(commands, sourceCommand{
+			name: name, args: args, key: key, write: slices.Contains(flags, "write"), noAuth: slices.Contains(flags, "no_auth"),
+		})
+	}
+
+	return commands, nil
+}
+
+func requireKeysDenied(ctx context.Context, src valkey.Client, writers []keyWriter, keys []string) error {
+	for _, writer := range writers {
+		probes := make([][]string, 0, len(keys))
+		for _, key := range keys {
+			probe := make([]string, len(writer.args))
+			copy(probe, writer.args)
+
+			probe[writer.key] = key
+			probes = append(probes, probe)
+		}
+
+		replies, err := aclDryrun(ctx, src, writer.user, probes)
+		if err != nil {
+			return errors.New("source principals other than the importer can write or their privileges cannot be verified")
+		}
+
+		for i, key := range keys {
+			if replies[i] != "User "+writer.user+" has no permissions to access the '"+key+"' key" {
 				return errors.New("source principals other than the importer can write or their privileges cannot be verified")
 			}
 		}
@@ -419,18 +497,56 @@ func requireNonImportUsersCannotWrite(ctx context.Context, src valkey.Client, us
 	return nil
 }
 
-func aclDryrun(ctx context.Context, src valkey.Client, user string, probe []string) (string, error) {
-	reply, err := src.Do(ctx, src.B().AclDryrun().Username(user).Command(probe[0]).Arg(probe[1:]...).Build()).ToString()
-	if err == nil {
-		return reply, nil
+func deniedSourceKeys(inventory map[string]int64) []string {
+	keys := sourceProbeKeys()
+
+	for key := range inventory {
+		if !cacheNoticeKey(key) {
+			keys = append(keys, key)
+		}
 	}
 
-	problem, ok := valkey.IsValkeyErr(err)
-	if !ok {
-		return "", err
+	return keys
+}
+
+func sourceProbeKeys() []string {
+	keys := append(make([]string, 0, 4+len(stateKeyPrefixes)),
+		writerGuardKey, audit.DefaultAuditLogKey, "POST\n/webhook/iris\n1\nprobe", observed.KeyPrefix+"probe:anchor:probe")
+
+	for _, prefix := range stateKeyPrefixes {
+		keys = append(keys, prefix+"{probe}:probe")
 	}
 
-	return problem.Error(), nil
+	return keys
+}
+
+func cacheNoticeKey(key string) bool {
+	return strings.HasPrefix(key, "chatbot:question-help-cards:") || strings.HasPrefix(key, "chatbot:queue-full-notice:")
+}
+
+func aclDryrun(ctx context.Context, src valkey.Client, user string, probes [][]string) ([]string, error) {
+	cmds := make(valkey.Commands, 0, len(probes))
+	for _, probe := range probes {
+		cmds = append(cmds, src.B().AclDryrun().Username(user).Command(probe[0]).Arg(probe[1:]...).Build())
+	}
+
+	replies := make([]string, 0, len(probes))
+
+	for _, result := range src.DoMulti(ctx, cmds...) {
+		reply, err := result.ToString()
+		if err != nil {
+			problem, ok := valkey.IsValkeyErr(err)
+			if !ok {
+				return nil, err
+			}
+
+			reply = problem.Error()
+		}
+
+		replies = append(replies, reply)
+	}
+
+	return replies, nil
 }
 
 func onlyFencedSourceUsers(users []string) bool {
@@ -439,7 +555,7 @@ func onlyFencedSourceUsers(users []string) bool {
 	}
 
 	for _, user := range users {
-		if !slices.Contains(fencedSourceUsers, user) {
+		if _, ok := fencedSourceCommands[user]; !ok {
 			return false
 		}
 	}
@@ -490,7 +606,9 @@ func sourceWriteCounters(info string) (map[string]uint64, error) {
 				return nil, errors.New("invalid source command counters")
 			}
 
-			counters[field] = n
+			if n > 0 {
+				counters[field] = n
+			}
 		}
 	}
 

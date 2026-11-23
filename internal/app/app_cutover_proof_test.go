@@ -90,7 +90,7 @@ func TestCutoverSourceProofRejectsTransientWritesAndEarlyDisappearance(t *testin
 }
 
 func TestCutoverSourceFenceAdmitsOnlyImportAndCacheReaders(t *testing.T) {
-	if !onlyFencedSourceUsers([]string{"default", "health", "chatbotgo-cache", importUser}) || !onlyFencedSourceUsers([]string{importUser}) {
+	if !onlyFencedSourceUsers([]string{"default", healthUser, cacheUser, importUser}) || !onlyFencedSourceUsers([]string{importUser}) {
 		t.Fatal("fenced source rejected")
 	}
 
@@ -108,19 +108,39 @@ func TestCutoverSourceFenceAdmitsOnlyImportAndCacheReaders(t *testing.T) {
 	}
 }
 
-func TestCutoverSourceRejectsWritableNonImportPrincipal(t *testing.T) {
+func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
 	ctx := t.Context()
 	src := valkeytest.NewClient(t)
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
-	users := map[string][]string{
-		"fence-reader-" + suffix:    {"on", "nopass", "+ping", "+info"},
-		"fence-cache-" + suffix:     {"on", "nopass", "~chatbot:question-help-cards:*", "~chatbot:queue-full-notice:*", "+set", "+delifeq", "+ping", "+info"},
-		"fence-widened-" + suffix:   {"on", "nopass", "~chatbot:question-help-cards:*", "~bot:draw:state:*", "+set", "+delifeq", "+ping", "+info"},
-		"fence-increment-" + suffix: {"on", "nopass", "~*", "+incr"},
+	rules := func(contract string, extra ...string) []string {
+		granted := []string{"on", "nopass", "+auth", "+hello"}
+
+		for _, command := range fencedSourceCommands[contract] {
+			granted = append(granted, "+"+command)
+		}
+
+		return append(granted, extra...)
+	}
+	cacheKeys := []string{"~chatbot:question-help-cards:*", "~chatbot:queue-full-notice:*"}
+	principals := []struct {
+		name, contract string
+		rules          []string
+		accepted       bool
+	}{
+		{"health", healthUser, rules(healthUser), true},
+		{"cache", cacheUser, rules(cacheUser, cacheKeys...), true},
+		{"import", importUser, rules(importUser, "~*"), true},
+		{"cache-draw", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:draw:state:*")...), false},
+		{"cache-image", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:observed:image:v2:*")...), false},
+		{"cache-selector", cacheUser, rules(cacheUser, append(cacheKeys, "(~chatbot:session:* +hset)")...), false},
+		{"import-delifeq", importUser, rules(importUser, "~*", "+delifeq"), false},
+		{"health-unlink", healthUser, rules(healthUser, "~*", "+unlink"), false},
+		{"health-resetstat", healthUser, rules(healthUser, "+config|resetstat"), false},
 	}
 
-	for user, rules := range users {
-		if err := src.Do(ctx, src.B().AclSetuser().Username(user).Rule(rules...).Build()).Error(); err != nil {
+	for _, principal := range principals {
+		user := "fence-" + principal.name + "-" + suffix
+		if err := src.Do(ctx, src.B().AclSetuser().Username(user).Rule(principal.rules...).Build()).Error(); err != nil {
 			t.Fatal(err)
 		}
 
@@ -129,16 +149,19 @@ func TestCutoverSourceRejectsWritableNonImportPrincipal(t *testing.T) {
 				t.Error(err)
 			}
 		})
-	}
 
-	if err := requireNonImportUsersCannotWrite(ctx, src, []string{"fence-reader-" + suffix, "fence-cache-" + suffix, importUser}); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, user := range []string{"default", "fence-widened-" + suffix, "fence-increment-" + suffix} {
-		if requireNonImportUsersCannotWrite(ctx, src, []string{user}) == nil {
-			t.Fatalf("%s accepted as unable to write migrated state", user)
+		writers, err := checkSourcePrincipals(ctx, src, []string{user}, map[string][]string{user: fencedSourceCommands[principal.contract]})
+		if err == nil {
+			err = requireKeysDenied(ctx, src, writers, sourceProbeKeys())
 		}
+
+		if (err == nil) != principal.accepted {
+			t.Fatalf("%s: accepted=%v, err=%v", principal.name, principal.accepted, err)
+		}
+	}
+
+	if _, err := checkSourcePrincipals(ctx, src, []string{"default"}, fencedSourceCommands); err == nil {
+		t.Fatal("unrestricted default user accepted")
 	}
 }
 
@@ -163,6 +186,10 @@ func TestCutoverSourceSealRequiresTheSameServerAndCounters(t *testing.T) {
 
 	if sealedSourceInfo(strings.Replace(info, "calls=1", "calls=2", 1), runID, before) {
 		t.Fatal("source write during inventory accepted")
+	}
+
+	if !sealedSourceInfo(info+"cmdstat_ttl:calls=0,usec=0,rejected_calls=1,failed_calls=0\r\n", runID, before) {
+		t.Fatal("rejected command without execution treated as a source write")
 	}
 }
 
