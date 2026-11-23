@@ -134,17 +134,17 @@ func fenceContractRules(contract string, extra ...string) []string {
 	return append(granted, extra...)
 }
 
-func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
-	ctx := t.Context()
-	src := valkeytest.NewClient(t)
-	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+type fencePrincipal struct {
+	name, contract string
+	rules          []string
+	accepted       bool
+}
+
+func fencePrincipals() []fencePrincipal {
 	rules := fenceContractRules
 	cacheKeys := []string{"~chatbot:question-help-cards:*", "~chatbot:queue-full-notice:*"}
-	principals := []struct {
-		name, contract string
-		rules          []string
-		accepted       bool
-	}{
+
+	return []fencePrincipal{
 		{"health", healthUser, rules(healthUser), true},
 		{"cache", cacheUser, rules(cacheUser, cacheKeys...), true},
 		{"import", importUser, rules(importUser, "~*"), true},
@@ -172,12 +172,22 @@ func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
 		{"import-other-database", importUser, rules(importUser, "~*", "resetdbs", "db=1"), false},
 		{"health-bitop-and", healthUser, rules(healthUser, "~*", "+bitop|and"), false},
 		{"import-xreadgroup-group", importUser, rules(importUser, "~*", "+xreadgroup|group"), false},
+		{"import-xreadgroup-count", importUser, rules(importUser, "~*", "+xreadgroup|count"), false},
+		{"import-xreadgroup-block", importUser, rules(importUser, "~*", "+xreadgroup|block"), false},
+		{"import-xreadgroup-noack", importUser, rules(importUser, "~*", "+xreadgroup|noack"), false},
 		{"health-bgsave-cancel", healthUser, rules(healthUser, "+bgsave|cancel"), false},
 		{"cache-session-ulid", cacheUser, rules(cacheUser, append(cacheKeys, "~chatbot:session:{??????????????????????????}:*")...), false},
 		{"cache-session-pin-ulid", cacheUser, rules(cacheUser, append(cacheKeys, "~chatbot:session-pinned:{??????????????????????????}")...), false},
 		{"cache-guard-mc-retired", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:guard:mc:[^{]*")...), false},
 		{"cache-guard-mute-retired", cacheUser, rules(cacheUser, append(cacheKeys, "~bot:guard:mute:[^{]*")...), false},
 	}
+}
+
+func TestCutoverSourcePrincipalsMatchTheirCommandContracts(t *testing.T) {
+	ctx := t.Context()
+	src := valkeytest.NewClient(t)
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
+	principals := fencePrincipals()
 
 	for _, principal := range principals {
 		user := "fence-" + principal.name + "-" + suffix

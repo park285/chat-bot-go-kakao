@@ -178,7 +178,7 @@ func copyDrawAlias(ctx context.Context, tx pgx.Tx, key string, raw []byte, expir
 	owner := drawDigest(strings.TrimSpace(record.Meta.UserID))
 	valid := record.StoredAt.Add(drawStateTTL)
 
-	if _, insertErr := tx.Exec(ctx, writeDrawStateSQL+` ON CONFLICT DO NOTHING`, [][]byte{id}, owner, raw, record.StoredAt, expiry, valid); insertErr != nil {
+	if _, insertErr := tx.Exec(ctx, importDrawStateSQL, [][]byte{id}, owner, raw, record.StoredAt, expiry, valid); insertErr != nil {
 		return nil, errDrawImport
 	}
 

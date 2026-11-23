@@ -66,10 +66,7 @@ func (s *PostgresStore) StoreSources(ctx context.Context, meta *types.MessageCon
 		}
 
 		expires := now.Add(s.ttl)
-		if _, err := tx.Exec(ctx, insertObservedSQL+` ON CONFLICT (scope_id) DO UPDATE SET
-payload = excluded.payload, indexed_at_ms = excluded.indexed_at_ms, stored_at = excluded.stored_at,
-expires_at = excluded.expires_at, valid_until = excluded.valid_until
-WHERE observed_image_context.stored_at <= excluded.stored_at`, []byte(key), raw, now.UnixMilli(), now, expires, expires); err != nil {
+		if _, err := tx.Exec(ctx, upsertObservedSQL, []byte(key), raw, now.UnixMilli(), now, expires, expires); err != nil {
 			return err
 		}
 

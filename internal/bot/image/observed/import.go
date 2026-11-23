@@ -156,7 +156,7 @@ func copyObservedRecord(ctx context.Context, tx pgx.Tx, key string, raw []byte, 
 	keyBytes := []byte(key)
 	valid := record.StoredAt.Add(TTL)
 
-	if _, insertErr := tx.Exec(ctx, insertObservedSQL+` ON CONFLICT DO NOTHING`, keyBytes, raw, score, record.StoredAt, expiry, valid); insertErr != nil {
+	if _, insertErr := tx.Exec(ctx, importObservedSQL, keyBytes, raw, score, record.StoredAt, expiry, valid); insertErr != nil {
 		return refused(valkeyimport.DestinationWrite, insertErr)
 	}
 

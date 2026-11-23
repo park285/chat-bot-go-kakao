@@ -718,9 +718,11 @@ func requireChatbotgoSourceRecordedBeforeImport(t *testing.T, events []string, r
 
 	firstMask := slices.IndexFunc(events, func(event string) bool { return strings.HasPrefix(event, "systemctl mask") })
 	trusted := slices.Index(events, "stage-tool-trusted")
+	contract := slices.Index(events, "stage-tool-contract")
 
-	if recorded && (events[at-1] != "stage-tool-trusted" || trusted < 0 || (firstMask >= 0 && trusted > firstMask)) {
-		t.Fatalf("writer 정지 전과 기록 직전에 단계 도구의 root 소유 경로를 확인하지 않음\n%s", strings.Join(events, "\n"))
+	if recorded && (at < 2 || events[at-2] != "stage-tool-trusted" || events[at-1] != "stage-tool-contract" ||
+		trusted < 0 || contract < trusted || (firstMask >= 0 && contract > firstMask)) {
+		t.Fatalf("writer 정지 전과 기록 직전에 단계 도구의 root 소유 경로와 target-id 계약을 확인하지 않음\n%s", strings.Join(events, "\n"))
 	}
 }
 
@@ -751,14 +753,21 @@ func TestChatbotgoStageToolPathMustBeRootOwnedAndUnshared(t *testing.T) {
 func TestChatbotgoRedeployRefusesUntrustedStageToolBeforeStoppingWriter(t *testing.T) {
 	t.Parallel()
 
-	f := newChatbotgoFlowFixture(t)
-	args := []string{chatbotgoFlowNoBuild, "--source-run-id=" + chatbotgoSourceRunID}
-	out, err := f.deployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_INITIAL_RECEIPT=pending_legacy", "FAKE_IMPORT_RESULT=stage-untrusted")
-	f.assertNoSecretExposure(t, out)
+	for result, contractChecks := range map[string]int{"stage-untrusted": 0, "stage-old": 1} {
+		t.Run(result, func(t *testing.T) {
+			t.Parallel()
 
-	events := f.events(t)
-	if err == nil || f.exists("bot-masked") || countChatbotgoFlowEvents(events, "stage-tool-trusted") != 1 ||
-		countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 {
-		t.Fatalf("검증되지 않은 단계 도구로 writer를 정지하거나 배포를 진행함: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
+			f := newChatbotgoFlowFixture(t)
+			args := []string{chatbotgoFlowNoBuild, "--source-run-id=" + chatbotgoSourceRunID}
+			out, err := f.deployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_INITIAL_RECEIPT=pending_legacy", "FAKE_IMPORT_RESULT="+result)
+			f.assertNoSecretExposure(t, out)
+
+			events := f.events(t)
+			if err == nil || f.exists("bot-masked") || countChatbotgoFlowEvents(events, "stage-tool-trusted") != 1 ||
+				countChatbotgoFlowEvents(events, "stage-tool-contract") != contractChecks ||
+				countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 {
+				t.Fatalf("검증되지 않은 단계 도구로 writer를 정지하거나 배포를 진행함: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
+			}
+		})
 	}
 }

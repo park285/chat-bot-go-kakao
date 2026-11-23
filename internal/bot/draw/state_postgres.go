@@ -101,9 +101,7 @@ func (s *PostgresDrawStateStore) Store(ctx context.Context, state *ImageState, m
 		}
 
 		expires := now.Add(s.ttl)
-		_, writeErr := tx.Exec(ctx, writeDrawStateSQL+` ON CONFLICT (scope_id) DO UPDATE SET
-owner_id = excluded.owner_id, payload = excluded.payload, stored_at = excluded.stored_at,
-expires_at = excluded.expires_at, valid_until = excluded.valid_until`, ids, owner, prepared.raw, now, expires, expires)
+		_, writeErr := tx.Exec(ctx, upsertDrawStateSQL, ids, owner, prepared.raw, now, expires, expires)
 
 		return writeErr
 	}, ErrDrawStateLimitExceeded)

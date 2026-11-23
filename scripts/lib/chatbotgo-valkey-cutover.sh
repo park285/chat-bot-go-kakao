@@ -122,10 +122,15 @@ PY
 }
 
 require_chatbotgo_valkey_stage_tool() {
+  local usage
   chatbotgo_root_exec_path_trusted /opt/iris-stack/valkey-ha/stage.py || {
     echo '[chatbotgo-redeploy] /opt/iris-stack/valkey-ha/stage.py와 모든 상위 경로가 root 소유이고 그룹·기타 쓰기, 심볼릭 링크, POSIX ACL이 없어야 합니다. 이 도구를 실행하지 않습니다.' >&2
     return 1
   }
+  if ! usage=$(python3 -I /opt/iris-stack/valkey-ha/stage.py --help 2>/dev/null) || [[ $usage != *--target-id* ]]; then
+    echo '[chatbotgo-redeploy] 설치된 /opt/iris-stack/valkey-ha/stage.py가 record-source --target-id를 지원하지 않습니다. 플랫폼 helper를 먼저 갱신하십시오.' >&2
+    return 1
+  fi
 }
 
 record_chatbotgo_valkey_source() {

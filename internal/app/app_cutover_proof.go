@@ -56,7 +56,7 @@ var (
 		"flushall": {"async", "sync"}, "flushdb": {"async", "sync"}, "shutdown": {"nosave", "save", "now", "force", "abort", "safe", "failover"},
 		"swapdb":    {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"},
 		"replicaof": {"no"}, "slaveof": {"no"}, "failover": {"to", "force", "abort", "timeout"}, "bgsave": {"schedule", "cancel"},
-		"bitop": {"and", "or", "xor", "not"}, "xreadgroup": {"group"}, "xread": {"count", "block", "streams"}, "lolwut": {"version"},
+		"bitop": {"and", "or", "xor", "not"}, "xreadgroup": {"group", "count", "block", "noack"}, "xread": {"count", "block", "streams"}, "lolwut": {"version"},
 	}
 )
 
