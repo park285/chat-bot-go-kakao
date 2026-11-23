@@ -2,6 +2,7 @@ package draw
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 
@@ -20,6 +21,18 @@ func (r fixedDrawStateRepository) Store(context.Context, *ImageState, *types.Mes
 
 func (r fixedDrawStateRepository) Get(context.Context, *types.MessageContext) (*ImageState, bool, error) {
 	return r.state, r.ok, nil
+}
+
+func TestDrawStateReadFailureStopsGeneration(t *testing.T) {
+	t.Parallel()
+
+	controller := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: &PostgresDrawStateStore{}}}
+	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
+	request, err := controller.buildDrawGenerationRequest(t.Context(), meta, "edit", "system")
+
+	if !errors.Is(err, errDrawStateDatabase) || request.prompt != "" || request.edit != nil {
+		t.Fatal("failed authoritative lookup produced a generation request")
+	}
 }
 
 func TestDrawEditIntentIgnoresPromptKeywordsWithoutImageEvidence(t *testing.T) {

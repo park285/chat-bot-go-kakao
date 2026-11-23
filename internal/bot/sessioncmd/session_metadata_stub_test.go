@@ -23,12 +23,6 @@ type stubMetadataRepoForResolve struct {
 	upsertMeta   *session.SessionMetadata
 	upsertErr    error
 	deletedID    string
-	bindCreated  bool
-	bindErr      error
-	bound        session.ThreadBinding
-	deleted      session.ThreadBinding
-	deleteErr    error
-	deleteCtxErr error
 }
 
 func (r *stubMetadataRepoForResolve) GetBySessionIDs(_ context.Context, _ []string) ([]session.SessionMetadata, error) {
@@ -58,19 +52,6 @@ func (r *stubMetadataRepoForResolve) ResolveThread(_ context.Context, roomID, us
 	return session.ThreadResolution{Metadata: *r.byThread, Source: source}, nil
 }
 
-func (r *stubMetadataRepoForResolve) BindThread(_ context.Context, binding session.ThreadBinding) (bool, error) {
-	r.bound = binding
-
-	return r.bindCreated, r.bindErr
-}
-
-func (r *stubMetadataRepoForResolve) DeleteThreadBinding(ctx context.Context, binding session.ThreadBinding) error {
-	r.deleted = binding
-	r.deleteCtxErr = ctx.Err()
-
-	return r.deleteErr
-}
-
 func (r *stubMetadataRepoForResolve) GetBySeq(_ context.Context, _, _ string, _ int) (*session.SessionMetadata, error) {
 	if r.seqErr != nil {
 		return nil, r.seqErr
@@ -94,10 +75,6 @@ func (r *stubMetadataRepoForResolve) Delete(_ context.Context, sessionID string)
 func (r *stubMetadataRepoForResolve) ResetTurnCount(context.Context, string) error { return nil }
 
 func (r *stubMetadataRepoForResolve) IncrementTurnCount(context.Context, string, string) error {
-	return nil
-}
-
-func (r *stubMetadataRepoForResolve) SetPinned(context.Context, string, bool) error {
 	return nil
 }
 

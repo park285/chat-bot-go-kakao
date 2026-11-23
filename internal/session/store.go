@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
@@ -31,27 +31,22 @@ type Session struct {
 }
 
 type Store struct {
-	client   valkey.Client
-	ttl      time.Duration
+	pool     *pgxpool.Pool
 	memoryV2 *MemoryV2Runtime
 }
 
-func NewStore(client valkey.Client, ttl time.Duration) *Store {
-	store := &Store{client: client, ttl: ttl}
-	if client != nil {
-		store.memoryV2 = NewMemoryV2Runtime(client, ttl)
+func NewStore(pool *pgxpool.Pool, ttl time.Duration) *Store {
+	store := &Store{pool: pool}
+	if pool != nil {
+		store.memoryV2 = NewMemoryV2Runtime(pool, ttl)
 	}
 
 	return store
 }
 
 func (s *Store) Load(ctx context.Context, sessionID string) (Session, error) {
-	if s == nil {
-		return Session{}, fmt.Errorf("load session client: %w", errStoreUnavailable)
-	}
-
-	if _, err := s.clientOrError(); err != nil {
-		return Session{}, fmt.Errorf("load session client: %w", err)
+	if !s.hasRepository() {
+		return Session{}, errStoreUnavailable
 	}
 
 	sid, err := storeSessionID(sessionID)
@@ -81,12 +76,8 @@ func (s *Store) AppendTurnPairIdempotent(ctx context.Context, sessionID, roomID,
 }
 
 func (s *Store) appendTurnPair(ctx context.Context, sessionID, roomID, userID, prompt, answer string, usage ai.TokenUsage, model, idempotencyKey string) error {
-	if s == nil {
-		return fmt.Errorf("append managed turn pair client: %w", errStoreUnavailable)
-	}
-
-	if _, err := s.clientOrError(); err != nil {
-		return fmt.Errorf("append managed turn pair client: %w", err)
+	if !s.hasRepository() {
+		return errStoreUnavailable
 	}
 
 	sid, err := storeSessionID(sessionID)
@@ -102,12 +93,8 @@ func (s *Store) appendTurnPair(ctx context.Context, sessionID, roomID, userID, p
 }
 
 func (s *Store) Reset(ctx context.Context, sessionID string) error {
-	if s == nil {
-		return fmt.Errorf("reset session client: %w", errStoreUnavailable)
-	}
-
-	if _, err := s.clientOrError(); err != nil {
-		return fmt.Errorf("reset session client: %w", err)
+	if !s.hasRepository() {
+		return errStoreUnavailable
 	}
 
 	sid, err := storeSessionID(sessionID)
@@ -172,14 +159,6 @@ func (s *Store) CompactionPoolSnapshot() (workerpool.ManagedSnapshot, bool) {
 	return pool.Snapshot(), true
 }
 
-func (s *Store) clientOrError() (valkey.Client, error) {
-	if s == nil {
-		return nil, errStoreUnavailable
-	}
-
-	if s.client == nil {
-		return nil, errStoreUnavailable
-	}
-
-	return s.client, nil
+func (s *Store) hasRepository() bool {
+	return s != nil && s.pool != nil && s.memoryV2 != nil && s.memoryV2.repo != nil
 }

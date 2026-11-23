@@ -93,13 +93,13 @@ func (a *App) startWriterGuardMonitor(errCh chan<- error) {
 			if err := writerGuard.Err(); err != nil {
 				a.cancelRuntimeWork()
 
-				errCh <- fmt.Errorf("valkey writer guard lost: %w", err)
+				errCh <- fmt.Errorf("writer guard lost: %w", err)
 			}
 		case <-writerGuard.Done():
 			if err := writerGuard.Err(); err != nil {
 				a.cancelRuntimeWork()
 
-				errCh <- fmt.Errorf("valkey writer guard lost: %w", err)
+				errCh <- fmt.Errorf("writer guard lost: %w", err)
 			}
 		}
 	}()
@@ -171,7 +171,7 @@ func (a *App) Close(ctx context.Context) error {
 
 	loopsStopped := true
 
-	for _, loop := range []*backgroundLoop{a.ghostPrune, a.readyWarmer, a.valkeySampler, a.mentionPrune, a.analyticsPrune} {
+	for _, loop := range []*backgroundLoop{a.statePrune, a.readyWarmer, a.valkeySampler, a.mentionPrune, a.analyticsPrune} {
 		if err := loop.stop(maintenanceCtx); err != nil {
 			loopsStopped = false
 

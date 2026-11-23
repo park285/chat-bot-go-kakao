@@ -41,11 +41,6 @@ func sharedSecretEnvCases() map[string]sharedSecretEnvCase {
 			apply:   applySharedStorageEnvConfig,
 			valueOf: func(cfg *Config) string { return cfg.ValkeyPassword },
 		},
-		"VALKEY_SENTINEL_PASSWORD": {
-			envKey:  "VALKEY_SENTINEL_PASSWORD",
-			apply:   applySharedStorageEnvConfig,
-			valueOf: func(cfg *Config) string { return cfg.ValkeySentinelPassword },
-		},
 	}
 }
 

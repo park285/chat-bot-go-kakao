@@ -7,13 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alicebob/miniredis/v2"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
-func bootstrapTestConfig(t *testing.T) (*config.Config, *miniredis.Miniredis) {
+func bootstrapTestConfig(t *testing.T) *config.Config {
 	t.Helper()
 
 	previous := slog.Default()
@@ -31,11 +29,11 @@ func bootstrapTestConfig(t *testing.T) (*config.Config, *miniredis.Miniredis) {
 		LogMaxAgeDays:      30,
 		ValkeyURL:          "redis://" + server.Addr() + "/0",
 		ValkeyDisableCache: true,
-	}, server
+	}
 }
 
 func TestBuildRuntimeBootstrapReturnsLoggerCreationError(t *testing.T) {
-	cfg, _ := bootstrapTestConfig(t)
+	cfg := bootstrapTestConfig(t)
 
 	cfg.LogMaxSizeMB = 0
 
@@ -45,31 +43,27 @@ func TestBuildRuntimeBootstrapReturnsLoggerCreationError(t *testing.T) {
 	}
 }
 
-func TestBuildRuntimeBootstrapOwnsMetricsValkeyAndWriterGuard(t *testing.T) {
-	cfg, server := bootstrapTestConfig(t)
+func TestBuildRuntimeBootstrapOwnsMetricsAndCache(t *testing.T) {
+	cfg := bootstrapTestConfig(t)
 
 	runtime, err := BuildRuntimeBootstrap(t.Context(), cfg)
 	if err != nil {
 		t.Fatalf("BuildRuntimeBootstrap() error = %v", err)
 	}
 
-	if runtime.Logger == nil || runtime.LogCloser == nil || runtime.ValkeyClient == nil || runtime.WriterGuard == nil {
-		t.Fatalf("runtime = %#v, want logger, valkey client and writer guard", runtime)
+	if runtime.Logger == nil || runtime.LogCloser == nil || runtime.ValkeyClient == nil {
+		t.Fatalf("runtime = %#v, want logger and valkey client", runtime)
 	}
 
 	if runtime.Metrics == nil {
 		t.Fatal("runtime.Metrics = nil, want metrics even when MetricsEnabled is false")
 	}
 
-	if owner, getErr := server.Get(defaultWriterGuardKey); getErr != nil || owner == "" {
-		t.Fatalf("writer guard key = %q, %v, want held while runtime is open", owner, getErr)
-	}
-
 	logCloser := runtime.LogCloser
 
 	runtime.LogCloser = bootstrapCloseFunc(func() error {
-		if runtime.WriterGuard != nil || runtime.ValkeyClient != nil || server.Exists(defaultWriterGuardKey) {
-			t.Error("logger closed before writer guard and valkey client")
+		if runtime.ValkeyClient != nil {
+			t.Error("logger closed before valkey client")
 		}
 
 		return logCloser.Close()
@@ -80,27 +74,6 @@ func TestBuildRuntimeBootstrapOwnsMetricsValkeyAndWriterGuard(t *testing.T) {
 
 	if closeErr := runtime.Close(ctx); closeErr != nil {
 		t.Fatalf("runtime.Close() error = %v", closeErr)
-	}
-
-	if server.Exists(defaultWriterGuardKey) {
-		t.Fatal("writer guard key remained after runtime.Close()")
-	}
-}
-
-func TestBuildRuntimeBootstrapRejectsHeldWriterGuard(t *testing.T) {
-	cfg, server := bootstrapTestConfig(t)
-
-	if err := server.Set(defaultWriterGuardKey, "other-owner"); err != nil {
-		t.Fatalf("seed writer guard: %v", err)
-	}
-
-	runtime, err := BuildRuntimeBootstrap(t.Context(), cfg)
-	if !errors.Is(err, ErrWriterGuardHeld) || runtime != nil {
-		t.Fatalf("BuildRuntimeBootstrap() = %#v, %v, want %v", runtime, err, ErrWriterGuardHeld)
-	}
-
-	if owner, getErr := server.Get(defaultWriterGuardKey); getErr != nil || owner != "other-owner" {
-		t.Fatalf("writer guard owner = %q, %v, want other-owner untouched", owner, getErr)
 	}
 }
 
@@ -121,7 +94,7 @@ func TestRuntimeBootstrapClosePreservesErrorAndClearsResources(t *testing.T) {
 		t.Fatalf("Close() = %v, want %v", err, closeErr)
 	}
 
-	if runtime.LogCloser != nil || runtime.WriterGuard != nil || runtime.ValkeyClient != nil {
+	if runtime.LogCloser != nil || runtime.ValkeyClient != nil {
 		t.Fatalf("Close() retained resources: %#v", runtime)
 	}
 

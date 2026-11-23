@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+set +x +a
+export -n CHATBOTGO_VALIDATED_MIGRATION_URL
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly CHATBOTGO_SOURCE_ROOT=$ROOT_DIR
 PROTECTED_ROOT=$ROOT_DIR
@@ -12,6 +14,10 @@ INSTALLED_APP_ONLY=0
 INFRA_ONLY=0
 PG_MAJOR_UPGRADE=0
 RESUME_ACTIVATION=""
+CUTOVER_SOURCE=""
+CUTOVER_SECRET_ID=""
+CUTOVER_TARGET=""
+CUTOVER_RECEIPT=""
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"
 export CHATBOTGO_IMAGE_REF="${CHATBOTGO_IMAGE_REF:-localhost/chat-bot-go-kakao-chatbotgo-bot:local}"
 CHATBOTGO_EFFECTIVE_REQUIRED_KEYS=(DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN)
@@ -51,7 +57,7 @@ require_installed_app_source_trust() {
   version=$(<"$ROOT_DIR/VERSION")
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(chatbotgo_release_git cat-file -t "refs/tags/r$version") == tag ]]
   [[ $(chatbotgo_release_git rev-parse "refs/tags/r$version^{commit}") == "$(chatbotgo_release_git rev-parse HEAD)" ]]
-  for path in VERSION scripts/chatbotgo-redeploy.sh scripts/lib/chatbotgo-{runtime-env,build-metadata,image-candidate,quadlet,installed-app,installed-writer,installed-probe,resume-activation}.sh; do
+  for path in VERSION scripts/chatbotgo-redeploy.sh scripts/lib/chatbotgo-{runtime-env,build-metadata,image-candidate,quadlet,installed-app,installed-writer,installed-probe,resume-activation,valkey-cutover}.sh; do
     chatbotgo_release_git cat-file blob "HEAD:$path" | cmp -s - "$ROOT_DIR/$path"
   done
 }
@@ -62,12 +68,14 @@ Usage: sudo scripts/chatbotgo-redeploy.sh [options]
 
 rootful Podman + Quadlet(/etc/containers/systemd/chat-bot-go-kakao) 배포다.
 순서: candidate provenance·platform 검증 → Quadlet 설치 → DB transport·AI 사전 검사 → bot 정지
-→ postgres healthy·롤 정합·PG19 계약 → runtime 인증 → migration → bot 재생성·이미지 확인.
+→ postgres healthy·롤 정합·PG19 계약 → runtime 인증 → migration → 상태 이관·DB 영수증 확인 → bot 재생성.
 
 Options:
   --no-build       기존 이미지(localhost/chat-bot-go-kakao-chatbotgo-bot:local)를 재사용
   --app-only       검증된 기존 postgres/schema를 유지하고 bot만 교체(--no-build 필수)
-  --installed-app-only  기존 설치와 원장 head를 보존하는 앱 교체(--no-build, 별도 후보 checkout)
+  --installed-app-only  기존 설치를 유지하며 앱을 교체(--no-build, 별도 후보 checkout)
+  --source-run-id=ID    차단한 구 Valkey primary의 40자리 소문자 hex run_id로 최초 상태 이관 승인
+  --fresh-install      선행 상태가 없는 신규 DB에서만 최초 빈 설치 승인
   --infra-only     writer가 없는 호스트에서 postgres·인증까지만 준비(bot은 mask 유지)
   --resume-activation ID  현재 boot의 성공한 migration invocation으로 차단된 bot만 기동(--no-build 필수)
   --pg-major-upgrade  PostgreSQL 18 클러스터를 새 볼륨의 19 클러스터로 dump/restore하고 지문이 같을 때만 설치를 확정
@@ -364,6 +372,8 @@ verify_chatbotgo_candidate_container() {
 }
 
 activate_chatbotgo_candidate() {
+  require_chatbotgo_writer_absent
+  require_chatbotgo_cutover_receipt
   write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
   trap stop_chatbotgo_on_activation_failure EXIT
   log_step "starting chatbotgo bot"
@@ -381,6 +391,12 @@ while (($# > 0)); do
     --installed-app-only) INSTALLED_APP_ONLY=1 ;;
     --infra-only) INFRA_ONLY=1 ;;
     --pg-major-upgrade) PG_MAJOR_UPGRADE=1 ;;
+    --fresh-install)
+      [[ -z $CUTOVER_SOURCE ]] || exit 1
+      CUTOVER_SOURCE=fresh ;;
+    --source-run-id=*)
+      [[ -z $CUTOVER_SOURCE && ${1#*=} =~ ^[0-9a-f]{40}$ ]] || exit 1
+      CUTOVER_SOURCE=${1#*=} ;;
     --resume-activation)
       if [[ -n "$RESUME_ACTIVATION" || ! "${2:-}" =~ ^[0-9a-f]{32}$ ]]; then
         echo "[chatbotgo-redeploy] --resume-activation requires one lowercase hex32 migration invocation ID" >&2
@@ -416,6 +432,10 @@ if [[ -n "$RESUME_ACTIVATION" ]] && (( BUILD_IMAGE || BUILD_NO_CACHE || APP_ONLY
   echo "[chatbotgo-redeploy] --resume-activation can only be used with --no-build" >&2
   exit 1
 fi
+if [[ -n $CUTOVER_SOURCE ]] && { (( APP_ONLY || INFRA_ONLY )) || [[ -n $RESUME_ACTIVATION || ( $INSTALLED_APP_ONLY == 1 && $CUTOVER_SOURCE == fresh ) ]]; }; then
+  echo '[chatbotgo-redeploy] 이 모드에서는 Valkey 원본을 지정할 수 없습니다.' >&2
+  exit 1
+fi
 
 require_root
 if (( INSTALLED_APP_ONLY )); then require_installed_app_source_trust; fi
@@ -424,6 +444,8 @@ if (( INSTALLED_APP_ONLY )); then require_installed_app_source_trust; fi
 . "$ROOT_DIR/scripts/lib/chatbotgo-image-candidate.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-quadlet.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-resume-activation.sh"
+. "$ROOT_DIR/scripts/lib/chatbotgo-valkey-cutover.sh"
 for command_name in podman systemctl journalctl go sha256sum flock; do
   require_command "$command_name"
 done
@@ -442,6 +464,10 @@ fi
 if [[ -e "$CHATBOTGO_STATE_DIR/installed-app.pending" || -L "$CHATBOTGO_STATE_DIR/installed-app.pending" ||
       -e "$CHATBOTGO_STATE_DIR/installed-app.transition" || -L "$CHATBOTGO_STATE_DIR/installed-app.transition" ]]; then
   echo "[chatbotgo-redeploy] unresolved installed-app attempt; keep the hold and inspect its receipt" >&2
+  exit 1
+fi
+if [[ -e "$CHATBOTGO_STATE_DIR/valkey-import.pending" || -L "$CHATBOTGO_STATE_DIR/valkey-import.pending" ]]; then
+  echo '[chatbotgo-redeploy] 미해결 이관입니다. 원본·영수증·writer 차단 상태를 확인하기 전에는 재시도하지 마십시오.' >&2
   exit 1
 fi
 if [[ -e "$CHATBOTGO_STATE_DIR/.pg-major.pending" || -L "$CHATBOTGO_STATE_DIR/.pg-major.pending" ]]; then
@@ -486,6 +512,12 @@ if (( APP_ONLY == 0 )) && [[ -z "$RESUME_ACTIVATION" ]]; then
   check_chatbotgo_postgres_secrets
 fi
 
+initial_install_matches_candidate() {
+  [[ -f "$CHATBOTGO_FRESH_INSTALL_FILE" && ! -L "$CHATBOTGO_FRESH_INSTALL_FILE" &&
+     $(stat -c '%a:%u:%s' -- "$CHATBOTGO_FRESH_INSTALL_FILE") == "600:$EUID:72" &&
+     $(cat -- "$CHATBOTGO_FRESH_INSTALL_FILE") == "$CHATBOTGO_CANDIDATE_IMAGE_ID" ]]
+}
+
 CURRENT_BOT_IMAGE_ID=""
 if [[ -e "$CHATBOTGO_STATE_FILE" || -L "$CHATBOTGO_STATE_FILE" ]]; then
   if [[ ! -f "$CHATBOTGO_STATE_FILE" ]] ||
@@ -497,9 +529,7 @@ if [[ -e "$CHATBOTGO_STATE_FILE" || -L "$CHATBOTGO_STATE_FILE" ]]; then
 else
   initial_install_recorded=0
   if [[ -e "$CHATBOTGO_FRESH_INSTALL_FILE" || -L "$CHATBOTGO_FRESH_INSTALL_FILE" ]]; then
-    if [[ ! -f "$CHATBOTGO_FRESH_INSTALL_FILE" || -L "$CHATBOTGO_FRESH_INSTALL_FILE" ]] ||
-      [[ "$(stat -c '%a:%u:%s' -- "$CHATBOTGO_FRESH_INSTALL_FILE")" != "600:$EUID:72" ]] ||
-      [[ "$(cat -- "$CHATBOTGO_FRESH_INSTALL_FILE")" != "$CHATBOTGO_CANDIDATE_IMAGE_ID" ]]; then
+    if ! initial_install_matches_candidate; then
       echo "[chatbotgo-redeploy] incomplete initial installation does not match this candidate; refusing fresh-install classification" >&2
       exit 1
     fi
@@ -520,8 +550,14 @@ else
     echo "[chatbotgo-redeploy] resuming the recorded initial installation for the same candidate"
   fi
 fi
+if [[ $CUTOVER_SOURCE == fresh && -n $CURRENT_BOT_IMAGE_ID ]]; then
+  if [[ $CURRENT_BOT_IMAGE_ID != "$CHATBOTGO_CANDIDATE_IMAGE_ID" ]] ||
+     ! initial_install_matches_candidate || ! require_chatbotgo_writer_absent; then
+    echo '[chatbotgo-redeploy] 기존 설치에는 신규 상태를 승인할 수 없습니다.' >&2
+    exit 1
+  fi
+fi
 if [[ -n "$RESUME_ACTIVATION" ]]; then
-  . "$ROOT_DIR/scripts/lib/chatbotgo-resume-activation.sh"
   prepare_chatbotgo_activation_resume
   run_chatbotgo_candidate_preflights >/dev/null
   verify_postgres_runtime_role
@@ -552,6 +588,7 @@ if (( APP_ONLY == 1 )); then
   fi
   verify_chatbotgo_app_only_revision "$(container_image_label chatbotgo-bot org.opencontainers.image.revision)"
   require_unchanged_chatbotgo_infra
+  require_chatbotgo_cutover_receipt
 else
   require_chatbotgo_writer_stopped_while_pooler_serves
   log_step "checking PostgreSQL image transition"
@@ -584,7 +621,7 @@ if [[ -n "$CURRENT_BOT_IMAGE_ID" ]]; then
 else
   write_chatbotgo_state "$CHATBOTGO_CANDIDATE_IMAGE_ID"
 fi
-rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"
+if (( INFRA_ONLY == 0 )); then rm -f -- "$CHATBOTGO_FRESH_INSTALL_FILE"; fi
 write_chatbotgo_bot_interpolated_env "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"
 store_chatbotgo_podman_secret "$CHATBOTGO_MIGRATION_URL_SECRET" "$CHATBOTGO_VALIDATED_MIGRATION_URL"
 reload_chatbotgo_quadlet_units
@@ -599,6 +636,7 @@ fi
 log_step "stopping chatbotgo before application replacement"
 touch -- "$CHATBOTGO_ACTIVATION_PENDING_FILE"
 stop_chatbotgo_writer
+require_chatbotgo_writer_absent
 write_chatbotgo_state "${CURRENT_BOT_IMAGE_ID:-$CHATBOTGO_CANDIDATE_IMAGE_ID}"
 if (( INFRA_ONLY == 0 )); then
   activate_chatbotgo_bot_interpolated_env "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE"
@@ -634,8 +672,13 @@ fi
 
 if (( APP_ONLY == 0 )); then
   log_step "running schema migration"
+  require_chatbotgo_writer_absent
   if ! run_chatbotgo_oneshot chatbotgo-db-migrate.service; then
     echo "[chatbotgo-redeploy] migration failed or its outcome is unknown; bot remains stopped for operator recovery, do not rerun blindly" >&2
+    exit 1
+  fi
+  if ! complete_chatbotgo_valkey_cutover; then
+    echo '[chatbotgo-redeploy] 상태 이관을 수용하지 않았습니다. writer를 열지 말고 차단 상태·대상 영수증을 확인하십시오. 원본과 AOF는 보존합니다.' >&2
     exit 1
   fi
 fi

@@ -74,7 +74,7 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxContract(t *testing.T) 
 				}
 			}
 
-			err := dbmigrate.VerifyRequiredSchema(ctx, pool)
+			err := dbmigrate.VerifyBaselineSchemaForTest(ctx, pool)
 			if err == nil {
 				t.Fatal("VerifyRequiredSchema() error = nil, want divergent contract failure")
 			}
@@ -106,7 +106,7 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxOrderingKeyConstraint(t
 		}
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(ctx, pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(ctx, pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want divergent ordering key constraint failure")
 	}

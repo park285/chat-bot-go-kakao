@@ -27,7 +27,7 @@ func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
 		t.Fatalf("damage binding schema: %v", err)
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(ctx, pool); err == nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(ctx, pool); err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want drift failure")
 	}
 
@@ -39,7 +39,7 @@ func TestSessionThreadBindingMigrationRepairsOwnedSchemaObjects(t *testing.T) {
 		t.Fatalf("reapply 0032 migration: %v", err)
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(ctx, pool); err != nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(ctx, pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after repair error = %v", err)
 	}
 }

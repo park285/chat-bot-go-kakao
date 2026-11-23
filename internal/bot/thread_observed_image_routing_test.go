@@ -11,6 +11,7 @@ import (
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
 func TestThreadQuestionUsesObservedImageBeforeMissingTextNotice(t *testing.T) {
@@ -32,16 +33,7 @@ func TestThreadQuestionUsesObservedImageBeforeMissingTextNotice(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			observed := newTestObservedStore(t)
-			source, err := media.NewURLSource("https://dn-m.talk.kakao.com/thread-root.jpg")
-			require.NoError(t, err)
-			require.NoError(t, observed.StoreSources(t.Context(), &types.MessageContext{
-				RoomID: captureTestRoomID, ChatLogID: threadReferenceSourceID,
-			}, []media.ImageSource{source}))
-
-			if test.expired {
-				observed.SetNow(func() time.Time { return time.Now().Add(imageobserved.TTL + time.Second) })
-			}
+			observed := seedObservedThreadRoot(t, test.expired)
 
 			generator := &stubGenerator{reply: testActionAnswer}
 			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{ObservedImageStore: observed})
@@ -79,4 +71,31 @@ func TestThreadQuestionUsesObservedImageBeforeMissingTextNotice(t *testing.T) {
 			assert.Equal(t, 1, outbox.stageCalls)
 		})
 	}
+}
+
+func seedObservedThreadRoot(t *testing.T, expired bool) imageobserved.Repository {
+	t.Helper()
+
+	now := time.Now()
+
+	var observed imageobserved.Repository = newTestObservedStore(t)
+
+	if expired {
+		store := imageobserved.NewPostgresStore(migrateddb.New(t), imageobserved.TTL)
+		store.SetNow(func() time.Time { return now })
+
+		observed = store
+	}
+
+	source, err := media.NewURLSource("https://dn-m.talk.kakao.com/thread-root.jpg")
+	require.NoError(t, err)
+	require.NoError(t, observed.StoreSources(t.Context(), &types.MessageContext{
+		RoomID: captureTestRoomID, ChatLogID: threadReferenceSourceID,
+	}, []media.ImageSource{source}))
+
+	if expired {
+		now = now.Add(imageobserved.TTL + time.Second)
+	}
+
+	return observed
 }

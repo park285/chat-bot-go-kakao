@@ -12,12 +12,14 @@ import (
 )
 
 const (
-	chatbotgoFlowOldImage      = "1111111111111111111111111111111111111111111111111111111111111111"
-	chatbotgoFlowNewImage      = "2222222222222222222222222222222222222222222222222222222222222222"
-	chatbotgoFlowPostgresImage = "3333333333333333333333333333333333333333333333333333333333333333"
-	chatbotgoFlowBotService    = "chatbotgo-bot.service"
-	chatbotgoFlowMigrateStart  = "systemctl start chatbotgo-db-migrate.service"
-	chatbotgoFlowNoBuild       = "--no-build"
+	chatbotgoFlowOldImage         = "1111111111111111111111111111111111111111111111111111111111111111"
+	chatbotgoFlowNewImage         = "2222222222222222222222222222222222222222222222222222222222222222"
+	chatbotgoFlowPostgresImage    = "3333333333333333333333333333333333333333333333333333333333333333"
+	chatbotgoFlowBotService       = "chatbotgo-bot.service"
+	chatbotgoFlowMigrateStart     = "systemctl start chatbotgo-db-migrate.service"
+	chatbotgoFlowNoBuild          = "--no-build"
+	chatbotgoFlowInstalledAppOnly = "--installed-app-only"
+	chatbotgoSourceRunID          = "0123456789abcdef0123456789abcdef01234567"
 )
 
 var chatbotgoFlowSecrets = chatbotgoFlowCanaries(
@@ -112,7 +114,7 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 	for _, rel := range []string{
 		"deploy", "scripts/chatbotgo-redeploy.sh", "scripts/db", "scripts/init-db", "internal/storage/dbmigrate/queries",
 		"scripts/lib/chatbotgo-image-candidate.sh", "scripts/lib/chatbotgo-quadlet.sh", "scripts/lib/chatbotgo-resume-activation.sh",
-		"scripts/lib/chatbotgo-pg-major.sh", "scripts/lib/chatbotgo-installed-probe.sh",
+		"scripts/lib/chatbotgo-pg-major.sh", "scripts/lib/chatbotgo-installed-probe.sh", "scripts/lib/chatbotgo-valkey-cutover.sh",
 	} {
 		writeChatbotgoFlowSymlink(t, filepath.Join(repo, rel), filepath.Join(root, rel))
 	}
@@ -146,13 +148,10 @@ func writeChatbotgoFlowInputs(t *testing.T, root, secrets string) {
 		"IRIS_BOT_TOKEN=" + chatbotgoFlowSecrets["IRIS_BOT_TOKEN"],
 		"IRIS_WEBHOOK_TOKEN=" + chatbotgoFlowSecrets["IRIS_WEBHOOK_TOKEN"],
 		"SERVER_PORT=31001",
-		"VALKEY_USERNAME=chatbotgo",
-		"VALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-app-password",
+		"VALKEY_USERNAME=chatbotgo-cache",
+		"VALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-cache-password",
 		"VALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem",
-		"VALKEY_SENTINEL_MASTER_SET=chatbotgo",
-		"VALKEY_SENTINEL_ADDRS=100.100.1.3:26379,100.100.1.8:26379,100.100.1.5:26379",
-		"VALKEY_SENTINEL_USERNAME=chatbotgo-discovery",
-		"VALKEY_SENTINEL_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-discovery-password",
+		"VALKEY_URL=rediss://100.100.1.8:16380",
 	}, "\n")+"\n", 0o600)
 	writeChatbotgoFlowFile(t, filepath.Join(secrets, "migrator.env"), "DATABASE_MIGRATION_URL="+chatbotgoFlowMigrationURL+"\n", 0o600)
 	writeChatbotgoFlowFile(t, filepath.Join(root, "logs", "bot-chatbotgo.log"), "", 0o600)
@@ -244,7 +243,13 @@ func (f *chatbotgoFlowFixture) deployWith(t *testing.T, args []string, env ...st
 func (f *chatbotgoFlowFixture) mustDeploy(t *testing.T, env ...string) []string {
 	t.Helper()
 
-	return f.mustDeployWith(t, []string{chatbotgoFlowNoBuild}, env...)
+	args := []string{chatbotgoFlowNoBuild}
+
+	if !f.exists("cutover-receipt") {
+		args = append(args, "--fresh-install")
+	}
+
+	return f.mustDeployWith(t, args, env...)
 }
 
 func (f *chatbotgoFlowFixture) mustDeployWith(t *testing.T, args []string, env ...string) []string {
@@ -361,6 +366,7 @@ func TestChatbotgoRedeployFlowPreflightsBeforeInfrastructureOnFreshHost(t *testi
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
 		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
 		chatbotgoFlowMigrateStart+" candidate="+image+" deployed="+image,
+		"import --fresh-install",
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+image,
 	)
@@ -409,6 +415,10 @@ func TestChatbotgoRedeployFlowStopsWriterBeforeMigrationAndSwitchesImageLast(t *
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+newImage,
 	)
+
+	if countChatbotgoFlowEvents(events, "import ") != 0 || countChatbotgoFlowEvents(events, "podman secret inspect --format {{.ID}} chatbotgo-valkey-import-password") != 0 {
+		t.Fatal("완료된 DB를 재배포하면서 이미 이관한 원본 또는 자격에 접근함")
+	}
 
 	if got := countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart); got != 1 {
 		t.Fatalf("migration ran %d times, want exactly once:\n%s", got, strings.Join(events, "\n"))
@@ -632,4 +642,57 @@ func TestChatbotgoRedeployRejectsConcurrentStateOwner(t *testing.T) {
 	}
 
 	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+}
+
+func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
+	t.Parallel()
+
+	const (
+		pendingLegacy  = "pending_legacy"
+		selectedSource = "--source-run-id=" + chatbotgoSourceRunID
+	)
+
+	for _, tc := range []struct {
+		name, pending, arg, result string
+		start, attempted           bool
+	}{
+		{"fresh-without-selection", "pending_fresh", "", "ok", false, false},
+		{"legacy-as-fresh", pendingLegacy, "--fresh-install", "ok", false, false},
+		{"wrong-completed-source", "imported:" + strings.Repeat("a", 40), selectedSource, "ok", false, false},
+		{"legacy-import", pendingLegacy, selectedSource, "ok", true, true},
+		{"missing-receipt", pendingLegacy, selectedSource, "missing-receipt", false, true},
+		{"unknown-commit", pendingLegacy, selectedSource, "unknown", false, true},
+		{"completed-source-again", "imported:" + chatbotgoSourceRunID, selectedSource, "ok", false, false},
+		{"old-actor-present", pendingLegacy, selectedSource, "old-actor", false, false},
+		{"source-changed-after-commit", pendingLegacy, selectedSource, "source-drift", false, true},
+		{"destination-changed-after-commit", pendingLegacy, selectedSource, "target-drift", false, true},
+		{"writer-returned-after-commit", pendingLegacy, selectedSource, "writer-returned", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoFlowFixture(t)
+			args := []string{chatbotgoFlowNoBuild}
+
+			if tc.arg != "" {
+				args = append(args, tc.arg)
+			}
+
+			env := []string{"FAKE_BOT_ID=" + chatbotgoFlowNewImage, "FAKE_INITIAL_RECEIPT=" + tc.pending, "FAKE_IMPORT_RESULT=" + tc.result}
+			out, err := f.deployWith(t, args, env...)
+			f.assertNoSecretExposure(t, out)
+
+			events := f.events(t)
+			if (err == nil) != tc.start || f.exists("bot-active") != tc.start || f.exists("bot-masked") == tc.start ||
+				(countChatbotgoFlowEvents(events, "import ") == 1) != tc.attempted {
+				t.Fatalf("이관 또는 writer 기동 결과 불일치: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
+			}
+
+			if !tc.start && tc.attempted {
+				if _, retryErr := f.deployWith(t, args, env...); retryErr == nil || countChatbotgoFlowEvents(f.events(t), chatbotgoFlowMigrateStart) != 0 {
+					t.Fatal("미해결 이관 뒤 migration을 재시도함")
+				}
+			}
+		})
+	}
 }

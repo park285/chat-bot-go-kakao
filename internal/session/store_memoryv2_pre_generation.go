@@ -10,9 +10,8 @@ import (
 )
 
 func (s *Store) CompactBeforeGeneration(ctx context.Context, sessionID, model string, inputTokens int, requireBudget bool) (bool, error) {
-	client, err := s.clientOrError()
-	if err != nil {
-		return false, fmt.Errorf("compact before generation client: %w", err)
+	if !s.hasRepository() {
+		return false, errStoreUnavailable
 	}
 
 	sid, err := storeSessionID(sessionID)
@@ -20,7 +19,7 @@ func (s *Store) CompactBeforeGeneration(ctx context.Context, sessionID, model st
 		return false, fmt.Errorf("compact before generation: %w", err)
 	}
 
-	if client == nil || !s.canScheduleMemoryV2Compaction() || inputTokens <= 0 {
+	if !s.canScheduleMemoryV2Compaction() || inputTokens <= 0 {
 		if requireBudget {
 			return false, errors.New("counted-input budget is required but unavailable")
 		}

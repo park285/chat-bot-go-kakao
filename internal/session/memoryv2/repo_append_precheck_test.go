@@ -1,149 +1,70 @@
 package memoryv2
 
 import (
-	"context"
 	"errors"
 	"testing"
-	"time"
 
-	"github.com/valkey-io/valkey-go"
-
-	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func TestAppendExchangeRejectsOldRecentOnlySnapshotWithoutWriting(t *testing.T) {
-	t.Parallel()
+func TestAppendRejectsOrphanRecentAndMissingOwner(t *testing.T) {
+	r := newTestRepository(t)
+	ctx := t.Context()
+	p := AppendParams{SID: testSID, RoomID: appendTestRoomID, UserID: appendTestUserID, TTLSeconds: 120, IdempotencyKey: "test"}
 
-	repo, _, client := newTestRepository(t)
-	sid := "sid-append-old-recent"
+	p.UserID = "other"
 
-	seedOldRecentTurns(t, client, sid,
-		oldRecentTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
-	)
-
-	err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{}, "질문", "답변")
-	if !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
-		t.Fatalf("AppendExchange() error = %v, want %v", err, errUnsupportedSessionMemorySnapshot)
+	if err := r.AppendExchange(ctx, p); !errors.Is(err, errContextOwner) {
+		t.Fatalf("wrong owner: %v", err)
 	}
 
-	assertRecentListLen(t, client, sid, 1)
-	assertKeyMissing(t, client, RecentMetaKey(sid))
-}
+	p.UserID = appendTestUserID
 
-func TestRealValkeyAppendExchangeSkipsAppliedKeyAndAdvancesSequences(t *testing.T) {
-	t.Parallel()
+	execTestSQL(t, r, "INSERT INTO session_context_parts(session_id,part,expires_at) VALUES($1,'recent',statement_timestamp()+interval '60 seconds')", testSID)
+	execTestSQL(t, r, "INSERT INTO session_context_items(session_id,part,item_key,ordinal,body) VALUES($1,'recent','1',1,$2)", testSID, mustMarshalTurn(t, memtypes.Turn{TurnID: 1}))
 
-	repo, client, params := newRealValkeyAppendFixture(t)
-
-	params.IdempotencyKey = "message:1"
-
-	for _, attempt := range []string{"first", "duplicate"} {
-		if err := repo.AppendExchange(t.Context(), params); err != nil {
-			t.Fatalf("AppendExchange(%s) error = %v", attempt, err)
-		}
-
-		assertRecentListLen(t, client, params.SID, 2)
+	before := partTTL(t, r, testSID, "recent")
+	if err := r.AppendExchange(ctx, p); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
+		t.Fatalf("orphan append: %v", err)
 	}
 
-	params.IdempotencyKey = "message:2"
-	if err := repo.AppendExchange(t.Context(), params); err != nil {
-		t.Fatalf("AppendExchange(distinct) error = %v", err)
+	if _, err := r.Load(ctx, testSID); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
+		t.Fatalf("orphan load: %v", err)
 	}
 
-	snapshot := mustLoadSnapshot(t, repo, params.SID, "distinct")
-	if len(snapshot.Recent) != 4 || snapshot.RecentMeta.TurnSeq != 4 || snapshot.RecentMeta.ExchangeSeq != 2 {
-		t.Fatalf("snapshot = %d turns, meta %#v; want 4 turns with turn_seq=4 exchange_seq=2", len(snapshot.Recent), snapshot.RecentMeta)
+	if after := partTTL(t, r, testSID, "recent"); after > before {
+		t.Fatal("failed append extended orphan TTL")
 	}
 
-	if snapshot.Recent[3].TurnID != 4 || snapshot.Recent[3].ExchangeID != 2 {
-		t.Fatalf("last turn = %#v, want turn_id=4 exchange_id=2", snapshot.Recent[3])
-	}
+	execTestSQL(t, r, "INSERT INTO session_deletion_tombstones(session_id) VALUES($1)", testSID)
 
-	if ttl := recentListTTLSeconds(t, client, params.SID); ttl <= 0 || ttl > 120 {
-		t.Fatalf("TTL(recent) = %d, want positive <= 120s", ttl)
+	if err := r.AppendExchange(ctx, p); !errors.Is(err, errContextOwner) {
+		t.Fatalf("tombstone: %v", err)
 	}
 }
 
-func TestRealValkeyAppendExchangeRejectsOldRecentOnlySnapshot(t *testing.T) {
-	t.Parallel()
+func TestExpiryOfRecentOnlyCannotPublishPhantomTurns(t *testing.T) {
+	r := newTestRepository(t)
+	p := AppendParams{SID: testSID, RoomID: appendTestRoomID, UserID: appendTestUserID, TTLSeconds: 60, IdempotencyKey: "original"}
 
-	repo, client, params := newRealValkeyAppendFixture(t)
-
-	seedOldRecentTurns(t, client, params.SID,
-		oldRecentTurn{Role: OwnerUser, Content: "u1", CreatedAt: time.Date(2026, time.April, 5, 15, 0, 5, 0, time.UTC)},
-	)
-
-	if err := repo.AppendExchange(t.Context(), params); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
-		t.Fatalf("AppendExchange() error = %v, want %v", err, errUnsupportedSessionMemorySnapshot)
+	if err := r.AppendExchange(t.Context(), p); err != nil {
+		t.Fatal(err)
 	}
 
-	assertRecentListLen(t, client, params.SID, 1)
-	assertKeyMissing(t, client, RecentMetaKey(params.SID))
-}
+	execTestSQL(t, r, `UPDATE session_context_parts SET expires_at=now() WHERE session_id=$1 AND part='recent'`, testSID)
 
-func TestRealValkeyAppendExchangeKeepsPinnedSessionWithoutTTL(t *testing.T) {
-	t.Parallel()
-
-	repo, client, params := newRealValkeyAppendFixture(t)
-
-	if err := client.Do(t.Context(), client.B().Set().Key(PinnedKey(params.SID)).Value("1").Build()).Error(); err != nil {
-		t.Fatalf("Set(pinned) error = %v", err)
+	if _, err := r.Load(t.Context(), testSID); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
+		t.Fatalf("load after partial expiry: %v", err)
 	}
 
-	if err := repo.AppendExchange(t.Context(), params); err != nil {
-		t.Fatalf("AppendExchange() error = %v", err)
+	p.IdempotencyKey = "second"
+	if err := r.AppendExchange(t.Context(), p); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
+		t.Fatalf("append after partial expiry: %v", err)
 	}
 
-	if ttl := recentListTTLSeconds(t, client, params.SID); ttl != -1 {
-		t.Fatalf("TTL(recent) = %d, want -1 for pinned session", ttl)
-	}
-}
+	var receipts int
 
-func newRealValkeyAppendFixture(t *testing.T) (*ValkeyRepository, valkey.Client, AppendParams) {
-	t.Helper()
-
-	client := valkeytest.NewClient(t)
-	params := AppendParams{
-		SID: valkeytest.Key(t, "sid"), RoomID: valkeytest.Key(t, "room"), UserID: appendTestUserID,
-		UserTurn: memtypes.Turn{Content: "질문", Role: memtypes.RoleUser}, AssistTurn: memtypes.Turn{Content: "답변", Role: memtypes.RoleAssistant},
-		TTLSeconds: 120, Model: testModelGPT54,
-	}
-
-	t.Cleanup(func() {
-		//nolint:usetesting // Cleanup은 t.Context가 취소된 뒤 실행되므로 독립된 bounded context가 필요하다.
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-
-		keys := append(SessionBundleKeys(params.SID), PinnedKey(params.SID), SessionIndexKey(params.RoomID, params.UserID))
-		if err := client.Do(ctx, client.B().Del().Key(keys...).Build()).Error(); err != nil {
-			t.Errorf("Del(session keys) error = %v", err)
-		}
-	})
-
-	return NewValkeyRepository(client, RoughEstimator{}, DefaultRecentEmergencyCeiling), client, params
-}
-
-func recentListTTLSeconds(t *testing.T, client valkey.Client, sid string) int64 {
-	t.Helper()
-
-	ttl, err := client.Do(t.Context(), client.B().Ttl().Key(RecentKey(sid)).Build()).AsInt64()
-	if err != nil {
-		t.Fatalf("Ttl(recent) error = %v", err)
-	}
-
-	return ttl
-}
-
-func assertRecentListLen(t *testing.T, client valkey.Client, sid string, want int64) {
-	t.Helper()
-
-	got, err := client.Do(t.Context(), client.B().Llen().Key(RecentKey(sid)).Build()).AsInt64()
-	if err != nil {
-		t.Fatalf("Llen(recent) error = %v", err)
-	}
-
-	if got != want {
-		t.Fatalf("Llen(recent) = %d, want %d", got, want)
+	if err := r.pool.QueryRow(t.Context(), `SELECT count(*) FROM session_context_items WHERE part='applied_exchanges' AND item_key=$1`, p.IdempotencyKey).Scan(&receipts); err != nil || receipts != 0 {
+		t.Fatalf("receipt rows=%d, err=%v", receipts, err)
 	}
 }

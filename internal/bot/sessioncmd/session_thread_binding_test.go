@@ -25,10 +25,9 @@ func (locker *failSecondSessionLocker) Acquire(context.Context, string, time.Dur
 }
 
 func TestHandleSessionLoadCommand_BindingConflictFailsBeforePointerChange(t *testing.T) {
-	catalog := &stubCatalogForLoad{activeSessionID: testOldSessionID}
+	catalog := &stubCatalogForLoad{activeSessionID: testOldSessionID, setErr: session.ErrThreadBindingConflict}
 	repo := &stubMetadataRepoForResolve{
-		bySeq:   &session.SessionMetadata{SessionID: testTargetSessionID, ThreadID: testOriginThread, Seq: 3},
-		bindErr: session.ErrThreadBindingConflict,
+		bySeq: &session.SessionMetadata{SessionID: testTargetSessionID, ThreadID: testOriginThread, Seq: 3},
 	}
 	replier := &collectingReplier{}
 	svc := newPartialServiceForTest(partialServiceForTest{
@@ -65,69 +64,11 @@ func TestHandleSessionLoadCommand_AskLockFailureRestoresRequestSession(t *testin
 		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
 	)
 
-	if meta.ActiveSessionID != testOldSessionID || catalog.setActiveCalled || repo.bound.SessionID != "" {
+	if meta.ActiveSessionID != testOldSessionID || catalog.setActiveCalled || catalog.binding.SessionID != "" {
 		t.Fatalf(
 			"ask-lock failure state = active:%q set:%v binding:%#v",
-			meta.ActiveSessionID, catalog.setActiveCalled, repo.bound,
+			meta.ActiveSessionID, catalog.setActiveCalled, catalog.binding,
 		)
-	}
-}
-
-func TestHandleSessionLoadCommand_PointerFailureCompensatesNewBinding(t *testing.T) {
-	catalog := &stubCatalogForLoad{activeSessionID: testOldSessionID, setErr: errors.New("valkey unavailable")}
-	repo := &stubMetadataRepoForResolve{
-		bySeq:       &session.SessionMetadata{SessionID: testTargetSessionID, ThreadID: testOriginThread, Seq: 3},
-		bindCreated: true,
-	}
-	replier := &collectingReplier{}
-	svc := newPartialServiceForTest(partialServiceForTest{
-		catalog: catalog, metadataRepo: repo, irisClient: replier,
-		messages: sessionTestMessages(t),
-	})
-	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
-
-	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(
-		t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
-	)
-
-	if repo.deleted != repo.bound {
-		t.Fatalf("compensated binding = %#v, want %#v", repo.deleted, repo.bound)
-	}
-
-	if meta.ActiveSessionID != testOldSessionID {
-		t.Fatalf("ActiveSessionID = %q, want prior pointer after failure", meta.ActiveSessionID)
-	}
-
-	assertSingleReply(t, replier.messages, "load_failed")
-}
-
-func TestHandleSessionLoadCommand_CompensationSurvivesCanceledParentContext(t *testing.T) {
-	catalog := &stubCatalogForLoad{activeSessionID: testOldSessionID, setErr: errors.New("valkey unavailable")}
-	repo := &stubMetadataRepoForResolve{
-		bySeq:        &session.SessionMetadata{SessionID: testTargetSessionID, ThreadID: testOriginThread, Seq: 3},
-		bindCreated:  true,
-		deleteCtxErr: errors.New("sentinel: delete not called"),
-	}
-	replier := &collectingReplier{}
-	svc := newPartialServiceForTest(partialServiceForTest{
-		catalog: catalog, metadataRepo: repo, irisClient: replier,
-		messages: sessionTestMessages(t),
-	})
-	meta := &types.MessageContext{RoomID: testRoomID, ThreadID: testWebhookThread, UserID: testUserID, ActiveSessionID: testOldSessionID}
-
-	canceledCtx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	(Controller{Deps: svc.Deps()}).HandleSessionLoadCommand(
-		canceledCtx, meta, parse.ParsedCommand{Kind: parse.CommandSessionLoad, Prompt: "3"},
-	)
-
-	if repo.deleted != repo.bound {
-		t.Fatalf("compensated binding = %#v, want %#v", repo.deleted, repo.bound)
-	}
-
-	if repo.deleteCtxErr != nil {
-		t.Fatalf("compensating delete saw dead context: %v", repo.deleteCtxErr)
 	}
 }
 

@@ -91,21 +91,21 @@ func TestValkeyClientRejectsInvalidEndpointWithoutLeakingCredentials(t *testing.
 	}
 }
 
-func TestValkeyClientRejectsIncompleteSentinelWithoutDirectFallback(t *testing.T) {
+func TestValkeyClientConnectsToUnauthenticatedDevelopmentEndpoint(t *testing.T) {
 	t.Parallel()
 
 	server := miniredis.RunT(t)
 
-	_, err := NewValkeyClient(config.ValkeyConfig{
+	client, err := NewValkeyClient(config.ValkeyConfig{
 		ValkeyURL: "redis://" + server.Addr(), ValkeyDisableCache: true,
-		ValkeySentinelMasterSet: "chatbotgo",
 	})
-	if err == nil {
-		t.Fatal("partial Sentinel settings silently selected the direct server")
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer client.Close()
 
-	if server.CommandCount() != 0 {
-		t.Fatal("invalid Sentinel configuration contacted the direct server")
+	if err := client.Do(t.Context(), client.B().Ping().Build()).Error(); err != nil {
+		t.Fatal(err)
 	}
 }
 

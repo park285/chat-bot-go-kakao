@@ -34,12 +34,13 @@ func TestUsageRetentionPassPrunesEveryTargetIntegration(t *testing.T) {
 	}
 
 	insertRetentionOutbox(t, db, "aged-reply", retentionStateFinalized, old)
-	insertRetentionSession(t, db, "retention-session")
-	insertRetentionTurn(t, db, "retention-session", "aged-turn", old)
+
+	id := insertRetentionSession(t, db)
+	insertRetentionTurn(t, db, id, "aged-turn", old)
 	insertRetentionLedger(t, db, "aged-ledger", retentionStateDelivered, old)
 
 	if _, err := db.Exec(t.Context(), `INSERT INTO session_deletion_tombstones (session_id, state, deleted_at)
-		VALUES ('aged-deleted-session', 'deleted', $1)`, old); err != nil {
+		VALUES ($1, 'deleted', $2)`, newTestSessionID(t), old); err != nil {
 		t.Fatalf("seed deletion tombstone: %v", err)
 	}
 
@@ -72,7 +73,7 @@ func TestUsageRetentionPassPrunesEveryTargetIntegration(t *testing.T) {
 		{target: "terminal draw operations", query: `SELECT count(*) FROM draw_operations WHERE message_id = 'terminal-draw'`},
 		{target: "staged question replies", query: `SELECT count(*) FROM question_reply_outbox WHERE canonical_message_id = 'aged-reply'`},
 		{target: "session turn applications", query: `SELECT count(*) FROM session_turn_applications WHERE canonical_message_id = 'aged-turn'`},
-		{target: "session deletion tombstones", query: `SELECT count(*) FROM session_deletion_tombstones WHERE session_id = 'aged-deleted-session'`},
+		{target: "session deletion tombstones", query: `SELECT count(*) FROM session_deletion_tombstones`},
 		{target: "AI usage", query: `SELECT count(*) FROM ai_usage_ledger WHERE canonical_message_id = 'aged-ledger'`},
 		{target: "image quota usage", query: `SELECT count(*) FROM image_quota_usage WHERE user_id = 'aged-quota-user'`},
 	} {
@@ -144,17 +145,17 @@ func TestPruneBeforeRemovesConvergedSessionTurnsAndPreservesReplayDependenciesIn
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
 	recent := time.Now().UTC()
 
-	insertRetentionSession(t, db, "retention-session")
-	insertRetentionTurn(t, db, "retention-session", "old-turn-terminal-outbox", old)
+	id := insertRetentionSession(t, db)
+	insertRetentionTurn(t, db, id, "old-turn-terminal-outbox", old)
 	insertRetentionOutbox(t, db, "old-turn-terminal-outbox", retentionStateFinalized, recent)
-	insertRetentionTurn(t, db, "retention-session", "old-turn-no-outbox", old)
-	insertRetentionTurn(t, db, "retention-session", "old-turn-active-inbox", old)
+	insertRetentionTurn(t, db, id, "old-turn-no-outbox", old)
+	insertRetentionTurn(t, db, id, "old-turn-active-inbox", old)
 	insertRetentionOutbox(t, db, "old-turn-active-inbox", retentionStateStaged, old)
 	insertRetentionLedger(t, db, "old-turn-active-inbox", retentionStateStaged, old)
 	insertRetentionInbox(t, db, "old-turn-active-inbox", "retry", old)
-	insertRetentionTurn(t, db, "retention-session", "old-turn-live-outbox", old)
+	insertRetentionTurn(t, db, id, "old-turn-live-outbox", old)
 	insertRetentionOutbox(t, db, "old-turn-live-outbox", retentionStateStaged, recent)
-	insertRetentionTurn(t, db, "retention-session", "recent-turn-no-outbox", recent)
+	insertRetentionTurn(t, db, id, "recent-turn-no-outbox", recent)
 
 	deleted, err := newUsageRetention(db).PruneBefore(t.Context(), recent.Add(-30*24*time.Hour), 100)
 	if err != nil {
@@ -194,9 +195,9 @@ func TestPruneBeforeReportsFullSessionTurnBatchIntegration(t *testing.T) {
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
 	cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour)
 
-	insertRetentionSession(t, db, "bounded-session")
-	insertRetentionTurn(t, db, "bounded-session", "bounded-turn-1", old)
-	insertRetentionTurn(t, db, "bounded-session", "bounded-turn-2", old)
+	id := insertRetentionSession(t, db)
+	insertRetentionTurn(t, db, id, "bounded-turn-1", old)
+	insertRetentionTurn(t, db, id, "bounded-turn-2", old)
 
 	retention := newUsageRetention(db)
 
@@ -349,15 +350,18 @@ func insertRetentionLedger(t *testing.T, db *pgxpool.Pool, messageID, outboxStat
 	}
 }
 
-func insertRetentionSession(t *testing.T, db *pgxpool.Pool, sessionID string) {
+func insertRetentionSession(t *testing.T, db *pgxpool.Pool) string {
 	t.Helper()
 
+	sessionID := newTestSessionID(t)
 	if _, err := db.Exec(t.Context(), `
 		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
 		SELECT $1, 'retention-room', 'retention-user', COALESCE(max(seq), 0) + 1
 		FROM session_metadata WHERE room_id = 'retention-room' AND user_id = 'retention-user'`, sessionID); err != nil {
 		t.Fatalf("insert session %q: %v", sessionID, err)
 	}
+
+	return sessionID
 }
 
 func insertRetentionTurn(t *testing.T, db *pgxpool.Pool, sessionID, messageID string, appliedAt time.Time) {

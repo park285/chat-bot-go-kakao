@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
@@ -21,7 +21,7 @@ import (
 var errMemoryV2PatchFullyOmitted = errors.New("memoryv2 patch fully omitted by prompt guard")
 
 type MemoryV2Runtime struct {
-	repo           *memoryv2.ValkeyRepository
+	repo           *memoryv2.Repository
 	renderer       *memoryv2.BriefRenderer
 	generator      memoryV2PatchGenerator
 	budget         memtypes.BudgetPolicy
@@ -65,9 +65,9 @@ type memoryV2PatchGenerator interface {
 	GeneratePatch(ctx context.Context, input memoryv2.PatchGenInput) (memtypes.Patch, error)
 }
 
-func NewMemoryV2Runtime(client valkey.Client, ttl time.Duration) *MemoryV2Runtime {
+func NewMemoryV2Runtime(pool *pgxpool.Pool, ttl time.Duration) *MemoryV2Runtime {
 	return &MemoryV2Runtime{
-		repo:            memoryv2.NewValkeyRepository(client, memoryv2.RoughEstimator{}, memoryv2.DefaultRecentEmergencyCeiling),
+		repo:            memoryv2.NewRepository(pool, memoryv2.RoughEstimator{}, memoryv2.DefaultRecentEmergencyCeiling),
 		renderer:        &memoryv2.BriefRenderer{},
 		budget:          memoryv2.DefaultBudgetPolicy(),
 		prune:           memoryv2.DefaultPrunePolicy(),
@@ -94,7 +94,6 @@ func (s *Store) ConfigureMemoryV2(opts MemoryV2Options) error {
 	s.memoryV2.logger = opts.Logger
 	s.memoryV2.guard = opts.Guard
 	s.memoryV2.contextWindows = ai.NewContextWindowResolver(opts.ModelContextWindows, opts.ModelContextWindowFallback)
-	s.memoryV2.repo.SetLogger(opts.Logger)
 
 	s.memoryV2.defaultModel = defaultModel
 

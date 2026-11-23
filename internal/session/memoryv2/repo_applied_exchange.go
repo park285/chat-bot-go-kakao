@@ -2,28 +2,26 @@ package memoryv2
 
 import (
 	"context"
-	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
-func (r *ValkeyRepository) RemoveAppliedExchange(ctx context.Context, sid, idempotencyKey string) error {
-	client, err := r.clientOrError()
-	if err != nil {
-		return fmt.Errorf("remove applied exchange repository client: %w", err)
-	}
+func (r *Repository) RemoveAppliedExchange(ctx context.Context, sid, key string) error {
+	key = strings.TrimSpace(key)
 
-	idempotencyKey = strings.TrimSpace(idempotencyKey)
-	if idempotencyKey == "" {
-		return nil
-	}
+	return r.mutate(ctx, sid, func(tx pgx.Tx) error {
+		if key == "" {
+			return nil
+		}
 
-	r.sessionLocks.Lock(sid)
-	defer r.sessionLocks.Unlock(sid)
+		_, err := tx.Exec(ctx, deleteAppliedExchangeItemSQL, sid, key)
+		if err != nil {
+			return err
+		}
 
-	resp := client.Do(ctx, client.B().Srem().Key(AppliedExchangesKey(sid)).Member(idempotencyKey).Build())
-	if err := resp.Error(); err != nil {
-		return fmt.Errorf("remove applied exchange marker: %w", err)
-	}
+		_, err = tx.Exec(ctx, deleteAppliedExchangePartSQL, sid)
 
-	return nil
+		return err
+	})
 }

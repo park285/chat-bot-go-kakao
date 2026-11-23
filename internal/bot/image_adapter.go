@@ -55,10 +55,13 @@ func (a *imageDrawBridgeAdapter) HandleIncomingThreadReferencedDrawImageSource(c
 	})
 }
 
-func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) bool {
-	_, hasState := a.s.controllers.draw.LoadPreviousDrawState(ctx, meta)
+func (a *imageDrawBridgeAdapter) LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (bool, error) {
+	_, hasState, err := a.s.controllers.draw.LoadPreviousDrawState(ctx, meta)
+	if err != nil {
+		return false, fmt.Errorf("resolve previous image for edit: %w", err)
+	}
 
-	return hasState
+	return hasState, nil
 }
 
 func (a *imageDrawBridgeAdapter) HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {

@@ -1,107 +1,63 @@
 package memoryv2
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
-func TestDeleteSessionDeletesAllSessionKeys(t *testing.T) {
-	t.Parallel()
+func TestResetKeepsPinAndWaitsForSessionTransaction(t *testing.T) {
+	repo := newTestRepository(t)
+	ctx := t.Context()
+	sid := testSID
+	execTestSQL(t, repo, "UPDATE session_metadata SET pinned=true WHERE session_id=$1", sid)
+	appendExchangePairs(t, repo, sid, [][2]string{{"first", "answer"}})
 
-	repo, _, client := newTestRepository(t)
-	sid := "sid-delete"
-
-	if err := client.Do(t.Context(), client.B().Set().Key(StateKey(sid)).Value("{}").Build()).Error(); err != nil {
-		t.Fatalf("Set(state) error = %v", err)
-	}
-
-	if err := client.Do(t.Context(), client.B().Set().Key(PinnedKey(sid)).Value("1").Build()).Error(); err != nil {
-		t.Fatalf("Set(pinned) error = %v", err)
-	}
-
-	if err := client.Do(t.Context(), client.B().Rpush().Key(RecentKey(sid)).Element("a").Build()).Error(); err != nil {
-		t.Fatalf("Rpush(recent) error = %v", err)
-	}
-
-	if err := client.Do(t.Context(), client.B().Hset().Key(RecentMetaKey(sid)).FieldValue().FieldValue("turn_seq", "1").Build()).Error(); err != nil {
-		t.Fatalf("Hset(recent_meta) error = %v", err)
-	}
-
-	if err := client.Do(t.Context(), client.B().Hset().Key(MetaKey(sid)).FieldValue().FieldValue("summary_version", "1").Build()).Error(); err != nil {
-		t.Fatalf("Hset(meta) error = %v", err)
-	}
-
-	if err := client.Do(t.Context(), client.B().Xadd().Key(SegmentsKey(sid)).Id("*").FieldValue().FieldValue("k", "v").Build()).Error(); err != nil {
-		t.Fatalf("Xadd(segments) error = %v", err)
-	}
-
-	if err := client.Do(t.Context(), client.B().Sadd().Key(AppliedExchangesKey(sid)).Member("message:delete").Build()).Error(); err != nil {
-		t.Fatalf("Sadd(applied exchanges) error = %v", err)
-	}
-
-	if err := repo.DeleteSessionBundle(t.Context(), sid); err != nil {
-		t.Fatalf("DeleteSessionBundle() error = %v", err)
-	}
-
-	for _, key := range SessionBundleKeys(sid) {
-		exists, err := client.Do(t.Context(), client.B().Exists().Key(key).Build()).AsInt64()
-		if err != nil {
-			t.Fatalf("Exists(%q) error = %v", key, err)
-		}
-
-		if exists != 0 {
-			t.Fatalf("Exists(%q) = %d, want 0", key, exists)
-		}
-	}
-
-	pinned, err := client.Do(t.Context(), client.B().Exists().Key(PinnedKey(sid)).Build()).AsInt64()
+	tx, err := repo.pool.Begin(ctx)
 	if err != nil {
-		t.Fatalf("Exists(pinned) error = %v", err)
+		t.Fatal(err)
 	}
-
-	if pinned != 1 {
-		t.Fatal("DeleteSessionBundle() removed the pin marker; a reset would strip pin protection")
-	}
-}
-
-func TestDeleteSessionWaitsForSessionLock(t *testing.T) {
-	t.Parallel()
-
-	repo, _, _ := newTestRepository(t)
-	sid := "sid-delete-lock"
-
-	repo.sessionLocks.Lock(sid)
-
-	locked := true
 
 	defer func() {
-		if locked {
-			repo.sessionLocks.Unlock(sid)
+		if err := pgxdb.Rollback(ctx, tx); err != nil {
+			t.Error(err)
 		}
 	}()
 
-	done := make(chan error, 1)
-
-	go func() {
-		done <- repo.DeleteSessionBundle(t.Context(), sid)
-	}()
-
-	select {
-	case err := <-done:
-		t.Fatalf("DeleteSession completed while session lock is held: %v", err)
-	case <-time.After(50 * time.Millisecond):
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('question-reply-session:' || $1,0))", sid); err != nil {
+		t.Fatal(err)
 	}
 
-	repo.sessionLocks.Unlock(sid)
+	for _, op := range []func(context.Context) error{func(ctx context.Context) error { return repo.DeleteSessionBundle(ctx, sid) }, func(ctx context.Context) error { return repo.RemoveAppliedExchange(ctx, sid, "a") }} {
+		wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		err := op(wait)
 
-	locked = false
+		cancel()
 
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("DeleteSessionBundle() error = %v", err)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("lock result: %v", err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("DeleteSession did not complete after session lock release")
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.DeleteSessionBundle(ctx, sid); err != nil {
+		t.Fatal(err)
+	}
+
+	got := mustLoadSnapshot(t, repo, sid, "reset")
+	if len(got.Recent) != 0 {
+		t.Fatal("reset did not delete context")
+	}
+
+	appendExchangePairs(t, repo, sid, [][2]string{{"new", "answer"}})
+
+	if ttl := partTTL(t, repo, sid, "recent"); ttl != -1 {
+		t.Fatal("reset removed pin")
 	}
 }

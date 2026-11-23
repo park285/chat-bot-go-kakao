@@ -7,6 +7,7 @@ import (
 	"io/fs"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
@@ -33,39 +34,56 @@ func Apply(ctx context.Context, db DB, runtimeRole string) error {
 	return r.apply(ctx, db)
 }
 
-func (r release) apply(ctx context.Context, db DB) error {
+func (r release) apply(ctx context.Context, db DB) (err error) {
 	s, err := r.readInstallation(ctx, db, nil)
 	if err != nil || s.next == len(r.names) {
 		return err
 	}
 
-	return pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		var locked bool
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fmt.Errorf("begin migration transaction: %w", err)
+	}
 
-		if err := tx.QueryRow(ctx, "SELECT pg_catalog.pg_try_advisory_xact_lock($1)", AdvisoryLockKey).Scan(&locked); err != nil {
-			return fmt.Errorf("lock migration transaction: %w", err)
-		}
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
-		if !locked {
-			return errors.New("another migrator holds the migration advisory lock")
-		}
+	if applyErr := r.applyLocked(ctx, tx); applyErr != nil {
+		return applyErr
+	}
 
-		current, err := r.inspect(ctx, tx)
-		if err != nil {
-			return err
-		}
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit migration transaction: %w", err)
+	}
 
-		if applyErr := r.applySuffix(ctx, tx, current.next); applyErr != nil {
-			return applyErr
-		}
+	return nil
+}
 
-		head, err := r.inspect(ctx, tx)
-		if err != nil {
-			return err
-		}
+func (r release) applyLocked(ctx context.Context, tx pgx.Tx) error {
+	var locked bool
 
-		return r.requireHead(head)
-	})
+	if err := tx.QueryRow(ctx, tryMigrationLockSQL, AdvisoryLockKey).Scan(&locked); err != nil {
+		return fmt.Errorf("lock migration transaction: %w", err)
+	}
+
+	if !locked {
+		return errors.New("another migrator holds the migration advisory lock")
+	}
+
+	current, err := r.inspect(ctx, tx)
+	if err != nil {
+		return err
+	}
+
+	if applyErr := r.applySuffix(ctx, tx, current.next); applyErr != nil {
+		return applyErr
+	}
+
+	head, err := r.inspect(ctx, tx)
+	if err != nil {
+		return err
+	}
+
+	return r.requireHead(head)
 }
 
 func (r release) execute(ctx context.Context, tx pgx.Tx, name string) error {
@@ -138,29 +156,31 @@ func (r release) requireHead(s installation) error {
 	return nil
 }
 
-func (r release) readInstallation(ctx context.Context, db DB, receipt *string) (installation, error) {
-	var s installation
+func (r release) readInstallation(ctx context.Context, db DB, receipt *string) (_ installation, err error) {
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return installation{}, fmt.Errorf("begin installation read: %w", err)
+	}
 
-	err := pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		var err error
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
-		s, err = r.inspect(ctx, tx)
-		if err != nil || receipt == nil {
-			return err
-		}
-
-		if err := r.requireHead(s); err != nil {
-			return err
-		}
-
-		if err := tx.QueryRow(ctx, installedReceiptSQL).Scan(receipt); err != nil {
-			return fmt.Errorf("read installed migration receipt: %w", err)
-		}
-
-		return nil
-	})
+	s, err := r.inspect(ctx, tx)
 	if err != nil {
 		return installation{}, err
+	}
+
+	if receipt != nil {
+		if headErr := r.requireHead(s); headErr != nil {
+			return installation{}, headErr
+		}
+
+		if err = tx.QueryRow(ctx, installedReceiptSQL).Scan(receipt); err != nil {
+			return installation{}, fmt.Errorf("read installed migration receipt: %w", err)
+		}
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return installation{}, fmt.Errorf("commit installation read: %w", err)
 	}
 
 	return s, nil
@@ -171,11 +191,11 @@ func (r release) inspect(ctx context.Context, tx pgx.Tx) (installation, error) {
 		return installation{}, errors.New("migration verification requires the runtime database role")
 	}
 
-	if _, err := tx.Exec(ctx, "SELECT pg_catalog.set_config('chatbotgo.runtime_role', $1, true)", r.runtimeRole); err != nil {
+	if _, err := tx.Exec(ctx, setRuntimeRoleSQL, r.runtimeRole); err != nil {
 		return installation{}, fmt.Errorf("bind runtime privilege checks: %w", err)
 	}
 
-	if _, err := tx.Exec(ctx, "SET LOCAL search_path TO public, pg_temp"); err != nil {
+	if _, err := tx.Exec(ctx, setMigrationSearchPathSQL); err != nil {
 		return installation{}, fmt.Errorf("select application schema: %w", err)
 	}
 

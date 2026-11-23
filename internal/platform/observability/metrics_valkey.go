@@ -18,18 +18,16 @@ const valkeyObservationMaxAge = 32 * time.Second
 var errValkeyInfoUnavailable = errors.New("valkey observation unavailable")
 
 type valkeyObservation struct {
-	usedBytes    uint64
-	rssBytes     uint64
-	limitBytes   uint64
-	evictedKeys  uint64
-	oomErrors    uint64
-	noeviction   bool
-	endpoint     string
-	aofEnabled   bool
-	aofWriteOK   bool
-	aofRewriteOK bool
-	lastSuccess  time.Time
-	success      bool
+	usedBytes   uint64
+	rssBytes    uint64
+	limitBytes  uint64
+	evictedKeys uint64
+	oomErrors   uint64
+	noeviction  bool
+	endpoint    string
+	aofEnabled  bool
+	lastSuccess time.Time
+	success     bool
 }
 
 type valkeyMetrics struct {
@@ -116,7 +114,7 @@ func parseValkeyInfo(info string) (valkeyObservation, error) {
 		fields |= bit
 	}
 
-	if sections != 15 || fields&(31|64|128|256) != 31|64|128|256 {
+	if sections != 15 || fields&(31|64) != 31|64 {
 		return valkeyObservation{}, errValkeyInfoUnavailable
 	}
 
@@ -169,7 +167,15 @@ func (o *valkeyObservation) readInfoField(section, key, value string) (uint16, e
 	case "Errorstats":
 		return o.readErrorStat(key, value)
 	case "Persistence":
-		return o.readPersistenceField(key, value)
+		if key == "aof_enabled" {
+			if value != "0" && value != "1" {
+				return 0, errValkeyInfoUnavailable
+			}
+
+			o.aofEnabled = value == "1"
+
+			return 64, nil
+		}
 	}
 
 	if target == nil {
@@ -214,40 +220,6 @@ func (o *valkeyObservation) readErrorStat(key, value string) (uint16, error) {
 	return 32, nil
 }
 
-func (o *valkeyObservation) readPersistenceField(key, value string) (uint16, error) {
-	if key == "aof_enabled" {
-		if value != "0" && value != "1" {
-			return 0, errValkeyInfoUnavailable
-		}
-
-		o.aofEnabled = value == "1"
-
-		return 64, nil
-	}
-
-	var (
-		target *bool
-		bit    uint16
-	)
-
-	switch key {
-	case "aof_last_write_status":
-		target, bit = &o.aofWriteOK, 128
-	case "aof_last_bgrewrite_status":
-		target, bit = &o.aofRewriteOK, 256
-	default:
-		return 0, nil
-	}
-
-	if value != "ok" && value != "err" {
-		return 0, errValkeyInfoUnavailable
-	}
-
-	*target = value == "ok"
-
-	return bit, nil
-}
-
 func (m *Metrics) writeValkeyMetrics(w io.Writer, now time.Time) bool {
 	m.valkey.mu.RLock()
 
@@ -280,13 +252,9 @@ func (m *Metrics) writeValkeyMetrics(w io.Writer, now time.Time) bool {
 		noeviction = "1"
 	}
 
-	aofEnabled, aofHealthy := "0", "0"
+	aofEnabled := "0"
 	if observation.aofEnabled {
 		aofEnabled = "1"
-
-		if observation.aofWriteOK && observation.aofRewriteOK {
-			aofHealthy = "1"
-		}
 	}
 
 	const nodeMetrics = "# HELP chat_bot_valkey_node_info Endpoint of the observed Valkey node.\n# TYPE chat_bot_valkey_node_info gauge\nchat_bot_valkey_node_info{valkey_endpoint=%q} 1\n" +
@@ -301,6 +269,5 @@ func (m *Metrics) writeValkeyMetrics(w io.Writer, now time.Time) bool {
 		obsmetrics.WriteGauge(w, "chat_bot_valkey_memory_rss_bytes", "Valkey process resident memory in bytes.", strconv.FormatUint(observation.rssBytes, 10)) &&
 		obsmetrics.WriteGauge(w, "chat_bot_valkey_memory_limit_bytes", "Valkey maxmemory in bytes; zero means no configured limit.", strconv.FormatUint(observation.limitBytes, 10)) &&
 		obsmetrics.WriteGauge(w, "chat_bot_valkey_noeviction", "Whether the observed Valkey maxmemory policy is noeviction.", noeviction) &&
-		obsmetrics.WriteGauge(w, "chat_bot_valkey_aof_enabled", "Whether AOF persistence is enabled on the observed node.", aofEnabled) &&
-		obsmetrics.WriteGauge(w, "chat_bot_valkey_aof_healthy", "Whether enabled AOF has successful latest write and rewrite status.", aofHealthy)
+		obsmetrics.WriteGauge(w, "chat_bot_valkey_aof_enabled", "Whether AOF persistence is enabled on the observed node.", aofEnabled)
 }

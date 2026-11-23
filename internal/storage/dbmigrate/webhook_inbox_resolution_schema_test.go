@@ -78,7 +78,7 @@ func TestWebhookInboxDeadResolutionMigrationPreservesRowsAndReapplies(t *testing
 		t.Fatalf("migration resolved %d existing rows without an operation", metadataRows)
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), db); err == nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), db); err == nil {
 		t.Fatal("pre-cutover schema unexpectedly satisfies the pgstore runtime")
 	}
 }

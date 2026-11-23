@@ -74,18 +74,8 @@ func (s Controller) HandleSessionLoadCommand(ctx context.Context, meta *types.Me
 }
 
 func (s Controller) activateLoadedSession(ctx context.Context, meta *types.MessageContext, md *session.SessionMetadata, previousActiveSessionID string) bool {
-	binding, bindingCreated, bindOK := s.bindLoadedSessionThread(ctx, meta, md)
-	if !bindOK {
-		meta.ActiveSessionID = previousActiveSessionID
-
-		return false
-	}
-
-	if err := s.Deps.Catalog.SetActiveSession(ctx, meta.RoomID, meta.UserID, md.SessionID); err != nil {
-		if bindingCreated {
-			s.compensateLoadedSessionBinding(ctx, binding)
-		}
-
+	binding := session.ThreadBinding{RoomID: meta.RoomID, UserID: meta.UserID, ThreadID: meta.ThreadID, SessionID: md.SessionID}
+	if err := s.Deps.Catalog.LoadSession(ctx, binding); err != nil {
 		meta.ActiveSessionID = previousActiveSessionID
 
 		if s.Deps.Logger != nil {
@@ -212,16 +202,6 @@ func (s Controller) persistSessionPin(ctx context.Context, meta *types.MessageCo
 		return false
 	}
 
-	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, true); metaErr != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("session_pin_metadata_failed", slog.Any("error", metaErr))
-		}
-
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_pin_metadata_error_message_failed"})
-
-		return false
-	}
-
 	return true
 }
 
@@ -250,16 +230,6 @@ func (s Controller) HandleSessionUnpinCommand(ctx context.Context, meta *types.M
 	if lookupErr != nil {
 		reply := classifyMetadataError(lookupErr, s.Deps.Messages)
 		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, reply.message, types.ReplyPolicy{FailureLog: reply.failureLog})
-
-		return
-	}
-
-	if metaErr := s.Deps.MetadataRepo.SetPinned(ctx, md.SessionID, false); metaErr != nil {
-		if s.Deps.Logger != nil {
-			s.Deps.Logger.Warn("session_unpin_metadata_failed", slog.Any("error", metaErr))
-		}
-
-		s.Deps.Runtime.SendReplyWithPolicy(ctx, meta, s.Deps.Messages.Get("bot.session.errors.unavailable"), types.ReplyPolicy{FailureLog: "send_session_unpin_metadata_error_message_failed"})
 
 		return
 	}

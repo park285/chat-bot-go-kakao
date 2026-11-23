@@ -278,11 +278,10 @@ installed_app_health() {
 deploy_chatbotgo_installed_app() (
   attempt="$CHATBOTGO_STATE_DIR/installed-app-$REVISION" stage=preflight activation_started=0
   local old_image old_rev protected_rev old_source old_candidate secret_id network profile profile_hash head old_generation new_generation
-  local started_at changed promoted_digest source post_head
+  local started_at changed promoted_digest source post_head head_probe=migration receipt
   local network_id network_interface network_subnet network_gateway writer_gate gate_parent gate_runtime gate_lease gate_created_parent writer_gate_active=0
   local -a protected_credentials=()
   local pending="$CHATBOTGO_STATE_DIR/installed-app.pending" transition="$CHATBOTGO_STATE_DIR/installed-app.transition"
-  . "$ROOT_DIR/scripts/lib/chatbotgo-resume-activation.sh"
   . "$ROOT_DIR/scripts/lib/chatbotgo-installed-writer.sh"
   require_command curl
   require_command nsenter
@@ -344,6 +343,17 @@ deploy_chatbotgo_installed_app() (
     sed -n 's|^Volume=\(/[^:]*\):[^:]*:ro,idmap$|\1|p' "$CHATBOTGO_QUADLET_DIR"/chatbotgo-{runtime,migrator}.conf | LC_ALL=C sort -u
   )
   started_at=$(podman inspect --format '{{.State.StartedAt}}' chatbotgo-bot)
+  read_chatbotgo_valkey_receipt
+  receipt=$CUTOVER_RECEIPT
+  if [[ $receipt == absent && $CUTOVER_SOURCE =~ ^[0-9a-f]{40}$ ]]; then
+    CUTOVER_SECRET_ID=$(chatbotgo_import_secret_id)
+    head_probe=incumbent-head
+  else
+    [[ -z $CUTOVER_SOURCE ]] && chatbotgo_cutover_receipt_matches "$receipt" || {
+      echo '[chatbotgo-redeploy] 설치 전환에는 승인한 source run_id 또는 일치하는 완료 영수증이 필요합니다.' >&2
+      return 1
+    }
+  fi
   [[ -n $started_at && ${#protected_credentials[@]} -gt 0 ]]
   changed=$(find "${protected_credentials[@]}" "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" "$CHATBOTGO_MIGRATOR_ENV_FILE" \
     \( -type l -o -newerct "$started_at" \) -print -quit)
@@ -366,7 +376,7 @@ deploy_chatbotgo_installed_app() (
   installed_app_health
   installed_worker_profile >"$attempt/workers.before"
   stage=pre-stop-head
-  head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage")
+  head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage" "$head_probe")
   stage=provider-and-transport-preflight
   installed_app_stage "head-before-stop-$head"
   installed_app_probe "$attempt" "$network_id" runtime-db >/dev/null 2>&1
@@ -398,7 +408,7 @@ deploy_chatbotgo_installed_app() (
   installed_infra_snapshot >"$attempt/infra.held"
   cmp -s "$attempt/infra.before" "$attempt/infra.held"
   stage=post-stop-head
-  post_head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage")
+  post_head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage" "$head_probe")
   [[ $post_head == "$head" ]]
   installed_app_stage "head-after-stop-$head"
   verify_postgres_runtime_role <"$attempt/protected/deploy/postgres/chatbotgo-postgres-runtime-check.sh"
@@ -408,6 +418,23 @@ deploy_chatbotgo_installed_app() (
   cmp -s "$attempt/incumbent.env" "$CHATBOTGO_STATE_FILE"
   require_chatbotgo_writer_absent
   [[ $(clean_git_source_revision "$ROOT_DIR" 'candidate app') == "$REVISION" ]]
+  if [[ $head_probe == incumbent-head ]]; then
+    stage=migration
+    installed_app_stage "$stage"
+    installed_app_probe "$attempt" "$network_id" apply "$secret_id" </dev/null >/dev/null 2>&1
+    stage=verify-migrated-head
+    post_head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage")
+    [[ ${post_head%%:*} == "${head%%:*}" ]]
+    installed_app_stage "head-after-migration-$post_head"
+    stage=valkey-import
+    installed_app_stage "$stage"
+    complete_chatbotgo_valkey_cutover
+    installed_infra_snapshot >"$attempt/infra.imported"
+    cmp -s "$attempt/infra.before" "$attempt/infra.imported"
+  fi
+  require_chatbotgo_writer_absent
+  require_chatbotgo_cutover_receipt
+  installed_app_stage cutover-receipt-verified
   stage=publishing-image
   installed_app_stage "$stage"
   mv -T -- "$attempt/promoted.env" "$CHATBOTGO_STATE_FILE"

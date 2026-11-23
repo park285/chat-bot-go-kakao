@@ -7,11 +7,9 @@ import (
 	"time"
 
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
 func TestNilReceiverBehavior(t *testing.T) {
@@ -66,6 +64,8 @@ func TestAppendTurnPairIdempotentAndLoad(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
+	seedStoreOwner(t, store, "session", "room", "user")
+
 	ctx := t.Context()
 
 	if appendErr := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); appendErr != nil {
@@ -86,10 +86,10 @@ func TestAppendTurnPairIdempotentAndLoad(t *testing.T) {
 	}
 
 	assertTurnsMatch(t, loaded.Turns, []expectedTurn{
-		{role: "user", content: "p1"},
-		{role: "assistant", content: "a1"},
-		{role: "user", content: "p2"},
-		{role: "assistant", content: "a2"},
+		{role: ai.MessageRoleUser, content: "p1"},
+		{role: ai.MessageRoleAssistant, content: "a1"},
+		{role: ai.MessageRoleUser, content: "p2"},
+		{role: ai.MessageRoleAssistant, content: "a2"},
 	})
 
 	if appendErr := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p3", "a3", ai.TokenUsage{}, "", "message:3"); appendErr != nil {
@@ -114,6 +114,8 @@ func TestAppendTurnPairIdempotentUsesCanonicalKey(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
+	seedStoreOwner(t, store, "session", "room", "user")
+
 	ctx := t.Context()
 
 	if err := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); err != nil {
@@ -150,6 +152,9 @@ func TestRemoveAppliedExchangeRemovesOnlyMatchingSessionMarker(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
+	seedStoreOwner(t, store, "session-a", "room", "user")
+	seedStoreOwner(t, store, "session-b", "room", "user")
+
 	ctx := t.Context()
 
 	if err := store.AppendTurnPairIdempotent(ctx, "session-a", "room", "user", "p1", "a1", ai.TokenUsage{}, "", "message:shared"); err != nil {
@@ -172,6 +177,8 @@ func TestStoreRejectsEmptySessionID(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
+	seedStoreOwner(t, store, "session", "room", "user")
+
 	ctx := t.Context()
 
 	if err := store.AppendTurnPairIdempotent(ctx, "session", "room", "user", "p1", "a1", ai.TokenUsage{}, "", "message:1"); err != nil {
@@ -215,7 +222,9 @@ func TestStoreRejectsEmptySessionID(t *testing.T) {
 func assertStoreAppliedExchangeMembership(t *testing.T, store *Store, sid, idempotencyKey string, want bool) {
 	t.Helper()
 
-	got, err := store.client.Do(t.Context(), store.client.B().Sismember().Key(memoryv2.AppliedExchangesKey(sid)).Member(idempotencyKey).Build()).AsBool()
+	var got bool
+
+	err := store.pool.QueryRow(t.Context(), "SELECT EXISTS(SELECT FROM session_context_items WHERE session_id=$1 AND part='applied_exchanges' AND item_key=$2)", sid, idempotencyKey).Scan(&got)
 	if err != nil {
 		t.Fatalf("Sismember(%q) error = %v", idempotencyKey, err)
 	}
@@ -229,6 +238,9 @@ func TestResetClearsOnlyMatchingSession(t *testing.T) {
 	t.Parallel()
 
 	store := newTestStore(t)
+	seedStoreOwner(t, store, "session-a", "room", "user-1")
+	seedStoreOwner(t, store, "session-b", "room", "user-1")
+
 	ctx := t.Context()
 
 	if appendErr := store.AppendTurnPairIdempotent(ctx, "session-a", "room", "user-1", "p1", "a1", ai.TokenUsage{}, "", "message:session-a"); appendErr != nil {
@@ -269,13 +281,7 @@ func TestResetClearsOnlyMatchingSession(t *testing.T) {
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
-	return newTestStoreWithClient(t, testutil.NewValkeyClient(t))
-}
-
-func newTestStoreWithClient(t *testing.T, client valkey.Client) *Store {
-	t.Helper()
-
-	store := NewStore(client, time.Minute)
+	store := NewStore(migrateddb.New(t), time.Minute)
 
 	t.Cleanup(func() {
 		//nolint:usetesting // Cleanup은 t.Context가 취소된 뒤 실행되므로 독립된 bounded context가 필요하다.
@@ -292,6 +298,15 @@ func newTestStoreWithClient(t *testing.T, client valkey.Client) *Store {
 	store.memoryV2.contextWindows = ai.NewContextWindowResolver(nil, 32000)
 
 	return store
+}
+
+func seedStoreOwner(t *testing.T, store *Store, sid, room, user string) {
+	t.Helper()
+
+	_, err := store.pool.Exec(t.Context(), "INSERT INTO session_metadata(session_id,room_id,user_id,seq) SELECT $1,$2,$3,coalesce(max(seq),0)+1 FROM session_metadata WHERE room_id=$2 AND user_id=$3 ON CONFLICT(session_id) DO NOTHING", sid, room, user)
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 type allowMemoryV2Guard struct{}

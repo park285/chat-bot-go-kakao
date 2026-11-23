@@ -1,21 +1,18 @@
 package observed
 
 import (
-	jsonv2 "encoding/json/v2"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
 	"github.com/park285/iris-client-go/v5/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
 func TestObservedStoreWritesCapabilitySource(t *testing.T) {
-	server := miniredis.RunT(t)
-	store := NewValkeyStore(newMiniValkeyClient(t, server), TTL, nil)
+	store := NewPostgresStore(migrateddb.New(t), TTL)
 	now := time.Date(2026, time.August, 13, 0, 0, 0, 0, time.UTC)
 
 	store.SetNow(func() time.Time { return now })
@@ -44,7 +41,10 @@ func TestObservedStoreWritesCapabilitySource(t *testing.T) {
 		t.Fatalf("StoreSources() error = %v", storeErr)
 	}
 
-	assertCapabilitySourceRecord(t, server, meta)
+	got, ok, err := store.GetSources(t.Context(), &types.MessageContext{RoomID: meta.RoomID, ObservedThreadID: meta.ChatLogID})
+	if err != nil || !ok || len(got) != 1 || got[0].MediaRef == nil || *got[0].MediaRef != ref || got[0].URL != "" {
+		t.Fatal("GetSources did not restore the capability-only source")
+	}
 }
 
 func TestObservedStoreKeyUsesV2Namespace(t *testing.T) {
@@ -59,33 +59,5 @@ func TestObservedStoreKeyUsesV2Namespace(t *testing.T) {
 	want := "bot:observed:image:v2:{records}:room-1:anchor:image-chat-log-1"
 	if key != want {
 		t.Fatalf("StoreKey() = %q, want %q", key, want)
-	}
-}
-
-func assertCapabilitySourceRecord(t *testing.T, server *miniredis.Miniredis, meta *types.MessageContext) {
-	t.Helper()
-
-	key, err := StoreKey(meta)
-	if err != nil {
-		t.Fatalf("StoreKey() error = %v", err)
-	}
-
-	raw, err := server.Get(key)
-	if err != nil {
-		t.Fatalf("Get(%q) error = %v", key, err)
-	}
-
-	var record Record
-
-	if err := jsonv2.Unmarshal([]byte(raw), &record); err != nil {
-		t.Fatalf("Unmarshal(record) error = %v", err)
-	}
-
-	if len(record.Sources) != 1 || record.Sources[0].MediaRef == nil {
-		t.Fatalf("stored record = %#v, want capability-only source", record)
-	}
-
-	if strings.Contains(raw, `"imageUrl"`) {
-		t.Fatalf("new record contains legacy imageUrl: %s", raw)
 	}
 }

@@ -14,7 +14,7 @@ runner는 `GOWORK=off`를 강제하고 정확한 테스트 하나만 선택합�
 
 ## `live-e2e`
 
-웹훅 수신, PostgreSQL durable inbox 소비, Iris reply stub, Valkey session store, admin cross-room reset 경로를 통합 태그로 검증합니다.
+서명 웹훅 수신, PostgreSQL durable inbox 소비, Iris reply stub, 빈 캐시 재시작 후 PG 세션 복원·서명 재전송 거부, admin cross-room reset을 통합 태그로 검증합니다.
 
 ```bash
 TEST_DATABASE_URL=postgres://<user>:<password>@127.0.0.1:<port>/<database>?sslmode=disable \
@@ -26,7 +26,7 @@ TEST_VALKEY_ADDR=127.0.0.1:<port> \
 
 - runner가 `CHATBOT_LIVE_E2E=1`을 설정합니다.
 - `TEST_DATABASE_URL`과 `TEST_VALKEY_ADDR`(host:port)는 모두 필수이며, 전용 disposable 인스턴스만 지정합니다.
-- PostgreSQL에는 먼저 `DATABASE_URL="$TEST_DATABASE_URL" go run ./cmd/db-migrate`로 현재 migration을 적용해야 합니다.
+- 테스트가 소유권을 확인한 PostgreSQL에서 실행별 임시 DB를 만들고 migration과 신규 상태 초기화를 수행합니다. 공유 DB에 미리 DDL을 실행하지 않습니다.
 - `scripts/ci/lib/ephemeral-postgres.sh`로 생성한 PostgreSQL은 ownership sentinel로 검증됩니다. 별도로 준비한 disposable PostgreSQL을 사용할 때만 `ALLOW_EXTERNAL_TEST_DB=true`를 명시합니다.
 - Valkey도 같은 방식입니다. `scripts/ci/lib/ephemeral-valkey.sh`가 띄운 서버는 DB 0의 ownership sentinel과 `TEST_VALKEY_OWNER_TOKEN`으로 검증되고, 별도로 준비한 disposable Valkey를 사용할 때만 `ALLOW_EXTERNAL_TEST_VALKEY=true`를 명시합니다. 테스트는 논리 DB 2를 시작 전과 종료 후에 비웁니다.
 - 테스트 내부의 Iris endpoint는 자체 서명 인증서를 CA로 쓰는 HTTP/3(quic-go) stub이며 실제 Iris 서버를 호출하지 않습니다. SDK의 `http1` transport는 loopback `GET /health`·`/ready` probe 전용이라 `/reply`를 보낼 수 없습니다.

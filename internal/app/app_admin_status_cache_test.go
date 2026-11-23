@@ -11,7 +11,6 @@ import (
 	iris "github.com/park285/iris-client-go/v5/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
-	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -30,7 +29,6 @@ func newAdminStatusTestApp(t *testing.T, irisReady *httptest.Server, readyTimeou
 		webhook:      newTestWebhook(t.Context()),
 		metrics:      observability.NewMetrics(),
 		readyCache:   newReadyStatusCache(),
-		sessionStore: session.NewStore(valkeyEnv.client, time.Hour),
 		valkeyClient: valkeyEnv.client,
 		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
 	})

@@ -457,7 +457,7 @@ func assertBillingDrift(t *testing.T, db *pgxpool.Pool, change string) {
 		t.Fatal(err)
 	}
 
-	if err = dbmigrate.VerifyRequiredSchema(ctx, tx); err == nil || !strings.Contains(err.Error(), "admin_ai_observations.billing") {
+	if err = dbmigrate.VerifyBaselineSchemaForTest(ctx, tx); err == nil || !strings.Contains(err.Error(), "admin_ai_observations.billing") {
 		t.Fatalf("billing drift undetected: %v", err)
 	}
 }

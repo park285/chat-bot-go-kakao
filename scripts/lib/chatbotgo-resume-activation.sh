@@ -84,6 +84,7 @@ prepare_chatbotgo_activation_resume() {
     echo "[chatbotgo-redeploy] cannot confirm the migration lineage and required schema" >&2
     return 1
   fi
+  require_chatbotgo_cutover_receipt
 
   write_chatbotgo_state "$CURRENT_BOT_IMAGE_ID"
   write_chatbotgo_bot_interpolated_env "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"

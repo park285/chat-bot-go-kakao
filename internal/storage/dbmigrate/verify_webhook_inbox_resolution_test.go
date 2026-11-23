@@ -64,7 +64,7 @@ func TestVerifyRequiredSchemaRejectsDivergentWebhookInboxResolutionContract(t *t
 				t.Fatalf("mutate resolution contract: %v", err)
 			}
 
-			err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+			err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("VerifyRequiredSchema() = %v, want %s", err, test.want)
 			}

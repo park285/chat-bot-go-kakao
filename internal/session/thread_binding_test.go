@@ -58,7 +58,7 @@ func TestPGMetadataRepoThreadResolutionPrefersExactMetadataThenBinding(t *testin
 	}
 }
 
-func TestPGMetadataRepoThreadBindingIsImmutableAndCompensatable(t *testing.T) {
+func TestPGMetadataRepoThreadBindingIsImmutable(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("immutable")
@@ -89,12 +89,9 @@ func TestPGMetadataRepoThreadBindingIsImmutableAndCompensatable(t *testing.T) {
 		t.Fatalf("conflicting BindThread() error = %v, want %v", err, ErrThreadBindingConflict)
 	}
 
-	if err := repo.DeleteThreadBinding(ctx, binding); err != nil {
-		t.Fatalf("DeleteThreadBinding() error = %v", err)
-	}
-
-	if _, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, binding.ThreadID); !errors.Is(err, ErrMetadataNotFound) {
-		t.Fatalf("ResolveThread(compensated) error = %v, want not found", err)
+	resolved, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, binding.ThreadID)
+	if err != nil || resolved.Metadata.SessionID != first.SessionID {
+		t.Fatalf("ResolveThread after conflict = %+v, %v", resolved, err)
 	}
 }
 

@@ -124,7 +124,7 @@ func stepBlock(sql []byte) (string, error) {
 	outer := absentDelimiter(sql, "$chatbotgo_step")
 	inner := absentDelimiter(sql, "$chatbotgo_sql")
 
-	return "SET LOCAL search_path TO public, pg_temp; SET LOCAL check_function_bodies TO on; DO " + outer + " BEGIN EXECUTE " + inner + string(sql) + inner + "; END " + outer, nil
+	return strings.NewReplacer("{{outer}}", outer, "{{inner}}", inner, "{{sql}}", string(sql)).Replace(migrationStepTemplateSQL), nil
 }
 
 func absentDelimiter(sql []byte, prefix string) string {

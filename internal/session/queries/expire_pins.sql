@@ -1,0 +1,1 @@
+UPDATE session_metadata SET pinned=false, pin_expires_at=NULL WHERE ctid IN (SELECT ctid FROM session_metadata WHERE pin_expires_at <= statement_timestamp() ORDER BY pin_expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)

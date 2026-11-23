@@ -211,6 +211,45 @@ type installedFlowCase struct {
 	unknown     bool
 }
 
+func TestChatbotgoInstalledAppImportsLegacyState(t *testing.T) {
+	t.Parallel()
+
+	for _, outcome := range []string{"ok", "failed", "unknown", "missing-receipt"} {
+		t.Run(outcome, func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoInstalledFixture(t)
+			if err := os.Remove(filepath.Join(f.fakeState, "cutover-receipt")); err != nil {
+				t.Fatal(err)
+			}
+
+			args := []string{chatbotgoFlowNoBuild, chatbotgoFlowInstalledAppOnly, "--source-run-id=" + chatbotgoSourceRunID}
+			out, err := f.deployWith(t, args, "FAKE_IMPORT_RESULT="+outcome)
+			f.assertNoSecretExposure(t, out)
+
+			events := f.events(t)
+			assertChatbotgoFlowOrder(t, events, "head pre", "systemctl mask --now "+chatbotgoFlowBotService+" deployed=sha256:"+chatbotgoFlowOldImage,
+				"head post", "apply held schema", "head post", "import --source-run-id="+chatbotgoSourceRunID)
+
+			if outcome == "ok" {
+				if err != nil || !f.exists("bot-active") || f.exists("bot-masked") {
+					t.Fatalf("이관 후 기동 실패: %v\n%s", err, out)
+				}
+
+				return
+			}
+
+			if err == nil || !f.exists("bot-masked") || f.exists("bot-active") || countChatbotgoFlowEvents(events, "systemctl unmask") != 0 {
+				t.Fatalf("미확정 이관 뒤 writer 차단 유실: %v\n%s", err, out)
+			}
+
+			if _, retryErr := f.deployWith(t, args); retryErr == nil || countChatbotgoFlowEvents(f.events(t), "podman run") != 0 {
+				t.Fatal("미확정 이관을 자동 재시도함")
+			}
+		})
+	}
+}
+
 func TestChatbotgoInstalledApp(t *testing.T) {
 	t.Parallel()
 
@@ -232,7 +271,7 @@ func TestChatbotgoInstalledApp(t *testing.T) {
 			t.Parallel()
 
 			f := newChatbotgoInstalledFixture(t)
-			args := []string{chatbotgoFlowNoBuild, "--installed-app-only"}
+			args := []string{chatbotgoFlowNoBuild, chatbotgoFlowInstalledAppOnly}
 			stage := filepath.Join(filepath.Dir(f.stateFile), "bot-interpolated.env.candidate")
 			writeChatbotgoFlowFile(t, stage, "unrelated staged inputs\n", 0o600)
 
@@ -343,7 +382,7 @@ func TestChatbotgoInstalledAppRejectsExternalCandidateGitConfig(t *testing.T) {
 	config := filepath.Join(filepath.Dir(filepath.Dir(f.script)), ".git", "config")
 	writeChatbotgoFlowFile(t, config, readTempTextFile(t, config)+"\n[include]\n\tpath = "+filepath.Join(f.root, ".git", "config")+"\n", 0o600)
 
-	output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, "--installed-app-only"})
+	output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInstalledAppOnly})
 	if err == nil || !strings.Contains(output, "without external Git configuration") || !f.exists("bot-active") ||
 		countChatbotgoFlowEvents(f.events(t), "podman") != 0 || f.exists("old-git-executed") {
 		t.Fatalf("external candidate Git configuration was not rejected before activation: %v", err)
@@ -565,13 +604,13 @@ func TestChatbotgoRedeployFlowRuntimeCheckFailureKeepsWriterStoppedAndRecoveryIn
 func TestChatbotgoRedeployFlowRejectsRuntimePoolBudgetBeforeSideEffects(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{"--app-only", "--installed-app-only"} {
+	for _, mode := range []string{"--app-only", chatbotgoFlowInstalledAppOnly} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 
 			var f *chatbotgoFlowFixture
 
-			if mode == "--installed-app-only" {
+			if mode == chatbotgoFlowInstalledAppOnly {
 				f = newChatbotgoInstalledFixture(t)
 			} else {
 				f = newChatbotgoFlowFixture(t)

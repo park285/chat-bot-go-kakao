@@ -200,6 +200,15 @@ func checkResumeLedger(t *testing.T, f *chatbotgoFlowFixture, args []string) {
 	t.Helper()
 
 	ledgerPath := filepath.Join(f.fakeState, "ledger")
+
+	t.Run("pending_cutover_receipt", func(t *testing.T) {
+		path := filepath.Join(f.fakeState, "cutover-receipt")
+		receipt := readTempTextFile(t, path)
+		writeChatbotgoFlowFile(t, path, "pending_legacy\n", 0o600)
+		t.Cleanup(func() { writeChatbotgoFlowFile(t, path, receipt, 0o600) })
+		f.rejectResume(t, args)
+	})
+
 	ledger := readTempTextFile(t, ledgerPath)
 	_, remaining, _ := strings.Cut(ledger, "\n")
 

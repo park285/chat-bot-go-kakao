@@ -27,7 +27,6 @@ type RuntimeBootstrap struct {
 	LogCloser    io.Closer
 	Metrics      *observability.Metrics
 	ValkeyClient valkey.Client
-	WriterGuard  *ValkeyWriterGuard
 }
 
 func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBootstrap, error) {
@@ -56,13 +55,6 @@ func BuildRuntimeBootstrap(ctx context.Context, cfg *config.Config) (*RuntimeBoo
 	}
 
 	runtime.ValkeyClient = valkeyClient
-
-	guard, err := AcquireValkeyWriterGuard(ctx, valkeyClient, defaultWriterGuardKey, "", defaultWriterGuardTTL)
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("acquire valkey writer guard: %w", err), runtime.Close(ctx))
-	}
-
-	runtime.WriterGuard = guard
 
 	return runtime, nil
 }
@@ -168,17 +160,6 @@ func (r *RuntimeBootstrap) Close(ctx context.Context) error {
 	}
 
 	steps := []lifecycle.CloseStep{
-		{Name: "writer guard", Close: func(ctx context.Context) error {
-			if r.WriterGuard == nil {
-				return nil
-			}
-
-			err := r.WriterGuard.CloseContext(context.WithoutCancel(ctx))
-
-			r.WriterGuard = nil
-
-			return err
-		}},
 		{Name: "valkey client", Close: func(context.Context) error {
 			if r.ValkeyClient != nil {
 				r.ValkeyClient.Close()

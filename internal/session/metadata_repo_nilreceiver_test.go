@@ -32,12 +32,8 @@ func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
 
 			return nilReceiverCall(err)
 		}},
-		{"DeleteThreadBinding", func() error {
-			return nilReceiverCall(repo.DeleteThreadBinding(ctx, ThreadBinding{RoomID: "r", UserID: "u", ThreadID: "t", SessionID: "s"}))
-		}},
 		{"GetBySeq", func() error { _, err := repo.GetBySeq(ctx, "r", "u", 1); return nilReceiverCall(err) }},
 		{"Delete", func() error { return nilReceiverCall(repo.Delete(ctx, "x")) }},
-		{"SetPinned", func() error { return nilReceiverCall(repo.SetPinned(ctx, "x", true)) }},
 		{"NextSeq", func() error { _, err := repo.NextSeq(ctx, "r", "u"); return nilReceiverCall(err) }},
 		{"IncrementTurnCountOnce", func() error {
 			_, err := repo.IncrementTurnCountOnce(ctx, "x", "message:x", "p")

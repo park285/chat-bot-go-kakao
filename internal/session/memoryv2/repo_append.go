@@ -3,266 +3,179 @@ package memoryv2
 import (
 	"context"
 	jsonv2 "encoding/json/v2"
-	"fmt"
-	"log/slog"
+	"errors"
+	"math"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/valkey-io/valkey-go"
+	"github.com/jackc/pgx/v5"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-const defaultCatalogRefreshInterval = 30 * time.Second
+var errContextOwner = errors.New("session context owner unavailable")
 
-func (r *ValkeyRepository) AppendExchange(ctx context.Context, params AppendParams) error {
-	client, err := r.clientOrError()
+func (r *Repository) AppendExchange(ctx context.Context, p AppendParams) error {
+	p.IdempotencyKey = strings.TrimSpace(p.IdempotencyKey)
+
+	return r.mutate(ctx, p.SID, func(tx pgx.Tx) error {
+		meta, applied, err := readAppendWindow(ctx, tx, &p)
+		if err != nil || applied {
+			return err
+		}
+
+		return r.appendWindow(ctx, tx, &p, meta)
+	})
+}
+
+func readAppendWindow(ctx context.Context, tx pgx.Tx, p *AppendParams) (memtypes.RecentMeta, bool, error) {
+	var (
+		owner, applied, recent bool
+		compactParts           int
+		first, last            int64
+		raw                    []byte
+		meta                   memtypes.RecentMeta
+	)
+
+	err := tx.QueryRow(ctx, readAppendWindowSQL,
+		p.SID, p.RoomID, p.UserID, p.IdempotencyKey).Scan(&owner, &applied, &raw, &recent, &compactParts, &first, &last)
 	if err != nil {
-		return fmt.Errorf("append repository client: %w", err)
+		return meta, false, err
 	}
 
-	r.sessionLocks.Lock(params.SID)
-	defer r.sessionLocks.Unlock(params.SID)
-
-	params.IdempotencyKey = strings.TrimSpace(params.IdempotencyKey)
-
-	precheck, err := r.loadAppendPrecheck(ctx, client, params.SID, params.IdempotencyKey)
-	if err != nil {
-		return fmt.Errorf("load session before append: %w", err)
+	if !owner {
+		return meta, false, errContextOwner
 	}
 
-	if precheck.applied {
-		return nil
+	if applied {
+		return meta, true, nil
 	}
 
-	userTurn, assistTurn := r.completeExchangeTurns(precheck.recentMeta, params)
+	if raw == nil {
+		if recent || compactParts != 0 {
+			return meta, false, errUnsupportedSessionMemorySnapshot
+		}
 
-	userJSON, err := jsonv2.Marshal(userTurn)
-	if err != nil {
-		return fmt.Errorf("marshal user turn: %w", err)
+		return meta, false, nil
 	}
 
-	assistJSON, err := jsonv2.Marshal(assistTurn)
-	if err != nil {
-		return fmt.Errorf("marshal assistant turn: %w", err)
+	if err := jsonv2.Unmarshal(raw, &meta, jsonv2.RejectUnknownMembers(true)); err != nil || !validRecentCounters(&meta) ||
+		!matchesWindow(&meta, recent, compactParts, first, last) {
+		return meta, false, errUnsupportedSessionMemorySnapshot
 	}
+
+	return meta, false, nil
+}
+
+func matchesWindow(meta *memtypes.RecentMeta, recent bool, compactParts int, first, last int64) bool {
+	compacted := meta.TurnSeq - int64(meta.RecentTurnsExact)
+	if (compacted == 0 && compactParts != 0) || (compacted > 0 && compactParts != 3) {
+		return false
+	}
+
+	if meta.RecentTurnsExact == 0 {
+		return !recent && first == 0 && last == 0
+	}
+
+	return recent && first == compacted+1 && last == meta.TurnSeq
+}
+
+func (r *Repository) appendWindow(ctx context.Context, tx pgx.Tx, p *AppendParams, meta memtypes.RecentMeta) error {
+	user, assist := r.completeExchangeTurns(&meta, p)
+	if !validAppendPair(&meta, &user, &assist, &p.Usage) {
+		return errUnsupportedSessionMemorySnapshot
+	}
+
+	userJSON, writeErr := jsonv2.Marshal(&user)
+	if writeErr != nil {
+		return errUnsupportedSessionMemorySnapshot
+	}
+
+	assistJSON, writeErr := jsonv2.Marshal(&assist)
+	if writeErr != nil {
+		return errUnsupportedSessionMemorySnapshot
+	}
+
+	meta.TurnSeq = assist.TurnID
+	meta.ExchangeSeq = assist.ExchangeID
+
+	meta.RecentTurnsExact += 2
+	meta.RecentExchangesExact++
+
+	meta.RecentReplayTokensEst += user.ReplayTokensEst + assist.ReplayTokensEst
+
+	meta.LastRequestInputTokens = p.Usage.InputTokens
+	meta.LastRequestOutputTokens = p.Usage.OutputTokens
+	meta.LastRequestCachedInputTokens = p.Usage.CachedInput
+	meta.LastModel = p.Model
 
 	now := r.now()
 
-	recentLen, err := r.runAppendExchangeTransaction(ctx, client, params, userTurn, assistTurn, userJSON, assistJSON, now, precheck.pinned)
-	if err != nil {
-		return fmt.Errorf("run append exchange transaction: %w", err)
+	meta.UpdatedAt = now.Truncate(time.Millisecond)
+	meta.OverflowFlag = meta.OverflowFlag || meta.RecentTurnsExact > r.recentEmergencyCeiling
+
+	if err := saveJSONPart(ctx, tx, p.SID, "recent_meta", &meta); err != nil {
+		return err
 	}
 
-	if recentLen > int64(r.recentEmergencyCeiling) {
-		resp := client.Do(ctx, client.B().Hset().Key(RecentMetaKey(params.SID)).FieldValue().FieldValue("overflow_flag", "1").Build())
-		if respErr := resp.Error(); respErr != nil {
-			r.logAppendPostCommitError("session_append_overflow_flag_failed", params, respErr)
+	if err := savePart(ctx, tx, p.SID, "recent", ""); err != nil {
+		return err
+	}
+
+	_, writeErr = tx.Exec(ctx, insertRecentItemsSQL, p.SID, strconv.FormatInt(user.TurnID, 10), user.TurnID, string(userJSON), strconv.FormatInt(assist.TurnID, 10), assist.TurnID, string(assistJSON))
+	if writeErr != nil {
+		return writeErr
+	}
+
+	if p.IdempotencyKey != "" {
+		if err := savePart(ctx, tx, p.SID, "applied_exchanges", ""); err != nil {
+			return err
+		}
+
+		if _, writeErr = tx.Exec(ctx, insertAppliedExchangeSQL, p.SID, p.IdempotencyKey); writeErr != nil {
+			return writeErr
 		}
 	}
 
-	r.refreshAppendCatalogKeys(ctx, client, params, now)
+	return finishAppend(ctx, tx, p, now)
+}
+
+func finishAppend(ctx context.Context, tx pgx.Tx, p *AppendParams, now time.Time) error {
+	if err := refreshExpiry(ctx, tx, p.SID, p.TTLSeconds); err != nil {
+		return err
+	}
+
+	var touched bool
+
+	if err := tx.QueryRow(ctx, touchSessionCatalogSQL, p.RoomID, p.UserID, p.SID, float64(now.Unix()), int64(p.TTLSeconds)*1000).Scan(&touched); err != nil {
+		return err
+	}
+
+	if !touched {
+		return errContextOwner
+	}
 
 	return nil
 }
 
-type appendPrecheck struct {
-	applied    bool
-	recentMeta memtypes.RecentMeta
-	pinned     bool
+func validAppendPair(meta *memtypes.RecentMeta, user, assist *memtypes.Turn, usage *memtypes.RequestUsage) bool {
+	return user.Role == memtypes.RoleUser && assist.Role == memtypes.RoleAssistant && meta.TurnSeq <= math.MaxInt64-2 &&
+		usage.InputTokens >= 0 && usage.OutputTokens >= 0 && usage.CachedInput >= 0 &&
+		user.ReplayTokensEst >= 0 && assist.ReplayTokensEst >= 0 &&
+		user.ReplayTokensEst <= math.MaxInt-meta.RecentReplayTokensEst-assist.ReplayTokensEst
 }
 
-func (r *ValkeyRepository) loadAppendPrecheck(ctx context.Context, client valkey.Client, sid, idempotencyKey string) (appendPrecheck, error) {
-	commands := make([]valkey.Completed, 0, 5)
-
-	if idempotencyKey != "" {
-		commands = append(commands, client.B().Sismember().Key(AppliedExchangesKey(sid)).Member(idempotencyKey).Build())
-	}
-
-	commands = append(commands,
-		client.B().Hgetall().Key(RecentMetaKey(sid)).Build(),
-		client.B().Llen().Key(RecentKey(sid)).Build(),
-		client.B().Exists().Key(StateKey(sid)).Build(),
-		client.B().Exists().Key(PinnedKey(sid)).Build(),
-	)
-
-	results := client.DoMulti(ctx, commands...)
-	if len(results) != len(commands) {
-		return appendPrecheck{}, fmt.Errorf("validate append precheck responses: %w", resultCountError("append precheck", len(results), len(commands)))
-	}
-
-	if idempotencyKey == "" {
-		return decodeAppendBundlePrecheck(results)
-	}
-
-	applied, err := results[0].AsBool()
+func saveJSONPart(ctx context.Context, tx pgx.Tx, sid, part string, value any) error {
+	raw, err := jsonv2.Marshal(value)
 	if err != nil {
-		return appendPrecheck{}, fmt.Errorf("read applied exchanges: %w", err)
+		return errUnsupportedSessionMemorySnapshot
 	}
 
-	if applied {
-		return appendPrecheck{applied: true}, nil
-	}
-
-	return decodeAppendBundlePrecheck(results[1:])
+	return savePart(ctx, tx, sid, part, string(raw))
 }
 
-func decodeAppendBundlePrecheck(results []valkey.ValkeyResult) (appendPrecheck, error) {
-	recentMetaValues, err := results[0].AsStrMap()
-	if err != nil && !valkey.IsValkeyNil(err) {
-		return appendPrecheck{}, fmt.Errorf("load recent meta hash: %w", err)
-	}
-
-	recentMeta, err := decodeRecentMetaMap(recentMetaValues)
-	if err != nil {
-		return appendPrecheck{}, fmt.Errorf("decode recent meta hash: %w", err)
-	}
-
-	recentLen, err := results[1].AsInt64()
-	if err != nil {
-		return appendPrecheck{}, fmt.Errorf("load recent length: %w", err)
-	}
-
-	stateExists, err := results[2].AsInt64()
-	if err != nil {
-		return appendPrecheck{}, fmt.Errorf("load state key: %w", err)
-	}
-
-	if recentLen > 0 && stateExists == 0 && len(recentMetaValues) == 0 {
-		return appendPrecheck{}, errUnsupportedSessionMemorySnapshot
-	}
-
-	pinned, err := results[3].AsInt64()
-	if err != nil {
-		return appendPrecheck{}, fmt.Errorf("load pinned key: %w", err)
-	}
-
-	return appendPrecheck{recentMeta: recentMeta, pinned: pinned > 0}, nil
-}
-
-func (r *ValkeyRepository) runAppendExchangeTransaction(
-	ctx context.Context,
-	client valkey.Client,
-	params AppendParams,
-	userTurn, assistTurn memtypes.Turn,
-	userJSON, assistJSON []byte,
-	now time.Time,
-	pinned bool,
-) (int64, error) {
-	expectedResultCount := 0
-
-	execResults, err := runTransaction(ctx, client, RecentKey(params.SID), func(builder valkey.Builder) []valkey.Completed {
-		recentMetaKey := RecentMetaKey(params.SID)
-		commands := []valkey.Completed{
-			builder.Rpush().Key(RecentKey(params.SID)).Element(string(userJSON), string(assistJSON)).Build(),
-			builder.Hset().Key(recentMetaKey).FieldValue().
-				FieldValue("turn_seq", strconv.FormatInt(assistTurn.TurnID, 10)).
-				FieldValue("exchange_seq", strconv.FormatInt(assistTurn.ExchangeID, 10)).
-				FieldValue("last_request_input_tokens_actual", strconv.Itoa(params.Usage.InputTokens)).
-				FieldValue("last_request_output_tokens_actual", strconv.Itoa(params.Usage.OutputTokens)).
-				FieldValue("last_request_cached_input_tokens", strconv.Itoa(params.Usage.CachedInput)).
-				FieldValue("last_model", params.Model).
-				FieldValue("updated_at_ms", strconv.FormatInt(now.UnixMilli(), 10)).
-				Build(),
-			builder.Hincrby().Key(recentMetaKey).Field("recent_turns_exact").Increment(2).Build(),
-			builder.Hincrby().Key(recentMetaKey).Field("recent_exchanges_exact").Increment(1).Build(),
-			builder.Hincrby().Key(recentMetaKey).Field("recent_replay_tokens_est").Increment(int64(userTurn.ReplayTokensEst + assistTurn.ReplayTokensEst)).Build(),
-		}
-
-		if params.IdempotencyKey != "" {
-			commands = append(commands, builder.Sadd().Key(AppliedExchangesKey(params.SID)).Member(params.IdempotencyKey).Build())
-		}
-
-		if !pinned {
-			for _, key := range SessionBundleKeys(params.SID) {
-				commands = append(commands, builder.Expire().Key(key).Seconds(int64(params.TTLSeconds)).Build())
-			}
-		}
-
-		expectedResultCount = len(commands)
-
-		return commands
-	})
-	if err != nil {
-		return 0, fmt.Errorf("append exchange transaction: %w", err)
-	}
-
-	if len(execResults) != expectedResultCount || len(execResults) == 0 {
-		return 0, fmt.Errorf("validate append exchange transaction: %w", resultCountError("append exchange transaction", len(execResults), expectedResultCount))
-	}
-
-	recentLen, err := execResults[0].AsInt64()
-	if err != nil {
-		return 0, fmt.Errorf("decode append length: %w", err)
-	}
-
-	return recentLen, nil
-}
-
-func (r *ValkeyRepository) refreshAppendCatalogKeys(ctx context.Context, client valkey.Client, params AppendParams, now time.Time) {
-	throttleKey := params.RoomID + "\x00" + params.UserID + "\x00" + params.SID
-
-	interval := r.catalogRefreshInterval
-	if ttlQuarter := time.Duration(params.TTLSeconds) * time.Second / 4; ttlQuarter > 0 && ttlQuarter < interval {
-		interval = ttlQuarter
-	}
-
-	if r.catalogRefreshLast.suppressed(throttleKey, now, interval) {
-		return
-	}
-
-	activeKey := ActiveSessionKey(params.RoomID, params.UserID)
-	results := client.DoMulti(ctx,
-		client.B().Zadd().Key(SessionIndexKey(params.RoomID, params.UserID)).ScoreMember().ScoreMember(float64(now.Unix()), params.SID).Build(),
-		client.B().Get().Key(activeKey).Build(),
-	)
-
-	if len(results) != 2 {
-		r.logAppendCatalogRefreshError(params, resultCountError("append catalog refresh", len(results), 2))
-
-		return
-	}
-
-	err := firstResultError(results...)
-	if err == nil {
-		activeSID, getErr := results[1].ToString()
-		if getErr != nil && !valkey.IsValkeyNil(getErr) {
-			err = fmt.Errorf("decode active session pointer: %w", getErr)
-		} else if getErr == nil && activeSID == params.SID {
-			err = client.Do(ctx, client.B().Expire().Key(activeKey).Seconds(int64(params.TTLSeconds)).Build()).Error()
-		}
-	}
-
-	if err == nil {
-		r.catalogRefreshLast.mark(throttleKey, now, interval)
-
-		return
-	}
-
-	r.logAppendCatalogRefreshError(params, err)
-}
-
-func (r *ValkeyRepository) logAppendCatalogRefreshError(params AppendParams, err error) {
-	r.logAppendPostCommitError("session_append_catalog_refresh_failed", params, err)
-}
-
-func (r *ValkeyRepository) logAppendPostCommitError(event string, params AppendParams, err error) {
-	logger := r.logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-
-	logger.Warn(event,
-		slog.Any("error", err),
-		slog.String("session_id_ref", privacylog.Ref(params.SID)),
-		slog.String("room_id", params.RoomID),
-		slog.String("user_id", privacylog.Ref(params.UserID)),
-	)
-}
-
-func (r *ValkeyRepository) completeExchangeTurns(recentMeta memtypes.RecentMeta, params AppendParams) (memtypes.Turn, memtypes.Turn) {
+func (r *Repository) completeExchangeTurns(recentMeta *memtypes.RecentMeta, params *AppendParams) (memtypes.Turn, memtypes.Turn) {
 	now := r.now()
 	exchangeID := recentMeta.ExchangeSeq + 1
 	userTurnID := recentMeta.TurnSeq + 1
@@ -301,18 +214,4 @@ func (r *ValkeyRepository) completeExchangeTurns(recentMeta memtypes.RecentMeta,
 	}
 
 	return userTurn, assistTurn
-}
-
-func (r *ValkeyRepository) sessionPinned(ctx context.Context, client valkey.Client, sid string) (bool, error) {
-	resp := client.Do(ctx, client.B().Exists().Key(PinnedKey(sid)).Build())
-	if err := resp.Error(); err != nil {
-		return false, fmt.Errorf("load pinned key: %w", err)
-	}
-
-	exists, err := resp.AsInt64()
-	if err != nil {
-		return false, fmt.Errorf("decode pinned key: %w", err)
-	}
-
-	return exists > 0, nil
 }

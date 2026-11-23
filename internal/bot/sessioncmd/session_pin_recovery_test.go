@@ -1,139 +1,76 @@
 package sessioncmd
 
 import (
-	"context"
-	"errors"
 	"testing"
 	"time"
-
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
-type failingPinMetadataRepo struct {
-	stubMetadataRepoForPin
+func TestPinCommandsPreserveContextWhenTransactionFails(t *testing.T) {
+	pool := migrateddb.New(t)
+	catalog := session.NewPGSessionCatalog(pool, time.Hour)
+	repo := session.NewPGMetadataRepo(pool)
 
-	fail bool
-}
-
-func (r *failingPinMetadataRepo) SetPinned(_ context.Context, _ string, pinned bool) error {
-	if r.fail {
-		return errors.New("injected transient PostgreSQL failure")
+	sid, idErr := session.NewSessionID()
+	if idErr != nil {
+		t.Fatal(idErr)
 	}
 
-	r.bySeq.Pinned = pinned
-
-	return nil
-}
-
-func TestUnpinMetadataFailureCanRepinBeforeExpiry(t *testing.T) {
-	testPinFailureRecovery(t, false)
-}
-
-func TestPinRepairsExistingStalePinnedMetadata(t *testing.T) {
-	testPinFailureRecovery(t, true)
-}
-
-func testPinFailureRecovery(t *testing.T, staleMetadata bool) {
-	t.Helper()
-
-	redis := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{redis.Addr()}, DisableCache: true})
-	if err != nil {
+	if err := repo.Upsert(t.Context(), &session.SessionMetadata{SessionID: sid, RoomID: testRoomID, UserID: testUserID, Seq: 1}); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(client.Close)
-
-	catalog := session.NewValkeySessionCatalog(client, time.Minute)
-
-	sid, err := session.NewSessionID()
-	if err != nil {
+	if _, err := pool.Exec(t.Context(), `INSERT INTO session_context_parts(session_id,part,body,expires_at) VALUES ($1,'state','{}',now() + interval '5 minutes')`, sid); err != nil {
 		t.Fatal(err)
 	}
-
-	key := memoryv2.SessionBundleKeys(sid)[0]
-	if err := redis.Set(key, "synthetic session state"); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := catalog.PinSession(t.Context(), sid); err != nil {
-		t.Fatal(err)
-	}
-
-	repo := &failingPinMetadataRepo{fail: true}
-
-	repo.bySeq = &session.SessionMetadata{SessionID: sid, Seq: 1, Pinned: true}
 
 	reply := &collectingReplier{}
-	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo, userLocker: &fakeLocker{}, irisClient: reply, messages: phase5TestMessages(t), sessionMaxPinned: 10})
+	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo, userLocker: &fakeLocker{}, irisClient: reply, messages: phase5TestMessages(t), sessionMaxPinned: 1})
 	controller := Controller{Deps: svc.Deps()}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
-	controller.HandleSessionUnpinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionUnpin, Prompt: "1"})
-	assertSingleReply(t, reply.messages, "session_unavailable")
-
-	if !repo.bySeq.Pinned || redis.TTL(key) != 0 {
-		t.Fatal("failed metadata update must leave the session pinned")
-	}
-
-	if staleMetadata {
-		if err := catalog.UnpinSession(t.Context(), sid); err != nil {
-			t.Fatal(err)
-		}
-	} else {
-		redis.FastForward(2 * time.Minute)
-
-		if !redis.Exists(key) {
-			t.Fatal("failed unpin must preserve the original pinned data")
-		}
-	}
-
-	repo.fail = false
-	reply.messages = nil
-
-	controller.HandleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
-	assertSingleReply(t, reply.messages, "pinned 1")
-	redis.FastForward(2 * time.Minute)
-
-	if !redis.Exists(key) {
-		t.Fatal("confirmed pinned session expired after reconciliation")
-	}
-}
-
-func TestPinMetadataFailureReportsFailureAndConvergesOnRetry(t *testing.T) {
-	catalog := &stubCatalogForPin{}
-	repo := &failingPinMetadataRepo{fail: true}
-
-	repo.bySeq = &session.SessionMetadata{SessionID: "SID-RETRY", Seq: 1}
-
-	reply := &collectingReplier{}
-	svc := newPartialServiceForTest(partialServiceForTest{
-		catalog: catalog, metadataRepo: repo, userLocker: &fakeLocker{},
-		irisClient: reply, messages: phase5TestMessages(t), sessionMaxPinned: 10,
-	})
-	controller := Controller{Deps: svc.Deps()}
-	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID}
-	command := parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"}
-	controller.HandleSessionPinCommand(t.Context(), meta, command)
-	assertSingleReply(t, reply.messages, "session_unavailable")
-
-	if !catalog.pinCalled || repo.bySeq.Pinned {
-		t.Fatal("metadata failure must not be reported as committed")
-	}
-
-	repo.fail = false
-	reply.messages = nil
-
+	command := parse.ParsedCommand{Prompt: "1"}
 	controller.HandleSessionPinCommand(t.Context(), meta, command)
 	assertSingleReply(t, reply.messages, "pinned 1")
 
-	if !repo.bySeq.Pinned {
-		t.Fatal("retry did not reconcile pin metadata")
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE session_context_parts ADD CONSTRAINT test_pin_persistence CHECK (expires_at IS NULL)`); err != nil {
+		t.Fatal(err)
+	}
+
+	reply.messages = nil
+
+	controller.HandleSessionUnpinCommand(t.Context(), meta, command)
+	assertSingleReply(t, reply.messages, "session_unavailable")
+
+	md, idErr := repo.GetBySeq(t.Context(), testRoomID, testUserID, 1)
+	if idErr != nil || !md.Pinned {
+		t.Fatalf("failed unpin changed metadata: %v, %v", md, idErr)
+	}
+
+	var persistent bool
+
+	if err := pool.QueryRow(t.Context(), `SELECT expires_at IS NULL FROM session_context_parts WHERE session_id=$1`, sid).Scan(&persistent); err != nil || !persistent {
+		t.Fatalf("failed unpin changed retention: %v, %v", persistent, err)
+	}
+
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE session_context_parts DROP CONSTRAINT test_pin_persistence`); err != nil {
+		t.Fatal(err)
+	}
+
+	reply.messages = nil
+
+	controller.HandleSessionUnpinCommand(t.Context(), meta, command)
+	assertSingleReply(t, reply.messages, "unpinned 1")
+
+	md, idErr = repo.GetBySeq(t.Context(), testRoomID, testUserID, 1)
+	if idErr != nil || md.Pinned {
+		t.Fatalf("retried unpin did not commit metadata: %v, %v", md, idErr)
+	}
+
+	if err := pool.QueryRow(t.Context(), `SELECT expires_at > now() FROM session_context_parts WHERE session_id=$1`, sid).Scan(&persistent); err != nil || !persistent {
+		t.Fatalf("retried unpin did not restore expiry: %v, %v", persistent, err)
 	}
 }

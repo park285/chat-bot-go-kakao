@@ -27,8 +27,12 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 		return false
 	}
 
-	sources, ok := c.observedImageSources(ctx, meta)
-	if !ok {
+	sources, err := c.observedImageSources(ctx, meta)
+	if err != nil {
+		return c.handleUnavailableDirectSource(ctx, meta, parsed)
+	}
+
+	if len(sources) == 0 {
 		return false
 	}
 
@@ -50,12 +54,23 @@ func (c Controller) HandleIncomingObservedImageCommand(ctx context.Context, meta
 }
 
 func (c Controller) handleObservedDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) bool {
-	sources, ok := c.observedImageSources(ctx, meta)
-	if !ok {
+	sources, err := c.observedImageSources(ctx, meta)
+	if err != nil {
+		return c.handleUnavailableDirectSource(ctx, meta, parsed)
+	}
+
+	if len(sources) == 0 {
 		return false
 	}
 
-	if c.Deps.DrawState.LoadPreviousDrawState(ctx, meta) {
+	hasState, err := c.Deps.DrawState.LoadPreviousDrawState(ctx, meta)
+	if err != nil {
+		c.Deps.Logger.Warn("draw_state_lookup_failed", slog.Any("error", err))
+
+		return c.handleUnavailableDirectSource(ctx, meta, parsed)
+	}
+
+	if hasState {
 		c.Deps.DrawState.HandleDrawImageCommand(ctx, meta, parsed)
 
 		return true
@@ -106,9 +121,9 @@ func (c Controller) RememberObservedSources(ctx context.Context, meta *types.Mes
 	return nil
 }
 
-func (c Controller) observedImageSources(ctx context.Context, meta *types.MessageContext) ([]media.ImageSource, bool) {
+func (c Controller) observedImageSources(ctx context.Context, meta *types.MessageContext) ([]media.ImageSource, error) {
 	if c.Deps.ObservedImages == nil {
-		return nil, false
+		return nil, nil
 	}
 
 	loadCtx, cancel := c.Deps.Runtime.NewDependencyContext(ctx)
@@ -116,23 +131,29 @@ func (c Controller) observedImageSources(ctx context.Context, meta *types.Messag
 
 	sources, ok, err := c.Deps.ObservedImages.GetSources(loadCtx, meta)
 	if err != nil {
-		if !errors.Is(err, observed.ErrAnchorKey) {
-			c.Deps.Logger.Warn("observed_image_lookup_failed",
-				slog.Any("error", err),
-				slog.String("room_ref", privacylog.Ref(meta.RoomID)),
-				slog.String("thread_id_ref", privacylog.Ref(meta.ThreadID)),
-				slog.String("chat_log_id_ref", privacylog.Ref(meta.ChatLogID)),
-				slog.String("user_id_ref", privacylog.Ref(meta.UserID)),
-				slog.Bool("thread_from_chat_log_graft", meta.ThreadFromChatLogGraft),
-			)
+		if errors.Is(err, observed.ErrAnchorKey) {
+			return nil, nil
 		}
 
-		return nil, false
+		c.Deps.Logger.Warn("observed_image_lookup_failed",
+			slog.Any("error", err),
+			slog.String("room_ref", privacylog.Ref(meta.RoomID)),
+			slog.String("thread_id_ref", privacylog.Ref(meta.ThreadID)),
+			slog.String("chat_log_id_ref", privacylog.Ref(meta.ChatLogID)),
+			slog.String("user_id_ref", privacylog.Ref(meta.UserID)),
+			slog.Bool("thread_from_chat_log_graft", meta.ThreadFromChatLogGraft),
+		)
+
+		return nil, fmt.Errorf("load observed image sources: %w", err)
 	}
 
-	if !ok || !validVisionSources(sources) {
-		return nil, false
+	if !ok {
+		return nil, nil
 	}
 
-	return media.CloneImageSources(sources), true
+	if !validVisionSources(sources) {
+		return nil, media.ErrInvalidImageSource
+	}
+
+	return sources, nil
 }

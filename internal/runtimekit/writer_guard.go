@@ -2,33 +2,38 @@ package runtimekit
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/panicguard"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
 
 var (
-	ErrWriterGuardHeld = errors.New("valkey writer guard already held")
-	ErrWriterGuardLost = errors.New("valkey writer guard lost")
+	ErrWriterGuardHeld     = errors.New("postgres writer guard already held")
+	ErrWriterGuardLost     = errors.New("postgres writer guard lost")
+	errWriterGuardDatabase = errors.New("writer lease database unavailable")
 )
 
 const (
-	defaultWriterGuardKey        = "chatbot:writer-guard"
 	defaultWriterGuardTTL        = 30 * time.Second
 	writerGuardRenewMaxAttempts  = 3
 	writerGuardRenewRetryDivisor = 12
 )
 
-type ValkeyWriterGuard struct {
-	client valkey.Client
-	key    string
+type leaseExecutor interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+type WriterGuard struct {
+	client leaseExecutor
 	token  string
 	ttl    time.Duration
 
@@ -45,38 +50,42 @@ type ValkeyWriterGuard struct {
 	leaseDeadline time.Time
 }
 
-func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, token string, ttl time.Duration) (*ValkeyWriterGuard, error) {
-	if client == nil {
-		return nil, errors.New("valkey writer guard client unavailable")
+func AcquireWriterGuard(ctx context.Context, pool *pgxpool.Pool, ttl time.Duration) (*WriterGuard, error) {
+	if pool == nil {
+		return nil, errors.New("writer guard database unavailable")
 	}
 
-	if key == "" {
-		key = defaultWriterGuardKey
-	}
-
-	if token == "" {
-		token = defaultWriterGuardToken()
-	}
-
-	if ttl <= 0 {
+	if ttl == 0 {
 		ttl = defaultWriterGuardTTL
 	}
 
+	ttl = ttl.Truncate(time.Millisecond)
+	if ttl < time.Millisecond {
+		return nil, errors.New("writer guard ttl below one millisecond")
+	}
+
+	token := rand.Text()
 	acquireStartedAt := time.Now()
-	resp := client.Do(ctx, client.B().Set().Key(key).Value(token).Nx().Px(ttl).Build())
+	acquireCtx, release := context.WithDeadline(pgxdb.WithControlAcquire(ctx), acquireStartedAt.Add(ttl))
 
-	if err := resp.Error(); err != nil {
-		if valkey.IsValkeyNil(err) {
-			return nil, ErrWriterGuardHeld
-		}
+	defer release()
 
-		return nil, fmt.Errorf("acquire valkey writer guard: %w", err)
+	tag, err := pool.Exec(acquireCtx, acquireWriterLeaseSQL, token, ttl.Milliseconds())
+	if err != nil {
+		return nil, errors.Join(errWriterGuardDatabase, acquireCtx.Err())
+	}
+
+	if tag.RowsAffected() != 1 {
+		return nil, ErrWriterGuardHeld
+	}
+
+	if !time.Now().Before(acquireStartedAt.Add(ttl)) {
+		return nil, ErrWriterGuardLost
 	}
 
 	loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	guard := &ValkeyWriterGuard{
-		client:        client,
-		key:           key,
+	guard := &WriterGuard{
+		client:        pool,
 		token:         token,
 		ttl:           ttl,
 		stop:          make(chan struct{}),
@@ -86,25 +95,30 @@ func AcquireValkeyWriterGuard(ctx context.Context, client valkey.Client, key, to
 		leaseDeadline: acquireStartedAt.Add(ttl),
 	}
 
-	go panicguard.Run(nil, goroutinelog.Contract, "valkey_writer_guard_renew", func() {
-		guard.renewLoop(loopCtx)
+	go panicguard.Run(nil, goroutinelog.Contract, "postgres_writer_guard_renew", func() {
+		guard.renewLoop(loopCtx, acquireStartedAt.Add(ttl/3))
 	})
 
 	return guard, nil
 }
 
-func (g *ValkeyWriterGuard) Err() error {
-	if g == nil {
-		return nil
+func (g *WriterGuard) Err() error {
+	if g == nil || g.client == nil {
+		return ErrWriterGuardLost
 	}
 
 	g.errMu.Lock()
 	defer g.errMu.Unlock()
 
+	if g.err == nil && !time.Now().Before(g.leaseDeadline) {
+		g.err = ErrWriterGuardLost
+		g.lostOnce.Do(func() { close(g.lost) })
+	}
+
 	return g.err
 }
 
-func (g *ValkeyWriterGuard) Lost() <-chan struct{} {
+func (g *WriterGuard) Lost() <-chan struct{} {
 	if g == nil {
 		return nil
 	}
@@ -112,7 +126,7 @@ func (g *ValkeyWriterGuard) Lost() <-chan struct{} {
 	return g.lost
 }
 
-func (g *ValkeyWriterGuard) Done() <-chan struct{} {
+func (g *WriterGuard) Done() <-chan struct{} {
 	if g == nil {
 		return nil
 	}
@@ -120,7 +134,7 @@ func (g *ValkeyWriterGuard) Done() <-chan struct{} {
 	return g.done
 }
 
-func (g *ValkeyWriterGuard) CloseContext(ctx context.Context) error {
+func (g *WriterGuard) CloseContext(ctx context.Context) error {
 	if g == nil || g.client == nil {
 		return nil
 	}
@@ -141,14 +155,17 @@ func (g *ValkeyWriterGuard) CloseContext(ctx context.Context) error {
 		}
 	}
 
-	if err := g.client.Do(ctx, g.client.B().Delifeq().Key(g.key).Value(g.token).Build()).Error(); err != nil {
-		return fmt.Errorf("delete writer guard: %w", err)
+	releaseCtx, cancel := context.WithTimeout(pgxdb.WithControlAcquire(ctx), g.ttl)
+	defer cancel()
+
+	if _, err := g.client.Exec(releaseCtx, releaseWriterLeaseSQL, g.token); err != nil {
+		return errors.Join(errWriterGuardDatabase, releaseCtx.Err())
 	}
 
 	return nil
 }
 
-func (g *ValkeyWriterGuard) recordLoss(err error) {
+func (g *WriterGuard) recordLoss(err error) {
 	if g == nil || err == nil {
 		return
 	}
@@ -164,13 +181,4 @@ func (g *ValkeyWriterGuard) recordLoss(err error) {
 	g.lostOnce.Do(func() {
 		close(g.lost)
 	})
-}
-
-func defaultWriterGuardToken() string {
-	hostname, err := os.Hostname()
-	if err != nil || hostname == "" {
-		hostname = "unknown-host"
-	}
-
-	return fmt.Sprintf("%s:%d:%d", hostname, os.Getpid(), time.Now().UTC().UnixNano())
 }

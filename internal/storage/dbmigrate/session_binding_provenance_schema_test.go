@@ -63,7 +63,7 @@ func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t 
 		t.Fatal(err)
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(ctx, pool); err != nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(ctx, pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after 0032 reapply error = %v", err)
 	}
 }

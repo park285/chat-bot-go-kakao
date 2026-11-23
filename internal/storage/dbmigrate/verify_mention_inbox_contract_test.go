@@ -22,7 +22,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxIndex(t *testing.T) {
 		t.Fatalf("drop mention inbox index: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing index failure")
 	}
@@ -50,7 +50,7 @@ func TestVerifyRequiredSchemaDetectsAlteredMentionInboxIndexContract(t *testing.
 		t.Fatalf("replace mention inbox index with altered contract: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want altered index contract failure")
 	}
@@ -77,7 +77,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionDigestFirstAttemptTrigger(t *t
 		t.Fatalf("drop mention digest first attempt trigger: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing trigger failure")
 	}

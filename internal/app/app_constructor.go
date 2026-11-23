@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgstore"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
@@ -38,7 +40,6 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	app.runtimeCancel = cancel
 	app.runtimeErrors = make(chan error, 5)
-	app.startWriterGuardMonitor(app.runtimeErrors)
 
 	if err := app.initialize(workCtx, cfg); err != nil {
 		cancel()
@@ -56,9 +57,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 }
 
 func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
-	logger, metrics, valkeyClient := a.logger, a.metrics, a.valkeyClient
+	logger, metrics := a.logger, a.metrics
 
-	bundle, err := prepareBotInit(ctx, cfg, logger, valkeyClient)
+	bundle, err := prepareBotInit(ctx, cfg, logger)
 	if err != nil {
 		return fmt.Errorf("prepare bot init: %w", err)
 	}
@@ -66,6 +67,10 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 	a.sessionStore = bundle.sessionStore
 	a.metadataPool = bundle.metadataPool
 	a.quotaPool = bundle.quotaPool
+
+	if authorityErr := a.acquireStateAuthority(ctx, cfg, bundle.metadataPool); authorityErr != nil {
+		return authorityErr
+	}
 
 	botRuntime, err := buildBotRuntime(ctx, bundle.toBotBuildInput(a))
 
@@ -90,14 +95,9 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 
 	a.webhookInbox = inboxRuntime
 
-	wh, err := buildIrisDurableWebhookHandler(ctx, logger, metrics, valkeyClient, cfg, inboxRuntime)
-	if err != nil {
-		return fmt.Errorf("create iris webhook handler: %w", err)
+	if webhookErr := a.initializeWebhook(ctx, cfg, bundle.metadataPool, inboxRuntime); webhookErr != nil {
+		return webhookErr
 	}
-
-	a.webhook = wh
-
-	bindWebhookSignatureDiagnostics(metrics, wh)
 
 	workerRegistry, checker, err := buildStackWorkerRegistry(cfg, botRuntime.Service, bundle.sessionStore, inboxRuntime)
 	if err != nil {
@@ -114,7 +114,43 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 	a.startedAt = time.Now().UTC()
 	a.sessionTargets = botRuntime.Service.SessionTargets()
 	a.workerRegistry = workerRegistry
-	startAppBackgroundLoops(ctx, a, bundle, checker, mentionPrune)
+	startAppBackgroundLoops(ctx, a, checker, mentionPrune)
+
+	return nil
+}
+
+func (a *App) acquireStateAuthority(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool) error {
+	if err := requireStateCutover(ctx, pool); err != nil {
+		return err
+	}
+
+	guard, err := runtimekit.AcquireWriterGuard(ctx, pool, 0)
+	if err != nil {
+		return fmt.Errorf("acquire writer lease: %w", err)
+	}
+
+	a.writerGuard = guard
+	a.startWriterGuardMonitor(a.runtimeErrors)
+
+	a.adminAudit = audit.NewPostgresAuditLog(pool, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
+
+	return nil
+}
+
+func (a *App) initializeWebhook(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, inbox *webhookinbox.Runtime) error {
+	nonce, err := pgstore.New(pool, pgstore.Options{Scope: webhookinbox.Scope})
+	if err != nil {
+		return fmt.Errorf("create webhook nonce store: %w", err)
+	}
+
+	wh, err := buildIrisDurableWebhookHandler(ctx, a.logger, a.metrics, webhookReplayStore{nonce}, cfg, inbox)
+	if err != nil {
+		return fmt.Errorf("create iris webhook handler: %w", err)
+	}
+
+	a.webhook = wh
+
+	bindWebhookSignatureDiagnostics(a.metrics, wh)
 
 	return nil
 }
@@ -122,10 +158,9 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 func newBootstrappedApp(cfg *config.Config, runtime *runtimekit.RuntimeBootstrap) *App {
 	return &App{
 		cfg: cfg, logger: runtime.Logger, logCloser: runtime.LogCloser, metrics: runtime.Metrics,
-		valkeyClient: runtime.ValkeyClient, writerGuard: runtime.WriterGuard,
+		valkeyClient:    runtime.ValkeyClient,
 		readyCache:      runtimekit.NewReadyStatusCache(cfg.ReadyCacheTTL),
 		adminAuthorizer: newAdminAuthorizer(cfg),
-		adminAudit:      audit.NewValkeyAuditLog(runtime.ValkeyClient, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention),
 	}
 }
 
@@ -138,14 +173,13 @@ func bindAppMetrics(metrics *observability.Metrics, registry *workercontract.Reg
 func startAppBackgroundLoops(
 	ctx context.Context,
 	app *App,
-	bundle botInitBundle,
 	checker *workercontract.ProfileFileChecker,
 	mentionPrune mentioninbox.PruneLoop,
 ) {
-	cfg, logger, metrics := app.cfg, app.logger, app.metrics
+	logger := app.logger
 
 	app.workerProfileLoop = startBackgroundLoop(ctx, logger, "worker_profile_checker", checker.Run)
-	startGhostPruneLoopIfEnabled(ctx, app, cfg, bundle.sessionCatalog, bundle.metadataRepo, logger, metrics)
+	app.statePrune = startBackgroundLoop(ctx, logger, "state_expiry", app.pruneExpiredState)
 	app.startReadyCacheWarmer(ctx)
 	app.startValkeySampler(ctx)
 

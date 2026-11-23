@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/retry"
-	"github.com/valkey-io/valkey-go"
 )
 
-func (g *ValkeyWriterGuard) renewLoop(loopCtx context.Context) {
+func (g *WriterGuard) renewLoop(loopCtx context.Context, firstRenewal time.Time) {
 	defer close(g.done)
 
 	defer func() {
@@ -26,18 +26,20 @@ func (g *ValkeyWriterGuard) renewLoop(loopCtx context.Context) {
 		interval = time.Second
 	}
 
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+	next := time.NewTimer(time.Until(firstRenewal))
+	defer next.Stop()
 
 	for {
 		select {
-		case <-ticker.C:
+		case <-next.C:
+			next.Reset(interval)
+
 			if err := g.renew(loopCtx); err != nil {
 				if errors.Is(err, context.Canceled) && loopCtx.Err() != nil {
 					return
 				}
 
-				g.recordLoss(err)
+				g.recordLoss(errors.Join(ErrWriterGuardLost, err))
 
 				return
 			}
@@ -47,7 +49,7 @@ func (g *ValkeyWriterGuard) renewLoop(loopCtx context.Context) {
 	}
 }
 
-func (g *ValkeyWriterGuard) renew(ctx context.Context) error {
+func (g *WriterGuard) renew(ctx context.Context) error {
 	g.renewMu.Lock()
 	defer g.renewMu.Unlock()
 
@@ -66,7 +68,7 @@ func (g *ValkeyWriterGuard) renew(ctx context.Context) error {
 }
 
 type writerGuardRenewRetry struct {
-	guard   *ValkeyWriterGuard
+	guard   *WriterGuard
 	waitErr error
 }
 
@@ -114,7 +116,14 @@ func (s *writerGuardRenewRetry) attempt(ctx context.Context) error {
 	cancel()
 
 	if renewErr != nil {
-		return fmt.Errorf("renew writer guard key attempt: %w", renewErr)
+		return fmt.Errorf("renew writer lease attempt: %w", renewErr)
+	}
+
+	s.guard.errMu.Lock()
+	defer s.guard.errMu.Unlock()
+
+	if s.guard.err != nil {
+		return s.guard.err
 	}
 
 	if !time.Now().Before(s.guard.leaseDeadline) {
@@ -126,14 +135,14 @@ func (s *writerGuardRenewRetry) attempt(ctx context.Context) error {
 	return nil
 }
 
-func (g *ValkeyWriterGuard) renewOwned(ctx context.Context) error {
-	err := g.client.Do(ctx, g.client.B().Set().Key(g.key).Value(g.token).Ifeq(g.token).Px(g.ttl).Build()).Error()
-	if valkey.IsValkeyNil(err) {
-		return fmt.Errorf("extend writer guard ttl: %w", ErrWriterGuardLost)
+func (g *WriterGuard) renewOwned(ctx context.Context) error {
+	tag, err := g.client.Exec(pgxdb.WithControlAcquire(ctx), renewWriterLeaseSQL, g.token, g.ttl.Milliseconds())
+	if err != nil {
+		return errors.Join(errWriterGuardDatabase, ctx.Err())
 	}
 
-	if err != nil {
-		return fmt.Errorf("extend writer guard ttl: %w", err)
+	if tag.RowsAffected() != 1 {
+		return ErrWriterGuardLost
 	}
 
 	return nil

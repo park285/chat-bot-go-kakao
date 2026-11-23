@@ -24,7 +24,7 @@ func TestQuestionStatusMigrationReappliesAndSchemaVerificationDetectsMissingInde
 				t.Fatalf("drop index: %v", err)
 			}
 
-			err := dbmigrate.VerifyRequiredSchema(ctx, pool)
+			err := dbmigrate.VerifyBaselineSchemaForTest(ctx, pool)
 			if err == nil || !strings.Contains(err.Error(), index) {
 				t.Fatalf("VerifyRequiredSchema() error = %v, want missing %s", err, index)
 			}
@@ -46,7 +46,7 @@ func TestQuestionReplyOutboxSchemaVerificationDetectsMissingExactPayloadColumn(t
 		t.Fatalf("drop client_request_id: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil || !strings.Contains(err.Error(), "exact payload") {
 		t.Fatalf("VerifyRequiredSchema() error = %v, want exact payload failure", err)
 	}
@@ -73,7 +73,7 @@ func TestQuestionStatusSchemaVerificationDetectsMissingUsageConstraints(t *testi
 				t.Fatalf("drop constraint: %v", err)
 			}
 
-			err := dbmigrate.VerifyRequiredSchema(ctx, pool)
+			err := dbmigrate.VerifyBaselineSchemaForTest(ctx, pool)
 			if err == nil || !strings.Contains(err.Error(), constraint) {
 				t.Fatalf("VerifyRequiredSchema() error = %v, want missing %s", err, constraint)
 			}

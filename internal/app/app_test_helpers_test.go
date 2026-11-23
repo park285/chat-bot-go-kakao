@@ -30,7 +30,7 @@ func newReadyStatusCache() *runtimekit.ReadyStatusCache {
 
 func withAdminAccess(app *App) *App {
 	app.adminAuthorizer = newAdminAuthorizer(app.cfg)
-	app.adminAudit = audit.NewValkeyAuditLog(app.valkeyClient, app.cfg.AdminAuditMaxEntries, app.cfg.AdminAuditRetention)
+	app.adminAudit = audit.NewPostgresAuditLog(app.metadataPool, app.cfg.AdminAuditMaxEntries, app.cfg.AdminAuditRetention)
 
 	return app
 }
@@ -259,7 +259,7 @@ func newBotHTTPTransportConfig(paths repoFilePaths) *config.Config {
 		MentionInboxRetention:       30 * 24 * time.Hour,
 		MentionInboxPruneInterval:   24 * time.Hour,
 		MentionInboxPruneBatchSize:  500,
-		Session:                     config.SessionConfig{AppendTimeout: 3 * time.Second, MaxCount: 50, MaxPinned: 10, MaxListSize: 20},
+		Session:                     config.SessionConfig{TTL: 24 * time.Hour, AppendTimeout: 3 * time.Second, MaxCount: 50, MaxPinned: 10, MaxListSize: 20},
 		MessagesPath:                paths.messagesPath,
 		PromptsPath:                 paths.promptsPath,
 		PersonasPath:                paths.personasPath,
@@ -297,9 +297,32 @@ func newBuildBotRuntimeTestSetup(t *testing.T) buildBotRuntimeTestSetup {
 		cfg:          cfg,
 		msgProvider:  msgProvider,
 		promptStore:  promptStore,
-		sessionStore: session.NewStore(valkeyEnv.client, time.Hour),
 		valkeyClient: valkeyEnv.client,
 	}
+}
+
+func newTestSessionID(t *testing.T) string {
+	t.Helper()
+
+	id, err := session.NewSessionID()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return id
+}
+
+func newUnavailableTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+
+	pool, err := pgxpool.New(t.Context(), testUnavailablePostgresURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(pool.Close)
+
+	return pool
 }
 
 func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
@@ -307,27 +330,33 @@ func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 
 	setup := newBuildBotRuntimeTestSetup(t)
 
-	quotaPool, err := pgxpool.New(t.Context(), testUnavailablePostgresURL)
-	if err != nil {
-		t.Fatalf("pgxpool.New() error = %v", err)
-	}
-
-	t.Cleanup(quotaPool.Close)
+	pool := newUnavailableTestPool(t)
+	store := session.NewStore(pool, setup.cfg.Session.TTL)
 
 	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
 		Cfg:          setup.cfg,
 		Logger:       slog.New(slog.DiscardHandler),
 		Metrics:      observability.NewMetrics(),
-		QuotaPool:    quotaPool,
+		QuotaPool:    pool,
 		ValkeyClient: setup.valkeyClient,
-		SessionStore: setup.sessionStore,
-		Catalog:      session.NewValkeySessionCatalog(setup.valkeyClient, time.Hour),
+		SessionStore: store,
+		MetadataPool: pool,
+		MetadataRepo: session.NewPGMetadataRepo(pool),
+		Catalog:      session.NewPGSessionCatalog(pool, setup.cfg.Session.TTL),
 		MsgProvider:  setup.msgProvider,
 		PromptStore:  setup.promptStore,
 	})
 	if err != nil {
 		t.Fatalf("buildBotRuntime() error = %v", err)
 	}
+
+	app := &App{cfg: setup.cfg, botCloser: runtime.Service, analytics: runtime.Analytics, irisClient: runtime.IrisClient, sessionStore: store}
+
+	t.Cleanup(func() {
+		if err := app.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
 
 	return runtime
 }

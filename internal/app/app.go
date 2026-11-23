@@ -44,15 +44,15 @@ type App struct {
 	irisReady         irisReadyState
 	irisClient        appIrisClient
 	valkeyClient      valkey.Client
-	writerGuard       *runtimekit.ValkeyWriterGuard
+	writerGuard       *runtimekit.WriterGuard
 	quotaPool         *pgxpool.Pool
 	metadataPool      *pgxpool.Pool
 	workerRegistry    *workercontract.Registry
 	workerProfileLoop *backgroundLoop
 	adminAuthorizer   *admin.Authorizer
-	adminAudit        *audit.ValkeyAuditLog
+	adminAudit        *audit.PostgresAuditLog
 
-	ghostPrune     *backgroundLoop
+	statePrune     *backgroundLoop
 	readyWarmer    *backgroundLoop
 	valkeySampler  *backgroundLoop
 	mentionPrune   *backgroundLoop

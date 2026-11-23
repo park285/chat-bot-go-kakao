@@ -7,11 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
 func storeURL(ctx context.Context, store Repository, meta *types.MessageContext) error {
@@ -51,12 +49,10 @@ type observedStoreHarness struct {
 	setCapacity func(int)
 }
 
-func newValkeyObservedHarness(t *testing.T) observedStoreHarness {
+func newPostgresObservedHarness(t *testing.T) observedStoreHarness {
 	t.Helper()
 
-	client := newMiniValkeyClient(t, miniredis.RunT(t))
-
-	store := NewValkeyStore(client, TTL, nil)
+	store := NewPostgresStore(migrateddb.New(t), TTL)
 	now := time.Date(2026, time.April, 29, 0, 0, 0, 0, time.UTC)
 
 	store.SetNow(func() time.Time { return now })
@@ -238,23 +234,7 @@ func assertObservedDelayedReplyWindow(t *testing.T, newStore func(t *testing.T) 
 	}
 }
 
-func TestValkeyObservedStoreContract(t *testing.T) {
+func TestPostgresObservedStoreContract(t *testing.T) {
 	t.Parallel()
-	runObservedStoreContract(t, newValkeyObservedHarness)
-}
-
-func newMiniValkeyClient(t *testing.T, server *miniredis.Miniredis) valkey.Client {
-	t.Helper()
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	t.Cleanup(client.Close)
-
-	return client
+	runObservedStoreContract(t, newPostgresObservedHarness)
 }

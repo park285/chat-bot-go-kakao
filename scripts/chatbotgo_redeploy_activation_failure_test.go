@@ -56,7 +56,7 @@ func TestChatbotgoRedeployFlowReportsUnconfirmedActivationHold(t *testing.T) {
 	t.Parallel()
 
 	f := newChatbotgoFlowFixture(t)
-	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage,
+	output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, "--fresh-install"}, "FAKE_BOT_ID="+chatbotgoFlowNewImage,
 		"FAKE_FAIL_UNIT="+chatbotgoFlowBotService, "FAKE_FAIL_ACTIVE_BOT_STOP=1")
 	f.assertNoSecretExposure(t, output)
 

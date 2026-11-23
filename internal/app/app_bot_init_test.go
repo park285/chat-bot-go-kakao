@@ -7,16 +7,13 @@ import (
 )
 
 func TestPrepareBotInitRequiresDatabaseStorage(t *testing.T) {
-	valkeyEnv := newTestValkeyClient(t)
-	t.Cleanup(valkeyEnv.cleanup)
-
 	dir := t.TempDir()
 	paths := writeRepoFiles(t, dir)
 	t.Chdir(dir)
 
 	cfg := newBotHTTPTransportConfig(paths)
 
-	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler), valkeyEnv.client)
+	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler))
 	if err == nil {
 		t.Fatal("prepareBotInit() error = nil, want database storage failure")
 	}

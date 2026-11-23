@@ -152,17 +152,29 @@ func verifyInstalledRuntime(ctx context.Context) (err error) {
 		return errors.New("installed runtime frontend TLS identity rejected")
 	}
 
-	err = pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		var verified bool
-
-		if scanErr := tx.QueryRow(ctx, installedRuntimeSQL).Scan(&verified); scanErr != nil || !verified {
-			return errors.New("installed runtime backend identity rejected")
-		}
-
-		return nil
-	})
-	if err != nil {
+	if verifyErr := verifyReadOnlyRuntimeBackend(ctx, conn); verifyErr != nil {
 		return errors.New("installed runtime read-only backend verification failed")
+	}
+
+	return nil
+}
+
+func verifyReadOnlyRuntimeBackend(ctx context.Context, conn *pgx.Conn) (err error) {
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("begin read-only runtime verification: %w", err)
+	}
+
+	defer pgxdb.RollbackDeferred(ctx, tx, &err)
+
+	var verified bool
+
+	if err = tx.QueryRow(ctx, installedRuntimeSQL).Scan(&verified); err != nil || !verified {
+		return errors.New("installed runtime backend identity rejected")
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit read-only runtime verification: %w", err)
 	}
 
 	return nil

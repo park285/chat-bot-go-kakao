@@ -7,21 +7,10 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/kapu/chat-bot-go-kakao/scripts/migrations"
 )
 
 type Queryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}
-
-func VerifyRequiredSchema(ctx context.Context, db Queryer) error {
-	r, err := loadRelease(migrations.FS, queryFS)
-	if err != nil {
-		return err
-	}
-
-	return r.verifyRequired(ctx, db, len(r.names))
 }
 
 func (r release) verifyRequired(ctx context.Context, db Queryer, through int) error {

@@ -79,18 +79,11 @@ func TestRuntimePoolRejectsShadowPreferences(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg := &config.Config{DatabaseMaxOpenConns: 2, DatabaseQuotaMaxOpenConns: 2}
+	cfg := &config.Config{
+		DatabaseMaxOpenConns: 2, DatabaseQuotaMaxOpenConns: 2,
+		DatabaseConnMaxLifetime: time.Hour, DatabaseConnMaxIdleTime: time.Minute,
+	}
 	logger := slog.New(slog.DiscardHandler)
-
-	if pool, _, err := openVerifiedMetadataRepo(ctx, dsn, cfg, logger); err == nil {
-		pool.Close()
-		t.Fatal("metadata pool accepted shadow schema")
-	}
-
-	if pool, err := openQuotaPool(ctx, dsn, cfg, logger); err == nil {
-		pool.Close()
-		t.Fatal("quota pool accepted shadow schema")
-	}
 
 	u, err := url.Parse(dsn)
 	if err != nil {
@@ -98,6 +91,20 @@ func TestRuntimePoolRejectsShadowPreferences(t *testing.T) {
 	}
 
 	params := u.Query()
+	params.Set("search_path", shadow+",public")
+
+	u.RawQuery = params.Encode()
+
+	if pool, _, openErr := openVerifiedMetadataRepo(ctx, u.String(), cfg, logger); openErr == nil {
+		pool.Close()
+		t.Fatal("metadata pool accepted shadow schema")
+	}
+
+	if pool, openErr := openQuotaPool(ctx, u.String(), cfg, logger); openErr == nil {
+		pool.Close()
+		t.Fatal("quota pool accepted shadow schema")
+	}
+
 	params.Set("search_path", "public,pg_temp")
 
 	u.RawQuery = params.Encode()

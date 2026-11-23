@@ -2,116 +2,167 @@ package memoryv2
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
-	"fmt"
-	"strings"
 
-	"github.com/valkey-io/valkey-go"
+	"github.com/jackc/pgx/v5"
 
-	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 var errUnsupportedSessionMemorySnapshot = errors.New("unsupported session memory snapshot")
 
-func (r *ValkeyRepository) Load(ctx context.Context, sid string) (memtypes.Snapshot, error) {
-	client, err := r.clientOrError()
+func (r *Repository) Load(ctx context.Context, sid string) (memtypes.Snapshot, error) {
+	if r == nil || r.pool == nil {
+		return memtypes.Snapshot{}, errRepositoryUnavailable
+	}
+
+	rows, err := r.pool.Query(ctx, loadSessionContextSQL, sid)
 	if err != nil {
-		return memtypes.Snapshot{}, fmt.Errorf("load repository client: %w", err)
+		return memtypes.Snapshot{}, contextDBError(err)
 	}
+	defer rows.Close()
 
-	stateResp, metaResp, recentResp, recentMetaResp, err := r.loadSnapshotResponses(ctx, client, sid)
-	if err != nil {
-		return memtypes.Snapshot{}, fmt.Errorf("load session memory responses: %w", err)
-	}
+	snap := snapshotRead{SID: sid}
 
-	loadErr := firstResultError(stateResp, metaResp, recentResp, recentMetaResp)
-	if loadErr != nil {
-		return memtypes.Snapshot{}, fmt.Errorf("load session memory bundle: %w", loadErr)
-	}
+	for rows.Next() {
+		var (
+			part    string
+			body    []byte
+			ordinal int64
+		)
 
-	recentValues, err := recentResp.AsStrSlice()
-	if err != nil && !valkey.IsValkeyNil(err) {
-		return memtypes.Snapshot{}, fmt.Errorf("decode recent list: %w", err)
-	}
-
-	stateRaw, err := stateResp.ToString()
-	if err != nil && !valkey.IsValkeyNil(err) {
-		return memtypes.Snapshot{}, fmt.Errorf("decode state json: %w", err)
-	}
-
-	recentMetaValues, err := recentMetaResp.AsStrMap()
-	if err != nil && !valkey.IsValkeyNil(err) {
-		return memtypes.Snapshot{}, fmt.Errorf("decode recent meta hash: %w", err)
-	}
-
-	if strings.TrimSpace(stateRaw) == "" && len(recentMetaValues) > 0 {
-		snapshot, decodeErr := decodeV2RecentOnlySnapshot(sid, recentValues, recentMetaValues)
-		if decodeErr != nil {
-			return memtypes.Snapshot{}, fmt.Errorf("decode v2 recent-only snapshot: %w", decodeErr)
+		if err := rows.Scan(&part, &body, &ordinal); err != nil {
+			return memtypes.Snapshot{}, contextDBError(err)
 		}
 
-		return snapshot, nil
+		if err := snap.accept(part, body, ordinal); err != nil {
+			return memtypes.Snapshot{}, err
+		}
 	}
 
-	if len(recentValues) == 0 && strings.TrimSpace(stateRaw) == "" {
-		return memtypes.Snapshot{SID: sid}, nil
+	if err := rows.Err(); err != nil {
+		return memtypes.Snapshot{}, contextDBError(err)
 	}
 
-	if strings.TrimSpace(stateRaw) == "" {
+	if !snap.valid() {
 		return memtypes.Snapshot{}, errUnsupportedSessionMemorySnapshot
 	}
 
-	snapshot, decodeErr := decodeSnapshot(sid, stateRaw, metaResp, recentValues, recentMetaResp)
-	if decodeErr != nil {
-		return memtypes.Snapshot{}, fmt.Errorf("decode full snapshot: %w", decodeErr)
+	if snap.recentMeta && snap.compactParts == 0 {
+		snap.State.SchemaVersion = 1
 	}
 
-	return snapshot, nil
+	return snap.Snapshot, nil
 }
 
-func (r *ValkeyRepository) LoadRecentMeta(ctx context.Context, sid string) (memtypes.RecentMeta, error) {
-	client, err := r.clientOrError()
-	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("load recent meta repository client: %w", err)
-	}
+type snapshotRead struct {
+	memtypes.Snapshot
 
-	resp := client.Do(ctx, client.B().Hgetall().Key(RecentMetaKey(sid)).Build())
-	if respErr := resp.Error(); respErr != nil && !valkey.IsValkeyNil(respErr) {
-		return memtypes.RecentMeta{}, fmt.Errorf("load recent meta hash: %w", respErr)
-	}
-
-	meta, err := decodeRecentMeta(resp)
-	if err != nil {
-		return memtypes.RecentMeta{}, fmt.Errorf("decode recent meta hash: %w", err)
-	}
-
-	return meta, nil
+	tail         turnWindow
+	compactParts int
+	recentMeta   bool
 }
 
-func (r *ValkeyRepository) loadSnapshotResponses(ctx context.Context, client valkey.Client, sid string) (valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult, valkey.ValkeyResult, error) {
-	results := client.DoMulti(ctx,
-		client.B().Get().Key(StateKey(sid)).Build(),
-		client.B().Hgetall().Key(MetaKey(sid)).Build(),
-		client.B().Lrange().Key(RecentKey(sid)).Start(0).Stop(-1).Build(),
-		client.B().Hgetall().Key(RecentMetaKey(sid)).Build(),
-	)
-	if len(results) != 4 {
-		return valkey.ValkeyResult{}, valkey.ValkeyResult{}, valkey.ValkeyResult{}, valkey.ValkeyResult{}, fmt.Errorf("validate load snapshot responses: %w", resultCountError("load snapshot", len(results), 4))
-	}
+func (s *snapshotRead) accept(part string, body []byte, ordinal int64) error {
+	var decodeErr error
 
-	return results[0], results[1], results[2], results[3], nil
-}
+	switch part {
+	case "tombstone":
+		return errContextOwner
+	case "state":
+		s.compactParts++
 
-func resultCountError(operation string, got, want int) error {
-	return fmt.Errorf("%s result count = %d, want %d", operation, got, want)
-}
+		decodeErr = jsonv2.Unmarshal(body, &s.State, jsonv2.RejectUnknownMembers(true))
 
-func firstResultError(results ...valkey.ValkeyResult) error {
-	for _, result := range results {
-		if err := result.Error(); err != nil && !valkey.IsValkeyNil(err) {
-			return fmt.Errorf("result error: %w", err)
+		if s.State.SchemaVersion != 1 {
+			return errUnsupportedSessionMemorySnapshot
 		}
+	case "meta":
+		s.compactParts++
+
+		decodeErr = jsonv2.Unmarshal(body, &s.StateMeta, jsonv2.RejectUnknownMembers(true))
+	case "segments":
+		s.compactParts++
+	case "recent_meta":
+		s.recentMeta = true
+		decodeErr = jsonv2.Unmarshal(body, &s.RecentMeta, jsonv2.RejectUnknownMembers(true))
+	case "recent":
+		turn, err := s.tail.acceptTurn(body)
+		if err != nil || ordinal != turn.TurnID {
+			return errUnsupportedSessionMemorySnapshot
+		}
+
+		s.Recent = append(s.Recent, turn)
+	}
+
+	if decodeErr != nil {
+		return errUnsupportedSessionMemorySnapshot
 	}
 
 	return nil
+}
+
+func (s *snapshotRead) valid() bool {
+	if !s.recentMeta {
+		return s.tail.turns == 0 && s.compactParts == 0
+	}
+
+	m := &s.RecentMeta
+	if !validRecentCounters(m) || s.tail.turns != m.RecentTurnsExact || s.tail.replay != m.RecentReplayTokensEst {
+		return false
+	}
+
+	first := int64(0)
+
+	if len(s.Recent) > 0 {
+		first = s.Recent[0].TurnID
+	}
+
+	return matchesWindow(m, len(s.Recent) > 0, s.compactParts, first, s.tail.lastTurn) &&
+		s.StateMeta.LastCompactedTurnID == m.TurnSeq-int64(s.tail.turns) &&
+		s.StateMeta.LastCompactedExchangeID == m.ExchangeSeq-int64(s.tail.exchanges)
+}
+
+type contextQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func readMeta[T any](ctx context.Context, db contextQuerier, sid, part string, out *T, locked bool) (bool, error) {
+	var raw []byte
+
+	err := db.QueryRow(ctx, readMetaSQL, sid, part, locked).Scan(&raw)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, contextDBError(err)
+	}
+
+	if err := jsonv2.Unmarshal(raw, out, jsonv2.RejectUnknownMembers(true)); err != nil {
+		return false, errUnsupportedSessionMemorySnapshot
+	}
+
+	return true, nil
+}
+
+func (r *Repository) LoadRecentMeta(ctx context.Context, sid string) (memtypes.RecentMeta, error) {
+	if r == nil || r.pool == nil {
+		return memtypes.RecentMeta{}, errRepositoryUnavailable
+	}
+
+	var meta memtypes.RecentMeta
+
+	present, err := readMeta(ctx, r.pool, sid, "recent_meta", &meta, false)
+	if err != nil {
+		return memtypes.RecentMeta{}, err
+	}
+
+	if present && !validRecentCounters(&meta) {
+		return memtypes.RecentMeta{}, errUnsupportedSessionMemorySnapshot
+	}
+
+	return meta, nil
 }

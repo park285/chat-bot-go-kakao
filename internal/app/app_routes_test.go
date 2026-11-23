@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	jsonv2 "encoding/json/v2"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -120,16 +119,11 @@ func TestRoutesMetricsDisabledWhenConfigured(t *testing.T) {
 func TestRoutesAdminViewerForbiddenForReset(t *testing.T) {
 	t.Parallel()
 
-	valkeyEnv := newTestValkeyClient(t)
-	defer valkeyEnv.cleanup()
-
 	app := withAdminAccess(&App{
-		readyCache:   newReadyStatusCache(),
-		cfg:          &config.Config{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour},
-		webhook:      newTestWebhook(t.Context()),
-		metrics:      observability.NewMetrics(),
-		sessionStore: session.NewStore(valkeyEnv.client, time.Minute),
-		valkeyClient: valkeyEnv.client,
+		readyCache: newReadyStatusCache(),
+		cfg:        &config.Config{AdminEnabled: true, AdminToken: "secret", AdminUserIDs: []string{testViewerUserID}, AdminUserRoles: map[string]string{testViewerUserID: "viewer"}, AdminRateLimit: 10, AdminRateWindow: time.Minute, AdminAuditMaxEntries: 100, AdminAuditRetention: 24 * time.Hour},
+		webhook:    newTestWebhook(t.Context()),
+		metrics:    observability.NewMetrics(),
 	})
 	handler := app.routes()
 
@@ -254,38 +248,37 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 }
 
 func TestRoutesAdminStatusAndCrossRoomManagement(t *testing.T) {
-	t.Parallel()
-
-	valkeyEnv := newTestValkeyClient(t)
-	defer valkeyEnv.cleanup()
-
-	irisReady := newReadyServer(iris.PathReady)
+	irisReady := newReadyServer(t, iris.PathReady)
 	defer irisReady.Close()
 
-	app := withAdminAccess(&App{
-		readyCache:   newReadyStatusCache(),
-		cfg:          adminRoutesTestConfig(),
-		webhook:      newTestWebhook(t.Context()),
-		metrics:      observability.NewMetrics(),
-		startedAt:    time.Date(2026, time.March, 13, 0, 0, 0, 0, time.UTC),
-		sessionStore: session.NewStore(valkeyEnv.client, 24*time.Hour),
-		valkeyClient: valkeyEnv.client,
-		irisClient:   testutil.NewIrisClient(t, irisReady, "ready-token"),
-	})
+	cfg := newLiveStorageAppConfig(t)
 
-	app.sessionTargets = routeSessionTargets{store: app.sessionStore, room: "room-b", thread: "thread-1", user: "user-b"}
+	cfg.IrisBaseURL = irisReady.URL
+	cfg.AdminEnabled = true
+	cfg.AdminToken = "secret"
+	cfg.AdminUserIDs = []string{"admin-1"}
+	cfg.AdminRateLimit = 10
+	cfg.AdminRateWindow = time.Minute
+
+	app, err := New(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testutil.CloseNow(t, "app.Close", func() error { return app.Close(t.Context()) })
 
 	handler := app.routes()
 
 	assertAdminStatusUnauthorized(t, handler)
 	assertAdminStatusReady(t, handler)
 
-	store := app.sessionStore
-	assertAdminSessionFlow(t, handler, store)
+	id := seedRouteSession(t, app, "room-b", "thread-1", "user-b")
+	assertAdminSessionFlow(t, handler, app.sessionStore, id)
 }
 
-func newReadyServer(path string) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func newReadyServer(t *testing.T, path string) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(testutil.WithIrisAuthEpoch(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == path {
 			w.WriteHeader(http.StatusOK)
 
@@ -293,17 +286,16 @@ func newReadyServer(path string) *httptest.Server {
 		}
 
 		http.NotFound(w, r)
-	}))
+	})))
 }
 
 func adminRoutesTestConfig() *config.Config {
 	return &config.Config{
 		Session: config.SessionConfig{
-			TTL:                24 * time.Hour,
-			MaxCount:           50,
-			MaxPinned:          10,
-			MaxListSize:        20,
-			IndexPruneInterval: time.Hour,
+			TTL:         24 * time.Hour,
+			MaxCount:    50,
+			MaxPinned:   10,
+			MaxListSize: 20,
 		},
 
 		MetricsEnabled: true,
@@ -348,18 +340,10 @@ func assertAdminStatusReady(t *testing.T, handler http.Handler) {
 	}
 }
 
-func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.Store) {
+func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.Store, id string) {
 	t.Helper()
 
-	resetReq := adminRequest(t, http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-b","threadId":"thread-1","userId":"user-b"}`))
-	resetRec := httptest.NewRecorder()
-	handler.ServeHTTP(resetRec, resetReq)
-
-	if resetRec.Code != http.StatusOK {
-		t.Fatalf("admin reset = %d body=%q", resetRec.Code, resetRec.Body.String())
-	}
-
-	if err := store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "room-b", "user-b", strings.Repeat("x", 140), "reply", ai.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
+	if err := store.AppendTurnPairIdempotent(t.Context(), id, "room-b", "user-b", strings.Repeat("x", 140), "reply", ai.TokenUsage{}, "", "message:admin-session-flow"); err != nil {
 		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
 	}
 
@@ -369,6 +353,32 @@ func assertAdminSessionFlow(t *testing.T, handler http.Handler, store *session.S
 
 	if sessionsRec.Code != http.StatusOK || !strings.Contains(sessionsRec.Body.String(), `"turnCount":2`) || !strings.Contains(sessionsRec.Body.String(), `"totalCount":2`) || !strings.Contains(sessionsRec.Body.String(), `"truncated":true`) {
 		t.Fatalf("admin sessions = %d body=%q", sessionsRec.Code, sessionsRec.Body.String())
+	}
+
+	resetReq := adminRequest(t, http.MethodPost, "/admin/sessions/reset", strings.NewReader(`{"roomId":"room-b","threadId":"thread-1","userId":"user-b"}`))
+	resetRec := httptest.NewRecorder()
+	handler.ServeHTTP(resetRec, resetReq)
+
+	if resetRec.Code != http.StatusOK {
+		t.Fatalf("admin reset = %d body=%q", resetRec.Code, resetRec.Body.String())
+	}
+
+	loaded, err := store.Load(t.Context(), id)
+	if err != nil || len(loaded.Turns) != 0 {
+		t.Fatalf("persisted turns after admin reset = %d, error = %v", len(loaded.Turns), err)
+	}
+
+	auditRec := httptest.NewRecorder()
+	handler.ServeHTTP(auditRec, adminRequest(t, http.MethodGet, "/admin/audit?limit=1", http.NoBody))
+
+	if auditRec.Code != http.StatusOK {
+		t.Fatalf("admin audit after reset = %d", auditRec.Code)
+	}
+
+	for _, field := range []string{`"action":"session_reset"`, `"roomId":"room-b"`, `"threadId":"thread-1"`, `"userId":"user-b"`} {
+		if !strings.Contains(auditRec.Body.String(), field) {
+			t.Fatalf("admin audit after reset is missing %s", field)
+		}
 	}
 }
 
@@ -383,32 +393,19 @@ func adminRequest(t *testing.T, method, target string, body io.Reader) *http.Req
 	return req
 }
 
-type routeSessionTargets struct {
-	store              *session.Store
-	room, thread, user string
-}
+func seedRouteSession(t *testing.T, app *App, room, thread, user string) string {
+	t.Helper()
 
-func (m routeSessionTargets) Load(ctx context.Context, room, thread, user string) (session.Session, error) {
-	if room != m.room || thread != m.thread || user != m.user {
-		return session.Session{}, nil
+	id := newTestSessionID(t)
+
+	meta := &session.SessionMetadata{SessionID: id, RoomID: room, UserID: user, ThreadID: thread, Seq: 1}
+	if err := session.NewPGMetadataRepo(app.metadataPool).Upsert(t.Context(), meta); err != nil {
+		t.Fatalf("seed managed session metadata: %v", err)
 	}
 
-	loaded, err := m.store.Load(ctx, "route-managed-session")
-	if err != nil {
-		return session.Session{}, fmt.Errorf("load route fixture session: %w", err)
+	if _, err := session.NewPGSessionCatalog(app.metadataPool, app.cfg.Session.TTL).CreateSession(t.Context(), room, user, id); err != nil {
+		t.Fatalf("publish managed session: %v", err)
 	}
 
-	return loaded, nil
-}
-
-func (m routeSessionTargets) Reset(ctx context.Context, room, thread, user string) error {
-	if room != m.room || thread != m.thread || user != m.user {
-		return nil
-	}
-
-	if err := m.store.Reset(ctx, "route-managed-session"); err != nil {
-		return fmt.Errorf("reset route fixture session: %w", err)
-	}
-
-	return nil
+	return id
 }

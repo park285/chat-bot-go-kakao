@@ -86,9 +86,11 @@ func (s Controller) buildThreadReferenceSnapshot(
 
 	defer release()
 
-	state, hasState := s.LoadPreviousDrawState(ctx, meta)
-	if !hasState {
-		state = nil
+	state, _, err := s.LoadPreviousDrawState(ctx, meta)
+	if err != nil {
+		s.handleDrawGenerationError(ctx, meta, err)
+
+		return threadReferencedDrawSnapshot{}, false
 	}
 
 	return threadReferencedDrawSnapshot{

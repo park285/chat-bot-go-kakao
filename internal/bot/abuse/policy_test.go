@@ -38,3 +38,13 @@ func TestNextMuteDuration_BaseAboveMaxClampsToMax(t *testing.T) {
 		t.Fatalf("nextMuteDuration = %v, want %v", got, time.Hour)
 	}
 }
+
+func TestNextMuteDurationClampsBeforeDurationOverflow(t *testing.T) {
+	t.Parallel()
+
+	const maximum = time.Duration(1<<63 - 1)
+
+	if got := nextMuteDuration(maximum/2+1, maximum, 2); got != maximum {
+		t.Fatalf("large escalation = %v, want cap", got)
+	}
+}

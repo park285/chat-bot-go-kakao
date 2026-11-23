@@ -109,6 +109,8 @@ case "$1" in
         record "systemctl $1 $unit candidate=$(state CHATBOTGO_CANDIDATE_IMAGE) deployed=$(state CHATBOTGO_IMAGE)"
         if [[ "$unit" == chatbotgo-db-migrate.service ]]; then
           [[ -e "$s/runtime-proof" && ! -e "$s/bot-active" ]] || exit 94
+          [[ -e "$s/bot-masked" ]] || exit 94
+          if [[ ! -e $s/cutover-receipt ]]; then printf '%s\n' "${FAKE_INITIAL_RECEIPT:-pending_fresh}" >"$s/cutover-receipt"; fi
         fi
         if [[ "$unit" == chatbotgo-bot-preflight.service ]]; then
           # 사전 검사 중 실행 중 bot이 재시작하면 읽는 파일과, 사전 검사가 읽는 후보 파일을 그 시점 그대로 남긴다.
@@ -200,10 +202,55 @@ case "$1" in
     else printf '%064d chat-bot-go-kakao_default bridge %s 1 172.24.0.0/16 172.24.0.1 false\n' "$id" "$iface"; fi ;;
   volume) [[ "$3" == chat-bot-go-kakao_pgdata19 && -e "$s/postgres-volume" ]] ;;
   secret)
-    if [[ $2 == inspect ]]; then echo abcdef0123456789012345678; else cat >"$s/secret-$4"; fi ;;
+    if [[ $2 == inspect ]]; then
+      if [[ ${*: -1} == chatbotgo-valkey-import-password ]]; then echo abcdef0123456789012345679; else echo abcdef0123456789012345678; fi
+    else cat >"$s/secret-$4"; fi ;;
   run)
-    [[ $* == *"--pull=never"* && $* == *"sha256:$FAKE_BOT_ID"* && $* == *"--network $(printf '%064d' 6)"* && $* == *"--security-opt label=level:s0:c902,c903"* ]]
+    [[ $* == *"--pull=never"* && $* == *"--network $(printf '%064d' 6)"* && $* == *"--security-opt label=level:s0:c902,c903"* ]]
+    if [[ $* != *"sha256:$FAKE_BOT_ID"* ]]; then
+      [[ ${FAKE_INCUMBENT_ID:-} && ${*: -2:1} == "sha256:$FAKE_INCUMBENT_ID" && ${*: -1} == --verify ]]
+    fi
     case "${*: -1}" in
+      --fresh-install|--source-run-id=*)
+        [[ $* == *" --target-id=11111111-1111-4111-8111-111111111111 "* ]]
+        if [[ $* == *" --verify-valkey-source "* ]]; then
+          [[ -e $s/bot-masked && ! -e $s/bot-active && $* == *"--env VALKEY_USERNAME=chatbotgo-import "* ]]
+          if [[ -e $s/source-checked ]]; then
+            printf 'source checked after\n' >>"$s/events"
+            [[ ${FAKE_IMPORT_RESULT:-ok} != source-drift ]]
+          else
+            printf 'source checked before\n' >>"$s/events"
+            touch "$s/source-checked"
+            [[ ${FAKE_IMPORT_RESULT:-ok} != old-actor ]]
+          fi
+          exit $?
+        fi
+        [[ $* == *"--entrypoint /app/chat-bot sha256:$FAKE_BOT_ID --import-valkey-state "* && $* == *"--user $CHATBOTGO_UID:$CHATBOTGO_GID "* ]]
+        [[ $* != *"target=DATABASE_MIGRATION_URL"* && -e $s/runtime-proof && -e $s/bot-masked && ! -e $s/bot-active ]]
+        arg=${*: -1}
+        printf 'import %s\n' "$arg" >>"$s/events"
+        if [[ $arg == --fresh-install ]]; then
+          [[ $(<"$s/cutover-receipt") == pending_fresh ]]
+          [[ $* != *"--secret "* ]]
+          receipt=fresh
+        else
+          [[ -e $s/source-checked && $(<"$s/cutover-receipt") == pending_legacy && $* == *"--env VALKEY_USERNAME=chatbotgo-import "* && $* == *"VALKEY_PASSWORD_FILE=/run/secrets/valkey-import-password "* ]]
+          [[ $* == *"--secret abcdef0123456789012345679,type=mount,target=/run/secrets/valkey-import-password,uid=$CHATBOTGO_UID,gid=$CHATBOTGO_GID,mode=0400 "* ]]
+          receipt="imported:${arg#*=}"
+        fi
+        case "${FAKE_IMPORT_RESULT:-ok}" in
+          failed) exit 1 ;;
+          missing-receipt) exit 0 ;;
+          unknown) printf '%s\n' "$receipt" >"$s/cutover-receipt"; exit 125 ;;
+          source-drift|target-drift|ok) printf '%s\n' "$receipt" >"$s/cutover-receipt" ;;
+          writer-returned) printf '%s\n' "$receipt" >"$s/cutover-receipt"; touch "$s/bot-active" ;;
+          *) exit 95 ;;
+        esac ;;
+      "sha256:$FAKE_BOT_ID")
+        [[ $* == *'--env DB_MIGRATE_VERIFY_INSTALLED=0 '* && $* == *'--entrypoint /app/db-migrate '* && -e $s/bot-masked && ! -e $s/bot-active ]]
+        [[ $* == *"--secret abcdef0123456789012345678,type=env,target=DATABASE_MIGRATION_URL"* && -e $s/runtime-proof && ! -e $s/cutover-receipt ]]
+        printf 'apply held schema\n' >>"$s/events"
+        printf 'pending_legacy\n' >"$s/cutover-receipt" ;;
       --verify)
         [[ $* == *"--secret abcdef0123456789012345678,type=env,target=DATABASE_MIGRATION_URL"* && $* == *"--entrypoint /app/db-migrate"* ]]
         cmp -s - "$s/secret-chatbotgo-migration-url"
@@ -213,7 +260,7 @@ case "$1" in
         rows=52; [[ ${FAKE_LINEAGE:-legacy} != baseline ]] || rows=1
         digest=1; [[ $stage != post || -z ${FAKE_CHANGED_RECEIPT:-} ]] || digest=2
         printf 'verified schema lineage: %s receipt=%d:%064d\n' "${FAKE_LINEAGE:-legacy}" "$rows" "$digest" ;;
-      --verify-installed-runtime) [[ -e "$s/bot-active" ]] ;;
+      --verify-installed-runtime) [[ -e $s/bot-active || ( -e $s/bot-masked && -e $s/runtime-proof ) ]] ;;
       --check-ai-providers) [[ -e "$s/bot-active" ]]; if [[ -n ${FAKE_NETWORK_DRIFT:-} ]]; then touch "$s/network-drift"; fi ;;
       *) exit 95 ;;
     esac ;;
@@ -231,6 +278,13 @@ case "$1" in
     if [[ "$2" == -i ]]; then
       sql="$(cat)"
       if [[ "$*" == *" pg_restore "* && -n "${FAKE_RESTORE_FAIL:-}" ]]; then exit 1; fi
+      if [[ $sql == *"SELECT target_id::text || '|' || disposition"* ]]; then
+        if [[ -e $s/cutover-receipt ]]; then
+          target=11111111-1111-4111-8111-111111111111
+          if [[ ${FAKE_IMPORT_RESULT:-ok} == target-drift && $(<"$s/cutover-receipt") == imported:* ]]; then target=22222222-2222-4222-8222-222222222222; fi
+          printf '%s|' "$target"; cat "$s/cutover-receipt"
+        else printf 'absent\n'; fi
+      fi
       if [[ "$sql" == *server_version_num* ]]; then printf '%s\n' "${FAKE_SERVER_VERSION_NUM:-190000}"; fi
       if [[ "$sql" == *pg_database_size* ]]; then printf '1000\n'; fi
       if [[ "$sql" == *'ALTER ROLE chatbot_runtime NOLOGIN'* ]]; then

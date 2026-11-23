@@ -32,7 +32,7 @@ func (a *App) routes() http.Handler {
 
 	a.registerReadyRuntimeRoute(mux)
 
-	if a.cfg != nil && a.cfg.AdminEnabled && a.sessionStore != nil {
+	if a.cfg != nil && a.cfg.AdminEnabled {
 		mux.Handle("/admin/analytics", admin.NewAnalyticsHandler(a.adminAuthorizer, a.analytics))
 
 		if a.metrics != nil && a.cfg.MetricsEnabled {

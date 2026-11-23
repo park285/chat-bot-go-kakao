@@ -44,8 +44,6 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 
 	webhookToken := testConfiguredWebhookToken
-	valkeyEnv := newTestValkeyClient(t)
-	t.Cleanup(valkeyEnv.cleanup)
 
 	handler := &durableTestHandler{
 		admitted: make(chan *webhook.Message, 1),
@@ -56,7 +54,7 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
-		valkeyEnv.client,
+		&testWebhookNonceStore{},
 		&config.Config{
 			IrisWebhookToken:      webhookToken,
 			WebhookEnqueueTimeout: time.Second,
@@ -95,16 +93,13 @@ func TestBuildIrisDurableWebhookHandler_UsesAdmissionBeforeOK(t *testing.T) {
 }
 
 func TestBuildIrisDurableWebhookHandlerRejectsMissingOrMismatchedBodyMessageID(t *testing.T) {
-	valkeyEnv := newTestValkeyClient(t)
-	t.Cleanup(valkeyEnv.cleanup)
-
 	handler := &durableTestHandler{admitted: make(chan *webhook.Message, 1)}
 
 	wh, err := buildIrisDurableWebhookHandler(
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
-		valkeyEnv.client,
+		&testWebhookNonceStore{},
 		&config.Config{
 			IrisWebhookToken:      testConfiguredWebhookToken,
 			WebhookEnqueueTimeout: time.Second,
@@ -144,16 +139,13 @@ func TestBuildIrisDurableWebhookHandlerRejectsMissingOrMismatchedBodyMessageID(t
 func TestBuildIrisDurableWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(t *testing.T) {
 	t.Setenv("IRIS_WEBHOOK_TOKEN", "")
 
-	valkeyEnv := newTestValkeyClient(t)
-	t.Cleanup(valkeyEnv.cleanup)
-
 	handler := &durableTestHandler{admitted: make(chan *webhook.Message, 1)}
 
 	wh, err := buildIrisDurableWebhookHandler(
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
-		valkeyEnv.client,
+		&testWebhookNonceStore{},
 		&config.Config{
 			IrisWebhookToken:      testConfiguredWebhookToken,
 			WebhookEnqueueTimeout: time.Second,
@@ -188,7 +180,7 @@ func TestBuildIrisDurableWebhookHandler_RequireHMACRejectsUnsignedTokenFallback(
 	}
 }
 
-func TestBuildIrisDurableWebhookHandlerRejectsMissingValkeyNonceOwner(t *testing.T) {
+func TestBuildIrisDurableWebhookHandlerRejectsMissingNonceStore(t *testing.T) {
 	t.Parallel()
 
 	wh, err := buildIrisDurableWebhookHandler(
@@ -200,25 +192,22 @@ func TestBuildIrisDurableWebhookHandlerRejectsMissingValkeyNonceOwner(t *testing
 		&durableTestHandler{},
 	)
 	if wh != nil {
-		t.Fatal("buildIrisDurableWebhookHandler() returned a handler without a Valkey nonce owner")
+		t.Fatal("constructed a webhook handler without replay protection")
 	}
 
-	if err == nil || !strings.Contains(err.Error(), "valkey client is required") {
-		t.Fatalf("buildIrisDurableWebhookHandler() error = %v, want missing Valkey error", err)
+	if err == nil {
+		t.Fatal("expected missing nonce store to fail startup")
 	}
 }
 
 func TestBuildIrisDurableWebhookHandler_MalformedJSONDoesNotReachAdmission(t *testing.T) {
-	valkeyEnv := newTestValkeyClient(t)
-	t.Cleanup(valkeyEnv.cleanup)
-
 	handler := &durableTestHandler{admitted: make(chan *webhook.Message, 1)}
 
 	wh, err := buildIrisDurableWebhookHandler(
 		t.Context(),
 		slog.New(slog.DiscardHandler),
 		observability.NewMetrics(),
-		valkeyEnv.client,
+		&testWebhookNonceStore{},
 		&config.Config{
 			IrisWebhookToken:      testConfiguredWebhookToken,
 			WebhookEnqueueTimeout: time.Second,
@@ -247,8 +236,6 @@ func TestBuildIrisDurableWebhookHandler_MalformedJSONDoesNotReachAdmission(t *te
 
 func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 	webhookToken := testConfiguredWebhookToken
-	valkeyEnv := newTestValkeyClient(t)
-	t.Cleanup(valkeyEnv.cleanup)
 
 	handler := &durableTestHandler{
 		admitted: make(chan *webhook.Message, 1),
@@ -260,7 +247,7 @@ func TestBuildIrisDurableWebhookHandler_SkipsDeadHandlerWarning(t *testing.T) {
 		t.Context(),
 		slog.New(slog.NewTextHandler(logBuf, nil)),
 		observability.NewMetrics(),
-		valkeyEnv.client,
+		&testWebhookNonceStore{},
 		&config.Config{
 			IrisWebhookToken:      webhookToken,
 			WebhookEnqueueTimeout: time.Second,

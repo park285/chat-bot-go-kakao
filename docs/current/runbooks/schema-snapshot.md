@@ -78,7 +78,7 @@ scripts/verify/chatbotgo-runtime.sh preference
 scripts/verify/chatbotgo-runtime.sh --released-db preference
 ```
 
-첫 명령에서 역사 회귀만 고정한 Git commit을 읽습니다. 둘째 명령은 로컬 PG19 이미지와 `v12.0.1`의 실제 migrator 이미지 `3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2`를 사용합니다(arm64 실행 지원 필요). pull·운영 DSN 없이 전용 network namespace에 설치하고, 종료 시 출력한 `/tmp/chatbotgo-lineage.*`에 실제 catalog·ACL·seed/sequence dump, 변경 전후 전체 dump, 개별 로그와 종료 코드를 남깁니다. 정상 prefix의 영수증 보존, 0043 보존 거절, full legacy 무변경, 단일 baseline, 거절·중단의 무변경을 비교합니다. legacy 계보는 고정 commit의 골든과 비교하고, 신규 기준선에서 만든 다른 DB는 같은 실행의 fresh 스냅샷과 비교합니다. `bind_session_thread_internal`과 `check_chatbot_inbox_resolution`의 본문 안 설명을 새 설치에서만 제거했으므로 두 `pg_get_functiondef` digest는 의도적으로 다릅니다. 기존 함수를 바꾸거나 본문을 정규화해 비교하지 않습니다.
+첫 명령에서 역사 회귀만 고정한 Git commit을 읽습니다. 둘째 명령은 로컬 PG19 이미지와 `v12.0.1`의 실제 migrator 이미지 `3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2`를 사용합니다(arm64 실행 지원 필요). pull·운영 DSN 없이 전용 network namespace에 설치하고, 종료 시 `/tmp/chatbotgo-lineage.*`에 catalog·ACL·seed/sequence 결과, 변경 전후 dump, 로그와 종료 코드를 남깁니다. 신규 설치의 schema 영수증은 `0055`–`0060`, 구 계보는 원래 52개와 `0056`–`0060`입니다. 기존 행·영수증은 그대로 보존하며, schema 완료와 `chatbot_valkey_cutover`의 업무 데이터 이관 완료를 구분합니다. `bind_session_thread_internal`과 `check_chatbot_inbox_resolution`의 두 계보별 본문 digest는 의도적으로 다릅니다. 기존 함수를 바꾸거나 본문을 정규화해 비교하지 않습니다.
 
 두 Docker target의 실제 embedded 입력도 검증하려면 disposable 로컬 이미지 ID를 추가로 전달합니다. 운영 서비스 이름이나 실행 중인 이미지 태그를 덮어쓰지 않습니다.
 

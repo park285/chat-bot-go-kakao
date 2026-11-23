@@ -29,7 +29,7 @@ func (s Controller) storeDrawState(ctx context.Context, meta *types.MessageConte
 	defer cancel()
 
 	if err := s.Deps.DrawStates.Store(storeCtx, state, meta); err != nil {
-		s.Deps.Logger.Warn("draw_state_store_failed", slog.Any("error", err), slog.String("room", meta.RoomID))
+		s.Deps.Logger.Warn("draw_state_store_failed", slog.Any("error", err))
 	}
 }
 

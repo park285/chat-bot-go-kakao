@@ -1,0 +1,244 @@
+package app
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"io"
+	"maps"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/park285/shared-go/postgres/pgstore"
+	"github.com/valkey-io/valkey-go"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+)
+
+func TestCutoverRejectsUnknownAndRetiredNamespaces(t *testing.T) {
+	for _, k := range []string{"third-party:session", "chatbot:memory:user:1", "chatbot:admin:audit:backup", "chatbot:writer-guard", "chatbot:question-help-cards:other", "chatbot:queue-full-notice:{}:", "POST\n/webhook/iris\nnot-a-timestamp\nmarker", "POST\n/webhook/iris\nmarker"} {
+		if classifiedKey(k) {
+			t.Error("unrecognized or retired source classified as importable")
+		}
+	}
+
+	for _, k := range []string{"chatbot:question-help-cards:{room}:user", "chatbot:queue-full-notice:{room}:busy", "POST\n/webhook/iris?x=y\n1234567890\nmarker"} {
+		if !classifiedKey(k) {
+			t.Error("valid source key not classified")
+		}
+	}
+}
+
+func TestCutoverRequiresDedicatedTLSReaderOnExplicitDBZero(t *testing.T) {
+	good := config.ValkeyConfig{ValkeyURL: "rediss://source.test:6379/0", ValkeyUsername: importUser, ValkeyPassword: "fixture", ValkeyTLSCAFile: "/fixture/ca"}
+	if err := requireImportCredentials(good); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, change := range []func(*config.ValkeyConfig){
+		func(c *config.ValkeyConfig) { c.ValkeyURL = "rediss://source.test:6379/1" },
+		func(c *config.ValkeyConfig) { c.ValkeyURL = "rediss://source.test:6379" },
+		func(c *config.ValkeyConfig) { c.ValkeyURL = "redis://source.test:6379/0" },
+		func(c *config.ValkeyConfig) { c.ValkeyURL = "rediss://some:private@source.test:6379/0" },
+		func(c *config.ValkeyConfig) { c.ValkeyUsername = "chatbotgo" },
+		func(c *config.ValkeyConfig) { c.ValkeyPassword = "" },
+		func(c *config.ValkeyConfig) { c.ValkeyTLSCAFile = "" },
+	} {
+		c := good
+		change(&c)
+
+		if err := requireImportCredentials(c); err == nil || strings.Contains(err.Error(), "private") {
+			t.Fatal("incorrect or unredacted credentials accepted")
+		}
+	}
+}
+
+func TestCutoverSourceProofRejectsTransientWritesAndEarlyDisappearance(t *testing.T) {
+	base := "used_memory_dataset:1\r\nevicted_keys:0\r\ncmdstat_scan:calls=1,usec=1\r\ncmdstat_set:calls=1,usec=1\r\n"
+
+	writes, err := sourceWriteCounters(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p := sourceProof{at: time.UnixMilli(1000), writes: writes, keys: map[string]int64{"expired": 1050, "live": -1}}
+	next := sourceProof{at: time.UnixMilli(1100), writes: maps.Clone(writes), keys: map[string]int64{"live": -1}}
+
+	if !p.unchanged(next) {
+		t.Fatal("natural expiry rejected")
+	}
+
+	next.writes["cmdstat_set"]++
+	if p.unchanged(next) {
+		t.Fatal("transient write missed by inventory")
+	}
+
+	next.writes = p.writes
+	delete(next.keys, "live")
+
+	if p.unchanged(next) {
+		t.Fatal("early disappearance accepted")
+	}
+}
+
+func TestCutoverNoncePreservesExactLongReplayIdentityAndExpiry(t *testing.T) {
+	ctx := t.Context()
+	db := migrateddb.New(t)
+	mini := testutil.RunMiniredis(t)
+	mini.SetTime(time.Now().UTC())
+
+	src, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{mini.Addr()}, DisableCache: true, ForceSingleClient: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(src.Close)
+
+	var nonce [4096]byte
+
+	rand.Read(nonce[:])
+
+	key := "POST\n/webhook/iris?x=1\n" + strconv.FormatInt(time.Now().UnixMilli(), 10) + "\n" + hex.EncodeToString(nonce[:])
+	if seedErr := src.Do(ctx, src.B().Set().Key(key).Value("1").Px(10*time.Minute).Build()).Error(); seedErr != nil {
+		t.Fatal("cannot seed isolated nonce")
+	}
+
+	until, err := src.Do(ctx, src.B().Pexpiretime().Key(key).Build()).AsInt64()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if txErr := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		n, copyErr := importWebhookNonces(ctx, src, tx)
+		if copyErr == nil && n != 1 {
+			t.Fatal("wrong nonce coverage")
+		}
+
+		return copyErr
+	}); txErr != nil {
+		t.Fatal(txErr)
+	}
+
+	store, err := pgstore.New(db, pgstore.Options{Scope: webhookinbox.Scope})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	replay := webhookReplayStore{store}
+	if dup, err := replay.IsDuplicate(ctx, key, time.Hour); err != nil || !dup {
+		t.Fatal("imported long nonce was not rejected")
+	}
+
+	var (
+		stored   string
+		deadline time.Time
+	)
+
+	if err := db.QueryRow(ctx, `SELECT nonce_key,expires_at FROM public.iris_nonce`).Scan(&stored, &deadline); err != nil || stored != replayDigest(key) || deadline.UnixMilli() != until {
+		t.Fatal("nonce digest or absolute expiry changed on replay")
+	}
+
+	if dup, err := replay.IsDuplicate(ctx, key+"x", time.Minute); err != nil || dup {
+		t.Fatal("distinct nonce incorrectly rejected")
+	}
+}
+
+func TestCutoverRejectsOccupiedFreshTargetAndSealsReceipt(t *testing.T) {
+	ctx := t.Context()
+	db := migrateddb.New(t)
+
+	if _, err := db.Exec(ctx, `INSERT INTO public.iris_nonce (scope,nonce_key,expires_at) VALUES ('chatbotgo',repeat('a',64),now())`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return lockCutoverTables(ctx, tx, true) }); err == nil {
+		t.Fatal("fresh installation accepted nonempty domain state")
+	}
+
+	for _, q := range []string{`UPDATE public.chatbot_valkey_cutover SET disposition='pending_legacy'`, `DELETE FROM public.chatbot_valkey_cutover`, `TRUNCATE public.chatbot_valkey_cutover`} {
+		if _, err := db.Exec(ctx, q); err == nil {
+			t.Fatal("cutover receipt could be replaced")
+		}
+	}
+}
+
+func TestCutoverFullInventoryRejectsPrivateUnknownKeyWithoutLeakingIt(t *testing.T) {
+	ctx := t.Context()
+	src := testutil.NewValkeyClient(t)
+
+	const private = "fixture-cookie-that-must-not-appear"
+
+	if err := src.Do(ctx, src.B().Set().Key("chatbot:retired:"+private).Value(private).Build()).Error(); err != nil {
+		t.Fatal("cannot seed isolated source")
+	}
+
+	if _, err := sourceInventory(ctx, src); err == nil || strings.Contains(err.Error(), private) {
+		t.Fatal("unknown namespace was lost or confidential key was exposed")
+	}
+
+	if _, err := src.Do(ctx, src.B().Get().Key("chatbot:retired:"+private).Build()).ToString(); err != nil {
+		t.Fatal("refused inventory touched source data")
+	}
+}
+
+func TestCutoverOnlyFinalizesSelectedFreshTargetOnce(t *testing.T) {
+	ctx := t.Context()
+	db := migrateddb.New(t)
+
+	var target string
+
+	if err := db.QueryRow(ctx, `SELECT target_id::text FROM public.chatbot_valkey_cutover WHERE singleton`).Scan(&target); err != nil {
+		t.Fatal(err)
+	}
+
+	claim := func(id, source string, fresh bool) error {
+		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			return writeCutover(ctx, tx, &config.Config{}, id, source, fresh)
+		})
+	}
+	if err := claim("11111111-1111-4111-8111-111111111111", "", true); err == nil {
+		t.Fatal("wrong target claimed")
+	}
+
+	if err := claim(target, strings.Repeat("a", 40), false); err == nil {
+		t.Fatal("legacy import claimed a fresh database")
+	}
+
+	if err := claim(target, "", true); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := claim(target, "", true); err == nil {
+		t.Fatal("sealed receipt was reused")
+	}
+}
+
+func TestCutoverCommitFailureDistinguishesUnknownDelivery(t *testing.T) {
+	for _, err := range []error{io.EOF, &pgconn.PgError{Code: "40003", Message: "private"}} {
+		got := cutoverCommitFailure(err).Error()
+		if !strings.Contains(got, "outcome unknown") || strings.Contains(got, "private") {
+			t.Fatal("ambiguous commit was reported as a confirmed outcome or exposed private detail")
+		}
+	}
+
+	for _, err := range []error{pgx.ErrTxCommitRollback, &pgconn.PgError{Code: "23503", Detail: "private"}} {
+		got := cutoverCommitFailure(err).Error()
+		if strings.Contains(got, "unknown") || strings.Contains(got, "private") {
+			t.Fatal("confirmed rollback misclassified or private detail exposed")
+		}
+	}
+}
+
+func TestCutoverRejectsSharedServerDatabase(t *testing.T) {
+	const head = "# Keyspace\r\ndb0:keys=1,expires=0,avg_ttl=0\r\n"
+
+	if !isolatedSourceDB(head) || isolatedSourceDB(head+"db1:keys=1,expires=0,avg_ttl=0\r\n") || isolatedSourceDB("# Stats\r\n") {
+		t.Fatal("cannot distinguish database 0 isolation from partial source inventory")
+	}
+}

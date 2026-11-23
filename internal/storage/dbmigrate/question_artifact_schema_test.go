@@ -32,7 +32,7 @@ func TestQuestionArtifactSchemaIsVerifiedAndRepaired(t *testing.T) {
 				t.Fatalf("drop %s: %v", column, dropErr)
 			}
 
-			verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+			verifyErr := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 			if verifyErr == nil || !strings.Contains(verifyErr.Error(), "question_reply_outbox exact payload") {
 				t.Fatalf("VerifyRequiredSchema() after drop = %v", verifyErr)
 			}
@@ -45,7 +45,7 @@ func TestQuestionArtifactSchemaIsVerifiedAndRepaired(t *testing.T) {
 				t.Fatalf("reapply dependent notice constraint: %v", reapplyErr)
 			}
 
-			if verifyErr = dbmigrate.VerifyRequiredSchema(t.Context(), pool); verifyErr != nil {
+			if verifyErr = dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); verifyErr != nil {
 				t.Fatalf("VerifyRequiredSchema() after repair = %v", verifyErr)
 			}
 		})

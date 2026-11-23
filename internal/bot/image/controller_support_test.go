@@ -15,7 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
 const (
@@ -46,7 +46,7 @@ bot:
 `
 
 type imageControllerHarness struct {
-	observed *observed.ValkeyStore
+	observed *observed.PostgresStore
 	metrics  *stubImageMetrics
 	draw     *stubImageDrawBridge
 	answer   *stubImageAnswerBridge
@@ -83,7 +83,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 	}
 
 	h := &imageControllerHarness{
-		observed:       observed.NewValkeyStore(testutil.NewValkeyClient(t), 0, nil),
+		observed:       observed.NewPostgresStore(migrateddb.New(t), 0),
 		metrics:        &stubImageMetrics{},
 		draw:           &stubImageDrawBridge{},
 		answer:         &stubImageAnswerBridge{},
@@ -291,8 +291,8 @@ func (d *stubImageDrawBridge) HandleIncomingThreadReferencedDrawImageSource(_ co
 	})
 }
 
-func (d *stubImageDrawBridge) LoadPreviousDrawState(_ context.Context, _ *types.MessageContext) bool {
-	return d.hasPreviousState
+func (d *stubImageDrawBridge) LoadPreviousDrawState(_ context.Context, _ *types.MessageContext) (bool, error) {
+	return d.hasPreviousState, nil
 }
 
 func (d *stubImageDrawBridge) HandleDrawImageCommand(_ context.Context, _ *types.MessageContext, parsed parse.ParsedCommand) {

@@ -31,6 +31,10 @@ func (c *stubCatalogForResolve) SetActiveSession(_ context.Context, _, _, sessio
 	return nil
 }
 
+func (c *stubCatalogForResolve) LoadSession(ctx context.Context, binding session.ThreadBinding) error {
+	return c.SetActiveSession(ctx, binding.RoomID, binding.UserID, binding.SessionID)
+}
+
 func (c *stubCatalogForResolve) DeleteSession(context.Context, string, string, string) error {
 	return nil
 }
@@ -67,14 +71,6 @@ func (r *stubMetadataRepoForResolve) ResolveThread(context.Context, string, stri
 	}
 
 	return session.ThreadResolution{Metadata: r.metas[0], Source: session.ThreadResolutionExactMetadata}, nil
-}
-
-func (r *stubMetadataRepoForResolve) BindThread(context.Context, session.ThreadBinding) (bool, error) {
-	return false, nil
-}
-
-func (r *stubMetadataRepoForResolve) DeleteThreadBinding(context.Context, session.ThreadBinding) error {
-	return nil
 }
 
 func (r *stubMetadataRepoForResolve) GetBySeq(_ context.Context, _, _ string, _ int) (*session.SessionMetadata, error) {

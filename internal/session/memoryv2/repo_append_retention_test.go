@@ -1,149 +1,104 @@
 package memoryv2
 
 import (
-	"context"
-	"fmt"
-	"log/slog"
-	"slices"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/valkey-io/valkey-go"
+	"github.com/jackc/pgx/v5"
 
-	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func TestAppendExchangeRefreshesCompactedStateTTL(t *testing.T) {
-	t.Parallel()
+func partTTL(t *testing.T, r *Repository, sid, part string) time.Duration {
+	t.Helper()
 
-	repo, server, client := newTestRepository(t)
-	sid := "sid-compacted-ttl"
-	seed := make([]valkey.Completed, 0, 6)
+	var ms *int64
 
-	seed = append(seed,
-		client.B().Set().Key(StateKey(sid)).Value("{}").Build(),
-		client.B().Hset().Key(MetaKey(sid)).FieldValue().FieldValue("summary_version", "7").Build(),
-		client.B().Xadd().Key(SegmentsKey(sid)).Id("*").FieldValue().FieldValue("segment_summary", "요약").Build(),
-	)
-
-	for _, key := range []string{StateKey(sid), MetaKey(sid), SegmentsKey(sid)} {
-		seed = append(seed, client.B().Expire().Key(key).Seconds(5).Build())
+	if err := r.pool.QueryRow(t.Context(), "SELECT floor(extract(epoch FROM (expires_at-clock_timestamp()))*1000)::bigint FROM session_context_parts WHERE session_id=$1 AND part=$2", sid, part).Scan(&ms); err != nil {
+		t.Fatal(err)
 	}
 
-	for index, result := range client.DoMulti(t.Context(), seed...) {
-		if err := result.Error(); err != nil {
-			t.Fatalf("seed command %d error = %v", index, err)
-		}
+	if ms == nil {
+		return -1
 	}
 
-	if err := appendExchangeForRepoTest(t, repo, sid, memtypes.RequestUsage{InputTokens: 10}, "질문", "답변"); err != nil {
-		t.Fatalf("AppendExchange() error = %v", err)
-	}
-
-	for _, key := range []string{StateKey(sid), MetaKey(sid), SegmentsKey(sid)} {
-		if ttl := server.TTL(key); ttl <= 5*time.Second {
-			t.Fatalf("TTL(%s) = %v, want it refreshed past the pre-existing 5s", key, ttl)
-		}
-	}
+	return time.Duration(*ms) * time.Millisecond
 }
 
-type overflowFlagFailingClient struct{ valkey.Client }
+func TestContextRetentionWithCompactionPinAndExpiry(t *testing.T) {
+	repo := newTestRepository(t)
+	ctx := t.Context()
+	sid := testSID
+	p := AppendParams{SID: sid, RoomID: appendTestRoomID, UserID: appendTestUserID, IdempotencyKey: "first", UserTurn: memtypes.Turn{Content: "one"}, AssistTurn: memtypes.Turn{Content: "two"}, TTLSeconds: 120}
 
-func (c overflowFlagFailingClient) Do(ctx context.Context, cmd valkey.Completed) valkey.ValkeyResult {
-	if slices.Contains(cmd.Commands(), "overflow_flag") {
-		return c.Client.Do(ctx, c.Client.B().Arbitrary("HSET").Build())
-	}
-
-	return c.Client.Do(ctx, cmd)
-}
-
-func TestAppendExchangeKeepsResultWhenOverflowFlagFails(t *testing.T) {
-	t.Parallel()
-
-	repo, _, client := newTestRepository(t)
-
-	var logBuf strings.Builder
-
-	repo.logger = slog.New(slog.NewTextHandler(&logBuf, nil))
 	repo.recentEmergencyCeiling = 1
-	repo.client = overflowFlagFailingClient{Client: client}
 
-	if err := appendExchangeForRepoTest(t, repo, "sid-overflow-flag-fail", memtypes.RequestUsage{}, "질문", "답변"); err != nil {
-		t.Fatalf("AppendExchange() error = %v, want nil despite overflow flag failure", err)
+	if err := repo.AppendExchange(ctx, p); err != nil {
+		t.Fatal(err)
 	}
 
-	meta, err := repo.LoadRecentMeta(t.Context(), "sid-overflow-flag-fail")
-	if err != nil {
-		t.Fatalf("LoadRecentMeta() error = %v", err)
+	before := mustLoadSnapshot(t, repo, sid, "initial")
+	if !before.RecentMeta.OverflowFlag {
+		t.Fatal("missing overflow flag")
 	}
 
-	if meta.TurnSeq != 2 || meta.ExchangeSeq != 1 {
-		t.Fatalf("meta = %#v, want appended sequences despite overflow flag failure", meta)
+	cp := commitParamsForRecentPrefix(t, mustMarshalState(t, &memtypes.CanonicalState{SchemaVersion: 1}), "hash", &before, 1)
+	mustCommitCompaction(t, repo, &cp, "compacted")
+	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=statement_timestamp()+interval '5 seconds' WHERE session_id=$1", sid)
+
+	p.IdempotencyKey = "second"
+	if err := repo.AppendExchange(ctx, p); err != nil {
+		t.Fatal(err)
 	}
 
-	if !strings.Contains(logBuf.String(), "session_append_overflow_flag_failed") {
-		t.Fatalf("log = %q, want overflow flag warn", logBuf.String())
-	}
-}
-
-func TestCatalogRefreshThrottleStaysBounded(t *testing.T) {
-	t.Parallel()
-
-	const interval = time.Minute
-
-	throttle := &catalogRefreshThrottle{}
-	now := time.Date(2026, time.April, 5, 15, 4, 5, 0, time.UTC)
-
-	for index := range maxCatalogRefreshEntries * 3 {
-		throttle.mark(fmt.Sprintf("room\x00user\x00sid-%d", index), now, interval)
-
-		if size := throttle.size(); size > maxCatalogRefreshEntries {
-			t.Fatalf("throttle size = %d after %d marks, want <= %d", size, index+1, maxCatalogRefreshEntries)
+	for _, part := range []string{"state", "meta", "recent", "recent_meta", "segments", "applied_exchanges"} {
+		if ttl := partTTL(t, repo, sid, part); ttl < time.Minute || ttl > 120*time.Second {
+			t.Fatalf("%s TTL=%v", part, ttl)
 		}
 	}
 
-	throttle.mark("room\x00user\x00sid-live", now, interval)
+	execTestSQL(t, repo, "UPDATE session_metadata SET pinned=true WHERE session_id=$1", sid)
+	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=NULL WHERE session_id=$1", sid)
 
-	if !throttle.suppressed("room\x00user\x00sid-live", now.Add(time.Second), interval) {
-		t.Fatal("throttle stopped suppressing within the interval")
+	p.IdempotencyKey = "third"
+	if err := repo.AppendExchange(ctx, p); err != nil {
+		t.Fatal(err)
 	}
 
-	if throttle.suppressed("room\x00user\x00sid-live", now.Add(2*interval), interval) {
-		t.Fatal("throttle suppressed past the interval")
+	if ttl := partTTL(t, repo, sid, "applied_exchanges"); ttl != -1 {
+		t.Fatal("pinned markers acquired an expiry")
+	}
+
+	execTestSQL(t, repo, "UPDATE session_metadata SET pinned=false WHERE session_id=$1", sid)
+	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=statement_timestamp()-interval '1 second' WHERE session_id=$1", sid)
+
+	if got := mustLoadSnapshot(t, repo, sid, "expired"); len(got.Recent) != 0 || got.StateMeta.SummaryVersion != 0 {
+		t.Fatal("expired context visible")
+	}
+
+	assertPrunesTwoExpiredParts(t, repo)
+
+	if err := repo.AppendExchange(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+
+	got := mustLoadSnapshot(t, repo, sid, "fresh")
+	if len(got.Recent) != 2 || got.RecentMeta.ExchangeSeq != 1 {
+		t.Fatal("expired context resurrected")
 	}
 }
 
-func TestCatalogRefreshThrottleKeepsHotKeysAcrossACapSweep(t *testing.T) {
-	t.Parallel()
+func assertPrunesTwoExpiredParts(t *testing.T, repo *Repository) {
+	t.Helper()
 
-	const interval = time.Minute
+	if err := pgx.BeginFunc(t.Context(), repo.pool, func(tx pgx.Tx) error {
+		n, err := PruneExpired(t.Context(), tx, 2)
+		if n != 2 {
+			t.Errorf("pruned %d, want 2", n)
+		}
 
-	throttle := &catalogRefreshThrottle{}
-	base := time.Date(2026, time.April, 5, 15, 4, 5, 0, time.UTC)
-	hot := base.Add(2 * interval)
-
-	for index := range maxCatalogRefreshEntries - 1 {
-		throttle.mark(fmt.Sprintf("room\x00user\x00stale-%d", index), base, interval)
-	}
-
-	throttle.mark("room\x00user\x00sid-hot", hot, interval)
-
-	if size := throttle.size(); size != maxCatalogRefreshEntries {
-		t.Fatalf("throttle size = %d before the sweep, want %d", size, maxCatalogRefreshEntries)
-	}
-
-	throttle.mark("room\x00user\x00sid-fresh", hot, interval)
-
-	if !throttle.suppressed("room\x00user\x00sid-hot", hot.Add(time.Second), interval) {
-		t.Fatal("cap sweep dropped a key that was still inside its interval")
-	}
-
-	if throttle.suppressed("room\x00user\x00stale-0", hot, interval) {
-		t.Fatal("cap sweep kept an entry that can no longer suppress")
-	}
-
-	if size := throttle.size(); size != 2 {
-		t.Fatalf("throttle size = %d after the sweep, want only the two live entries", size)
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

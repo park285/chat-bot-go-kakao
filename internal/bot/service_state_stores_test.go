@@ -2,7 +2,10 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -31,7 +34,7 @@ func applyTestStateStores(t *testing.T, opts *Options) {
 	}
 
 	if opts.DrawStateStore == nil {
-		opts.DrawStateStore = draw.NewValkeyDrawStateStore(testutil.NewValkeyClient(t), 0, nil)
+		opts.DrawStateStore = &testDrawStateStore{}
 	}
 
 	if opts.ChatSummaryCursorStore == nil {
@@ -83,10 +86,43 @@ func (noopReplyOutbox) ClearReply(context.Context, string) error { return nil }
 
 func (noopReplyOutbox) BlockReply(context.Context, string) error { return nil }
 
-func newTestObservedStore(t *testing.T) *imageobserved.ValkeyStore {
+type testObservedStore struct {
+	mu      sync.Mutex
+	records map[string][]media.ImageSource
+}
+
+func newTestObservedStore(t *testing.T) *testObservedStore {
 	t.Helper()
 
-	return imageobserved.NewValkeyStore(testutil.NewValkeyClient(t), 0, nil)
+	return &testObservedStore{records: make(map[string][]media.ImageSource)}
+}
+
+func (s *testObservedStore) StoreSources(_ context.Context, meta *types.MessageContext, sources []media.ImageSource) error {
+	key, err := imageobserved.StoreKey(meta)
+	if err != nil {
+		return fmt.Errorf("resolve image fixture key: %w", err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.records[key] = media.CloneImageSources(sources)
+
+	return nil
+}
+
+func (s *testObservedStore) GetSources(_ context.Context, meta *types.MessageContext) ([]media.ImageSource, bool, error) {
+	key, err := imageobserved.LookupKey(meta)
+	if err != nil {
+		return nil, false, fmt.Errorf("resolve image fixture key: %w", err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	sources, found := s.records[key]
+
+	return media.CloneImageSources(sources), found, nil
 }
 
 type fakeCursorStore struct {
@@ -142,21 +178,22 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 		{"usage repository", func(o *Options) { o.UsageRepository = nil }},
 		{"usage repository typed nil", func(o *Options) { o.UsageRepository = (*usage.Repository)(nil) }},
 		{"usage retention", func(o *Options) { o.UsageRetention = nil }},
-		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.ValkeyStore)(nil) }},
+		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.PostgresStore)(nil) }},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
 			t.Parallel()
 
 			replier := &stubReplier{}
-			opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}}
+			opts := &Options{MarkdownReplier: testMarkdownReplierAdapter{replier: replier}, AnswerRenderer: identityAnswerRenderer}
 			applyTestWorkerOptions(opts)
 			applyTestStateStores(t, opts)
+			applyStructuredOutputTestOptions(t, opts)
 			entry.removeStore(opts)
 
 			service, err := NewService(&stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier,
 				allowGuard{}, testMessages(t), testPrompts(t), nil, opts, slog.New(slog.DiscardHandler))
 			require.Nil(t, service)
-			require.ErrorContains(t, err, "is required")
+			require.ErrorContains(t, err, strings.TrimSuffix(entry.name, " typed nil")+" is required")
 		})
 	}
 }
@@ -166,7 +203,7 @@ func TestNewServiceRequiresSessionCatalog(t *testing.T) {
 
 	for name, catalog := range map[string]sessioncmd.Catalog{
 		"nil":       nil,
-		"typed nil": (*session.ValkeySessionCatalog)(nil),
+		"typed nil": (*session.PGSessionCatalog)(nil),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -210,29 +247,48 @@ func TestNewServiceRejectsNilLogger(t *testing.T) {
 	require.ErrorContains(t, err, "must not be nil")
 }
 
-type bubbleObservedStore struct{}
+type testDrawScope struct {
+	room, user, thread string
+}
 
-func (bubbleObservedStore) StoreSources(context.Context, *types.MessageContext, []media.ImageSource) error {
+type testDrawStateStore struct {
+	mu     sync.Mutex
+	states map[testDrawScope]draw.ImageState
+}
+
+func (s *testDrawStateStore) Store(_ context.Context, state *draw.ImageState, meta *types.MessageContext) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.states == nil {
+		s.states = make(map[testDrawScope]draw.ImageState)
+	}
+
+	stored := *state
+
+	stored.Image.Data = slices.Clone(state.Image.Data)
+	s.states[testDrawScope{meta.RoomID, meta.UserID, meta.ThreadID}] = stored
+
 	return nil
 }
 
-func (bubbleObservedStore) GetSources(context.Context, *types.MessageContext) ([]media.ImageSource, bool, error) {
-	return nil, false, nil
-}
+func (s *testDrawStateStore) Get(_ context.Context, meta *types.MessageContext) (*draw.ImageState, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-type bubbleDrawStateStore struct{}
+	state, found := s.states[testDrawScope{meta.RoomID, meta.UserID, meta.ThreadID}]
+	if !found {
+		return nil, false, nil //nolint:nilnil // DrawStateStore 계약: bool=false가 미존재를 뜻한다.
+	}
 
-func (bubbleDrawStateStore) Store(context.Context, *draw.ImageState, *types.MessageContext) error {
-	return nil
-}
+	state.Image.Data = slices.Clone(state.Image.Data)
 
-func (bubbleDrawStateStore) Get(context.Context, *types.MessageContext) (*draw.ImageState, bool, error) {
-	return nil, false, nil //nolint:nilnil // DrawStateStore 계약: bool=false가 미존재를 뜻한다.
+	return &state, true, nil
 }
 
 func applyBubbleStateStores(opts *Options) {
-	opts.ObservedImageStore = bubbleObservedStore{}
-	opts.DrawStateStore = bubbleDrawStateStore{}
+	opts.ObservedImageStore = &testObservedStore{records: make(map[string][]media.ImageSource)}
+	opts.DrawStateStore = &testDrawStateStore{}
 	opts.TTLWindows = &bubbleTTLWindows{}
 }
 

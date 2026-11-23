@@ -58,21 +58,6 @@ func (r *PGMetadataRepo) BindThread(ctx context.Context, binding ThreadBinding) 
 	return created, nil
 }
 
-func (r *PGMetadataRepo) DeleteThreadBinding(ctx context.Context, binding ThreadBinding) error {
-	binding = normalizeThreadBinding(binding)
-	if err := validateThreadBinding(binding); err != nil {
-		return fmt.Errorf("validate session thread binding deletion: %w", err)
-	}
-
-	if _, err := r.pool.Exec(ctx, deleteThreadBindingSQL,
-		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
-	); err != nil {
-		return fmt.Errorf("delete session thread binding: %w", err)
-	}
-
-	return nil
-}
-
 func IsThreadBindingPermanentError(err error) bool {
 	if errors.Is(err, ErrThreadBindingConflict) ||
 		errors.Is(err, ErrThreadBindingOwnerUnavailable) {

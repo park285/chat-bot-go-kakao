@@ -27,16 +27,7 @@ func (c *stubCatalogForPin) UnpinSession(_ context.Context, sessionID string) er
 type stubMetadataRepoForPin struct {
 	stubMetadataRepoForResolve
 
-	setPinnedCalled bool
-	setPinnedValue  bool
-	countPinnedVal  int
-}
-
-func (r *stubMetadataRepoForPin) SetPinned(_ context.Context, _ string, pinned bool) error {
-	r.setPinnedCalled = true
-	r.setPinnedValue = pinned
-
-	return nil
+	countPinnedVal int
 }
 
 func (r *stubMetadataRepoForPin) CountPinned(context.Context, string, string) (int, error) {

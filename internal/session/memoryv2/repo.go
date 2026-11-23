@@ -2,10 +2,9 @@ package memoryv2
 
 import (
 	"errors"
-	"log/slog"
 	"time"
 
-	"github.com/valkey-io/valkey-go"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -46,26 +45,14 @@ type CommitParams struct {
 	SegmentsMaxLen        int
 }
 
-type ValkeyRepository struct {
-	client                 valkey.Client
+type Repository struct {
+	pool                   *pgxpool.Pool
 	estimator              TokenEstimator
 	now                    func() time.Time
 	recentEmergencyCeiling int
-	logger                 *slog.Logger
-	catalogRefreshInterval time.Duration
-	catalogRefreshLast     catalogRefreshThrottle
-	sessionLocks           *SessionLocker
 }
 
-func (r *ValkeyRepository) SetLogger(logger *slog.Logger) {
-	if r == nil {
-		return
-	}
-
-	r.logger = logger
-}
-
-func NewValkeyRepository(client valkey.Client, estimator TokenEstimator, recentEmergencyCeiling int) *ValkeyRepository {
+func NewRepository(pool *pgxpool.Pool, estimator TokenEstimator, recentEmergencyCeiling int) *Repository {
 	if estimator == nil {
 		estimator = RoughEstimator{}
 	}
@@ -74,20 +61,10 @@ func NewValkeyRepository(client valkey.Client, estimator TokenEstimator, recentE
 		recentEmergencyCeiling = DefaultRecentEmergencyCeiling
 	}
 
-	return &ValkeyRepository{
-		client:                 client,
+	return &Repository{
+		pool:                   pool,
 		estimator:              estimator,
 		now:                    func() time.Time { return time.Now().UTC() },
 		recentEmergencyCeiling: recentEmergencyCeiling,
-		catalogRefreshInterval: defaultCatalogRefreshInterval,
-		sessionLocks:           DefaultSessionLocker(),
 	}
-}
-
-func (r *ValkeyRepository) clientOrError() (valkey.Client, error) {
-	if r == nil || r.client == nil {
-		return nil, errRepositoryUnavailable
-	}
-
-	return r.client, nil
 }
