@@ -47,6 +47,7 @@ case "$1" in
   stop)
     if [[ "$unit" == chatbotgo-postgres.service ]]; then
       record "systemctl stop $unit"
+      if [[ -n "${FAKE_FAIL_POSTGRES_STOP:-}" ]]; then exit 1; fi
       rm -f "$s/postgres-active"
       exit 0
     fi

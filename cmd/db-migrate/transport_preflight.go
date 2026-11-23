@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/core/envutil"
 	"github.com/park285/shared-go/postgres/pgxdb"
 )
@@ -94,13 +96,27 @@ func verifiedPeerTLS(conn *pgx.Conn) bool {
 	return state.HandshakeComplete && len(state.VerifiedChains) > 0 && state.ServerName == databaseHost
 }
 
+func installedRuntimeConnConfig(dsn string) (*pgx.ConnConfig, error) {
+	parsed, err := pgxdb.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("parse installed runtime URL: %w", err)
+	}
+
+	poolCfg, err := pgxpool.ParseConfig(parsed.ConnString())
+	if err != nil {
+		return nil, fmt.Errorf("parse installed runtime URL as the bot pool does: %w", err)
+	}
+
+	return poolCfg.ConnConfig, nil
+}
+
 func verifyInstalledRuntime(ctx context.Context) (err error) {
 	dsn, err := envutil.StringOrSecretFile("DATABASE_URL")
 	if err != nil {
 		return errors.New("installed runtime credential unavailable")
 	}
 
-	cfg, err := pgxdb.ParseConfig(dsn)
+	cfg, err := installedRuntimeConnConfig(dsn)
 	if err != nil {
 		return errors.New("installed runtime connection configuration rejected")
 	}

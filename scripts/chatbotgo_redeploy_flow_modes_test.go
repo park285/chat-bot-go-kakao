@@ -604,13 +604,27 @@ func TestChatbotgoRedeployFlowRetiresRunningPoolerBeforeCredentialReset(t *testi
 	stateBefore := readTempTextFile(t, f.stateFile)
 	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
 
-	if err == nil || !strings.Contains(output, "stop chatbotgo-bot.service before switching bot.env") ||
+	if err == nil || !strings.Contains(output, "systemctl mask --now chatbotgo-bot.service before switching bot.env") ||
 		countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 || !f.exists("bot-active") ||
 		!f.exists("pgbouncer-active") || readTempTextFile(t, f.stateFile) != stateBefore {
 		t.Fatalf("pooler-era bot kept running into the direct cutover: err=%v\n%s", err, output)
 	}
 
 	require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
+
+	output, err = f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+	if err == nil || !strings.Contains(output, "systemctl mask --now chatbotgo-bot.service before switching bot.env") ||
+		countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 || readTempTextFile(t, f.stateFile) != stateBefore {
+		t.Fatalf("a stopped but unmasked pooler-era bot could restart on reboot into the direct cutover: err=%v\n%s", err, output)
+	}
+
+	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
+
+	output, err = f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_BOT_EXISTS_STATUS=125")
+	if err == nil || !strings.Contains(output, "cannot confirm chatbotgo-bot absence") ||
+		countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 || readTempTextFile(t, f.stateFile) != stateBefore {
+		t.Fatalf("an unconfirmed pooler-era bot container passed into the direct cutover: err=%v\n%s", err, output)
+	}
 
 	oldImage, newImage := "sha256:"+chatbotgoFlowOldImage, "sha256:"+chatbotgoFlowNewImage
 	events := f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
@@ -645,6 +659,7 @@ func TestChatbotgoRedeployFlowUnconfirmedPoolerStopDoesNotResetCredentials(t *te
 			f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
 			writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "pgbouncer-active"), "", 0o600)
 			require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
+			writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
 
 			output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, tc.env)
 			f.assertNoSecretExposure(t, output)

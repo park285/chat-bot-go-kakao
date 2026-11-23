@@ -42,11 +42,11 @@ psql -X -v ON_ERROR_STOP=1 -v ECHO=none -v ECHO_HIDDEN=off -v VERBOSITY=sqlstate
 \getenv chatbot_migrator_password CHATBOT_DB_MIGRATOR_PASSWORD
 \getenv exporter_user_password POSTGRES_EXPORTER_PASSWORD
 
-SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'chatbot_user', :'chatbot_user_password')
+SELECT format('CREATE ROLE %I NOLOGIN PASSWORD %L', :'chatbot_user', :'chatbot_user_password')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'chatbot_user') \gexec
 
 SELECT format(
-  'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT PASSWORD %L',
+  'ALTER ROLE %I WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT PASSWORD %L',
   :'chatbot_user', :'chatbot_user_password'
 ) \gexec
 
@@ -109,4 +109,5 @@ SELECT format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO %I', :'chatbot
 SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'chatbot_migrator_user', :'chatbot_user') \gexec
 SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO %I', :'chatbot_migrator_user', :'chatbot_user') \gexec
 SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO %I', :'chatbot_migrator_user', :'chatbot_user') \gexec
+SELECT format('ALTER ROLE %I LOGIN', :'chatbot_user') \gexec
 EOSQL

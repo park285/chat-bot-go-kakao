@@ -118,6 +118,26 @@ func TestChatbotgoPgMajorUpgradeAbortGuidesRecoveryForThePreviousGeneration(t *t
 	}
 }
 
+func TestChatbotgoPgMajorUpgradeAbortWithholdsResumeGuidanceWhenRecoveryFails(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoPgMajorFixture(t)
+
+	output, err := f.pgMajorDeploy(t, "FAKE_RESTORE_FAIL=1", "FAKE_FAIL_POSTGRES_STOP=1")
+	if err == nil || !strings.Contains(output, "PostgreSQL major upgrade aborted, but recovery is unconfirmed") ||
+		!strings.Contains(output, "stop chatbotgo-postgres.service") {
+		t.Fatalf("error = %v, want an unconfirmed recovery naming the failed step\n%s", err, output)
+	}
+
+	if strings.Contains(output, "systemctl unmask chatbotgo-bot.service") || strings.Contains(output, "previous units are installed") {
+		t.Fatalf("unconfirmed recovery still guided the operator to start the writer:\n%s", output)
+	}
+
+	if _, statErr := os.Stat(f.pgMajorMarker()); statErr != nil {
+		t.Fatalf("unconfirmed recovery removed the pending marker: %v", statErr)
+	}
+}
+
 func TestChatbotgoPgMajorUpgradeAbortKeepsPreviousUnitsAndBlocksLaterDeploys(t *testing.T) {
 	t.Parallel()
 

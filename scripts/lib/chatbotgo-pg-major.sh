@@ -69,13 +69,21 @@ chatbotgo_pg_major_preflight() {
 }
 
 chatbotgo_pg_major_abort() {
-  local status=$?
+  local status=$? failed=()
 
   (( status != 0 )) || return 0
   trap - EXIT
   set +e
-  systemctl stop chatbotgo-postgres.service
-  restore_previous_chatbotgo_install
+  systemctl stop chatbotgo-postgres.service || failed+=("stop chatbotgo-postgres.service")
+  restore_previous_chatbotgo_install || failed+=("restore the previous units")
+  [[ "$(systemctl show -p LoadState --value chatbotgo-bot.service)" == masked ]] || failed+=("confirm chatbotgo-bot.service is masked")
+  if (( ${#failed[@]} )); then
+    printf '[chatbotgo-redeploy] PostgreSQL major upgrade aborted, but recovery is unconfirmed; failed to: %s.\n' "$(IFS=';'; echo "${failed[*]}")" >&2
+    cat >&2 <<EOF
+[chatbotgo-redeploy] Do not start chatbotgo-postgres or chatbotgo-bot. Keep ${CHATBOTGO_PG_MAJOR_MARKER} and the dump in ${CHATBOTGO_PG_MAJOR_DIR}, finish the failed steps by hand, and verify the installed units, the data volume and the bot mask before choosing how to resume.
+EOF
+    exit "$status"
+  fi
   cat >&2 <<EOF
 [chatbotgo-redeploy] PostgreSQL major upgrade aborted. chatbotgo-postgres is stopped, chatbotgo-bot is masked and the previous units are installed.
 [chatbotgo-redeploy] The previous data volume was only read. The dump and fingerprints are kept in ${CHATBOTGO_PG_MAJOR_DIR}.

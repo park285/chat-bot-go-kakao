@@ -165,6 +165,10 @@ func TestDatabaseRoleInitRejectsRuntimeMembership(t *testing.T) {
 		t.Fatalf("apply database role init script: %v\n%s", err, output)
 	}
 
+	if !runtimeRoleCanLogin(t, admin, runtimeRole) {
+		t.Fatal("accepted role init left the runtime role without LOGIN")
+	}
+
 	if _, err := admin.Exec(t.Context(), "GRANT pg_monitor TO "+pgx.Identifier{runtimeRole}.Sanitize()+" WITH INHERIT FALSE, SET FALSE"); err != nil {
 		t.Fatalf("grant runtime membership: %v", err)
 	}
@@ -185,6 +189,22 @@ func TestDatabaseRoleInitRejectsRuntimeMembership(t *testing.T) {
 	if !member {
 		t.Fatal("role init removed the runtime membership instead of rejecting it")
 	}
+
+	if runtimeRoleCanLogin(t, admin, runtimeRole) {
+		t.Fatal("rejected role init left the runtime role able to log in")
+	}
+}
+
+func runtimeRoleCanLogin(t *testing.T, admin *pgxpool.Pool, role string) bool {
+	t.Helper()
+
+	var canLogin bool
+
+	if err := admin.QueryRow(t.Context(), "SELECT rolcanlogin FROM pg_roles WHERE rolname = $1", role).Scan(&canLogin); err != nil {
+		t.Fatalf("query runtime LOGIN attribute: %v", err)
+	}
+
+	return canLogin
 }
 
 func TestDatabaseRoleCleanupHandlesPartialSetup(t *testing.T) {

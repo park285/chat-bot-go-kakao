@@ -122,6 +122,27 @@ func TestInstalledRuntimeRejectsOtherIdentities(t *testing.T) {
 	}
 }
 
+func TestInstalledRuntimeConnectionDropsBotPoolParameters(t *testing.T) {
+	root := url.PathEscape(transportTestCA(t))
+	dsn := "postgres://chatbot_runtime:credential-canary@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root +
+		"&pool_health_check_period=30s&pool_max_conns=4"
+
+	cfg, err := installedRuntimeConnConfig(dsn)
+	if err != nil {
+		t.Fatalf("bot-accepted runtime URL rejected: %v", err)
+	}
+
+	for key := range cfg.RuntimeParams {
+		if strings.HasPrefix(key, "pool_") {
+			t.Fatalf("pool-only option %q would be sent as a PostgreSQL startup parameter", key)
+		}
+	}
+
+	if !installedURLPrincipal(dsn, cfg, "chatbot_runtime") || validateParsedTransport(cfg) != nil {
+		t.Fatal("pool-parsed runtime URL lost its identity or transport")
+	}
+}
+
 func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 	ca := transportTestCA(t)
 	migratorDSN := "host=postgres port=5432 dbname=chatbot user=chatbot_migrator sslmode=verify-full sslrootcert='" + ca + "'"
