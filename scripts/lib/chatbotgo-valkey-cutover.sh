@@ -127,15 +127,15 @@ require_chatbotgo_valkey_stage_tool() {
     echo '[chatbotgo-redeploy] /opt/iris-stack/valkey-ha/stage.py와 모든 상위 경로가 root 소유이고 그룹·기타 쓰기, 심볼릭 링크, POSIX ACL이 없어야 합니다. 이 도구를 실행하지 않습니다.' >&2
     return 1
   }
-  if ! contract=$(python3 -I /opt/iris-stack/valkey-ha/stage.py --contract 2>/dev/null) || [[ $contract != record-source-confirmed-commit-1 ]]; then
-    echo '[chatbotgo-redeploy] 설치된 /opt/iris-stack/valkey-ha/stage.py가 record-source-confirmed-commit-1 계약(같은 세션의 COMMIT 확인과 미확정 기록 표식)을 지원하지 않습니다. 플랫폼 helper를 먼저 갱신하십시오.' >&2
+  if ! contract=$(python3 -I /opt/iris-stack/valkey-ha/stage.py --contract 2>/dev/null) || [[ $contract != record-source-confirmed-commit-2 ]]; then
+    echo '[chatbotgo-redeploy] 설치된 /opt/iris-stack/valkey-ha/stage.py가 record-source-confirmed-commit-2 계약(같은 세션의 COMMIT 확인, 미확정 기록 표식, 기록 호출의 계약 재확인)을 지원하지 않습니다. 플랫폼 helper를 먼저 갱신하십시오.' >&2
     return 1
   fi
 }
 
 record_chatbotgo_valkey_source() {
   require_chatbotgo_valkey_stage_tool || return 1
-  python3 -I /opt/iris-stack/valkey-ha/stage.py record-source chatbotgo "--source-run-id=$CUTOVER_SOURCE" "--target-id=$CUTOVER_TARGET" --require-contract=record-source-confirmed-commit-1 >/dev/null || {
+  python3 -I /opt/iris-stack/valkey-ha/stage.py record-source chatbotgo "--source-run-id=$CUTOVER_SOURCE" "--target-id=$CUTOVER_TARGET" --require-contract=record-source-confirmed-commit-2 >/dev/null || {
     echo '[chatbotgo-redeploy] fence 원본 세대를 단계 기록에 남기지 못했습니다. 이관기를 실행하지 않습니다.' >&2
     return 1
   }

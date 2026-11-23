@@ -754,7 +754,7 @@ func TestChatbotgoStageToolPathMustBeRootOwnedAndUnshared(t *testing.T) {
 func TestChatbotgoRedeployRefusesUntrustedStageToolBeforeStoppingWriter(t *testing.T) {
 	t.Parallel()
 
-	for result, contractChecks := range map[string]int{"stage-untrusted": 0, "stage-old": 1, "stage-other-contract": 1} {
+	for result, contractChecks := range map[string]int{"stage-untrusted": 0, "stage-old": 1, "stage-other-contract": 1, "stage-previous-contract": 1} {
 		t.Run(result, func(t *testing.T) {
 			t.Parallel()
 
