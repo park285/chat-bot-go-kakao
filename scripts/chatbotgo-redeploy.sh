@@ -119,7 +119,7 @@ ensure_runtime_user_env() {
     return 0
   fi
 
-  [[ -d "$ROOT_DIR/logs" ]] || install -Z -d -o "$CHATBOTGO_UID" -g "$CHATBOTGO_GID" -- "$ROOT_DIR/logs"
+  install -Z -d -m 0750 -o "$CHATBOTGO_UID" -g "$CHATBOTGO_GID" -- "$ROOT_DIR/logs"
   [[ -e "$ROOT_DIR/logs/bot-chatbotgo.log" ]] ||
     install -Z -m 0644 -o "$CHATBOTGO_UID" -g "$CHATBOTGO_GID" /dev/null "$ROOT_DIR/logs/bot-chatbotgo.log"
 }

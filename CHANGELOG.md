@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- 배포 helper가 체크아웃에 이미 있는 `logs/` 디렉터리도 runtime 소유자·그룹, `0750`, 기본 SELinux label로 맞춥니다. 저장소가 `logs/.gitkeep`을 추적하므로 root가 만든 새 release clone에서는 이 디렉터리가 root 소유 `usr_t`로 남아, 봇이 `chmod /app/logs: permission denied`로 기동하지 못했습니다.
+
 ## r1.0.1 - 2026-11-24
 
 - 세션·고정·활성 포인터·이미지 참조·감사·제재·웹훅 nonce와 writer lease의 정본을 PostgreSQL로 옮겼습니다. Valkey에는 질문 도움말과 큐 포화 안내의 중복 억제만 남습니다.
