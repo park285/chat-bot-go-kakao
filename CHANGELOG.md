@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.1 - 2026-11-24
+
 - 세션·고정·활성 포인터·이미지 참조·감사·제재·웹훅 nonce와 writer lease의 정본을 PostgreSQL로 옮겼습니다. Valkey에는 질문 도움말과 큐 포화 안내의 중복 억제만 남습니다.
 - 운영 앱은 Sentinel 대신 DB 0의 단일 TLS 캐시에 연결합니다. 기존 writer·이관 전용 읽기·신규 캐시 계정은 분리합니다.
 - 배포 helper가 writer를 차단한 뒤 후보로 구 Valkey 상태를 이관하고 PostgreSQL 영수증을 확인해야 봇을 기동합니다. 원본 기록을 맡는 플랫폼 helper `/opt/iris-stack/valkey-ha/stage.py`는 writer를 정지하기 전과 기록 직전에 경로 전체가 root 소유이고 그룹·기타 쓰기 권한·심볼릭 링크·POSIX ACL이 없으며 `--contract`가 `record-source-confirmed-commit-2`인지 확인하고, 기록 호출에도 이 값을 넘겨 helper가 같은 프로세스에서 다시 확인하게 합니다. 신규 DB는 빈 설치를 명시해야 하며, 완료된 배포는 원본을 다시 읽지 않습니다.
@@ -27,8 +29,3 @@
 
 - `--no-build --installed-app-only`를 추가했습니다. 릴리스 checkout·후보 OCI는 교체하되 기존 PostgreSQL·PgBouncer·Quadlet·로그의 소스와 마운트는 옮기지 않습니다. v12.1.0의 52개 완료 원장 또는 실제 신규 기준선 head만 writer 정지 전후에 같은 자격과 후보의 `db-migrate --verify`로 수용합니다. migration 실행, 비밀 재발급, role 정합, 인프라 재기동은 없습니다.
 - 앱 전환은 동일 bridge·네트워크 서비스와 실제 컨테이너 연결을 확인합니다. 수용 전에는 writer 전용 systemd 정책이 재부팅 기동·자동 restart를 막고, 해당 부팅에서 살아 있는 배포자의 일회용 허가로만 후보를 시작합니다. 이전 이미지·checkout·프로필과 시도 영수증을 보존합니다. 병합될 수 있는 start job을 단독 소유 증거로 해석하지 않으며 결과 불명 시 보상 정지·재시도·롤백을 하지 않습니다. `--app-only`와 `--resume-activation`의 범위는 그대로입니다.
-
-## v13.0.0 - 2026-11-19
-
-- 새 PostgreSQL 설치는 `0055_chatbotgo_baseline.sql` 하나만 실행합니다. 0054까지 완료한 DB는 52개의 기존 영수증과 실제 스키마를 읽기 전용으로 검증하고 데이터와 적용 시각을 유지합니다. `db-migrate --verify`는 빈 DB·부분 적용·혼합 이력·손상된 스키마를 거부합니다.
-- 옛 SQL은 이전 릴리스에 보존하고 현재 이미지와 주석 검사 예외에서 제거합니다. 부분 적용 DB는 해당 시점의 데이터와 선행 조건을 확인한 뒤 기존 릴리스로 마저 적용합니다. 새 기준선 DB에 구 migrator를 실행하지 않습니다.
