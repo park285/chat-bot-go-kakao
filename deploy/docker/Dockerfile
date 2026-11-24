@@ -40,14 +40,12 @@ COPY --from=shared_go_workspace postgres/go.mod postgres/go.sum /workspace/share
 COPY --from=shared_go_workspace transport/go.mod transport/go.sum /workspace/shared-go/transport/
 COPY --from=shared_go_workspace openai/go.mod openai/go.sum /workspace/shared-go/openai/
 COPY --from=iris_client_go_workspace go.mod go.sum /workspace/iris-client-go/
-COPY --from=iris_client_go_workspace adapters/valkeydedup/go.mod adapters/valkeydedup/go.sum /workspace/iris-client-go/adapters/valkeydedup/
 RUN go mod edit \
     -replace=github.com/park285/shared-go/v2=/workspace/shared-go \
     -replace=github.com/park285/shared-go/core=/workspace/shared-go/core \
     -replace=github.com/park285/shared-go/postgres=/workspace/shared-go/postgres \
     -replace=github.com/park285/shared-go/transport=/workspace/shared-go/transport \
     -replace=github.com/park285/shared-go/openai=/workspace/shared-go/openai \
-    -replace=github.com/park285/iris-client-go/adapters/valkeydedup=/workspace/iris-client-go/adapters/valkeydedup \
     -replace=github.com/park285/iris-client-go/v5=/workspace/iris-client-go
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
@@ -61,7 +59,6 @@ COPY --from=iris_client_go_workspace iris /workspace/iris-client-go/iris
 COPY --from=iris_client_go_workspace internal /workspace/iris-client-go/internal
 COPY --from=iris_client_go_workspace webhook /workspace/iris-client-go/webhook
 COPY --from=iris_client_go_workspace webhooksign /workspace/iris-client-go/webhooksign
-COPY --from=iris_client_go_workspace adapters/valkeydedup /workspace/iris-client-go/adapters/valkeydedup
 COPY --link cmd ./cmd
 COPY --link internal ./internal
 COPY --link scripts/migrations ./scripts/migrations

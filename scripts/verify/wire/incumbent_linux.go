@@ -42,7 +42,7 @@ func fixtureIdentityPair(name string) (uint64, uint64, error) {
 	return a, b, nil
 }
 
-func verifyIncumbentProcess(pid int, ticks uint64) error {
+func verifyWriterProcess(writer string, pid int, ticks uint64) error {
 	proc := "/proc/" + strconv.Itoa(pid)
 
 	stat, err := readFixtureFile(proc, "stat")
@@ -57,7 +57,7 @@ func verifyIncumbentProcess(pid int, ticks uint64) error {
 		return errors.New("fixture incumbent generation changed")
 	}
 
-	device, inode, err := fixtureIdentityPair("incumbent.executable")
+	device, inode, err := fixtureIdentityPair(writer + ".executable")
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func verifyIncumbentProcess(pid int, ticks uint64) error {
 		return errors.New("fixture incumbent executable identity differs")
 	}
 
-	expected, err := readFixtureFile("/work", "incumbent.argv")
+	expected, err := readFixtureFile("/work", writer+".argv")
 	if err != nil {
 		return errors.New("fixture incumbent argument receipt unavailable")
 	}
@@ -81,12 +81,12 @@ func verifyIncumbentProcess(pid int, ticks uint64) error {
 	return nil
 }
 
-func guardIncumbent(stop bool) error {
+func guardWriter(writer string, stop bool) error {
 	if _, err := os.Stat("/run/.containerenv"); err != nil {
 		return errors.New("fixture incumbent guard requires the Podman guest")
 	}
 
-	pid, ticks, err := fixtureIdentityPair("incumbent.process")
+	pid, ticks, err := fixtureIdentityPair(writer + ".process")
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func guardIncumbent(stop bool) error {
 	var actionErr error
 
 	handleErr := process.WithHandle(func(_ uintptr) {
-		actionErr = verifyIncumbentProcess(process.Pid, ticks)
+		actionErr = verifyWriterProcess(writer, process.Pid, ticks)
 		if actionErr == nil && stop {
 			actionErr = process.Signal(syscall.SIGTERM)
 		}
@@ -122,7 +122,7 @@ func guardIncumbent(stop bool) error {
 		return fmt.Errorf("release fixture incumbent pidfd: %w", releaseErr)
 	}
 
-	fmt.Printf("fixture incumbent verified: pid=%d start_ticks=%d term_sent=%t\n", pid, ticks, stop)
+	fmt.Printf("fixture %s verified: pid=%d start_ticks=%d term_sent=%t\n", writer, pid, ticks, stop)
 
 	return nil
 }

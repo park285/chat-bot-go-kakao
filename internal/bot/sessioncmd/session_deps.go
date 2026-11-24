@@ -44,6 +44,7 @@ type Catalog interface {
 	ListSessions(ctx context.Context, roomID, userID string, limit int) ([]session.SessionRef, error)
 	GetActiveSession(ctx context.Context, roomID, userID string) (string, error)
 	SetActiveSession(ctx context.Context, roomID, userID, sessionID string) error
+	LoadSession(ctx context.Context, binding session.ThreadBinding) error
 	PinSession(ctx context.Context, sessionID string) error
 	UnpinSession(ctx context.Context, sessionID string) error
 }
@@ -52,12 +53,9 @@ type Catalog interface {
 type MetadataRepo interface {
 	GetBySessionIDs(ctx context.Context, sessionIDs []string) ([]session.SessionMetadata, error)
 	ResolveThread(ctx context.Context, roomID, userID, threadID string) (session.ThreadResolution, error)
-	BindThread(ctx context.Context, binding session.ThreadBinding) (bool, error)
-	DeleteThreadBinding(ctx context.Context, binding session.ThreadBinding) error
 	GetBySeq(ctx context.Context, roomID, userID string, seq int) (*session.SessionMetadata, error)
 	Upsert(ctx context.Context, meta *session.SessionMetadata) error
 	Delete(ctx context.Context, sessionID string) error
-	SetPinned(ctx context.Context, sessionID string, pinned bool) error
 	CountPinned(ctx context.Context, roomID, userID string) (int, error)
 	NextSeq(ctx context.Context, roomID, userID string) (int, error)
 	ResetTurnCount(ctx context.Context, sessionID string) error

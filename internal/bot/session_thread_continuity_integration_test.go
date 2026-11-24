@@ -35,7 +35,7 @@ func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testi
 	t.Cleanup(pool.Close)
 
 	repo := session.NewPGMetadataRepo(pool)
-	catalog := &continuityCatalog{createdSessionIDs: make([]string, 3)}
+	catalog := &continuityCatalog{PGSessionCatalog: session.NewPGSessionCatalog(pool, time.Hour), createdSessionIDs: make([]string, 3)}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: repo}}
 
 	for i, threadID := range []string{questionRootA, "root-b", questionRootA} {
@@ -65,7 +65,7 @@ func assertQuestionLoadedThreadBoundary(t *testing.T, controller sessioncmd.Cont
 	t.Helper()
 
 	ctx := t.Context()
-	if _, bindErr := repo.BindThread(ctx, session.ThreadBinding{RoomID: questionDBRoomID, UserID: captureTestUserID, ThreadID: "load-command", SessionID: catalog.createdSessionIDs[0]}); bindErr != nil {
+	if bindErr := catalog.LoadSession(ctx, session.ThreadBinding{RoomID: questionDBRoomID, UserID: captureTestUserID, ThreadID: "load-command", SessionID: catalog.createdSessionIDs[0]}); bindErr != nil {
 		t.Fatal(bindErr)
 	}
 
@@ -120,7 +120,7 @@ func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPos
 
 	seedContinuitySessions(t, metadataRepo, roomID, userID, rootID, otherID, threadT)
 
-	catalog := &continuityCatalog{activeSessionID: otherID}
+	catalog := &continuityCatalog{PGSessionCatalog: session.NewPGSessionCatalog(pool, time.Hour), activeSessionID: otherID}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: metadataRepo}}
 	q1 := legacyContinuityQ1(roomID, userID, otherID, threadT)
 
@@ -245,7 +245,7 @@ func TestRootOpenedReplyThreadFollowUpReusesSessionThroughPostgresIntegration(t 
 	metadataRepo := session.NewPGMetadataRepo(pool)
 	seedRootOpenedSession(t, metadataRepo, roomID, userID, rootID, originID)
 
-	catalog := &continuityCatalog{activeSessionID: rootID}
+	catalog := &continuityCatalog{PGSessionCatalog: session.NewPGSessionCatalog(pool, time.Hour), activeSessionID: rootID}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: metadataRepo}}
 	q1 := legacyRootOpenedQ1(roomID, userID, rootID, originID, replyThread)
 	stageRootOpenedA1(t, db, q1)
@@ -336,6 +336,8 @@ func resolveRootOpenedQ2(
 }
 
 type continuityCatalog struct {
+	*session.PGSessionCatalog
+
 	activeSessionID   string
 	createdSessionIDs []string
 	createIndex       int

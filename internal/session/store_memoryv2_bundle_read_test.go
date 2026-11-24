@@ -1,59 +1,17 @@
 package session
 
 import (
-	"context"
-	"slices"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/valkey-io/valkey-go"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
-
-type commandRecordingClient struct {
-	valkey.Client
-
-	mu    sync.Mutex
-	names []string
-}
-
-func (c *commandRecordingClient) Do(ctx context.Context, cmd valkey.Completed) valkey.ValkeyResult {
-	c.record(cmd)
-
-	return c.Client.Do(ctx, cmd)
-}
-
-func (c *commandRecordingClient) DoMulti(ctx context.Context, multi ...valkey.Completed) []valkey.ValkeyResult {
-	c.record(multi...)
-
-	return c.Client.DoMulti(ctx, multi...)
-}
-
-func (c *commandRecordingClient) record(commands ...valkey.Completed) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	for _, cmd := range commands {
-		c.names = append(c.names, cmd.Commands()[0])
-	}
-}
-
-func (c *commandRecordingClient) sawCommand(name string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return slices.Contains(c.names, name)
-}
 
 func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 	t.Parallel()
 
-	client := &commandRecordingClient{Client: testutil.NewValkeyClient(t)}
-	store := NewStore(client, time.Minute)
+	store := newTestStore(t)
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
 	store.memoryV2.compactTimeout = 5 * time.Second
@@ -68,6 +26,10 @@ func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 	const sid = "sid-no-bundle-read"
 
 	seedMemoryV2Exchange(t, store, sid, 5000)
+
+	if _, err := store.pool.Exec(t.Context(), "UPDATE session_context_items SET body='not-json' WHERE session_id=$1 AND part='recent' AND ordinal=1", sid); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := store.AppendTurnPairIdempotent(t.Context(), sid, "room", "user", "질문", "답변", ai.TokenUsage{InputTokens: 5000, OutputTokens: 300}, unknownMemoryV2TestModel, "message:1"); err != nil {
 		t.Fatalf("AppendTurnPairManagedIdempotent() error = %v", err)
@@ -85,16 +47,7 @@ func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 		t.Fatalf("generator.calls = %d, want 0 below the compaction trigger", generator.calls)
 	}
 
-	if client.sawCommand("LRANGE") {
-		t.Fatal("append or idle compaction check read the recent list")
-	}
-
-	loaded, err := store.Load(t.Context(), sid)
-	if err != nil || len(loaded.Turns) != 4 {
-		t.Fatalf("Load() = %d turns, %v; want 4 turns", len(loaded.Turns), err)
-	}
-
-	if !client.sawCommand("LRANGE") {
-		t.Fatal("recorder did not see the Load recent list read; the assertion above would be vacuous")
+	if _, err := store.Load(t.Context(), sid); err == nil {
+		t.Fatal("Load did not decode the corrupted turn; idle checks should not have read it")
 	}
 }

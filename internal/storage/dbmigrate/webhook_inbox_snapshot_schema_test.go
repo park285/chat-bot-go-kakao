@@ -86,7 +86,7 @@ func TestRequiredSchemaRejectsWebhookInboxBacklogSnapshotIndexShapeDrift(t *test
 				t.Fatalf("create divergent backlog snapshot index: %v", err)
 			}
 
-			err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+			err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 			if err == nil || !strings.Contains(err.Error(), "idx_chatbot_inbox_backlog") {
 				t.Fatalf("VerifyRequiredSchema() error = %v, want backlog snapshot index drift", err)
 			}

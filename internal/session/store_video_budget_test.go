@@ -98,11 +98,13 @@ func TestRequiredVideoBudgetRejectsUncompactableOverflowHistory(t *testing.T) {
 
 	const sid = "video-overflow-budget"
 
+	seedStoreOwner(t, store, sid, "room", "user")
+
 	var overflow bool
 
 	for range 1000 {
 		if err := store.memoryV2.repo.AppendExchange(t.Context(), memoryv2.AppendParams{
-			SID: sid, RoomID: "room", UserID: "user",
+			SID: sid, RoomID: "room", UserID: catalogTestUser,
 			UserTurn:   memtypes.Turn{Role: memtypes.RoleUser, Content: "a", ReplayTokensEst: 1},
 			AssistTurn: memtypes.Turn{Role: memtypes.RoleAssistant, Content: "b", ReplayTokensEst: 1},
 			Model:      "gemini-4-argon", TTLSeconds: store.memoryV2.ttlSeconds,

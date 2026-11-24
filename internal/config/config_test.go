@@ -99,7 +99,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"SESSION_MAX_COUNT":                 "40",
 		"SESSION_MAX_PINNED":                "8",
 		"SESSION_MAX_LIST_SIZE":             "15",
-		"SESSION_INDEX_PRUNE_INTERVAL":      "30m",
 		"SESSION_TEMPERATURE_MIN":           "0.1",
 		"SESSION_TEMPERATURE_MAX":           "1.2",
 		"DATABASE_URL":                      testPostgresURL,
@@ -128,7 +127,7 @@ func testResponseRendererPath() string {
 
 func loadDatabaseEnvValues() map[string]string {
 	return map[string]string{
-		"DATABASE_MAX_OPEN_CONNS":     "30",
+		"DATABASE_MAX_OPEN_CONNS":     "20",
 		"DATABASE_CONN_MAX_LIFETIME":  "2h",
 		"DATABASE_CONN_MAX_IDLE_TIME": "20m",
 		"MESSAGES_PATH":               "messages.yml",
@@ -405,10 +404,6 @@ func assertLoadedSessionConfig(t *testing.T, cfg *Config) {
 	if cfg.Session.MaxCount != 40 || cfg.Session.MaxPinned != 8 || cfg.Session.MaxListSize != 15 {
 		t.Fatalf("session limits = (%d,%d,%d), want (40,8,15)", cfg.Session.MaxCount, cfg.Session.MaxPinned, cfg.Session.MaxListSize)
 	}
-
-	if cfg.Session.IndexPruneInterval != 30*time.Minute {
-		t.Fatalf("Session.IndexPruneInterval = %v, want %v", cfg.Session.IndexPruneInterval, 30*time.Minute)
-	}
 }
 
 func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
@@ -416,8 +411,8 @@ func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 
 	assertLoadedSessionConfig(t, cfg)
 
-	if cfg.DatabaseMaxOpenConns != 30 {
-		t.Fatalf("database pool size = %d, want 30", cfg.DatabaseMaxOpenConns)
+	if cfg.DatabaseMaxOpenConns != 20 {
+		t.Fatalf("database pool size = %d, want 20", cfg.DatabaseMaxOpenConns)
 	}
 
 	if cfg.DatabaseConnMaxLifetime != 2*time.Hour || cfg.DatabaseConnMaxIdleTime != 20*time.Minute {
@@ -482,12 +477,11 @@ func newValidSharedConfig() *Config {
 		ValkeyURL: "redis://127.0.0.1:6379/0",
 
 		Session: SessionConfig{
-			TTL:                24 * time.Hour,
-			MaxCount:           50,
-			MaxPinned:          10,
-			MaxListSize:        20,
-			IndexPruneInterval: time.Hour,
-			AppendTimeout:      3 * time.Second,
+			TTL:           24 * time.Hour,
+			MaxCount:      50,
+			MaxPinned:     10,
+			MaxListSize:   20,
+			AppendTimeout: 3 * time.Second,
 		},
 		HangangAPITimeout: 5 * time.Second,
 

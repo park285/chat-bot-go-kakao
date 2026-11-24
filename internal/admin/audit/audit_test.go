@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
 const (
@@ -18,65 +18,24 @@ const (
 )
 
 type auditLogTestEnv struct {
-	client valkey.Client
-	now    time.Time
-	log    *ValkeyAuditLog
-}
-
-type recordingValkeyClient struct {
-	valkey.Client
-
-	commands [][]string
-}
-
-func (c *recordingValkeyClient) Do(ctx context.Context, cmd valkey.Completed) valkey.ValkeyResult {
-	c.commands = append(c.commands, append([]string(nil), cmd.Commands()...))
-	return c.Client.Do(ctx, cmd)
-}
-
-func (c *recordingValkeyClient) DoMulti(ctx context.Context, multi ...valkey.Completed) []valkey.ValkeyResult {
-	for _, cmd := range multi {
-		c.commands = append(c.commands, append([]string(nil), cmd.Commands()...))
-	}
-
-	return c.Client.DoMulti(ctx, multi...)
-}
-
-func (c *recordingValkeyClient) resetCommands() {
-	c.commands = nil
+	pool *pgxpool.Pool
+	now  time.Time
+	log  *PostgresAuditLog
 }
 
 func newAuditLogTestEnv(t *testing.T, retention time.Duration) auditLogTestEnv {
 	t.Helper()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-
-	t.Cleanup(func() {
-		client.Close()
-		server.Close()
-	})
-
+	pool := migrateddb.New(t)
 	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
-	log := NewValkeyAuditLog(client, 10, retention)
+	log := NewPostgresAuditLog(pool, 10, retention)
 
 	log.now = func() time.Time { return now }
 
-	return auditLogTestEnv{
-		client: client,
-		now:    now,
-		log:    log,
-	}
+	return auditLogTestEnv{pool: pool, now: now, log: log}
 }
 
-func appendAuditEntries(ctx context.Context, t *testing.T, log *ValkeyAuditLog, entries ...AuditEntry) {
+func appendAuditEntries(ctx context.Context, t *testing.T, log *PostgresAuditLog, entries ...AuditEntry) {
 	t.Helper()
 
 	for i := range entries {
@@ -96,10 +55,10 @@ func newAuditListFixture(now time.Time) []AuditEntry {
 	}
 }
 
-func TestValkeyAuditLogNilClientBehavior(t *testing.T) {
+func TestPostgresAuditLogNilClientBehavior(t *testing.T) {
 	t.Parallel()
 
-	log := NewValkeyAuditLog(nil, 10, time.Hour)
+	log := NewPostgresAuditLog(nil, 10, time.Hour)
 
 	if err := log.Append(t.Context(), &AuditEntry{Action: testActionSessionReset}); !errors.Is(err, ErrAuditLogUnavailable) {
 		t.Fatalf("Append() error = %v, want %v", err, ErrAuditLogUnavailable)
@@ -119,7 +78,7 @@ func TestValkeyAuditLogNilClientBehavior(t *testing.T) {
 	}
 }
 
-func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
+func TestPostgresAuditLogPrunesExpiredEntries(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, time.Hour)
@@ -154,7 +113,7 @@ func TestValkeyAuditLogPrunesExpiredEntries(t *testing.T) {
 	}
 }
 
-func TestValkeyAuditLogListAppliesSinceAndHasMore(t *testing.T) {
+func TestPostgresAuditLogListAppliesSinceAndHasMore(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 24*time.Hour)
@@ -186,24 +145,11 @@ func TestValkeyAuditLogListAppliesSinceAndHasMore(t *testing.T) {
 	}
 }
 
-func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
+func TestPostgresAuditLogListOffsetPastFilteredResults(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
-
-	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
-	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
-
-	log.now = func() time.Time { return now }
+	env := newAuditLogTestEnv(t, 24*time.Hour)
+	now, log := env.now, env.log
 
 	ctx := t.Context()
 
@@ -247,24 +193,11 @@ func TestValkeyAuditLogListOffsetPastFilteredResults(t *testing.T) {
 	}
 }
 
-func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
+func TestPostgresAuditLogListIncludesSinceBoundary(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
-
-	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
-	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
-
-	log.now = func() time.Time { return now }
+	env := newAuditLogTestEnv(t, 24*time.Hour)
+	now, log := env.now, env.log
 
 	ctx := t.Context()
 
@@ -295,24 +228,11 @@ func TestValkeyAuditLogListIncludesSinceBoundary(t *testing.T) {
 	}
 }
 
-func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
+func TestPostgresAuditLogListUsesCursorForNextPage(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
-
-	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
-	log := NewValkeyAuditLog(client, 10, 24*time.Hour)
-
-	log.now = func() time.Time { return now }
+	env := newAuditLogTestEnv(t, 24*time.Hour)
+	now, log := env.now, env.log
 
 	ctx := t.Context()
 
@@ -354,23 +274,12 @@ func TestValkeyAuditLogListUsesCursorForNextPage(t *testing.T) {
 	}
 }
 
-func TestValkeyAuditLogListRejectsInvalidCursor(t *testing.T) {
+func TestPostgresAuditLogListRejectsInvalidCursor(t *testing.T) {
 	t.Parallel()
 
-	server := miniredis.RunT(t)
+	log := newAuditLogTestEnv(t, time.Hour).log
 
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
-	}
-	defer client.Close()
-
-	log := NewValkeyAuditLog(client, 10, time.Hour)
-
-	_, err = log.List(t.Context(), AuditListOptions{Limit: 10, Cursor: "not-base64"})
+	_, err := log.List(t.Context(), AuditListOptions{Limit: 10, Cursor: "not-base64"})
 	if !errors.Is(err, ErrInvalidAuditCursor) {
 		t.Fatalf("List() error = %v, want %v", err, ErrInvalidAuditCursor)
 	}
@@ -378,110 +287,19 @@ func TestValkeyAuditLogListRejectsInvalidCursor(t *testing.T) {
 
 const testActionSessionReset = "session_reset"
 
-func TestValkeyAuditLogListSkipsMalformedEntries(t *testing.T) {
+func TestPostgresAuditLogTrimsOldestAppendEvenWithEqualTimestamps(t *testing.T) {
 	t.Parallel()
 
-	env := newAuditLogTestEnv(t, 24*time.Hour)
-	appendAuditEntries(t.Context(), t, env.log, AuditEntry{
-		Action:      testActionSessionReset,
-		AdminUserID: testAdminID,
-		CreatedAt:   env.now.Add(-2 * time.Hour).Format(time.RFC3339),
-	})
+	env := newAuditLogTestEnv(t, 0)
 
-	if pushErr := env.client.Do(t.Context(), env.client.B().Lpush().Key(env.log.key).Element(`{"action":"broken","adminUserId":testAdminID,"createdAt":"not-a-time"}`).Build()).Error(); pushErr != nil {
-		t.Fatalf("Lpush(invalid createdAt) error = %v", pushErr)
+	env.log.maxEntries = 2
+
+	for _, id := range []string{"first", "second", "third"} {
+		appendAuditEntries(t.Context(), t, env.log, AuditEntry{Action: id})
 	}
 
-	if pushErr := env.client.Do(t.Context(), env.client.B().Lpush().Key(env.log.key).Element(`{"action":`).Build()).Error(); pushErr != nil {
-		t.Fatalf("Lpush(invalid json) error = %v", pushErr)
+	page, err := env.log.List(t.Context(), AuditListOptions{})
+	if err != nil || page.TotalCount != 2 || len(page.Items) != 2 || page.Items[0].Action != "third" || page.Items[1].Action != "second" {
+		t.Fatalf("page after trimming: %+v, %v", page, err)
 	}
-
-	appendAuditEntries(t.Context(), t, env.log, AuditEntry{
-		Action:      auditActionMemoryDelete,
-		AdminUserID: testAdminID,
-		CreatedAt:   env.now.Add(-30 * time.Minute).Format(time.RFC3339),
-	})
-
-	page, err := env.log.List(t.Context(), AuditListOptions{Limit: 10})
-	if err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-
-	if got, want := len(page.Items), 2; got != want {
-		t.Fatalf("len(page.Items) = %d, want %d", got, want)
-	}
-
-	if got, want := page.Items[0].Action, "memory_delete"; got != want {
-		t.Fatalf("page.Items[0].Action = %q, want %q", got, want)
-	}
-
-	if got, want := page.Items[1].Action, testActionSessionReset; got != want {
-		t.Fatalf("page.Items[1].Action = %q, want %q", got, want)
-	}
-
-	if got, want := page.TotalCount, 2; got != want {
-		t.Fatalf("page.TotalCount = %d, want %d", got, want)
-	}
-}
-
-func TestValkeyAuditLogListAvoidsFullRangeRead(t *testing.T) {
-	t.Parallel()
-
-	env := newAuditLogTestEnv(t, 24*time.Hour)
-	recordingClient := &recordingValkeyClient{Client: env.client}
-
-	env.log.client = recordingClient
-
-	appendAuditEntries(t.Context(), t, env.log, newAuditListFixture(env.now)...)
-	recordingClient.resetCommands()
-
-	if _, err := env.log.List(t.Context(), AuditListOptions{Limit: 1, Since: env.now.Add(-2 * time.Hour)}); err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-
-	if hasRecordedCommand(recordingClient.commands, "LRANGE", env.log.key, "0", "-1") {
-		t.Fatalf("List() used full range read: %#v", recordingClient.commands)
-	}
-}
-
-func TestValkeyAuditLogAppendPrunesWithoutFullRangeReload(t *testing.T) {
-	t.Parallel()
-
-	env := newAuditLogTestEnv(t, time.Hour)
-	recordingClient := &recordingValkeyClient{Client: env.client}
-
-	env.log.client = recordingClient
-
-	appendAuditEntries(t.Context(), t, env.log,
-		AuditEntry{Action: testActionSessionReset, AdminUserID: testAdminID, CreatedAt: env.now.Add(-2 * time.Hour).Format(time.RFC3339)},
-		AuditEntry{Action: auditActionMemoryDelete, AdminUserID: testAdminID, CreatedAt: env.now.Add(-30 * time.Minute).Format(time.RFC3339)},
-	)
-	recordingClient.resetCommands()
-
-	if err := env.log.Append(t.Context(), &AuditEntry{Action: auditActionMemoryDelete, AdminUserID: testAdminID, CreatedAt: env.now.Format(time.RFC3339)}); err != nil {
-		t.Fatalf("Append() error = %v", err)
-	}
-
-	if hasRecordedCommand(recordingClient.commands, "LRANGE", env.log.key, "0", "-1") {
-		t.Fatalf("Append() prune used full range read: %#v", recordingClient.commands)
-	}
-
-	page, err := env.log.List(t.Context(), AuditListOptions{Limit: 10})
-	if err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-
-	if got, want := page.TotalCount, 2; got != want {
-		t.Fatalf("page.TotalCount = %d, want %d", got, want)
-	}
-}
-
-func hasRecordedCommand(commands [][]string, want ...string) bool {
-	for _, command := range commands {
-		if slices.Equal(command, want) {
-			return true
-		}
-	}
-
-	return false
 }

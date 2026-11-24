@@ -52,8 +52,8 @@ func TestHandleSessionLoadCommand_Success(t *testing.T) {
 	}
 
 	wantBinding := (session.ThreadBinding{RoomID: testRoomID, UserID: testUserID, ThreadID: testWebhookThread, SessionID: testTargetSessionID})
-	if repo.bound != wantBinding || repo.upsertCalled {
-		t.Fatalf("binding = %#v, upsertCalled=%v, want durable alias without metadata mutation", repo.bound, repo.upsertCalled)
+	if catalog.binding != wantBinding || repo.upsertCalled {
+		t.Fatalf("binding = %#v, upsertCalled=%v, want durable alias without metadata mutation", catalog.binding, repo.upsertCalled)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "loaded 3" {
@@ -91,8 +91,8 @@ func TestHandleSessionLoadCommand_AlreadyCurrent(t *testing.T) {
 	}
 
 	wantBinding := (session.ThreadBinding{RoomID: testRoomID, UserID: testUserID, ThreadID: testNewThread, SessionID: "SAME-SID"})
-	if repo.bound != wantBinding || repo.upsertCalled {
-		t.Fatalf("binding = %#v, upsertCalled=%v, want durable alias without metadata mutation", repo.bound, repo.upsertCalled)
+	if catalog.binding != wantBinding || repo.upsertCalled {
+		t.Fatalf("binding = %#v, upsertCalled=%v, want durable alias without metadata mutation", catalog.binding, repo.upsertCalled)
 	}
 
 	if len(replier.messages) != 1 || replier.messages[0] != "loaded 1" {
@@ -460,10 +460,6 @@ func TestHandleSessionPinCommand_Success(t *testing.T) {
 		t.Fatalf("PinSession called with %q, want %q", catalog.pinnedID, "SID-PIN")
 	}
 
-	if !repo.setPinnedCalled || !repo.setPinnedValue {
-		t.Fatal("SetPinned(true) was not called")
-	}
-
 	assertSingleReply(t, replier.messages, "pinned 3")
 }
 
@@ -488,8 +484,8 @@ func TestHandleSessionPinCommand_AlreadyPinned(t *testing.T) {
 
 	(Controller{Deps: svc.Deps()}).HandleSessionPinCommand(t.Context(), meta, parse.ParsedCommand{Kind: parse.CommandSessionPin, Prompt: "1"})
 
-	if !catalog.pinCalled || !repo.setPinnedCalled {
-		t.Fatal("already-pinned session must reconcile both stores")
+	if !catalog.pinCalled {
+		t.Fatal("already-pinned session must retain its context")
 	}
 
 	assertSingleReply(t, replier.messages, "pinned 1")
@@ -542,10 +538,6 @@ func TestHandleSessionUnpinCommand_Success(t *testing.T) {
 
 	if !catalog.unpinCalled {
 		t.Fatal("UnpinSession was not called")
-	}
-
-	if !repo.setPinnedCalled || repo.setPinnedValue {
-		t.Fatal("SetPinned(false) was not called")
 	}
 
 	assertSingleReply(t, replier.messages, "unpinned 2")

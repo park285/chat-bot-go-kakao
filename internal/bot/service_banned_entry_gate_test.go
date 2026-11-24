@@ -71,7 +71,7 @@ func TestBannedUserCommandRejectedOnceBeforeLookups(t *testing.T) {
 	}
 }
 
-func newBannedRouteObservedStore(t *testing.T) *imageobserved.ValkeyStore {
+func newBannedRouteObservedStore(t *testing.T) imageobserved.Repository {
 	t.Helper()
 
 	observed := newTestObservedStore(t)
@@ -101,7 +101,7 @@ func assertBannedRejectionObservedOnce(t *testing.T, logs string, ignored int) {
 	}
 }
 
-func assertBannedAttachmentObserved(t *testing.T, observed *imageobserved.ValkeyStore, attached bool) {
+func assertBannedAttachmentObserved(t *testing.T, observed imageobserved.Repository, attached bool) {
 	t.Helper()
 
 	sources, found, err := observed.GetSources(t.Context(), &types.MessageContext{RoomID: "710", ThreadID: "711", ThreadScope: 3})

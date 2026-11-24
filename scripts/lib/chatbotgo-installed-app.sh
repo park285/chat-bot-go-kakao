@@ -133,7 +133,7 @@ verify_installed_archive_blobs() {
 
 installed_blob_inputs() {
   local rel path mode entry permissions
-  for path in deploy/quadlet deploy/postgres deploy/pgbouncer scripts/init-db; do
+  for path in deploy/quadlet deploy/postgres scripts/init-db; do
     diff -qr --no-dereference -- "$attempt/protected/$path" "$PROTECTED_ROOT/$path" >/dev/null
   done
   while IFS= read -r -d '' entry; do
@@ -151,7 +151,7 @@ installed_blob_inputs() {
   done <"$attempt/protected-tree"
   [[ -z $(find "$CHATBOTGO_QUADLET_DIR" \( ! -uid "$EUID" -o \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \) \) -print -quit) ]]
   diff -qr -- "$attempt/protected/deploy/quadlet/chat-bot-go-kakao" "$CHATBOTGO_QUADLET_DIR" >/dev/null
-  find "$CHATBOTGO_QUADLET_DIR" "$PROTECTED_ROOT/deploy/postgres" "$PROTECTED_ROOT/deploy/pgbouncer" "$PROTECTED_ROOT/scripts/init-db" "$CHATBOTGO_PGBOUNCER_CONFIG_DIR" \
+  find "$CHATBOTGO_QUADLET_DIR" "$PROTECTED_ROOT/deploy/postgres" "$PROTECTED_ROOT/scripts/init-db" \
     -printf '%p:%D:%i:%U:%G:%m:%C@\0' | LC_ALL=C sort -z | sha256sum
 }
 
@@ -212,33 +212,26 @@ installed_network_snapshot() {
 installed_infra_snapshot() (
   set -e
   local ROOT_DIR=$PROTECTED_ROOT CHATBOTGO_QUADLET_SOURCE_DIR="$PROTECTED_ROOT/deploy/quadlet/chat-bot-go-kakao"
-  local file secret_id unit firewall approved=$CHATBOTGO_VALIDATED_MIGRATION_URL
+  local file secret_id firewall approved=$CHATBOTGO_VALIDATED_MIGRATION_URL
   [[ $(installed_source_head "$PROTECTED_ROOT") == "$protected_rev" ]]
   require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"
   [[ $approved == "$CHATBOTGO_VALIDATED_MIGRATION_URL" ]]
   installed_blob_inputs
   installed_network_snapshot
-  for unit in chatbotgo-postgres chatbotgo-pgbouncer; do
-    installed_service_mcs "$attempt" "$unit"
-    installed_unit_generation "$unit"
-    installed_network_attachment "$unit"
-  done
+  installed_service_mcs "$attempt" chatbotgo-postgres
+  installed_unit_generation chatbotgo-postgres
+  installed_network_attachment chatbotgo-postgres
   systemctl is-active --quiet admin-dashboard-ingress-firewall.service
   firewall=$(systemctl show -p InvocationID --value admin-dashboard-ingress-firewall.service)
   [[ $firewall =~ ^[0-9a-f]{32}$ ]]
   printf 'firewall=%s\n' "$firewall"
-  render_chatbotgo_pgbouncer_config
-  CHATBOTGO_PGBOUNCER_CONFIG_DIGEST=$(chatbotgo_pgbouncer_config_digest)
   require_unchanged_chatbotgo_infra
   [[ $POSTGRES_IMAGE_ID =~ ^sha256:[a-f0-9]{64}$ && $(podman inspect --format '{{.Image}}' chatbotgo-postgres) == "${POSTGRES_IMAGE_ID#sha256:}" ]]
-  [[ $CHATBOTGO_POSTGRES_CONFIG_DIGEST == "$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_POSTGRES_CONFIG_DIGEST)" && $CHATBOTGO_PGBOUNCER_CONFIG_DIGEST == "$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_PGBOUNCER_CONFIG_DIGEST)" ]]
+  [[ $CHATBOTGO_POSTGRES_CONFIG_DIGEST == "$(read_env_assignment "$CHATBOTGO_STATE_FILE" CHATBOTGO_POSTGRES_CONFIG_DIGEST)" ]]
   installed_mount_identity chatbotgo-postgres /docker-entrypoint-initdb.d "$ROOT_DIR/scripts/init-db"
   installed_mount_identity chatbotgo-postgres /opt/chatbotgo-postgres "$ROOT_DIR/deploy/postgres"
   installed_mount_identity chatbotgo-postgres /etc/postgresql/pg_hba.conf "$ROOT_DIR/deploy/postgres/pg_hba.conf"
-  installed_mount_identity chatbotgo-pgbouncer /etc/pgbouncer "$CHATBOTGO_PGBOUNCER_CONFIG_DIR"
   installed_mount_identity chatbotgo-postgres /run/chatbotgo/certs/iris-ca.pem "$CHATBOTGO_HOST_CERTS_DIR/iris-ca.pem"
-  installed_mount_identity chatbotgo-pgbouncer /run/chatbotgo/certs/iris-ca.pem "$CHATBOTGO_HOST_CERTS_DIR/iris-ca.pem"
-  installed_mount_identity chatbotgo-pgbouncer /run/chatbotgo/pgbouncer "$CHATBOTGO_PGBOUNCER_TLS_DIR"
   secret_id=$(podman secret inspect --format '{{.ID}}' "$CHATBOTGO_MIGRATION_URL_SECRET")
   [[ $secret_id =~ ^[a-zA-Z0-9]{20,64}$ ]]
   printf 'migration-secret-id=%s\n' "$secret_id"
@@ -246,7 +239,7 @@ installed_infra_snapshot() (
     stat -Lc '%d:%i:%u:%g:%a:%s:%y:%z' "$file"
   done
   find "${protected_credentials[@]}" -printf '%p:%D:%i:%m:%U:%G:%C@\0' | LC_ALL=C sort -z | sha256sum
-  printf '%s\n' "$CHATBOTGO_POSTGRES_CONFIG_DIGEST" "$CHATBOTGO_PGBOUNCER_CONFIG_DIGEST"
+  printf '%s\n' "$CHATBOTGO_POSTGRES_CONFIG_DIGEST"
 )
 
 installed_worker_profile() {
@@ -285,12 +278,10 @@ installed_app_health() {
 deploy_chatbotgo_installed_app() (
   attempt="$CHATBOTGO_STATE_DIR/installed-app-$REVISION" stage=preflight activation_started=0
   local old_image old_rev protected_rev old_source old_candidate secret_id network profile profile_hash head old_generation new_generation
-  local started_at changed promoted_digest source post_head
+  local started_at changed promoted_digest source post_head head_probe=migration receipt
   local network_id network_interface network_subnet network_gateway writer_gate gate_parent gate_runtime gate_lease gate_created_parent writer_gate_active=0
   local -a protected_credentials=()
   local pending="$CHATBOTGO_STATE_DIR/installed-app.pending" transition="$CHATBOTGO_STATE_DIR/installed-app.transition"
-  . "$ROOT_DIR/scripts/lib/chatbotgo-resume-activation.sh"
-  . "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
   . "$ROOT_DIR/scripts/lib/chatbotgo-installed-writer.sh"
   require_command curl
   require_command nsenter
@@ -326,10 +317,6 @@ deploy_chatbotgo_installed_app() (
   [[ $(read_env_assignment "$CHATBOTGO_STATE_FILE" TAILSCALE_BIND_IP) == "$TAILSCALE_BIND_IP" && $(read_env_assignment "$CHATBOTGO_STATE_FILE" IRIS_PEER_IPV4) == "$IRIS_PEER_IPV4" ]]
   render_chatbotgo_bot_interpolated_env
   cmp -s "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" <(printf '%s\n' "${CHATBOTGO_BOT_INTERPOLATED_LINES[@]}")
-  PGBOUNCER_IMAGE_ID=$(read_env_assignment "$CHATBOTGO_STATE_FILE" PGBOUNCER_IMAGE)
-  [[ $PGBOUNCER_IMAGE_ID =~ ^sha256:[a-f0-9]{64}$ && ${PGBOUNCER_IMAGE:-$PGBOUNCER_IMAGE_ID} == "$PGBOUNCER_IMAGE_ID" ]]
-  PGBOUNCER_IMAGE="$PGBOUNCER_IMAGE_ID" bind_verified_pgbouncer_candidate
-  require_chatbotgo_pgbouncer_tls
   if ! mkdir -m 0700 -- "$attempt"; then
     echo '[chatbotgo-redeploy] this release has an existing attempt; inspect its receipt, do not retry' >&2
     return 1
@@ -338,8 +325,8 @@ deploy_chatbotgo_installed_app() (
   trap installed_app_failure EXIT
   installed_app_stage "$stage"
   mkdir -- "$attempt/protected" "$attempt/generated"
-  chatbotgo_source_git "$ROOT_DIR" archive "$protected_rev" deploy/quadlet deploy/pgbouncer deploy/postgres scripts/init-db | tar -x -C "$attempt/protected"
-  chatbotgo_source_git "$ROOT_DIR" ls-tree -rz "$protected_rev" deploy/quadlet deploy/pgbouncer deploy/postgres scripts/init-db >"$attempt/protected-tree"
+  chatbotgo_source_git "$ROOT_DIR" archive "$protected_rev" deploy/quadlet deploy/postgres scripts/init-db | tar -x -C "$attempt/protected"
+  chatbotgo_source_git "$ROOT_DIR" ls-tree -rz "$protected_rev" deploy/quadlet deploy/postgres scripts/init-db >"$attempt/protected-tree"
   verify_installed_archive_blobs
   installed_generate_units "$attempt"
   chatbotgo_source_git "$ROOT_DIR" diff --quiet "$protected_rev" "$REVISION" -- deploy/quadlet ':!deploy/quadlet/chat-bot-go-kakao/chatbotgo-migrator.conf'
@@ -356,6 +343,18 @@ deploy_chatbotgo_installed_app() (
     sed -n 's|^Volume=\(/[^:]*\):[^:]*:ro,idmap$|\1|p' "$CHATBOTGO_QUADLET_DIR"/chatbotgo-{runtime,migrator}.conf | LC_ALL=C sort -u
   )
   started_at=$(podman inspect --format '{{.State.StartedAt}}' chatbotgo-bot)
+  read_chatbotgo_valkey_receipt
+  receipt=$CUTOVER_RECEIPT
+  if [[ $receipt == absent && $CUTOVER_SOURCE =~ ^[0-9a-f]{40}$ ]]; then
+    # shellcheck disable=SC2034
+    CUTOVER_SECRET_ID=$(chatbotgo_import_secret_id)
+    head_probe=incumbent-head
+  else
+    [[ -z $CUTOVER_SOURCE ]] && chatbotgo_cutover_receipt_matches "$receipt" || {
+      echo '[chatbotgo-redeploy] 설치 전환에는 승인한 source run_id 또는 일치하는 완료 영수증이 필요합니다.' >&2
+      return 1
+    }
+  fi
   [[ -n $started_at && ${#protected_credentials[@]} -gt 0 ]]
   changed=$(find "${protected_credentials[@]}" "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" "$CHATBOTGO_MIGRATOR_ENV_FILE" \
     \( -type l -o -newerct "$started_at" \) -print -quit)
@@ -378,7 +377,7 @@ deploy_chatbotgo_installed_app() (
   installed_app_health
   installed_worker_profile >"$attempt/workers.before"
   stage=pre-stop-head
-  head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage")
+  head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage" "$head_probe")
   stage=provider-and-transport-preflight
   installed_app_stage "head-before-stop-$head"
   installed_app_probe "$attempt" "$network_id" runtime-db >/dev/null 2>&1
@@ -410,7 +409,7 @@ deploy_chatbotgo_installed_app() (
   installed_infra_snapshot >"$attempt/infra.held"
   cmp -s "$attempt/infra.before" "$attempt/infra.held"
   stage=post-stop-head
-  post_head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage")
+  post_head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage" "$head_probe")
   [[ $post_head == "$head" ]]
   installed_app_stage "head-after-stop-$head"
   verify_postgres_runtime_role <"$attempt/protected/deploy/postgres/chatbotgo-postgres-runtime-check.sh"
@@ -420,6 +419,23 @@ deploy_chatbotgo_installed_app() (
   cmp -s "$attempt/incumbent.env" "$CHATBOTGO_STATE_FILE"
   require_chatbotgo_writer_absent
   [[ $(clean_git_source_revision "$ROOT_DIR" 'candidate app') == "$REVISION" ]]
+  if [[ $head_probe == incumbent-head ]]; then
+    stage=migration
+    installed_app_stage "$stage"
+    installed_app_probe "$attempt" "$network_id" apply "$secret_id" </dev/null >/dev/null 2>&1
+    stage=verify-migrated-head
+    post_head=$(installed_head "$attempt" "$network_id" "$secret_id" "$stage")
+    [[ ${post_head%%:*} == "${head%%:*}" ]]
+    installed_app_stage "head-after-migration-$post_head"
+    stage=valkey-import
+    installed_app_stage "$stage"
+    complete_chatbotgo_valkey_cutover
+    installed_infra_snapshot >"$attempt/infra.imported"
+    cmp -s "$attempt/infra.before" "$attempt/infra.imported"
+  fi
+  require_chatbotgo_writer_absent
+  require_chatbotgo_cutover_receipt
+  installed_app_stage cutover-receipt-verified
   stage=publishing-image
   installed_app_stage "$stage"
   mv -T -- "$attempt/promoted.env" "$CHATBOTGO_STATE_FILE"

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
@@ -20,7 +19,6 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type expirableSessionLeaseLocker struct {
@@ -114,7 +112,7 @@ func (b *commitSessionDeletionBarrier) CheckSessionReplyAllowed(ctx context.Cont
 type sessionDeletionFixture struct {
 	pool       *pgxpool.Pool
 	metadata   *session.PGMetadataRepo
-	catalog    *session.ValkeySessionCatalog
+	catalog    *session.PGSessionCatalog
 	repository *usage.Repository
 	service    *Service
 	sessionID  string
@@ -151,16 +149,7 @@ func newSessionDeletionFixture(t *testing.T, roomID, userID, threadID string, lo
 		t.Fatalf("seed session metadata: %v", seedErr)
 	}
 
-	server := testutil.RunMiniredis(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{InitAddress: []string{server.Addr()}, DisableCache: true, DisableRetry: true})
-	if err != nil {
-		t.Fatalf("open local Valkey: %v", err)
-	}
-
-	t.Cleanup(client.Close)
-
-	catalog := session.NewValkeySessionCatalog(client, time.Hour)
+	catalog := session.NewPGSessionCatalog(pool, time.Hour)
 	if _, createErr := catalog.CreateSession(t.Context(), roomID, userID, sessionID); createErr != nil {
 		t.Fatalf("seed catalog: %v", createErr)
 	}

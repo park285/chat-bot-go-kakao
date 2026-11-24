@@ -5,11 +5,11 @@ import (
 )
 
 func buildEscalationTracker(in *botBuildInput) abuse.Tracker {
-	if in == nil || !in.Cfg.GuardEscalationEnabled || in.ValkeyClient == nil {
+	if in == nil || !in.Cfg.GuardEscalationEnabled {
 		return nil
 	}
 
-	return abuse.NewValkeyTracker(in.ValkeyClient, abuse.Policy{
+	return abuse.NewPostgresTracker(in.MetadataPool, abuse.Policy{
 		Window:    in.Cfg.GuardEscalationWindow,
 		Threshold: in.Cfg.GuardEscalationThreshold,
 		BaseMute:  in.Cfg.GuardEscalationBaseMute,

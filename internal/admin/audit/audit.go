@@ -3,10 +3,9 @@ package audit
 import (
 	"context"
 	"errors"
-	"sync"
 	"time"
 
-	"github.com/valkey-io/valkey-go"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -53,11 +52,9 @@ type normalizedAuditListOptions struct {
 	offset int
 }
 
-type ValkeyAuditLog struct {
-	client     valkey.Client
-	key        string
+type PostgresAuditLog struct {
+	pool       *pgxpool.Pool
 	maxEntries int
 	retention  time.Duration
 	now        func() time.Time
-	mu         sync.Mutex
 }

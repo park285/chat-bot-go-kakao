@@ -28,6 +28,29 @@ func TestNewPGMetadataRepo_NilPool(t *testing.T) {
 	}
 }
 
+func TestMetadataUpsertCannotOverwriteForeignOwnerOrTombstone(t *testing.T) {
+	repo, pool := setupMetadataRepo(t)
+	sid := mustNewSessionID(t)
+	catalogExec(t, pool, `INSERT INTO session_metadata(session_id,room_id,user_id,thread_id,seq) VALUES ($1,'original-room','original-user','origin',1)`, sid)
+
+	md := SessionMetadata{SessionID: sid, RoomID: "foreign-room", UserID: "original-user", ThreadID: "origin", Seq: 1, Preview: "foreign"}
+	if err := repo.Upsert(t.Context(), &md); !errors.Is(err, errPublicationBlocked) {
+		t.Fatalf("foreign upsert: %v", err)
+	}
+
+	result, err := repo.ResolveThread(t.Context(), "original-room", md.UserID, md.ThreadID)
+	if err != nil || result.Metadata.SessionID != sid || result.Metadata.Preview != "" {
+		t.Fatalf("original owner and nullable preview: %+v, %v", result, err)
+	}
+
+	catalogExec(t, pool, `INSERT INTO session_deletion_tombstones(session_id) VALUES ($1)`, sid)
+
+	md.RoomID = "original-room"
+	if err := repo.Upsert(t.Context(), &md); !errors.Is(err, errPublicationBlocked) {
+		t.Fatalf("tombstoned upsert: %v", err)
+	}
+}
+
 func TestPGMetadataRepoResolveThreadUsesExactConversationScope(t *testing.T) {
 	repo, pool := setupMetadataRepo(t)
 	ctx := t.Context()

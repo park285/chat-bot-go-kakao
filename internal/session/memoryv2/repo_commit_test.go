@@ -1,49 +1,28 @@
 package memoryv2
 
 import (
-	"strings"
 	"testing"
 	"time"
-
-	"github.com/valkey-io/valkey-go"
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func TestVerifyCommitPrefixRejectsNilAndShortResults(t *testing.T) {
-	t.Parallel()
-
-	repo, _, client := newTestRepository(t)
-
-	for _, results := range [][]valkey.ValkeyResult{nil, make([]valkey.ValkeyResult, 1)} {
-		err := repo.verifyCommitPrefix(t.Context(), shortDoMultiClient{Client: client, results: results}, CommitParams{SID: "sid-short-prefix", BatchTurns: 1})
-		if err == nil {
-			t.Fatalf("verifyCommitPrefix(len=%d) error = nil, want count error", len(results))
-		}
-
-		if !strings.Contains(err.Error(), "result count") {
-			t.Fatalf("verifyCommitPrefix(len=%d) error = %q, want result count context", len(results), err)
-		}
-	}
-}
-
 func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T) {
 	t.Parallel()
 
-	repo, server, client := newTestRepository(t)
-	sid := "sid-commit"
+	repo := newTestRepository(t)
+	sid := testSID
 
 	appendExchangePairs(t, repo, sid, [][2]string{{"u1", "a1"}, {"u2", "a2"}})
 
-	if err := client.Do(t.Context(), client.B().Sadd().Key(AppliedExchangesKey(sid)).Member("message:commit").Build()).Error(); err != nil {
-		t.Fatalf("Sadd(applied exchanges) error = %v", err)
-	}
+	execTestSQL(t, repo, "INSERT INTO session_context_parts(session_id,part) VALUES ($1,'applied_exchanges')", sid)
+	execTestSQL(t, repo, "INSERT INTO session_context_items(session_id,part,item_key) VALUES ($1,'applied_exchanges','message:commit')", sid)
 
 	before := mustLoadSnapshot(t, repo, sid, "before")
 	assertRecentLen(t, &before, 4)
 
 	stateJSON := mustMarshalState(t, &memtypes.CanonicalState{SchemaVersion: 1})
-	mismatch := commitParamsForRecentPrefix(t, sid, stateJSON, "hash-1", &before, 1)
+	mismatch := commitParamsForRecentPrefix(t, stateJSON, "hash-1", &before, 1)
 
 	mismatch.ExpectedFirstRawJSON = "mismatch"
 
@@ -54,17 +33,17 @@ func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T)
 	stillBefore := mustLoadSnapshot(t, repo, sid, "stillBefore")
 	assertRecentLen(t, &stillBefore, 4)
 
-	params := commitParamsForRecentPrefix(t, sid, stateJSON, "hash-1", &before, 1)
+	params := commitParamsForRecentPrefix(t, stateJSON, "hash-1", &before, 1)
 	after := mustCommitCompaction(t, repo, &params, "success")
 	assertRecentContents(t, &after, "u2", "a2")
 	assertRecentWindowMeta(t, &after, 2, 1)
 
-	if ttl := server.TTL(AppliedExchangesKey(sid)); ttl <= 0 || ttl > 120*time.Second {
+	if ttl := partTTL(t, repo, sid, "applied_exchanges"); ttl <= 0 || ttl > 120*time.Second {
 		t.Fatalf("TTL(applied exchanges) = %v, want compaction-refreshed lifecycle ttl", ttl)
 	}
 }
 
-func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs [][2]string) {
+func appendExchangePairs(t *testing.T, repo *Repository, sid string, pairs [][2]string) {
 	t.Helper()
 
 	for _, pair := range pairs {
@@ -82,7 +61,7 @@ func appendExchangePairs(t *testing.T, repo *ValkeyRepository, sid string, pairs
 	}
 }
 
-func mustLoadSnapshot(t *testing.T, repo *ValkeyRepository, sid, label string) memtypes.Snapshot {
+func mustLoadSnapshot(t *testing.T, repo *Repository, sid, label string) memtypes.Snapshot {
 	t.Helper()
 
 	snapshot, err := repo.Load(t.Context(), sid)
@@ -93,7 +72,7 @@ func mustLoadSnapshot(t *testing.T, repo *ValkeyRepository, sid, label string) m
 	return snapshot
 }
 
-func mustCommitCompaction(t *testing.T, repo *ValkeyRepository, params *CommitParams, label string) memtypes.Snapshot {
+func mustCommitCompaction(t *testing.T, repo *Repository, params *CommitParams, label string) memtypes.Snapshot {
 	t.Helper()
 
 	if err := repo.CommitCompaction(t.Context(), *params); err != nil {
@@ -103,7 +82,7 @@ func mustCommitCompaction(t *testing.T, repo *ValkeyRepository, params *CommitPa
 	return mustLoadSnapshot(t, repo, params.SID, label)
 }
 
-func commitParamsForRecentPrefix(t *testing.T, sid, stateJSON, stateHash string, snapshot *memtypes.Snapshot, toIndex int) CommitParams {
+func commitParamsForRecentPrefix(t *testing.T, stateJSON, stateHash string, snapshot *memtypes.Snapshot, toIndex int) CommitParams {
 	t.Helper()
 
 	if toIndex < 0 || toIndex >= len(snapshot.Recent) {
@@ -119,7 +98,7 @@ func commitParamsForRecentPrefix(t *testing.T, sid, stateJSON, stateHash string,
 	}
 
 	return CommitParams{
-		SID:                   sid,
+		SID:                   testSID,
 		NewStateJSON:          stateJSON,
 		StateHash:             stateHash,
 		NextSummaryVersion:    1,
@@ -173,8 +152,8 @@ func assertRecentWindowMeta(t *testing.T, snapshot *memtypes.Snapshot, wantTurns
 func TestCommitCompactionFullPrefixReloadPreservesState(t *testing.T) {
 	t.Parallel()
 
-	repo, _, _ := newTestRepository(t)
-	sid := "sid-commit-full-prefix"
+	repo := newTestRepository(t)
+	sid := testSID
 
 	appendExchangePairs(t, repo, sid, [][2]string{{"u1", "a1"}})
 
@@ -188,7 +167,7 @@ func TestCommitCompactionFullPrefixReloadPreservesState(t *testing.T) {
 			UpdatedTurnID: before.Recent[len(before.Recent)-1].TurnID,
 		},
 	})
-	params := commitParamsForRecentPrefix(t, sid, stateJSON, "hash-full-prefix", &before, len(before.Recent)-1)
+	params := commitParamsForRecentPrefix(t, stateJSON, "hash-full-prefix", &before, len(before.Recent)-1)
 	after := mustCommitCompaction(t, repo, &params, "full-prefix")
 
 	if after.State.SessionGoal == nil || after.State.SessionGoal.Text != "preserve after trim" {

@@ -66,7 +66,7 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 			if _, breakErr := db.Exec(t.Context(), tc.breakSQL); breakErr != nil {
 				t.Fatalf("break schema: %v", breakErr)
 			}
-			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), pool); verifyErr == nil || !strings.Contains(verifyErr.Error(), tc.wantVerify) {
+			if verifyErr := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); verifyErr == nil || !strings.Contains(verifyErr.Error(), tc.wantVerify) {
 				t.Fatalf("VerifyRequiredSchema() after break = %v, want %q", verifyErr, tc.wantVerify)
 			}
 			if _, reapplyErr := db.Exec(t.Context(), string(migration)); reapplyErr != nil {
@@ -75,7 +75,7 @@ func TestQuestionStatusTerminalSchemaIsRepairedByRawMigrationReapply(t *testing.
 			if _, reapplyErr := db.Exec(t.Context(), string(retirement)); reapplyErr != nil {
 				t.Fatalf("retirement migration reapply: %v", reapplyErr)
 			}
-			if verifyErr := dbmigrate.VerifyRequiredSchema(t.Context(), pool); verifyErr != nil {
+			if verifyErr := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); verifyErr != nil {
 				t.Fatalf("VerifyRequiredSchema() after reapply = %v", verifyErr)
 			}
 		})
@@ -110,7 +110,7 @@ func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply
 	`); err != nil {
 		t.Fatalf("install legacy state constraint: %v", err)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "terminal states") {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "terminal states") {
 		t.Fatalf("VerifyRequiredSchema() legacy state error = %v", err)
 	}
 
@@ -128,7 +128,7 @@ func TestQuestionReplyOutboxLegacyStateConstraintIsRepairedByRawMigrationReapply
 	if _, reapplyErr := db.Exec(t.Context(), string(retirement)); reapplyErr != nil {
 		t.Fatalf("retirement migration reapply: %v", reapplyErr)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err != nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after reapply = %v", err)
 	}
 

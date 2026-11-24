@@ -9,46 +9,41 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
 
 func TestAppCloseReleasesWriterGuard(t *testing.T) {
 	t.Parallel()
 
-	client := valkeytest.NewClient(t)
-	observer := valkeytest.NewClient(t)
-	key := valkeytest.Key(t, "chatbot:writer-guard")
+	pool := migrateddb.New(t)
 
-	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), client, key, "owner-1", time.Minute)
+	guard, err := runtimekit.AcquireWriterGuard(t.Context(), pool, time.Minute)
 	if err != nil {
-		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
+		t.Fatal(err)
 	}
 
-	app := &App{cfg: &config.Config{}, writerGuard: guard, valkeyClient: client}
+	app := &App{cfg: &config.Config{}, writerGuard: guard}
 	if closeErr := app.Close(t.Context()); closeErr != nil {
 		t.Fatalf("Close() error = %v", closeErr)
 	}
 
-	exists, err := observer.Do(t.Context(), observer.B().Exists().Key(key).Build()).AsInt64()
+	next, err := runtimekit.AcquireWriterGuard(t.Context(), pool, time.Minute)
 	if err != nil {
-		t.Fatalf("Exists(%q) error = %v", key, err)
+		t.Fatalf("another writer cannot acquire after Close: %v", err)
 	}
 
-	if exists != 0 {
-		t.Fatalf("Exists(%q) = %d, want 0 after App.Close", key, exists)
-	}
+	testutil.CloseNow(t, "next writer", func() error { return next.CloseContext(t.Context()) })
 }
 
 func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 	t.Parallel()
 
-	client := valkeytest.NewClient(t)
-	key := valkeytest.Key(t, "chatbot:writer-guard")
+	pool := migrateddb.New(t)
 
-	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), client, key, "owner-1", writerGuardLossTestTTL)
+	guard, err := runtimekit.AcquireWriterGuard(t.Context(), pool, writerGuardLossTestTTL)
 	if err != nil {
-		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
+		t.Fatal(err)
 	}
 
 	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(t.Context()) })
@@ -72,8 +67,8 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 	errCh := make(chan error, 1)
 	app.startWriterGuardMonitor(errCh)
 
-	if err := client.Do(t.Context(), client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
-		t.Fatalf("Set(%q) error = %v", key, err)
+	if _, err := pool.Exec(t.Context(), `DELETE FROM chatbot_writer_lease WHERE singleton`); err != nil {
+		t.Fatal(err)
 	}
 
 	awaitWriterGuardLoss(t, guard)
@@ -101,27 +96,25 @@ func TestAppWriterGuardMonitorReportsLoss(t *testing.T) {
 func TestAppDependencyStatusReportsWriterGuardLoss(t *testing.T) {
 	t.Parallel()
 
-	client := valkeytest.NewClient(t)
-	key := valkeytest.Key(t, "chatbot:writer-guard")
+	pool := migrateddb.New(t)
 
-	guard, err := runtimekit.AcquireValkeyWriterGuard(t.Context(), client, key, "owner-1", writerGuardLossTestTTL)
+	guard, err := runtimekit.AcquireWriterGuard(t.Context(), pool, writerGuardLossTestTTL)
 	if err != nil {
-		t.Fatalf("AcquireValkeyWriterGuard() error = %v", err)
+		t.Fatal(err)
 	}
 
 	defer testutil.CloseNow(t, "guard.Close", func() error { return guard.CloseContext(t.Context()) })
 
-	if err := client.Do(t.Context(), client.B().Set().Key(key).Value("owner-2").Build()).Error(); err != nil {
-		t.Fatalf("Set(%q) error = %v", key, err)
+	if _, err := pool.Exec(t.Context(), `DELETE FROM chatbot_writer_lease WHERE singleton`); err != nil {
+		t.Fatal(err)
 	}
 
 	awaitWriterGuardLoss(t, guard)
 
 	app := &App{
-		cfg:          &config.Config{},
-		valkeyClient: client,
-		irisClient:   &trackingAppIrisClient{},
-		writerGuard:  guard,
+		cfg:         &config.Config{},
+		irisClient:  &trackingAppIrisClient{},
+		writerGuard: guard,
 	}
 	status := app.dependencyStatus(t.Context())
 
@@ -136,7 +129,7 @@ func containsString(values []string, want string) bool {
 
 const writerGuardLossTestTTL = 300 * time.Millisecond
 
-func awaitWriterGuardLoss(t *testing.T, guard *runtimekit.ValkeyWriterGuard) {
+func awaitWriterGuardLoss(t *testing.T, guard *runtimekit.WriterGuard) {
 	t.Helper()
 
 	select {

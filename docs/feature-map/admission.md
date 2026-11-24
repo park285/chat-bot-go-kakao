@@ -16,10 +16,14 @@ Iris가 `POST /webhook/iris`로 HMAC v3 서명 본문과 `X-Iris-Message-Id`를 
 ```bash
 run=$(scripts/verify/chatbotgo-runtime.sh preference)
 cat "$run/step-1/webhook.json" "$run/step-1/admission.txt" "$run/step-1/inbox.txt"
+run=$(scripts/verify/chatbotgo-runtime.sh cold-start)
+cat "$run/replay.admission" "$run/replay.before.json" "$run/replay.after.json" "$run/replay-and-followup.replies" "$run/exit-codes.txt"
 ```
 
 200 뒤 같은 ID의 inbox가 `completed|1|{}|`인지 확인한다. 첫 200만으로는 처리 성공을 알 수 없다.
 
+`cold-start`는 종료된 첫 질문의 본문과 `messageId`를 그대로 두고 새 서명 nonce로 재전송한다. 빈 Valkey에서 새 writer가 이를 200으로 수락해도 같은 PG 행의 ID·시도 횟수·종단 시각은 바뀌면 안 된다. 바로 이어서 같은 스레드의 **다른** 질문을 보낸다. 원래 Iris 답장 ID가 재사용되지 않고, 처음과 후속 질문을 합해 생성 호출이 두 번뿐이며, 후속 답변이 한 번만 기록되는지 비교한다. `--installed-app … cold-start`에서는 재전송 대상이 구 writer가 끝낸 행이다.
+
 ## 함정
 
-[WebhookInbox 모델](../../verification/tla/WebhookInbox/COVERAGE.md)은 두 메시지의 영속 수락과 응답을 검사한다. `shared-go/postgres v1.0.3`의 수락 순번을 기준으로 DB 시각이 역행해도 같은 파티션에 두 처리권이 겹치지 않는지 기본 설정에서 함께 검사한다. 위 구동 스크립트는 중복 재전송·프로세스 소실·시계 역행을 주입하지 않는다. 수동 검토 행은 임의 재생하지 않는다([운영 절차](../current/runbooks/webhook-inbox.md)).
+[WebhookInbox 모델](../../verification/tla/WebhookInbox/COVERAGE.md)은 두 메시지의 영속 수락과 응답을 검사한다. 이 실험은 완료된 메시지 ID의 중복만 다룬다. 서명 nonce 자체의 재사용, 처리 중 강제 종료, 시계 역행·보존 기한 만료·동시 중복 폭주는 주입하지 않는다. 수동 검토 행은 임의 재생하지 않는다([운영 절차](../current/runbooks/webhook-inbox.md)).

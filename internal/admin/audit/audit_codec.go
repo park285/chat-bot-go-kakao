@@ -15,23 +15,6 @@ func parseAuditCreatedAt(raw string) (time.Time, bool) {
 	return createdAt.UTC(), true
 }
 
-func includeAuditEntry(value string, since time.Time, pruneExpired bool, cutoff time.Time) (AuditEntry, bool) {
-	entry, createdAt, ok := decodeAuditValue(value)
-	if !ok {
-		return AuditEntry{}, false
-	}
-
-	if pruneExpired && createdAt.Before(cutoff) {
-		return AuditEntry{}, false
-	}
-
-	if !since.IsZero() && createdAt.Before(since) {
-		return AuditEntry{}, false
-	}
-
-	return entry, true
-}
-
 func decodeAuditValue(value string) (AuditEntry, time.Time, bool) {
 	var entry AuditEntry
 

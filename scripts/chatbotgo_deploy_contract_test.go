@@ -11,27 +11,27 @@ import (
 
 const (
 	chatbotgoDatabaseURLEnvKey = "DATABASE_URL"
-	valkeyDataFilePath         = "/run/chatbotgo/secrets/valkey-app-password"
-	valkeyDiscoveryFilePath    = "/run/chatbotgo/secrets/valkey-discovery-password"
+	valkeyURLEnvKey            = "VALKEY_URL"
+	legacyValkeyFilePath       = "/run/chatbotgo/secrets/valkey-app-password"
+	valkeyDataFilePath         = "/run/chatbotgo/secrets/valkey-cache-password"
 )
+
+const valkeyCacheAccount = "chatbotgo-cache"
 
 func TestChatbotgoRuntimeEnvLibAcceptsValidFixtures(t *testing.T) {
 	valid := writeChatbotgoEnvFixture(t, map[string]string{
-		chatbotgoDatabaseURLEnvKey:      "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot",
-		"IRIS_BASE_URL":                 "https://iris.example.test",
-		"IRIS_BOT_TOKEN":                "botfixture",
-		"IRIS_WEBHOOK_TOKEN":            "webhookfixture",
-		"SERVER_PORT":                   "31001",
-		"VALKEY_USERNAME":               "chatbotgo",
-		"VALKEY_PASSWORD_FILE":          valkeyDataFilePath,
-		"VALKEY_TLS_CA_FILE":            "/run/chatbotgo/certs/iris-ca.pem",
-		"VALKEY_SENTINEL_MASTER_SET":    "chatbotgo",
-		"VALKEY_SENTINEL_ADDRS":         "100.100.1.3:26379,100.100.1.8:26379,100.100.1.5:26379",
-		"VALKEY_SENTINEL_USERNAME":      "chatbotgo-discovery",
-		"VALKEY_SENTINEL_PASSWORD_FILE": valkeyDiscoveryFilePath,
+		chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot",
+		"IRIS_BASE_URL":            "https://iris.example.test",
+		"IRIS_BOT_TOKEN":           "botfixture",
+		"IRIS_WEBHOOK_TOKEN":       "webhookfixture",
+		"SERVER_PORT":              "31001",
+		"VALKEY_USERNAME":          valkeyCacheAccount,
+		"VALKEY_PASSWORD_FILE":     valkeyDataFilePath,
+		"VALKEY_TLS_CA_FILE":       "/run/chatbotgo/certs/iris-ca.pem",
+		valkeyURLEnvKey:            "rediss://100.100.1.8:16380/0",
 	})
 
-	runChatbotgoRuntimeEnvLib(t, "validate_rendered_env_file "+shellQuote(valid)+" DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_SENTINEL_ADDRS")
+	runChatbotgoRuntimeEnvLib(t, "validate_rendered_env_file "+shellQuote(valid)+" DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL")
 	runChatbotgoRuntimeEnvLib(t, "require_runtime_infra_endpoints "+shellQuote(valid))
 }
 
@@ -62,8 +62,8 @@ func TestChatbotgoRuntimeEnvLibRejectsInvalidFixtures(t *testing.T) {
 		},
 		{
 			name: "host docker internal valkey",
-			content: "DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo\n" +
-				"VALKEY_URL=rediss://host.docker.internal:16380/0\nVALKEY_USERNAME=chatbotgo\nVALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-app-password\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n",
+			content: "DATABASE_URL=postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot\n" +
+				"VALKEY_URL=rediss://host.docker.internal:16380/0\nVALKEY_USERNAME=" + valkeyCacheAccount + "\nVALKEY_PASSWORD_FILE=" + valkeyDataFilePath + "\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n",
 			script: "require_runtime_infra_endpoints %s",
 		},
 		{
@@ -226,7 +226,7 @@ func assertMigrationEndpointRejectsInvalidURLs(t *testing.T) {
 		"fragment":               "postgres://migrator@postgres:5432/chatbotgo#ignored",
 		"wrong port":             "postgres://migrator@postgres:15432/chatbotgo",
 		"wrong scheme":           "https://migrator@postgres:5432/chatbotgo",
-		"pooled migrator":        "postgres://migrator@chatbotgo-pgbouncer:6432/chatbot",
+		"retired pooler":         "postgres://migrator@chatbotgo-pgbouncer:6432/chatbot",
 	}
 	for name, migrationURL := range invalidURLs {
 		t.Run(name, func(t *testing.T) {
@@ -313,41 +313,41 @@ func runChatbotgoRuntimeEnvLibOutput(t *testing.T, script string) (string, error
 	return string(output), err
 }
 
-func TestChatbotgoRuntimeEnvLibRequiresCompleteSentinelSelection(t *testing.T) {
+func TestChatbotgoRuntimeEnvLibRequiresCentralEndpoints(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		override  map[string]string
 		wantError bool
 	}{
-		{name: "three authenticated TLS endpoints"},
-		{name: "direct runtime rejected", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot"}, wantError: true},
-		{name: "runtime port override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@chatbotgo-pgbouncer:5432/chatbot"}, wantError: true},
-		{name: "runtime host query override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?host=postgres"}, wantError: true},
-		{name: "runtime encoded query override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?%68ost=postgres"}, wantError: true},
-		{name: "runtime multi host rejected", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432,postgres:5432/chatbot"}, wantError: true},
-		{name: "missing master", override: map[string]string{"VALKEY_SENTINEL_MASTER_SET": ""}, wantError: true},
-		{name: "direct fallback", override: map[string]string{"VALKEY_URL": "rediss://100.100.1.5:16380/0"}, wantError: true},
-		{name: "duplicate node", override: map[string]string{"VALKEY_SENTINEL_ADDRS": "100.100.1.3:26379,100.100.1.3:26379,100.100.1.5:26379"}, wantError: true},
-		{name: "foreign node", override: map[string]string{"VALKEY_SENTINEL_ADDRS": "100.100.1.3:26379,foreign.example:26379,100.100.1.5:26379"}, wantError: true},
-		{name: "missing discovery password", override: map[string]string{"VALKEY_SENTINEL_PASSWORD_FILE": ""}, wantError: true},
+		{name: "authenticated direct TLS endpoint"},
+		{name: "retired pooler rejected", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot"}, wantError: true},
+		{name: "runtime port override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:6432/chatbot"}, wantError: true},
+		{name: "runtime host query override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot?host=evil.example"}, wantError: true},
+		{name: "runtime encoded query override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot?%68ost=evil.example"}, wantError: true},
+		{name: "runtime multi host rejected", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432,evil.example:5432/chatbot"}, wantError: true},
+		{name: "plaintext", override: map[string]string{valkeyURLEnvKey: "redis://100.100.1.8:16380/0"}, wantError: true},
+		{name: "foreign node", override: map[string]string{valkeyURLEnvKey: "rediss://100.100.1.5:16380/0"}, wantError: true},
+		{name: "wrong database", override: map[string]string{valkeyURLEnvKey: "rediss://100.100.1.8:16380/1"}, wantError: true},
+		{name: "mixed discovery", override: map[string]string{"VALKEY_SENTINEL_ADDRS": "100.100.1.3:26379"}, wantError: true},
 		{name: "missing CA", override: map[string]string{"VALKEY_TLS_CA_FILE": ""}, wantError: true},
+		{name: "old writer", override: map[string]string{"VALKEY_USERNAME": "chatbotgo"}, wantError: true},
+		{name: "import credentials", override: map[string]string{"VALKEY_USERNAME": "chatbotgo-import"}, wantError: true},
+		{name: "old password", override: map[string]string{"VALKEY_PASSWORD_FILE": legacyValkeyFilePath}, wantError: true},
+		{name: "ambiguous endpoint", override: map[string]string{"VALKEY_URL_FILE": "/run/chatbotgo/secrets/old-url"}, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			values := map[string]string{
-				chatbotgoDatabaseURLEnvKey:      "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot",
-				"VALKEY_USERNAME":               "chatbotgo",
-				"VALKEY_PASSWORD_FILE":          valkeyDataFilePath,
-				"VALKEY_TLS_CA_FILE":            "/run/chatbotgo/certs/iris-ca.pem",
-				"VALKEY_SENTINEL_MASTER_SET":    "chatbotgo",
-				"VALKEY_SENTINEL_ADDRS":         "100.100.1.3:26379, 100.100.1.8:26379,100.100.1.5:26379",
-				"VALKEY_SENTINEL_USERNAME":      "chatbotgo-discovery",
-				"VALKEY_SENTINEL_PASSWORD_FILE": valkeyDiscoveryFilePath,
+				chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot",
+				"VALKEY_USERNAME":          valkeyCacheAccount,
+				"VALKEY_PASSWORD_FILE":     valkeyDataFilePath,
+				"VALKEY_TLS_CA_FILE":       "/run/chatbotgo/certs/iris-ca.pem",
+				valkeyURLEnvKey:            "rediss://100.100.1.8:16380",
 			}
 			maps.Copy(values, tc.override)
 
 			output, err := runChatbotgoRuntimeEnvLibOutput(t, "require_runtime_infra_endpoints "+shellQuote(writeChatbotgoEnvFixture(t, values)))
 			if (err != nil) != tc.wantError {
-				t.Fatalf("Sentinel deployment selection: err=%v output=%s", err, output)
+				t.Fatalf("deployment endpoints: err=%v output=%s", err, output)
 			}
 		})
 	}

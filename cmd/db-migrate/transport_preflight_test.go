@@ -28,7 +28,7 @@ func TestValidateDatabaseTransport(t *testing.T) {
 	}{
 		{"verified URI", base + "sslmode=verify-full&sslrootcert=" + root, true},
 		{"normalized mode", base + "sslmode=%20VERIFY-FULL%20&sslrootcert=" + root, true},
-		{"quoted keyword", "host=postgres port=5432 user=chatbot_migrator password='credential-canary \\' quoted' sslmode='verify-full' sslrootcert='" + ca + "'", true},
+		{"quoted keyword", "host=postgres port=5432 dbname=chatbot user=chatbot_runtime password='credential-canary \\' quoted' sslmode='verify-full' sslrootcert='" + ca + "'", true},
 		{"raw semicolon password", "postgres://chatbot_runtime:credential;canary@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, true},
 		{"disabled", base + "sslmode=disable", false},
 		{"prefer fallback", base + "sslmode=prefer&sslrootcert=" + root, false},
@@ -41,8 +41,11 @@ func TestValidateDatabaseTransport(t *testing.T) {
 		{"duplicate mode", base + "sslmode=verify-full&sslmode=disable&sslrootcert=" + root, false},
 		{"multi host", "postgres://chatbot_runtime@postgres:5432,other:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
 		{"duplicate host fallback", "postgres://chatbot_runtime@postgres:5432,postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
-		{"wrong endpoint", "host=other port=5432 sslmode=verify-full sslrootcert='" + ca + "'", false},
-		{"wrong port", "host=postgres port=5433 sslmode=verify-full sslrootcert='" + ca + "'", false},
+		{"wrong endpoint", "host=other port=5432 user=chatbot_runtime sslmode=verify-full sslrootcert='" + ca + "'", false},
+		{"wrong port", "host=postgres port=5433 user=chatbot_runtime sslmode=verify-full sslrootcert='" + ca + "'", false},
+		{"former pooler", "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
+		{"other role", "postgres://chatbot_migrator@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
+		{"other database", "postgres://chatbot_runtime@postgres:5432/postgres?sslmode=verify-full&sslrootcert=" + root, false},
 		{"malformed credential", "postgres://credential-canary%zz@postgres:5432/chatbot?sslmode=verify-full", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,7 +53,7 @@ func TestValidateDatabaseTransport(t *testing.T) {
 			t.Setenv("PGSSLROOTCERT", "")
 			t.Setenv("PGSSLMODE", "")
 
-			err := validateDatabaseTransport(tc.dsn, "postgres", 5432)
+			err := validateDatabaseTransport(tc.dsn, "chatbot_runtime")
 			if (err == nil) != tc.want {
 				t.Fatalf("accepted=%t, want %t; error=%v", err == nil, tc.want, err)
 			}
@@ -83,7 +86,7 @@ func TestInstalledVerifierBindsCredentialBeforeConnection(t *testing.T) {
 		{"apply", dsn, dsn, false, false},
 		{"role", strings.Replace(dsn, "chatbot_migrator", "postgres", 1), dsn, true, false},
 		{"database", strings.Replace(dsn, "/chatbot?", "/other?", 1), dsn, true, false},
-		{"pooler", strings.Replace(dsn, "@postgres:5432", "@chatbotgo-pgbouncer:6432", 1), dsn, true, false},
+		{"other endpoint", strings.Replace(dsn, "@postgres:5432", "@chatbotgo-pgbouncer:6432", 1), dsn, true, false},
 		{"plaintext", principal + "postgres:5432/chatbot?sslmode=disable", dsn, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,23 +109,44 @@ func TestInstalledRuntimeRejectsOtherIdentities(t *testing.T) {
 	t.Setenv("PGPASSWORD", "credential-canary")
 
 	for _, identity := range []string{
-		"chatbot_migrator:credential-canary@chatbotgo-pgbouncer:6432/chatbot",
-		"chatbot_runtime:credential-canary@chatbotgo-pgbouncer:6432/other",
-		"chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot",
+		"chatbot_migrator:credential-canary@postgres:5432/chatbot",
+		"chatbot_runtime:credential-canary@postgres:5432/other",
+		"chatbot_runtime@postgres:5432/chatbot",
 	} {
 		t.Setenv("DATABASE_URL", "postgres://"+identity+"?sslmode=verify-full&sslrootcert="+root)
 
 		err := verifyInstalledRuntime(t.Context())
-		if err == nil || err.Error() != "installed runtime requires the pooled runtime identity" {
+		if err == nil || err.Error() != "installed runtime requires the runtime identity" {
 			t.Fatal("unexpected identity passed the installed runtime credential check")
 		}
 	}
 }
 
+func TestInstalledRuntimeConnectionDropsBotPoolParameters(t *testing.T) {
+	root := url.PathEscape(transportTestCA(t))
+	dsn := "postgres://chatbot_runtime:credential-canary@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root +
+		"&pool_health_check_period=30s&pool_max_conns=4"
+
+	cfg, err := installedRuntimeConnConfig(dsn)
+	if err != nil {
+		t.Fatalf("bot-accepted runtime URL rejected: %v", err)
+	}
+
+	for key := range cfg.RuntimeParams {
+		if strings.HasPrefix(key, "pool_") {
+			t.Fatalf("pool-only option %q would be sent as a PostgreSQL startup parameter", key)
+		}
+	}
+
+	if !installedURLPrincipal(dsn, cfg, "chatbot_runtime") || validateParsedTransport(cfg) != nil {
+		t.Fatal("pool-parsed runtime URL lost its identity or transport")
+	}
+}
+
 func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 	ca := transportTestCA(t)
-	migratorDSN := "host=postgres port=5432 user=chatbot_migrator sslmode=verify-full sslrootcert='" + ca + "'"
-	runtimeDSN := "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?sslmode=verify-full&sslrootcert=" + url.PathEscape(ca)
+	migratorDSN := "host=postgres port=5432 dbname=chatbot user=chatbot_migrator sslmode=verify-full sslrootcert='" + ca + "'"
+	runtimeDSN := "postgres://chatbot_runtime@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + url.PathEscape(ca)
 	t.Setenv("DATABASE_URL", runtimeDSN)
 	t.Setenv("DATABASE_URL_FILE", "")
 	t.Setenv("DATABASE_MIGRATION_URL", "")
@@ -162,17 +186,17 @@ func TestCheckDatabaseTransportSelectsOnlyOwnedCredential(t *testing.T) {
 	t.Setenv("DATABASE_URL", migratorDSN)
 
 	if err := checkDatabaseTransport("runtime"); err == nil {
-		t.Fatal("direct PostgreSQL endpoint accepted for runtime")
+		t.Fatal("migrator credential accepted for runtime")
 	}
 
 	t.Setenv("DATABASE_MIGRATION_URL", runtimeDSN)
 
 	if err := checkDatabaseTransport("migration"); err == nil {
-		t.Fatal("transaction pooler accepted for migration")
+		t.Fatal("runtime credential accepted for migration")
 	}
 
 	t.Setenv("DATABASE_MIGRATION_URL", migratorDSN)
-	t.Setenv("DATABASE_URL", "host=chatbotgo-pgbouncer port=6432 sslmode=disable")
+	t.Setenv("DATABASE_URL", "host=postgres port=5432 user=chatbot_runtime sslmode=disable")
 
 	if err := checkDatabaseTransport("runtime"); err == nil {
 		t.Fatal("runtime selector used valid migrator credential instead of insecure runtime credential")

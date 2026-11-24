@@ -1,49 +1,35 @@
 package memoryv2
 
 import (
-	"context"
 	jsonv2 "encoding/json/v2"
 	"testing"
-	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/valkey-io/valkey-go"
-
-	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
-type shortDoMultiClient struct {
-	valkey.Client
+const (
+	testSID          = "01JQZ0R8V5N2QX8T4WYK3ZB7HD"
+	appendTestRoomID = "room-1"
+	appendTestUserID = "user-1"
+)
 
-	results []valkey.ValkeyResult
-}
-
-func (c shortDoMultiClient) DoMulti(_ context.Context, _ ...valkey.Completed) []valkey.ValkeyResult {
-	return c.results
-}
-
-func newTestRepository(t *testing.T) (*ValkeyRepository, *miniredis.Miniredis, valkey.Client) {
+func newTestRepository(t *testing.T) *Repository {
 	t.Helper()
 
-	server := miniredis.RunT(t)
-
-	client, err := valkey.NewClient(valkey.ClientOption{
-		InitAddress:  []string{server.Addr()},
-		DisableCache: true,
-	})
-	if err != nil {
-		t.Fatalf("NewClient() error = %v", err)
+	pool := migrateddb.New(t)
+	if _, err := pool.Exec(t.Context(), "INSERT INTO session_metadata(session_id,room_id,user_id,seq) VALUES($1,$2,$3,1)", testSID, appendTestRoomID, appendTestUserID); err != nil {
+		t.Fatal(err)
 	}
 
-	t.Cleanup(client.Close)
+	return NewRepository(pool, RoughEstimator{}, DefaultRecentEmergencyCeiling)
+}
 
-	repo := NewValkeyRepository(client, RoughEstimator{}, DefaultRecentEmergencyCeiling)
+func execTestSQL(t *testing.T, r *Repository, sql string, args ...any) {
+	t.Helper()
 
-	repo.now = func() time.Time {
-		return time.Date(2026, time.April, 5, 15, 4, 5, 0, time.UTC)
+	if _, err := r.pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
 	}
-
-	return repo, server, client
 }
 
 func mustMarshalTurn(t *testing.T, turn any) string {
@@ -55,26 +41,4 @@ func mustMarshalTurn(t *testing.T, turn any) string {
 	}
 
 	return string(raw)
-}
-
-func loadStoredTurns(t *testing.T, client valkey.Client, sid string) []memtypes.Turn {
-	t.Helper()
-
-	values, err := client.Do(t.Context(), client.B().Lrange().Key(RecentKey(sid)).Start(0).Stop(-1).Build()).AsStrSlice()
-	if err != nil {
-		t.Fatalf("Lrange() error = %v", err)
-	}
-
-	turns := make([]memtypes.Turn, 0, len(values))
-	for _, value := range values {
-		var turn memtypes.Turn
-
-		if err := jsonv2.Unmarshal([]byte(value), &turn); err != nil {
-			t.Fatalf("Unmarshal() error = %v", err)
-		}
-
-		turns = append(turns, turn)
-	}
-
-	return turns
 }

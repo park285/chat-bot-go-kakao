@@ -71,9 +71,9 @@ func TestObservedImageSourcesRedactsIdentifiersOnLookupFailure(t *testing.T) {
 		ObservedThreadID: "lookup-thread-sentinel",
 	}
 
-	sources, found := controller.observedImageSources(t.Context(), meta)
-	if found || len(sources) != 0 {
-		t.Fatalf("observedImageSources() = (%#v, %t), want empty/false on lookup failure", sources, found)
+	sources, err := controller.observedImageSources(t.Context(), meta)
+	if err == nil || len(sources) != 0 {
+		t.Fatal("lookup failure was treated as a missing image")
 	}
 
 	assertObservedImageFailureLogRedacted(t, h.logs.String(), "observed_image_lookup_failed", meta)

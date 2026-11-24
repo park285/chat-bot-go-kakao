@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -58,13 +60,12 @@ func TestChatbotgoPgMajorUpgradeRestoresIntoNewClusterBeforeBotRecreation(t *tes
 		"quadlet -dryrun",
 		"systemctl start chatbotgo-db-transport-preflight.service candidate="+newImage+" deployed="+oldImage,
 		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+oldImage,
-		"systemctl stop chatbotgo-pgbouncer.service",
 		chatbotgoPgMajorDump,
 		"systemctl stop chatbotgo-postgres.service",
 		"systemctl start chatbotgo-postgres.service",
 		chatbotgoPgMajorRoles,
 		chatbotgoPgMajorRestore,
-		"systemctl start chatbotgo-pgbouncer.service",
+		chatbotgoPgMajorRoles,
 		chatbotgoFlowMigrateStart+" candidate="+newImage+" deployed="+oldImage,
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+newImage,
@@ -91,6 +92,57 @@ func TestChatbotgoPgMajorUpgradeRestoresIntoNewClusterBeforeBotRecreation(t *tes
 	}
 }
 
+func TestChatbotgoPgMajorUpgradeAbortGuidesRecoveryForThePreviousGeneration(t *testing.T) {
+	t.Parallel()
+
+	for name, pooler := range map[string]bool{"direct": false, "pooler": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoPgMajorFixture(t)
+
+			if pooler {
+				writeChatbotgoFlowFile(t, filepath.Join(f.quadletDir, "chatbotgo-pgbouncer.container"), "[Container]\nImage=localhost/pooler:1\n", 0o600)
+				require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
+				writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
+			}
+
+			output, err := f.pgMajorDeploy(t, "FAKE_RESTORE_FAIL=1")
+			if err == nil || !strings.Contains(output, "PostgreSQL major upgrade aborted") {
+				t.Fatalf("error = %v, want an aborted upgrade\n%s", err, output)
+			}
+
+			directResume := strings.Contains(output, "To resume on the previous cluster: systemctl start chatbotgo-postgres.service, then systemctl unmask")
+			poolerResume := strings.Contains(output, "pg_hba.conf accepts the pooler again") &&
+				strings.Contains(output, "confirm a chatbot_runtime TLS login through chatbotgo-pgbouncer:6432")
+
+			if directResume == pooler || poolerResume != pooler {
+				t.Fatalf("recovery guidance does not match the restored generation (pooler=%t):\n%s", pooler, output)
+			}
+		})
+	}
+}
+
+func TestChatbotgoPgMajorUpgradeAbortWithholdsResumeGuidanceWhenRecoveryFails(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoPgMajorFixture(t)
+
+	output, err := f.pgMajorDeploy(t, "FAKE_RESTORE_FAIL=1", "FAKE_FAIL_POSTGRES_STOP=1")
+	if err == nil || !strings.Contains(output, "PostgreSQL major upgrade aborted, but recovery is unconfirmed") ||
+		!strings.Contains(output, "stop chatbotgo-postgres.service") {
+		t.Fatalf("error = %v, want an unconfirmed recovery naming the failed step\n%s", err, output)
+	}
+
+	if strings.Contains(output, "systemctl unmask chatbotgo-bot.service") || strings.Contains(output, "previous units are installed") {
+		t.Fatalf("unconfirmed recovery still guided the operator to start the writer:\n%s", output)
+	}
+
+	if _, statErr := os.Stat(f.pgMajorMarker()); statErr != nil {
+		t.Fatalf("unconfirmed recovery removed the pending marker: %v", statErr)
+	}
+}
+
 func TestChatbotgoPgMajorUpgradeAbortKeepsPreviousUnitsAndBlocksLaterDeploys(t *testing.T) {
 	t.Parallel()
 
@@ -114,7 +166,7 @@ func TestChatbotgoPgMajorUpgradeAbortKeepsPreviousUnitsAndBlocksLaterDeploys(t *
 			f.assertNoSecretExposure(t, output)
 
 			if countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 || countChatbotgoFlowEvents(events, "systemctl unmask") != 0 ||
-				!f.exists("bot-masked") || f.exists("postgres-active") || f.exists("pgbouncer-active") {
+				!f.exists("bot-masked") || f.exists("postgres-active") {
 				t.Fatalf("aborted upgrade must leave the bot masked, PostgreSQL stopped and migration unrun:\n%s", strings.Join(events, "\n"))
 			}
 
@@ -205,7 +257,7 @@ func TestChatbotgoPgMajorUpgradeRechecksSourceBeforeDump(t *testing.T) {
 
 	f := newChatbotgoPgMajorFixture(t)
 
-	output, err := f.pgMajorDeploy(t, "FAKE_TARGET_APPEARS_AT_POOLER_STOP=1")
+	output, err := f.pgMajorDeploy(t, "FAKE_TARGET_APPEARS_AT_WRITER_STOP=1")
 	events := f.events(t)
 
 	if err == nil || !strings.Contains(output, "already exists or cannot be confirmed") ||
@@ -215,5 +267,44 @@ func TestChatbotgoPgMajorUpgradeRechecksSourceBeforeDump(t *testing.T) {
 
 	if countChatbotgoFlowEvents(events, chatbotgoPgMajorDump) != 0 || !f.exists("bot-masked") {
 		t.Fatalf("source recheck must stop before pg_dump and keep the bot masked:\n%s", strings.Join(events, "\n"))
+	}
+}
+
+func TestChatbotgoPgMajorUpgradeAbortWithholdsResumeGuidanceWhileWriterOrServerMayReturn(t *testing.T) {
+	t.Parallel()
+
+	for name, env := range map[string]string{
+		"runtime mask":             "FAKE_UNIT_FILE_STATE=masked-runtime",
+		"server container unknown": "FAKE_STOPPED_POSTGRES_EXISTS_STATUS=125",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoPgMajorFixture(t)
+
+			output, err := f.pgMajorDeploy(t, "FAKE_RESTORE_FAIL=1", env)
+			if err == nil || !strings.Contains(output, "PostgreSQL major upgrade aborted, but recovery is unconfirmed") ||
+				strings.Contains(output, "systemctl unmask chatbotgo-bot.service") {
+				t.Fatalf("error = %v, want an unconfirmed recovery without resume guidance\n%s", err, output)
+			}
+		})
+	}
+}
+
+func TestChatbotgoPgMajorUpgradeRequiresInstalledUnitsAsRecoveryPoint(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoPgMajorFixture(t)
+	require.NoError(t, os.RemoveAll(f.quadletDir))
+
+	output, err := f.pgMajorDeploy(t)
+	events := f.events(t)
+
+	if err == nil || !strings.Contains(output, "installed Quadlet units") {
+		t.Fatalf("error = %v, want a refusal without a recovery point\n%s", err, output)
+	}
+
+	if countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, "quadlet") != 0 || !f.exists("bot-active") {
+		t.Fatalf("refused upgrade touched the writer or units:\n%s", strings.Join(events, "\n"))
 	}
 }

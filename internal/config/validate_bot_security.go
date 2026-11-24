@@ -48,6 +48,8 @@ func (c *Config) validateBotMetricsExposure() []string {
 	return problems
 }
 
+const runtimeDatabaseConnBudget = 29
+
 func (c *Config) validateBotImageQuota() []string {
 	var problems []string
 
@@ -61,6 +63,10 @@ func (c *Config) validateBotImageQuota() []string {
 
 	if strings.TrimSpace(c.DatabaseURL) != "" {
 		problems = appendMinInt(problems, c.DatabaseQuotaMaxOpenConns, 2, "DATABASE_QUOTA_MAX_OPEN_CONNS must be >= 2 for one reserved control connection")
+
+		if c.DatabaseMaxOpenConns+c.DatabaseQuotaMaxOpenConns > runtimeDatabaseConnBudget {
+			problems = append(problems, "DATABASE_MAX_OPEN_CONNS + DATABASE_QUOTA_MAX_OPEN_CONNS must be <= 29 to keep the PostgreSQL non-app reserve")
+		}
 	}
 
 	return problems

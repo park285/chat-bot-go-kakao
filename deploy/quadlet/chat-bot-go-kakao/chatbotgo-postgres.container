@@ -76,7 +76,7 @@ HealthOnFailure=stop
 Notify=healthy
 # hololive-seoul 실측으로 줄였다: DB 48MiB, 7일 최대 연결 12(활성 1), working set 최대 128MiB.
 # shared_buffers 128MB가 DB 전체를 담고, 512m 한도는 버퍼·백엔드·page cache를 함께 계상한다.
-# max_connections 40의 예산은 deploy/README.md "Connection budget"에 있다. 기본 일반 슬롯 할당은 auth 포함 20이다.
+# max_connections 40의 예산은 deploy/README.md "Connection budget"에 있다.
 Exec=postgres \
   -c shared_preload_libraries=pg_stat_statements \
   -c pg_stat_statements.track=all \

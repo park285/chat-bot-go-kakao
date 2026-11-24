@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/park285/shared-go/v2/pkg/panicguard"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 )
@@ -16,15 +15,13 @@ import (
 func TestWriterGuard_RenewPanic_bb0c9786(t *testing.T) {
 	t.Parallel()
 
-	script := newRenewScript(t)
-
 	synctest.Test(t, func(t *testing.T) {
-		guard, _ := newScriptedWriterGuard(script, 3*time.Second, func(context.Context) valkey.ValkeyResult {
+		guard, _ := newScriptedWriterGuard(3*time.Second, func(context.Context) renewResult {
 			panic("renew panic")
 		})
 
-		go panicguard.Run(nil, goroutinelog.Contract, "valkey_writer_guard_renew", func() {
-			guard.renewLoop(t.Context())
+		go panicguard.Run(nil, goroutinelog.Contract, "postgres_writer_guard_renew", func() {
+			guard.renewLoop(t.Context(), time.Now().Add(guard.ttl/3))
 		})
 
 		<-guard.Lost()

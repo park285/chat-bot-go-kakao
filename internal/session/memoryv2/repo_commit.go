@@ -2,125 +2,153 @@ package memoryv2
 
 import (
 	"context"
+	jsonv2 "encoding/json/v2"
 	"errors"
-	"fmt"
 	"strconv"
+	"time"
 
-	"github.com/valkey-io/valkey-go"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
 var (
 	errRecentTooShort      = errors.New("recent_too_short")
 	errPrefixFirstMismatch = errors.New("prefix_first_mismatch")
 	errPrefixLastMismatch  = errors.New("prefix_last_mismatch")
+	errVersionMismatch     = errors.New("session compaction version mismatch")
 )
 
-//nolint:maintidx // compaction commit은 prefix 검증과 Valkey transaction 구성이 한 불변식이라 한 흐름으로 유지한다.
-func (r *ValkeyRepository) CommitCompaction(ctx context.Context, params CommitParams) error {
-	client, err := r.clientOrError()
-	if err != nil {
-		return fmt.Errorf("commit repository client: %w", err)
+func (r *Repository) CommitCompaction(ctx context.Context, p CommitParams) error {
+	if p.BatchTurns <= 0 || p.BatchTurns%2 != 0 || p.BatchExchanges != p.BatchTurns/2 || p.SegmentsMaxLen <= 0 || p.CompactedReplayTokens < 0 {
+		return errRecentTooShort
 	}
 
-	r.sessionLocks.Lock(params.SID)
-	defer r.sessionLocks.Unlock(params.SID)
+	return r.mutate(ctx, p.SID, func(tx pgx.Tx) error {
+		var owner bool
 
-	if prefixErr := r.verifyCommitPrefix(ctx, client, params); prefixErr != nil {
-		return fmt.Errorf("verify commit prefix: %w", prefixErr)
-	}
-
-	pinned, err := r.sessionPinned(ctx, client, params.SID)
-	if err != nil {
-		return fmt.Errorf("load pinned state before commit: %w", err)
-	}
-
-	now := r.now()
-
-	if _, txErr := runTransaction(ctx, client, RecentKey(params.SID), func(builder valkey.Builder) []valkey.Completed {
-		recentMetaKey := RecentMetaKey(params.SID)
-		stateMetaKey := MetaKey(params.SID)
-		commands := []valkey.Completed{
-			builder.Set().Key(StateKey(params.SID)).Value(params.NewStateJSON).Build(),
-			builder.Hset().Key(stateMetaKey).FieldValue().
-				FieldValue("summary_version", strconv.FormatInt(params.NextSummaryVersion, 10)).
-				FieldValue("segment_seq", strconv.FormatInt(params.NextSegmentSeq, 10)).
-				FieldValue("state_hash", params.StateHash).
-				FieldValue("last_compacted_turn_id", strconv.FormatInt(params.ToTurnID, 10)).
-				FieldValue("last_compacted_exchange_id", strconv.FormatInt(params.ToExchangeID, 10)).
-				FieldValue("updated_at_ms", strconv.FormatInt(now.UnixMilli(), 10)).
-				Build(),
-			builder.Xadd().Key(SegmentsKey(params.SID)).Maxlen().Almost().Threshold(strconv.Itoa(params.SegmentsMaxLen)).Id("*").FieldValue().
-				FieldValue("from_turn_id", strconv.FormatInt(params.FromTurnID, 10)).
-				FieldValue("to_turn_id", strconv.FormatInt(params.ToTurnID, 10)).
-				FieldValue("from_exchange_id", strconv.FormatInt(params.FromExchangeID, 10)).
-				FieldValue("to_exchange_id", strconv.FormatInt(params.ToExchangeID, 10)).
-				FieldValue("next_summary_version", strconv.FormatInt(params.NextSummaryVersion, 10)).
-				FieldValue("segment_summary", params.SegmentSummary).
-				FieldValue("patch_json", params.PatchJSON).
-				FieldValue("state_hash", params.StateHash).
-				FieldValue("checkpoint_state_json", params.CheckpointStateJSON).
-				Build(),
-			builder.Ltrim().Key(RecentKey(params.SID)).Start(int64(params.BatchTurns)).Stop(-1).Build(),
-			builder.Hincrby().Key(recentMetaKey).Field("recent_turns_exact").Increment(-int64(params.BatchTurns)).Build(),
-			builder.Hincrby().Key(recentMetaKey).Field("recent_exchanges_exact").Increment(-int64(params.BatchExchanges)).Build(),
-			builder.Hincrby().Key(recentMetaKey).Field("recent_replay_tokens_est").Increment(-int64(params.CompactedReplayTokens)).Build(),
-			builder.Hdel().Key(recentMetaKey).Field("overflow_flag").Build(),
+		if err := tx.QueryRow(ctx, commitCompactionSQL, p.SID).Scan(&owner); err != nil {
+			return err
 		}
 
-		if !pinned {
-			commands = append(commands,
-				builder.Expire().Key(RecentKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
-				builder.Expire().Key(recentMetaKey).Seconds(int64(params.TTLSeconds)).Build(),
-				builder.Expire().Key(StateKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
-				builder.Expire().Key(stateMetaKey).Seconds(int64(params.TTLSeconds)).Build(),
-				builder.Expire().Key(SegmentsKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
-				builder.Expire().Key(AppliedExchangesKey(params.SID)).Seconds(int64(params.TTLSeconds)).Build(),
-			)
+		if !owner {
+			return errContextOwner
 		}
 
-		return commands
-	}); txErr != nil {
-		return fmt.Errorf("commit compaction transaction: %w", txErr)
+		if err := verifyCompactionPrefix(ctx, tx, &p); err != nil {
+			return err
+		}
+
+		return r.applyCompaction(ctx, tx, &p)
+	})
+}
+
+func verifyCompactionPrefix(ctx context.Context, tx pgx.Tx, p *CommitParams) error {
+	var (
+		first, last string
+		from, to    int64
+	)
+
+	err := tx.QueryRow(ctx, verifyCompactionPrefixSQL, p.SID, p.BatchTurns-1).Scan(&from, &first, &to, &last)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errRecentTooShort
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if first != p.ExpectedFirstRawJSON || from != p.FromTurnID {
+		return errPrefixFirstMismatch
+	}
+
+	if last != p.ExpectedLastRawJSON || to != p.ToTurnID {
+		return errPrefixLastMismatch
 	}
 
 	return nil
 }
 
-func (r *ValkeyRepository) verifyCommitPrefix(ctx context.Context, client valkey.Client, params CommitParams) error {
-	results := client.DoMulti(ctx,
-		client.B().Lindex().Key(RecentKey(params.SID)).Index(0).Build(),
-		client.B().Lindex().Key(RecentKey(params.SID)).Index(int64(params.BatchTurns-1)).Build(),
-	)
-	if len(results) != 2 {
-		return fmt.Errorf("load commit prefix: %w", resultCountError("commit prefix", len(results), 2))
+func (r *Repository) applyCompaction(ctx context.Context, tx pgx.Tx, p *CommitParams) error {
+	var meta memtypes.StateMeta
+
+	if _, err := readMeta(ctx, tx, p.SID, "meta", &meta, true); err != nil {
+		return err
 	}
 
-	if err := firstResultError(results...); err != nil {
-		return fmt.Errorf("load commit prefix: %w", err)
+	if meta.SummaryVersion+1 != p.NextSummaryVersion || meta.SegmentSeq+1 != p.NextSegmentSeq {
+		return errVersionMismatch
 	}
 
-	first, firstErr := results[0].ToString()
-	last, lastErr := results[1].ToString()
+	var recent memtypes.RecentMeta
 
-	if valkey.IsValkeyNil(firstErr) || valkey.IsValkeyNil(lastErr) {
-		return errRecentTooShort
+	present, err := readMeta(ctx, tx, p.SID, "recent_meta", &recent, true)
+	if err != nil {
+		return err
 	}
 
-	if firstErr != nil {
-		return fmt.Errorf("decode commit first prefix: %w", firstErr)
+	if !present {
+		return errUnsupportedSessionMemorySnapshot
 	}
 
-	if lastErr != nil {
-		return fmt.Errorf("decode commit last prefix: %w", lastErr)
+	recent.RecentTurnsExact -= p.BatchTurns
+	recent.RecentExchangesExact -= p.BatchExchanges
+	recent.RecentReplayTokensEst -= p.CompactedReplayTokens
+
+	recent.OverflowFlag = false
+
+	if recent.RecentTurnsExact < 0 || recent.RecentExchangesExact < 0 || recent.RecentReplayTokensEst < 0 {
+		return errUnsupportedSessionMemorySnapshot
 	}
 
-	if first != params.ExpectedFirstRawJSON {
-		return errPrefixFirstMismatch
+	meta = memtypes.StateMeta{SummaryVersion: p.NextSummaryVersion, SegmentSeq: p.NextSegmentSeq, StateHash: p.StateHash, LastCompactedTurnID: p.ToTurnID, LastCompactedExchangeID: p.ToExchangeID, UpdatedAt: r.now().Truncate(time.Millisecond)}
+	if err := savePart(ctx, tx, p.SID, "state", p.NewStateJSON); err != nil {
+		return err
 	}
 
-	if last != params.ExpectedLastRawJSON {
-		return errPrefixLastMismatch
+	if err := saveJSONPart(ctx, tx, p.SID, "meta", &meta); err != nil {
+		return err
 	}
 
-	return nil
+	if err := saveJSONPart(ctx, tx, p.SID, "recent_meta", &recent); err != nil {
+		return err
+	}
+
+	if err := saveSegment(ctx, tx, p); err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec(ctx, deleteCompactedItemsSQL, p.SID, p.ToTurnID); err != nil {
+		return err
+	}
+
+	if recent.RecentTurnsExact == 0 {
+		if _, err := tx.Exec(ctx, deleteCompactedPartsSQL, p.SID); err != nil {
+			return err
+		}
+	}
+
+	return refreshExpiry(ctx, tx, p.SID, p.TTLSeconds)
+}
+
+func saveSegment(ctx context.Context, tx pgx.Tx, p *CommitParams) error {
+	if err := savePart(ctx, tx, p.SID, "segments", ""); err != nil {
+		return err
+	}
+
+	fields := map[string]string{"from_turn_id": strconv.FormatInt(p.FromTurnID, 10), "to_turn_id": strconv.FormatInt(p.ToTurnID, 10), "from_exchange_id": strconv.FormatInt(p.FromExchangeID, 10), "to_exchange_id": strconv.FormatInt(p.ToExchangeID, 10), "next_summary_version": strconv.FormatInt(p.NextSummaryVersion, 10), "segment_summary": p.SegmentSummary, "patch_json": p.PatchJSON, "state_hash": p.StateHash, "checkpoint_state_json": p.CheckpointStateJSON}
+
+	raw, err := jsonv2.Marshal(fields, jsonv2.Deterministic(true))
+	if err != nil {
+		return errUnsupportedSessionMemorySnapshot
+	}
+
+	if _, err = tx.Exec(ctx, insertSegmentSQL, p.SID, "v:"+strconv.FormatInt(p.NextSummaryVersion, 10), p.NextSummaryVersion, string(raw)); err != nil {
+		return err
+	}
+
+	_, err = tx.Exec(ctx, trimSegmentsSQL, p.SID, p.SegmentsMaxLen)
+
+	return err
 }

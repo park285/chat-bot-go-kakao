@@ -17,10 +17,11 @@ func nextMuteDuration(base, maxMute time.Duration, muteCount int) time.Duration 
 	dur := base
 
 	for i := 1; i < muteCount; i++ {
-		dur *= 2
-		if dur >= maxMute {
+		if dur >= maxMute-dur {
 			return maxMute
 		}
+
+		dur *= 2
 	}
 
 	return dur

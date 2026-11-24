@@ -32,12 +32,17 @@ func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) erro
 		meta.UpdatedAt = now
 	}
 
-	if _, err := r.pool.Exec(ctx, upsertMetadataSQL,
+	tag, err := r.pool.Exec(ctx, upsertMetadataSQL,
 		meta.SessionID, meta.RoomID, meta.UserID, meta.ThreadID,
 		meta.Seq, meta.Preview, meta.TurnCount,
 		meta.Pinned, meta.CreatedAt, meta.UpdatedAt,
-	); err != nil {
+	)
+	if err != nil {
 		return fmt.Errorf("upsert session metadata: %w", err)
+	}
+
+	if tag.RowsAffected() != 1 {
+		return errPublicationBlocked
 	}
 
 	return nil
@@ -78,14 +83,6 @@ func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, se
 func (r *PGMetadataRepo) Delete(ctx context.Context, sessionID string) error {
 	if _, err := r.pool.Exec(ctx, deleteMetadataSQL, sessionID); err != nil {
 		return fmt.Errorf("delete session metadata: %w", err)
-	}
-
-	return nil
-}
-
-func (r *PGMetadataRepo) SetPinned(ctx context.Context, sessionID string, pinned bool) error {
-	if _, err := r.pool.Exec(ctx, setPinnedSQL, sessionID, pinned); err != nil {
-		return fmt.Errorf("set pinned session metadata: %w", err)
 	}
 
 	return nil

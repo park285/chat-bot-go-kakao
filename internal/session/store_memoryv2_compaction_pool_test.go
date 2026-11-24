@@ -101,7 +101,7 @@ func (g *boundedMemoryV2PatchGenerator) GeneratePatch(ctx context.Context, _ mem
 func TestMemoryV2CompactionPoolBoundsConcurrentSessions(t *testing.T) {
 	t.Parallel()
 
-	testCompactionInBubble(t, checkConcurrentCompactionBound)
+	checkConcurrentCompactionBound(t, newTestStore(t))
 }
 
 func checkConcurrentCompactionBound(t *testing.T, store *Store) {

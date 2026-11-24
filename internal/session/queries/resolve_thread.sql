@@ -1,7 +1,7 @@
 WITH candidates AS (
     SELECT metadata.session_id, metadata.room_id, metadata.user_id, metadata.thread_id,
            metadata.seq, metadata.preview, metadata.turn_count,
-           metadata.pinned,
+           metadata.pinned AND (metadata.pin_expires_at IS NULL OR metadata.pin_expires_at > statement_timestamp()) AS pinned,
            metadata.created_at, metadata.updated_at,
            'exact_metadata'::text AS resolution_source, 0 AS resolution_priority
     FROM session_metadata AS metadata
@@ -13,7 +13,7 @@ WITH candidates AS (
 
     SELECT metadata.session_id, metadata.room_id, metadata.user_id, metadata.thread_id,
            metadata.seq, metadata.preview, metadata.turn_count,
-           metadata.pinned,
+           metadata.pinned AND (metadata.pin_expires_at IS NULL OR metadata.pin_expires_at > statement_timestamp()) AS pinned,
            metadata.created_at, metadata.updated_at,
            'durable_binding'::text AS resolution_source, 1 AS resolution_priority
     FROM session_thread_bindings AS binding
@@ -30,7 +30,7 @@ WITH candidates AS (
 
     SELECT metadata.session_id, metadata.room_id, metadata.user_id, metadata.thread_id,
            metadata.seq, metadata.preview, metadata.turn_count,
-           metadata.pinned,
+           metadata.pinned AND (metadata.pin_expires_at IS NULL OR metadata.pin_expires_at > statement_timestamp()) AS pinned,
            metadata.created_at, metadata.updated_at,
            'implicit_reply'::text AS resolution_source, 2 AS resolution_priority
     FROM session_thread_bindings AS binding
@@ -43,7 +43,7 @@ WITH candidates AS (
       AND binding.thread_id = $3
       AND binding.binding_kind = 'implicit_reply'
 )
-SELECT session_id, room_id, user_id, thread_id, seq, preview,
+SELECT session_id, room_id, user_id, thread_id, seq, coalesce(preview,''),
        turn_count, pinned, created_at, updated_at,
        resolution_source
 FROM candidates

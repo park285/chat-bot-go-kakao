@@ -15,12 +15,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/v5/iris"
 	"github.com/park285/iris-client-go/v5/webhook"
 	"github.com/quic-go/quic-go/http3"
+	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
@@ -38,27 +41,64 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 	}
 
 	replyCh := make(chan testutil.IrisReplyWire, 1)
-	app := newLiveIntegrationApp(t, replyCh)
+	app, cache := newLiveIntegrationApp(t, replyCh)
 
-	defer testutil.CloseNow(t, "app.Close", func() error { return app.Close(t.Context()) })
-
-	app.sessionTargets = routeSessionTargets{store: app.sessionStore, room: "room-other", thread: "thread-other", user: "user-other"}
+	closeFirst := sync.OnceValue(func() error { return app.Close(t.Context()) })
+	defer testutil.CloseNow(t, "first app.Close", closeFirst)
 
 	server := httptest.NewServer(app.routes())
 
 	defer server.Close()
 
 	webhookBody := `{"text":"!변환","room":"room-live","sender":"user","userId":"user-live","threadId":"101","messageId":"mid-live-1"}`
-	reqBody := bytes.NewBufferString(webhookBody)
+	req := postLiveWebhook(t, server.URL, replyCh, webhookBody)
+	sessionID := seedRouteSession(t, app, "room-other", "thread-other", "user-other")
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+webhook.PathWebhook, reqBody)
+	if err := app.sessionStore.AppendTurnPairIdempotent(t.Context(), sessionID, "room-other", "user-other", "p", "a", ai.TokenUsage{}, "", "message:live-reset"); err != nil {
+		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
+	}
+
+	reopened := reopenLiveIntegrationApp(t, app, cache, closeFirst)
+	defer testutil.CloseNow(t, "reopened app.Close", func() error { return reopened.Close(t.Context()) })
+
+	restartedRoutes := reopened.routes()
+	requireLiveReplayRejected(t, reopened, restartedRoutes, req, webhookBody)
+
+	restartedServer := httptest.NewServer(restartedRoutes)
+	defer restartedServer.Close()
+
+	resetReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, restartedServer.URL+"/admin/sessions/reset", bytes.NewBufferString(`{"roomId":"room-other","threadId":"thread-other","userId":"user-other"}`))
+	if err != nil {
+		t.Fatalf("NewRequest(reset) error = %v", err)
+	}
+
+	resetReq.Header.Set(admin.HeaderAdminToken, "admin-secret")
+	resetReq.Header.Set(admin.HeaderAdminUserID, "admin-user")
+	resetReq.Header.Set("Content-Type", "application/json")
+
+	requireLiveOK(t, resetReq)
+
+	loaded, err := reopened.sessionStore.Load(t.Context(), sessionID)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	if len(loaded.Turns) != 0 {
+		t.Fatalf("loaded turns = %#v, want empty", loaded.Turns)
+	}
+}
+
+func postLiveWebhook(t *testing.T, serverURL string, replyCh <-chan testutil.IrisReplyWire, body string) *http.Request {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, serverURL+webhook.PathWebhook, bytes.NewBufferString(body))
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
 	}
 
 	req.Header.Set(webhook.HeaderIrisMessageID, "mid-live-1")
 	req.Header.Set("Content-Type", "application/json")
-	signIrisWebhookTestRequest(t, req, "webhook-secret", webhookBody)
+	signIrisWebhookTestRequest(t, req, "webhook-secret", body)
 
 	requireLiveOK(t, req)
 
@@ -71,29 +111,47 @@ func TestLiveIntegrationWebhookAndAdminCrossRoomFlow(t *testing.T) {
 		t.Fatal("timed out waiting for Iris /reply")
 	}
 
-	store := app.sessionStore
-	if err = store.AppendTurnPairIdempotent(t.Context(), "route-managed-session", "room-other", "user-other", "p", "a", ai.TokenUsage{}, "", "message:live-reset"); err != nil {
-		t.Fatalf("AppendTurnPairIdempotent() error = %v", err)
+	return req
+}
+
+func reopenLiveIntegrationApp(t *testing.T, app *App, cache valkey.Client, closeFirst func() error) *App {
+	t.Helper()
+
+	if err := closeFirst(); err != nil {
+		t.Fatal(err)
 	}
 
-	resetReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/admin/sessions/reset", bytes.NewBufferString(`{"roomId":"room-other","threadId":"thread-other","userId":"user-other"}`))
+	if err := cache.Do(t.Context(), cache.B().Flushdb().Build()).Error(); err != nil {
+		t.Fatalf("reset exclusive test cache: %v", err)
+	}
+
+	reopened, err := New(t.Context(), app.cfg)
 	if err != nil {
-		t.Fatalf("NewRequest(reset) error = %v", err)
+		t.Fatal(err)
 	}
 
-	resetReq.Header.Set(admin.HeaderAdminToken, "admin-secret")
-	resetReq.Header.Set(admin.HeaderAdminUserID, "admin-user")
-	resetReq.Header.Set("Content-Type", "application/json")
-
-	requireLiveOK(t, resetReq)
-
-	loaded, err := store.Load(t.Context(), "route-managed-session")
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+	recovered, err := reopened.sessionTargets.Load(t.Context(), "room-other", "thread-other", "user-other")
+	if err != nil || len(recovered.Turns) != 2 || recovered.Turns[0].Content != "p" || recovered.Turns[1].Content != "a" {
+		testutil.CloseNow(t, "reopened app.Close", func() error { return reopened.Close(t.Context()) })
+		t.Fatalf("session after cold cache restart: turns=%d, error=%v", len(recovered.Turns), err)
 	}
 
-	if len(loaded.Turns) != 0 {
-		t.Fatalf("loaded turns = %#v, want empty", loaded.Turns)
+	return reopened
+}
+
+func requireLiveReplayRejected(t *testing.T, reopened *App, routes http.Handler, req *http.Request, body string) {
+	t.Helper()
+
+	replay := httptest.NewRequestWithContext(t.Context(), http.MethodPost, req.URL.String(), strings.NewReader(body))
+
+	replay.Header = req.Header.Clone()
+
+	replayRec := httptest.NewRecorder()
+
+	routes.ServeHTTP(replayRec, replay)
+
+	if validated := reopened.webhook.SignatureVersionDiagnostics().V3Validated; replayRec.Code != http.StatusUnauthorized || validated != 1 {
+		t.Fatalf("signed replay after restart: status=%d, validated=%d; want 401 after validating the signature", replayRec.Code, validated)
 	}
 }
 
@@ -111,7 +169,7 @@ func requireLiveOK(t *testing.T, req *http.Request) {
 	}
 }
 
-func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) *App {
+func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) (*App, valkey.Client) {
 	t.Helper()
 
 	valkeyAddr := strings.TrimSpace(os.Getenv(valkeytest.AddrEnv))
@@ -119,9 +177,9 @@ func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) 
 		t.Fatalf("%s must target a dedicated disposable Valkey server", valkeytest.AddrEnv)
 	}
 
-	valkeytest.NewExclusiveDBClient(t, liveE2EValkeyDB)
+	cache := valkeytest.NewExclusiveDBClient(t, liveE2EValkeyDB)
 
-	databaseURL := newLiveDatabase(t)
+	pool, databaseURL := newLiveDatabase(t)
 	configDir := filepath.Join("..", "..", "configs")
 
 	irisBaseURL, irisCAFile := startLiveIrisH3Stub(t, liveIrisHandler(t, replyCh))
@@ -147,7 +205,6 @@ func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) 
 	cfg.ValkeyURL = "redis://" + valkeyAddr + "/" + strconv.Itoa(liveE2EValkeyDB)
 	cfg.ValkeyDisableCache = true
 	cfg.Session.TTL = 24 * time.Hour
-	cfg.Session.IndexPruneInterval = time.Hour
 	cfg.MetricsEnabled = true
 	cfg.ReadyCacheTTL = time.Second
 	cfg.ReadyTimeout = time.Second
@@ -165,6 +222,8 @@ func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) 
 	cfg.DatabaseURL = databaseURL
 	cfg.DatabaseMaxOpenConns = 4
 	cfg.DatabaseQuotaMaxOpenConns = 4
+	cfg.DatabaseConnMaxLifetime = time.Hour
+	cfg.DatabaseConnMaxIdleTime = time.Minute
 	cfg.WebhookEnqueueTimeout = 100 * time.Millisecond
 	cfg.WebhookDedupTimeout = 100 * time.Millisecond
 	cfg.HTTPReadHeaderTimeout = 5 * time.Second
@@ -173,15 +232,17 @@ func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) 
 	cfg.GuardCacheSize = 1000
 	cfg.GuardCacheTTL = time.Hour
 
+	initializeFreshTestDatabase(t, pool, cfg)
+
 	app, err := New(t.Context(), cfg)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
 
-	return app
+	return app, cache
 }
 
-func newLiveDatabase(t *testing.T) string {
+func newLiveDatabase(t *testing.T) (*pgxpool.Pool, string) {
 	t.Helper()
 
 	databaseURL := os.Getenv(dbtest.DSNEnv)
@@ -194,7 +255,7 @@ func newLiveDatabase(t *testing.T) string {
 		t.Fatalf("dbmigrate.Apply() error = %v", err)
 	}
 
-	return liveDatabaseURL
+	return migratePool, liveDatabaseURL
 }
 
 func liveIrisHandler(t *testing.T, replyCh chan<- testutil.IrisReplyWire) http.Handler {

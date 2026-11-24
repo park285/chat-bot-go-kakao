@@ -22,26 +22,24 @@ type Metrics struct {
 
 	signatureDiagnostics atomic.Value
 
-	botAskAccepted                   atomic.Uint64
-	botIgnored                       atomic.Uint64
-	botUsageReplies                  atomic.Uint64
-	guardReviews                     atomic.Uint64
-	guardBlocks                      atomic.Uint64
-	botSafetyBlocked                 atomic.Uint64
-	botTemplateFailures              atomic.Uint64
-	botGenerationFailed              atomic.Uint64
-	botReplyFailed                   atomic.Uint64
-	botAnswerReplies                 atomic.Uint64
-	botAlreadyProcessing             atomic.Uint64
-	botSessionAppendFailures         atomic.Uint64
-	irisWebhookRouteRejected         atomic.Uint64
-	kakaoFeedEvents                  atomic.Uint64
-	drawAccepted                     atomic.Uint64
-	drawQueueFull                    atomic.Uint64
-	commandQueueFull                 atomic.Uint64
-	questionUsagePruneSaturations    atomic.Uint64
-	sessionGhostPruned               atomic.Uint64
-	sessionGhostPrunePartialFailures atomic.Uint64
+	botAskAccepted                atomic.Uint64
+	botIgnored                    atomic.Uint64
+	botUsageReplies               atomic.Uint64
+	guardReviews                  atomic.Uint64
+	guardBlocks                   atomic.Uint64
+	botSafetyBlocked              atomic.Uint64
+	botTemplateFailures           atomic.Uint64
+	botGenerationFailed           atomic.Uint64
+	botReplyFailed                atomic.Uint64
+	botAnswerReplies              atomic.Uint64
+	botAlreadyProcessing          atomic.Uint64
+	botSessionAppendFailures      atomic.Uint64
+	irisWebhookRouteRejected      atomic.Uint64
+	kakaoFeedEvents               atomic.Uint64
+	drawAccepted                  atomic.Uint64
+	drawQueueFull                 atomic.Uint64
+	commandQueueFull              atomic.Uint64
+	questionUsagePruneSaturations atomic.Uint64
 
 	llmInputTokens       atomic.Uint64
 	llmCachedInputTokens atomic.Uint64
@@ -139,18 +137,6 @@ func (m *Metrics) ObserveLLMGeneration(d time.Duration, inputTokens, cachedInput
 func (m *Metrics) ObserveQuestionUsagePruneSaturation() {
 	if m != nil {
 		m.questionUsagePruneSaturations.Add(1)
-	}
-}
-
-func (m *Metrics) ObserveSessionGhostPruned(count int) {
-	if m != nil && count > 0 {
-		m.sessionGhostPruned.Add(uint64(count))
-	}
-}
-
-func (m *Metrics) ObserveSessionGhostPrunePartialFailures(count int) {
-	if m != nil && count > 0 {
-		m.sessionGhostPrunePartialFailures.Add(uint64(count))
 	}
 }
 

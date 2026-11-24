@@ -3,6 +3,7 @@ package runtimekit
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"math"
@@ -190,9 +191,11 @@ func TestCreateBootstrapValkeyClientRejectsInvalidConfigurationWithoutRetry(t *t
 	missingCA := t.TempDir() + "/missing-ca.pem"
 
 	synctest.Test(t, func(t *testing.T) {
-		for _, cfg := range []config.ValkeyConfig{
+		for i, cfg := range []config.ValkeyConfig{
 			{ValkeyURL: "redis://invalid%zz/0"},
-			{ValkeyURL: "redis://127.0.0.1:6379", ValkeySentinelMasterSet: "chatbotgo"},
+			{},
+			{ValkeyURL: "rediss://127.0.0.1:6379", ValkeyUsername: "cache"},
+			{ValkeyURL: "rediss://127.0.0.1:6379", ValkeyPassword: rand.Text()},
 			{ValkeyURL: "rediss://127.0.0.1:6379", ValkeyTLSCAFile: missingCA},
 		} {
 			started := time.Now()
@@ -205,7 +208,7 @@ func TestCreateBootstrapValkeyClientRejectsInvalidConfigurationWithoutRetry(t *t
 			}
 
 			if !errors.Is(err, errValkeyConfiguration) || time.Since(started) != 0 {
-				t.Fatalf("invalid connection configuration %+v entered startup retry: elapsed=%v error=%v", cfg, time.Since(started), err)
+				t.Fatalf("invalid configuration %d entered startup retry: elapsed=%v error=%v", i, time.Since(started), err)
 			}
 		}
 	})

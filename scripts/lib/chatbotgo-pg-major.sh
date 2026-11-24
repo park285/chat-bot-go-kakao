@@ -3,7 +3,7 @@
 CHATBOTGO_PG_MAJOR_MARKER="${CHATBOTGO_STATE_DIR}/.pg-major.pending"
 CHATBOTGO_PG_MAJOR_SOURCE_MIN=180000
 CHATBOTGO_PG_MAJOR_SOURCE_MAX=189999
-CHATBOTGO_PG_MAJOR_BOOTSTRAP_ROLES=postgres,chatbot_runtime,chatbot_migrator,postgres_exporter,chatbot_pgbouncer_auth
+CHATBOTGO_PG_MAJOR_BOOTSTRAP_ROLES=postgres,chatbot_runtime,chatbot_migrator,postgres_exporter
 CHATBOTGO_PG_MAJOR_DIR=""
 CHATBOTGO_PG_MAJOR_GLOBALS=""
 
@@ -48,6 +48,10 @@ chatbotgo_pg_major_preflight() {
     echo "[chatbotgo-redeploy] --pg-major-upgrade requires an existing deployment" >&2
     exit 1
   fi
+  if [[ ! -d "$CHATBOTGO_QUADLET_DIR" || -L "$CHATBOTGO_QUADLET_DIR" ]]; then
+    echo "[chatbotgo-redeploy] --pg-major-upgrade requires the installed Quadlet units in ${CHATBOTGO_QUADLET_DIR} as its recovery point" >&2
+    exit 1
+  fi
   for unit in chatbotgo-postgres.service admin-dashboard-ingress-firewall.service; do
     if ! systemctl is-active --quiet "$unit"; then
       echo "[chatbotgo-redeploy] --pg-major-upgrade requires active ${unit}" >&2
@@ -69,24 +73,45 @@ chatbotgo_pg_major_preflight() {
 }
 
 chatbotgo_pg_major_abort() {
-  local status=$?
+  local status=$? failed=()
 
   (( status != 0 )) || return 0
   trap - EXIT
   set +e
-  systemctl stop chatbotgo-postgres.service
-  restore_previous_chatbotgo_install
+  systemctl stop chatbotgo-postgres.service || failed+=("stop chatbotgo-postgres.service")
+  require_chatbotgo_container_stopped chatbotgo-postgres || failed+=("confirm the chatbotgo-postgres container stopped")
+  restore_previous_chatbotgo_install || failed+=("restore the previous units")
+  require_chatbotgo_writer_absent || failed+=("confirm chatbotgo-bot.service is persistently masked and inactive with no container")
+  if (( ${#failed[@]} )); then
+    printf '[chatbotgo-redeploy] PostgreSQL major upgrade aborted, but recovery is unconfirmed; failed to: %s.\n' "$(IFS=';'; echo "${failed[*]}")" >&2
+    cat >&2 <<EOF
+[chatbotgo-redeploy] Do not start chatbotgo-postgres or chatbotgo-bot. Keep ${CHATBOTGO_PG_MAJOR_MARKER} and the dump in ${CHATBOTGO_PG_MAJOR_DIR}, finish the failed steps by hand, and verify the installed units, the data volume and the bot mask before choosing how to resume.
+EOF
+    exit "$status"
+  fi
   cat >&2 <<EOF
 [chatbotgo-redeploy] PostgreSQL major upgrade aborted. chatbotgo-postgres is stopped, chatbotgo-bot is masked and the previous units are installed.
 [chatbotgo-redeploy] The previous data volume was only read. The dump and fingerprints are kept in ${CHATBOTGO_PG_MAJOR_DIR}.
-[chatbotgo-redeploy] To resume on the previous cluster: systemctl start chatbotgo-postgres.service chatbotgo-pgbouncer.service, then systemctl unmask chatbotgo-bot.service and systemctl start chatbotgo-bot.service.
 [chatbotgo-redeploy] Before retrying, inspect and remove the volume ${CHATBOTGO_POSTGRES_VOLUME} and ${CHATBOTGO_PG_MAJOR_MARKER}.
 EOF
+  if [[ -f "${CHATBOTGO_QUADLET_DIR}/chatbotgo-pgbouncer.container" ]]; then
+    cat >&2 <<EOF
+[chatbotgo-redeploy] The restored units still route the bot through chatbotgo-pgbouncer. Before starting anything, return ${ROOT_DIR} to the previous revision so deploy/postgres/pg_hba.conf accepts the pooler again, and restore the pooler DATABASE_URL in ${CHATBOTGO_BOT_ENV_FILE} from the copy taken before this redeploy.
+[chatbotgo-redeploy] Then systemctl start chatbotgo-postgres.service chatbotgo-pgbouncer.service, confirm a chatbot_runtime TLS login through chatbotgo-pgbouncer:6432 with that URL, and only then systemctl unmask chatbotgo-bot.service and systemctl start chatbotgo-bot.service.
+EOF
+  else
+    echo "[chatbotgo-redeploy] To resume on the previous cluster: systemctl start chatbotgo-postgres.service, then systemctl unmask chatbotgo-bot.service and systemctl start chatbotgo-bot.service." >&2
+  fi
   exit "$status"
 }
 
 chatbotgo_pg_major_begin() {
   local stamp temporary
+
+  if [[ ! -d "$(chatbotgo_previous_quadlet_dir)" ]]; then
+    echo "[chatbotgo-redeploy] the previous Quadlet units were not kept; refusing to stop the writer for a major upgrade" >&2
+    exit 1
+  fi
 
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   install -d -m 0700 -- "${CHATBOTGO_STATE_DIR}/pg-major"

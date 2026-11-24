@@ -170,31 +170,49 @@ service_url_targets() {
 }
 
 require_runtime_infra_endpoints() {
-  local valkey_url database_url master addresses username password_file ca_file address seen=""
-  local -a sentinel_endpoints
+  local valkey_url database_url username password_file ca_file key
   valkey_url="$(read_env_assignment_from_files VALKEY_URL "$@" || true)"
   database_url="$(read_env_assignment_from_files DATABASE_URL "$@" || true)"
-  master="$(read_env_assignment_from_files VALKEY_SENTINEL_MASTER_SET "$@" || true)"
-  addresses="$(read_env_assignment_from_files VALKEY_SENTINEL_ADDRS "$@" || true)"
   username="$(read_env_assignment_from_files VALKEY_USERNAME "$@" || true)"
   password_file="$(read_env_assignment_from_files VALKEY_PASSWORD_FILE "$@" || true)"
   ca_file="$(read_env_assignment_from_files VALKEY_TLS_CA_FILE "$@" || true)"
   [[ -n "$database_url" ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL is required" >&2; exit 1; }
-  service_url_targets "$database_url" chatbotgo-pgbouncer 6432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must target chatbotgo-pgbouncer:6432 without routing overrides" >&2; exit 1; }
-  [[ -n "$username" && -n "$password_file" && -n "$ca_file" ]] || { echo "[chatbotgo-redeploy] Valkey requires username, password file and trusted CA" >&2; exit 1; }
-  [[ "$master" == chatbotgo && -n "$addresses" && -z "$valkey_url" ]] || { echo "[chatbotgo-redeploy] select only the chatbotgo Sentinel group; direct VALKEY_URL is not supported" >&2; exit 1; }
-  [[ -n "$(read_env_assignment_from_files VALKEY_SENTINEL_USERNAME "$@" || true)" && -n "$(read_env_assignment_from_files VALKEY_SENTINEL_PASSWORD_FILE "$@" || true)" ]] || { echo "[chatbotgo-redeploy] Sentinel discovery credentials are required" >&2; exit 1; }
-  IFS=',' read -r -a sentinel_endpoints <<<"$addresses"
-  [[ "${#sentinel_endpoints[@]}" == 3 ]] || { echo "[chatbotgo-redeploy] three Sentinel endpoints are required" >&2; exit 1; }
-  for address in "${sentinel_endpoints[@]}"; do
-    address="$(trim_env_whitespace "$address")"
-    case "$address" in
-      100.100.1.3:26379|100.100.1.8:26379|100.100.1.5:26379) ;;
-      *) echo "[chatbotgo-redeploy] Sentinel endpoint is outside the approved inventory" >&2; exit 1 ;;
-    esac
-    [[ "$seen" != *"|$address|"* ]] || { echo "[chatbotgo-redeploy] duplicate Sentinel endpoint" >&2; exit 1; }
-    seen+="|$address|"
+  service_url_targets "$database_url" postgres 5432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must target postgres:5432 without routing overrides" >&2; exit 1; }
+  [[ $username == chatbotgo-cache && $password_file == /run/chatbotgo/secrets/valkey-cache-password && $ca_file == /run/chatbotgo/certs/iris-ca.pem ]] || {
+    echo '[chatbotgo-redeploy] 안내 캐시 전용 principal, 암호 파일, CA가 필요합니다.' >&2; exit 1;
+  }
+  case "$valkey_url" in
+    rediss://100.100.1.8:16380|rediss://100.100.1.8:16380/0) ;;
+    *) echo "[chatbotgo-redeploy] VALKEY_URL must select the central TLS endpoint and database 0" >&2; exit 1 ;;
+  esac
+  for key in VALKEY_PASSWORD VALKEY_URL_FILE VALKEY_SENTINEL_MASTER_SET VALKEY_SENTINEL_ADDRS VALKEY_SENTINEL_USERNAME VALKEY_SENTINEL_PASSWORD VALKEY_SENTINEL_PASSWORD_FILE; do
+    [[ -z "$(read_env_assignment_from_files "$key" "$@" || true)" ]] || { echo "[chatbotgo-redeploy] remove $key from the direct Valkey configuration" >&2; exit 1; }
   done
+}
+
+chatbotgo_runtime_pool_limit() {
+  local key="$1" default="$2" value
+  value="$(read_env_assignment_from_files "$key" "$CHATBOTGO_BOT_ENV_FILE" || true)"
+  value="$(trim_env_whitespace "$value")"
+  [[ -n "$value" ]] || value="$default"
+  [[ "$value" =~ ^\+?[0-9]+$ ]] || { echo "[chatbotgo-redeploy] invalid runtime pool limit: $key" >&2; return 1; }
+  value="${value#+}"
+  while [[ "${#value}" -gt 1 && "$value" == 0* ]]; do value="${value#0}"; done
+  if [[ "${#value}" -gt 2 ]] || (( 10#$value < 2 || 10#$value > 28 )); then
+    echo "[chatbotgo-redeploy] runtime pool limit exceeds the PostgreSQL budget or lacks its control reserve: $key" >&2
+    return 1
+  fi
+  printf '%s' "$((10#$value))"
+}
+
+require_runtime_pool_budget() {
+  local metadata quota
+  metadata="$(chatbotgo_runtime_pool_limit DATABASE_MAX_OPEN_CONNS 8)" || return 1
+  quota="$(chatbotgo_runtime_pool_limit DATABASE_QUOTA_MAX_OPEN_CONNS 4)" || return 1
+  if (( metadata + quota + 7 >= 37 )); then
+    echo "[chatbotgo-redeploy] runtime pools exhaust the ordinary PostgreSQL connection budget" >&2
+    return 1
+  fi
 }
 
 require_migration_database_endpoint() {

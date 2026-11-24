@@ -2,73 +2,83 @@ package memoryv2
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
-	"github.com/valkey-io/valkey-go"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/pgwrite"
 )
 
-func runTransaction(
-	ctx context.Context,
-	client valkey.Client,
-	routingKey string,
-	build func(valkey.Builder) []valkey.Completed,
-) ([]valkey.ValkeyMessage, error) {
-	var execResults []valkey.ValkeyMessage
+var errContextStorage = errors.New("session context storage failure")
 
-	err := client.Dedicated(func(dedicated valkey.DedicatedClient) error {
-		builder := dedicated.B()
-		if err := dedicated.Do(ctx, builder.Exists().Key(routingKey).Build()).Error(); err != nil && !valkey.IsValkeyNil(err) {
-			return fmt.Errorf("route transaction to %s: %w", routingKey, err)
-		}
-
-		commands := build(builder)
-		multi := make([]valkey.Completed, 0, len(commands)+2)
-
-		multi = append(multi, builder.Multi().Build())
-		multi = append(multi, commands...)
-		multi = append(multi, builder.Exec().Build())
-
-		results := dedicated.DoMulti(ctx, multi...)
-		if len(results) != len(multi) {
-			return fmt.Errorf("transaction result count = %d, want %d", len(results), len(multi))
-		}
-
-		for index, result := range results {
-			if err := result.Error(); err != nil && !valkey.IsValkeyNil(err) {
-				return fmt.Errorf("transaction response %d: %w", index, err)
-			}
-		}
-
-		exec, err := results[len(results)-1].ToArray()
-		if err != nil {
-			return fmt.Errorf("transaction exec: %w", err)
-		}
-
-		if len(exec) != len(commands) {
-			return fmt.Errorf("transaction exec result count = %d, want %d", len(exec), len(commands))
-		}
-
-		if err := firstMessageError(exec...); err != nil {
-			return fmt.Errorf("transaction command: %w", err)
-		}
-
-		execResults = exec
-
+func contextDBError(err error) error {
+	if err == nil {
 		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("run valkey transaction: %w", err)
 	}
 
-	return execResults, nil
+	for _, known := range [...]error{context.Canceled, context.DeadlineExceeded, pgx.ErrTxCommitRollback, errContextOwner, errUnsupportedSessionMemorySnapshot, errRecentTooShort, errPrefixFirstMismatch, errPrefixLastMismatch, errVersionMismatch} {
+		if errors.Is(err, known) {
+			return known
+		}
+	}
+
+	if server, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return fmt.Errorf("%w (%s)", errContextStorage, server.Code)
+	}
+
+	return errContextStorage
 }
 
-func firstMessageError(messages ...valkey.ValkeyMessage) error {
-	for index := range messages {
-		if err := messages[index].Error(); err != nil && !valkey.IsValkeyNil(err) {
-			return fmt.Errorf("message error: %w", err)
+func (r *Repository) mutate(ctx context.Context, sid string, apply func(pgx.Tx) error) error {
+	if r == nil || r.pool == nil {
+		return errRepositoryUnavailable
+	}
+
+	err := pgwrite.Run(ctx, r.pool, errContextStorage, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, lockReplySessionSQL, sid); err != nil {
+			return err
 		}
+
+		if _, err := tx.Exec(ctx, lockSessionPartsSQL, sid); err != nil {
+			return err
+		}
+
+		if _, err := tx.Exec(ctx, deleteExpiredPartsSQL, sid); err != nil {
+			return err
+		}
+
+		return apply(tx)
+	}, errContextOwner, errUnsupportedSessionMemorySnapshot, errRecentTooShort, errPrefixFirstMismatch, errPrefixLastMismatch, errVersionMismatch)
+	if err != nil {
+		return fmt.Errorf("write session context: %w", err)
 	}
 
 	return nil
+}
+
+func savePart(ctx context.Context, tx pgx.Tx, sid, part, body string) error {
+	_, err := tx.Exec(ctx, savePartSQL, sid, part, body)
+
+	return err
+}
+
+func refreshExpiry(ctx context.Context, tx pgx.Tx, sid string, seconds int) error {
+	_, err := tx.Exec(ctx, refreshExpirySQL, sid, seconds)
+
+	return err
+}
+
+func PruneExpired(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
+	if limit <= 0 {
+		return 0, errors.New("session context prune limit must be positive")
+	}
+
+	tag, err := tx.Exec(ctx, pruneContextPartsSQL, limit)
+	if err != nil {
+		return 0, contextDBError(err)
+	}
+
+	return tag.RowsAffected(), nil
 }

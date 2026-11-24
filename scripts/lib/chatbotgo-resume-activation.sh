@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
 
-require_chatbotgo_writer_absent() {
-  local mask active exists=0
-  mask="$(systemctl show -p UnitFileState --value chatbotgo-bot.service)" || return 1
-  active="$(systemctl show -p ActiveState --value chatbotgo-bot.service)" || return 1
-  podman container exists chatbotgo-bot || exists=$?
-  [[ "$mask" == masked && ( "$active" == failed || "$active" == inactive ) && "$exists" == 1 ]]
-}
-
 require_chatbotgo_migration_journal() {
   local unit=chatbotgo-db-migrate.service id="$RESUME_ACTIVATION"
   local -a journal=(journalctl -b --no-pager -q -o cat)
@@ -73,8 +65,8 @@ prepare_chatbotgo_activation_resume() {
   require_unchanged_chatbotgo_infra
   postgres_image="$(podman inspect --format '{{.Image}}' chatbotgo-postgres)"
   if [[ ! "$POSTGRES_IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ || "sha256:${postgres_image#sha256:}" != "$POSTGRES_IMAGE_ID" ]] ||
-    ! systemctl is-active --quiet chatbotgo-postgres.service || ! systemctl is-active --quiet chatbotgo-pgbouncer.service; then
-    echo "[chatbotgo-redeploy] resume requires active unchanged PostgreSQL and PgBouncer" >&2
+    ! systemctl is-active --quiet chatbotgo-postgres.service; then
+    echo "[chatbotgo-redeploy] resume requires active unchanged PostgreSQL" >&2
     return 1
   fi
 
@@ -92,6 +84,7 @@ prepare_chatbotgo_activation_resume() {
     echo "[chatbotgo-redeploy] cannot confirm the migration lineage and required schema" >&2
     return 1
   fi
+  require_chatbotgo_cutover_receipt
 
   write_chatbotgo_state "$CURRENT_BOT_IMAGE_ID"
   write_chatbotgo_bot_interpolated_env "${CHATBOTGO_BOT_INTERPOLATED_ENV_FILE}.candidate"

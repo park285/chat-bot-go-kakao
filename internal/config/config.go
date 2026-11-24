@@ -140,15 +140,11 @@ type DatabaseConfig struct {
 }
 
 type ValkeyConfig struct {
-	ValkeyURL               string
-	ValkeyDisableCache      bool
-	ValkeySentinelMasterSet string
-	ValkeySentinelAddrs     []string
-	ValkeyUsername          string
-	ValkeyPassword          string
-	ValkeySentinelUsername  string
-	ValkeySentinelPassword  string
-	ValkeyTLSCAFile         string
+	ValkeyURL          string
+	ValkeyDisableCache bool
+	ValkeyUsername     string
+	ValkeyPassword     string
+	ValkeyTLSCAFile    string
 }
 
 type WebhookConfig struct {
@@ -348,10 +344,9 @@ type Config struct {
 }
 
 type SessionConfig struct {
-	TTL                time.Duration
-	MaxCount           int
-	MaxPinned          int
-	MaxListSize        int
-	IndexPruneInterval time.Duration
-	AppendTimeout      time.Duration
+	TTL           time.Duration
+	MaxCount      int
+	MaxPinned     int
+	MaxListSize   int
+	AppendTimeout time.Duration
 }

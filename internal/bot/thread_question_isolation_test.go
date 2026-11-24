@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
@@ -11,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 )
 
 const (
@@ -97,8 +99,9 @@ func (r *questionMetadataRepo) GetBySessionIDs(_ context.Context, ids []string) 
 }
 
 func TestQuestionPromptSeparatesRootsAndKeepsThreadContinuation(t *testing.T) {
-	repo := &questionMetadataRepo{metadata: make(map[string]session.SessionMetadata)}
-	catalog := &continuityCatalog{createdSessionIDs: make([]string, 3)}
+	pool := migrateddb.New(t)
+	repo := session.NewPGMetadataRepo(pool)
+	catalog := &continuityCatalog{PGSessionCatalog: session.NewPGSessionCatalog(pool, time.Hour), createdSessionIDs: make([]string, 3)}
 	store := &questionContextStore{sessions: make(map[string]session.Session)}
 	generator := &stubGenerator{reply: structuredAnswerPayload(t, "answer-a-marker")}
 	svc := newTestService(t, store, &stubUserPreferences{}, generator, &stubReplier{}, allowGuard{}, nil, Options{Catalog: catalog, MetadataRepo: repo})

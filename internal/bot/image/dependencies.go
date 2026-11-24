@@ -26,7 +26,7 @@ type DrawBridge interface {
 }
 
 type DrawStateBridge interface {
-	LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (hasState bool)
+	LoadPreviousDrawState(ctx context.Context, meta *types.MessageContext) (bool, error)
 	HandleDrawImageCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand)
 }
 

@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
-func TestValkeyAuditLogPrunesExpiredEntriesOutsideTail_76f6db7f(t *testing.T) {
+func TestPostgresAuditLogPrunesExpiredEntriesOutsideTail_76f6db7f(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, time.Hour)
@@ -28,17 +30,14 @@ func TestValkeyAuditLogPrunesExpiredEntriesOutsideTail_76f6db7f(t *testing.T) {
 		},
 	)
 
-	length, err := env.client.Do(t.Context(), env.client.B().Llen().Key(env.log.key).Build()).ToInt64()
-	if err != nil {
-		t.Fatalf("LLEN audit log error = %v", err)
-	}
+	length := auditRawLength(t, env)
 
 	if length != 1 {
 		t.Fatalf("raw audit list length = %d, want 1 after Append pruned expired head and tail entries", length)
 	}
 }
 
-func TestValkeyAuditLogPrunesExpiredEntriesAcrossChunks_76f6db7f(t *testing.T) {
+func TestPostgresAuditLogPrunesExpiredEntriesAcrossChunks_76f6db7f(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 0)
@@ -89,12 +88,45 @@ func TestValkeyAuditLogPrunesExpiredEntriesAcrossChunks_76f6db7f(t *testing.T) {
 	}
 }
 
+func TestIdleAuditRetentionPrunesInBatches(t *testing.T) {
+	t.Parallel()
+
+	env := newAuditLogTestEnv(t, time.Hour)
+
+	for range 3 {
+		appendAuditEntries(t.Context(), t, env.log, AuditEntry{Action: "expired"})
+	}
+
+	reopened := NewPostgresAuditLog(env.pool, 10, time.Hour)
+
+	reopened.now = func() time.Time { return env.now.Add(2 * time.Hour) }
+
+	if page, err := reopened.List(t.Context(), AuditListOptions{}); err != nil || page.TotalCount != 0 {
+		t.Fatal("retention after restart depended on an append")
+	}
+
+	for _, want := range []int64{2, 1, 0} {
+		err := pgx.BeginFunc(t.Context(), env.pool, func(tx pgx.Tx) error {
+			n, err := reopened.PruneExpired(t.Context(), tx, 2)
+			if n != want {
+				t.Errorf("pruned %d audit entries, want %d", n, want)
+			}
+
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func auditRawLength(t *testing.T, env auditLogTestEnv) int64 {
 	t.Helper()
 
-	length, err := env.client.Do(t.Context(), env.client.B().Llen().Key(env.log.key).Build()).ToInt64()
-	if err != nil {
-		t.Fatalf("LLEN audit log error = %v", err)
+	var length int64
+
+	if err := env.pool.QueryRow(t.Context(), `SELECT count(*) FROM public.chatbot_admin_audit`).Scan(&length); err != nil {
+		t.Fatal(err)
 	}
 
 	return length

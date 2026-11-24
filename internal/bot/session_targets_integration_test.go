@@ -34,14 +34,13 @@ func TestHTTPResetManagedAliasesAndActivePointerIntegration(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			client := testutil.NewValkeyClient(t)
-			store := session.NewStore(client, time.Hour)
+			store := session.NewStore(pool, time.Hour)
 
 			t.Cleanup(func() {
 				testutil.CloseNow(t, "session store", func() error { return store.CloseContext(context.WithoutCancel(t.Context())) })
 			})
 
-			catalog := session.NewValkeySessionCatalog(client, time.Hour)
+			catalog := session.NewPGSessionCatalog(pool, time.Hour)
 			metadata := session.NewPGMetadataRepo(pool)
 			selected := seedManagedTarget(t, metadata, catalog, store, testAliasOwner, "origin", 1, "selected")
 			distinct := seedManagedTarget(t, metadata, catalog, store, testAliasOwner, "distinct", 2, "distinct")
@@ -107,7 +106,7 @@ func resetManagedAliasThroughHTTP(t *testing.T, targets admin.SessionManager) {
 	}
 }
 
-func seedManagedTarget(t *testing.T, metadata *session.PGMetadataRepo, catalog *session.ValkeySessionCatalog, store *session.Store, user, thread string, seq int, content string) string {
+func seedManagedTarget(t *testing.T, metadata *session.PGMetadataRepo, catalog *session.PGSessionCatalog, store *session.Store, user, thread string, seq int, content string) string {
 	t.Helper()
 
 	id, err := session.NewSessionID()

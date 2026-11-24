@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const validValkeyInfo = "# Memory\r\nused_memory:101\r\nused_memory_rss:202\r\nmaxmemory:303\r\nmaxmemory_policy:noeviction\r\n\r\n# Stats\r\nevicted_keys:4\r\n\r\n# Persistence\r\naof_enabled:1\r\naof_last_write_status:ok\r\naof_last_bgrewrite_status:ok\r\n\r\n# Errorstats\r\nerrorstat_OOM:count=5\r\n"
+const validValkeyInfo = "# Memory\r\nused_memory:101\r\nused_memory_rss:202\r\nmaxmemory:303\r\nmaxmemory_policy:noeviction\r\n\r\n# Stats\r\nevicted_keys:4\r\n\r\n# Persistence\r\naof_enabled:0\r\n\r\n# Errorstats\r\nerrorstat_OOM:count=5\r\n"
 
 func TestParseValkeyInfo(t *testing.T) {
 	t.Parallel()
@@ -19,32 +19,32 @@ func TestParseValkeyInfo(t *testing.T) {
 		{
 			name: "all numeric observations",
 			info: validValkeyInfo,
-			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, oomErrors: 5, noeviction: true, aofEnabled: true, aofWriteOK: true, aofRewriteOK: true},
+			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, oomErrors: 5, noeviction: true},
 		},
 		{
 			name: "RESP3 verbatim text",
 			info: "txt:" + validValkeyInfo,
-			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, oomErrors: 5, noeviction: true, aofEnabled: true, aofWriteOK: true, aofRewriteOK: true},
+			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, oomErrors: 5, noeviction: true},
 		},
 		{
 			name: "supported empty errorstats means no OOM errors",
 			info: strings.ReplaceAll(validValkeyInfo, "errorstat_OOM:count=5\r\n", ""),
-			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, noeviction: true, aofEnabled: true, aofWriteOK: true, aofRewriteOK: true},
+			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, noeviction: true},
 		},
 		{
 			name: "other server errors do not count as OOM",
 			info: strings.ReplaceAll(validValkeyInfo, "errorstat_OOM:count=5", "errorstat_ERR:count=99"),
-			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, noeviction: true, aofEnabled: true, aofWriteOK: true, aofRewriteOK: true},
+			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, noeviction: true},
 		},
 		{
 			name: "unlimited actual eviction policy",
 			info: strings.ReplaceAll(strings.ReplaceAll(validValkeyInfo, "maxmemory:303", "maxmemory:0"), "noeviction", "allkeys-lru"),
-			want: valkeyObservation{usedBytes: 101, rssBytes: 202, evictedKeys: 4, oomErrors: 5, aofEnabled: true, aofWriteOK: true, aofRewriteOK: true},
+			want: valkeyObservation{usedBytes: 101, rssBytes: 202, evictedKeys: 4, oomErrors: 5},
 		},
 		{
 			name: "unrelated fields are not retained",
 			info: validValkeyInfo + "errorstat_ERR:count=10\r\n# Server\r\nredis_version:9.1.2\r\n",
-			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, oomErrors: 5, noeviction: true, aofEnabled: true, aofWriteOK: true, aofRewriteOK: true},
+			want: valkeyObservation{usedBytes: 101, rssBytes: 202, limitBytes: 303, evictedKeys: 4, oomErrors: 5, noeviction: true},
 		},
 	}
 	for _, tc := range cases {
@@ -68,9 +68,8 @@ func TestParseValkeyInfoRejectsUnavailable(t *testing.T) {
 		"missing stats section":       strings.ReplaceAll(validValkeyInfo, "# Stats\r\n", ""),
 		"missing errorstats":          strings.ReplaceAll(validValkeyInfo, "# Errorstats\r\n", ""),
 		"missing persistence":         strings.ReplaceAll(validValkeyInfo, "# Persistence\r\n", ""),
-		"missing AOF enabled":         strings.ReplaceAll(validValkeyInfo, "aof_enabled:1\r\n", ""),
-		"missing AOF write status":    strings.ReplaceAll(validValkeyInfo, "aof_last_write_status:ok\r\n", ""),
-		"invalid AOF status":          strings.ReplaceAll(validValkeyInfo, "aof_last_bgrewrite_status:ok", "aof_last_bgrewrite_status:unknown"),
+		"missing AOF enabled":         strings.ReplaceAll(validValkeyInfo, "aof_enabled:0\r\n", ""),
+		"invalid AOF enabled":         strings.ReplaceAll(validValkeyInfo, "aof_enabled:0", "aof_enabled:unknown"),
 		"missing used memory":         strings.ReplaceAll(validValkeyInfo, "used_memory:101\r\n", ""),
 		"missing RSS":                 strings.ReplaceAll(validValkeyInfo, "used_memory_rss:202\r\n", ""),
 		"missing limit":               strings.ReplaceAll(validValkeyInfo, "maxmemory:303\r\n", ""),
@@ -174,8 +173,7 @@ func assertValkeyMetrics(t *testing.T, metrics *Metrics, now time.Time, success 
 		{"evicted_keys_total", "4", "counter"},
 		{"oom_errors_total", "5", "counter"},
 		{"noeviction", "1", gaugeType},
-		{"aof_enabled", "1", gaugeType},
-		{"aof_healthy", "1", gaugeType},
+		{"aof_enabled", "0", gaugeType},
 	} {
 		name := "chat_bot_valkey_" + sample.name
 
@@ -213,36 +211,19 @@ func TestMetricsHandlerIncludesValkeyObservation(t *testing.T) {
 	}
 }
 
-func TestValkeyPersistenceFailuresRemainObservable(t *testing.T) {
+func TestValkeyUnexpectedAOFEnabled(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct{ name, old, replacement, enabled string }{
-		{"disabled", "aof_enabled:1", "aof_enabled:0", "0"},
-		{"write failure", "aof_last_write_status:ok", "aof_last_write_status:err", "1"},
-		{"rewrite failure", "aof_last_bgrewrite_status:ok", "aof_last_bgrewrite_status:err", "1"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+	metrics := NewMetrics()
+	info := strings.Replace(validValkeyInfo, "aof_enabled:0", "aof_enabled:1", 1)
 
-			metrics := NewMetrics()
-			now := time.Now()
+	if err := metrics.ObserveValkeyInfo(info, "127.0.0.1:16380", time.Now()); err != nil {
+		t.Fatal(err)
+	}
 
-			if err := metrics.ObserveValkeyInfo(strings.Replace(validValkeyInfo, tc.old, tc.replacement, 1), "127.0.0.1:16380", now); err != nil {
-				t.Fatal(err)
-			}
-
-			var body strings.Builder
-
-			if !metrics.writeValkeyMetrics(&body, now) {
-				t.Fatal("metric write failed")
-			}
-
-			if !hasExactMetricLine(body.String(), "chat_bot_valkey_aof_enabled "+tc.enabled) ||
-				!hasExactMetricLine(body.String(), "chat_bot_valkey_aof_healthy 0") ||
-				!hasExactMetricLine(body.String(), "chat_bot_valkey_observation_success 1") {
-				t.Fatalf("known persistence failure was hidden or treated as unavailable: %s", body.String())
-			}
-		})
+	body := renderMetrics(t, metrics)
+	if !hasExactMetricLine(body, "chat_bot_valkey_aof_enabled 1") || !hasExactMetricLine(body, "chat_bot_valkey_observation_success 1") {
+		t.Fatal("AOF 활성화가 현재 관측에 나타나지 않음")
 	}
 }
 

@@ -38,12 +38,12 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, creator draw.Imag
 
 	runtime.UserLocker = userlock.NewInMemoryLocker()
 
-	if in.ValkeyClient == nil {
-		return imageRuntime{}, errors.New("image runtime requires a Valkey client")
+	if in.QuotaPool == nil {
+		return imageRuntime{}, errors.New("image context requires PostgreSQL")
 	}
 
-	runtime.ObservedStore = imageobserved.NewValkeyStore(in.ValkeyClient, 0, in.Logger)
-	runtime.DrawStateStore = draw.NewValkeyDrawStateStore(in.ValkeyClient, 0, in.Logger)
+	runtime.ObservedStore = imageobserved.NewPostgresStore(in.QuotaPool, 0)
+	runtime.DrawStateStore = draw.NewPostgresDrawStateStore(in.QuotaPool, 0, in.Logger)
 
 	return runtime, nil
 }

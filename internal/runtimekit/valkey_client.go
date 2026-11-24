@@ -10,7 +10,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/valkey-io/valkey-go"
 
@@ -38,40 +37,6 @@ func valkeyClientOptions(cfg config.ValkeyConfig) (valkey.ClientOption, error) {
 		return valkey.ClientOption{}, fmt.Errorf("validate valkey configuration: %w", err)
 	}
 
-	if cfg.ValkeySentinelMasterSet != "" {
-		return valkeySentinelOptions(&cfg)
-	}
-
-	return valkeyDirectOptions(&cfg)
-}
-
-func valkeySentinelOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error) {
-	transport, err := valkeyTLSConfig(cfg.ValkeyTLSCAFile)
-	if err != nil {
-		return valkey.ClientOption{}, err
-	}
-
-	return valkey.ClientOption{
-		DisableCache: cfg.ValkeyDisableCache,
-		InitAddress:  cfg.ValkeySentinelAddrs,
-		Username:     cfg.ValkeyUsername,
-		Password:     cfg.ValkeyPassword,
-		TLSConfig:    transport,
-		Sentinel: valkey.SentinelOption{
-			Dialer: net.Dialer{
-				Timeout:   valkey.DefaultDialTimeout,
-				KeepAlive: valkey.DefaultTCPKeepAlive,
-			},
-			MasterSet:               cfg.ValkeySentinelMasterSet,
-			Username:                cfg.ValkeySentinelUsername,
-			Password:                cfg.ValkeySentinelPassword,
-			TLSConfig:               transport,
-			TopologyRefreshInterval: 5 * time.Second,
-		},
-	}, nil
-}
-
-func valkeyDirectOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error) {
 	opts := valkey.ClientOption{DisableCache: cfg.ValkeyDisableCache}
 
 	u, err := url.Parse(strings.TrimSpace(cfg.ValkeyURL))
@@ -103,26 +68,40 @@ func valkeyDirectOptions(cfg *config.ValkeyConfig) (valkey.ClientOption, error) 
 	}
 
 	opts.Username, opts.Password = cfg.ValkeyUsername, cfg.ValkeyPassword
-	if cfg.ValkeyPassword != "" && u.Scheme != "rediss" {
-		return valkey.ClientOption{}, errors.New("authenticated Valkey TCP connections require TLS")
-	}
 
-	if u.Scheme == "rediss" {
-		opts.TLSConfig, err = valkeyTLSConfig(cfg.ValkeyTLSCAFile)
-		if err != nil {
-			return valkey.ClientOption{}, err
-		}
-
-		opts.TLSConfig.ServerName = serverName
-	} else if cfg.ValkeyTLSCAFile != "" {
-		return valkey.ClientOption{}, errors.New("VALKEY_TLS_CA_FILE requires a rediss endpoint")
+	if err := applyValkeyTransport(&opts, cfg, u.Scheme == "rediss", serverName); err != nil {
+		return valkey.ClientOption{}, err
 	}
 
 	return opts, nil
 }
 
+func applyValkeyTransport(opts *valkey.ClientOption, cfg config.ValkeyConfig, secure bool, serverName string) error {
+	if !secure {
+		if cfg.ValkeyPassword != "" {
+			return errors.New("authenticated Valkey TCP connections require TLS")
+		}
+
+		if cfg.ValkeyTLSCAFile != "" {
+			return errors.New("VALKEY_TLS_CA_FILE requires a rediss endpoint")
+		}
+
+		return nil
+	}
+
+	transport, err := valkeyTLSConfig(cfg.ValkeyTLSCAFile)
+	if err != nil {
+		return err
+	}
+
+	transport.ServerName = serverName
+	opts.TLSConfig = transport
+
+	return nil
+}
+
 func valkeyTLSConfig(caFile string) (*tls.Config, error) {
-	transport := &tls.Config{MinVersion: tls.VersionTLS12}
+	transport := &tls.Config{MinVersion: tls.VersionTLS13}
 
 	if caFile == "" {
 		return transport, nil

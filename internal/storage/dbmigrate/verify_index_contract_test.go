@@ -36,7 +36,7 @@ func TestVerifyRequiredSchemaToleratesRetiredObjects(t *testing.T) {
 		}
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err != nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() without retired objects error = %v", err)
 	}
 }
@@ -121,7 +121,7 @@ func checkIndexContracts(t *testing.T, cases []indexContractMutation) {
 		})
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err != nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after rolled back mutations error = %v", err)
 	}
 }
@@ -144,7 +144,7 @@ func verifyAfterRolledBackDDL(ctx context.Context, pool *pgxpool.Pool, ddl []str
 		}
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(ctx, tx); err != nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(ctx, tx); err != nil {
 		return fmt.Errorf("verify mutated schema: %w", err)
 	}
 

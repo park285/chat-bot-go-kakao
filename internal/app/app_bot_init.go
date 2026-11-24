@@ -6,7 +6,6 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
@@ -23,13 +22,13 @@ type botInitBundle struct {
 	skillRegistry   *skill.Registry
 
 	sessionStore   *session.Store
-	sessionCatalog *session.ValkeySessionCatalog
+	sessionCatalog *session.PGSessionCatalog
 	metadataPool   *pgxpool.Pool
 	metadataRepo   *session.PGMetadataRepo
 	quotaPool      *pgxpool.Pool
 }
 
-func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger, valkeyClient valkey.Client) (botInitBundle, error) {
+func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger) (botInitBundle, error) {
 	msgProvider, promptStore, err := loadBotStores(cfg)
 	if err != nil {
 		return botInitBundle{}, fmt.Errorf("load bot stores: %w", err)
@@ -63,8 +62,8 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		personaRegistry: personaRegistry,
 		skillRegistry:   skillRegistry,
 
-		sessionStore:   session.NewStore(valkeyClient, cfg.Session.TTL),
-		sessionCatalog: session.NewValkeySessionCatalog(valkeyClient, cfg.Session.TTL),
+		sessionStore:   session.NewStore(metadataPool, cfg.Session.TTL),
+		sessionCatalog: session.NewPGSessionCatalog(metadataPool, cfg.Session.TTL),
 		metadataPool:   metadataPool,
 		metadataRepo:   metadataRepo,
 		quotaPool:      quotaPool,

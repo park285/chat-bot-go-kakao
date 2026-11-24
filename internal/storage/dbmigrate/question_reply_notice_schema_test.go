@@ -29,7 +29,7 @@ func TestQuestionReplyNoticeMigrationRepairsLegacySchemaAndEnforcesNoEffects(t *
 		)`); err != nil {
 		t.Fatalf("install legacy 24-column fixture: %v", err)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "exact payload") {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "exact payload") {
 		t.Fatalf("VerifyRequiredSchema() legacy schema error = %v, want exact payload failure", err)
 	}
 
@@ -37,7 +37,7 @@ func TestQuestionReplyNoticeMigrationRepairsLegacySchemaAndEnforcesNoEffects(t *
 	if _, err := db.Exec(t.Context(), migration); err != nil {
 		t.Fatalf("apply notice migration: %v", err)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err != nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() after notice migration = %v", err)
 	}
 
@@ -108,7 +108,7 @@ func TestQuestionReplyNoticeMigrationRepairsLegacySchemaAndEnforcesNoEffects(t *
 		)`); err != nil {
 		t.Fatalf("install weak notice constraint fixture: %v", err)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "notice no effects contract") {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "notice no effects contract") {
 		t.Fatalf("VerifyRequiredSchema() weak notice constraint error = %v, want no-effects contract failure", err)
 	}
 
@@ -131,7 +131,7 @@ func TestQuestionReplyNoticeMigrationRepairsLegacySchemaAndEnforcesNoEffects(t *
 		)`); err != nil {
 		t.Fatalf("install regrouped notice constraint fixture: %v", err)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "notice no effects contract") {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "notice no effects contract") {
 		t.Fatalf("VerifyRequiredSchema() regrouped notice constraint error = %v, want no-effects contract failure", err)
 	}
 
@@ -157,7 +157,7 @@ func TestQuestionReplyNoticeMigrationRepairsLegacySchemaAndEnforcesNoEffects(t *
 		)`); err != nil {
 		t.Fatalf("install case-changed notice constraint fixture: %v", err)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "notice no effects contract") {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "notice no effects contract") {
 		t.Fatalf("VerifyRequiredSchema() case-changed notice constraint error = %v, want no-effects contract failure", err)
 	}
 
@@ -168,7 +168,7 @@ func TestQuestionReplyNoticeMigrationRepairsLegacySchemaAndEnforcesNoEffects(t *
 	`); err != nil {
 		t.Fatalf("install extra notice kind fixture: %v", err)
 	}
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "notice kind contract") {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "notice kind contract") {
 		t.Fatalf("VerifyRequiredSchema() extra notice kind error = %v, want exact kind contract failure", err)
 	}
 }

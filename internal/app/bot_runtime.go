@@ -55,9 +55,9 @@ type botBuildInput struct {
 	Metrics         *observability.Metrics
 	ValkeyClient    valkey.Client
 	AdminAuthorizer *admin.Authorizer
-	AdminAudit      *audit.ValkeyAuditLog
+	AdminAudit      *audit.PostgresAuditLog
 	SessionStore    *session.Store
-	Catalog         *session.ValkeySessionCatalog
+	Catalog         *session.PGSessionCatalog
 	MetadataRepo    *session.PGMetadataRepo
 	MetadataPool    *pgxpool.Pool
 	MsgProvider     *messageprovider.Provider

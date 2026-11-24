@@ -15,3 +15,7 @@ func ReleaseForTest(files, requirements fs.FS, runtimeRole string) (func(context
 
 	return r.apply, r.verify, nil
 }
+
+func VerifyBaselineSchemaForTest(ctx context.Context, db Queryer) error {
+	return (release{}).verifyRequired(ctx, db, 0)
+}

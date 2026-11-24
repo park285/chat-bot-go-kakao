@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+CHATBOTGO_MCS_UNITS=(chatbotgo-{postgres,bot,bot-preflight,db-transport-preflight,db-runtime-check,db-migrate,db-migrate-preflight})
+
 installed_mcs_policy() {
   local dir="${CHATBOTGO_QUADLET_DIR%/*}/$1.container.d" level=s0:c902,c903 file extra
   file="$dir/50-mcs-level.conf"
@@ -12,10 +14,19 @@ installed_mcs_policy() {
   printf '%s\n' "$level"
 }
 
+require_chatbotgo_mcs_policies() {
+  local unit
+  for unit in "${CHATBOTGO_MCS_UNITS[@]}"; do
+    installed_mcs_policy "$unit" >/dev/null && continue
+    echo "[chatbotgo-redeploy] ${unit} has no host MCS policy; run deploy/rhel-host-security/install.sh on this host before redeploying" >&2
+    return 1
+  done
+}
+
 installed_generate_units() {
   local attempt=$1 unit level policy="$1/quadlet-policy"
   mkdir -- "$policy" || return 1
-  for unit in chatbotgo-{postgres,pgbouncer,bot,bot-preflight,db-transport-preflight,db-migrate,db-migrate-preflight}; do
+  for unit in "${CHATBOTGO_MCS_UNITS[@]}"; do
     level=$(installed_mcs_policy "$unit") || return 1
     mkdir -- "$policy/$unit.container.d" || return 1
     printf '[Container]\nSecurityLabelLevel=%s\n' "$level" >"$policy/$unit.container.d/50-mcs-level.conf" || return 1
@@ -96,22 +107,25 @@ installed_service_mcs() {
 }
 
 installed_app_probe() {
-  local attempt=$1 network_id=$2 kind=$3 entry command unit anchor level live merged line value inputs
+  local attempt=$1 network_id=$2 kind=$3 entry unit anchor level live merged line value inputs image=$CHATBOTGO_CANDIDATE_IMAGE_ID
   [[ $network_id =~ ^[0-9a-f]{64}$ ]] || return 1
-  local -a args=(run --rm --pull=never --timeout=120 --read-only --read-only-tmpfs=false --userns=auto:size=65536 --user "$CHATBOTGO_UID:$CHATBOTGO_GID"
-    --network "$network_id" --cap-drop=all --security-opt=no-new-privileges --memory=512m --pids-limit=256 --tmpfs '/tmp:size=64m,mode=1777,noexec,nosuid,nodev' --log-driver=none)
+  local -a args command
+  chatbotgo_scoped_container_args args "$network_id" 120
   case "$kind" in
-    migration)
+    migration|incumbent-head|apply)
       [[ $# == 4 && $4 =~ ^[a-zA-Z0-9]{20,64}$ ]] || return 1
-      entry=/app/db-migrate command=--verify unit=chatbotgo-db-migrate anchor=chatbotgo-postgres
+      entry=/app/db-migrate command=(--verify) unit=chatbotgo-db-migrate anchor=chatbotgo-postgres
+      # shellcheck disable=SC2154
+      if [[ $kind == incumbent-head ]]; then image=$old_image; fi
+      if [[ $kind == apply ]]; then command=(); chatbotgo_scoped_container_args args "$network_id" 300; fi
       inputs=$CHATBOTGO_MIGRATOR_ENV_FILE
       args+=(-i --env-file "$CHATBOTGO_MIGRATOR_ENV_FILE" --secret "$4,type=env,target=DATABASE_MIGRATION_URL") ;;
     runtime-db|providers)
       [[ $# == 3 ]] || return 1
       if [[ $kind == runtime-db ]]; then
-        entry=/app/db-migrate command=--verify-installed-runtime unit=chatbotgo-db-transport-preflight
+        entry=/app/db-migrate command=(--verify-installed-runtime) unit=chatbotgo-db-transport-preflight
       else
-        entry=/app/chat-bot command=--check-ai-providers unit=chatbotgo-bot-preflight
+        entry=/app/chat-bot command=(--check-ai-providers) unit=chatbotgo-bot-preflight
       fi
       anchor=chatbotgo-bot
       inputs="$CHATBOTGO_BOT_ENV_FILE"$'\n'"$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE"
@@ -137,13 +151,16 @@ installed_app_probe() {
       Volume=*) args+=(--volume "$value") ;;
     esac
   done <<<"$merged"
-  if [[ $kind == migration ]]; then args+=(--env DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime --env DB_MIGRATE_VERIFY_INSTALLED=1); fi
-  podman "${args[@]}" --entrypoint "$entry" "$CHATBOTGO_CANDIDATE_IMAGE_ID" "$command"
+  case "$kind" in
+    migration|incumbent-head) args+=(--env DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime --env DB_MIGRATE_VERIFY_INSTALLED=1) ;;
+    apply) args+=(--env DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime --env DB_MIGRATE_VERIFY_INSTALLED=0) ;;
+  esac
+  podman "${args[@]}" --entrypoint "$entry" "$image" "${command[@]}"
 }
 
 installed_head() {
   local attempt=$1 network_id=$2 secret_id=$3 stage=$4 result rc reason=verification-unconfirmed
-  result=$(printf '%s' "$CHATBOTGO_VALIDATED_MIGRATION_URL" | installed_app_probe "$attempt" "$network_id" migration "$secret_id" 2>&1) || {
+  result=$(printf '%s' "$CHATBOTGO_VALIDATED_MIGRATION_URL" | installed_app_probe "$attempt" "$network_id" "${5:-migration}" "$secret_id" 2>&1) || {
     rc=$?
     case $result in
       *'database idle_in_transaction_session_timeout'*) reason=database-idle-transaction-default ;;

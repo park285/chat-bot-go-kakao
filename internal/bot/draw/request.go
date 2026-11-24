@@ -64,12 +64,12 @@ func (s Controller) handleDrawRequest(ctx context.Context, meta *types.MessageCo
 }
 
 func (s Controller) buildDrawGenerationRequest(ctx context.Context, meta *types.MessageContext, promptText, systemInstruction string) (drawGenerationRequest, error) {
-	state, ok := s.LoadPreviousDrawState(ctx, meta)
-	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
-
-	if !ok {
-		state = nil
+	state, _, err := s.LoadPreviousDrawState(ctx, meta)
+	if err != nil {
+		return drawGenerationRequest{}, fmt.Errorf("load previous draw state: %w", err)
 	}
+
+	latestPrompt := s.buildDrawPromptWithSessionContext(ctx, meta, promptText)
 
 	request, err := s.buildDrawGenerationRequestFromState(systemInstruction, latestPrompt, state)
 	if err != nil {

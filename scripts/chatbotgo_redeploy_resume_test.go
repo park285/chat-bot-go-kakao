@@ -63,7 +63,8 @@ func (f *chatbotgoFlowFixture) resumeFiles(t *testing.T, allowBinding bool) map[
 				return err
 			}
 
-			if allowBinding && (path == stateDir || path == f.stateFile || path == filepath.Join(stateDir, "bot-interpolated.env.candidate")) {
+			if allowBinding && (path == stateDir || path == f.stateFile || path == filepath.Join(stateDir, "bot-interpolated.env.candidate") ||
+				path == filepath.Join(stateDir, ".activation.pending")) {
 				return nil
 			}
 
@@ -106,7 +107,7 @@ func assertChatbotgoResumeInfraUntouched(t *testing.T, events []string) {
 
 	for _, prefix := range []string{
 		"systemctl stop", "systemctl restart", "systemctl daemon-reload", "systemctl start chatbotgo-postgres.service",
-		"systemctl start chatbotgo-pgbouncer.service", chatbotgoFlowMigrateStart, "podman secret", "quadlet -dryrun",
+		chatbotgoFlowMigrateStart, "podman secret", "quadlet -dryrun",
 		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
 	} {
 		if countChatbotgoFlowEvents(events, prefix) != 0 {
@@ -140,6 +141,24 @@ func TestChatbotgoRedeployFlowResumesOnlyActivation(t *testing.T) {
 
 	assertChatbotgoResumeInfraUntouched(t, events)
 	assertChatbotgoResumeFiles(t, before, f.resumeFiles(t, true))
+
+	if _, err := os.Lstat(filepath.Join(filepath.Dir(f.stateFile), ".activation.pending")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("completed activation kept the pending-activation marker: %v", err)
+	}
+}
+
+func TestChatbotgoRedeployFlowResumeClearsInitialInstallProof(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoResumeFixture(t)
+	proof := filepath.Join(filepath.Dir(f.stateFile), ".fresh-install.pending")
+	writeChatbotgoFlowFile(t, proof, "sha256:"+chatbotgoFlowNewImage+"\n", 0o600)
+
+	f.mustDeployWith(t, []string{chatbotgoFlowNoBuild, resumeFlag, resumeInvocation})
+
+	if _, err := os.Lstat(proof); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("activated host kept its initial installation proof: %v", err)
+	}
 }
 
 func TestChatbotgoRedeployFlowResumeRejectsBeforeWriting(t *testing.T) {
@@ -195,6 +214,15 @@ func checkResumeLedger(t *testing.T, f *chatbotgoFlowFixture, args []string) {
 	t.Helper()
 
 	ledgerPath := filepath.Join(f.fakeState, "ledger")
+
+	t.Run("pending_cutover_receipt", func(t *testing.T) {
+		path := filepath.Join(f.fakeState, "cutover-receipt")
+		receipt := readTempTextFile(t, path)
+		writeChatbotgoFlowFile(t, path, "pending_legacy\n", 0o600)
+		t.Cleanup(func() { writeChatbotgoFlowFile(t, path, receipt, 0o600) })
+		f.rejectResume(t, args)
+	})
+
 	ledger := readTempTextFile(t, ledgerPath)
 	_, remaining, _ := strings.Cut(ledger, "\n")
 
@@ -219,9 +247,8 @@ func checkResumeInstall(t *testing.T, f *chatbotgoFlowFixture, args []string) {
 	t.Helper()
 
 	for _, path := range []string{
-		filepath.Join(f.fakeState, "postgres-image"), filepath.Join(f.fakeState, "pgbouncer-image"),
-		filepath.Join(f.fakeState, "postgres-label"), filepath.Join(f.fakeState, "pgbouncer-label"),
-		filepath.Join(f.quadletDir, "chatbotgo-bot.container"), filepath.Join(filepath.Dir(f.stateFile), "pgbouncer", "pgbouncer.ini"),
+		filepath.Join(f.fakeState, "postgres-image"), filepath.Join(f.fakeState, "postgres-label"),
+		filepath.Join(f.quadletDir, "chatbotgo-bot.container"),
 	} {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			prior := readTempTextFile(t, path)

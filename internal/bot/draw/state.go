@@ -46,7 +46,6 @@ type drawStateLimits struct {
 
 type preparedDrawStateRecord struct {
 	keys    []string
-	record  drawStateRecord
 	raw     []byte
 	userKey string
 }
@@ -139,7 +138,7 @@ func prepareDrawStateRecord(
 
 	raw, err := jsonv2.Marshal(record)
 	if err != nil {
-		return preparedDrawStateRecord{}, fmt.Errorf("encode draw state record: %w", err)
+		return preparedDrawStateRecord{}, fmt.Errorf("encode draw state record: %w", errInvalidDrawState)
 	}
 
 	if len(raw) > limits.maxEncodedRecordBytes {
@@ -148,7 +147,6 @@ func prepareDrawStateRecord(
 
 	return preparedDrawStateRecord{
 		keys:    keys,
-		record:  record,
 		raw:     raw,
 		userKey: strings.TrimSpace(meta.UserID),
 	}, nil
@@ -280,15 +278,6 @@ func drawStateLimitDetail(kind string, actual, limit int) string {
 	return fmt.Sprintf("%s %d exceeds %d", kind, actual, limit)
 }
 
-func drawStateReplacementSet(keys []string) map[string]struct{} {
-	replacements := make(map[string]struct{}, len(keys))
-	for _, key := range keys {
-		replacements[key] = struct{}{}
-	}
-
-	return replacements
-}
-
 func newDrawStateRecord(state *ImageState, meta *types.MessageContext, now time.Time) drawStateRecord {
 	if state == nil {
 		state = &ImageState{}
@@ -297,7 +286,7 @@ func newDrawStateRecord(state *ImageState, meta *types.MessageContext, now time.
 	return drawStateRecord{
 		Prompt: truncateDrawStatePrompt(state.Prompt),
 		Image: drawStateImageRecord{
-			Data:     append([]byte(nil), state.Image.Data...),
+			Data:     state.Image.Data,
 			MIMEType: strings.TrimSpace(state.Image.MIMEType),
 		},
 		EditCount: state.EditCount,
@@ -314,7 +303,7 @@ func (r *drawStateRecord) toState() *ImageState {
 	return &ImageState{
 		Prompt: r.Prompt,
 		Image: types.ImageDownloadResult{
-			Data:     append([]byte(nil), r.Image.Data...),
+			Data:     r.Image.Data,
 			MIMEType: r.Image.MIMEType,
 		},
 		EditCount: r.EditCount,

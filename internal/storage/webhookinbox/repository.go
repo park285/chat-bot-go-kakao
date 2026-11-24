@@ -19,6 +19,8 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 )
 
+const Scope = "chatbotgo"
+
 type Item struct {
 	ID         int64
 	MessageID  string
@@ -76,7 +78,7 @@ func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, reconciler RecoveryRe
 	}
 
 	repository := &Repository{pool: pool, reconciler: reconciler, coreOptions: pgstore.Options{
-		Scope: "chatbotgo", InboxExplicitRecovery: true, DiscardInboxManualReviewPayload: true,
+		Scope: Scope, InboxExplicitRecovery: true, DiscardInboxManualReviewPayload: true,
 		Lease:                      policy.Lease,
 		IrisAdmissionRetention:     iris.ReplyAdmissionRetention,
 		InboxTerminalRetention:     policy.TerminalRetention,

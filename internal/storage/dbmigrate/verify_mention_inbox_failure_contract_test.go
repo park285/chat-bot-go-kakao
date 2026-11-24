@@ -27,7 +27,7 @@ func TestVerifyRequiredSchemaDetectsMissingMentionInboxFailedState(t *testing.T)
 		t.Fatalf("replace claim state constraint: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing failed state failure")
 	}
@@ -56,7 +56,7 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureResolution(t *testing
 		t.Fatalf("replace item resolution constraint: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing permanent_failure resolution")
 	}
@@ -88,7 +88,7 @@ func TestVerifyRequiredSchemaDetectsMissingFailedClaimConsistency(t *testing.T) 
 		t.Fatalf("replace claim consistency constraint: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing failed consistency")
 	}
@@ -121,7 +121,7 @@ func TestVerifyRequiredSchemaDetectsMissingPermanentFailureItemConsistency(t *te
 		t.Fatalf("replace item consistency constraint: %v", err)
 	}
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing permanent_failure consistency")
 	}

@@ -41,6 +41,10 @@ func (c *stubCatalogForResolve) SetActiveSession(_ context.Context, _, _, sessio
 	return c.setActiveErr
 }
 
+func (c *stubCatalogForResolve) LoadSession(ctx context.Context, binding session.ThreadBinding) error {
+	return c.SetActiveSession(ctx, binding.RoomID, binding.UserID, binding.SessionID)
+}
+
 func (c *stubCatalogForResolve) DeleteSession(_ context.Context, _, _, sessionID string) error {
 	c.deletedID = sessionID
 
@@ -83,6 +87,7 @@ func assertResolveActiveSessionCreatesFreshSession(t *testing.T, meta *types.Mes
 
 type stubCatalogForLoad struct {
 	activeSessionID string
+	binding         session.ThreadBinding
 	setActiveCalled bool
 	setActiveID     string
 	setErr          error
@@ -105,6 +110,16 @@ func (c *stubCatalogForLoad) SetActiveSession(_ context.Context, _, _, sessionID
 	c.setActiveID = sessionID
 
 	return c.setErr
+}
+
+func (c *stubCatalogForLoad) LoadSession(ctx context.Context, binding session.ThreadBinding) error {
+	if c.setErr != nil {
+		return c.setErr
+	}
+
+	c.binding = binding
+
+	return c.SetActiveSession(ctx, binding.RoomID, binding.UserID, binding.SessionID)
 }
 
 func (c *stubCatalogForLoad) DeleteSession(context.Context, string, string, string) error {

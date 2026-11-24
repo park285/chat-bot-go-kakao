@@ -13,7 +13,7 @@ import (
 type receiptSet map[string]time.Time
 
 func (receipts receiptSet) load(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, "SELECT filename, applied_at FROM public.schema_migrations")
+	rows, err := tx.Query(ctx, loadReceiptsSQL)
 	if err != nil {
 		return fmt.Errorf("read migration receipts: %w", err)
 	}
@@ -47,8 +47,12 @@ func (receipts receiptSet) load(ctx context.Context, tx pgx.Tx) error {
 func (r release) applySuffix(ctx context.Context, tx pgx.Tx, first int) error {
 	expected := make(receiptSet)
 
+	if _, err := tx.Exec(ctx, setInstallingEmptyDatabaseSQL, fmt.Sprint(first == 0)); err != nil {
+		return fmt.Errorf("bind installation origin: %w", err)
+	}
+
 	if first != 0 {
-		if _, err := tx.Exec(ctx, "LOCK TABLE public.schema_migrations IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		if _, err := tx.Exec(ctx, lockSchemaMigrationsSQL); err != nil {
 			return fmt.Errorf("lock original receipts: %w", err)
 		}
 
@@ -84,7 +88,7 @@ func (r release) applyFile(ctx context.Context, tx pgx.Tx, name string, expected
 
 	var appliedAt time.Time
 
-	if err := tx.QueryRow(ctx, `INSERT INTO public.schema_migrations (filename) VALUES ($1) RETURNING applied_at`, name).Scan(&appliedAt); err != nil {
+	if err := tx.QueryRow(ctx, insertSchemaMigrationSQL, name).Scan(&appliedAt); err != nil {
 		return fmt.Errorf("record executed migration: %w", err)
 	}
 

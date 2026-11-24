@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -93,7 +95,23 @@ func serveProvider() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/models", fixedBody(jsonType, `{"object":"list","data":[{"id":"gpt-5.6-terra"}]}`))
 	mux.HandleFunc("POST /v1/responses/input_tokens", fixedBody(jsonType, `{"object":"response.input_tokens","input_tokens":12}`))
-	mux.HandleFunc("POST /v1/responses", fixedBody("text/event-stream", terminal+"\n\n"))
+
+	stream := fixedBody("text/event-stream", terminal+"\n\n")
+
+	mux.HandleFunc("POST /v1/responses", func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Input jsontext.Value `json:"input"`
+		}
+
+		if err := jsonv2.UnmarshalRead(http.MaxBytesReader(w, r.Body, 16<<20), &request); err != nil {
+			http.Error(w, "invalid provider input", http.StatusBadRequest)
+
+			return
+		}
+
+		fmt.Fprintf(os.Stderr, "generation seed=%t followup=%t\n", bytes.Contains(request.Input, []byte("C1-SEED-71")), bytes.Contains(request.Input, []byte("C1-FOLLOW-83")))
+		stream(w, r)
+	})
 	mux.HandleFunc("GET /hangang", fixedBody(jsonType, `{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{"선유":{"TEMP":17.5,"LAST_UPDATE":"2026-01-01 13:00"}}}}}`))
 
 	server := &http.Server{
@@ -159,13 +177,15 @@ func run() error {
 		case "provider":
 			return serveProvider()
 		case "incumbent-identity":
-			return guardIncumbent(false)
+			return guardWriter("incumbent", false)
 		case "incumbent-stop":
-			return guardIncumbent(true)
+			return guardWriter("incumbent", true)
+		case "bot-stop":
+			return guardWriter("bot", true)
 		}
 	}
 
-	return errors.New("expected iris, provider, incumbent-identity, incumbent-stop or http METHOD PATH BODY")
+	return errors.New("expected iris, provider, incumbent-identity, incumbent-stop, bot-stop or http METHOD PATH BODY")
 }
 
 func main() {

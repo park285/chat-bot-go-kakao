@@ -14,6 +14,7 @@ const (
 	TTL                   = 72 * time.Hour
 	KeyPrefix             = "bot:observed:image:v2:{records}:"
 	defaultRecordCapacity = 10_000
+	maxImageClockSkew     = 2 * time.Minute
 )
 
 var ErrAnchorKey = errors.New("observed image anchor key unavailable")
@@ -36,16 +37,19 @@ func NewSourceRecord(sources []media.ImageSource, meta *types.MessageContext, no
 	}, nil
 }
 
-func (record Record) ImageSources() ([]media.ImageSource, error) {
-	if len(record.Sources) > 0 {
-		if err := media.ValidateImageSourceSet(record.Sources); err != nil {
-			return nil, fmt.Errorf("validate stored observed image sources: %w", err)
-		}
+func (record *Record) validateScope(key string, now time.Time) error {
+	meta := record.Meta.ToMessageMeta()
+	canonical, err := StoreKey(&meta)
 
-		return media.CloneImageSources(record.Sources), nil
+	if err != nil || canonical != key || record.StoredAt.IsZero() || record.StoredAt.After(now.Add(maxImageClockSkew)) {
+		return media.ErrInvalidImageSource
 	}
 
-	return nil, media.ErrInvalidImageSource
+	if err := media.ValidateImageSourceSet(record.Sources); err != nil {
+		return fmt.Errorf("invalid observed source set: %w", err)
+	}
+
+	return nil
 }
 
 func StoreKey(meta *types.MessageContext) (string, error) {

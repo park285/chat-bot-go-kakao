@@ -24,7 +24,7 @@ func TestVerifyRequiredSchemaFailsBeforeApply(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	_, pool := newTempDBAndPool(t, dsn)
 
-	err := dbmigrate.VerifyRequiredSchema(t.Context(), pool)
+	err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool)
 	if err == nil {
 		t.Fatal("VerifyRequiredSchema() error = nil, want missing schema failure")
 	}
@@ -44,7 +44,7 @@ func TestVerifyRequiredSchemaPassesAfterApply(t *testing.T) {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), pool); err != nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err != nil {
 		t.Fatalf("VerifyRequiredSchema() error = %v", err)
 	}
 }
@@ -52,7 +52,7 @@ func TestVerifyRequiredSchemaPassesAfterApply(t *testing.T) {
 func TestVerifyRequiredSchemaNilDatabase(t *testing.T) {
 	t.Parallel()
 
-	if err := dbmigrate.VerifyRequiredSchema(t.Context(), nil); err == nil {
+	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), nil); err == nil {
 		t.Fatal("VerifyRequiredSchema(nil) error = nil, want error")
 	}
 }

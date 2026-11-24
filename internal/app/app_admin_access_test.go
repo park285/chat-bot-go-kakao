@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -56,7 +58,23 @@ func newLiveStorageAppConfig(t *testing.T) *config.Config {
 	cfg.HTTPReadHeaderTimeout = time.Second
 	cfg.HTTPIdleTimeout = time.Second
 
+	initializeFreshTestDatabase(t, migratePool, cfg)
+
 	return cfg
+}
+
+func initializeFreshTestDatabase(t *testing.T, pool *pgxpool.Pool, cfg *config.Config) {
+	t.Helper()
+
+	var targetID string
+
+	if err := pool.QueryRow(t.Context(), `SELECT target_id::text FROM public.chatbot_valkey_cutover WHERE singleton`).Scan(&targetID); err != nil {
+		t.Fatalf("read cutover target: %v", err)
+	}
+
+	if err := ImportValkeyState(t.Context(), cfg, targetID, "", true); err != nil {
+		t.Fatalf("initialize fresh test database: %v", err)
+	}
 }
 
 func enableSingleRequestAdminAccess(cfg *config.Config) {

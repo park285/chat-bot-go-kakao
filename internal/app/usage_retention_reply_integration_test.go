@@ -45,17 +45,18 @@ func TestPruneBeforeRemovesAgedBlockedReplyAndKeepsThreadBindingIntegration(t *t
 	db := newUsageRetentionTestPool(t)
 	repository := usage.NewRepository(db)
 
+	sessionID := newTestSessionID(t)
 	if _, err := db.Exec(t.Context(), `
 		INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq)
-		VALUES ('session-original', 'room-1', 'user-1', 'session-thread-original', 1)
-	`); err != nil {
+		VALUES ($1, 'room-1', 'user-1', 'session-thread-original', 1)
+	`, sessionID); err != nil {
 		t.Fatalf("insert managed session metadata: %v", err)
 	}
 
 	first := usage.StagedReply{
 		CanonicalMessageID: "message:stage-1", UserID: "user-1", RoomID: "room-1",
 		ThreadID: "thread-original", ThreadScope: 2, ClientRequestID: "request-exact-1",
-		ActiveSessionID: "session-original", SessionThreadID: "session-thread-original",
+		ActiveSessionID: sessionID, SessionThreadID: "session-thread-original",
 		ReplyText: "exact reply", StorageText: "exact storage", TotalTokens: 15, Model: "model-a",
 	}
 	if _, err := repository.StageReply(t.Context(), first); err != nil {
@@ -145,10 +146,10 @@ func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *tes
 	db := newUsageRetentionTestPool(t)
 	repository := usage.NewRepository(db)
 
-	insertRetentionSession(t, db, "session-terminal")
-	insertRetentionSession(t, db, "session-live")
+	terminalID := insertRetentionSession(t, db)
+	liveID := insertRetentionSession(t, db)
 
-	terminal := retentionSessionReply("message:terminal-old", "session-terminal")
+	terminal := retentionSessionReply("message:terminal-old", terminalID)
 	if _, err := repository.StageReply(t.Context(), terminal); err != nil {
 		t.Fatalf("stage terminal reply: %v", err)
 	}
@@ -163,7 +164,7 @@ func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *tes
 
 	ageReplyTerminalAt(t, db, terminal.CanonicalMessageID)
 
-	live := retentionSessionReply("message:retry-live", "session-live")
+	live := retentionSessionReply("message:retry-live", liveID)
 	if _, err := repository.StageReply(t.Context(), live); err != nil {
 		t.Fatalf("stage live reply: %v", err)
 	}
@@ -190,9 +191,7 @@ func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *tes
 func TestPruneBeforeKeepsDeletionTombstoneUntilMetadataIsDeletedIntegration(t *testing.T) {
 	db := newUsageRetentionTestPool(t)
 
-	const sessionID = "session-catalog-delete-pending"
-
-	insertRetentionSession(t, db, sessionID)
+	sessionID := insertRetentionSession(t, db)
 
 	repository := usage.NewRepository(db)
 	retention := newUsageRetention(db)
