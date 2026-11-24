@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154
 
 source_run_id() { vcli info server | awk -F: '$1=="run_id" {sub(/\r$/, "", $2); print $2}'; }
 cutover_row() { sql 'SELECT row_to_json(c) FROM public.chatbot_valkey_cutover c WHERE singleton'; }
@@ -109,6 +110,7 @@ replace_valkey() {
   rm -f -- "$work/vk.cid"
   vk_password=$(openssl rand -hex 24)
   printf %s "$vk_password" >"$work/valkey-password"
+  # shellcheck disable=SC2034
   vk_user=default vk_auth=$vk_password
   start_valkey no
   deadline=$((SECONDS+30))

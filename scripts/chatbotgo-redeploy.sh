@@ -445,6 +445,7 @@ if (( INSTALLED_APP_ONLY )); then require_installed_app_source_trust; fi
 . "$ROOT_DIR/scripts/lib/chatbotgo-build-metadata.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-image-candidate.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-quadlet.sh"
+CHATBOTGO_ACTIVATION_PENDING_FILE="${CHATBOTGO_STATE_DIR}/.activation.pending"
 . "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-resume-activation.sh"
 . "$ROOT_DIR/scripts/lib/chatbotgo-valkey-cutover.sh"

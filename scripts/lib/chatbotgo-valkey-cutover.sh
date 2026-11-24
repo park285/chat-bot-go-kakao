@@ -94,6 +94,7 @@ record_chatbotgo_valkey_import_pending() {
 
 chatbotgo_scoped_container_args() {
   local -n target_args=$1
+  # shellcheck disable=SC2034
   target_args=(run --rm --pull=never "--timeout=$3" --read-only --read-only-tmpfs=false --userns=auto:size=65536 --user "$CHATBOTGO_UID:$CHATBOTGO_GID"
     --network "$2" --cap-drop=all --security-opt=no-new-privileges --memory=512m --pids-limit=256 --tmpfs '/tmp:size=64m,mode=1777,noexec,nosuid,nodev' --log-driver=none)
 }

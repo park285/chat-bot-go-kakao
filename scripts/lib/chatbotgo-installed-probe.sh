@@ -115,6 +115,7 @@ installed_app_probe() {
     migration|incumbent-head|apply)
       [[ $# == 4 && $4 =~ ^[a-zA-Z0-9]{20,64}$ ]] || return 1
       entry=/app/db-migrate command=(--verify) unit=chatbotgo-db-migrate anchor=chatbotgo-postgres
+      # shellcheck disable=SC2154
       if [[ $kind == incumbent-head ]]; then image=$old_image; fi
       if [[ $kind == apply ]]; then command=(); chatbotgo_scoped_container_args args "$network_id" 300; fi
       inputs=$CHATBOTGO_MIGRATOR_ENV_FILE

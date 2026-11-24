@@ -212,7 +212,7 @@ installed_network_snapshot() {
 installed_infra_snapshot() (
   set -e
   local ROOT_DIR=$PROTECTED_ROOT CHATBOTGO_QUADLET_SOURCE_DIR="$PROTECTED_ROOT/deploy/quadlet/chat-bot-go-kakao"
-  local file secret_id unit firewall approved=$CHATBOTGO_VALIDATED_MIGRATION_URL
+  local file secret_id firewall approved=$CHATBOTGO_VALIDATED_MIGRATION_URL
   [[ $(installed_source_head "$PROTECTED_ROOT") == "$protected_rev" ]]
   require_migration_database_endpoint "$CHATBOTGO_MIGRATOR_ENV_FILE"
   [[ $approved == "$CHATBOTGO_VALIDATED_MIGRATION_URL" ]]
@@ -346,6 +346,7 @@ deploy_chatbotgo_installed_app() (
   read_chatbotgo_valkey_receipt
   receipt=$CUTOVER_RECEIPT
   if [[ $receipt == absent && $CUTOVER_SOURCE =~ ^[0-9a-f]{40}$ ]]; then
+    # shellcheck disable=SC2034
     CUTOVER_SECRET_ID=$(chatbotgo_import_secret_id)
     head_probe=incumbent-head
   else
