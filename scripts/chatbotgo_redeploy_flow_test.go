@@ -434,6 +434,24 @@ func TestChatbotgoRedeployFlowStopsWriterBeforeMigrationAndSwitchesImageLast(t *
 	}
 }
 
+func TestChatbotgoRedeployFlowOwnsCheckedOutLogDirectory(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoFlowFixture(t)
+	logs := filepath.Join(f.root, "logs")
+
+	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+
+	info, err := os.Stat(logs)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := info.Mode().Perm(); got != 0o750 {
+		t.Fatalf("checked-out logs directory mode = %o, want runtime-owned 750", got)
+	}
+}
+
 func TestChatbotgoRedeployFlowRestartsPostgresOnlyWhenConfigDigestChanges(t *testing.T) {
 	t.Parallel()
 
