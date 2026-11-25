@@ -8,6 +8,7 @@
 
 - **PostgreSQL image:** 배포 helper의 기본 PostgreSQL image를 hololive-bot이 빌드하던 gosu 재빌드 image(`iris-stack-postgres:19.0-gosu-…`)에서 공식 `docker.io/library/postgres:19.0-alpine`으로 바꿨습니다. 이 태그는 대상 플랫폼별로 고정한 image ID(arm64 `085329dbeb20…`, amd64 `44b6eb1a664b…`)를 가리킬 때만 받아들입니다. 실행 중인 image와 다르므로 첫 재배포는 지금처럼 `ALLOW_PG_IMAGE_SWAP=1`이 필요합니다.
 - 배포 helper가 체크아웃에 이미 있는 `logs/` 디렉터리도 runtime 소유자·그룹, `0750`, 기본 SELinux label로 맞춥니다. 저장소가 `logs/.gitkeep`을 추적하므로 root가 만든 새 release clone에서는 이 디렉터리가 root 소유 `usr_t`로 남아, 봇이 `chmod /app/logs: permission denied`로 기동하지 못했습니다.
+- **PostgreSQL 19 `ON CONFLICT DO SELECT`:** 닉네임 projection 동기화 상태 잠금과 AI 사용량 예약이 기본 키를 자기 값으로 덮는 더미 UPDATE 대신 `DO SELECT FOR UPDATE`로 기존 행을 잠급니다. 잠금 강도는 같고 호출마다 새 행 버전과 WAL을 쓰지 않습니다. 세션 삭제 준비의 tombstone 확인은 잠금 없는 `DO SELECT`로 바꿨으며, 세션 advisory lock과 `RowsAffected() == 1` 계약은 그대로입니다.
 
 ## r1.0.1 - 2026-11-24
 
