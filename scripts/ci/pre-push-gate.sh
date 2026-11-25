@@ -147,10 +147,10 @@ provision_valkey_for_tests
 
 compute_test_partition
 
-echo "[pre-push] go test -count=1 (${#TEST_PARTITION[@]} pkgs)"
-go test -count=1 "${TEST_PARTITION[@]}"
-echo "[pre-push] go test -race -count=1 (${#RACE_TEST_PARTITION[@]} pkgs)"
-go test -race -count=1 "${RACE_TEST_PARTITION[@]}"
+echo "[pre-push] go test (${#TEST_PARTITION[@]} pkgs)"
+go test "${TEST_PARTITION[@]}"
+echo "[pre-push] go test -race (${#RACE_TEST_PARTITION[@]} pkgs)"
+go test -race "${RACE_TEST_PARTITION[@]}"
 cleanup_ephemeral_postgres
 
 run_govulncheck
