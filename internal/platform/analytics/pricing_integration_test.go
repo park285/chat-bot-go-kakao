@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/park285/shared-go/postgres/pgxdb"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
@@ -161,7 +163,7 @@ func TestHistoricalPricingWindowsDoNotDuplicateObservationsIntegration(t *testin
 
 	var raw []byte
 
-	if err := pool.QueryRow(t.Context(), readSQL, first.Add(-time.Hour), next.Add(2*time.Hour), int64(3600), string(prices)).Scan(&raw); err != nil {
+	if err := pgxdb.QueryRow(t.Context(), pool, readSQL, first.Add(-time.Hour), next.Add(2*time.Hour), int64(3600), string(prices)).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 

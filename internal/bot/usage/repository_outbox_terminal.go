@@ -15,7 +15,7 @@ func (r *Repository) ClearReply(ctx context.Context, canonicalMessageID string) 
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
 	}
-	result, err := r.db.Exec(ctx, clearReplySQL, canonicalMessageID)
+	result, err := pgxdb.Exec(ctx, r.db, clearReplySQL, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("finalize delivered question reply: %w", err)
 	}
@@ -54,13 +54,13 @@ func (r *Repository) CommitSessionDeletion(ctx context.Context, sessionID string
 	}
 	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
-	if _, err = tx.Exec(ctx, lockSessionSQL, sessionID); err != nil {
+	if _, err = pgxdb.Exec(ctx, tx, lockSessionSQL, sessionID); err != nil {
 		return fmt.Errorf("lock commit session deletion: %w", err)
 	}
 
 	var committed int
 
-	if err = tx.QueryRow(ctx, commitSessionDeletionSQL, sessionID).Scan(&committed); err != nil {
+	if err = pgxdb.QueryRow(ctx, tx, commitSessionDeletionSQL, sessionID).Scan(&committed); err != nil {
 		return fmt.Errorf("commit session replies: %w", err)
 	}
 	if committed != 1 {
@@ -83,7 +83,7 @@ func (r *Repository) AbortSessionDeletion(ctx context.Context, sessionID string)
 }
 
 //nolint:wsl_v5 // session별 advisory lock과 mutation commit을 같은 transaction에 둔다.
-func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID, query, operation string) (_ int64, err error) {
+func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID string, query pgxdb.Statement, operation string) (_ int64, err error) {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		return 0, errors.New("session id is required")
@@ -96,10 +96,10 @@ func (r *Repository) mutateSessionDeletion(ctx context.Context, sessionID, query
 		return 0, fmt.Errorf("begin %s: %w", operation, err)
 	}
 	defer pgxdb.RollbackDeferred(ctx, tx, &err)
-	if _, err = tx.Exec(ctx, lockSessionSQL, sessionID); err != nil {
+	if _, err = pgxdb.Exec(ctx, tx, lockSessionSQL, sessionID); err != nil {
 		return 0, fmt.Errorf("lock %s: %w", operation, err)
 	}
-	result, err := tx.Exec(ctx, query, sessionID)
+	result, err := pgxdb.Exec(ctx, tx, query, sessionID)
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", operation, err)
 	}

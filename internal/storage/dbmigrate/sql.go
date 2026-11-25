@@ -3,6 +3,7 @@ package dbmigrate
 import (
 	"embed"
 
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/sqlutil"
 )
 
@@ -10,22 +11,22 @@ import (
 var queryFS embed.FS
 
 var (
-	constraintModesSQL              = sqlutil.MustQuery(queryFS, "queries/constraint_modes.sql")
-	installationCatalogSQL          = sqlutil.MustQuery(queryFS, "queries/installation_catalog.sql")
-	installationLineageSQL          = sqlutil.MustQuery(queryFS, "queries/installation_lineage.sql")
-	installedReceiptSQL             = sqlutil.MustQuery(queryFS, "queries/installed_receipt.sql")
-	baselineInstallationContractSQL = sqlutil.MustQuery(queryFS, "queries/verify_installation_contract.sql")
-	baselineRequiredQueries         = [...]string{
-		sqlutil.MustQuery(queryFS, "queries/verify_required_schema.sql"),
-		sqlutil.MustQuery(queryFS, "queries/verify_mention_inbox_schema.sql"),
-		sqlutil.MustQuery(queryFS, "queries/verify_inbox_metadata.sql"),
+	constraintModesSQL              = pgxdb.MustStatement(queryFS, "queries/constraint_modes.sql")
+	installationCatalogSQL          = pgxdb.MustStatement(queryFS, "queries/installation_catalog.sql")
+	installationLineageSQL          = pgxdb.MustStatement(queryFS, "queries/installation_lineage.sql")
+	installedReceiptSQL             = pgxdb.MustStatement(queryFS, "queries/installed_receipt.sql")
+	baselineInstallationContractSQL = pgxdb.MustStatement(queryFS, "queries/verify_installation_contract.sql")
+	baselineRequiredQueries         = [...]pgxdb.Statement{
+		pgxdb.MustStatement(queryFS, "queries/verify_required_schema.sql"),
+		pgxdb.MustStatement(queryFS, "queries/verify_mention_inbox_schema.sql"),
+		pgxdb.MustStatement(queryFS, "queries/verify_inbox_metadata.sql"),
 	}
-	tryMigrationLockSQL           = sqlutil.MustQuery(queryFS, "queries/try_migration_lock.sql")
-	setRuntimeRoleSQL             = sqlutil.MustQuery(queryFS, "queries/set_runtime_role.sql")
-	setMigrationSearchPathSQL     = sqlutil.MustQuery(queryFS, "queries/set_migration_search_path.sql")
-	loadReceiptsSQL               = sqlutil.MustQuery(queryFS, "queries/load_receipts.sql")
-	setInstallingEmptyDatabaseSQL = sqlutil.MustQuery(queryFS, "queries/set_installing_empty_database.sql")
-	lockSchemaMigrationsSQL       = sqlutil.MustQuery(queryFS, "queries/lock_schema_migrations.sql")
-	insertSchemaMigrationSQL      = sqlutil.MustQuery(queryFS, "queries/insert_schema_migration.sql")
+	tryMigrationLockSQL           = pgxdb.MustStatement(queryFS, "queries/try_migration_lock.sql")
+	setRuntimeRoleSQL             = pgxdb.MustStatement(queryFS, "queries/set_runtime_role.sql")
+	setMigrationSearchPathSQL     = pgxdb.MustStatement(queryFS, "queries/set_migration_search_path.sql")
+	loadReceiptsSQL               = pgxdb.MustStatement(queryFS, "queries/load_receipts.sql")
+	setInstallingEmptyDatabaseSQL = pgxdb.MustStatement(queryFS, "queries/set_installing_empty_database.sql")
+	lockSchemaMigrationsSQL       = pgxdb.MustStatement(queryFS, "queries/lock_schema_migrations.sql")
+	insertSchemaMigrationSQL      = pgxdb.MustStatement(queryFS, "queries/insert_schema_migration.sql")
 	migrationStepTemplateSQL      = sqlutil.MustQuery(queryFS, "queries/migration_step.sql.tpl")
 )

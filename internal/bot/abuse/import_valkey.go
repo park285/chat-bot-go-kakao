@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/valkeyimport"
@@ -21,7 +22,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 
 	var occupied bool
 
-	if err := tx.QueryRow(ctx, abuseStateExistsSQL).Scan(&occupied); err != nil || occupied {
+	if err := pgxdb.QueryRow(ctx, tx, abuseStateExistsSQL).Scan(&occupied); err != nil || occupied {
 		return 0, errors.New("abuse import requires empty destination")
 	}
 
@@ -55,7 +56,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 
 		var verified bool
 
-		err = tx.QueryRow(ctx, importAbuseStateSQL,
+		err = pgxdb.QueryRow(ctx, tx, importAbuseStateSQL,
 			subject, kind, value, expiry).Scan(&verified)
 
 		if err != nil || !verified {
@@ -72,7 +73,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 
 	var count int64
 
-	if err := tx.QueryRow(ctx, countAbuseStateSQL).Scan(&count); err != nil || count != copied {
+	if err := pgxdb.QueryRow(ctx, tx, countAbuseStateSQL).Scan(&count); err != nil || count != copied {
 		return 0, errors.New("abuse import count mismatch")
 	}
 

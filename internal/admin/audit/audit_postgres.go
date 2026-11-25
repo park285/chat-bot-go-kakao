@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/pgwrite"
 )
@@ -52,16 +53,16 @@ func (l *PostgresAuditLog) Append(ctx context.Context, entry *AuditEntry) error 
 	}
 
 	appendErr := pgwrite.Run(ctx, l.pool, ErrAuditLogUnavailable, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, lockAdminAuditSQL); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, lockAdminAuditSQL); err != nil {
 			return err
 		}
 
-		if _, err := tx.Exec(ctx, insertAdminAuditSQL, created.Format(utcInstant), payload); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, insertAdminAuditSQL, created.Format(utcInstant), payload); err != nil {
 			return err
 		}
 
 		if l.maxEntries > 0 {
-			if _, err := tx.Exec(ctx, trimAdminAuditSQL, l.maxEntries); err != nil {
+			if _, err := pgxdb.Exec(ctx, tx, trimAdminAuditSQL, l.maxEntries); err != nil {
 				return err
 			}
 		}
@@ -99,7 +100,7 @@ func (l *PostgresAuditLog) List(ctx context.Context, options AuditListOptions) (
 		return AuditListPage{}, fmt.Errorf("normalize audit list: %w", err)
 	}
 
-	rows, err := l.pool.Query(ctx, listAdminAuditSQL, l.cutoff(l.now(), options.Since), normalized.limit, normalized.offset)
+	rows, err := pgxdb.Query(ctx, l.pool, listAdminAuditSQL, l.cutoff(l.now(), options.Since), normalized.limit, normalized.offset)
 	if err != nil {
 		return AuditListPage{}, errors.Join(ErrAuditLogUnavailable, ctx.Err())
 	}
@@ -142,7 +143,7 @@ func (l *PostgresAuditLog) PruneExpired(ctx context.Context, tx pgx.Tx, limit in
 		return 0, ErrAuditLogUnavailable
 	}
 
-	tag, err := tx.Exec(ctx, pruneAdminAuditSQL, l.cutoff(l.now(), time.Time{}), limit)
+	tag, err := pgxdb.Exec(ctx, tx, pruneAdminAuditSQL, l.cutoff(l.now(), time.Time{}), limit)
 	if err != nil {
 		return 0, errors.Join(ErrAuditLogUnavailable, ctx.Err())
 	}

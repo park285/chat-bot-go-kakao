@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
@@ -61,7 +62,7 @@ var (
 )
 
 func lockCutoverTables(ctx context.Context, tx pgx.Tx, requireEmpty bool) error {
-	rows, err := tx.Query(ctx, listCutoverTablesSQL)
+	rows, err := pgxdb.Query(ctx, tx, listCutoverTablesSQL)
 	if err != nil {
 		return errors.New("cannot identify cutover tables")
 	}
@@ -73,7 +74,7 @@ func lockCutoverTables(ctx context.Context, tx pgx.Tx, requireEmpty bool) error 
 
 	for _, name := range tables {
 		table := pgx.Identifier{"public", name}.Sanitize()
-		if _, err := tx.Exec(ctx, strings.ReplaceAll(lockCutoverTableTemplateSQL, "{{table}}", table)); err != nil {
+		if _, err := tx.Exec(ctx, strings.ReplaceAll(lockCutoverTableTemplateSQL, "{{table}}", table)); err != nil { //nolint:forbidigo // DB가 알려 준 테이블을 pgx.Identifier로 감싼 실행 시점 SQL이다.
 			return errors.New("cannot exclude concurrent destination writes")
 		}
 
@@ -83,7 +84,7 @@ func lockCutoverTables(ctx context.Context, tx pgx.Tx, requireEmpty bool) error 
 
 		var occupied bool
 
-		if err := tx.QueryRow(ctx, strings.ReplaceAll(cutoverTableOccupiedTemplateSQL, "{{table}}", table)).Scan(&occupied); err != nil || occupied {
+		if err := tx.QueryRow(ctx, strings.ReplaceAll(cutoverTableOccupiedTemplateSQL, "{{table}}", table)).Scan(&occupied); err != nil || occupied { //nolint:forbidigo // DB가 알려 준 테이블을 pgx.Identifier로 감싼 실행 시점 SQL이다.
 			return errors.New("expected empty application state or absent destination writer lease")
 		}
 	}
@@ -211,7 +212,7 @@ func checkCutoverSource(ctx context.Context, src valkey.Client, tx pgx.Tx, runID
 
 	var pgTime time.Time
 
-	if err != nil || tx.QueryRow(ctx, clockTimestampSQL).Scan(&pgTime) != nil || p.at.Sub(pgTime).Abs() > 2*time.Second || time.Since(p.at).Abs() > 2*time.Second {
+	if err != nil || pgxdb.QueryRow(ctx, tx, clockTimestampSQL).Scan(&pgTime) != nil || p.at.Sub(pgTime).Abs() > 2*time.Second || time.Since(p.at).Abs() > 2*time.Second {
 		return p, errors.New("source, importer and destination clocks cannot be reconciled")
 	}
 

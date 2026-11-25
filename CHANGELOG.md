@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **PostgreSQL 코드 규칙:** 운영 SQL을 모두 `shared-go/postgres` v1.0.4의 `pgxdb.Statement`로 읽고 `pgxdb.Exec`·`Query`·`QueryRow`·`Queue`로 실행합니다. 원시 SQL 문자열을 받던 지역 인터페이스는 `pgxdb.Querier`로 바꿨으며 실행하는 SQL은 바뀌지 않습니다. 스택 ast-grep 규칙 `go-postgres-conventions.yml` 대신 golangci-lint forbidigo가 pgx·pgxpool의 SQL 직접 실행, `BeginFunc`, 트랜잭션 직접 `Rollback`, `pgxpool.New`를 거부합니다. 실행 시점에 SQL이 정해지는 migration 파일 본문·요구 조건 실행, `SET CONSTRAINTS` 복원, cutover 테이블 잠금과 shared-go dbmigrate 세션 설정 콜백만 줄 단위 `nolint`로 둡니다.
+
 ## r1.0.2 - 2026-11-25
 
 - **PostgreSQL image:** 배포 helper의 기본 PostgreSQL image를 hololive-bot이 빌드하던 gosu 재빌드 image(`iris-stack-postgres:19.0-gosu-…`)에서 공식 `docker.io/library/postgres:19.0-alpine`으로 바꿨습니다. 이 태그는 대상 플랫폼별로 고정한 image ID(arm64 `085329dbeb20…`, amd64 `44b6eb1a664b…`)를 가리킬 때만 받아들입니다. 실행 중인 image와 다르므로 첫 재배포는 지금처럼 `ALLOW_PG_IMAGE_SWAP=1`이 필요합니다.

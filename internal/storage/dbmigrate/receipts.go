@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 type receiptSet map[string]time.Time
 
 func (receipts receiptSet) load(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, loadReceiptsSQL)
+	rows, err := pgxdb.Query(ctx, tx, loadReceiptsSQL)
 	if err != nil {
 		return fmt.Errorf("read migration receipts: %w", err)
 	}
@@ -47,12 +48,12 @@ func (receipts receiptSet) load(ctx context.Context, tx pgx.Tx) error {
 func (r release) applySuffix(ctx context.Context, tx pgx.Tx, first int) error {
 	expected := make(receiptSet)
 
-	if _, err := tx.Exec(ctx, setInstallingEmptyDatabaseSQL, fmt.Sprint(first == 0)); err != nil {
+	if _, err := pgxdb.Exec(ctx, tx, setInstallingEmptyDatabaseSQL, fmt.Sprint(first == 0)); err != nil {
 		return fmt.Errorf("bind installation origin: %w", err)
 	}
 
 	if first != 0 {
-		if _, err := tx.Exec(ctx, lockSchemaMigrationsSQL); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, lockSchemaMigrationsSQL); err != nil {
 			return fmt.Errorf("lock original receipts: %w", err)
 		}
 
@@ -88,7 +89,7 @@ func (r release) applyFile(ctx context.Context, tx pgx.Tx, name string, expected
 
 	var appliedAt time.Time
 
-	if err := tx.QueryRow(ctx, insertSchemaMigrationSQL, name).Scan(&appliedAt); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, insertSchemaMigrationSQL, name).Scan(&appliedAt); err != nil {
 		return fmt.Errorf("record executed migration: %w", err)
 	}
 
@@ -98,7 +99,7 @@ func (r release) applyFile(ctx context.Context, tx pgx.Tx, name string, expected
 	}
 
 	if restore != "" {
-		if _, err := tx.Exec(ctx, restore); err != nil {
+		if _, err := tx.Exec(ctx, restore); err != nil { //nolint:forbidigo // constraintModesSQL이 만든 SET CONSTRAINTS 문장을 실행한다.
 			return fmt.Errorf("restore initially deferred constraints: %w", err)
 		}
 	}
@@ -109,7 +110,7 @@ func (r release) applyFile(ctx context.Context, tx pgx.Tx, name string, expected
 func settleFileConstraints(ctx context.Context, tx pgx.Tx) (string, error) {
 	var immediate, deferred, ambiguous string
 
-	if err := tx.QueryRow(ctx, constraintModesSQL).Scan(&immediate, &deferred, &ambiguous); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, constraintModesSQL).Scan(&immediate, &deferred, &ambiguous); err != nil {
 		return "", fmt.Errorf("read declared constraint modes: %w", err)
 	}
 
@@ -118,7 +119,7 @@ func settleFileConstraints(ctx context.Context, tx pgx.Tx) (string, error) {
 	}
 
 	if immediate != "" {
-		if _, err := tx.Exec(ctx, immediate); err != nil {
+		if _, err := tx.Exec(ctx, immediate); err != nil { //nolint:forbidigo // constraintModesSQL이 만든 SET CONSTRAINTS 문장을 실행한다.
 			return "", fmt.Errorf("resolve deferred constraints: %w", err)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 var (
@@ -29,7 +30,7 @@ func (r *PGMetadataRepo) ResolveThread(
 		return ThreadResolution{}, ErrMetadataNotFound
 	}
 
-	resolution, err := scanThreadResolution(r.pool.QueryRow(ctx, resolveThreadSQL, roomID, userID, threadID))
+	resolution, err := scanThreadResolution(pgxdb.QueryRow(ctx, r.pool, resolveThreadSQL, roomID, userID, threadID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ThreadResolution{}, ErrMetadataNotFound
@@ -49,7 +50,7 @@ func (r *PGMetadataRepo) BindThread(ctx context.Context, binding ThreadBinding) 
 
 	var created bool
 
-	if err := r.pool.QueryRow(ctx, bindThreadSQL,
+	if err := pgxdb.QueryRow(ctx, r.pool, bindThreadSQL,
 		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
 	).Scan(&created); err != nil {
 		return false, fmt.Errorf("bind session thread: %w", classifyThreadBindingError(err))

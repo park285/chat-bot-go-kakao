@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -27,7 +28,7 @@ func (r *Repository) CommitCompaction(ctx context.Context, p CommitParams) error
 	return r.mutate(ctx, p.SID, func(tx pgx.Tx) error {
 		var owner bool
 
-		if err := tx.QueryRow(ctx, commitCompactionSQL, p.SID).Scan(&owner); err != nil {
+		if err := pgxdb.QueryRow(ctx, tx, commitCompactionSQL, p.SID).Scan(&owner); err != nil {
 			return err
 		}
 
@@ -49,7 +50,7 @@ func verifyCompactionPrefix(ctx context.Context, tx pgx.Tx, p *CommitParams) err
 		from, to    int64
 	)
 
-	err := tx.QueryRow(ctx, verifyCompactionPrefixSQL, p.SID, p.BatchTurns-1).Scan(&from, &first, &to, &last)
+	err := pgxdb.QueryRow(ctx, tx, verifyCompactionPrefixSQL, p.SID, p.BatchTurns-1).Scan(&from, &first, &to, &last)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errRecentTooShort
@@ -119,12 +120,12 @@ func (r *Repository) applyCompaction(ctx context.Context, tx pgx.Tx, p *CommitPa
 		return err
 	}
 
-	if _, err := tx.Exec(ctx, deleteCompactedItemsSQL, p.SID, p.ToTurnID); err != nil {
+	if _, err := pgxdb.Exec(ctx, tx, deleteCompactedItemsSQL, p.SID, p.ToTurnID); err != nil {
 		return err
 	}
 
 	if recent.RecentTurnsExact == 0 {
-		if _, err := tx.Exec(ctx, deleteCompactedPartsSQL, p.SID); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, deleteCompactedPartsSQL, p.SID); err != nil {
 			return err
 		}
 	}
@@ -144,11 +145,11 @@ func saveSegment(ctx context.Context, tx pgx.Tx, p *CommitParams) error {
 		return errUnsupportedSessionMemorySnapshot
 	}
 
-	if _, err = tx.Exec(ctx, insertSegmentSQL, p.SID, "v:"+strconv.FormatInt(p.NextSummaryVersion, 10), p.NextSummaryVersion, string(raw)); err != nil {
+	if _, err = pgxdb.Exec(ctx, tx, insertSegmentSQL, p.SID, "v:"+strconv.FormatInt(p.NextSummaryVersion, 10), p.NextSummaryVersion, string(raw)); err != nil {
 		return err
 	}
 
-	_, err = tx.Exec(ctx, trimSegmentsSQL, p.SID, p.SegmentsMaxLen)
+	_, err = pgxdb.Exec(ctx, tx, trimSegmentsSQL, p.SID, p.SegmentsMaxLen)
 
 	return err
 }

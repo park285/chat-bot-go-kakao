@@ -218,7 +218,7 @@ func applyMigrationsWithSessionGuard(ctx context.Context, conn *pgx.Conn, cfg db
 		}
 
 		migrationErr = session.Configure(lockCtx, func(ctx context.Context, query string, args ...any) error {
-			if _, err := conn.Exec(ctx, query, args...); err != nil {
+			if _, err := conn.Exec(ctx, query, args...); err != nil { //nolint:forbidigo // shared-go dbmigrate가 자기 embed SQL을 넘기는 세션 설정 콜백이다.
 				return fmt.Errorf("exec session statement: %w", err)
 			}
 
@@ -259,7 +259,7 @@ var _ sharedmigrate.UnlockFailureEvicter = pgxLockSession{}
 func (s pgxLockSession) TryAdvisoryLock(ctx context.Context, key int64) (bool, error) {
 	var acquired bool
 
-	if err := s.conn.QueryRow(ctx, tryAdvisoryLockSQL, key).Scan(&acquired); err != nil {
+	if err := pgxdb.QueryRow(ctx, s.conn, tryAdvisoryLockSQL, key).Scan(&acquired); err != nil {
 		return false, fmt.Errorf("try advisory lock: %w", err)
 	}
 
@@ -269,7 +269,7 @@ func (s pgxLockSession) TryAdvisoryLock(ctx context.Context, key int64) (bool, e
 func (s pgxLockSession) AdvisoryUnlock(ctx context.Context, key int64) (bool, error) {
 	var released bool
 
-	if err := s.conn.QueryRow(ctx, advisoryUnlockSQL, key).Scan(&released); err != nil {
+	if err := pgxdb.QueryRow(ctx, s.conn, advisoryUnlockSQL, key).Scan(&released); err != nil {
 		return false, fmt.Errorf("advisory unlock: %w", err)
 	}
 

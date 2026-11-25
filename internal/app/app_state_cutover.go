@@ -34,7 +34,7 @@ import (
 func requireStateCutover(ctx context.Context, db *pgxpool.Pool) error {
 	var ready bool
 
-	if err := db.QueryRow(ctx, requireStateCutoverSQL).Scan(&ready); err != nil {
+	if err := pgxdb.QueryRow(ctx, db, requireStateCutoverSQL).Scan(&ready); err != nil {
 		return fmt.Errorf("read Valkey cutover receipt: %w", err)
 	}
 
@@ -92,7 +92,7 @@ func VerifyValkeySource(ctx context.Context, cfg *config.Config, targetID, sourc
 		stored  []byte
 	)
 
-	if readErr := tx.QueryRow(ctx, verifyValkeySourceSQL, targetID, sourceID).Scan(&matches, &stored); readErr != nil || !matches {
+	if readErr := pgxdb.QueryRow(ctx, tx, verifyValkeySourceSQL, targetID, sourceID).Scan(&matches, &stored); readErr != nil || !matches {
 		return errors.New("cutover database or disposition does not match the selected source")
 	}
 
@@ -173,7 +173,7 @@ func cutoverCommitFailure(err error) error {
 func writeCutover(ctx context.Context, tx pgx.Tx, cfg *config.Config, targetID, sourceID string, fresh bool) error {
 	var target, status string
 
-	if err := tx.QueryRow(ctx, selectValkeyCutoverSQL).Scan(&target, &status); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, selectValkeyCutoverSQL).Scan(&target, &status); err != nil {
 		return errors.New("cannot lock cutover receipt")
 	}
 
@@ -220,7 +220,7 @@ func writeCutover(ctx context.Context, tx pgx.Tx, cfg *config.Config, targetID, 
 		return errors.New("encode cutover counts failed")
 	}
 
-	tag, err := tx.Exec(ctx, updateValkeyCutoverSQL, status, runID, string(encoded), targetID, fence)
+	tag, err := pgxdb.Exec(ctx, tx, updateValkeyCutoverSQL, status, runID, string(encoded), targetID, fence)
 	if err != nil || tag.RowsAffected() != 1 {
 		return errors.New("record cutover result failed")
 	}
@@ -321,7 +321,7 @@ func importStoppedSource(ctx context.Context, src valkey.Client, tx pgx.Tx, sour
 func importWebhookNonces(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, error) {
 	var occupied bool
 
-	if err := tx.QueryRow(ctx, irisNonceExistsSQL).Scan(&occupied); err != nil || occupied {
+	if err := pgxdb.QueryRow(ctx, tx, irisNonceExistsSQL).Scan(&occupied); err != nil || occupied {
 		return 0, fmt.Errorf("check nonce destination: %w", valkeyimport.Refused(valkeyimport.DestinationVerify, err))
 	}
 
@@ -372,7 +372,7 @@ func copyWebhookNonce(ctx context.Context, src valkey.Client, tx pgx.Tx, key str
 
 	var equal bool
 
-	if err := tx.QueryRow(ctx, importIrisNonceSQL, replayDigest(key), time.UnixMilli(expires)).Scan(&equal); err != nil || !equal {
+	if err := pgxdb.QueryRow(ctx, tx, importIrisNonceSQL, replayDigest(key), time.UnixMilli(expires)).Scan(&equal); err != nil || !equal {
 		return false, fmt.Errorf("store nonce marker: %w", valkeyimport.Refused(valkeyimport.DestinationWrite, err))
 	}
 

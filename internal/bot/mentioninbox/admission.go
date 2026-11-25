@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/park285/iris-client-go/v5/webhook"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 type AdmissionRecorder struct {
@@ -106,11 +107,11 @@ func (recorder *AdmissionRecorder) runAdmissionStatements(
 	batch := &pgx.Batch{}
 
 	for _, lockKey := range lockKeys {
-		batch.Queue(advisoryLockSQL, lockKey)
+		pgxdb.Queue(batch, advisoryLockSQL, lockKey)
 	}
 
 	for _, targetUserID := range captureTargets {
-		batch.Queue(
+		pgxdb.Queue(batch,
 			captureItemSQL,
 			input.roomID,
 			targetUserID,
@@ -124,9 +125,9 @@ func (recorder *AdmissionRecorder) runAdmissionStatements(
 	}
 
 	if returnEligible {
-		batch.Queue(ignoreExpiredSQL, input.roomID, input.senderUserID, admittedAt.Add(-recorder.policy.retention), admittedAt)
-		batch.Queue(ignoreRecentSQL, input.roomID, input.senderUserID, cutoff, admittedAt)
-		batch.Queue(selectDueUnlessActiveSQL, input.roomID, input.senderUserID, cutoff, recorder.policy.claimLimit)
+		pgxdb.Queue(batch, ignoreExpiredSQL, input.roomID, input.senderUserID, admittedAt.Add(-recorder.policy.retention), admittedAt)
+		pgxdb.Queue(batch, ignoreRecentSQL, input.roomID, input.senderUserID, cutoff, admittedAt)
+		pgxdb.Queue(batch, selectDueUnlessActiveSQL, input.roomID, input.senderUserID, cutoff, recorder.policy.claimLimit)
 	}
 
 	if batch.Len() == 0 {

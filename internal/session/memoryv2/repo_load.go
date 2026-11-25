@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -17,7 +18,7 @@ func (r *Repository) Load(ctx context.Context, sid string) (memtypes.Snapshot, e
 		return memtypes.Snapshot{}, errRepositoryUnavailable
 	}
 
-	rows, err := r.pool.Query(ctx, loadSessionContextSQL, sid)
+	rows, err := pgxdb.Query(ctx, r.pool, loadSessionContextSQL, sid)
 	if err != nil {
 		return memtypes.Snapshot{}, contextDBError(err)
 	}
@@ -124,14 +125,10 @@ func (s *snapshotRead) valid() bool {
 		s.StateMeta.LastCompactedExchangeID == m.ExchangeSeq-int64(s.tail.exchanges)
 }
 
-type contextQuerier interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}
-
-func readMeta[T any](ctx context.Context, db contextQuerier, sid, part string, out *T, locked bool) (bool, error) {
+func readMeta[T any](ctx context.Context, db pgxdb.Querier, sid, part string, out *T, locked bool) (bool, error) {
 	var raw []byte
 
-	err := db.QueryRow(ctx, readMetaSQL, sid, part, locked).Scan(&raw)
+	err := pgxdb.QueryRow(ctx, db, readMetaSQL, sid, part, locked).Scan(&raw)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

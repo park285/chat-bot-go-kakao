@@ -169,7 +169,7 @@ func verifyReadOnlyRuntimeBackend(ctx context.Context, conn *pgx.Conn) (err erro
 
 	var verified bool
 
-	if err = tx.QueryRow(ctx, installedRuntimeSQL).Scan(&verified); err != nil || !verified {
+	if err = pgxdb.QueryRow(ctx, tx, installedRuntimeSQL).Scan(&verified); err != nil || !verified {
 		return errors.New("installed runtime backend identity rejected")
 	}
 

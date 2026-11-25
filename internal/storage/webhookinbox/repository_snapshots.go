@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 var _ Store = (*Repository)(nil)
@@ -15,7 +17,7 @@ func (r *Repository) ReadActiveBacklogSnapshot(ctx context.Context) (ActiveBackl
 
 	var oldestRetrySeconds float64
 
-	if err := r.pool.QueryRow(ctx, readActiveBacklogSnapshotSQL).Scan(&oldestRetrySeconds); err != nil {
+	if err := pgxdb.QueryRow(ctx, r.pool, readActiveBacklogSnapshotSQL).Scan(&oldestRetrySeconds); err != nil {
 		return ActiveBacklogSnapshot{}, fmt.Errorf("read active webhook inbox backlog snapshot: %w", err)
 	}
 
@@ -32,7 +34,7 @@ func (r *Repository) ReadTerminalBacklogSnapshot(ctx context.Context) (TerminalB
 		oldestDeadSeconds float64
 	)
 
-	if err := r.pool.QueryRow(ctx, readTerminalBacklogSnapshotSQL).Scan(
+	if err := pgxdb.QueryRow(ctx, r.pool, readTerminalBacklogSnapshotSQL).Scan(
 		&snapshot.Dead,
 		&oldestDeadSeconds,
 		&snapshot.UnresolvedDead,

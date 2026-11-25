@@ -32,7 +32,7 @@ func ExpireDueDrawClaims(ctx context.Context, pool *pgxpool.Pool, _ time.Time, l
 }
 
 func PruneTerminalDrawOperations(ctx context.Context, pool *pgxpool.Pool, before time.Time, limit int) (int64, error) {
-	result, err := pool.Exec(ctx, pruneDrawsSQL, before.UTC(), limit)
+	result, err := pgxdb.Exec(ctx, pool, pruneDrawsSQL, before.UTC(), limit)
 	if err != nil {
 		return 0, fmt.Errorf("prune terminal draw operations: %w", err)
 	}
@@ -41,7 +41,7 @@ func PruneTerminalDrawOperations(ctx context.Context, pool *pgxpool.Pool, before
 }
 
 func PruneUsageBefore(ctx context.Context, pool *pgxpool.Pool, before time.Time, limit int) (int64, error) {
-	result, err := pool.Exec(ctx, pruneUsageSQL, bottypes.KSTDate(before), limit)
+	result, err := pgxdb.Exec(ctx, pool, pruneUsageSQL, bottypes.KSTDate(before), limit)
 	if err != nil {
 		return 0, fmt.Errorf("prune image quota usage: %w", err)
 	}

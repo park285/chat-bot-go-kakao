@@ -3,14 +3,14 @@ package analytics
 import (
 	"embed"
 
-	"github.com/park285/shared-go/v2/pkg/sqlutil"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 //go:embed queries/*.sql
 var queryFS embed.FS
 
 var (
-	recordSQL = sqlutil.MustQuery(queryFS, "queries/record.sql")
-	readSQL   = sqlutil.MustQuery(queryFS, "queries/read.sql")
-	pruneSQL  = sqlutil.MustQuery(queryFS, "queries/prune.sql")
+	recordSQL = pgxdb.MustStatement(queryFS, "queries/record.sql")
+	readSQL   = pgxdb.MustStatement(queryFS, "queries/read.sql")
+	pruneSQL  = pgxdb.MustStatement(queryFS, "queries/prune.sql")
 )

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
@@ -41,7 +42,7 @@ func tryReserveTestUsage(t *testing.T, db *pgxpool.Pool, userID string, date tim
 
 	var result ReserveResult
 
-	err := db.QueryRow(t.Context(), reserveUsageSQL, userID, date, limit).Scan(&result.Allowed, &result.Used)
+	err := pgxdb.QueryRow(t.Context(), db, reserveUsageSQL, userID, date, limit).Scan(&result.Allowed, &result.Used)
 
 	return result, err
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
@@ -38,7 +39,7 @@ func (r *Repository) persist(ctx context.Context, observation Observation) {
 		return
 	}
 
-	_, err = r.pool.Exec(ctx, recordSQL, observation.ID, string(observation.Provider), observation.Model, observation.Operation,
+	_, err = pgxdb.Exec(ctx, r.pool, recordSQL, observation.ID, string(observation.Provider), observation.Model, observation.Operation,
 		observation.StartedAt.UTC(), observation.Duration.Milliseconds(), observation.Outcome, u.Reported,
 		u.Input, u.Output, u.CachedInput, u.CacheWrite, u.ReasoningOutput, cost, complete, version, observation.SearchRequests, string(billing))
 	if err != nil {
@@ -79,7 +80,7 @@ func (r *Repository) Read(ctx context.Context, window string) (Snapshot, error) 
 		return Snapshot{}, fmt.Errorf("encode analytics prices: %w", err)
 	}
 
-	if err := r.pool.QueryRow(ctx, readSQL, from, now, int64(bucket.Seconds()), prices).Scan(&raw); err != nil {
+	if err := pgxdb.QueryRow(ctx, r.pool, readSQL, from, now, int64(bucket.Seconds()), prices).Scan(&raw); err != nil {
 		return Snapshot{}, fmt.Errorf("read admin analytics: %w", err)
 	}
 

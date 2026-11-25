@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 const (
@@ -92,7 +93,7 @@ func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, ro
 
 	var hit bool
 
-	if err := s.db.QueryRow(ctx, negativeLookupSQL, roomID, target).Scan(&hit); err != nil {
+	if err := pgxdb.QueryRow(ctx, s.db, negativeLookupSQL, roomID, target).Scan(&hit); err != nil {
 		return false, fmt.Errorf("nickname projection negative lookup: %w", err)
 	}
 
@@ -100,7 +101,7 @@ func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, ro
 }
 
 func (s *PostgresNicknameProjectionStore) lookupProjectionRows(ctx context.Context, roomID, target string) ([]nicknameProjectionLookupRow, error) {
-	rows, err := s.db.Query(ctx, lookupProjectionSQL, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit)
+	rows, err := pgxdb.Query(ctx, s.db, lookupProjectionSQL, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit)
 	if err != nil {
 		return nil, fmt.Errorf("query projection lookup: %w", err)
 	}

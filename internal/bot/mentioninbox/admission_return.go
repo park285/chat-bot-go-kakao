@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 var errClaimAlreadyRecorded = errors.New("mention digest claim already recorded")
@@ -67,15 +68,15 @@ func createClaim(
 ) error {
 	var dueCount int
 
-	countErr := tx.QueryRow(ctx, countDueSQL, input.roomID, input.senderUserID, cutoff).Scan(&dueCount)
+	countErr := pgxdb.QueryRow(ctx, tx, countDueSQL, input.roomID, input.senderUserID, cutoff).Scan(&dueCount)
 	if countErr != nil {
 		return fmt.Errorf("count due items: %w", countErr)
 	}
 
 	claimID := ClaimID(input.roomID, input.senderUserID, input.sourceMessage)
 
-	insertTag, insertErr := tx.Exec(
-		ctx,
+	insertTag, insertErr := pgxdb.Exec(
+		ctx, tx,
 		insertClaimSQL,
 		claimID,
 		input.roomID,
@@ -94,7 +95,7 @@ func createClaim(
 		return errClaimAlreadyRecorded
 	}
 
-	claimedTag, claimErr := tx.Exec(ctx, claimItemsSQL, claimID, itemIDs, returnedAt)
+	claimedTag, claimErr := pgxdb.Exec(ctx, tx, claimItemsSQL, claimID, itemIDs, returnedAt)
 	if claimErr != nil {
 		return fmt.Errorf("claim items: %w", claimErr)
 	}

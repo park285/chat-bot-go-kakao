@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
@@ -101,6 +102,8 @@ func newRenewScript() renewScript {
 }
 
 type scriptedRenewClient struct {
+	pgxdb.Querier
+
 	steps []func(context.Context) renewResult
 	calls atomic.Int32
 }

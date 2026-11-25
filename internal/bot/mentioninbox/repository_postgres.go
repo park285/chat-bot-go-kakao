@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 type PostgresRepository struct {
@@ -38,8 +39,8 @@ func (repository *PostgresRepository) LoadActiveClaim(
 		return Claim{}, false, nil
 	}
 
-	claim, err := scanClaim(repository.pool.QueryRow(
-		ctx,
+	claim, err := scanClaim(pgxdb.QueryRow(
+		ctx, repository.pool,
 		loadActiveClaimSQL,
 		strings.TrimSpace(roomID),
 		strings.TrimSpace(targetUserID),
@@ -65,7 +66,7 @@ func (repository *PostgresRepository) ListClaimItems(ctx context.Context, claimI
 		return nil, ErrClaimNotFound
 	}
 
-	rows, err := repository.pool.Query(ctx, loadClaimItemsSQL, claimID)
+	rows, err := pgxdb.Query(ctx, repository.pool, loadClaimItemsSQL, claimID)
 	if err != nil {
 		return nil, fmt.Errorf("load mention digest claim items: %w", err)
 	}
@@ -127,8 +128,8 @@ func (repository *PostgresRepository) PrepareClaim(
 
 	preparedAt := time.Now().UTC()
 
-	claim, err := scanClaim(repository.pool.QueryRow(
-		ctx,
+	claim, err := scanClaim(pgxdb.QueryRow(
+		ctx, repository.pool,
 		prepareClaimSQL,
 		claimID,
 		markdownBody,
@@ -161,7 +162,7 @@ func (repository *PostgresRepository) PrepareClaim(
 }
 
 func (repository *PostgresRepository) loadClaim(ctx context.Context, claimID string) (Claim, error) {
-	claim, err := scanClaim(repository.pool.QueryRow(ctx, loadClaimSQL, claimID))
+	claim, err := scanClaim(pgxdb.QueryRow(ctx, repository.pool, loadClaimSQL, claimID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Claim{}, ErrClaimNotFound
 	}

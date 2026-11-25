@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/valkeyimport"
@@ -18,7 +19,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 
 	var occupied bool
 
-	if err := tx.QueryRow(ctx, adminAuditExistsSQL).Scan(&occupied); err != nil || occupied {
+	if err := pgxdb.QueryRow(ctx, tx, adminAuditExistsSQL).Scan(&occupied); err != nil || occupied {
 		return 0, errors.New("audit import requires empty destination")
 	}
 
@@ -74,7 +75,7 @@ func copyAuditPages(ctx context.Context, src valkey.Client, tx pgx.Tx, n int64, 
 
 			var verified bool
 
-			err := tx.QueryRow(ctx, importAdminAuditSQL,
+			err := pgxdb.QueryRow(ctx, tx, importAdminAuditSQL,
 				-start-int64(i), created.Format(utcInstant), []byte(raw), expiry).Scan(&verified)
 
 			if err != nil || !verified {
@@ -93,7 +94,7 @@ func verifyAuditImport(ctx context.Context, src valkey.Client, tx pgx.Tx, n, unt
 	}
 
 	if finalExpiry == -2 && valkeyimport.Expired(ctx, src, until) {
-		if _, discardErr := tx.Exec(ctx, deleteAdminAuditByExpirySQL, expiry); discardErr != nil {
+		if _, discardErr := pgxdb.Exec(ctx, tx, deleteAdminAuditByExpirySQL, expiry); discardErr != nil {
 			return 0, errors.New("discard expired audit import")
 		}
 
@@ -104,7 +105,7 @@ func verifyAuditImport(ctx context.Context, src valkey.Client, tx pgx.Tx, n, unt
 
 	var copied int64
 
-	if err != nil || finalLength != n || finalExpiry != until || tx.QueryRow(ctx, countAdminAuditSQL).Scan(&copied) != nil || copied != n || n == 0 {
+	if err != nil || finalLength != n || finalExpiry != until || pgxdb.QueryRow(ctx, tx, countAdminAuditSQL).Scan(&copied) != nil || copied != n || n == 0 {
 		return 0, errors.New("audit import verification failed")
 	}
 

@@ -54,7 +54,7 @@ func (c *PGSessionCatalog) LoadSession(ctx context.Context, binding ThreadBindin
 
 	err := pgwrite.Run(ctx, c.pool, errCatalogUnavailable, func(tx pgx.Tx) error {
 		if binding.ThreadID != "" {
-			if _, err := tx.Exec(ctx, bindThreadSQL, binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID); err != nil {
+			if _, err := pgxdb.Exec(ctx, tx, bindThreadSQL, binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID); err != nil {
 				return classifyThreadBindingError(err)
 			}
 		}
@@ -80,13 +80,11 @@ func (c *PGSessionCatalog) setActiveSessionAt(ctx context.Context, roomID, userI
 	return publishSession(ctx, c.pool, strings.TrimSpace(roomID), strings.TrimSpace(userID), sessionID, at, c.sessionTTL)
 }
 
-func publishSession(ctx context.Context, db interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}, roomID, userID, sessionID string, at time.Time, ttl time.Duration,
+func publishSession(ctx context.Context, db pgxdb.Querier, roomID, userID, sessionID string, at time.Time, ttl time.Duration,
 ) error {
 	var allowed bool
 
-	if err := db.QueryRow(ctx, touchSessionCatalogSQL,
+	if err := pgxdb.QueryRow(ctx, db, touchSessionCatalogSQL,
 		roomID, userID, sessionID, float64(at.Unix()), ttl.Milliseconds()).Scan(&allowed); err != nil {
 		return fmt.Errorf("publish session: %w", err)
 	}
@@ -107,7 +105,7 @@ func (c *PGSessionCatalog) ListSessions(ctx context.Context, roomID, userID stri
 		return []SessionRef{}, nil
 	}
 
-	rows, listErr := c.pool.Query(ctx, listSessionsSQL, strings.TrimSpace(roomID), strings.TrimSpace(userID), limit)
+	rows, listErr := pgxdb.Query(ctx, c.pool, listSessionsSQL, strings.TrimSpace(roomID), strings.TrimSpace(userID), limit)
 	if listErr != nil {
 		return nil, fmt.Errorf("list sessions: %w", listErr)
 	}
@@ -140,7 +138,7 @@ func (c *PGSessionCatalog) GetActiveSession(ctx context.Context, roomID, userID 
 
 	var sid string
 
-	err := c.pool.QueryRow(ctx, getActiveSessionSQL, strings.TrimSpace(roomID), strings.TrimSpace(userID)).Scan(&sid)
+	err := pgxdb.QueryRow(ctx, c.pool, getActiveSessionSQL, strings.TrimSpace(roomID), strings.TrimSpace(userID)).Scan(&sid)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
@@ -157,7 +155,7 @@ func (c *PGSessionCatalog) DeleteSession(ctx context.Context, roomID, userID, se
 	return c.mutate(ctx, sessionID, func(tx pgx.Tx) error {
 		var owned bool
 
-		err := tx.QueryRow(ctx, deleteSessionSQL, strings.TrimSpace(roomID), strings.TrimSpace(userID), sessionID).Scan(&owned)
+		err := pgxdb.QueryRow(ctx, tx, deleteSessionSQL, strings.TrimSpace(roomID), strings.TrimSpace(userID), sessionID).Scan(&owned)
 		if err != nil {
 			return fmt.Errorf("remove session state: %w", err)
 		}
@@ -180,7 +178,7 @@ func (c *PGSessionCatalog) UnpinSession(ctx context.Context, sessionID string) e
 
 func (c *PGSessionCatalog) setPinned(ctx context.Context, sessionID string, pinned bool) error {
 	return c.mutate(ctx, sessionID, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, setPinnedSQL, sessionID, pinned)
+		tag, err := pgxdb.Exec(ctx, tx, setPinnedSQL, sessionID, pinned)
 		if err != nil {
 			return fmt.Errorf("update session pin: %w", err)
 		}
@@ -189,7 +187,7 @@ func (c *PGSessionCatalog) setPinned(ctx context.Context, sessionID string, pinn
 			return errPublicationBlocked
 		}
 
-		_, err = tx.Exec(ctx, refreshPinnedContextExpirySQL, sessionID, pinned, int64(c.sessionTTL/time.Second))
+		_, err = pgxdb.Exec(ctx, tx, refreshPinnedContextExpirySQL, sessionID, pinned, int64(c.sessionTTL/time.Second))
 		if err != nil {
 			return fmt.Errorf("change session retention: %w", err)
 		}
@@ -214,7 +212,7 @@ func (c *PGSessionCatalog) mutate(ctx context.Context, sessionID string, apply f
 
 	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
-	if _, err = tx.Exec(ctx, lockReplySessionSQL, sessionID); err != nil {
+	if _, err = pgxdb.Exec(ctx, tx, lockReplySessionSQL, sessionID); err != nil {
 		return fmt.Errorf("mutate session catalog: lock session: %w", err)
 	}
 

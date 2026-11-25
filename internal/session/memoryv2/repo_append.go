@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -38,7 +39,7 @@ func readAppendWindow(ctx context.Context, tx pgx.Tx, p *AppendParams) (memtypes
 		meta                   memtypes.RecentMeta
 	)
 
-	err := tx.QueryRow(ctx, readAppendWindowSQL,
+	err := pgxdb.QueryRow(ctx, tx, readAppendWindowSQL,
 		p.SID, p.RoomID, p.UserID, p.IdempotencyKey).Scan(&owner, &applied, &raw, &recent, &compactParts, &first, &last)
 	if err != nil {
 		return meta, false, err
@@ -123,7 +124,7 @@ func (r *Repository) appendWindow(ctx context.Context, tx pgx.Tx, p *AppendParam
 		return err
 	}
 
-	_, writeErr = tx.Exec(ctx, insertRecentItemsSQL, p.SID, strconv.FormatInt(user.TurnID, 10), user.TurnID, string(userJSON), strconv.FormatInt(assist.TurnID, 10), assist.TurnID, string(assistJSON))
+	_, writeErr = pgxdb.Exec(ctx, tx, insertRecentItemsSQL, p.SID, strconv.FormatInt(user.TurnID, 10), user.TurnID, string(userJSON), strconv.FormatInt(assist.TurnID, 10), assist.TurnID, string(assistJSON))
 	if writeErr != nil {
 		return writeErr
 	}
@@ -133,7 +134,7 @@ func (r *Repository) appendWindow(ctx context.Context, tx pgx.Tx, p *AppendParam
 			return err
 		}
 
-		if _, writeErr = tx.Exec(ctx, insertAppliedExchangeSQL, p.SID, p.IdempotencyKey); writeErr != nil {
+		if _, writeErr = pgxdb.Exec(ctx, tx, insertAppliedExchangeSQL, p.SID, p.IdempotencyKey); writeErr != nil {
 			return writeErr
 		}
 	}
@@ -148,7 +149,7 @@ func finishAppend(ctx context.Context, tx pgx.Tx, p *AppendParams, now time.Time
 
 	var touched bool
 
-	if err := tx.QueryRow(ctx, touchSessionCatalogSQL, p.RoomID, p.UserID, p.SID, float64(now.Unix()), int64(p.TTLSeconds)*1000).Scan(&touched); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, touchSessionCatalogSQL, p.RoomID, p.UserID, p.SID, float64(now.Unix()), int64(p.TTLSeconds)*1000).Scan(&touched); err != nil {
 		return err
 	}
 

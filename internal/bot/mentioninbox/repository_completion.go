@@ -70,7 +70,7 @@ func completeClaimTransaction(
 }
 
 func completeClaimRows(ctx context.Context, tx pgx.Tx, claimID string, completedAt time.Time, itemCount int) error {
-	itemTag, err := tx.Exec(ctx, completeItemsSQL, claimID, completedAt)
+	itemTag, err := pgxdb.Exec(ctx, tx, completeItemsSQL, claimID, completedAt)
 	if err != nil {
 		return fmt.Errorf("complete mention digest claim items: %w", err)
 	}
@@ -82,7 +82,7 @@ func completeClaimRows(ctx context.Context, tx pgx.Tx, claimID string, completed
 		)
 	}
 
-	claimTag, err := tx.Exec(ctx, completeClaimSQL, claimID, completedAt)
+	claimTag, err := pgxdb.Exec(ctx, tx, completeClaimSQL, claimID, completedAt)
 	if err != nil {
 		return fmt.Errorf("complete mention digest claim: %w", err)
 	}
