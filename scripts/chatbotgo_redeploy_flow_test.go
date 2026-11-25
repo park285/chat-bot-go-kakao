@@ -14,7 +14,7 @@ import (
 const (
 	chatbotgoFlowOldImage         = "1111111111111111111111111111111111111111111111111111111111111111"
 	chatbotgoFlowNewImage         = "2222222222222222222222222222222222222222222222222222222222222222"
-	chatbotgoFlowPostgresImage    = "3333333333333333333333333333333333333333333333333333333333333333"
+	chatbotgoFlowPostgresImage    = "085329dbeb20e68f3eb57a46c47b3b38f9bf912163897e64d1a6dd6fab9c31d0"
 	chatbotgoFlowBotService       = "chatbotgo-bot.service"
 	chatbotgoFlowMigrateStart     = "systemctl start chatbotgo-db-migrate.service"
 	chatbotgoFlowNoBuild          = "--no-build"

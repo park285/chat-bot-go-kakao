@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-CHATBOTGO_POSTGRES_OWNED_REF='localhost/iris-stack-postgres:19.0-gosu-5e9b9b1f8bccd56da16b0b762439da37d678ec56'
+CHATBOTGO_POSTGRES_OFFICIAL_REF='docker.io/library/postgres:19.0-alpine'
 CHATBOTGO_POSTGRES_VOLUME=chat-bot-go-kakao_pgdata19
 
 chatbotgo_image_id() {
@@ -32,11 +32,18 @@ resolve_and_bind_chatbotgo_candidate_image() {
   echo "[chatbotgo-redeploy] candidate image identity bound before side effects: $CHATBOTGO_CANDIDATE_IMAGE_ID"
 }
 
-bind_verified_postgres_candidate() {
-  local requested="${POSTGRES_IMAGE:-$CHATBOTGO_POSTGRES_OWNED_REF}" image_id platform revision toolchain source
+chatbotgo_official_postgres_id() {
+  case "$1" in
+    linux/arm64) printf '%s\n' sha256:085329dbeb20e68f3eb57a46c47b3b38f9bf912163897e64d1a6dd6fab9c31d0 ;;
+    linux/amd64) printf '%s\n' sha256:44b6eb1a664bf9336a59c321a0b5ab235e5f96f3e58c799d63aae67859bdafdd ;;
+  esac
+}
 
-  if [[ "$requested" != "$CHATBOTGO_POSTGRES_OWNED_REF" && ! "$requested" =~ ^[^[:space:]@]+@sha256:[0-9a-f]{64}$ ]]; then
-    echo "[chatbotgo-redeploy] PostgreSQL image must be the reviewed local build or one name@sha256 digest" >&2
+bind_verified_postgres_candidate() {
+  local requested="${POSTGRES_IMAGE:-$CHATBOTGO_POSTGRES_OFFICIAL_REF}" image_id platform
+
+  if [[ "$requested" != "$CHATBOTGO_POSTGRES_OFFICIAL_REF" && ! "$requested" =~ ^[^[:space:]@]+@sha256:[0-9a-f]{64}$ ]]; then
+    echo "[chatbotgo-redeploy] PostgreSQL image must be the pinned official tag or one name@sha256 digest" >&2
     return 1
   fi
   if ! image_id="$(chatbotgo_image_id "$requested")"; then
@@ -48,15 +55,9 @@ bind_verified_postgres_candidate() {
     echo "[chatbotgo-redeploy] PostgreSQL image platform ${platform:-unknown} does not match target ${CHATBOTGO_TARGET_PLATFORM}" >&2
     return 1
   fi
-  if [[ "$requested" == "$CHATBOTGO_POSTGRES_OWNED_REF" ]]; then
-    revision="$(podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_id" 2>/dev/null || true)"
-    toolchain="$(podman image inspect --format '{{index .Config.Labels "io.hololive.gosu.toolchain"}}' "$image_id" 2>/dev/null || true)"
-    source="$(podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$image_id" 2>/dev/null || true)"
-    if [[ "$revision" != 5e9b9b1f8bccd56da16b0b762439da37d678ec56 ||
-          "$toolchain" != go1.27.4 || "$source" != https://github.com/park285/hololive-bot ]]; then
-      echo "[chatbotgo-redeploy] source-built PostgreSQL image provenance mismatch" >&2
-      return 1
-    fi
+  if [[ "$requested" == "$CHATBOTGO_POSTGRES_OFFICIAL_REF" && "$image_id" != "$(chatbotgo_official_postgres_id "$platform")" ]]; then
+    echo "[chatbotgo-redeploy] official PostgreSQL tag is not the pinned 19.0-alpine image for ${platform}" >&2
+    return 1
   fi
   POSTGRES_IMAGE_ID="$image_id"
   export POSTGRES_IMAGE_ID
