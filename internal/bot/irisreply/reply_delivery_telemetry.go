@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v5/iris"
+	iris "github.com/park285/iris-client-go/v6/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability/answermetrics"

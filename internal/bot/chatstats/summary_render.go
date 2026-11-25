@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v5/iris"
+	iris "github.com/park285/iris-client-go/v6/iris"
 	stringutil "github.com/park285/shared-go/core/stringutil"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/profile"

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/iris-client-go/v5/iris"
+	"github.com/park285/iris-client-go/v6/iris"
 	"github.com/park285/shared-go/transport/h3"
 	"github.com/quic-go/quic-go/http3"
 

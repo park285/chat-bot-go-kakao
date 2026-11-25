@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/iris-client-go/v5/webhooksign"
+	"github.com/park285/iris-client-go/v6/webhooksign"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 )

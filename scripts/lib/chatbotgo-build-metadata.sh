@@ -155,7 +155,7 @@ verify_production_module_metadata() {
     github.com/park285/shared-go/postgres \
     github.com/park285/shared-go/transport \
     github.com/park285/shared-go/openai \
-    github.com/park285/iris-client-go/v5; do
+    github.com/park285/iris-client-go/v6; do
     version="$(awk -v module="$module" '$1 == module { print $2; exit }' go.mod)"
     sum="$(awk -v module="$module" -v version="$version" '$1 == module && $2 == version { print $3; exit }' go.sum)"
     if [[ -z "$version" || -z "$sum" ]]; then

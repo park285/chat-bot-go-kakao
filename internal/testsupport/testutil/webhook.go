@@ -4,7 +4,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"testing"
 
-	"github.com/park285/iris-client-go/v5/webhook"
+	"github.com/park285/iris-client-go/v6/webhook"
 )
 
 func IrisWebhookBody(tb testing.TB, message *webhook.Message) []byte {
