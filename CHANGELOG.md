@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.2 - 2026-11-25
+
 - **PostgreSQL image:** 배포 helper의 기본 PostgreSQL image를 hololive-bot이 빌드하던 gosu 재빌드 image(`iris-stack-postgres:19.0-gosu-…`)에서 공식 `docker.io/library/postgres:19.0-alpine`으로 바꿨습니다. 이 태그는 대상 플랫폼별로 고정한 image ID(arm64 `085329dbeb20…`, amd64 `44b6eb1a664b…`)를 가리킬 때만 받아들입니다. 실행 중인 image와 다르므로 첫 재배포는 지금처럼 `ALLOW_PG_IMAGE_SWAP=1`이 필요합니다.
 - 배포 helper가 체크아웃에 이미 있는 `logs/` 디렉터리도 runtime 소유자·그룹, `0750`, 기본 SELinux label로 맞춥니다. 저장소가 `logs/.gitkeep`을 추적하므로 root가 만든 새 release clone에서는 이 디렉터리가 root 소유 `usr_t`로 남아, 봇이 `chmod /app/logs: permission denied`로 기동하지 못했습니다.
 - **PostgreSQL 19 `ON CONFLICT DO SELECT`:** 닉네임 projection 동기화 상태 잠금과 AI 사용량 예약이 기본 키를 자기 값으로 덮는 더미 UPDATE 대신 `DO SELECT FOR UPDATE`로 기존 행을 잠급니다. 잠금 강도는 같고 호출마다 새 행 버전과 WAL을 쓰지 않습니다. 세션 삭제 준비의 tombstone 확인은 잠금 없는 `DO SELECT`로 바꿨으며, 세션 advisory lock과 `RowsAffected() == 1` 계약은 그대로입니다.
@@ -28,8 +30,3 @@
 - 빌드, 수동 pre-commit 검사, 전체 pre-push, 수동 보안 워크플로에서 스택 공용 resolver로 golangci-lint와 govulncheck를 준비합니다. 두 도구의 버전은 pre-push 게이트에 고정하고 실행 파일을 바꾸는 환경 변수는 거부합니다.
 - 공용 lint 매트릭스는 빌드 제약에서 도출한 구성마다 모듈 전체(`./...`)와 해당 독립 도구를 검사하고, 추적 중인 수기 Go 파일이 검사 범위에서 빠지면 실패합니다. 수동 pre-commit 검사의 `patch` 모드는 스테이징된 트리를 독립 Git 저장소에 복원합니다. 두 모드 모두 외부 `GOFLAGS`의 테스트 필터를 배제하고 privacylog 테스트를 실행하며, 매트릭스 실행 전에 호출자의 Git 인증 설정으로 의존성을 받습니다.
 - 공용 lint 설정이 `unsafe` import를 거부합니다(depguard). 이 저장소에는 현재 `unsafe` 사용이 없습니다.
-
-## v13.0.1 - 2026-11-19
-
-- `--no-build --installed-app-only`를 추가했습니다. 릴리스 checkout·후보 OCI는 교체하되 기존 PostgreSQL·PgBouncer·Quadlet·로그의 소스와 마운트는 옮기지 않습니다. v12.1.0의 52개 완료 원장 또는 실제 신규 기준선 head만 writer 정지 전후에 같은 자격과 후보의 `db-migrate --verify`로 수용합니다. migration 실행, 비밀 재발급, role 정합, 인프라 재기동은 없습니다.
-- 앱 전환은 동일 bridge·네트워크 서비스와 실제 컨테이너 연결을 확인합니다. 수용 전에는 writer 전용 systemd 정책이 재부팅 기동·자동 restart를 막고, 해당 부팅에서 살아 있는 배포자의 일회용 허가로만 후보를 시작합니다. 이전 이미지·checkout·프로필과 시도 영수증을 보존합니다. 병합될 수 있는 start job을 단독 소유 증거로 해석하지 않으며 결과 불명 시 보상 정지·재시도·롤백을 하지 않습니다. `--app-only`와 `--resume-activation`의 범위는 그대로입니다.
