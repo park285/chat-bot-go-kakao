@@ -112,12 +112,9 @@ installed_app_probe() {
   local -a args command
   chatbotgo_scoped_container_args args "$network_id" 120
   case "$kind" in
-    migration|incumbent-head|apply)
+    migration)
       [[ $# == 4 && $4 =~ ^[a-zA-Z0-9]{20,64}$ ]] || return 1
       entry=/app/db-migrate command=(--verify) unit=chatbotgo-db-migrate anchor=chatbotgo-postgres
-      # shellcheck disable=SC2154
-      if [[ $kind == incumbent-head ]]; then image=$old_image; fi
-      if [[ $kind == apply ]]; then command=(); chatbotgo_scoped_container_args args "$network_id" 300; fi
       inputs=$CHATBOTGO_MIGRATOR_ENV_FILE
       args+=(-i --env-file "$CHATBOTGO_MIGRATOR_ENV_FILE" --secret "$4,type=env,target=DATABASE_MIGRATION_URL") ;;
     runtime-db|providers)
@@ -152,15 +149,14 @@ installed_app_probe() {
     esac
   done <<<"$merged"
   case "$kind" in
-    migration|incumbent-head) args+=(--env DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime --env DB_MIGRATE_VERIFY_INSTALLED=1) ;;
-    apply) args+=(--env DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime --env DB_MIGRATE_VERIFY_INSTALLED=0) ;;
+    migration) args+=(--env DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime --env DB_MIGRATE_VERIFY_INSTALLED=1) ;;
   esac
   podman "${args[@]}" --entrypoint "$entry" "$image" "${command[@]}"
 }
 
 installed_head() {
   local attempt=$1 network_id=$2 secret_id=$3 stage=$4 result rc reason=verification-unconfirmed
-  result=$(printf '%s' "$CHATBOTGO_VALIDATED_MIGRATION_URL" | installed_app_probe "$attempt" "$network_id" "${5:-migration}" "$secret_id" 2>&1) || {
+  result=$(printf '%s' "$CHATBOTGO_VALIDATED_MIGRATION_URL" | installed_app_probe "$attempt" "$network_id" migration "$secret_id" 2>&1) || {
     rc=$?
     case $result in
       *'database idle_in_transaction_session_timeout'*) reason=database-idle-transaction-default ;;

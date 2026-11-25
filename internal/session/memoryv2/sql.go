@@ -10,14 +10,6 @@ import (
 var queryFS embed.FS
 
 var (
-	contextPartsExistSQL         = pgxdb.MustStatement(queryFS, "queries/context_parts_exist.sql")
-	sessionOwnerExistsSQL        = pgxdb.MustStatement(queryFS, "queries/session_owner_exists.sql")
-	verifyCoverageSQL            = pgxdb.MustStatement(queryFS, "queries/verify_coverage.sql")
-	importContextPartSQL         = pgxdb.MustStatement(queryFS, "queries/import_context_part.sql")
-	verifyContextPartSQL         = pgxdb.MustStatement(queryFS, "queries/verify_context_part.sql")
-	importContextItemsSQL        = pgxdb.MustStatement(queryFS, "queries/import_context_items.sql")
-	countImportItemsSQL          = pgxdb.MustStatement(queryFS, "queries/count_import_items.sql")
-	countContextItemsSQL         = pgxdb.MustStatement(queryFS, "queries/count_context_items.sql")
 	readAppendWindowSQL          = pgxdb.MustStatement(queryFS, "queries/read_append_window.sql")
 	insertRecentItemsSQL         = pgxdb.MustStatement(queryFS, "queries/insert_recent_items.sql")
 	insertAppliedExchangeSQL     = pgxdb.MustStatement(queryFS, "queries/insert_applied_exchange.sql")

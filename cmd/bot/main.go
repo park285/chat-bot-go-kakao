@@ -20,15 +20,12 @@ import (
 )
 
 type cutoverFlags struct {
-	importState  bool
-	verifySource bool
-	fresh        bool
-	source       string
-	target       string
+	fresh  bool
+	target string
 }
 
 func (f cutoverFlags) requested() bool {
-	return f.importState || f.verifySource
+	return f.fresh
 }
 
 func validFlags(extraArgs int, configCheck bool, cutover cutoverFlags) bool {
@@ -37,14 +34,10 @@ func validFlags(extraArgs int, configCheck bool, cutover cutoverFlags) bool {
 	}
 
 	if !cutover.requested() {
-		return !cutover.fresh && cutover.source == "" && cutover.target == ""
+		return cutover.target == ""
 	}
 
-	if cutover.verifySource && (cutover.importState || cutover.fresh) {
-		return false
-	}
-
-	return cutover.target != "" && !configCheck && cutover.fresh != (cutover.source != "")
+	return cutover.target != "" && !configCheck
 }
 
 func main() {
@@ -61,11 +54,8 @@ func main() {
 
 	var cutover cutoverFlags
 
-	flag.BoolVar(&cutover.importState, "import-valkey-state", false, "중지한 이전 writer의 정본을 PostgreSQL로 한 번 이관")
-	flag.BoolVar(&cutover.verifySource, "verify-valkey-source", false, "이관 원본·대상·구 writer 차단 상태를 읽기 전용으로 확인")
 	flag.BoolVar(&cutover.fresh, "fresh-install", false, "새 빈 데이터베이스의 정본 초기화를 확정")
-	flag.StringVar(&cutover.source, "source-run-id", "", "이관 원본 Valkey의 확인된 run_id")
-	flag.StringVar(&cutover.target, "target-id", "", "독립적으로 확인한 PostgreSQL 이관 영수증 UUID")
+	flag.StringVar(&cutover.target, "target-id", "", "독립적으로 확인한 PostgreSQL 영수증 UUID")
 
 	flag.Parse()
 
@@ -122,16 +112,8 @@ func run(ctx context.Context, cfg *config.Config, cutover cutoverFlags, checkWor
 }
 
 func runCutover(ctx context.Context, cfg *config.Config, cutover cutoverFlags) int {
-	var err error
-
-	if cutover.verifySource {
-		err = app.VerifyValkeySource(ctx, cfg, cutover.target, cutover.source)
-	} else {
-		err = app.ImportValkeyState(ctx, cfg, cutover.target, cutover.source, cutover.fresh)
-	}
-
-	if err != nil {
-		reportStartupFailure(os.Stderr, "import state", err)
+	if err := app.InitializeFreshState(ctx, cfg, cutover.target); err != nil {
+		reportStartupFailure(os.Stderr, "initialize state", err)
 
 		return 1
 	}

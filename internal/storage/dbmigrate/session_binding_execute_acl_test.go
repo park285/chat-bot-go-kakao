@@ -12,10 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/postgres/pgxdb"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
-
-const sessionBindingExecuteMigration = "0042_revoke_public_session_binding_execute.sql"
 
 const insufficientPrivilegeSQLState = "42501"
 
@@ -38,8 +37,8 @@ var sessionBindingFunctions = []struct {
 	},
 	{
 		name:      "bind_session_thread_internal",
-		signature: "public.bind_session_thread_internal(text,text,text,text,boolean,timestamptz)",
-		call:      "SELECT public.bind_session_thread_internal($1, $2, $3, $4, true, now())",
+		signature: "public.bind_session_thread_internal(text,text,text,text,timestamptz)",
+		call:      "SELECT public.bind_session_thread_internal($1, $2, $3, $4, now())",
 	},
 }
 
@@ -49,39 +48,19 @@ type sessionBindingACLRoles struct {
 	monitor  string
 }
 
-func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
+func TestSessionBindingFunctionsExecuteOnlyForOwnerAndRuntime(t *testing.T) {
 	t.Parallel()
 
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 	ctx := t.Context()
 
-	before, after := splitManifestAt(t, sessionBindingExecuteMigration)
-
-	if err := applyReleased(t, pool, before...); err != nil {
-		t.Fatalf("Apply() before %s error = %v", sessionBindingExecuteMigration, err)
+	if err := dbmigrate.Apply(ctx, pool, pool.Config().ConnConfig.User); err != nil {
+		t.Fatalf("Apply() error = %v", err)
 	}
 
 	roles := createSessionBindingACLRoles(t, db)
 	grantLiveSessionBindingACL(t, db, roles)
-
-	for _, fn := range sessionBindingFunctions {
-		assertExecuteGrantees(t, db, fn.signature, publicGrantee, roles.migrator, roles.runtime)
-	}
-
-	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
-		return applyReleased(t, tx, sessionBindingExecuteMigration)
-	}); err != nil {
-		t.Fatalf("Apply() %s as migrator error = %v", sessionBindingExecuteMigration, err)
-	}
-
-	reapplySQL := readMigrationSQL(t, sessionBindingExecuteMigration)
-	if err := runAsRole(t, pool, roles.migrator, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, reapplySQL)
-		return err
-	}); err != nil {
-		t.Fatalf("reapply %s as migrator error = %v", sessionBindingExecuteMigration, err)
-	}
 
 	for _, fn := range sessionBindingFunctions {
 		assertExecuteGrantees(t, db, fn.signature, roles.migrator, roles.runtime)
@@ -99,22 +78,6 @@ func TestSessionBindingExecuteMigrationRevokesOnlyPublic(t *testing.T) {
 	}
 
 	assertRuntimeSessionBinding(t, db, pool, roles)
-
-	if err := applyReleased(t, pool, after...); err != nil {
-		t.Fatalf("Apply() after %s error = %v", sessionBindingExecuteMigration, err)
-	}
-
-	err := runAsRole(t, pool, roles.monitor, func(tx pgx.Tx) error {
-		_, execErr := tx.Exec(ctx, "SELECT public.bind_session_thread_internal($1, $2, $3, $4, now())",
-			"room-acl", "user-acl", "thread-monitor", "session-acl")
-
-		return execErr
-	})
-
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	if !ok || pgErr.Code != insufficientPrivilegeSQLState {
-		t.Fatalf("recreated bind_session_thread_internal as monitor error = %v, want SQLSTATE %s", err, insufficientPrivilegeSQLState)
-	}
 }
 
 func assertRuntimeSessionBinding(t *testing.T, db, pool *pgxpool.Pool, roles sessionBindingACLRoles) {
@@ -157,22 +120,6 @@ func assertRuntimeSessionBinding(t *testing.T, db, pool *pgxpool.Pool, roles ses
 	if sessionID != "session-acl" || bindingKind != "explicit_load" {
 		t.Fatalf("runtime binding = session:%q kind:%q, want session-acl/explicit_load", sessionID, bindingKind)
 	}
-}
-
-func splitManifestAt(t *testing.T, name string) (before, after []string) {
-	t.Helper()
-
-	names, err := releasedManifest(t)
-	if err != nil {
-		t.Fatalf("Manifest() error = %v", err)
-	}
-
-	index := slices.Index(names, name)
-	if index < 0 {
-		t.Fatalf("%s missing from manifest", name)
-	}
-
-	return names[:index], names[index+1:]
 }
 
 func createSessionBindingACLRoles(t *testing.T, db *pgxpool.Pool) sessionBindingACLRoles {

@@ -43,7 +43,6 @@ func TestValidateDatabaseTransport(t *testing.T) {
 		{"duplicate host fallback", "postgres://chatbot_runtime@postgres:5432,postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
 		{"wrong endpoint", "host=other port=5432 user=chatbot_runtime sslmode=verify-full sslrootcert='" + ca + "'", false},
 		{"wrong port", "host=postgres port=5433 user=chatbot_runtime sslmode=verify-full sslrootcert='" + ca + "'", false},
-		{"former pooler", "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
 		{"other role", "postgres://chatbot_migrator@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=" + root, false},
 		{"other database", "postgres://chatbot_runtime@postgres:5432/postgres?sslmode=verify-full&sslrootcert=" + root, false},
 		{"malformed credential", "postgres://credential-canary%zz@postgres:5432/chatbot?sslmode=verify-full", false},
@@ -86,7 +85,7 @@ func TestInstalledVerifierBindsCredentialBeforeConnection(t *testing.T) {
 		{"apply", dsn, dsn, false, false},
 		{"role", strings.Replace(dsn, "chatbot_migrator", "postgres", 1), dsn, true, false},
 		{"database", strings.Replace(dsn, "/chatbot?", "/other?", 1), dsn, true, false},
-		{"other endpoint", strings.Replace(dsn, "@postgres:5432", "@chatbotgo-pgbouncer:6432", 1), dsn, true, false},
+		{"other endpoint", strings.Replace(dsn, "@postgres:5432", "@other:5432", 1), dsn, true, false},
 		{"plaintext", principal + "postgres:5432/chatbot?sslmode=disable", dsn, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

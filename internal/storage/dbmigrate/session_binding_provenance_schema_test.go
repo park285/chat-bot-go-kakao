@@ -3,70 +3,9 @@ package dbmigrate_test
 import (
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
-
-func TestSessionBindingProvenanceMigrationSeparatesImplicitAndExplicitAliases(t *testing.T) {
-	t.Parallel()
-
-	dsn := dbtest.RequireDSN(t)
-	db, pool := newTempDBAndPool(t, dsn)
-	ctx := t.Context()
-
-	beforeProvenance, afterProvenance := splitManifestAtBindingProvenance(t)
-
-	if err := applyReleased(t, db, beforeProvenance...); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := db.Exec(ctx, `
-		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
-		VALUES ('session-provenance', 'room-provenance', 'user-provenance', 1)
-	`); err != nil {
-		t.Fatalf("seed provenance session: %v", err)
-	}
-
-	if _, err := db.Exec(ctx, `SELECT bind_session_thread($1, $2, $3, $4)`,
-		"room-provenance", "user-provenance", "thread-provenance", "session-provenance",
-	); err != nil {
-		t.Fatalf("seed pre-0032 binding: %v", err)
-	}
-
-	if err := applyReleased(t, db, "0032_session_binding_provenance.sql"); err != nil {
-		t.Fatalf("apply 0032 migration: %v", err)
-	}
-
-	assertThreadBindingKind(t, db, "thread-provenance", "implicit_reply")
-
-	var promoted bool
-
-	if err := db.QueryRow(ctx, `SELECT bind_explicit_session_thread($1, $2, $3, $4)`,
-		"room-provenance", "user-provenance", "thread-provenance", "session-provenance",
-	).Scan(&promoted); err != nil {
-		t.Fatalf("promote explicit alias: %v", err)
-	}
-
-	if !promoted {
-		t.Fatal("bind_explicit_session_thread() = false, want true for implicit promotion")
-	}
-
-	assertThreadBindingKind(t, db, "thread-provenance", "explicit_load")
-
-	if _, err := db.Exec(ctx, readMigrationSQL(t, "0032_session_binding_provenance.sql")); err != nil {
-		t.Fatalf("reapply 0032 migration: %v", err)
-	}
-
-	if err := applyReleased(t, db, afterProvenance...); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := dbmigrate.VerifyBaselineSchemaForTest(ctx, pool); err != nil {
-		t.Fatalf("VerifyRequiredSchema() after 0032 reapply error = %v", err)
-	}
-}
 
 func TestExactThreadMetadataReplacesLegacyImplicitAlias(t *testing.T) {
 	t.Parallel()
@@ -153,43 +92,4 @@ func TestExplicitBindingReplacesImplicitAliasForAnotherSession(t *testing.T) {
 	if sessionID != "session-explicit" || bindingKind != "explicit_load" {
 		t.Fatalf("replaced binding = session:%q kind:%q, want session-explicit/explicit_load", sessionID, bindingKind)
 	}
-}
-
-func assertThreadBindingKind(t *testing.T, db *pgxpool.Pool, threadID, want string) {
-	t.Helper()
-
-	var got string
-
-	if err := db.QueryRow(t.Context(), `
-		SELECT binding_kind
-		FROM session_thread_bindings
-		WHERE room_id = 'room-provenance'
-		  AND user_id = 'user-provenance'
-		  AND thread_id = $1
-	`, threadID).Scan(&got); err != nil {
-		t.Fatalf("read binding kind for %s: %v", threadID, err)
-	}
-
-	if got != want {
-		t.Fatalf("binding kind for %s = %q, want %q", threadID, got, want)
-	}
-}
-
-func splitManifestAtBindingProvenance(t *testing.T) ([]string, []string) {
-	t.Helper()
-
-	names, err := releasedManifest(t)
-	if err != nil {
-		t.Fatalf("Manifest() error = %v", err)
-	}
-
-	for index, name := range names {
-		if name == "0032_session_binding_provenance.sql" {
-			return names[:index], names[index+1:]
-		}
-	}
-
-	t.Fatal("0032_session_binding_provenance.sql missing from manifest")
-
-	return nil, nil
 }

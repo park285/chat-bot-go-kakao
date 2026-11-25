@@ -8,24 +8,6 @@ import (
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
 
-func decodeStateMeta(values map[string]string) (memtypes.StateMeta, error) {
-	decoder := persistedMetaDecoder{values: values}
-	meta := memtypes.StateMeta{
-		SummaryVersion:          decoder.int64Value("summary_version"),
-		SegmentSeq:              decoder.int64Value("segment_seq"),
-		LastCompactedTurnID:     decoder.int64Value("last_compacted_turn_id"),
-		LastCompactedExchangeID: decoder.int64Value("last_compacted_exchange_id"),
-		StateHash:               values["state_hash"],
-		UpdatedAt:               decoder.unixMillisValue("updated_at_ms"),
-	}
-
-	if decoder.err != nil {
-		return memtypes.StateMeta{}, decoder.err
-	}
-
-	return meta, nil
-}
-
 func decodeRecentMetaMap(values map[string]string) (memtypes.RecentMeta, error) {
 	decoder := persistedMetaDecoder{values: values}
 	meta := memtypes.RecentMeta{

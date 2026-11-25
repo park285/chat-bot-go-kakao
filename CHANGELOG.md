@@ -6,6 +6,10 @@
 
 ## 미출시
 
+- **TwentyQ 퇴역:** 스택에서 TwentyQ를 내리면서 렌더한 `.golangci.yml`의 twentyq 경계 규칙과, 임시 PostgreSQL helper `scripts/ci/lib/ephemeral-postgres.sh`가 만들던 TwentyQ 소유권 표식·sentinel·`TWENTYQ_*` 환경 변수를 지웠습니다.
+- **완료된 전환 경로 퇴역:** PostgreSQL 18→19 전환과 내부 PgBouncer 퇴역이 운영에서 끝나, `chatbotgo-redeploy.sh`의 `--pg-major-upgrade` 모드와 `scripts/lib/chatbotgo-pg-major.sh`, `scripts/db/maintenance/pg-major-*.sql`, `.pg-major.pending` 거부, PgBouncer 정지·writer 보류 검사와 그 시험을 지웠습니다. 과거 migration(0024~0048) 본문만 다시 적용하던 dbmigrate 시험도 지웠습니다. 그 가운데 현재 schema 계약을 지키던 부분(세션 바인딩 함수의 PUBLIC EXECUTE 회수, notice 무효과 제약과 검증기, 바인딩 trigger·FK 누락 검출)은 현재 schema 기준 시험으로 남겼습니다. hololive-seoul의 `/var/lib/chat-bot-go-kakao/{pgbouncer,pgbouncer.rollback,pg-major}`는 2026-11-25에 `/var/lib/iris-stack-retired-20261125/`로 옮겼습니다.
+- **Valkey 상태 이관기 퇴역:** 운영 DB가 `imported` 영수증을 받아 이관이 끝났으므로 `chat-bot --import-valkey-state`·`--verify-valkey-source`, `internal/storage/valkeyimport`와 영역별 importer, 배포 helper의 `--source-run-id`·이관 secret·`stage.py record-source` 기록, 설치 앱 경로의 이관용 incumbent 검사, 런타임 검증의 `--released-db`·`--released-app` 모드를 지웠습니다. 새 DB는 `chat-bot --fresh-install --target-id=<uuid>`(배포 helper `--fresh-install`)로 초기화하고, `imported`·`fresh` 영수증이 있는 DB의 재배포는 그대로입니다. 이관 전 백업(`pending_legacy`)으로 복구한 DB는 이 버전으로 기동할 수 없습니다. `--installed-app missing-db-default`가 migration 자격 불일치와 틀린 암호·CA 거절도 확인합니다.
+
 ## r1.0.4 - 2026-11-25
 
 - **PostgreSQL healthcheck:** `pg_hba.conf`가 컨테이너 healthcheck(`127.0.0.1`에서 `chatbot_runtime`으로 접속하는 `pg_isready`)를 `hostssl` `scram-sha-256`으로 받습니다. #182에서 `chatbot_runtime` TCP 접속을 pooler 주소로 좁힌 뒤로 이 접속이 `host all chatbot_runtime all reject`에 걸려 30초마다 `pg_hba.conf rejects connection` FATAL 로그를 남겼습니다. `pg_isready`는 거부도 응답으로 보므로 health 판정은 바뀌지 않습니다.

@@ -61,14 +61,3 @@ func TestNicknameProjectionEventsPKIncludesUserID(t *testing.T) {
 		}
 	}
 }
-
-func readMigrationSQL(t *testing.T, name string) string {
-	t.Helper()
-
-	raw, err := readReleasedMigration(t, name)
-	if err != nil {
-		t.Fatalf("read migration %s: %v", name, err)
-	}
-
-	return string(raw)
-}

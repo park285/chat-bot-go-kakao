@@ -12,10 +12,8 @@ FOLLOW_LOGS=0
 APP_ONLY=0
 INSTALLED_APP_ONLY=0
 INFRA_ONLY=0
-PG_MAJOR_UPGRADE=0
 RESUME_ACTIVATION=""
 CUTOVER_SOURCE=""
-CUTOVER_SECRET_ID=""
 CUTOVER_TARGET=""
 CUTOVER_RECEIPT=""
 export CHATBOTGO_COMMON_ENV_FILE="${CHATBOTGO_COMMON_ENV_FILE:-/etc/stack-secrets/chatbotgo/common.env}"
@@ -74,11 +72,9 @@ Options:
   --no-build       기존 이미지(localhost/chat-bot-go-kakao-chatbotgo-bot:local)를 재사용
   --app-only       검증된 기존 postgres/schema를 유지하고 bot만 교체(--no-build 필수)
   --installed-app-only  기존 설치를 유지하며 앱을 교체(--no-build, 별도 후보 checkout)
-  --source-run-id=ID    차단한 구 Valkey primary의 40자리 소문자 hex run_id로 최초 상태 이관 승인
   --fresh-install      선행 상태가 없는 신규 DB에서만 최초 빈 설치 승인
   --infra-only     writer가 없는 호스트에서 postgres·인증까지만 준비(bot은 mask 유지)
   --resume-activation ID  현재 boot의 성공한 migration invocation으로 차단된 bot만 기동(--no-build 필수)
-  --pg-major-upgrade  PostgreSQL 18 클러스터를 새 볼륨의 19 클러스터로 dump/restore하고 지문이 같을 때만 설치를 확정
   --no-cache       layer cache 없이 이미지 재빌드
   --follow-logs    배포 성공 후 bot journal follow
   -h, --help       도움말
@@ -392,13 +388,9 @@ while (($# > 0)); do
     --app-only) APP_ONLY=1 ;;
     --installed-app-only) INSTALLED_APP_ONLY=1 ;;
     --infra-only) INFRA_ONLY=1 ;;
-    --pg-major-upgrade) PG_MAJOR_UPGRADE=1 ;;
     --fresh-install)
       [[ -z $CUTOVER_SOURCE ]] || exit 1
       CUTOVER_SOURCE=fresh ;;
-    --source-run-id=*)
-      [[ -z $CUTOVER_SOURCE && ${1#*=} =~ ^[0-9a-f]{40}$ ]] || exit 1
-      CUTOVER_SOURCE=${1#*=} ;;
     --resume-activation)
       if [[ -n "$RESUME_ACTIVATION" || ! "${2:-}" =~ ^[0-9a-f]{32}$ ]]; then
         echo "[chatbotgo-redeploy] --resume-activation requires one lowercase hex32 migration invocation ID" >&2
@@ -426,16 +418,12 @@ if (( APP_ONLY == 1 )) && (( BUILD_IMAGE == 1 || BUILD_NO_CACHE == 1 || INFRA_ON
   echo "[chatbotgo-redeploy] --app-only requires --no-build and cannot be combined with --infra-only" >&2
   exit 1
 fi
-if (( PG_MAJOR_UPGRADE )) && { (( APP_ONLY || INSTALLED_APP_ONLY || INFRA_ONLY )) || [[ -n "$RESUME_ACTIVATION" ]]; }; then
-  echo "[chatbotgo-redeploy] --pg-major-upgrade cannot be combined with app-only, installed-app, infra-only or resume modes" >&2
-  exit 1
-fi
 if [[ -n "$RESUME_ACTIVATION" ]] && (( BUILD_IMAGE || BUILD_NO_CACHE || APP_ONLY || INFRA_ONLY || FOLLOW_LOGS )); then
   echo "[chatbotgo-redeploy] --resume-activation can only be used with --no-build" >&2
   exit 1
 fi
-if [[ -n $CUTOVER_SOURCE ]] && { (( APP_ONLY || INFRA_ONLY )) || [[ -n $RESUME_ACTIVATION || ( $INSTALLED_APP_ONLY == 1 && $CUTOVER_SOURCE == fresh ) ]]; }; then
-  echo '[chatbotgo-redeploy] 이 모드에서는 Valkey 원본을 지정할 수 없습니다.' >&2
+if [[ -n $CUTOVER_SOURCE ]] && { (( APP_ONLY || INFRA_ONLY || INSTALLED_APP_ONLY )) || [[ -n $RESUME_ACTIVATION ]]; }; then
+  echo '[chatbotgo-redeploy] 이 모드에서는 --fresh-install을 쓸 수 없습니다.' >&2
   exit 1
 fi
 
@@ -470,14 +458,7 @@ if [[ -e "$CHATBOTGO_STATE_DIR/installed-app.pending" || -L "$CHATBOTGO_STATE_DI
   exit 1
 fi
 if [[ -e "$CHATBOTGO_STATE_DIR/valkey-import.pending" || -L "$CHATBOTGO_STATE_DIR/valkey-import.pending" ]]; then
-  echo '[chatbotgo-redeploy] 미해결 이관입니다. 원본·영수증·writer 차단 상태를 확인하기 전에는 재시도하지 마십시오.' >&2
-  exit 1
-fi
-if [[ -e "$CHATBOTGO_STATE_DIR/.pg-major.pending" || -L "$CHATBOTGO_STATE_DIR/.pg-major.pending" ]]; then
-  echo "[chatbotgo-redeploy] unresolved PostgreSQL major upgrade recorded in $CHATBOTGO_STATE_DIR/.pg-major.pending; inspect it before any deployment" >&2
-  exit 1
-fi
-if [[ $CUTOVER_SOURCE =~ ^[0-9a-f]{40}$ ]] && ! require_chatbotgo_valkey_stage_tool; then
+  echo '[chatbotgo-redeploy] 미해결 상태 초기화입니다. 영수증·writer 차단 상태를 확인하기 전에는 재시도하지 마십시오.' >&2
   exit 1
 fi
 
@@ -596,16 +577,10 @@ if (( APP_ONLY == 1 )); then
   require_unchanged_chatbotgo_infra
   require_chatbotgo_cutover_receipt
 else
-  require_chatbotgo_writer_stopped_while_pooler_serves
   log_step "checking PostgreSQL image transition"
   bind_verified_postgres_candidate
-  if (( PG_MAJOR_UPGRADE )); then
-    . "$ROOT_DIR/scripts/lib/chatbotgo-pg-major.sh"
-    chatbotgo_pg_major_preflight
-  else
-    require_chatbotgo_postgres_volume
-    guard_postgres_image_transition
-  fi
+  require_chatbotgo_postgres_volume
+  guard_postgres_image_transition
   CHATBOTGO_POSTGRES_CONFIG_DIGEST="$(chatbotgo_postgres_config_digest)"
 fi
 
@@ -633,11 +608,7 @@ reload_chatbotgo_quadlet_units
 
 run_chatbotgo_candidate_preflights
 
-if (( PG_MAJOR_UPGRADE )); then
-  chatbotgo_pg_major_begin
-else
-  commit_chatbotgo_install
-fi
+commit_chatbotgo_install
 log_step "stopping chatbotgo before application replacement"
 touch -- "$CHATBOTGO_ACTIVATION_PENDING_FILE"
 stop_chatbotgo_writer
@@ -648,18 +619,10 @@ if (( INFRA_ONLY == 0 )); then
 fi
 
 if (( APP_ONLY == 0 )); then
-  retire_chatbotgo_pgbouncer
-  if (( PG_MAJOR_UPGRADE )); then chatbotgo_pg_major_export; fi
   log_step "applying PostgreSQL configuration"
   store_chatbotgo_postgres_secrets
   ensure_chatbotgo_postgres
   reconcile_postgres_roles
-  if (( PG_MAJOR_UPGRADE )); then
-    chatbotgo_pg_major_restore
-    reconcile_postgres_roles
-    commit_chatbotgo_install
-    chatbotgo_pg_major_finish
-  fi
   preserve_previous_chatbotgo_install
 fi
 verify_postgres_runtime_role

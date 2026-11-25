@@ -9,7 +9,6 @@ DB_TEST_OWNER_TOKEN=""
 DB_TEST_SENSITIVE_DIR=""
 DB_TEST_ENV_FILE=""
 DB_TEST_LABEL_FILE=""
-EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP="${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP:-false}"
 
 cleanup_ephemeral_postgres() {
   if [[ -n "${DB_TEST_CONTAINER}" ]]; then
@@ -32,7 +31,7 @@ cleanup_ephemeral_postgres() {
     rmdir -- "${DB_TEST_SENSITIVE_DIR}" 2>/dev/null || true
     DB_TEST_SENSITIVE_DIR=""
   fi
-  unset TEST_DATABASE_URL TEST_DATABASE_OWNER_TOKEN TWENTYQ_TEST_PG TWENTYQ_E2E_TARGET_VERIFIED TWENTYQ_E2E_DATABASE_NAME
+  unset TEST_DATABASE_URL TEST_DATABASE_OWNER_TOKEN
   if [[ -n "${EPHEMERAL_POSTGRES_EXTRA_CLEANUP:-}" ]]; then
     "${EPHEMERAL_POSTGRES_EXTRA_CLEANUP}"
   fi
@@ -113,11 +112,6 @@ launch_ephemeral_postgres() {
       'com.park285.ci.ephemeral-postgres-owned=true' \
       'io.iris.observability.logs=exclude' \
       "com.park285.ci.ephemeral-postgres-owner-token=${DB_TEST_OWNER_TOKEN}" >"${DB_TEST_LABEL_FILE}"
-    if [[ "${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP}" == true ]]; then
-      printf '%s\n' \
-        'com.park285.twentyq.e2e-owned=true' \
-        "com.park285.twentyq.e2e-owner-token=${DB_TEST_OWNER_TOKEN}" >>"${DB_TEST_LABEL_FILE}"
-    fi
   )
   chmod 600 "${DB_TEST_ENV_FILE}" "${DB_TEST_LABEL_FILE}"
 
@@ -186,24 +180,8 @@ ${DB_TEST_OWNER_TOKEN}
 COMMIT;
 SQL
 
-  if [[ "${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP}" == true ]]; then
-    podman exec -i "${DB_TEST_CONTAINER}" psql -q -v ON_ERROR_STOP=1 -U postgres -d "${DB_TEST_DATABASE}" <<SQL
-BEGIN;
-CREATE TABLE twentyq_e2e_sentinel(name text PRIMARY KEY, identity text NOT NULL);
-COPY twentyq_e2e_sentinel(name, identity) FROM STDIN;
-owned-test-target	${DB_TEST_OWNER_TOKEN}
-\.
-COMMIT;
-SQL
-  fi
-
   export TEST_DATABASE_URL="postgres://postgres:${DB_TEST_PASSWORD}@127.0.0.1:${DB_TEST_HOST_PORT}/${DB_TEST_DATABASE}?sslmode=disable"
   export TEST_DATABASE_OWNER_TOKEN="${DB_TEST_OWNER_TOKEN}"
-  if [[ "${EPHEMERAL_POSTGRES_TWENTYQ_OWNERSHIP}" == true ]]; then
-    export TWENTYQ_TEST_PG="${DB_TEST_CONTAINER}"
-    export TWENTYQ_E2E_TARGET_VERIFIED="${DB_TEST_OWNER_TOKEN}"
-    export TWENTYQ_E2E_DATABASE_NAME="${DB_TEST_DATABASE}"
-  fi
 
   if [[ "${restore_xtrace}" == true ]]; then
     set -x
