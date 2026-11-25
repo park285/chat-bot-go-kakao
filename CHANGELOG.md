@@ -7,6 +7,7 @@
 ## 미출시
 
 - **PostgreSQL 코드 규칙:** 운영 SQL을 모두 `shared-go/postgres` v1.0.4의 `pgxdb.Statement`로 읽고 `pgxdb.Exec`·`Query`·`QueryRow`·`Queue`로 실행합니다. 원시 SQL 문자열을 받던 지역 인터페이스는 `pgxdb.Querier`로 바꿨으며 실행하는 SQL은 바뀌지 않습니다. 스택 ast-grep 규칙 `go-postgres-conventions.yml` 대신 golangci-lint forbidigo가 pgx·pgxpool의 SQL 직접 실행, `BeginFunc`, 트랜잭션 직접 `Rollback`, `pgxpool.New`를 거부합니다. 실행 시점에 SQL이 정해지는 migration 파일 본문·요구 조건 실행, `SET CONSTRAINTS` 복원, cutover 테이블 잠금과 shared-go dbmigrate 세션 설정 콜백만 줄 단위 `nolint`로 둡니다.
+- **형식 검증 동기화:** `WebhookInbox` 모델의 동기화 커밋을 `5179c5e36`과 `shared-go/postgres` v1.0.4로 옮겼습니다. 모델은 바뀌지 않았고, 정상 모델 통과와 순서 비교를 되돌린 복사본의 위반을 다시 확인했습니다.
 
 ## r1.0.2 - 2026-11-25
 
