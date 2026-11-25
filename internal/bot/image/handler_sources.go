@@ -8,8 +8,8 @@ import (
 	"net"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v5/iris"
-	"github.com/park285/iris-client-go/v5/webhook"
+	iris "github.com/park285/iris-client-go/v6/iris"
+	"github.com/park285/iris-client-go/v6/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"

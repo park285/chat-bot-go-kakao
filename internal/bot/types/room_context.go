@@ -3,7 +3,7 @@ package types
 import (
 	"strings"
 
-	"github.com/park285/iris-client-go/v5/webhook"
+	"github.com/park285/iris-client-go/v6/webhook"
 )
 
 func IsOpenChatContext(meta *MessageContext) bool {
