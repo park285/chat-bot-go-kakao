@@ -12,11 +12,14 @@ import (
 const (
 	chatbotgoDatabaseURLEnvKey = "DATABASE_URL"
 	valkeyURLEnvKey            = "VALKEY_URL"
-	legacyValkeyFilePath       = "/run/chatbotgo/secrets/valkey-app-password"
+	wrongValkeyFilePath        = "/run/chatbotgo/secrets/valkey-other-password"
 	valkeyDataFilePath         = "/run/chatbotgo/secrets/valkey-cache-password"
 )
 
-const valkeyCacheAccount = "chatbotgo-cache"
+const (
+	valkeyCacheAccount = "chatbotgo-cache"
+	wrongValkeyAccount = "chatbotgo-other"
+)
 
 func TestChatbotgoRuntimeEnvLibAcceptsValidFixtures(t *testing.T) {
 	valid := writeChatbotgoEnvFixture(t, map[string]string{
@@ -62,7 +65,7 @@ func TestChatbotgoRuntimeEnvLibRejectsInvalidFixtures(t *testing.T) {
 		},
 		{
 			name: "host docker internal valkey",
-			content: "DATABASE_URL=postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot\n" +
+			content: "DATABASE_URL=postgres://chatbot_runtime@postgres:5432/chatbot\n" +
 				"VALKEY_URL=rediss://host.docker.internal:16380/0\nVALKEY_USERNAME=" + valkeyCacheAccount + "\nVALKEY_PASSWORD_FILE=" + valkeyDataFilePath + "\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n",
 			script: "require_runtime_infra_endpoints %s",
 		},
@@ -226,7 +229,6 @@ func assertMigrationEndpointRejectsInvalidURLs(t *testing.T) {
 		"fragment":               "postgres://migrator@postgres:5432/chatbotgo#ignored",
 		"wrong port":             "postgres://migrator@postgres:15432/chatbotgo",
 		"wrong scheme":           "https://migrator@postgres:5432/chatbotgo",
-		"retired pooler":         "postgres://migrator@chatbotgo-pgbouncer:6432/chatbot",
 	}
 	for name, migrationURL := range invalidURLs {
 		t.Run(name, func(t *testing.T) {
@@ -320,7 +322,6 @@ func TestChatbotgoRuntimeEnvLibRequiresCentralEndpoints(t *testing.T) {
 		wantError bool
 	}{
 		{name: "authenticated direct TLS endpoint"},
-		{name: "retired pooler rejected", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@chatbotgo-pgbouncer:6432/chatbot"}, wantError: true},
 		{name: "runtime port override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:6432/chatbot"}, wantError: true},
 		{name: "runtime host query override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot?host=evil.example"}, wantError: true},
 		{name: "runtime encoded query override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot?%68ost=evil.example"}, wantError: true},
@@ -330,9 +331,8 @@ func TestChatbotgoRuntimeEnvLibRequiresCentralEndpoints(t *testing.T) {
 		{name: "wrong database", override: map[string]string{valkeyURLEnvKey: "rediss://100.100.1.8:16380/1"}, wantError: true},
 		{name: "mixed discovery", override: map[string]string{"VALKEY_SENTINEL_ADDRS": "100.100.1.3:26379"}, wantError: true},
 		{name: "missing CA", override: map[string]string{"VALKEY_TLS_CA_FILE": ""}, wantError: true},
-		{name: "old writer", override: map[string]string{"VALKEY_USERNAME": "chatbotgo"}, wantError: true},
-		{name: "import credentials", override: map[string]string{"VALKEY_USERNAME": "chatbotgo-import"}, wantError: true},
-		{name: "old password", override: map[string]string{"VALKEY_PASSWORD_FILE": legacyValkeyFilePath}, wantError: true},
+		{name: "wrong account", override: map[string]string{"VALKEY_USERNAME": wrongValkeyAccount}, wantError: true},
+		{name: "wrong credential file", override: map[string]string{"VALKEY_PASSWORD_FILE": wrongValkeyFilePath}, wantError: true},
 		{name: "ambiguous endpoint", override: map[string]string{"VALKEY_URL_FILE": "/run/chatbotgo/secrets/old-url"}, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

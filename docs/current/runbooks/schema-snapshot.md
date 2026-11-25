@@ -40,14 +40,12 @@ Scope: ChatBotGo migration 결과 스키마의 스냅샷 비교, 적용된 migra
 - view·materialized view 정의문
 
 grant는 golden 밖이므로 migration이 정한 함수 EXECUTE 계약은 별도 DB 테스트가 고정합니다.
-`0042_revoke_public_session_binding_execute.sql`은 `bind_explicit_session_thread(text,text,text,text)`,
-`bind_session_thread(text,text,text,text)`, `bind_session_thread_internal(text,text,text,text,boolean,timestamptz)`의
-PUBLIC EXECUTE만 회수합니다. 0051은 `bind_session_thread_internal`을 `(text,text,text,text,timestamptz)`로 다시 만들고
-같은 migration에서 PUBLIC EXECUTE를 회수합니다. 세 함수의 EXECUTE는 함수 소유자(migrator)와 runtime의 명시 grant만 남고,
-`TestSessionBindingExecuteMigrationRevokesOnlyPublic`이 운영과 같은 소유·grant 형태에서 소유 migrator 적용과
-재실행, runtime의 `bind_explicit_session_thread` 호출 성공, 모니터형 비앱 role의 세 함수 호출 거부(`42501`)를
-확인합니다. 전역 default privilege는 바꾸지 않았으므로 이후 migration이 새로 만드는 함수는 다시 PUBLIC
-EXECUTE를 가집니다. 앱 전용 함수를 추가하거나 `DROP` 후 재생성하면 같은 migration에서 PUBLIC EXECUTE를
+`bind_explicit_session_thread(text,text,text,text)`, `bind_session_thread(text,text,text,text)`,
+`bind_session_thread_internal(text,text,text,text,timestamptz)`에는 PUBLIC EXECUTE가 없고 함수 소유자(migrator)와
+runtime의 명시 grant만 남습니다. `TestSessionBindingFunctionsExecuteOnlyForOwnerAndRuntime`이 현재 schema에 운영과 같은
+소유·grant를 주고 runtime의 `bind_explicit_session_thread` 호출 성공과 모니터형 비앱 role의 세 함수 호출
+거부(`42501`)를 확인합니다. 전역 default privilege는 바꾸지 않았으므로 이후 migration이 새로 만드는 함수는 다시
+PUBLIC EXECUTE를 가집니다. 앱 전용 함수를 추가하거나 `DROP` 후 재생성하면 같은 migration에서 PUBLIC EXECUTE를
 회수하고 이 테스트의 함수 목록을 넓힙니다. `CREATE OR REPLACE`는 기존 ACL을 유지합니다.
 
 정렬은 `COLLATE "C"`로 고정합니다. 정의 안의 역슬래시·개행·CR·탭·FF·VT는 `\\`, `\n`, `\r`, `\t`, `\f`, `\v`로
@@ -75,7 +73,6 @@ EXECUTE를 가집니다. 앱 전용 함수를 추가하거나 `DROP` 후 재생�
 DB_TESTS_ONLY=true DB_TEST_PKGS='./cmd/db-migrate ./internal/storage/dbmigrate ./internal/platform/analytics ./scripts' bash scripts/ci/pre-push-gate.sh
 bash scripts/verify/chatbotgo-lineage.sh
 scripts/verify/chatbotgo-runtime.sh preference
-scripts/verify/chatbotgo-runtime.sh --released-db preference
 ```
 
 첫 명령에서 역사 회귀만 고정한 Git commit을 읽습니다. 둘째 명령은 로컬 PG19 이미지와 `v12.0.1`의 실제 migrator 이미지 `3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2`를 사용합니다(arm64 실행 지원 필요). pull·운영 DSN 없이 전용 network namespace에 설치하고, 종료 시 `/tmp/chatbotgo-lineage.*`에 catalog·ACL·seed/sequence 결과, 변경 전후 dump, 로그와 종료 코드를 남깁니다. 신규 설치의 schema 영수증은 `0055`–`0060`, 구 계보는 원래 52개와 `0056`–`0060`입니다. 기존 행·영수증은 그대로 보존하며, schema 완료와 `chatbot_valkey_cutover`의 업무 데이터 이관 완료를 구분합니다. `bind_session_thread_internal`과 `check_chatbot_inbox_resolution`의 두 계보별 본문 digest는 의도적으로 다릅니다. 기존 함수를 바꾸거나 본문을 정규화해 비교하지 않습니다.

@@ -71,7 +71,7 @@ require_chatbotgo_postgres_volume() {
   podman volume exists "$CHATBOTGO_POSTGRES_VOLUME" || status=$?
   case "$status" in
     0) return 0 ;;
-    1) echo "[chatbotgo-redeploy] existing installation has no ${CHATBOTGO_POSTGRES_VOLUME} volume; an empty cluster would replace its data. Use --pg-major-upgrade" >&2 ;;
+    1) echo "[chatbotgo-redeploy] existing installation has no ${CHATBOTGO_POSTGRES_VOLUME} volume; an empty cluster would replace its data" >&2 ;;
     *) echo "[chatbotgo-redeploy] cannot confirm PostgreSQL volume ${CHATBOTGO_POSTGRES_VOLUME}; refusing redeploy" >&2 ;;
   esac
   return 1
@@ -100,7 +100,7 @@ guard_postgres_image_transition() {
   fi
 
   echo "[chatbotgo-redeploy] postgres image transition pending: running=${current}, target=${POSTGRES_IMAGE_ID}" >&2
-  echo "[chatbotgo-redeploy] refusing to recreate postgres; verify the data volume matches the target version, then re-run with ALLOW_PG_IMAGE_SWAP=1 (major upgrades use --pg-major-upgrade)" >&2
+  echo "[chatbotgo-redeploy] refusing to recreate postgres; verify the data volume matches the target version, then re-run with ALLOW_PG_IMAGE_SWAP=1" >&2
   return 1
 }
 

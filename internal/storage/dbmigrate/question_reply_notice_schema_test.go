@@ -8,48 +8,12 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
 )
 
-//nolint:gocyclo,maintidx,wsl_v5 // legacy migration, constraints, verifier mutation을 한 disposable DB에서 검증한다.
-func TestQuestionReplyNoticeMigrationRepairsLegacySchemaAndEnforcesNoEffects(t *testing.T) {
+//nolint:gocyclo,maintidx,wsl_v5 // notice 제약과 검증기 변형을 한 disposable DB에서 검증한다.
+func TestQuestionReplyNoticeSchemaEnforcesNoEffects(t *testing.T) {
 	dsn := dbtest.RequireDSN(t)
 	db, pool := newTempDBAndPool(t, dsn)
 	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
 		t.Fatalf("Apply() error = %v", err)
-	}
-
-	if _, err := db.Exec(t.Context(), `
-		ALTER TABLE question_reply_outbox DROP COLUMN reply_kind CASCADE;
-		INSERT INTO question_reply_outbox (
-			canonical_message_id, user_id, room_id, thread_id, thread_scope,
-			client_request_id, reply_text, storage_text,
-			input_tokens, output_tokens, total_tokens, cached_input_tokens,
-			reasoning_output_tokens, model
-		) VALUES (
-			'message:legacy-answer-kind', 'legacy-user', 'legacy-room', '', 0,
-			'legacy-request', 'legacy answer', '', 0, 0, 0, 0, 0, ''
-		)`); err != nil {
-		t.Fatalf("install legacy 24-column fixture: %v", err)
-	}
-	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "exact payload") {
-		t.Fatalf("VerifyRequiredSchema() legacy schema error = %v, want exact payload failure", err)
-	}
-
-	migration := readMigrationSQL(t, "0039_question_reply_notice_kind.sql")
-	if _, err := db.Exec(t.Context(), migration); err != nil {
-		t.Fatalf("apply notice migration: %v", err)
-	}
-	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), pool); err != nil {
-		t.Fatalf("VerifyRequiredSchema() after notice migration = %v", err)
-	}
-
-	var legacyKind string
-	if err := db.QueryRow(t.Context(), `
-		SELECT reply_kind
-		FROM question_reply_outbox
-		WHERE canonical_message_id = 'message:legacy-answer-kind'`).Scan(&legacyKind); err != nil {
-		t.Fatalf("read legacy reply kind: %v", err)
-	}
-	if legacyKind != "answer" {
-		t.Fatalf("legacy reply kind = %q, want answer", legacyKind)
 	}
 
 	if _, err := db.Exec(t.Context(), `

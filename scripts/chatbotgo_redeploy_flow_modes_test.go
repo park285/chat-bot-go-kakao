@@ -211,46 +211,6 @@ type installedFlowCase struct {
 	unknown     bool
 }
 
-func TestChatbotgoInstalledAppImportsLegacyState(t *testing.T) {
-	t.Parallel()
-
-	for _, outcome := range []string{"ok", "failed", "unknown", "missing-receipt"} {
-		t.Run(outcome, func(t *testing.T) {
-			t.Parallel()
-
-			f := newChatbotgoInstalledFixture(t)
-			if err := os.Remove(filepath.Join(f.fakeState, "cutover-receipt")); err != nil {
-				t.Fatal(err)
-			}
-
-			args := []string{chatbotgoFlowNoBuild, chatbotgoFlowInstalledAppOnly, "--source-run-id=" + chatbotgoSourceRunID}
-			out, err := f.deployWith(t, args, "FAKE_IMPORT_RESULT="+outcome)
-			f.assertNoSecretExposure(t, out)
-
-			events := f.events(t)
-			assertChatbotgoFlowOrder(t, events, "head pre", "systemctl mask --now "+chatbotgoFlowBotService+" deployed=sha256:"+chatbotgoFlowOldImage,
-				"head post", "apply held schema", "head post", "import --source-run-id="+chatbotgoSourceRunID)
-			requireChatbotgoSourceRecordedBeforeImport(t, events, true)
-
-			if outcome == "ok" {
-				if err != nil || !f.exists("bot-active") || f.exists("bot-masked") {
-					t.Fatalf("이관 후 기동 실패: %v\n%s", err, out)
-				}
-
-				return
-			}
-
-			if err == nil || !f.exists("bot-masked") || f.exists("bot-active") || countChatbotgoFlowEvents(events, "systemctl unmask") != 0 {
-				t.Fatalf("미확정 이관 뒤 writer 차단 유실: %v\n%s", err, out)
-			}
-
-			if _, retryErr := f.deployWith(t, args); retryErr == nil || countChatbotgoFlowEvents(f.events(t), "podman run") != 0 {
-				t.Fatal("미확정 이관을 자동 재시도함")
-			}
-		})
-	}
-}
-
 func TestChatbotgoInstalledApp(t *testing.T) {
 	t.Parallel()
 
@@ -329,7 +289,7 @@ func (tc installedFlowCase) assertEffects(t *testing.T, f *chatbotgoFlowFixture,
 	}
 
 	for _, prefix := range []string{
-		"podman secret create", "systemctl stop chatbotgo-pgbouncer", "systemctl start chatbotgo-postgres",
+		"podman secret create", "systemctl start chatbotgo-postgres",
 		"systemctl restart", chatbotgoFlowMigrateStart,
 	} {
 		if countChatbotgoFlowEvents(events, prefix) != 0 {
@@ -629,125 +589,6 @@ func TestChatbotgoRedeployFlowRejectsRuntimePoolBudgetBeforeSideEffects(t *testi
 				countChatbotgoFlowEvents(events, "systemctl") != 0 || countChatbotgoFlowEvents(events, "podman secret") != 0 ||
 				!f.exists("bot-active") || readTempTextFile(t, f.stateFile) != stateBefore {
 				t.Fatalf("over-budget runtime pools reached the installation: err=%v\n%s\n%s", err, output, strings.Join(events, "\n"))
-			}
-		})
-	}
-}
-
-func TestChatbotgoRedeployFlowRetiresRunningPoolerBeforeCredentialReset(t *testing.T) {
-	t.Parallel()
-
-	f := newChatbotgoFlowFixture(t)
-	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
-	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "pgbouncer-active"), "", 0o600)
-
-	stateBefore := readTempTextFile(t, f.stateFile)
-	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
-
-	if err == nil || !strings.Contains(output, "systemctl mask --now chatbotgo-bot.service before switching bot.env") ||
-		countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 || !f.exists("bot-active") ||
-		!f.exists("pgbouncer-active") || readTempTextFile(t, f.stateFile) != stateBefore {
-		t.Fatalf("pooler-era bot kept running into the direct cutover: err=%v\n%s", err, output)
-	}
-
-	require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
-
-	output, err = f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
-	if err == nil || !strings.Contains(output, "systemctl mask --now chatbotgo-bot.service before switching bot.env") ||
-		countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 || readTempTextFile(t, f.stateFile) != stateBefore {
-		t.Fatalf("a stopped but unmasked pooler-era bot could restart on reboot into the direct cutover: err=%v\n%s", err, output)
-	}
-
-	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
-
-	output, err = f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_BOT_EXISTS_STATUS=125")
-	if err == nil || !strings.Contains(output, "cannot confirm chatbotgo-bot absence") ||
-		countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 || readTempTextFile(t, f.stateFile) != stateBefore {
-		t.Fatalf("an unconfirmed pooler-era bot container passed into the direct cutover: err=%v\n%s", err, output)
-	}
-
-	oldImage, newImage := "sha256:"+chatbotgoFlowOldImage, "sha256:"+chatbotgoFlowNewImage
-	events := f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
-
-	assertChatbotgoFlowOrder(t, events,
-		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+oldImage,
-		"systemctl stop chatbotgo-pgbouncer.service",
-		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
-		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
-		"systemctl start "+chatbotgoFlowBotService+" image="+newImage,
-	)
-
-	if f.exists("pgbouncer-active") {
-		t.Fatal("redeploy left the retired pooler running")
-	}
-}
-
-func TestChatbotgoRedeployFlowUnconfirmedPoolerStopDoesNotResetCredentials(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name string
-		env  string
-	}{
-		{name: "still_running", env: "FAKE_KEEP_POOLER=1"},
-		{name: "presence_unknown", env: "FAKE_POOLER_STOP_LOOKUP_ERROR=1"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			f := newChatbotgoFlowFixture(t)
-			f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
-			writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "pgbouncer-active"), "", 0o600)
-			require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
-			writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
-
-			output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, tc.env)
-			f.assertNoSecretExposure(t, output)
-
-			if err == nil || !f.exists("bot-masked") || f.exists("bot-active") ||
-				countChatbotgoFlowEvents(f.events(t), "podman exec chatbotgo-postgres") != 0 {
-				t.Fatalf("unconfirmed pooler stop reset credentials or restarted writer: err=%v\n%s", err, output)
-			}
-		})
-	}
-}
-
-func TestChatbotgoRedeployFlowRefusesPoolerEraWriterThatIsNotHeld(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name   string
-		pooler string
-		masked bool
-		env    []string
-	}{
-		{name: "runtime mask", pooler: "running", masked: true, env: []string{"FAKE_UNIT_FILE_STATE=masked-runtime"}},
-		{name: "remaining bot container", pooler: "running", masked: true, env: []string{"FAKE_BOT_EXISTS_STATUS=0"}},
-		{name: "installed but stopped pooler", pooler: "installed"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			f := newChatbotgoFlowFixture(t)
-			f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
-
-			if tc.pooler == "running" {
-				writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "pgbouncer-active"), "", 0o600)
-			} else {
-				writeChatbotgoFlowFile(t, filepath.Join(f.quadletDir, "chatbotgo-pgbouncer.container"), "[Container]\nImage=localhost/pooler:1\n", 0o600)
-			}
-
-			if tc.masked {
-				require.NoError(t, os.Remove(filepath.Join(f.fakeState, "bot-active")))
-				writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "bot-masked"), "", 0o600)
-			}
-
-			stateBefore := readTempTextFile(t, f.stateFile)
-			output, err := f.deploy(t, append([]string{"FAKE_BOT_ID=" + chatbotgoFlowNewImage}, tc.env...)...)
-
-			if err == nil || !strings.Contains(output, "systemctl mask --now chatbotgo-bot.service before switching bot.env") ||
-				countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 || readTempTextFile(t, f.stateFile) != stateBefore {
-				t.Fatalf("a pooler-era writer that can return passed into the direct cutover: err=%v\n%s", err, output)
 			}
 		})
 	}

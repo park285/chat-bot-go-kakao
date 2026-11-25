@@ -358,41 +358,6 @@ ensure_chatbotgo_postgres() {
   start_chatbotgo_service_healthy chatbotgo-postgres.service chatbotgo-postgres start
 }
 
-require_chatbotgo_writer_stopped_while_pooler_serves() {
-  local status=0
-
-  podman container exists chatbotgo-pgbouncer || status=$?
-  case "$status" in
-    0) ;;
-    1)
-      if ! systemctl is-active --quiet chatbotgo-pgbouncer.service &&
-        [[ ! -e "${CHATBOTGO_QUADLET_DIR}/chatbotgo-pgbouncer.container" ]]; then
-        return 0
-      fi ;;
-    *) echo "[chatbotgo-redeploy] cannot confirm whether the internal PgBouncer is still serving" >&2; return 1 ;;
-  esac
-  status=0
-  podman container exists chatbotgo-bot || status=$?
-  if (( status > 1 )); then
-    echo "[chatbotgo-redeploy] cannot confirm chatbotgo-bot absence (podman exit ${status})" >&2
-    return 1
-  fi
-  if ! require_chatbotgo_writer_absent; then
-    echo "[chatbotgo-redeploy] the internal PgBouncer generation is still installed and its bot is not held; run systemctl mask --now chatbotgo-bot.service before switching bot.env to postgres:5432 (a persistent mask, not --runtime, with no chatbotgo-bot container left) so neither a restart nor a reboot can meet the pooler-era HBA" >&2
-    return 1
-  fi
-}
-
-retire_chatbotgo_pgbouncer() {
-  if systemctl is-active --quiet chatbotgo-pgbouncer.service; then
-    systemctl stop chatbotgo-pgbouncer.service
-  fi
-  if ! require_chatbotgo_container_stopped chatbotgo-pgbouncer; then
-    echo "[chatbotgo-redeploy] retired PgBouncer stop is unconfirmed; refusing to reset SCRAM credentials" >&2
-    return 1
-  fi
-}
-
 require_chatbotgo_container_stopped() {
   local container="$1" status
 

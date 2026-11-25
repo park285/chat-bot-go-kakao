@@ -114,7 +114,7 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 	for _, rel := range []string{
 		"deploy", "scripts/chatbotgo-redeploy.sh", "scripts/db", "scripts/init-db", "internal/storage/dbmigrate/queries",
 		"scripts/lib/chatbotgo-image-candidate.sh", "scripts/lib/chatbotgo-quadlet.sh", "scripts/lib/chatbotgo-resume-activation.sh",
-		"scripts/lib/chatbotgo-pg-major.sh", "scripts/lib/chatbotgo-installed-probe.sh", "scripts/lib/chatbotgo-valkey-cutover.sh",
+		"scripts/lib/chatbotgo-installed-probe.sh", "scripts/lib/chatbotgo-valkey-cutover.sh",
 	} {
 		writeChatbotgoFlowSymlink(t, filepath.Join(repo, rel), filepath.Join(root, rel))
 	}
@@ -666,27 +666,23 @@ func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
 	t.Parallel()
 
 	const (
-		pendingLegacy  = "pending_legacy"
-		selectedSource = "--source-run-id=" + chatbotgoSourceRunID
+		freshInstall = "--fresh-install"
+		pendingFresh = "pending_fresh"
 	)
 
 	for _, tc := range []struct {
 		name, pending, arg, result string
 		start, attempted           bool
 	}{
-		{"fresh-without-selection", "pending_fresh", "", "ok", false, false},
-		{"legacy-as-fresh", pendingLegacy, "--fresh-install", "ok", false, false},
-		{"wrong-completed-source", "imported:" + strings.Repeat("a", 40), selectedSource, "ok", false, false},
-		{"legacy-import", pendingLegacy, selectedSource, "ok", true, true},
-		{"missing-receipt", pendingLegacy, selectedSource, "missing-receipt", false, true},
-		{"unknown-commit", pendingLegacy, selectedSource, "unknown", false, true},
-		{"completed-source-again", "imported:" + chatbotgoSourceRunID, selectedSource, "ok", false, false},
-		{"old-actor-present", pendingLegacy, selectedSource, "old-actor", false, false},
-		{"source-changed-after-commit", pendingLegacy, selectedSource, "source-drift", false, true},
-		{"destination-changed-after-commit", pendingLegacy, selectedSource, "target-drift", false, true},
-		{"writer-returned-after-commit", pendingLegacy, selectedSource, "writer-returned", false, true},
-		{"source-not-recorded", pendingLegacy, selectedSource, "record-refused", false, false},
-		{"stage-tool-replaced-before-record", pendingLegacy, selectedSource, "stage-swapped", false, false},
+		{"fresh-without-selection", pendingFresh, "", "ok", false, false},
+		{"legacy-as-fresh", "pending_legacy", freshInstall, "ok", false, false},
+		{"imported-receipt", "imported:" + chatbotgoSourceRunID, "", "ok", true, false},
+		{"fresh-receipt", "fresh", "", "ok", true, false},
+		{"completed-as-fresh", "fresh", freshInstall, "ok", false, false},
+		{"fresh-install", pendingFresh, freshInstall, "ok", true, true},
+		{"missing-receipt", pendingFresh, freshInstall, "missing-receipt", false, true},
+		{"unknown-commit", pendingFresh, freshInstall, "unknown", false, true},
+		{"writer-returned-after-commit", pendingFresh, freshInstall, "writer-returned", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -705,87 +701,19 @@ func TestChatbotgoRedeployCutoverDisposition(t *testing.T) {
 			events := f.events(t)
 			if (err == nil) != tc.start || f.exists("bot-active") != tc.start || f.exists("bot-masked") == tc.start ||
 				(countChatbotgoFlowEvents(events, "import ") == 1) != tc.attempted {
-				t.Fatalf("이관 또는 writer 기동 결과 불일치: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
+				t.Fatalf("초기화 또는 writer 기동 결과 불일치: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
 			}
-
-			requireChatbotgoSourceRecordedBeforeImport(t, events, tc.pending == pendingLegacy && tc.arg == selectedSource && tc.result != "stage-swapped")
 
 			if !tc.start && tc.attempted {
 				if _, retryErr := f.deployWith(t, args, env...); retryErr == nil || countChatbotgoFlowEvents(f.events(t), chatbotgoFlowMigrateStart) != 0 {
-					t.Fatal("미해결 이관 뒤 migration을 재시도함")
+					t.Fatal("미해결 초기화 뒤 migration을 재시도함")
 				}
 			}
 
 			if !tc.attempted {
 				if _, statErr := os.Stat(filepath.Join(filepath.Dir(f.stateFile), "valkey-import.pending")); !os.IsNotExist(statErr) {
-					t.Fatalf("이관을 시작하지 않은 실패가 미해결 표식을 남김: %v", statErr)
+					t.Fatalf("초기화를 시작하지 않은 실패가 미해결 표식을 남김: %v", statErr)
 				}
-			}
-		})
-	}
-}
-
-func requireChatbotgoSourceRecordedBeforeImport(t *testing.T, events []string, recorded bool) {
-	t.Helper()
-
-	at := slices.Index(events, "record-source "+chatbotgoSourceRunID)
-	imported := slices.IndexFunc(events, func(event string) bool { return strings.HasPrefix(event, "import ") })
-
-	if (at >= 0) != recorded || countChatbotgoFlowEvents(events, "record-source ") > 1 || (recorded && imported >= 0 && at > imported) {
-		t.Fatalf("이관 원본 세대를 이관기 실행 전에 한 번 기록하지 않음\n%s", strings.Join(events, "\n"))
-	}
-
-	firstMask := slices.IndexFunc(events, func(event string) bool { return strings.HasPrefix(event, "systemctl mask") })
-	trusted := slices.Index(events, "stage-tool-trusted")
-	contract := slices.Index(events, "stage-tool-contract")
-
-	if recorded && (at < 2 || events[at-2] != "stage-tool-trusted" || events[at-1] != "stage-tool-contract" ||
-		trusted < 0 || contract < trusted || (firstMask >= 0 && contract > firstMask)) {
-		t.Fatalf("writer 정지 전과 기록 직전에 단계 도구의 root 소유 경로와 target-id 계약을 확인하지 않음\n%s", strings.Join(events, "\n"))
-	}
-}
-
-func TestChatbotgoStageToolPathMustBeRootOwnedAndUnshared(t *testing.T) {
-	t.Parallel()
-
-	userFile := filepath.Join(t.TempDir(), "stage.py")
-	if err := os.WriteFile(userFile, []byte("print()\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	cases := map[string]bool{userFile: false, "/usr/bin/env": true, "/usr/bin": false}
-
-	if info, err := os.Lstat("/bin"); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		cases["/bin/sh"] = false
-	}
-
-	library := filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-valkey-cutover.sh")
-
-	for path, trusted := range cases {
-		cmd := exec.CommandContext(t.Context(), "bash", "-c", `. "$1"; chatbotgo_root_exec_path_trusted "$2"`, "trust", library, path) //nolint:gosec // 테스트는 저장소의 고정 라이브러리와 고정 경로 목록만 실행한다.
-		if out, err := cmd.CombinedOutput(); (err == nil) != trusted {
-			t.Errorf("%s: trusted=%v, err=%v\n%s", path, trusted, err, out)
-		}
-	}
-}
-
-func TestChatbotgoRedeployRefusesUntrustedStageToolBeforeStoppingWriter(t *testing.T) {
-	t.Parallel()
-
-	for result, contractChecks := range map[string]int{"stage-untrusted": 0, "stage-old": 1, "stage-other-contract": 1, "stage-previous-contract": 1} {
-		t.Run(result, func(t *testing.T) {
-			t.Parallel()
-
-			f := newChatbotgoFlowFixture(t)
-			args := []string{chatbotgoFlowNoBuild, "--source-run-id=" + chatbotgoSourceRunID}
-			out, err := f.deployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_INITIAL_RECEIPT=pending_legacy", "FAKE_IMPORT_RESULT="+result)
-			f.assertNoSecretExposure(t, out)
-
-			events := f.events(t)
-			if err == nil || f.exists("bot-masked") || countChatbotgoFlowEvents(events, "stage-tool-trusted") != 1 ||
-				countChatbotgoFlowEvents(events, "stage-tool-contract") != contractChecks ||
-				countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 {
-				t.Fatalf("검증되지 않은 단계 도구로 writer를 정지하거나 배포를 진행함: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
 			}
 		})
 	}

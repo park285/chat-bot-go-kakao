@@ -3,34 +3,6 @@ package scripts
 const chatbotgoFlowFakePython = `#!/usr/bin/env bash
 set -euo pipefail
 s="$FAKE_STATE"
-if [[ $* == '-I -S - /opt/iris-stack/valkey-ha/stage.py' ]]; then
-  cat >/dev/null
-  printf 'stage-tool-trusted\n' >>"$s/events"
-  [[ ${FAKE_IMPORT_RESULT:-ok} != stage-untrusted ]]
-  exit
-fi
-if [[ $* == '-I /opt/iris-stack/valkey-ha/stage.py --contract' ]]; then
-  printf 'stage-tool-contract\n' >>"$s/events"
-  case ${FAKE_IMPORT_RESULT:-ok} in
-    stage-old) printf 'stage.py: error: unrecognized arguments: --contract\n' >&2; exit 2 ;;
-    stage-other-contract) printf 'record-source-confirmed-commit-0\n' ;;
-    stage-previous-contract) printf 'record-source-confirmed-commit-1\n' ;;
-    *) printf 'record-source-confirmed-commit-2\n' ;;
-  esac
-  exit
-fi
-if [[ ${1:-} == -I && ${2:-} == /opt/iris-stack/valkey-ha/stage.py ]]; then
-  if [[ ${FAKE_IMPORT_RESULT:-ok} =~ ^stage-(swapped|previous-contract)$ && $* == *--require-contract=* ]]; then
-    printf 'stage.py: error: unrecognized arguments: %s\n' "${*: -1}" >&2
-    exit 2
-  fi
-  [[ $3 == record-source && $4 == chatbotgo && $5 == --source-run-id=* && $6 == --target-id=11111111-1111-4111-8111-111111111111 ]]
-  [[ ${FAKE_IMPORT_RESULT:-ok} == stage-swapped || ($# == 7 && $7 == --require-contract=record-source-confirmed-commit-2) ]]
-  [[ $(<"$s/cutover-receipt") == pending_legacy && -e $s/bot-masked && ! -e $s/bot-active ]]
-  printf 'record-source %s\n' "${5#--source-run-id=}" >>"$s/events"
-  [[ ${FAKE_IMPORT_RESULT:-ok} != record-refused ]]
-  exit
-fi
 exec /usr/bin/python3 "$@"
 `
 
@@ -72,31 +44,19 @@ case "$1" in
   is-active)
     case "$unit" in
       chatbotgo-postgres.service) [[ -e "$s/postgres-active" ]] ;;
-      chatbotgo-pgbouncer.service) [[ -e "$s/pgbouncer-active" ]] ;;
       chatbotgo-bot.service) [[ -e "$s/bot-active" ]] ;;
       admin-dashboard-ingress-firewall.service) [[ -e "$s/postgres-active" ]] ;;
       chatbotgo-network.service) [[ -e "$s/postgres-active" ]] ;;
       *) exit 1 ;;
     esac ;;
   stop)
-    if [[ "$unit" == chatbotgo-postgres.service ]]; then
-      record "systemctl stop $unit"
-      if [[ -n "${FAKE_FAIL_POSTGRES_STOP:-}" ]]; then exit 1; fi
-      rm -f "$s/postgres-active"
-      exit 0
-    fi
-    [[ "$unit" == chatbotgo-pgbouncer.service ]] || exit 99
-    [[ ! -e "$s/bot-active" ]] || exit 94
-    record "systemctl stop $unit"
-    touch "$s/pgbouncer-stop-requested"
-    if [[ -z "${FAKE_KEEP_POOLER:-}" ]]; then rm -f "$s/pgbouncer-active"; fi ;;
+    exit 99 ;;
   mask)
     record "systemctl $* deployed=$(state CHATBOTGO_IMAGE)"
     if [[ -n "${FAKE_FAIL_ACTIVE_BOT_STOP:-}" && -e "$s/bot-active" ]]; then exit 24; fi
     touch "$s/bot-masked"
     if [[ "$2" == --now ]]; then
       rm -f "$s/bot-active" "$s/runtime-proof"
-      if [[ -n "${FAKE_TARGET_APPEARS_AT_WRITER_STOP:-}" ]]; then touch "$s/postgres-volume"; fi
     fi ;;
   unmask)
     record "systemctl $*"
@@ -216,12 +176,9 @@ case "$1" in
       *) exit 97 ;;
     esac ;;
   container)
-    if [[ "$3" == chatbotgo-pgbouncer && -e "$s/pgbouncer-stop-requested" && -n "${FAKE_POOLER_STOP_LOOKUP_ERROR:-}" ]]; then exit 125; fi
     case "$3" in
       chatbotgo-postgres)
-        if [[ ! -e "$s/postgres-active" && -n "${FAKE_STOPPED_POSTGRES_EXISTS_STATUS:-}" ]]; then exit "$FAKE_STOPPED_POSTGRES_EXISTS_STATUS"; fi
         [[ -e "$s/postgres-active" ]] ;;
-      chatbotgo-pgbouncer) [[ -e "$s/pgbouncer-active" ]] ;;
       chatbotgo-bot) if [[ -n "${FAKE_BOT_EXISTS_STATUS:-}" ]]; then exit "$FAKE_BOT_EXISTS_STATUS"; fi; [[ -e "$s/bot-active" ]] ;;
       *) exit 1 ;;
     esac ;;
@@ -236,54 +193,25 @@ case "$1" in
   volume) [[ "$3" == chat-bot-go-kakao_pgdata19 && -e "$s/postgres-volume" ]] ;;
   secret)
     if [[ $2 == inspect ]]; then
-      if [[ ${*: -1} == chatbotgo-valkey-import-password ]]; then echo abcdef0123456789012345679; else echo abcdef0123456789012345678; fi
+      echo abcdef0123456789012345678
     else cat >"$s/secret-$4"; fi ;;
   run)
     [[ $* == *"--pull=never"* && $* == *"--network $(printf '%064d' 6)"* && $* == *"--security-opt label=level:s0:c902,c903"* ]]
-    if [[ $* != *"sha256:$FAKE_BOT_ID"* ]]; then
-      [[ ${FAKE_INCUMBENT_ID:-} && ${*: -2:1} == "sha256:$FAKE_INCUMBENT_ID" && ${*: -1} == --verify ]]
-    fi
+    [[ $* == *"sha256:$FAKE_BOT_ID"* ]]
     case "${*: -1}" in
-      --fresh-install|--source-run-id=*)
-        [[ $* == *" --target-id=11111111-1111-4111-8111-111111111111 "* ]]
-        if [[ $* == *" --verify-valkey-source "* ]]; then
-          [[ -e $s/bot-masked && ! -e $s/bot-active && $* == *"--env VALKEY_USERNAME=chatbotgo-import "* ]]
-          if [[ -e $s/source-checked ]]; then
-            printf 'source checked after\n' >>"$s/events"
-            [[ ${FAKE_IMPORT_RESULT:-ok} != source-drift ]]
-          else
-            printf 'source checked before\n' >>"$s/events"
-            touch "$s/source-checked"
-            [[ ${FAKE_IMPORT_RESULT:-ok} != old-actor ]]
-          fi
-          exit $?
-        fi
-        [[ $* == *"--entrypoint /app/chat-bot sha256:$FAKE_BOT_ID --import-valkey-state "* && $* == *"--user $CHATBOTGO_UID:$CHATBOTGO_GID "* ]]
-        [[ $* != *"target=DATABASE_MIGRATION_URL"* && -e $s/runtime-proof && -e $s/bot-masked && ! -e $s/bot-active ]]
-        arg=${*: -1}
-        printf 'import %s\n' "$arg" >>"$s/events"
-        if [[ $arg == --fresh-install ]]; then
-          [[ $(<"$s/cutover-receipt") == pending_fresh ]]
-          [[ $* != *"--secret "* ]]
-          receipt=fresh
-        else
-          [[ -e $s/source-checked && $(<"$s/cutover-receipt") == pending_legacy && $* == *"--env VALKEY_USERNAME=chatbotgo-import "* && $* == *"VALKEY_PASSWORD_FILE=/run/secrets/valkey-import-password "* ]]
-          [[ $* == *"--secret abcdef0123456789012345679,type=mount,target=/run/secrets/valkey-import-password,uid=$CHATBOTGO_UID,gid=$CHATBOTGO_GID,mode=0400 "* ]]
-          receipt="imported:${arg#*=}"
-        fi
+      --target-id=11111111-1111-4111-8111-111111111111)
+        [[ $* == *"--entrypoint /app/chat-bot sha256:$FAKE_BOT_ID --fresh-install --target-id="* && $* == *"--user $CHATBOTGO_UID:$CHATBOTGO_GID "* ]]
+        [[ $* != *"target=DATABASE_MIGRATION_URL"* && $* != *"--secret "* && -e $s/runtime-proof && -e $s/bot-masked && ! -e $s/bot-active ]]
+        [[ $(<"$s/cutover-receipt") == pending_fresh ]]
+        printf 'import --fresh-install\n' >>"$s/events"
         case "${FAKE_IMPORT_RESULT:-ok}" in
           failed) exit 1 ;;
           missing-receipt) exit 0 ;;
-          unknown) printf '%s\n' "$receipt" >"$s/cutover-receipt"; exit 125 ;;
-          source-drift|target-drift|ok) printf '%s\n' "$receipt" >"$s/cutover-receipt" ;;
-          writer-returned) printf '%s\n' "$receipt" >"$s/cutover-receipt"; touch "$s/bot-active" ;;
+          unknown) printf 'fresh\n' >"$s/cutover-receipt"; exit 125 ;;
+          ok) printf 'fresh\n' >"$s/cutover-receipt" ;;
+          writer-returned) printf 'fresh\n' >"$s/cutover-receipt"; touch "$s/bot-active" ;;
           *) exit 95 ;;
         esac ;;
-      "sha256:$FAKE_BOT_ID")
-        [[ $* == *'--env DB_MIGRATE_VERIFY_INSTALLED=0 '* && $* == *'--entrypoint /app/db-migrate '* && -e $s/bot-masked && ! -e $s/bot-active ]]
-        [[ $* == *"--secret abcdef0123456789012345678,type=env,target=DATABASE_MIGRATION_URL"* && -e $s/runtime-proof && ! -e $s/cutover-receipt ]]
-        printf 'apply held schema\n' >>"$s/events"
-        printf 'pending_legacy\n' >"$s/cutover-receipt" ;;
       --verify)
         [[ $* == *"--secret abcdef0123456789012345678,type=env,target=DATABASE_MIGRATION_URL"* && $* == *"--entrypoint /app/db-migrate"* ]]
         cmp -s - "$s/secret-chatbotgo-migration-url"
@@ -300,17 +228,16 @@ case "$1" in
   exec)
     if [[ $* == *'/app/healthcheck '* && $(<"$s/bot-image") == "sha256:$FAKE_BOT_ID" && ${FAKE_REJECT_READY:-} == 1 && $* == */ready ]]; then exit 23; fi
     if [[ "$*" == *01-init-chatbot-roles.sh* ]]; then
-      [[ ! -e "$s/bot-active" && ! -e "$s/pgbouncer-active" && -e "$s/postgres-active" && -e "$s/runtime-logins-held" ]] || exit 94
+      [[ ! -e "$s/bot-active" && -e "$s/postgres-active" && -e "$s/runtime-logins-held" ]] || exit 94
       rm -f "$s/runtime-logins-held"
       touch "$s/roles-reconciled"
     fi
     if [[ "$*" == *chatbotgo-postgres-runtime-check.sh* ]]; then
-      [[ -e "$s/postgres-active" && ! -e "$s/pgbouncer-active" && ! -e "$s/bot-active" ]] || exit 94
+      [[ -e "$s/postgres-active" && ! -e "$s/bot-active" ]] || exit 94
       touch "$s/runtime-proof"
     fi
     if [[ "$2" == -i ]]; then
       sql="$(cat)"
-      if [[ "$*" == *" pg_restore "* && -n "${FAKE_RESTORE_FAIL:-}" ]]; then exit 1; fi
       if [[ $sql == *"SELECT target_id::text || '|' || disposition"* ]]; then
         if [[ -e $s/cutover-receipt ]]; then
           target=11111111-1111-4111-8111-111111111111
@@ -318,19 +245,14 @@ case "$1" in
           printf '%s|' "$target"; cat "$s/cutover-receipt"
         else printf 'absent\n'; fi
       fi
-      if [[ "$sql" == *server_version_num* ]]; then printf '%s\n' "${FAKE_SERVER_VERSION_NUM:-190000}"; fi
-      if [[ "$sql" == *pg_database_size* ]]; then printf '1000\n'; fi
+      if [[ "$sql" == *server_version_num* ]]; then printf '190000\n'; fi
       if [[ "$sql" == *'ALTER ROLE chatbot_runtime NOLOGIN'* ]]; then
         [[ ! -e "$s/bot-active" && -e "$s/postgres-active" ]] || exit 94
         touch "$s/runtime-logins-held"
         if [[ -n "${FAKE_RUNTIME_SESSIONS:-}" ]]; then printf 'f\n'; else printf 't\n'; fi
       fi
-      if [[ "$sql" == *pg_catalog.pg_sequences* ]]; then
-        if [[ -n "${FAKE_FINGERPRINT_DRIFT:-}" && -e "$s/fingerprint-seen" ]]; then printf 'drift\n'; fi
-        touch "$s/fingerprint-seen"
-      fi
       if [[ "$*" == 'exec -i chatbotgo-postgres /bin/sh -s' ]]; then
-        [[ -e "$s/postgres-active" && ! -e "$s/pgbouncer-active" && ! -e "$s/bot-active" && $sql == *PGSSLMODE=verify-full* ]]
+        [[ -e "$s/postgres-active" && ! -e "$s/bot-active" && $sql == *PGSSLMODE=verify-full* ]]
         touch "$s/runtime-proof"
       fi
       if [[ "${sql,,}" == *'from public.schema_migrations'* ]]; then

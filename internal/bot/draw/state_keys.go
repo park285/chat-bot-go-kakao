@@ -86,11 +86,6 @@ func escapeDrawStateKeyPart(raw string) string {
 	return url.QueryEscape(trimmed)
 }
 
-func isTaggedDrawStateKey(key string) bool {
-	suffix := strings.TrimPrefix(key, drawStateKeyPrefix)
-	return suffix != key && strings.HasPrefix(suffix, "{") && strings.Contains(suffix, "}:")
-}
-
 func truncateDrawStatePrompt(prompt string) string {
 	const maxRunes = 4000
 

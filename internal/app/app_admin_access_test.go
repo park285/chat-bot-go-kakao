@@ -72,7 +72,7 @@ func initializeFreshTestDatabase(t *testing.T, pool *pgxpool.Pool, cfg *config.C
 		t.Fatalf("read cutover target: %v", err)
 	}
 
-	if err := ImportValkeyState(t.Context(), cfg, targetID, "", true); err != nil {
+	if err := InitializeFreshState(t.Context(), cfg, targetID); err != nil {
 		t.Fatalf("initialize fresh test database: %v", err)
 	}
 }

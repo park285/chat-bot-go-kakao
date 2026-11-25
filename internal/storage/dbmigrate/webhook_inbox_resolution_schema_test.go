@@ -15,101 +15,12 @@ import (
 )
 
 const (
-	deadResolutionMigration   = "0038_webhook_inbox_dead_resolution.sql"
+	testInboxPending          = "pending"
+	testInboxProcessing       = "processing"
 	testResolutionOperator    = "kapu"
 	testResolutionDisposition = "closed_without_replay"
 	testResolutionStatus      = "dead"
 )
-
-func TestWebhookInboxDeadResolutionMigrationPreservesRowsAndReapplies(t *testing.T) {
-	t.Parallel()
-
-	db := setupBeforeDeadResolutionMigration(t)
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO webhook_inbox (message_id, ordering_key, payload, status, attempts, completed_at, last_error)
-		VALUES ('migration-dead', 'room', '{}', 'dead', 6, now() - interval '2 days', 'permanent'),
-		       ('migration-retry', 'room', '{"synthetic":true}', 'retry', 2, NULL, 'retry')`); err != nil {
-		t.Fatal(err)
-	}
-
-	var before, after string
-
-	if err := db.QueryRow(t.Context(), `SELECT jsonb_agg(to_jsonb(inbox) ORDER BY id)::text FROM webhook_inbox AS inbox`).Scan(&before); err != nil {
-		t.Fatal(err)
-	}
-
-	raw, readErr := readReleasedMigration(t, deadResolutionMigration)
-	if readErr != nil {
-		t.Fatal(readErr)
-	}
-
-	for range 2 {
-		if _, err := db.Exec(t.Context(), string(raw)); err != nil {
-			t.Fatalf("apply/reapply resolution migration: %v", err)
-		}
-	}
-
-	if _, err := db.Exec(t.Context(), readMigrationSQL(t, "0039_question_reply_notice_kind.sql")); err != nil {
-		t.Fatalf("apply following notice migration: %v", err)
-	}
-
-	if _, err := db.Exec(t.Context(), readMigrationSQL(t, "0040_admin_ai_observations.sql")); err != nil {
-		t.Fatalf("apply following analytics migration: %v", err)
-	}
-
-	if err := db.QueryRow(t.Context(), `SELECT jsonb_agg(
-		to_jsonb(inbox) - ARRAY['resolved_at', 'resolved_by', 'resolution_disposition'] ORDER BY id
-	)::text FROM webhook_inbox AS inbox`).Scan(&after); err != nil {
-		t.Fatal(err)
-	}
-
-	if before != after {
-		t.Fatal("migration changed existing inbox data")
-	}
-
-	var metadataRows int
-
-	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM webhook_inbox
-		WHERE resolved_at IS NOT NULL OR resolved_by IS NOT NULL OR resolution_disposition IS NOT NULL`).Scan(&metadataRows); err != nil {
-		t.Fatal(err)
-	}
-
-	if metadataRows != 0 {
-		t.Fatalf("migration resolved %d existing rows without an operation", metadataRows)
-	}
-
-	if err := dbmigrate.VerifyBaselineSchemaForTest(t.Context(), db); err == nil {
-		t.Fatal("pre-cutover schema unexpectedly satisfies the pgstore runtime")
-	}
-}
-
-func setupBeforeDeadResolutionMigration(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-
-	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-
-	names, err := releasedManifest(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, name := range names {
-		if name == deadResolutionMigration {
-			break
-		}
-
-		raw, readErr := readReleasedMigration(t, name)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-
-		if _, execErr := db.Exec(t.Context(), string(raw)); execErr != nil {
-			t.Fatalf("apply %s: %v", name, execErr)
-		}
-	}
-
-	return db
-}
 
 func TestWebhookInboxDeadResolutionConstraintRejectsPartialMetadata(t *testing.T) {
 	db := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
