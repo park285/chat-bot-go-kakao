@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	iris "github.com/park285/iris-client-go/v5/iris"
-	"github.com/park285/iris-client-go/v5/webhook"
+	iris "github.com/park285/iris-client-go/v6/iris"
+	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/valkey-io/valkey-go"
 

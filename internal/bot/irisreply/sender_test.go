@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v5/iris"
+	iris "github.com/park285/iris-client-go/v6/iris"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -225,5 +225,35 @@ func TestIrisReplySender_ReturnsMessageReplyFailureStatus(t *testing.T) {
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "platform callback returned failure")
+	require.Equal(t, []string{testReqText}, fake.statusRequests)
+}
+
+func TestIrisReplySender_RoomNotJoinedFailureIsPermanent(t *testing.T) {
+	t.Parallel()
+
+	reason := iris.ReplyFailureReasonRoomNotJoined
+	fake := &fakeIrisClient{
+		sendAccepted: &iris.ReplyAcceptedResponse{
+			Success:   true,
+			Delivery:  testImageDeliveryQueued,
+			RequestID: testReqText,
+			Room:      captureTestRoomID,
+			Type:      testReplyTypeText,
+		},
+		status: &iris.ReplyStatusSnapshot{
+			RequestID: testReqText,
+			State:     "failed",
+			Reason:    &reason,
+		},
+	}
+	sender := NewSender(fake)
+
+	sender.pollInterval = 5 * time.Millisecond
+	sender.pollTimeout = time.Second
+
+	_, err := sender.SendReplyConfirmed(t.Context(), bottypes.ReplyCommand{RoomID: captureTestRoomID, Message: testHello, ClientRequestID: testReplyClientRequestID})
+
+	require.ErrorIs(t, err, iris.ErrPermanent)
+	require.False(t, isRetryableReplyError(err))
 	require.Equal(t, []string{testReqText}, fake.statusRequests)
 }

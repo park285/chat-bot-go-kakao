@@ -4,7 +4,7 @@
 
 동기화 커밋: 5179c5e36dec6077164c3619ce41a2bcf34a9ce8
 
-검사 대상은 `shared-go/postgres` `v1.0.4`의 [Inbox 수락 순서](https://github.com/park285/shared-go/blob/postgres/v1.0.4/README.md#inbox-수락-순서)와 `iris-client-go/v5` `v5.2.1`이다. `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 실행 파티션을 정의한다.
+검사 대상은 `shared-go/postgres` `v1.0.4`의 [Inbox 수락 순서](https://github.com/park285/shared-go/blob/postgres/v1.0.4/README.md#inbox-수락-순서)와 `iris-client-go/v6` `v6.0.0`이다. `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 실행 파티션을 정의한다.
 
 13.0.0의 `0055` 기준선은 inbox 시퀀스 기본값, `(scope, message_id)` 유일성, 메타데이터 PK·FK와 미종단 선두 인덱스를 유지합니다. Valkey 어댑터 분리는 모델 진입 전의 변경입니다. 모델·설정·메타데이터 INSERT와 수락·처리권 SQL이 동일하여 아래 음성 대조 결과는 기존 기록을 재사용했습니다. 마이그레이션 러너와 nonce 구현을 이 모델로 검증한 것은 아닙니다. `v1.0.4`와 #204는 같은 SQL을 `pgxdb.Statement`로 실행하도록 옮겼고, 렌더한 선점·준비 SQL은 `v1.0.3`과 바이트 단위로 같습니다. 이 동기화에서 정상 모델은 31,087개 생성·12,190개 고유로 통과했고, `Older`를 `(insertedAt, rowID)` 비교로 되돌린 복사본은 `OneProcessingPerPartition` 위반(종료 12)으로 실패했습니다.
 

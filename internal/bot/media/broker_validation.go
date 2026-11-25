@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	iris "github.com/park285/iris-client-go/v5/iris"
-	"github.com/park285/iris-client-go/v5/webhook"
+	iris "github.com/park285/iris-client-go/v6/iris"
+	"github.com/park285/iris-client-go/v6/webhook"
 )
 
 const (

@@ -46,7 +46,7 @@ RUN go mod edit \
     -replace=github.com/park285/shared-go/postgres=/workspace/shared-go/postgres \
     -replace=github.com/park285/shared-go/transport=/workspace/shared-go/transport \
     -replace=github.com/park285/shared-go/openai=/workspace/shared-go/openai \
-    -replace=github.com/park285/iris-client-go/v5=/workspace/iris-client-go
+    -replace=github.com/park285/iris-client-go/v6=/workspace/iris-client-go
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
