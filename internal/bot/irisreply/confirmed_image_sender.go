@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	iris "github.com/park285/iris-client-go/v5/iris"
+	iris "github.com/park285/iris-client-go/v6/iris"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/answer/deliverylatency"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -241,6 +241,10 @@ func WaitForIrisReplyDelivery(
 			return nil
 		case iris.ReplyStatusPending:
 		case iris.ReplyStatusFailed:
+			if iris.ReplyStatusRoomNotJoined(status) {
+				return fmt.Errorf("iris %s delivery failed: bot account is not in the room: %w", replyKind, iris.ErrPermanent)
+			}
+
 			return fmt.Errorf("iris %s delivery failed: state=%s detail=%s", replyKind, status.State, ReplyStatusDetail(status))
 		case iris.ReplyStatusUnknown:
 			return fmt.Errorf("iris %s delivery outcome_unknown: state=%s detail=%s", replyKind, status.State, ReplyStatusDetail(status))

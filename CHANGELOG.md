@@ -7,6 +7,7 @@
 ## 미출시
 
 - **PostgreSQL healthcheck:** `pg_hba.conf`가 컨테이너 healthcheck(`127.0.0.1`에서 `chatbot_runtime`으로 접속하는 `pg_isready`)를 `hostssl` `scram-sha-256`으로 받습니다. #182에서 `chatbot_runtime` TCP 접속을 pooler 주소로 좁힌 뒤로 이 접속이 `host all chatbot_runtime all reject`에 걸려 30초마다 `pg_hba.conf rejects connection` FATAL 로그를 남겼습니다. `pg_isready`는 거부도 응답으로 보므로 health 판정은 바뀌지 않습니다.
+- **봇 계정이 없는 방의 답장 실패:** Iris `/reply-status`가 `failed`와 `reason: room_not_joined`를 돌려주면(미참가·나가기·강퇴·계정 변경) 답장 확인이 `iris.ErrPermanent`로 끝납니다. 멘션 요약은 재시도 예산을 쓰지 않고 바로 실패로 닫힙니다. iris-client-go를 v6.0.0으로 올렸습니다. Fallback delta: none.
 
 ## r1.0.3 - 2026-11-25
 

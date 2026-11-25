@@ -3,7 +3,7 @@ package bot
 import (
 	"testing"
 
-	webhook "github.com/park285/iris-client-go/v5/webhook"
+	webhook "github.com/park285/iris-client-go/v6/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )

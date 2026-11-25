@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	iris "github.com/park285/iris-client-go/v5/iris"
+	iris "github.com/park285/iris-client-go/v6/iris"
 )
 
 //nolint:gosec // 테스트 서버 서명용 고정 fixture이며 실제 자격 증명이 아니다.

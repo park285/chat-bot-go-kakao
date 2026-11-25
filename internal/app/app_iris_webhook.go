@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/iris-client-go/v5/webhook"
+	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/park285/shared-go/postgres/pgstore"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
