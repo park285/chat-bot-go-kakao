@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/valkeyimport"
@@ -28,7 +29,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 		return 0, refused(valkeyimport.SourceLayout, nil)
 	}
 
-	if _, err := tx.Exec(ctx, lockObservedStateSQL); err != nil {
+	if _, err := pgxdb.Exec(ctx, tx, lockObservedStateSQL); err != nil {
 		return 0, refused(valkeyimport.DestinationWrite, err)
 	}
 
@@ -67,7 +68,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 
 	var invalid bool
 
-	err = tx.QueryRow(ctx, verifyObservedImportSQL, ids, defaultRecordCapacity).Scan(&invalid)
+	err = pgxdb.QueryRow(ctx, tx, verifyObservedImportSQL, ids, defaultRecordCapacity).Scan(&invalid)
 
 	if err != nil || invalid {
 		return 0, refused(valkeyimport.DestinationVerify, err)
@@ -156,13 +157,13 @@ func copyObservedRecord(ctx context.Context, tx pgx.Tx, key string, raw []byte, 
 	keyBytes := []byte(key)
 	valid := record.StoredAt.Add(TTL)
 
-	if _, insertErr := tx.Exec(ctx, importObservedSQL, keyBytes, raw, score, record.StoredAt, expiry, valid); insertErr != nil {
+	if _, insertErr := pgxdb.Exec(ctx, tx, importObservedSQL, keyBytes, raw, score, record.StoredAt, expiry, valid); insertErr != nil {
 		return refused(valkeyimport.DestinationWrite, insertErr)
 	}
 
 	var matches bool
 
-	err := tx.QueryRow(ctx, observedRecordExistsSQL,
+	err := pgxdb.QueryRow(ctx, tx, observedRecordExistsSQL,
 		keyBytes, raw, score, record.StoredAt, expiry, valid).Scan(&matches)
 
 	if err != nil || !matches {

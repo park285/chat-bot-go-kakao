@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/pgwrite"
@@ -61,7 +62,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 
 	var verify bool
 
-	if err := tx.QueryRow(ctx, catalogStateExistsSQL).Scan(&verify); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, catalogStateExistsSQL).Scan(&verify); err != nil {
 		return 0, errCatalogImport
 	}
 
@@ -81,7 +82,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 		actual [3]int64
 	)
 
-	err := tx.QueryRow(ctx, catalogImportCountsSQL).Scan(&now, &actual[0], &actual[1], &actual[2])
+	err := pgxdb.QueryRow(ctx, tx, catalogImportCountsSQL).Scan(&now, &actual[0], &actual[1], &actual[2])
 	if err != nil {
 		return 0, errors.New("verify session catalog import failed")
 	}
@@ -190,9 +191,9 @@ func importSessionPin(ctx context.Context, tx pgx.Tx, key, value string, expiry 
 	)
 
 	if verify {
-		row = tx.QueryRow(ctx, selectPinExpirySQL, sid)
+		row = pgxdb.QueryRow(ctx, tx, selectPinExpirySQL, sid)
 	} else {
-		row = tx.QueryRow(ctx, importPinExpirySQL, sid, expiry)
+		row = pgxdb.QueryRow(ctx, tx, importPinExpirySQL, sid, expiry)
 	}
 
 	err := row.Scan(&stored)
@@ -210,14 +211,14 @@ func importActiveMarker(ctx context.Context, tx pgx.Tx, key, value string, expir
 	}
 
 	if !verify {
-		if _, err := tx.Exec(ctx, importActiveMarkerSQL, room, user, value, expiry); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, importActiveMarkerSQL, room, user, value, expiry); err != nil {
 			return errCatalogImport
 		}
 	}
 
 	var matched bool
 
-	if err := tx.QueryRow(ctx, activeMarkerExistsSQL, room, user, value, expiry).Scan(&matched); err != nil || !matched {
+	if err := pgxdb.QueryRow(ctx, tx, activeMarkerExistsSQL, room, user, value, expiry).Scan(&matched); err != nil || !matched {
 		return errCatalogImport
 	}
 
@@ -263,14 +264,14 @@ func importScores(ctx context.Context, tx pgx.Tx, room, user string, expiry *tim
 	}
 
 	if !verify {
-		if _, err := tx.Exec(ctx, importCatalogScoresSQL, room, user, expiry, ids, values); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, importCatalogScoresSQL, room, user, expiry, ids, values); err != nil {
 			return errCatalogImport
 		}
 	}
 
 	var matches int
 
-	err := tx.QueryRow(ctx, countImportedScoresSQL, room, user, expiry, ids, values).Scan(&matches)
+	err := pgxdb.QueryRow(ctx, tx, countImportedScoresSQL, room, user, expiry, ids, values).Scan(&matches)
 
 	if err != nil || matches != len(scores) {
 		return errCatalogImport

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/valkeyimport"
@@ -20,7 +21,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 		return 0, errDrawImport
 	}
 
-	if _, err := tx.Exec(ctx, lockDrawStateSQL); err != nil {
+	if _, err := pgxdb.Exec(ctx, tx, lockDrawStateSQL); err != nil {
 		return 0, errors.Join(errDrawImport, ctx.Err())
 	}
 
@@ -58,7 +59,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 
 	var invalid bool
 
-	copyErr = tx.QueryRow(ctx, verifyDrawImportSQL, ids, drawStateMaxUserRecords,
+	copyErr = pgxdb.QueryRow(ctx, tx, verifyDrawImportSQL, ids, drawStateMaxUserRecords,
 		drawStateMaxUserEncodedBytes, drawStateMaxRecords, drawStateMaxTotalEncodedBytes).Scan(&invalid)
 
 	if copyErr != nil || invalid {
@@ -178,13 +179,13 @@ func copyDrawAlias(ctx context.Context, tx pgx.Tx, key string, raw []byte, expir
 	owner := drawDigest(strings.TrimSpace(record.Meta.UserID))
 	valid := record.StoredAt.Add(drawStateTTL)
 
-	if _, insertErr := tx.Exec(ctx, importDrawStateSQL, [][]byte{id}, owner, raw, record.StoredAt, expiry, valid); insertErr != nil {
+	if _, insertErr := pgxdb.Exec(ctx, tx, importDrawStateSQL, [][]byte{id}, owner, raw, record.StoredAt, expiry, valid); insertErr != nil {
 		return nil, errDrawImport
 	}
 
 	var matches bool
 
-	err = tx.QueryRow(ctx, drawAliasExistsSQL, id, owner, raw, record.StoredAt, expiry, valid).Scan(&matches)
+	err = pgxdb.QueryRow(ctx, tx, drawAliasExistsSQL, id, owner, raw, record.StoredAt, expiry, valid).Scan(&matches)
 
 	if err != nil || !matches {
 		return nil, errDrawImport

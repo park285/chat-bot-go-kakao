@@ -7,13 +7,10 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
-type Queryer interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}
-
-func (r release) verifyRequired(ctx context.Context, db Queryer, through int) error {
+func (r release) verifyRequired(ctx context.Context, db pgxdb.Querier, through int) error {
 	if db == nil {
 		return errors.New("database is nil")
 	}
@@ -34,7 +31,12 @@ func (r release) verifyRequired(ctx context.Context, db Queryer, through int) er
 			break
 		}
 
-		queryMissing, err := collectMissing(ctx, db, check.query)
+		rows, err := db.Query(ctx, check.query) //nolint:forbidigo // 릴리스에 담긴 migration 요구 조건 파일을 실행한다.
+		if err != nil {
+			return fmt.Errorf("verify required schema: %w", err)
+		}
+
+		queryMissing, err := scanMissing(rows)
 		if err != nil {
 			return err
 		}
@@ -49,11 +51,16 @@ func (r release) verifyRequired(ctx context.Context, db Queryer, through int) er
 	return nil
 }
 
-func collectMissing(ctx context.Context, db Queryer, query string) ([]string, error) {
-	rows, err := db.Query(ctx, query)
+func collectMissing(ctx context.Context, db pgxdb.Querier, query pgxdb.Statement) ([]string, error) {
+	rows, err := pgxdb.Query(ctx, db, query)
 	if err != nil {
 		return nil, fmt.Errorf("verify required schema: %w", err)
 	}
+
+	return scanMissing(rows)
+}
+
+func scanMissing(rows pgx.Rows) ([]string, error) {
 	defer rows.Close()
 
 	var missing []string
@@ -68,7 +75,7 @@ func collectMissing(ctx context.Context, db Queryer, query string) ([]string, er
 		missing = append(missing, name)
 	}
 
-	if err = rows.Err(); err != nil {
+	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate required schema verification: %w", err)
 	}
 

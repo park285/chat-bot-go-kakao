@@ -70,7 +70,7 @@ func failClaimRows(ctx context.Context, tx pgx.Tx, claimID string, failedAt time
 		return fmt.Errorf("resolve mention digest claim items after permanent failure: %w", err)
 	}
 
-	claimTag, err := tx.Exec(ctx, failClaimSQL, claimID, failedAt)
+	claimTag, err := pgxdb.Exec(ctx, tx, failClaimSQL, claimID, failedAt)
 	if err != nil {
 		return fmt.Errorf("mark mention digest claim failed: %w", err)
 	}
@@ -83,7 +83,7 @@ func failClaimRows(ctx context.Context, tx pgx.Tx, claimID string, failedAt time
 }
 
 func failClaimItems(ctx context.Context, tx pgx.Tx, claimID string, failedAt time.Time, itemCount int) error {
-	itemTag, err := tx.Exec(ctx, failItemsSQL, claimID, failedAt)
+	itemTag, err := pgxdb.Exec(ctx, tx, failItemsSQL, claimID, failedAt)
 	if err != nil {
 		return fmt.Errorf("exec fail items: %w", err)
 	}
@@ -133,7 +133,7 @@ func recordSendFailureTransaction(
 ) (SendFailureResult, int, error) {
 	var result SendFailureResult
 
-	err := tx.QueryRow(ctx, recordSendFailureSQL, claimID, failedAt, MaxDeliveryAttempts).
+	err := pgxdb.QueryRow(ctx, tx, recordSendFailureSQL, claimID, failedAt, MaxDeliveryAttempts).
 		Scan(&result.Attempts, &result.State)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SendFailureResult{}, 0, nil

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/park285/shared-go/postgres/pgstore"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 const decodeFailureDetail = "webhook inbox payload decode failed"
@@ -100,7 +101,7 @@ func updateInboxMetadata(ctx context.Context, tx pgx.Tx, ids []int64, detail *st
 		return nil
 	}
 
-	tag, err := tx.Exec(ctx, updateRetryErrorsSQL, ids, detail, retryScheduled)
+	tag, err := pgxdb.Exec(ctx, tx, updateRetryErrorsSQL, ids, detail, retryScheduled)
 	if err != nil {
 		return fmt.Errorf("update inbox metadata: %w", err)
 	}

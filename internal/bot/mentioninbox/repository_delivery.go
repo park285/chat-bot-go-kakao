@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func (repository *PostgresRepository) RecordDeliveryStart(
@@ -22,7 +24,7 @@ func (repository *PostgresRepository) RecordDeliveryStart(
 		return false, ErrClaimNotFound
 	}
 
-	commandTag, err := repository.pool.Exec(ctx, recordDeliveryStartSQL, claimID, startedAt.UTC())
+	commandTag, err := pgxdb.Exec(ctx, repository.pool, recordDeliveryStartSQL, claimID, startedAt.UTC())
 	if err != nil {
 		return false, fmt.Errorf("record mention digest delivery start: %w", err)
 	}

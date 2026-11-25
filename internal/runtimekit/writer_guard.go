@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/panicguard"
@@ -28,12 +27,8 @@ const (
 	writerGuardRenewRetryDivisor = 12
 )
 
-type leaseExecutor interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}
-
 type WriterGuard struct {
-	client leaseExecutor
+	client pgxdb.Querier
 	token  string
 	ttl    time.Duration
 
@@ -70,7 +65,7 @@ func AcquireWriterGuard(ctx context.Context, pool *pgxpool.Pool, ttl time.Durati
 
 	defer release()
 
-	tag, err := pool.Exec(acquireCtx, acquireWriterLeaseSQL, token, ttl.Milliseconds())
+	tag, err := pgxdb.Exec(acquireCtx, pool, acquireWriterLeaseSQL, token, ttl.Milliseconds())
 	if err != nil {
 		return nil, errors.Join(errWriterGuardDatabase, acquireCtx.Err())
 	}
@@ -158,7 +153,7 @@ func (g *WriterGuard) CloseContext(ctx context.Context) error {
 	releaseCtx, cancel := context.WithTimeout(pgxdb.WithControlAcquire(ctx), g.ttl)
 	defer cancel()
 
-	if _, err := g.client.Exec(releaseCtx, releaseWriterLeaseSQL, g.token); err != nil {
+	if _, err := pgxdb.Exec(releaseCtx, g.client, releaseWriterLeaseSQL, g.token); err != nil {
 		return errors.Join(errWriterGuardDatabase, releaseCtx.Err())
 	}
 

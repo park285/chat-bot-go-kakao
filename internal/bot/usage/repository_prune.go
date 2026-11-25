@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
@@ -22,8 +23,8 @@ func PruneLedgerBefore(ctx context.Context, pool *pgxpool.Pool, before time.Time
 	return pruneBefore(ctx, pool, "AI usage", pruneBeforeSQL, bottypes.KSTDate(before), limit)
 }
 
-func pruneBefore(ctx context.Context, pool *pgxpool.Pool, name, query string, boundary time.Time, limit int) (int64, error) {
-	result, err := pool.Exec(ctx, query, boundary, limit)
+func pruneBefore(ctx context.Context, pool *pgxpool.Pool, name string, query pgxdb.Statement, boundary time.Time, limit int) (int64, error) {
+	result, err := pgxdb.Exec(ctx, pool, query, boundary, limit)
 	if err != nil {
 		return 0, fmt.Errorf("prune %s: %w", name, err)
 	}

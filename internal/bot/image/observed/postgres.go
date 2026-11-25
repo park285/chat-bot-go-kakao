@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -61,16 +62,16 @@ func (s *PostgresStore) StoreSources(ctx context.Context, meta *types.MessageCon
 	}
 
 	writeErr := pgwrite.Run(ctx, s.pool, errObservedBackendUnavailable, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, lockObservedStateSQL); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, lockObservedStateSQL); err != nil {
 			return err
 		}
 
 		expires := now.Add(s.ttl)
-		if _, err := tx.Exec(ctx, upsertObservedSQL, []byte(key), raw, now.UnixMilli(), now, expires, expires); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, upsertObservedSQL, []byte(key), raw, now.UnixMilli(), now, expires, expires); err != nil {
 			return err
 		}
 
-		_, err := tx.Exec(ctx, trimObservedSourcesSQL, s.now(), s.maxRecords)
+		_, err := pgxdb.Exec(ctx, tx, trimObservedSourcesSQL, s.now(), s.maxRecords)
 
 		return err
 	})
@@ -95,7 +96,7 @@ func (s *PostgresStore) GetSources(ctx context.Context, meta *types.MessageConte
 
 	now := s.now()
 
-	err = s.pool.QueryRow(ctx, getObservedSourcesSQL, []byte(key), now).Scan(&raw)
+	err = pgxdb.QueryRow(ctx, s.pool, getObservedSourcesSQL, []byte(key), now).Scan(&raw)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
@@ -123,7 +124,7 @@ func (s *PostgresStore) GetSources(ctx context.Context, meta *types.MessageConte
 }
 
 func PruneExpired(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
-	tag, err := tx.Exec(ctx, pruneObservedSQL, limit)
+	tag, err := pgxdb.Exec(ctx, tx, pruneObservedSQL, limit)
 	if err != nil {
 		return 0, errors.Join(errObservedBackendUnavailable, ctx.Err())
 	}

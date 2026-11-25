@@ -136,7 +136,7 @@ func (s *writerGuardRenewRetry) attempt(ctx context.Context) error {
 }
 
 func (g *WriterGuard) renewOwned(ctx context.Context) error {
-	tag, err := g.client.Exec(pgxdb.WithControlAcquire(ctx), renewWriterLeaseSQL, g.token, g.ttl.Milliseconds())
+	tag, err := pgxdb.Exec(pgxdb.WithControlAcquire(ctx), g.client, renewWriterLeaseSQL, g.token, g.ttl.Milliseconds())
 	if err != nil {
 		return errors.Join(errWriterGuardDatabase, ctx.Err())
 	}

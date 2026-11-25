@@ -168,7 +168,7 @@ func (r *Repository) requireClaimMetadata(ctx context.Context, ids []int64) erro
 
 	var found int
 
-	if err := r.pool.QueryRow(ctx, countClaimMetadataSQL, ids).Scan(&found); err != nil {
+	if err := pgxdb.QueryRow(ctx, r.pool, countClaimMetadataSQL, ids).Scan(&found); err != nil {
 		return fmt.Errorf("read inbox claim metadata: %w", err)
 	}
 

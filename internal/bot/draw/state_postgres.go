@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/pgwrite"
@@ -73,7 +74,7 @@ func (s *PostgresDrawStateStore) Store(ctx context.Context, state *ImageState, m
 	owner := drawDigest(prepared.userKey)
 
 	writeErr := pgwrite.Run(ctx, s.pool, errDrawStateDatabase, func(tx pgx.Tx) error {
-		if _, lockErr := tx.Exec(ctx, lockDrawStateSQL); lockErr != nil {
+		if _, lockErr := pgxdb.Exec(ctx, tx, lockDrawStateSQL); lockErr != nil {
 			return lockErr
 		}
 
@@ -81,7 +82,7 @@ func (s *PostgresDrawStateStore) Store(ctx context.Context, state *ImageState, m
 
 		var stale bool
 
-		if readErr := tx.QueryRow(ctx, recentDrawStateExistsSQL, ids, now, admitted).Scan(&stale); readErr != nil {
+		if readErr := pgxdb.QueryRow(ctx, tx, recentDrawStateExistsSQL, ids, now, admitted).Scan(&stale); readErr != nil {
 			return readErr
 		}
 
@@ -91,7 +92,7 @@ func (s *PostgresDrawStateStore) Store(ctx context.Context, state *ImageState, m
 
 		var usage drawStateUsage
 
-		if readErr := tx.QueryRow(ctx, drawStateUsageSQL,
+		if readErr := pgxdb.QueryRow(ctx, tx, drawStateUsageSQL,
 			ids, owner, admitted).Scan(&usage.records, &usage.encodedBytes, &usage.userRecords, &usage.userBytes); readErr != nil {
 			return readErr
 		}
@@ -101,7 +102,7 @@ func (s *PostgresDrawStateStore) Store(ctx context.Context, state *ImageState, m
 		}
 
 		expires := now.Add(s.ttl)
-		_, writeErr := tx.Exec(ctx, upsertDrawStateSQL, ids, owner, prepared.raw, now, expires, expires)
+		_, writeErr := pgxdb.Exec(ctx, tx, upsertDrawStateSQL, ids, owner, prepared.raw, now, expires, expires)
 
 		return writeErr
 	}, ErrDrawStateLimitExceeded)
@@ -132,7 +133,7 @@ func (s *PostgresDrawStateStore) Get(ctx context.Context, meta *types.MessageCon
 
 	now := s.now()
 
-	rows, readErr := s.pool.Query(ctx, getDrawStateSQL, drawScopeIDs(keys), now)
+	rows, readErr := pgxdb.Query(ctx, s.pool, getDrawStateSQL, drawScopeIDs(keys), now)
 	if readErr != nil {
 		return nil, false, errors.Join(errDrawStateDatabase, ctx.Err())
 	}
@@ -227,7 +228,7 @@ func validateScopedDrawRecord(record *drawStateRecord, key string, limits drawSt
 }
 
 func PruneExpired(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
-	tag, err := tx.Exec(ctx, pruneDrawStateSQL, limit)
+	tag, err := pgxdb.Exec(ctx, tx, pruneDrawStateSQL, limit)
 	if err != nil {
 		return 0, errors.Join(errDrawStateDatabase, ctx.Err())
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/pgwrite"
 )
@@ -49,7 +50,7 @@ func (t *PostgresTracker) Record(ctx context.Context, key string) (Result, error
 	err := pgwrite.Run(ctx, t.pool, ErrBackendUnavailable, func(tx pgx.Tx) error {
 		var count int64
 
-		err := tx.QueryRow(ctx, recordViolationSQL, key, t.policy.Window.Milliseconds()).Scan(&count)
+		err := pgxdb.QueryRow(ctx, tx, recordViolationSQL, key, t.policy.Window.Milliseconds()).Scan(&count)
 
 		if err != nil || count < int64(t.policy.Threshold) {
 			return err
@@ -59,7 +60,7 @@ func (t *PostgresTracker) Record(ctx context.Context, key string) (Result, error
 
 		var stage int
 
-		err = tx.QueryRow(ctx, recordMessageCountSQL, key, stageTTL.Milliseconds()).Scan(&stage)
+		err = pgxdb.QueryRow(ctx, tx, recordMessageCountSQL, key, stageTTL.Milliseconds()).Scan(&stage)
 		if err != nil {
 			return err
 		}
@@ -69,11 +70,11 @@ func (t *PostgresTracker) Record(ctx context.Context, key string) (Result, error
 			return errors.New("mute duration below storage precision")
 		}
 
-		if _, err := tx.Exec(ctx, recordMuteSQL, key, duration.Milliseconds()); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, recordMuteSQL, key, duration.Milliseconds()); err != nil {
 			return err
 		}
 
-		if _, err := tx.Exec(ctx, clearViolationsSQL, key); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, clearViolationsSQL, key); err != nil {
 			return err
 		}
 
@@ -95,7 +96,7 @@ func (t *PostgresTracker) Muted(ctx context.Context, key string) (bool, error) {
 
 	var muted bool
 
-	err := t.pool.QueryRow(ctx, mutedSQL, key).Scan(&muted)
+	err := pgxdb.QueryRow(ctx, t.pool, mutedSQL, key).Scan(&muted)
 	if err != nil {
 		return false, errors.Join(ErrBackendUnavailable, ctx.Err())
 	}
@@ -108,7 +109,7 @@ func PruneExpired(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
 		return 0, errors.New("abuse prune requires positive batch size")
 	}
 
-	tag, err := tx.Exec(ctx, pruneAbuseStateSQL, limit)
+	tag, err := pgxdb.Exec(ctx, tx, pruneAbuseStateSQL, limit)
 	if err != nil {
 		return 0, errors.Join(ErrBackendUnavailable, ctx.Err())
 	}

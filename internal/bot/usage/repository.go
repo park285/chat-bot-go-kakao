@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/postgres/pgxdb"
 
@@ -88,9 +87,8 @@ type StagedReply struct {
 }
 
 type database interface {
+	pgxdb.Querier
 	Begin(ctx context.Context) (pgx.Tx, error)
-	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 type Repository struct {
@@ -157,7 +155,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 	}
 
 	artifactFormat, artifactFileName, artifactContentType, artifactContent := stagedArtifactFields(staged.Artifact)
-	if _, err = tx.Exec(ctx, stageReplySQL,
+	if _, err = pgxdb.Exec(ctx, tx, stageReplySQL,
 		staged.CanonicalMessageID, staged.UserID, staged.RoomID, staged.ThreadID, staged.ThreadScope, staged.ClientRequestID, staged.ReplyText, staged.StorageText,
 		artifactFormat, artifactFileName, artifactContentType, artifactContent,
 		staged.InputTokens, staged.OutputTokens, staged.TotalTokens, staged.CachedInput,
@@ -166,7 +164,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 		return StagedReply{}, fmt.Errorf("stage question reply: %w", err)
 	}
 
-	result, err := scanStagedReply(tx.QueryRow(ctx, loadReplySQL, staged.CanonicalMessageID))
+	result, err := scanStagedReply(pgxdb.QueryRow(ctx, tx, loadReplySQL, staged.CanonicalMessageID))
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("read staged question reply: %w", err)
 	}
@@ -175,7 +173,7 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 		return StagedReply{}, fmt.Errorf("canonicalize staged usage: %w", err)
 	}
 	if tokens > 0 && !result.Blocked && !result.Finalized && !result.Canceled {
-		if _, err = tx.Exec(ctx, reserveSQL, result.CanonicalMessageID, result.UserID, bottypes.KSTDate(r.clock()), tokens); err != nil {
+		if _, err = pgxdb.Exec(ctx, tx, reserveSQL, result.CanonicalMessageID, result.UserID, bottypes.KSTDate(r.clock()), tokens); err != nil {
 			return StagedReply{}, fmt.Errorf("reserve staged AI usage: %w", err)
 		}
 	}
@@ -195,7 +193,7 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 	if r == nil || r.db == nil {
 		return StagedReply{}, false, errors.New("usage repository unavailable")
 	}
-	staged, err := scanStagedReply(r.db.QueryRow(ctx, loadReplySQL, canonicalMessageID))
+	staged, err := scanStagedReply(pgxdb.QueryRow(ctx, r.db, loadReplySQL, canonicalMessageID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return StagedReply{}, false, nil
 	}
@@ -219,7 +217,7 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
 	var totalTokens, inputTokens, outputTokens int64
-	if err = tx.QueryRow(ctx, markReplyDeliveredSQL, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, pgx.ErrNoRows) {
+	if err = pgxdb.QueryRow(ctx, tx, markReplyDeliveredSQL, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("mark question reply delivered: staged reply is missing or blocked")
 	} else if err != nil {
 		return fmt.Errorf("mark question reply delivered: %w", err)
@@ -235,7 +233,7 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 
 		return nil
 	}
-	usageResult, err := tx.Exec(ctx, finalizeStagedUsageSQL, canonicalMessageID)
+	usageResult, err := pgxdb.Exec(ctx, tx, finalizeStagedUsageSQL, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("finalize staged AI usage: %w", err)
 	}
@@ -255,7 +253,7 @@ func (r *Repository) BlockReply(ctx context.Context, canonicalMessageID string) 
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
 	}
-	result, err := r.db.Exec(ctx, blockReplySQL, canonicalMessageID)
+	result, err := pgxdb.Exec(ctx, r.db, blockReplySQL, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("block conflicting question reply: %w", err)
 	}
@@ -364,7 +362,7 @@ func (r *Repository) Get(ctx context.Context, userID string) (DailyUsage, error)
 
 	var tokens int64
 
-	if err := r.db.QueryRow(ctx, getSQL, userID, date).Scan(&tokens); err != nil {
+	if err := pgxdb.QueryRow(ctx, r.db, getSQL, userID, date).Scan(&tokens); err != nil {
 		return DailyUsage{}, fmt.Errorf("get daily AI usage: %w", err)
 	}
 

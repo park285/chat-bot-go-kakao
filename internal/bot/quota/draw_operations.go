@@ -73,7 +73,7 @@ func (e *Enforcer) ReserveDraw(ctx context.Context, meta *types.MessageContext, 
 	op := DrawOperation{MessageID: meta.CanonicalMessageID, ClaimToken: rand.Text(), State: DrawReserved, Remaining: -1}
 	date := types.KSTDate(e.now())
 
-	tag, err := tx.Exec(ctx, insertDrawSQL, op.MessageID, meta.RoomID, meta.UserID, meta.ActiveSessionID, threadID, scope, date, !exempt, op.ClaimToken, lease.Milliseconds())
+	tag, err := pgxdb.Exec(ctx, tx, insertDrawSQL, op.MessageID, meta.RoomID, meta.UserID, meta.ActiveSessionID, threadID, scope, date, !exempt, op.ClaimToken, lease.Milliseconds())
 	if err != nil {
 		return DrawOperation{}, fmt.Errorf("insert draw operation: %w", err)
 	}
@@ -110,7 +110,7 @@ func replayDrawReservation(ctx context.Context, tx pgx.Tx, meta *types.MessageCo
 		charged                             bool
 	)
 
-	if err := tx.QueryRow(ctx, readDrawSQL, op.MessageID).Scan(&room, &user, &sessionID, &targetThread, &targetScope, &charged, &op.ClaimToken, &op.State, &op.Remaining); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, readDrawSQL, op.MessageID).Scan(&room, &user, &sessionID, &targetThread, &targetScope, &charged, &op.ClaimToken, &op.State, &op.Remaining); err != nil {
 		return false, fmt.Errorf("read draw operation: %w", err)
 	}
 
@@ -128,7 +128,7 @@ func replayDrawReservation(ctx context.Context, tx pgx.Tx, meta *types.MessageCo
 	}
 
 	op.ClaimToken = rand.Text()
-	if _, err := tx.Exec(ctx, reclaimDrawSQL, op.MessageID, op.ClaimToken, date, lease.Milliseconds()); err != nil {
+	if _, err := pgxdb.Exec(ctx, tx, reclaimDrawSQL, op.MessageID, op.ClaimToken, date, lease.Milliseconds()); err != nil {
 		return false, fmt.Errorf("reclaim unattempted draw: %w", err)
 	}
 
@@ -140,7 +140,7 @@ func replayDrawReservation(ctx context.Context, tx pgx.Tx, meta *types.MessageCo
 func (e *Enforcer) reserveDrawUsage(ctx context.Context, tx pgx.Tx, userID string, date time.Time, op *DrawOperation) error {
 	var reserved ReserveResult
 
-	if err := tx.QueryRow(ctx, reserveUsageSQL, userID, date, e.limit).Scan(&reserved.Allowed, &reserved.Used); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, reserveUsageSQL, userID, date, e.limit).Scan(&reserved.Allowed, &reserved.Used); err != nil {
 		return fmt.Errorf("reserve draw quota: %w", err)
 	}
 
@@ -149,7 +149,7 @@ func (e *Enforcer) reserveDrawUsage(ctx context.Context, tx pgx.Tx, userID strin
 	}
 
 	op.Remaining = e.limit - reserved.Used
-	if _, err := tx.Exec(ctx, setDrawRemainingSQL, op.MessageID, op.Remaining); err != nil {
+	if _, err := pgxdb.Exec(ctx, tx, setDrawRemainingSQL, op.MessageID, op.Remaining); err != nil {
 		return fmt.Errorf("save draw reservation: %w", err)
 	}
 
@@ -180,7 +180,7 @@ func (e *Enforcer) transitionDraw(ctx context.Context, op DrawOperation, state D
 
 	var applied bool
 
-	if err := r.db.QueryRow(ctx, transitionDrawSQL, op.MessageID, op.ClaimToken, state).Scan(&applied); err != nil {
+	if err := pgxdb.QueryRow(ctx, r.db, transitionDrawSQL, op.MessageID, op.ClaimToken, state).Scan(&applied); err != nil {
 		return fmt.Errorf("transition draw operation: %w", err)
 	}
 
@@ -199,7 +199,7 @@ func (e *Enforcer) CheckDraw(ctx context.Context, op DrawOperation) error {
 
 	var valid bool
 
-	if err := r.db.QueryRow(ctx, checkDrawSQL, op.MessageID, op.ClaimToken).Scan(&valid); err != nil {
+	if err := pgxdb.QueryRow(ctx, r.db, checkDrawSQL, op.MessageID, op.ClaimToken).Scan(&valid); err != nil {
 		return fmt.Errorf("check draw operation claim: %w", err)
 	}
 

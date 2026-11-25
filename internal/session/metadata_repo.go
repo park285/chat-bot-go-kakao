@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 var ErrMetadataNotFound = errors.New("session metadata not found")
@@ -32,7 +33,7 @@ func (r *PGMetadataRepo) Upsert(ctx context.Context, meta *SessionMetadata) erro
 		meta.UpdatedAt = now
 	}
 
-	tag, err := r.pool.Exec(ctx, upsertMetadataSQL,
+	tag, err := pgxdb.Exec(ctx, r.pool, upsertMetadataSQL,
 		meta.SessionID, meta.RoomID, meta.UserID, meta.ThreadID,
 		meta.Seq, meta.Preview, meta.TurnCount,
 		meta.Pinned, meta.CreatedAt, meta.UpdatedAt,
@@ -53,7 +54,7 @@ func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []strin
 		return nil, nil
 	}
 
-	rows, err := r.pool.Query(ctx, getMetadataBySessionIDsSQL, sessionIDs)
+	rows, err := pgxdb.Query(ctx, r.pool, getMetadataBySessionIDsSQL, sessionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("get session metadata by IDs: %w", err)
 	}
@@ -68,7 +69,7 @@ func (r *PGMetadataRepo) GetBySessionIDs(ctx context.Context, sessionIDs []strin
 }
 
 func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, seq int) (*SessionMetadata, error) {
-	meta, err := scanSingleMetadata(r.pool.QueryRow(ctx, getMetadataBySeqSQL, roomID, userID, seq))
+	meta, err := scanSingleMetadata(pgxdb.QueryRow(ctx, r.pool, getMetadataBySeqSQL, roomID, userID, seq))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrMetadataNotFound
@@ -81,7 +82,7 @@ func (r *PGMetadataRepo) GetBySeq(ctx context.Context, roomID, userID string, se
 }
 
 func (r *PGMetadataRepo) Delete(ctx context.Context, sessionID string) error {
-	if _, err := r.pool.Exec(ctx, deleteMetadataSQL, sessionID); err != nil {
+	if _, err := pgxdb.Exec(ctx, r.pool, deleteMetadataSQL, sessionID); err != nil {
 		return fmt.Errorf("delete session metadata: %w", err)
 	}
 
@@ -98,7 +99,7 @@ func (r *PGMetadataRepo) NextSeq(ctx context.Context, roomID, userID string) (in
 
 	var seq int
 
-	if err := r.pool.QueryRow(ctx, nextSeqSQL, roomID, userID).Scan(&seq); err != nil {
+	if err := pgxdb.QueryRow(ctx, r.pool, nextSeqSQL, roomID, userID).Scan(&seq); err != nil {
 		return 0, fmt.Errorf("allocate next session seq: %w", err)
 	}
 
@@ -118,7 +119,7 @@ func (r *PGMetadataRepo) IncrementTurnCountOnce(
 
 	var result TurnCountApplyResult
 
-	if err := r.pool.QueryRow(ctx, incrementTurnCountOnceSQL,
+	if err := pgxdb.QueryRow(ctx, r.pool, incrementTurnCountOnceSQL,
 		sessionID, canonicalMessageID, truncatePreview(preview, 40),
 	).Scan(&result.SessionFound, &result.Applied); err != nil {
 		return TurnCountApplyResult{}, fmt.Errorf("increment turn count once session metadata: %w", err)
@@ -128,7 +129,7 @@ func (r *PGMetadataRepo) IncrementTurnCountOnce(
 }
 
 func PruneTurnApplicationsBefore(ctx context.Context, pool *pgxpool.Pool, before time.Time, limit int) (int64, error) {
-	result, err := pool.Exec(ctx, pruneTurnApplicationsSQL, before.UTC(), limit)
+	result, err := pgxdb.Exec(ctx, pool, pruneTurnApplicationsSQL, before.UTC(), limit)
 	if err != nil {
 		return 0, fmt.Errorf("prune session turn applications: %w", err)
 	}
@@ -137,7 +138,7 @@ func PruneTurnApplicationsBefore(ctx context.Context, pool *pgxpool.Pool, before
 }
 
 func (r *PGMetadataRepo) ResetTurnCount(ctx context.Context, sessionID string) error {
-	if _, err := r.pool.Exec(ctx, resetTurnCountSQL, sessionID); err != nil {
+	if _, err := pgxdb.Exec(ctx, r.pool, resetTurnCountSQL, sessionID); err != nil {
 		return fmt.Errorf("reset turn count session metadata: %w", err)
 	}
 
@@ -147,7 +148,7 @@ func (r *PGMetadataRepo) ResetTurnCount(ctx context.Context, sessionID string) e
 func (r *PGMetadataRepo) CountPinned(ctx context.Context, roomID, userID string) (int, error) {
 	var count int
 
-	if err := r.pool.QueryRow(ctx, countPinnedSQL, roomID, userID).Scan(&count); err != nil {
+	if err := pgxdb.QueryRow(ctx, r.pool, countPinnedSQL, roomID, userID).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count pinned session metadata: %w", err)
 	}
 

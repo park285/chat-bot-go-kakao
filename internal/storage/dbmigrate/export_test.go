@@ -3,6 +3,8 @@ package dbmigrate
 import (
 	"context"
 	"io/fs"
+
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func ReleaseForTest(files, requirements fs.FS, runtimeRole string) (func(context.Context, DB) error, func(context.Context, DB) (string, error), error) {
@@ -16,6 +18,6 @@ func ReleaseForTest(files, requirements fs.FS, runtimeRole string) (func(context
 	return r.apply, r.verify, nil
 }
 
-func VerifyBaselineSchemaForTest(ctx context.Context, db Queryer) error {
+func VerifyBaselineSchemaForTest(ctx context.Context, db pgxdb.Querier) error {
 	return (release{}).verifyRequired(ctx, db, 0)
 }

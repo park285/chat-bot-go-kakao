@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func ExpireDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (int64, error) {
@@ -16,7 +17,7 @@ func ExpireDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (int64, er
 
 	var expired int64
 
-	if err := tx.QueryRow(ctx, expireDrawsSQL, messageIDs).Scan(&expired); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, expireDrawsSQL, messageIDs).Scan(&expired); err != nil {
 		return 0, fmt.Errorf("expire draws: %w", err)
 	}
 
@@ -24,7 +25,7 @@ func ExpireDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (int64, er
 }
 
 func expireDueDraws(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
-	rows, err := tx.Query(ctx, lockDueDrawsSQL, limit)
+	rows, err := pgxdb.Query(ctx, tx, lockDueDrawsSQL, limit)
 	if err != nil {
 		return 0, fmt.Errorf("lock expired draws: %w", err)
 	}
@@ -40,7 +41,7 @@ func expireDueDraws(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
 type InboxDrawReconciler struct{}
 
 func (InboxDrawReconciler) ReconcileInboxDraws(ctx context.Context, tx pgx.Tx, messageIDs []string) (map[string]string, []string, error) {
-	rows, err := tx.Query(ctx, lockInboxDrawsSQL, messageIDs)
+	rows, err := pgxdb.Query(ctx, tx, lockInboxDrawsSQL, messageIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("lock inbox draws: %w", err)
 	}

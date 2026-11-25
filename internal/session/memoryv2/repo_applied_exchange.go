@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func (r *Repository) RemoveAppliedExchange(ctx context.Context, sid, key string) error {
@@ -15,12 +16,12 @@ func (r *Repository) RemoveAppliedExchange(ctx context.Context, sid, key string)
 			return nil
 		}
 
-		_, err := tx.Exec(ctx, deleteAppliedExchangeItemSQL, sid, key)
+		_, err := pgxdb.Exec(ctx, tx, deleteAppliedExchangeItemSQL, sid, key)
 		if err != nil {
 			return err
 		}
 
-		_, err = tx.Exec(ctx, deleteAppliedExchangePartSQL, sid)
+		_, err = pgxdb.Exec(ctx, tx, deleteAppliedExchangePartSQL, sid)
 
 		return err
 	})

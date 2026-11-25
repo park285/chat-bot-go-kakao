@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/oklog/ulid/v2"
+	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
@@ -49,7 +50,7 @@ func ImportValkey(ctx context.Context, src valkey.Client, tx pgx.Tx) (int64, err
 
 	var verify bool
 
-	if err := tx.QueryRow(ctx, contextPartsExistSQL).Scan(&verify); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, contextPartsExistSQL).Scan(&verify); err != nil {
 		return 0, errImport
 	}
 
@@ -152,7 +153,7 @@ func (sessions importedSessions) owner(ctx context.Context, tx pgx.Tx, sid strin
 
 	var owned bool
 
-	if err := tx.QueryRow(ctx, sessionOwnerExistsSQL, sid).Scan(&owned); err != nil || !owned {
+	if err := pgxdb.QueryRow(ctx, tx, sessionOwnerExistsSQL, sid).Scan(&owned); err != nil || !owned {
 		return nil, errImport
 	}
 
@@ -203,7 +204,7 @@ func (s *importedSession) validCompaction() bool {
 }
 
 func (sessions importedSessions) verifyCoverage(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, verifyCoverageSQL)
+	rows, err := pgxdb.Query(ctx, tx, verifyCoverageSQL)
 	if err != nil {
 		return errImport
 	}
@@ -272,14 +273,14 @@ func (s *importedSession) copyPart(ctx context.Context, src valkey.Client, tx pg
 	}
 
 	if !verify {
-		if _, err := tx.Exec(ctx, importContextPartSQL, sid, part, body, deadline); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, importContextPartSQL, sid, part, body, deadline); err != nil {
 			return errImport
 		}
 	}
 
 	var equal bool
 
-	if err := tx.QueryRow(ctx, verifyContextPartSQL, sid, part, body, deadline).Scan(&equal); err != nil || !equal {
+	if err := pgxdb.QueryRow(ctx, tx, verifyContextPartSQL, sid, part, body, deadline).Scan(&equal); err != nil || !equal {
 		return errImport
 	}
 
@@ -366,14 +367,14 @@ func (s *importedSession) copyItems(ctx context.Context, src valkey.Client, tx p
 		}
 
 		if !verify {
-			if _, err := tx.Exec(ctx, importContextItemsSQL, sid, part, keys, ordinals, bodies); err != nil {
+			if _, err := pgxdb.Exec(ctx, tx, importContextItemsSQL, sid, part, keys, ordinals, bodies); err != nil {
 				return errImport
 			}
 		}
 
 		var matches int
 
-		if err := tx.QueryRow(ctx, countImportItemsSQL, sid, part, keys, ordinals, bodies).Scan(&matches); err != nil || matches != len(keys) {
+		if err := pgxdb.QueryRow(ctx, tx, countImportItemsSQL, sid, part, keys, ordinals, bodies).Scan(&matches); err != nil || matches != len(keys) {
 			return errImport
 		}
 
@@ -402,7 +403,7 @@ func (s *importedSession) copyItems(ctx context.Context, src valkey.Client, tx p
 
 	var stored int64
 
-	if err := tx.QueryRow(ctx, countContextItemsSQL, sid, part).Scan(&stored); err != nil || stored != count {
+	if err := pgxdb.QueryRow(ctx, tx, countContextItemsSQL, sid, part).Scan(&stored); err != nil || stored != count {
 		return errImport
 	}
 

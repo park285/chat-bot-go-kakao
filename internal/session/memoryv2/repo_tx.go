@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/pgwrite"
 )
@@ -37,15 +38,15 @@ func (r *Repository) mutate(ctx context.Context, sid string, apply func(pgx.Tx) 
 	}
 
 	err := pgwrite.Run(ctx, r.pool, errContextStorage, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, lockReplySessionSQL, sid); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, lockReplySessionSQL, sid); err != nil {
 			return err
 		}
 
-		if _, err := tx.Exec(ctx, lockSessionPartsSQL, sid); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, lockSessionPartsSQL, sid); err != nil {
 			return err
 		}
 
-		if _, err := tx.Exec(ctx, deleteExpiredPartsSQL, sid); err != nil {
+		if _, err := pgxdb.Exec(ctx, tx, deleteExpiredPartsSQL, sid); err != nil {
 			return err
 		}
 
@@ -59,13 +60,13 @@ func (r *Repository) mutate(ctx context.Context, sid string, apply func(pgx.Tx) 
 }
 
 func savePart(ctx context.Context, tx pgx.Tx, sid, part, body string) error {
-	_, err := tx.Exec(ctx, savePartSQL, sid, part, body)
+	_, err := pgxdb.Exec(ctx, tx, savePartSQL, sid, part, body)
 
 	return err
 }
 
 func refreshExpiry(ctx context.Context, tx pgx.Tx, sid string, seconds int) error {
-	_, err := tx.Exec(ctx, refreshExpirySQL, sid, seconds)
+	_, err := pgxdb.Exec(ctx, tx, refreshExpirySQL, sid, seconds)
 
 	return err
 }
@@ -75,7 +76,7 @@ func PruneExpired(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
 		return 0, errors.New("session context prune limit must be positive")
 	}
 
-	tag, err := tx.Exec(ctx, pruneContextPartsSQL, limit)
+	tag, err := pgxdb.Exec(ctx, tx, pruneContextPartsSQL, limit)
 	if err != nil {
 		return 0, contextDBError(err)
 	}

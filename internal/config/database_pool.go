@@ -57,7 +57,7 @@ func (c DatabaseConfig) PreflightRuntimePools() error {
 func requirePublicRuntimeSchema(ctx context.Context, conn *pgx.Conn) error {
 	var safe bool
 
-	if err := conn.QueryRow(ctx, requirePublicRuntimeSchemaSQL).Scan(&safe); err != nil {
+	if err := pgxdb.QueryRow(ctx, conn, requirePublicRuntimeSchemaSQL).Scan(&safe); err != nil {
 		return fmt.Errorf("read runtime schema path: %w", err)
 	}
 

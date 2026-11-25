@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 type PostgresRepo struct {
@@ -21,7 +22,7 @@ func NewPostgresRepo(db *pgxpool.Pool) *PostgresRepo {
 func (r *PostgresRepo) GetUsage(ctx context.Context, userID string, date time.Time) (int, error) {
 	var count int
 
-	err := r.db.QueryRow(ctx, getUsageSQL, userID, date).Scan(&count)
+	err := pgxdb.QueryRow(ctx, r.db, getUsageSQL, userID, date).Scan(&count)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

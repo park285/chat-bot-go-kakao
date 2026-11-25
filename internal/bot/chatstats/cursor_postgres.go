@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 type PostgresCursorStore struct {
@@ -29,7 +30,7 @@ func (s *PostgresCursorStore) Load(ctx context.Context, scope Scope) (int64, boo
 
 	var cursor int64
 
-	err := s.db.QueryRow(ctx,
+	err := pgxdb.QueryRow(ctx, s.db,
 		loadCursorSQL,
 		scope.RoomID,
 		scope.UserID,
@@ -62,13 +63,13 @@ func (s *PostgresCursorStore) Rebase(ctx context.Context, scope Scope, cursor in
 	return nil
 }
 
-func (s *PostgresCursorStore) store(ctx context.Context, scope Scope, cursor int64, query, operation string) error {
+func (s *PostgresCursorStore) store(ctx context.Context, scope Scope, cursor int64, query pgxdb.Statement, operation string) error {
 	scope = NormalizeScope(scope)
 	if scope.RoomID == "" || scope.UserID == "" || cursor <= 0 {
 		return nil
 	}
 
-	_, err := s.db.Exec(ctx,
+	_, err := pgxdb.Exec(ctx, s.db,
 		query,
 		scope.RoomID,
 		scope.UserID,

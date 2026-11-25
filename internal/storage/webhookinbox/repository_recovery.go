@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/park285/shared-go/postgres/pgstore"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 type RecoveryReconciler interface {
@@ -18,11 +19,11 @@ type lockedInbox struct {
 	messageID string
 }
 
-func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts int, query string, args ...any) (RecoveryResult, error) {
+func (r *Repository) reconcileInbox(ctx context.Context, stale bool, maxAttempts int, query pgxdb.Statement, args ...any) (RecoveryResult, error) {
 	var result RecoveryResult
 
 	err := r.inTransaction(ctx, func(tx pgx.Tx, core *pgstore.Store) error {
-		rows, err := tx.Query(ctx, query, args...)
+		rows, err := pgxdb.Query(ctx, tx, query, args...)
 		if err != nil {
 			return fmt.Errorf("lock inbox reconciliation candidates: %w", err)
 		}
@@ -97,7 +98,7 @@ func (r *Repository) classifyLockedInbox(
 		blocked = []string{}
 	}
 
-	rows, err := tx.Query(ctx, classifyLockedInboxSQL, r.coreOptions.Scope, ids, stale, maxAttempts, drawIDs, drawStates, blocked)
+	rows, err := pgxdb.Query(ctx, tx, classifyLockedInboxSQL, r.coreOptions.Scope, ids, stale, maxAttempts, drawIDs, drawStates, blocked)
 	if err != nil {
 		return nil, fmt.Errorf("classify locked inbox: %w", err)
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func (repository *PostgresRepository) Prune(ctx context.Context, before time.Time, batchSize int) (PruneResult, error) {
@@ -22,7 +24,7 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	result := PruneResult{}
 
 	expired, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := repository.pool.Exec(ctx, expirePendingSQL, before, batchSize, now)
+		tag, execErr := pgxdb.Exec(ctx, repository.pool, expirePendingSQL, before, batchSize, now)
 		if execErr != nil {
 			return 0, fmt.Errorf("expire pending mention inbox items: %w", execErr)
 		}
@@ -37,7 +39,7 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	}
 
 	deletedItems, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := repository.pool.Exec(ctx, deleteTerminalItemsSQL, before, batchSize)
+		tag, execErr := pgxdb.Exec(ctx, repository.pool, deleteTerminalItemsSQL, before, batchSize)
 		if execErr != nil {
 			return 0, fmt.Errorf("delete terminal mention inbox items: %w", execErr)
 		}
@@ -52,7 +54,7 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	}
 
 	deletedClaims, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := repository.pool.Exec(ctx, deleteDeliveredClaimsSQL, before, batchSize)
+		tag, execErr := pgxdb.Exec(ctx, repository.pool, deleteDeliveredClaimsSQL, before, batchSize)
 		if execErr != nil {
 			return 0, fmt.Errorf("delete delivered mention digest claims: %w", execErr)
 		}
@@ -116,7 +118,7 @@ func (repository *PostgresRepository) CountPending(ctx context.Context) (int, er
 
 	var count int
 
-	if err := repository.pool.QueryRow(ctx, countPendingSQL).Scan(&count); err != nil {
+	if err := pgxdb.QueryRow(ctx, repository.pool, countPendingSQL).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count pending mention inbox items: %w", err)
 	}
 

@@ -287,7 +287,7 @@ func TestDailyUsageQueryCanUseCoveringIndexIntegration(t *testing.T) {
 	if _, execErr := conn.Exec(t.Context(), "SET enable_seqscan = off"); execErr != nil {
 		t.Fatalf("disable seqscan: %v", execErr)
 	}
-	rows, err := conn.Query(t.Context(), "EXPLAIN "+getSQL, "user-1", time.Date(2026, time.July, 18, 0, 0, 0, 0, time.UTC))
+	rows, err := conn.Query(t.Context(), "EXPLAIN "+getSQL.SQL(), "user-1", time.Date(2026, time.July, 18, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatalf("EXPLAIN daily usage: %v", err)
 	}

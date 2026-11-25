@@ -3,14 +3,14 @@ package chatstats
 import (
 	"embed"
 
-	"github.com/park285/shared-go/v2/pkg/sqlutil"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 //go:embed queries/*.sql
 var queryFS embed.FS
 
 var (
-	loadCursorSQL   = sqlutil.MustQuery(queryFS, "queries/load_cursor.sql")
-	rebaseCursorSQL = sqlutil.MustQuery(queryFS, "queries/rebase_cursor.sql")
-	storeCursorSQL  = sqlutil.MustQuery(queryFS, "queries/store_cursor.sql")
+	loadCursorSQL   = pgxdb.MustStatement(queryFS, "queries/load_cursor.sql")
+	rebaseCursorSQL = pgxdb.MustStatement(queryFS, "queries/rebase_cursor.sql")
+	storeCursorSQL  = pgxdb.MustStatement(queryFS, "queries/store_cursor.sql")
 )

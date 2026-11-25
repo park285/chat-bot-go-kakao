@@ -61,7 +61,7 @@ func (r release) apply(ctx context.Context, db DB) (err error) {
 func (r release) applyLocked(ctx context.Context, tx pgx.Tx) error {
 	var locked bool
 
-	if err := tx.QueryRow(ctx, tryMigrationLockSQL, AdvisoryLockKey).Scan(&locked); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, tryMigrationLockSQL, AdvisoryLockKey).Scan(&locked); err != nil {
 		return fmt.Errorf("lock migration transaction: %w", err)
 	}
 
@@ -97,7 +97,7 @@ func (r release) execute(ctx context.Context, tx pgx.Tx, name string) error {
 		return fmt.Errorf("prepare migration %s: %w", name, err)
 	}
 
-	if _, err := tx.Exec(ctx, block); err != nil {
+	if _, err := tx.Exec(ctx, block); err != nil { //nolint:forbidigo // 릴리스에 담긴 migration 파일 본문을 실행한다.
 		return fmt.Errorf("execute %s: %w", name, err)
 	}
 
@@ -174,7 +174,7 @@ func (r release) readInstallation(ctx context.Context, db DB, receipt *string) (
 			return installation{}, headErr
 		}
 
-		if err = tx.QueryRow(ctx, installedReceiptSQL).Scan(receipt); err != nil {
+		if err = pgxdb.QueryRow(ctx, tx, installedReceiptSQL).Scan(receipt); err != nil {
 			return installation{}, fmt.Errorf("read installed migration receipt: %w", err)
 		}
 	}
@@ -191,17 +191,17 @@ func (r release) inspect(ctx context.Context, tx pgx.Tx) (installation, error) {
 		return installation{}, errors.New("migration verification requires the runtime database role")
 	}
 
-	if _, err := tx.Exec(ctx, setRuntimeRoleSQL, r.runtimeRole); err != nil {
+	if _, err := pgxdb.Exec(ctx, tx, setRuntimeRoleSQL, r.runtimeRole); err != nil {
 		return installation{}, fmt.Errorf("bind runtime privilege checks: %w", err)
 	}
 
-	if _, err := tx.Exec(ctx, setMigrationSearchPathSQL); err != nil {
+	if _, err := pgxdb.Exec(ctx, tx, setMigrationSearchPathSQL); err != nil {
 		return installation{}, fmt.Errorf("select application schema: %w", err)
 	}
 
 	var catalog string
 
-	if err := tx.QueryRow(ctx, installationCatalogSQL).Scan(&catalog); err != nil {
+	if err := pgxdb.QueryRow(ctx, tx, installationCatalogSQL).Scan(&catalog); err != nil {
 		return installation{}, fmt.Errorf("inspect installation catalog: %w", err)
 	}
 
@@ -235,7 +235,7 @@ func (r release) inspect(ctx context.Context, tx pgx.Tx) (installation, error) {
 }
 
 func (r release) appliedPrefix(ctx context.Context, tx pgx.Tx) (installation, error) {
-	rows, err := tx.Query(ctx, installationLineageSQL)
+	rows, err := pgxdb.Query(ctx, tx, installationLineageSQL)
 	if err != nil {
 		return installation{}, fmt.Errorf("read migration receipts: %w", err)
 	}

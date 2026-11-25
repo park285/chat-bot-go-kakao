@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 func (repository *PostgresRepository) beginClaimTransition(
@@ -34,7 +35,7 @@ func (repository *PostgresRepository) beginClaimTransition(
 func lockClaimState(ctx context.Context, tx pgx.Tx, claimID string) (string, error) {
 	var state string
 
-	err := tx.QueryRow(ctx, lockClaimForCompletionSQL, claimID).Scan(&state)
+	err := pgxdb.QueryRow(ctx, tx, lockClaimForCompletionSQL, claimID).Scan(&state)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrClaimNotFound
 	}
@@ -47,7 +48,7 @@ func lockClaimState(ctx context.Context, tx pgx.Tx, claimID string) (string, err
 }
 
 func lockClaimedItemCount(ctx context.Context, tx pgx.Tx, claimID string) (int, error) {
-	rows, err := tx.Query(ctx, lockClaimItemsForCompletionSQL, claimID)
+	rows, err := pgxdb.Query(ctx, tx, lockClaimItemsForCompletionSQL, claimID)
 	if err != nil {
 		return 0, fmt.Errorf("lock claimed items: %w", err)
 	}

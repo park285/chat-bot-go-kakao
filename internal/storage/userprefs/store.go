@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/park285/shared-go/postgres/pgxdb"
 )
 
 type Store struct {
@@ -37,7 +38,7 @@ func (s *Store) Preferences(ctx context.Context, userID string) (Preferences, er
 
 	var prefs Preferences
 
-	err := s.pool.QueryRow(ctx, getPreferencesSQL, userID).Scan(&prefs.ThreadRepliesEnabled, &prefs.PersonaID)
+	err := pgxdb.QueryRow(ctx, s.pool, getPreferencesSQL, userID).Scan(&prefs.ThreadRepliesEnabled, &prefs.PersonaID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultPreferences, nil
 	}
@@ -59,7 +60,7 @@ func (s *Store) SetThreadRepliesEnabled(ctx context.Context, userID string, enab
 		return errors.New("user id is required")
 	}
 
-	if _, err := s.pool.Exec(ctx, setThreadRepliesEnabledSQL, userID, enabled); err != nil {
+	if _, err := pgxdb.Exec(ctx, s.pool, setThreadRepliesEnabledSQL, userID, enabled); err != nil {
 		return fmt.Errorf("upsert thread reply preference: %w", err)
 	}
 
@@ -76,7 +77,7 @@ func (s *Store) SetPersonaID(ctx context.Context, userID, personaID string) erro
 		return errors.New("user id is required")
 	}
 
-	if _, err := s.pool.Exec(ctx, setPersonaIDSQL, userID, strings.TrimSpace(personaID)); err != nil {
+	if _, err := pgxdb.Exec(ctx, s.pool, setPersonaIDSQL, userID, strings.TrimSpace(personaID)); err != nil {
 		return fmt.Errorf("upsert persona preference: %w", err)
 	}
 
