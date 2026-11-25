@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **PostgreSQL healthcheck:** `pg_hba.conf`가 컨테이너 healthcheck(`127.0.0.1`에서 `chatbot_runtime`으로 접속하는 `pg_isready`)를 `hostssl` `scram-sha-256`으로 받습니다. #182에서 `chatbot_runtime` TCP 접속을 pooler 주소로 좁힌 뒤로 이 접속이 `host all chatbot_runtime all reject`에 걸려 30초마다 `pg_hba.conf rejects connection` FATAL 로그를 남겼습니다. `pg_isready`는 거부도 응답으로 보므로 health 판정은 바뀌지 않습니다.
+
 ## r1.0.3 - 2026-11-25
 
 - **PostgreSQL 코드 규칙:** 운영 SQL을 모두 `shared-go/postgres` v1.0.4의 `pgxdb.Statement`로 읽고 `pgxdb.Exec`·`Query`·`QueryRow`·`Queue`로 실행합니다. 원시 SQL 문자열을 받던 지역 인터페이스는 `pgxdb.Querier`로 바꿨으며 실행하는 SQL은 바뀌지 않습니다. 스택 ast-grep 규칙 `go-postgres-conventions.yml` 대신 golangci-lint forbidigo가 pgx·pgxpool의 SQL 직접 실행, `BeginFunc`, 트랜잭션 직접 `Rollback`, `pgxpool.New`를 거부합니다. 실행 시점에 SQL이 정해지는 migration 파일 본문·요구 조건 실행, `SET CONSTRAINTS` 복원, cutover 테이블 잠금과 shared-go dbmigrate 세션 설정 콜백만 줄 단위 `nolint`로 둡니다.
