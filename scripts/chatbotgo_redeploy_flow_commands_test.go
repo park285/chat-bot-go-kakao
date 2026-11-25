@@ -171,7 +171,7 @@ case "$1" in
   image)
     case "$5" in
       localhost/chat-bot-go-kakao-chatbotgo-bot:local|"sha256:$FAKE_BOT_ID") id="$FAKE_BOT_ID" ;;
-      localhost/iris-stack-postgres:*|"sha256:$FAKE_PG_ID") id="$FAKE_PG_ID" ;;
+      docker.io/library/postgres:19.0-alpine|"sha256:$FAKE_PG_ID") id="$FAKE_PG_ID" ;;
       "sha256:${FAKE_INCUMBENT_ID:-}") id="$FAKE_INCUMBENT_ID" ;;
       "sha256:${FAKE_MIGRATED_ID:-}") id="$FAKE_MIGRATED_ID" ;;
       *) exit 125 ;;
@@ -180,7 +180,6 @@ case "$1" in
       '{{.Id}}') printf '%s\n' "$id" ;;
       '{{.Os}}/{{.Architecture}}') printf '%s\n' "$FAKE_PLATFORM" ;;
       *org.opencontainers.image.revision*) printf '%s\n' 5e9b9b1f8bccd56da16b0b762439da37d678ec56 ;;
-      *io.hololive.gosu.toolchain*) printf '%s\n' go1.27.4 ;;
       *org.opencontainers.image.source*) printf '%s\n' https://github.com/park285/hololive-bot ;;
       *) exit 98 ;;
     esac ;;
