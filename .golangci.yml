@@ -393,7 +393,7 @@ linters:
     generated: strict
     warn-unused: true
     rules:
-      - path: (_test\.go$|(^|/)(testsupport|[^/]*dbtest|e2e)/)
+      - path: (_test\.go$|(^|/)(testsupport|[^/]*dbtest|e2e|mocks|testdata|fixtures)/)
         linters:
           - forbidigo
         text: pgxdb\.
