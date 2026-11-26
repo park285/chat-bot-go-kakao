@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.7 - 2026-11-26
+
 - **긴 답변 분할 전송:** Iris는 메시지 한 건을 16,000자(Unicode scalar)로 제한하고(`MAX_MESSAGE_CHARS`), 넘으면 `MessageTooLong`으로 거절합니다. ChatBotGo는 이 길이를 확인하지 않아서 그보다 긴 답변은 전달되지 못했습니다. 이제 답변과 첨부 파일 응답의 본문이 8,000자를 넘으면 줄 경계에서 나누어 차례로 보냅니다. 한 줄이 8,000자를 넘으면 그 줄은 글자 단위로 자릅니다. 코드 블록이 경계에 걸리면 앞 조각에서 닫고 다음 조각에서 같은 여는 줄로 다시 엽니다. Iris rich text 렌더링에서 표 구분자(`|` → ` | `)처럼 글자 수가 늘어나는 경우를 감안해 한도의 절반을 씁니다. 각 조각은 `answer-part`와 순번으로 만든 요청 ID를 쓰고, 앞 조각의 전달이 확인된 뒤에만 다음 조각을 보냅니다. 멘션은 첫 조각에만 붙습니다. 재시도하면 이미 나간 조각은 Iris가 중복으로 처리하고, 남은 조각만 나갑니다. 결과는 한 조각이라도 새로 나갔으면 fresh, 모두 중복이면 duplicate입니다. 8,000자 이하 답변은 지금처럼 한 건으로, 기존 요청 ID로 나갑니다. 전달 뒤 결과를 알 수 없게 된 조각이 있으면 그 뒤 조각은 보내지 않고, 응답은 지금과 같이 실패로 남습니다. 표나 spoiler가 경계에 걸리면 다음 조각에서는 원문 그대로 보입니다. 재시도 중에 분할 규칙이 바뀌면 같은 요청 ID가 다른 조각을 가리키므로, 분할 한도를 바꿀 때는 미전달 outbox가 없는지 먼저 확인합니다. Fallback delta: none.
 
 ## r1.0.6 - 2026-11-26
@@ -20,8 +22,3 @@
 - **TwentyQ 퇴역:** 스택에서 TwentyQ를 내리면서 렌더한 `.golangci.yml`의 twentyq 경계 규칙과, 임시 PostgreSQL helper `scripts/ci/lib/ephemeral-postgres.sh`가 만들던 TwentyQ 소유권 표식·sentinel·`TWENTYQ_*` 환경 변수를 지웠습니다.
 - **완료된 전환 경로 퇴역:** PostgreSQL 18→19 전환과 내부 PgBouncer 퇴역이 운영에서 끝나, `chatbotgo-redeploy.sh`의 `--pg-major-upgrade` 모드와 `scripts/lib/chatbotgo-pg-major.sh`, `scripts/db/maintenance/pg-major-*.sql`, `.pg-major.pending` 거부, PgBouncer 정지·writer 보류 검사와 그 시험을 지웠습니다. 과거 migration(0024~0048) 본문만 다시 적용하던 dbmigrate 시험도 지웠습니다. 그 가운데 현재 schema 계약을 지키던 부분(세션 바인딩 함수의 PUBLIC EXECUTE 회수, notice 무효과 제약과 검증기, 바인딩 trigger·FK 누락 검출)은 현재 schema 기준 시험으로 남겼습니다. hololive-seoul의 `/var/lib/chat-bot-go-kakao/{pgbouncer,pgbouncer.rollback,pg-major}`는 2026-11-25에 `/var/lib/iris-stack-retired-20261125/`로 옮겼습니다.
 - **Valkey 상태 이관기 퇴역:** 운영 DB가 `imported` 영수증을 받아 이관이 끝났으므로 `chat-bot --import-valkey-state`·`--verify-valkey-source`, `internal/storage/valkeyimport`와 영역별 importer, 배포 helper의 `--source-run-id`·이관 secret·`stage.py record-source` 기록, 설치 앱 경로의 이관용 incumbent 검사, 런타임 검증의 `--released-db`·`--released-app` 모드를 지웠습니다. 새 DB는 `chat-bot --fresh-install --target-id=<uuid>`(배포 helper `--fresh-install`)로 초기화하고, `imported`·`fresh` 영수증이 있는 DB의 재배포는 그대로입니다. 이관 전 백업(`pending_legacy`)으로 복구한 DB는 이 버전으로 기동할 수 없습니다. `--installed-app missing-db-default`가 migration 자격 불일치와 틀린 암호·CA 거절도 확인합니다.
-
-## r1.0.4 - 2026-11-25
-
-- **PostgreSQL healthcheck:** `pg_hba.conf`가 컨테이너 healthcheck(`127.0.0.1`에서 `chatbot_runtime`으로 접속하는 `pg_isready`)를 `hostssl` `scram-sha-256`으로 받습니다. #182에서 `chatbot_runtime` TCP 접속을 pooler 주소로 좁힌 뒤로 이 접속이 `host all chatbot_runtime all reject`에 걸려 30초마다 `pg_hba.conf rejects connection` FATAL 로그를 남겼습니다. `pg_isready`는 거부도 응답으로 보므로 health 판정은 바뀌지 않습니다.
-- **봇 계정이 없는 방의 답장 실패:** Iris `/reply-status`가 `failed`와 `reason: room_not_joined`를 돌려주면(미참가·나가기·강퇴·계정 변경) 답장 확인이 `iris.ErrPermanent`로 끝납니다. 멘션 요약은 재시도 예산을 쓰지 않고 바로 실패로 닫힙니다. iris-client-go를 v6.0.0으로 올렸습니다. Fallback delta: none.
