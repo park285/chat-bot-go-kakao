@@ -11,10 +11,7 @@ import (
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 )
 
-var (
-	errFakeIrisImageSend    = errors.New("irisreply fake: unexpected image send")
-	errFakeIrisMarkdownSend = errors.New("irisreply fake: unexpected markdown send")
-)
+var errFakeIrisImageSend = errors.New("irisreply fake: unexpected image send")
 
 func (f *fakeIrisClient) SendMessage(_ context.Context, room, message string, opts ...iris.SendOption) error {
 	f.sentMessages = append(f.sentMessages, fakeSentMessage{room: room, message: message, opts: opts})
@@ -45,10 +42,6 @@ func (f *fakeIrisClient) SendImage(context.Context, string, []byte, ...iris.Send
 
 func (f *fakeIrisClient) SendMultipleImages(context.Context, string, [][]byte, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
 	return nil, errFakeIrisImageSend
-}
-
-func (f *fakeIrisClient) SendMarkdown(context.Context, string, string, ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-	return nil, errFakeIrisMarkdownSend
 }
 
 func (f *fakeIrisClient) sendAcceptedMessage(
