@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **Vertex Priority PayGo 선택:** `VERTEX_SERVICE_TIER=standard|priority`(기본 `standard`)를 추가했습니다. `priority`는 모든 Vertex 요청에 `X-Vertex-AI-LLM-Shared-Request-Type: priority` 헤더를 붙이고, 재배포 helper는 이 값을 `common.env`에서 전달합니다. 응답의 `usageMetadata.trafficType`을 analytics `billing.service_tier`와 `generation_succeeded` 로그의 `service_tier`로 기록합니다. 공급자가 Standard로 내린 요청은 Standard로 남습니다. Gemini 4 priority 관측은 Standard 단가의 1.8배로 계산하고 다른 비표준 등급은 `unpriced-tier`로 둡니다. Fallback delta: none.
+
 ## r1.0.10 - 2026-11-26
 
 - **Gemini 4 Neon 전환과 검색 출처 복구:** Vertex `gemini-4-neon`이 운영 답변에 검색 출처(`groundingChunks`)를 주지 않던 원인은 developer 지시의 "manual citation markers" 금지 구절이었습니다. 그 구절만 지워 Neon도 공급자 grounding 출처를 표시합니다. 원시 URL·Markdown 출처 링크·검색 상태 문구·출처 목록 금지는 유지합니다. Vertex 기본 모델과 재배포 helper의 `CHATBOTGO_CHAT_MODEL` 기본값을 `gemini-4-argon`에서 `gemini-4-neon`으로 바꾸고 운영 모델도 Neon으로 전환합니다. Argon 단가 표는 과거 관측 비용 계산을 위해 남깁니다. Fallback delta: none.

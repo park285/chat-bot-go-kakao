@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"net/http"
 	"strings"
 
 	"google.golang.org/genai"
@@ -20,6 +21,7 @@ const (
 	geminiAPIBaseURL             = "https://generativelanguage.googleapis.com/"
 	providerVertex               = analytics.ProviderVertex
 	providerGemini               = analytics.ProviderGeminiAPI
+	sharedRequestTypeHeader      = "X-Vertex-AI-LLM-Shared-Request-Type"
 )
 
 type modelService interface {
@@ -33,6 +35,7 @@ type Config struct {
 	Location      string
 	Model         string
 	ThinkingLevel string
+	ServiceTier   string
 }
 
 type GeminiAPIConfig struct {
@@ -80,11 +83,16 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, err
 	}
 
+	httpOptions, err := vertexHTTPOptions("", cfg.ServiceTier)
+	if err != nil {
+		return nil, err
+	}
+
 	sdkClient, err := genai.NewClient(ctx, &genai.ClientConfig{
 		Backend:     genai.BackendVertexAI,
 		Project:     project,
 		Location:    location,
-		HTTPOptions: clientHTTPOptions("", vertexAPIVersion),
+		HTTPOptions: httpOptions,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create vertex ai client with ADC: %w", err)
@@ -104,6 +112,21 @@ func clientHTTPOptions(baseURL, apiVersion string) genai.HTTPOptions {
 		BaseURL:      baseURL,
 		APIVersion:   apiVersion,
 		RetryOptions: &genai.HTTPRetryOptions{Attempts: new(int32(1))},
+	}
+}
+
+func vertexHTTPOptions(baseURL, serviceTier string) (genai.HTTPOptions, error) {
+	options := clientHTTPOptions(baseURL, vertexAPIVersion)
+
+	switch strings.ToLower(strings.TrimSpace(serviceTier)) {
+	case "", "standard":
+		return options, nil
+	case "priority":
+		options.Headers = http.Header{sharedRequestTypeHeader: []string{"priority"}}
+
+		return options, nil
+	default:
+		return genai.HTTPOptions{}, errors.New("vertex ai service tier must be standard or priority")
 	}
 }
 

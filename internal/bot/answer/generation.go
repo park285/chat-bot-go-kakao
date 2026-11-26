@@ -112,10 +112,16 @@ func (e GenerationEngine) generateAnswer(
 		return ai.CompletionResult{}, fmt.Errorf("generate answer: %w", err)
 	}
 
-	e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_succeeded", append([]slog.Attr{
+	succeeded := append([]slog.Attr{
 		slog.Duration("elapsed", time.Since(generateStartedAt)),
 		slog.Int("answer_length", utf8.RuneCountInString(strings.TrimSpace(answer.Text))),
-	}, usageAttrs(answer.Usage)...))
+	}, usageAttrs(answer.Usage)...)
+
+	if tier := answer.Billing.ServiceTier; tier != "" {
+		succeeded = append(succeeded, slog.String("service_tier", tier))
+	}
+
+	e.Deps.Runtime.LogAnswerPipelineStage(generationCtx, meta, commandKind, "generation_succeeded", succeeded)
 
 	e.Deps.Metrics.ObserveLLMGeneration(time.Since(generateStartedAt), answer.Usage.InputTokens, answer.Usage.CachedInput, answer.Usage.CacheWrite)
 

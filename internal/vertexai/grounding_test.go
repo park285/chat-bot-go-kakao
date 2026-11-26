@@ -97,7 +97,7 @@ func TestNativeSearchSendsSingleHTTPAttempt(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
-		Backend: genai.BackendVertexAI, APIKey: "test-key", HTTPClient: server.Client(),
+		Backend: genai.BackendVertexAI, APIKey: testAPIKey, HTTPClient: server.Client(),
 		HTTPOptions: clientHTTPOptions(server.URL, vertexAPIVersion),
 	})
 	if err != nil {
