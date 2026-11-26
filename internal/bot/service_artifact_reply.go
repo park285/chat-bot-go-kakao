@@ -3,6 +3,7 @@ package bot
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"strings"
 
 	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
@@ -32,8 +33,9 @@ func sendStagedArtifactConfirmed(
 		return botanswer.DeliveryUnknown, false
 	}
 
+	fileName, contentType := kakaoDeliverableFile(staged.Artifact.FileName, staged.Artifact.ContentType)
 	command := types.FileReplyCommand{
-		RoomID: staged.RoomID, FileName: staged.Artifact.FileName, ContentType: staged.Artifact.ContentType,
+		RoomID: staged.RoomID, FileName: fileName, ContentType: contentType,
 		ByteLength: int64(len(staged.Artifact.Content)), ReaderAt: bytes.NewReader(staged.Artifact.Content),
 		ClientRequestID: staged.ClientRequestID, ThreadID: staged.ThreadID,
 	}
@@ -92,4 +94,16 @@ func artifactDeliveryStatus(outcome irisreply.DeliveryOutcome, err error) string
 	}
 
 	return "unknown"
+}
+
+const kakaoPlainTextContentType = "text/plain"
+
+var kakaoRejectedFileExtensions = map[string]struct{}{".py": {}, ".sh": {}, ".js": {}}
+
+func kakaoDeliverableFile(fileName, contentType string) (string, string) {
+	if _, rejected := kakaoRejectedFileExtensions[strings.ToLower(filepath.Ext(fileName))]; rejected {
+		return fileName + ".txt", kakaoPlainTextContentType
+	}
+
+	return fileName, contentType
 }
