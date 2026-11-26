@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **구형 `SendMarkdown` 테스트 스텁 제거 및 SDK 갱신:** `iris-client-go`를 `v6.1.0`으로 올리고 퇴역한 `SendMarkdown` 테스트 스텁을 정리했습니다. 서식 응답은 기존과 같이 `SendRichText` 경로를 사용합니다. Fallback delta: none.
 - **pre-push 순서 정리:** 린트와 바이너리 빌드가 끝난 뒤 PostgreSQL·Valkey를 기동하고 session 시험을 race 분할에서 한 번 실행합니다. `build-go-binaries.sh --build-only`를 추가했습니다. PR CI가 일회용 PostgreSQL에서 session race를 실행하고 skip을 실패로 봅니다. 선행 `go mod download`와 퇴역한 `pg18-observe-chatbotgo.sql`을 지웠습니다.
 
 ## r1.0.11 - 2026-11-26

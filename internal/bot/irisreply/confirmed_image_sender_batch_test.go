@@ -70,10 +70,6 @@ func (f *fakeConfirmedIrisSender) SendMultipleImages(_ context.Context, room str
 	return fakeConfirmedAccepted(room, "image_multiple"), nil
 }
 
-func (f *fakeConfirmedIrisSender) SendMarkdown(_ context.Context, room, _ string, _ ...iris.SendOption) (*iris.ReplyAcceptedResponse, error) {
-	return fakeConfirmedAccepted(room, "markdown"), nil
-}
-
 func (f *fakeConfirmedIrisSender) GetReplyStatus(_ context.Context, requestID string) (*iris.ReplyStatusSnapshot, error) {
 	f.statusRequests = append(f.statusRequests, requestID)
 
