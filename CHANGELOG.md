@@ -6,7 +6,7 @@
 
 ## 미출시
 
-- **RichText 앞의 중복 Markdown 변환 퇴역:** `!변환`도 일반 답변처럼 수식만 먼저 변환하고 나머지 Markdown은 Iris에 전달합니다. 제목·목록·인용·표·코드 상자를 다시 쓰거나 강조 경계에 보이지 않는 문자를 삽입하고 취소선 결합 문자를 만들던 로컬 `RenderMarkdown`·`RenderKakao`를 제거했습니다. 수식과 코드·링크 목적지 보호는 유지합니다. 오픈채팅은 RichText, 일반채팅과 확인되지 않은 방은 고정한 `shared-go` 버전의 평문 렌더러를 사용합니다. 저장 스키마와 ID 규칙은 유지하며, 재생 가능한 기존 작업을 구버전으로 drain한 뒤 적용합니다. 전환·롤백 조건은 [webhook inbox runbook](docs/current/runbooks/webhook-inbox.md#markdown-renderer-retirement)에 명시했습니다. Fallback delta: none.
+- **RichText 앞의 중복 Markdown 변환 퇴역:** `!변환`도 일반 답변처럼 수식만 먼저 변환하고 나머지 Markdown은 Iris에 전달합니다. 제목·목록·인용·표·코드 상자를 다시 쓰거나 강조 경계에 보이지 않는 문자를 삽입하고 취소선 결합 문자를 만들던 로컬 `RenderMarkdown`·`RenderKakao`를 제거했습니다. 수식과 코드·링크 목적지 보호는 유지합니다. 오픈채팅은 RichText, 일반채팅과 확인되지 않은 방은 `shared-go` v2.26.1의 평문 렌더러를 사용합니다. 이 버전은 강조·제목·코드 상자의 Unicode 장식 없이 원래 문자를 출력합니다. 저장 스키마와 ID 규칙은 유지하며, 재생 가능한 기존 작업을 구버전으로 drain한 뒤 적용합니다. 전환·롤백 조건은 [webhook inbox runbook](docs/current/runbooks/webhook-inbox.md#markdown-renderer-retirement)에 명시했습니다. Fallback delta: none.
 
 ## r1.0.8 - 2026-11-26
 
