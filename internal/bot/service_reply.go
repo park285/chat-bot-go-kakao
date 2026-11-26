@@ -41,21 +41,45 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 		return sendStagedArtifactConfirmed(ctx, s, meta, staged)
 	}
 
-	cmd := types.MarkdownReplyCommand{
-		Markdown: staged.ReplyText, ClientRequestID: staged.ClientRequestID,
-		RoomID: staged.RoomID, ThreadID: staged.ThreadID,
-		OpenChat: types.IsOpenChatContext(meta), Plaintext: !staged.RichText,
-	}
-	if mention {
-		cmd.Mention, _ = mentionedAnswerTarget(meta, staged.ReplyText)
-	}
-	outcome, err := s.markdownReplier.SendMarkdownReplyConfirmed(ctx, cmd)
-	confirmed := outcome == irisreply.DeliveryFresh || outcome == irisreply.DeliveryDuplicate
-	if err == nil && confirmed {
-		s.metrics.ObserveBotAnswerReply()
-		return mapDeliveryOutcome(outcome), true
+	parts := splitReplyText(staged.ReplyText, maxReplyPartRunes)
+	fresh := false
+	for index, part := range parts {
+		cmd := types.MarkdownReplyCommand{
+			Markdown: part, ClientRequestID: answerPartClientRequestID(staged, len(parts), index),
+			RoomID: staged.RoomID, ThreadID: staged.ThreadID,
+			OpenChat: types.IsOpenChatContext(meta), Plaintext: !staged.RichText,
+		}
+		if mention && index == 0 {
+			cmd.Mention, _ = mentionedAnswerTarget(meta, part)
+		}
+		if cmd.ClientRequestID == "" {
+			return reportAnswerFailure(s, staged, cmd.ClientRequestID, irisreply.DeliveryUnknown, errReplyPartIdentityRequired)
+		}
+		outcome, err := s.markdownReplier.SendMarkdownReplyConfirmed(ctx, cmd)
+		if err != nil || (outcome != irisreply.DeliveryFresh && outcome != irisreply.DeliveryDuplicate) {
+			return reportAnswerFailure(s, staged, cmd.ClientRequestID, outcome, err)
+		}
+		fresh = fresh || outcome == irisreply.DeliveryFresh
 	}
 
+	s.metrics.ObserveBotAnswerReply()
+	if fresh {
+		return botanswer.DeliveryFresh, true
+	}
+	return botanswer.DeliveryDuplicate, true
+}
+
+var errReplyPartIdentityRequired = errors.New("reply part client request id requires a canonical message id")
+
+func answerPartClientRequestID(staged usage.StagedReply, total, index int) string {
+	if total == 1 {
+		return staged.ClientRequestID
+	}
+
+	return irisreply.ClientRequestID(&types.MessageContext{CanonicalMessageID: staged.CanonicalMessageID}, "answer-part", index)
+}
+
+func reportAnswerFailure(s *Service, staged usage.StagedReply, clientRequestID string, outcome irisreply.DeliveryOutcome, err error) (botanswer.DeliveryOutcome, bool) {
 	s.metrics.ObserveBotReplyFailure()
 	statusCode := 0
 	if httpErr, ok := errors.AsType[*iris.HTTPError](err); ok && httpErr != nil {
@@ -63,7 +87,7 @@ func sendStagedAnswerConfirmed(ctx context.Context, s *Service, meta *types.Mess
 	}
 	s.logger.Error("send_answer_failed",
 		slog.String("room", staged.RoomID),
-		slog.String("client_request_id", staged.ClientRequestID),
+		slog.String("client_request_id", clientRequestID),
 		slog.String("delivery_outcome", outcome.String()),
 		slog.Int("http_status", statusCode),
 		slog.String("iris_error_code", iris.HTTPErrorCode(err)),
