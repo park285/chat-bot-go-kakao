@@ -192,7 +192,7 @@ func TestChatbotgoBotInterpolatedEnvMatchesComposeSemantics(t *testing.T) {
 			common: "IMAGE_QUOTA_DAILY=\"10\"\nOPENAI_API_KEY='secret-canary'\nPOSTGRES_PASSWORD=superuser-canary\n",
 			want: []string{
 				"IMAGE_QUOTA_DAILY=10\n", "OPENAI_API_KEY=secret-canary\n", "LOG_MAX_SIZE_MB=5\n",
-				"LOG_LEVEL=\n", "CHAT_PROVIDER=vertex\n", "CHAT_MODEL=gemini-4-argon\n",
+				"LOG_LEVEL=\n", "CHAT_PROVIDER=vertex\n", "CHAT_MODEL=gemini-4-neon\n",
 				"HEALTHCHECK_SERVER_NAME=chatbotgo.kapu.ts.net\n",
 			},
 		},
@@ -200,7 +200,7 @@ func TestChatbotgoBotInterpolatedEnvMatchesComposeSemantics(t *testing.T) {
 			name:   "shell value wins and dedicated provider keys",
 			common: "IMAGE_QUOTA_DAILY=10\nCHAT_MODEL=leftover-model\nCHATBOTGO_CHAT_PROVIDER=openai\n",
 			shell:  "IMAGE_QUOTA_DAILY=25 ",
-			want:   []string{"IMAGE_QUOTA_DAILY=25\n", "CHAT_PROVIDER=openai\n", "CHAT_MODEL=gemini-4-argon\n"},
+			want:   []string{"IMAGE_QUOTA_DAILY=25\n", "CHAT_PROVIDER=openai\n", "CHAT_MODEL=gemini-4-neon\n"},
 		},
 		{
 			name:   "empty shell value wins",

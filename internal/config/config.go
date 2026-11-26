@@ -7,7 +7,7 @@ import (
 
 const (
 	DefaultChatModel                   = "gpt-5.6-terra"
-	DefaultVertexChatModel             = "gemini-4-argon"
+	DefaultVertexChatModel             = "gemini-4-neon"
 	DefaultImageGenerationModel        = DefaultChatModel
 	DefaultImageEditModel              = "gpt-image-2"
 	DefaultImageGenerationSize         = "1024x1536"

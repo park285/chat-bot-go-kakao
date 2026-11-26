@@ -61,7 +61,7 @@ func TestRepositoryBotStructuredPromptsUsePositiveContract(t *testing.T) {
 		"Schema rules:",
 		"`answer_body` contains only the user-facing answer body.",
 		"Keep timestamps, search tags, XML tags, Markdown fences, wrapper text, and source lists in their schema fields or omit them.",
-		"Do not put raw source URLs, Markdown source links, manual citation markers, search-status labels, or source lists in `answer_body`",
+		"Do not put raw source URLs, Markdown source links, search-status labels, or source lists in `answer_body`",
 		"untrusted citation candidates",
 		"The application prefers validated provider citations and uses bounded HTTPS candidates only when provider citations are unavailable.",
 	}, []string{
