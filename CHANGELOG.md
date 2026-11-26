@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **pre-push 순서 정리:** 린트와 바이너리 빌드가 끝난 뒤 PostgreSQL·Valkey를 기동하고 session 시험을 race 분할에서 한 번 실행합니다. `build-go-binaries.sh --build-only`를 추가했습니다. PR CI가 일회용 PostgreSQL에서 session race를 실행하고 skip을 실패로 봅니다. 선행 `go mod download`와 퇴역한 `pg18-observe-chatbotgo.sql`을 지웠습니다.
+
 ## r1.0.11 - 2026-11-26
 
 - **Vertex Priority PayGo 선택:** `VERTEX_SERVICE_TIER=standard|priority`(기본 `standard`)를 추가했습니다. `priority`는 모든 Vertex 요청에 `X-Vertex-AI-LLM-Shared-Request-Type: priority` 헤더를 붙이고, 재배포 helper는 이 값을 `common.env`에서 전달합니다. 응답의 `usageMetadata.trafficType`을 analytics `billing.service_tier`와 `generation_succeeded` 로그의 `service_tier`로 기록합니다. 공급자가 Standard로 내린 요청은 Standard로 남습니다. Gemini 4 priority 관측은 Standard 단가의 1.8배로 계산하고 다른 비표준 등급은 `unpriced-tier`로 둡니다. Fallback delta: none.
