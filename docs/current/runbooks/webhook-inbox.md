@@ -167,6 +167,45 @@ hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에
 이 전환 뒤 이전 binary로 되돌릴 때도 같은 방식으로 새 형식 활성 행을 먼저 0건으로 drain합니다.
 이전 binary는 원본 본문 형식을 복원하지 못합니다.
 
+## Markdown renderer retirement
+
+`!변환`의 구형 전처리기 퇴역과 shared-go 평문 렌더러의 서식 모사 제거는 같은 원문으로 만드는
+최종 전송 본문을 바꿉니다. 저장 스키마나 요청 ID가 유지돼도 이미 전송한 요청을 새 렌더러로
+다시 만들면 같은 `clientRequestId`에 다른 본문을 보내는 충돌이 발생할 수 있습니다.
+
+- `!변환`은 durable inbox에 저장된 원본 webhook을 다시 처리합니다. 전처리기 교체는 오픈채팅의
+  RichText 요청에도 영향을 줍니다.
+- 질문 답변과 첨부파일 설명의 outbox는 최종 평문이 아닌 Markdown 본문·`rich_text`·요청 ID를
+  저장합니다. `rich_text=false`이면 재전송할 때 현재 `kakaoformat.Render`를 호출합니다.
+- 멘션 digest도 Markdown과 그 해시를 저장하고, `rich_text=false`이면 전송할 때 평문을 만듭니다. 전송 실패 후 inbox가
+  완료됐어도 claim은 `ready`로 남을 수 있으므로 inbox 건수만으로 전환 여부를 판단하지 않습니다.
+
+1. 상위 webhook 신규 전달을 중지하고 이전 바이너리와 이전 shared-go 버전으로 미완료 작업을
+   기존 확인·복구 절차에 따라 처리합니다. 결과가 불명인 작업은 전달 여부를 확인하거나 기존
+   manual-review·무재전송 종결 절차를 따릅니다.
+2. 다음 세 건수가 **각각 0**인지 확인합니다. 본문을 조회할 필요는 없습니다.
+
+   ```sql
+   SELECT 'webhook_inbox' AS queue, count(*) AS active_rows
+   FROM iris_webhook_inbox
+   WHERE scope = 'chatbotgo' AND status IN ('pending', 'processing')
+   UNION ALL
+   SELECT 'question_reply_outbox', count(*)
+   FROM question_reply_outbox
+   WHERE state = 'staged'
+   UNION ALL
+   SELECT 'mention_digest_claims', count(*)
+   FROM mention_digest_claims
+   WHERE state IN ('preparing', 'ready');
+   ```
+
+3. 활성 작업이 없음을 확인한 뒤 이전 worker를 정상 종료하고 새 버전으로 교체합니다.
+   schema 검증·readiness를 확인한 다음 상위 전달을 재개합니다.
+
+활성 행이 남으면 교체를 보류합니다. 정상 종료만으로 drain이 끝났다고 판단하거나, 요청 ID 변경,
+본문·상태 강제 수정, Iris receipt 삭제로 이 조건을 맞추지 않습니다. 이전 렌더러로 롤백할 때도
+현재 버전의 활성 작업을 같은 절차로 먼저 처리합니다.
+
 ## Observation
 
 Use application metrics rather than dumping payloads:
