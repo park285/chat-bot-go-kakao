@@ -16,7 +16,3 @@ func RenderPlainAfterMention(input, nickname string) string {
 
 	return mentionLine + kakaoformat.Render(body)
 }
-
-func RenderKakao(input string) string {
-	return RenderMarkdown(RenderMathMarkdown(input))
-}

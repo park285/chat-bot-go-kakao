@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **RichText 앞의 중복 Markdown 변환 퇴역:** `!변환`도 일반 답변처럼 수식만 먼저 변환하고 나머지 Markdown은 Iris에 전달합니다. 제목·목록·인용·표·코드 상자를 다시 쓰거나 강조 경계에 보이지 않는 문자를 삽입하고 취소선 결합 문자를 만들던 로컬 `RenderMarkdown`·`RenderKakao`를 제거했습니다. 수식과 코드·링크 목적지 보호는 유지합니다. 오픈채팅은 RichText, 일반채팅과 확인되지 않은 방은 `shared-go` v2.26.1의 평문 렌더러를 사용합니다. 이 버전은 강조·제목·코드 상자의 Unicode 장식 없이 원래 문자를 출력합니다. 저장 스키마와 ID 규칙은 유지하며, 재생 가능한 기존 작업을 구버전으로 drain한 뒤 적용합니다. 전환·롤백 조건은 [webhook inbox runbook](docs/current/runbooks/webhook-inbox.md#markdown-renderer-retirement)에 명시했습니다. Fallback delta: none.
+
 ## r1.0.8 - 2026-11-26
 
 - **KakaoTalk이 막는 확장자의 첨부 파일:** KakaoTalk은 `.py`·`.sh`·`.js` 파일 전송을 거부합니다. 그래서 Python·Bash·JavaScript 코드를 파일로 보낸 응답이 실패했습니다(2026-11-26 02:34Z 운영 실패는 `.py` 파일이었습니다). 테스트 오픈채팅방에서 스레드 안팎, 500 B와 24 KB, MIME `text/x-python`과 `text/plain`을 바꿔 가며 보냈습니다. 결과는 확장자로만 갈렸습니다. 거부 응답은 `onFailed(-999999)`입니다. ChatBotGo가 만드는 나머지 확장자(`.c`·`.cpp`·`.cs`·`.go`·`.java`·`.json`·`.md`·`.rs`·`.sql`·`.ts`·`.yaml`·`.html`·`.csv`·`.txt`)와 `.py.txt`는 전송됐습니다. 이제 전송할 때 세 확장자 뒤에 `.txt`를 붙이고(`main.py` → `main.py.txt`) 형식을 `text/plain`으로 보냅니다. 저장된 artifact와 요청 ID는 바꾸지 않습니다. Fallback delta: none.

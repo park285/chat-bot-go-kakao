@@ -1,6 +1,7 @@
 package plaintext
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/park285/shared-go/v2/pkg/kakaoformat"
@@ -19,7 +20,6 @@ func TestMathFollowupThroughPlaintextTransport(t *testing.T) {
 		{"angle and greek", `$\left\langle\rho,\psi\right\rangle$`, "⟨ρ,ψ⟩"},
 		{"unsupported option", `\[\begin{align}a&=b\\[bad]c&=d\end{align}\]`, `\[\begin{align}a&=b\\[bad]c&=d\end{align}\]`},
 		{"unsupported column spec", `$\begin{array}{c|c}1&2\end{array}$`, `$\begin{array}{c|c}1&2\end{array}$`},
-		{"code preserved", "```tex\n$\\sin{x}$\n```", "┏━━━━━ tex ━━━━━┓\n$\\sin{x}$\n┗━━━━━━━━━━━━┛"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -28,5 +28,16 @@ func TestMathFollowupThroughPlaintextTransport(t *testing.T) {
 				t.Fatalf("transport = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestMathInCodeRemainsLiteralThroughPlaintextTransport(t *testing.T) {
+	t.Parallel()
+
+	for _, input := range []string{"```tex\n$\\sin{x}$\n```", "`$\\sin{x}$`"} {
+		got := kakaoformat.Render(RenderMathMarkdown(input))
+		if !strings.Contains(got, `$\sin{x}$`) {
+			t.Fatalf("transport = %q, lost literal math in code", got)
+		}
 	}
 }

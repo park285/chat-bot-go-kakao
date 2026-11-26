@@ -38,7 +38,6 @@ const (
 	testBetaModel = "beta"
 	testViewerID  = "viewer-1"
 
-	testTitleHeading  = "**【제목】**"
 	testAnswerBody    = "answer body"
 	testWhitespace    = "   "
 	testPrevAssistant = "previous assistant"

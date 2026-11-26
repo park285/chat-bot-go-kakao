@@ -15,7 +15,7 @@ require (
 	github.com/park285/shared-go/openai v1.0.1
 	github.com/park285/shared-go/postgres v1.0.4
 	github.com/park285/shared-go/transport v1.0.1
-	github.com/park285/shared-go/v2 v2.26.0
+	github.com/park285/shared-go/v2 v2.26.1
 	github.com/quic-go/quic-go v0.65.0
 	github.com/stretchr/testify v1.12.1
 	github.com/valkey-io/valkey-go v1.0.80
