@@ -97,30 +97,27 @@ func TestConsumeSSEStreamRejectsOversizedMultilineEvent(t *testing.T) {
 	}
 }
 
-func TestSSEEventBufferCountsRawWhitespaceTowardByteLimit(t *testing.T) {
+func TestReadResponseSSECountsRawWhitespaceTowardByteLimit(t *testing.T) {
 	t.Parallel()
 
-	event := sseEventBuffer{}
-	paddedLine := "data: x" + strings.Repeat(" ", maxSSEEventBytes/2)
+	paddedLine := "data: x" + strings.Repeat(" ", maxSSEEventBytes/2) + "\n"
+	state := &sseStreamState{}
 
-	if err := event.addLine(paddedLine); err != nil {
-		t.Fatalf("first addLine() error = %v", err)
-	}
-
-	err := event.addLine(paddedLine)
+	err := readResponseSSE(strings.NewReader(paddedLine+paddedLine), &state.sseStreamOrder, state.sseHandlers())
 	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) {
-		t.Fatalf("second addLine() error = %v, want %v", err, ai.ErrMalformedProviderEnvelope)
+		t.Fatalf("readResponseSSE() error = %v, want %v", err, ai.ErrMalformedProviderEnvelope)
 	}
 }
 
-func TestSSEEventBufferCountsRawEventWhitespaceTowardTypeLimit(t *testing.T) {
+func TestReadResponseSSECountsRawEventWhitespaceTowardTypeLimit(t *testing.T) {
 	t.Parallel()
 
-	event := sseEventBuffer{}
-	err := event.addLine("event: x" + strings.Repeat(" ", maxSSEEventTypeBytes))
+	state := &sseStreamState{}
+	raw := "event: x" + strings.Repeat(" ", maxSSEEventTypeBytes) + "\n"
 
+	err := readResponseSSE(strings.NewReader(raw), &state.sseStreamOrder, state.sseHandlers())
 	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) {
-		t.Fatalf("addLine() error = %v, want %v", err, ai.ErrMalformedProviderEnvelope)
+		t.Fatalf("readResponseSSE() error = %v, want %v", err, ai.ErrMalformedProviderEnvelope)
 	}
 }
 

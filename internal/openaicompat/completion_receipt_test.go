@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 const receiptFailureOutcome = "failed"
@@ -94,11 +95,7 @@ func TestImageEditMissingImageKeepsUsage(t *testing.T) {
 
 	recorder := &observationRecorder{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-
-		if _, err := fmt.Fprint(w, `{"data":[],"usage":{"input_tokens":12,"output_tokens":5,"total_tokens":17,"input_tokens_details":{"text_tokens":4,"image_tokens":8}}}`); err != nil {
-			t.Error(err)
-		}
+		testutil.WriteImageEditCompleted(t, w, "", `{"input_tokens":12,"output_tokens":5,"total_tokens":17,"input_tokens_details":{"text_tokens":4,"image_tokens":8}}`)
 	}))
 
 	defer server.Close()

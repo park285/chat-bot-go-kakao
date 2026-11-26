@@ -4,7 +4,9 @@ import (
 	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -83,6 +85,80 @@ func writeJSON(t *testing.T, w http.ResponseWriter, status int, payload string) 
 	}
 }
 
+type fixtureEvent struct {
+	Type         string         `json:"type"`
+	Index        *int           `json:"index,omitzero"`
+	Message      map[string]any `json:"message,omitzero"`
+	ContentBlock map[string]any `json:"content_block,omitzero"`
+	Delta        map[string]any `json:"delta,omitzero"`
+	Usage        map[string]any `json:"usage,omitzero"`
+}
+
+func writeStream(t *testing.T, w http.ResponseWriter, message string) {
+	t.Helper()
+
+	var fixture struct {
+		StopReason *string          `json:"stop_reason"`
+		Content    []map[string]any `json:"content"`
+		Usage      map[string]any   `json:"usage"`
+	}
+
+	if err := jsonv2.Unmarshal([]byte(message), &fixture); err != nil {
+		t.Fatalf("decode fixture message: %v", err)
+	}
+
+	var stream strings.Builder
+
+	emit := func(event fixtureEvent) {
+		raw, err := jsonv2.Marshal(event)
+		if err != nil {
+			t.Fatalf("encode stream event: %v", err)
+		}
+
+		fmt.Fprintf(&stream, "event: %s\ndata: %s\n\n", event.Type, raw)
+	}
+
+	startUsage := map[string]any{}
+
+	if input, ok := fixture.Usage["input_tokens"]; ok {
+		startUsage["input_tokens"] = input
+	}
+
+	emit(fixtureEvent{Type: "message_start", Message: map[string]any{"role": "assistant", "content": []any{}, "usage": startUsage}})
+
+	for index, block := range fixture.Content {
+		text, isText := block["text"].(string)
+
+		if block["type"] == blockTypeText && isText {
+			start := make(map[string]any, len(block))
+			maps.Copy(start, block)
+
+			start["text"] = ""
+			emit(fixtureEvent{Type: "content_block_start", Index: &index, ContentBlock: start})
+
+			runes := []rune(text)
+			for _, part := range []string{string(runes[:len(runes)/2]), string(runes[len(runes)/2:])} {
+				emit(fixtureEvent{Type: "content_block_delta", Index: &index, Delta: map[string]any{"type": textDeltaType, "text": part}})
+			}
+		} else {
+			emit(fixtureEvent{Type: "content_block_start", Index: &index, ContentBlock: block})
+		}
+
+		emit(fixtureEvent{Type: "content_block_stop", Index: &index})
+		stream.WriteString(": keep-alive\n\n")
+		emit(fixtureEvent{Type: "ping"})
+	}
+
+	emit(fixtureEvent{Type: "message_delta", Delta: map[string]any{"stop_reason": fixture.StopReason}, Usage: fixture.Usage})
+	emit(fixtureEvent{Type: "message_stop"})
+
+	w.Header().Set("Content-Type", "text/event-stream")
+
+	if _, err := io.WriteString(w, stream.String()); err != nil {
+		t.Errorf("write stream: %v", err)
+	}
+}
+
 func assertRequestShape(t *testing.T, r *http.Request) {
 	t.Helper()
 
@@ -94,6 +170,7 @@ func assertRequestShape(t *testing.T, r *http.Request) {
 		"X-Api-Key":         testAPIKey,
 		"Anthropic-Version": anthropicVersion,
 		"Content-Type":      "application/json",
+		"Accept":            "text/event-stream",
 	} {
 		if got := r.Header.Get(header); got != want {
 			t.Errorf("header %s = %q, want %q", header, got, want)
@@ -112,6 +189,7 @@ func assertRequestShape(t *testing.T, r *http.Request) {
 
 	for field, want := range map[string]any{
 		"thinking": map[string]any{"type": "disabled"},
+		"stream":   true,
 		"messages": []any{map[string]any{"role": "user", "content": testQuery}},
 		"tools":    []any{map[string]any{"type": webSearchToolType, "name": webSearchToolName, "max_uses": float64(2)}},
 	} {
@@ -126,7 +204,7 @@ func TestGroundParsesSearchResponse(t *testing.T) {
 
 	server := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		assertRequestShape(t, r)
-		writeJSON(t, w, http.StatusOK, successResponse)
+		writeStream(t, w, successResponse)
 	})
 
 	client := newTestClient(t, server.URL+"/anthropic/", &Options{MaxUses: 2})
@@ -161,7 +239,7 @@ func TestGroundWithoutSearchReportsZeroRequests(t *testing.T) {
 	t.Parallel()
 
 	server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, `{"stop_reason":"end_turn","content":[{"type":"text","text":"검색이 필요 없는 질문입니다."}],"usage":{"input_tokens":10,"output_tokens":5}}`)
+		writeStream(t, w, `{"stop_reason":"end_turn","content":[{"type":"text","text":"검색이 필요 없는 질문입니다."}],"usage":{"input_tokens":10,"output_tokens":5}}`)
 	})
 
 	result, err := newTestClient(t, server.URL, nil).Ground(t.Context(), testQuery)
@@ -179,7 +257,7 @@ func TestGroundCountsServerToolUseWhenRequestsMissing(t *testing.T) {
 
 	for _, usage := range []string{`{}`, `{"server_tool_use":{}}`} {
 		server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(t, w, http.StatusOK, `{"content":[
+			writeStream(t, w, `{"content":[
 				{"type":"server_tool_use","id":"a","name":"web_search","input":{"query":"q"}},
 				{"type":"web_search_tool_result","tool_use_id":"a","content":[{"type":"web_search_result","title":"t","url":"https://a.example/"}]},
 				{"type":"server_tool_use","id":"b","name":"web_search","input":{"query":"q2"}},
@@ -201,7 +279,7 @@ func TestGroundToolErrorWithoutTextFails(t *testing.T) {
 	t.Parallel()
 
 	server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, `{"stop_reason":"end_turn","content":[
+		writeStream(t, w, `{"stop_reason":"end_turn","content":[
 			{"type":"server_tool_use","id":"a","name":"web_search","input":{"query":"q"}},
 			{"type":"web_search_tool_result","tool_use_id":"a","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}}],
 			"usage":{"server_tool_use":{"web_search_requests":1}}}`)
@@ -217,7 +295,7 @@ func TestGroundToolErrorWithTextStillReturnsBrief(t *testing.T) {
 	t.Parallel()
 
 	server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, `{"content":[
+		writeStream(t, w, `{"content":[
 			{"type":"web_search_tool_result","tool_use_id":"a","content":{"type":"web_search_tool_result_error","error_code":"unavailable"}},
 			{"type":"text","text":"검색 실패로 답변 불가"}],"usage":{"server_tool_use":{"web_search_requests":1}}}`)
 	})
@@ -264,7 +342,7 @@ func TestGroundRejectsOversizedBody(t *testing.T) {
 
 	server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		padding := strings.Repeat("a", maxResponseBody)
-		writeJSON(t, w, http.StatusOK, `{"content":[{"type":"text","text":"`+padding+`"}]}`)
+		writeStream(t, w, `{"content":[{"type":"text","text":"`+padding+`"}]}`)
 	})
 
 	_, err := newTestClient(t, server.URL, nil).Ground(t.Context(), testQuery)
@@ -288,7 +366,7 @@ func newBlockingServer(t *testing.T) *httptest.Server {
 		case <-r.Context().Done():
 		}
 
-		writeJSON(t, w, http.StatusOK, `{"content":[]}`)
+		writeStream(t, w, `{"content":[]}`)
 	})
 
 	t.Cleanup(func() { close(release) })
@@ -384,5 +462,107 @@ func TestNewClientRequiresKeyModelAndAppliesDefaults(t *testing.T) {
 
 	if _, err := client.Ground(t.Context(), "   "); err == nil {
 		t.Fatal("Ground() error = nil, want empty query error")
+	}
+}
+
+func TestGroundAccumulatesStreamUsageFromMessageDelta(t *testing.T) {
+	t.Parallel()
+
+	stream := "event: message_start\n" +
+		`data: {"type":"message_start","message":{"content":[],"usage":{"input_tokens":10,"output_tokens":1}}}` + "\n\n" +
+		"event: content_block_start\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}` + "\n\n" +
+		"event: content_block_delta\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"근거"}}` + "\n\n" +
+		"event: content_block_delta\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"citations_delta","citation":{}}}` + "\n\n" +
+		"event: message_delta\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":30,"output_tokens":7,"server_tool_use":{"web_search_requests":1}}}` + "\n\n" +
+		"event: message_stop\n" + `data: {"type":"message_stop"}` + "\n\n"
+
+	var decoded messagesResponse
+
+	if err := readStream(strings.NewReader(stream), &decoded); err != nil {
+		t.Fatalf("readStream() error = %v", err)
+	}
+
+	if decoded.StopReason != "end_turn" || len(decoded.Content) != 1 || decoded.Content[0].Text != "근거" {
+		t.Fatalf("decoded = %+v, want one text block with stop reason", decoded)
+	}
+
+	if *decoded.Usage.InputTokens != 30 || *decoded.Usage.OutputTokens != 7 || *decoded.Usage.ServerToolUse.WebSearchRequests != 1 {
+		t.Fatalf("usage = %+v, want final message_delta counters", decoded.Usage)
+	}
+}
+
+func TestGroundRejectsBrokenStreams(t *testing.T) {
+	t.Parallel()
+
+	start := "event: message_start\n" + `data: {"type":"message_start","message":{"content":[],"usage":{"input_tokens":10}}}` + "\n\n"
+	text := "event: content_block_start\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"partial"}}` + "\n\n"
+
+	for _, tc := range []struct {
+		name, stream string
+		want         error
+	}{
+		{name: "missing message_stop", stream: start + text, want: ai.ErrStreamIncomplete},
+		{name: "named error", stream: start + "event: error\n" + `data: {"type":"error","error":{"type":"overloaded_error","message":"leaked"}}` + "\n\n", want: ai.ErrStreamFailed},
+		{name: "unnamed error frame", stream: `data: {"error":{"message":"leaked"}}` + "\n\n", want: ai.ErrStreamFailed},
+		{name: "delta before block", stream: start + "event: content_block_delta\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}` + "\n\n", want: ai.ErrMalformedProviderEnvelope},
+		{name: "invalid json", stream: start + "data: {not json\n\n", want: ai.ErrMalformedProviderEnvelope},
+	} {
+		server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+
+			if _, err := io.WriteString(w, tc.stream); err != nil {
+				t.Errorf("write stream: %v", err)
+			}
+		})
+
+		_, err := newTestClient(t, server.URL, nil).Ground(t.Context(), testQuery)
+		if !errors.Is(err, tc.want) || strings.Contains(err.Error(), "leaked") || strings.Contains(err.Error(), "partial") {
+			t.Fatalf("%s: Ground() error = %v, want %v without provider text", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestGroundRejectsNonStreamResponse(t *testing.T) {
+	t.Parallel()
+
+	server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		if _, err := io.WriteString(w, `{"content":[{"type":"text","text":"leaked"}],"usage":{"input_tokens":1,"output_tokens":1}}`); err != nil {
+			t.Errorf("write body: %v", err)
+		}
+	})
+
+	_, err := newTestClient(t, server.URL, nil).Ground(t.Context(), testQuery)
+	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) || strings.Contains(err.Error(), "leaked") {
+		t.Fatalf("Ground() error = %v, want malformed envelope without provider text", err)
+	}
+}
+
+func TestReadStreamReportsUsageOnlyAfterMessageDelta(t *testing.T) {
+	t.Parallel()
+
+	start := "event: message_start\n" + `data: {"type":"message_start","message":{"content":[],"usage":{"input_tokens":25,"output_tokens":1}}}` + "\n\n"
+	delta := "event: message_delta\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":25,"output_tokens":40}}` + "\n\n"
+	failure := "event: error\n" + `data: {"type":"error","error":{"type":"overloaded_error"}}` + "\n\n"
+
+	var provisional messagesResponse
+
+	if err := readStream(strings.NewReader(start+failure), &provisional); !errors.Is(err, ai.ErrStreamFailed) {
+		t.Fatalf("readStream() error = %v, want stream failure", err)
+	}
+
+	if provisional.Usage.InputTokens != nil || provisional.Usage.OutputTokens != nil {
+		t.Fatalf("usage = %+v, want unreported usage before message_delta", provisional.Usage)
+	}
+
+	var final messagesResponse
+
+	if err := readStream(strings.NewReader(start+delta), &final); !errors.Is(err, ai.ErrStreamIncomplete) {
+		t.Fatalf("readStream() error = %v, want incomplete stream", err)
+	}
+
+	if final.Usage.OutputTokens == nil || *final.Usage.OutputTokens != 40 {
+		t.Fatalf("usage = %+v, want message_delta usage", final.Usage)
 	}
 }

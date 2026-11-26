@@ -7,6 +7,7 @@
 ## 미출시
 
 - **pre-push 셸 구문 검사 중복 제거:** 스택 pre-push hook은 저장소 gate를 부르기 전에 모든 `*.sh`에 ShellCheck를 돌리고, ShellCheck는 구문 오류를 error로 막습니다. 그래서 hook으로 push할 때 같은 파일을 다시 읽던 `bash -n` 순회를 gate에서 지웠습니다. hook 없이 gate를 직접 실행하면 셸 구문 검사는 돌지 않습니다. ShellCheck가 없는 GitHub CI의 `bash -n` 단계는 그대로 둡니다.
+- **LLM 호출 SSE 통일:** 남아 있던 비스트리밍 생성 호출 두 곳을 SSE로 바꿨습니다. `/v1/images/edits`는 `stream=true`로 호출하고 `image_edit.completed` 이벤트의 이미지와 사용량을 씁니다. 완료 이벤트 없이 끝나면 `ErrIncompleteImageStream`, `error` 이벤트면 `ErrStreamFailed`입니다. 스트림 안의 `moderation_blocked` 오류는 HTTP 400과 같이 `ErrImageGenerationRefused`로, 10 MiB를 넘는 이벤트는 이전 본문 상한과 같이 `ErrResponseOutputTooLarge`로 끝나 circuit breaker 판정이 바뀌지 않습니다. `WEB_SEARCH_MODE=anthropic_messages` grounding은 `stream: true`로 보내고 `message_stop`까지 블록을 모으며, 사용량은 마지막 `message_delta.usage`로 정합니다. 전체 응답 1 MiB 상한은 SSE 이벤트 틀(`event:`·`data:` 줄, ping)까지 포함해 세므로 같은 내용의 여유는 조금 줄었습니다. 사용량은 `message_delta`를 받은 뒤에만 보고된 값으로 기록하고, 그 전에 실패하면 미보고로 남깁니다. 두 경로 모두 2xx 응답이 `text/event-stream`이 아니면 `ErrMalformedProviderEnvelope`로 끝납니다. 이미지 편집은 `image_edit.completed`를 받은 뒤 스트림이 깨져도 사용량 영수증을 오류와 함께 돌려주고, 스트림 안의 moderation 거절도 HTTP 거절처럼 `moderation_stage`·`categories`를 로그에 남깁니다. `type` 없이 `error` 객체만 있는 프레임은 OpenAI 스트림 전체에서 형식 오류가 아니라 `ErrStreamFailed`이고, 이미지 편집에서는 `moderation_blocked`이면 거절(`ErrImageGenerationRefused`)입니다. OpenAI Responses·이미지 생성 스트림과 두 경로의 SSE 프레임 해석은 shared-go `pkg/sse`로 옮겼고, 이벤트 크기·줄 수 상한과 `[DONE]`·종료 순서 규칙은 바뀌지 않습니다. shared-go v2 루트를 v2.26.0으로 올렸습니다. Fallback delta: none.
 
 ## r1.0.5 - 2026-11-26
 

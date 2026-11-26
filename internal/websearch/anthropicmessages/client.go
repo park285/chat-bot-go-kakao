@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -175,44 +176,8 @@ func (c *Client) Ground(ctx context.Context, query string) (result websearch.Res
 		return websearch.Result{}, fmt.Errorf("marshal anthropic messages request: %w", err)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
-	if err != nil {
-		return websearch.Result{}, fmt.Errorf("build anthropic messages request: %w", err)
-	}
-
-	req.Header.Set("X-Api-Key", c.apiKey)
-	req.Header.Set("Anthropic-Version", anthropicVersion)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return websearch.Result{}, fmt.Errorf("do anthropic messages request: %w", err)
-	}
-
-	if resp == nil {
-		return websearch.Result{}, errors.New("anthropic messages request returned nil response")
-	}
-
-	defer func() {
-		if closeErr := resp.Body.Close(); closeErr != nil {
-			c.logger.Warn("web_search_grounding_body_close_failed", "error", closeErr)
-		}
-	}()
-
-	raw, err := readBoundedBody(resp.Body)
-	if err != nil {
-		return websearch.Result{}, fmt.Errorf("read anthropic messages body: %w", err)
-	}
-
-	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return websearch.Result{}, statusError(resp.StatusCode, raw)
-	}
-
-	if err = jsonv2.Unmarshal(raw, &decoded); err != nil {
-		return websearch.Result{}, fmt.Errorf("decode anthropic messages response: %w", err)
+	if streamErr := c.stream(ctx, body, &decoded); streamErr != nil {
+		return websearch.Result{}, streamErr
 	}
 
 	result, err = parseResponse(&decoded)
@@ -229,6 +194,55 @@ func (c *Client) Ground(ctx context.Context, query string) (result websearch.Res
 	return result, nil
 }
 
+func (c *Client) stream(ctx context.Context, body []byte, decoded *messagesResponse) error {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("build anthropic messages request: %w", err)
+	}
+
+	req.Header.Set("X-Api-Key", c.apiKey)
+	req.Header.Set("Anthropic-Version", anthropicVersion)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("do anthropic messages request: %w", err)
+	}
+
+	if resp == nil {
+		return errors.New("anthropic messages request returned nil response")
+	}
+
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			c.logger.Warn("web_search_grounding_body_close_failed", "error", closeErr)
+		}
+	}()
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		raw, readErr := readBoundedBody(resp.Body)
+		if readErr != nil {
+			return fmt.Errorf("read anthropic messages body: %w", readErr)
+		}
+
+		return statusError(resp.StatusCode, raw)
+	}
+
+	if mediaType, _, mediaErr := mime.ParseMediaType(resp.Header.Get("Content-Type")); mediaErr != nil || mediaType != "text/event-stream" {
+		return fmt.Errorf("anthropic messages response is not an event stream: %w", ai.ErrMalformedProviderEnvelope)
+	}
+
+	if err = readStream(resp.Body, decoded); err != nil {
+		return fmt.Errorf("read anthropic messages stream: %w", err)
+	}
+
+	return nil
+}
+
 func (c *Client) buildRequest(query string) messagesRequest {
 	return messagesRequest{
 		Model:     c.model,
@@ -237,6 +251,7 @@ func (c *Client) buildRequest(query string) messagesRequest {
 		System:    groundingSystemMsg,
 		Messages:  []messageParam{{Role: "user", Content: query}},
 		Tools:     []toolParam{{Type: webSearchToolType, Name: webSearchToolName, MaxUses: c.maxUses}},
+		Stream:    true,
 	}
 }
 

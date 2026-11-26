@@ -122,11 +122,7 @@ func testImageEditRequest() *ai.ImageGenerationRequest {
 func writeImageEditResponse(t *testing.T, w http.ResponseWriter) {
 	t.Helper()
 
-	w.Header().Set("Content-Type", "application/json")
-
-	if _, err := io.WriteString(w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`); err != nil {
-		t.Errorf("Write(image edit response) error = %v", err)
-	}
+	testutil.WriteImageEditCompleted(t, w, "aGVsbG8=", "")
 }
 
 func TestGenerateImageEditRejectsProviderStatusWithoutReadingErrorBody(t *testing.T) {
@@ -255,6 +251,10 @@ func assertImageEditFields(t *testing.T, r *http.Request) {
 	if got := r.FormValue("response_format"); got != "" {
 		t.Fatalf("form response_format = %q, want empty: gpt-image models reject the parameter with 400", got)
 	}
+
+	if got := r.FormValue("stream"); got != "true" {
+		t.Fatalf("form stream = %q, want true", got)
+	}
 }
 
 func assertImageEditFile(t *testing.T, r *http.Request) {
@@ -323,5 +323,97 @@ func TestGenerateImageEditLogsModerationDetails(t *testing.T) {
 
 	if strings.Contains(logged, "private-provider-message") {
 		t.Fatalf("logs leaked provider message: %q", logged)
+	}
+}
+
+func TestGenerateImageEditStreamRequiresCompletedEvent(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		stream string
+		want   error
+	}{
+		"partial only": {
+			stream: "event: image_edit.partial_image\n" + `data: {"type":"image_edit.partial_image","b64_json":"cGFydGlhbA==","partial_image_index":0}` + "\n\n",
+			want:   ai.ErrIncompleteImageStream,
+		},
+		"error event": {
+			stream: "event: error\n" + `data: {"type":"error","error":{"code":"server_error","message":"private-provider-message"}}` + "\n\n",
+			want:   ai.ErrStreamFailed,
+		},
+		"moderation error event": {
+			stream: "event: error\n" + `data: {"type":"error","error":{"code":"moderation_blocked","message":"private-provider-message"}}` + "\n\n",
+			want:   ai.ErrImageGenerationRefused,
+		},
+		"untyped moderation error frame": {
+			stream: `data: {"error":{"code":"moderation_blocked","message":"private-provider-message"}}` + "\n\n",
+			want:   ai.ErrImageGenerationRefused,
+		},
+		"untyped error frame": {
+			stream: `data: {"error":{"code":"server_error","message":"private-provider-message"}}` + "\n\n",
+			want:   ai.ErrStreamFailed,
+		},
+		"oversized event": {
+			stream: "event: image_edit.completed\n" + `data: {"type":"image_edit.completed","b64_json":"` + strings.Repeat("A", maxSSEEventBytes) + "\"}\n\n",
+			want:   ai.ErrResponseOutputTooLarge,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				testutil.WriteResponse(t, w, test.stream)
+			}))
+			defer server.Close()
+
+			client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
+
+			result, err := client.GenerateImageEdit(t.Context(), testImageEditRequest())
+			if !errors.Is(err, test.want) || result != nil {
+				t.Fatalf("GenerateImageEdit() = (%+v, %v), want %v", result, err, test.want)
+			}
+
+			if strings.Contains(err.Error(), "private-provider-message") || strings.Contains(err.Error(), "cGFydGlhbA") {
+				t.Fatalf("GenerateImageEdit() leaked provider payload: %v", err)
+			}
+		})
+	}
+}
+
+func TestGenerateImageEditKeepsReceiptWhenStreamBreaksAfterCompletion(t *testing.T) {
+	t.Parallel()
+
+	completed := "event: image_edit.completed\n" +
+		`data: {"type":"image_edit.completed","b64_json":"aGVsbG8=","usage":{"input_tokens":300,"output_tokens":400,"total_tokens":700}}` + "\n\n"
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		testutil.WriteResponse(t, w, completed+completed)
+	}))
+	defer server.Close()
+
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
+
+	result, err := client.GenerateImageEdit(t.Context(), testImageEditRequest())
+	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) || result == nil || !result.UsageReported || result.Usage.TotalTokens != 700 || len(result.ImageData) != 0 {
+		t.Fatalf("GenerateImageEdit() = (%+v, %v), want usage receipt with malformed stream error", result, err)
+	}
+}
+
+func TestGenerateImageEditRejectsNonStreamResponse(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		testutil.WriteResponse(t, w, `{"data":[{"b64_json":"aGVsbG8="}],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}`)
+	}))
+	defer server.Close()
+
+	client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", reasoningEffortLow, &ClientOptions{Timeout: time.Second})
+
+	result, err := client.GenerateImageEdit(t.Context(), testImageEditRequest())
+	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) || errors.Is(err, ai.ErrIncompleteImageStream) || result != nil {
+		t.Fatalf("GenerateImageEdit() = (%+v, %v), want malformed envelope", result, err)
 	}
 }

@@ -236,7 +236,7 @@ func TestImageGenerationSSERejectsSingleLineScannerOverflow(t *testing.T) {
 
 	raw := "event: response.image_generation_call.partial_image\n" +
 		`data: {"type":"response.image_generation_call.partial_image","partial_image_b64":"` +
-		strings.Repeat(providerData, maxSSEScannerLineSize/len(providerData)+1) + `"}` +
+		strings.Repeat(providerData, maxSSEEventBytes/len(providerData)+1) + `"}` +
 		"\n\n"
 
 	_, err := consumeImageSSEForTest(raw)

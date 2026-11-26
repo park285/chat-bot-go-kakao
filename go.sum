@@ -114,8 +114,8 @@ github.com/park285/shared-go/postgres v1.0.4 h1:IXvDtVVQGEEAIQmzTlX8OH+7CXG7W7Qz
 github.com/park285/shared-go/postgres v1.0.4/go.mod h1:OPcoJxYzmEkyV/WqabBL295iKtkvG43OHLuEZlhSyOk=
 github.com/park285/shared-go/transport v1.0.1 h1:KORquAb07pBOGQk7vYvdPyIQ32LGkti7Ue80xfK/yRY=
 github.com/park285/shared-go/transport v1.0.1/go.mod h1:1ISrFk/Zi1izwr1DQgKE6mMVUAiqmWdnVM2L/i1vNBk=
-github.com/park285/shared-go/v2 v2.25.0 h1:iPb0DRfZs/sCk1IgA+jFo1oW3JkgfL4tXzWspIt170Q=
-github.com/park285/shared-go/v2 v2.25.0/go.mod h1:nP1O/PEzHzPxazCEIN2ufa2zgn5kUNqExGhJnvDLmkA=
+github.com/park285/shared-go/v2 v2.26.0 h1:ibWyIhNf+qk/7esHFLDb22Xl7okLikIJgx8ES0V+e18=
+github.com/park285/shared-go/v2 v2.26.0/go.mod h1:LvazEzjoflY+4JHJNN0TYa5FbOkXNjLlgrL8AAVMuLY=
 github.com/pb33f/go-yaml v0.2.0 h1:t9fYMVk2BGlBIu6L07gryB+gOWt8rjEJO7e/jdBSqCo=
 github.com/pb33f/go-yaml v0.2.0/go.mod h1:QvWdkHP5VjFYAeHMQUkaPQqREaQnBNOXmWzAjNrnSdo=
 github.com/pb33f/ordered-map/v2 v2.3.2 h1:wDyaZ2Pv9QLh64X4utCeD5Zoi9nIv2aW3lwv172O5PQ=
