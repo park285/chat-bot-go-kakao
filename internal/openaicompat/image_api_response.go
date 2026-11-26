@@ -71,9 +71,7 @@ func consumeImageEditStream(body io.Reader, source *ai.ImageGenerationRequest, l
 			return true, nil
 		},
 	}, failure: func(payload string) {
-		var envelope streamFailureEnvelope
-
-		refused = jsonv2.Unmarshal([]byte(payload), &envelope) == nil && envelope.code() == imageAPIModerationBlockedCode
+		refused = refusalStreamFailure(payload)
 		if refused {
 			logImageModeration(logger, "image_edit_moderation_blocked", streamModerationDetails(payload))
 		}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,5 +110,43 @@ func TestImageEditMissingImageKeepsUsage(t *testing.T) {
 
 	if len(recorder.observations) != 1 || recorder.observations[0].Outcome != receiptFailureOutcome || recorder.observations[0].Usage.Output != 5 || recorder.observations[0].Billing.Image == nil {
 		t.Fatalf("usage receipt lost: %+v", recorder.observations)
+	}
+}
+
+func TestImageGenerationStreamRefusalIsNotABreakerFailure(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		payload string
+		want    error
+	}{
+		"content policy": {
+			payload: `{"type":"response.failed","response":{"id":"resp-1","status":"failed","error":{"code":"image_content_policy_violation","message":"private-provider-message"}}}`,
+			want:    ai.ErrImageGenerationRefused,
+		},
+		"server error": {
+			payload: `{"type":"response.failed","response":{"id":"resp-1","status":"failed","error":{"code":"server_error","message":"private-provider-message"}}}`,
+			want:    ai.ErrStreamFailed,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeTestSSE(t, w, "event: response.failed\ndata: "+test.payload+"\n\n")
+			}))
+			defer server.Close()
+
+			client := newTestClient(t, server.URL+"/v1", "api-key", "gpt-test", "", &ClientOptions{Timeout: time.Second})
+
+			_, err := client.GenerateImage(t.Context(), newTestImageGenerationRequest())
+			if !errors.Is(err, test.want) || strings.Contains(err.Error(), "private-provider-message") {
+				t.Fatalf("GenerateImage() error = %v, want %v without provider text", err, test.want)
+			}
+
+			if errors.Is(test.want, ai.ErrStreamFailed) && errors.Is(err, ai.ErrImageGenerationRefused) {
+				t.Fatalf("GenerateImage() error = %v, want a breaker-counted stream failure", err)
+			}
+		})
 	}
 }
