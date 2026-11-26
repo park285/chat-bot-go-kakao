@@ -74,14 +74,14 @@ func TestBillingReceiptPersistenceAndHistoricalTerraRecalculationIntegration(t *
 	sol.Outcome = testSucceededOutcome
 	sol.Usage = terra.Usage
 	sol.SearchRequests = 4
-	sol.Billing = Billing{ServiceTier: "priority", BillableSearchRequests: new(int64(2))}
+	sol.Billing = Billing{ServiceTier: testPriorityTier, BillableSearchRequests: new(int64(2))}
 	repo.persist(t.Context(), sol)
 
 	var tier string
 
 	var searches, cost int64
 
-	if err := pool.QueryRow(t.Context(), "SELECT billing->>'service_tier', (billing->>'billable_search_requests')::bigint, estimated_cost_nanousd FROM admin_ai_observations WHERE id = $1", sol.ID).Scan(&tier, &searches, &cost); err != nil || tier != "priority" || searches != 2 || cost != 25540000 {
+	if err := pool.QueryRow(t.Context(), "SELECT billing->>'service_tier', (billing->>'billable_search_requests')::bigint, estimated_cost_nanousd FROM admin_ai_observations WHERE id = $1", sol.ID).Scan(&tier, &searches, &cost); err != nil || tier != testPriorityTier || searches != 2 || cost != 25540000 {
 		t.Fatalf("stored billing = %s, %d, %d, %v", tier, searches, cost, err)
 	}
 

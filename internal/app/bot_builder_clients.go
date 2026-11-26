@@ -153,6 +153,7 @@ func selectChatGenerator(ctx context.Context, in *botBuildInput, openAIClient *o
 			Location:      in.Cfg.VertexLocation,
 			Model:         in.Cfg.ChatModel,
 			ThinkingLevel: in.Cfg.VertexThinkingLevel,
+			ServiceTier:   in.Cfg.VertexServiceTier,
 			Recorder:      in.Analytics,
 		})
 		if err != nil {

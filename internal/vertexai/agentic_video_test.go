@@ -155,7 +155,7 @@ func newWireFixture(t *testing.T, backend genai.Backend, apiVersion string) (*ge
 	t.Cleanup(server.Close)
 
 	sdk, err := genai.NewClient(t.Context(), &genai.ClientConfig{
-		Backend: backend, APIKey: "test-key", HTTPClient: server.Client(),
+		Backend: backend, APIKey: testAPIKey, HTTPClient: server.Client(),
 		HTTPOptions: genai.HTTPOptions{BaseURL: server.URL, APIVersion: apiVersion},
 	})
 	if err != nil {

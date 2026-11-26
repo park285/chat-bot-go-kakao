@@ -81,6 +81,7 @@ func applyBotChatProviderEnvConfig(cfg *Config) error {
 	cfg.VertexProject = strings.TrimSpace(envutil.String("GOOGLE_CLOUD_PROJECT", ""))
 	cfg.VertexLocation = strings.ToLower(strings.TrimSpace(envutil.String("GOOGLE_CLOUD_LOCATION", "")))
 	cfg.VertexThinkingLevel = strings.ToLower(strings.TrimSpace(envutil.String("VERTEX_THINKING_LEVEL", "low")))
+	cfg.VertexServiceTier = strings.ToLower(strings.TrimSpace(envutil.String("VERTEX_SERVICE_TIER", "standard")))
 	cfg.AnthropicEffort = strings.ToLower(strings.TrimSpace(envutil.String("ANTHROPIC_EFFORT", "")))
 	cfg.AnthropicWorkspaceID = strings.TrimSpace(envutil.String("ANTHROPIC_WORKSPACE_ID", ""))
 

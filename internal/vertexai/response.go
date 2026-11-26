@@ -49,6 +49,7 @@ func (c *Client) Complete(ctx context.Context, req *ai.CompletionRequest) (resul
 	defer func() {
 		observation.SearchRequests = int64(result.WebSearchCalls)
 		observation.AdditionalCostUnknown = result.AdditionalCostUnknown
+		observation.Billing = result.Billing
 		observation.Finish(ctx, c.recorder, observedUsage(result.Usage, usageReported), resultErr)
 	}()
 
@@ -161,6 +162,10 @@ func consumeStream(
 	for response, streamErr := range sequence {
 		if response != nil && response.UsageMetadata != nil {
 			streamed.usageReported = true
+
+			if tier := trafficServiceTier(response.UsageMetadata.TrafficType); tier != "" {
+				streamed.completion.Billing.ServiceTier = tier
+			}
 		}
 
 		streamed.video.observe(response)
@@ -328,6 +333,25 @@ func tokenUsage(usage *genai.GenerateContentResponseUsageMetadata) ai.TokenUsage
 		CachedInput:     int(usage.CachedContentTokenCount),
 		ReasoningOutput: int(usage.ThoughtsTokenCount),
 		ToolUseInput:    int(usage.ToolUsePromptTokenCount),
+	}
+}
+
+func trafficServiceTier(trafficType genai.TrafficType) string {
+	switch trafficType {
+	case "", genai.TrafficTypeUnspecified:
+		return ""
+	case genai.TrafficTypeOnDemand:
+		return "standard"
+	case genai.TrafficTypeOnDemandPriority:
+		return "priority"
+	case genai.TrafficTypeOnDemandFlex:
+		return "flex"
+	case genai.TrafficTypeOnDemandOffpeak:
+		return "offpeak"
+	case genai.TrafficTypeProvisionedThroughput:
+		return "provisioned"
+	default:
+		return strings.ToLower(string(trafficType))
 	}
 }
 

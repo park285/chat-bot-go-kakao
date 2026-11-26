@@ -64,6 +64,12 @@ func (c *Config) validateBotChatProvider() []string {
 			problems = append(problems, "VERTEX_THINKING_LEVEL must be low, medium, or high")
 		}
 
+		switch strings.ToLower(strings.TrimSpace(c.VertexServiceTier)) {
+		case "", "standard", "priority":
+		default:
+			problems = append(problems, "VERTEX_SERVICE_TIER must be standard or priority")
+		}
+
 		return problems
 	case ChatProviderAnthropic:
 		var problems []string
