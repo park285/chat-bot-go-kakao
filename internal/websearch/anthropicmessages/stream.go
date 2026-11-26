@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/park285/shared-go/v2/pkg/sse"
 
@@ -49,6 +50,11 @@ func readStream(body io.Reader, decoded *messagesResponse) error {
 	var finalUsage bool
 
 	err := readStreamEvents(body, decoded, &finalUsage)
+
+	for index, text := range decoded.texts {
+		decoded.Content[index].Text = text.String()
+	}
+
 	if err != nil && !finalUsage {
 		decoded.Usage = usage{}
 	}
@@ -57,7 +63,7 @@ func readStream(body io.Reader, decoded *messagesResponse) error {
 }
 
 func readStreamEvents(body io.Reader, decoded *messagesResponse, finalUsage *bool) error {
-	bounded := &boundedReader{reader: body, remaining: maxResponseBody}
+	bounded := &boundedReader{reader: body, remaining: maxStreamBody}
 
 	for event, err := range sse.Events(bounded, streamLimits) {
 		if errors.Is(err, sse.ErrEventTooLarge) || errors.Is(err, ErrResponseTooLarge) {
@@ -123,7 +129,11 @@ func (decoded *messagesResponse) startBlock(event *streamEvent) error {
 		return fmt.Errorf("content_block_start out of order: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
+	text := &strings.Builder{}
+	text.WriteString(event.ContentBlock.Text)
+
 	decoded.Content = append(decoded.Content, *event.ContentBlock)
+	decoded.texts = append(decoded.texts, text)
 
 	return nil
 }
@@ -134,7 +144,8 @@ func (decoded *messagesResponse) appendDelta(event *streamEvent) error {
 	}
 
 	if event.Delta.Type == textDeltaType {
-		decoded.Content[*event.Index].Text += event.Delta.Text
+		text := decoded.texts[*event.Index]
+		text.WriteString(event.Delta.Text)
 	}
 
 	return nil

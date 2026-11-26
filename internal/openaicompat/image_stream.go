@@ -28,6 +28,7 @@ type imageGenerationStreamState struct {
 	model          string
 	completed      bool
 	textSuppressed bool
+	refusalCode    string
 }
 
 func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, requestedModel, outputFormat string) (*ai.ImageGenerationResult, error) {
@@ -60,6 +61,12 @@ func (c *Client) runImageGenerationStream(ctx context.Context, payload []byte, r
 
 	state, err := c.consumeImageGenerationSSEStream(resp.Body, requestedModel, outputFormat)
 	receipt := state.usageReceipt()
+
+	if err != nil && state.refusalCode != "" {
+		logImageRefusal(c.logger, "image_generation_refused", state.refusalCode, imageModerationDetails{})
+
+		return receipt, fmt.Errorf("%w: consume image generation sse stream: %w", ai.ErrImageGenerationRefused, err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
+	}
 
 	if err != nil {
 		return receipt, fmt.Errorf("consume image generation sse stream: %w", err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
@@ -142,6 +149,8 @@ func (state *imageGenerationStreamState) sseHandlers(outputFormat string) respon
 
 			return true, nil
 		},
+	}, failure: func(payload string) {
+		state.refusalCode, _ = refusalStreamCode(payload)
 	}}
 }
 

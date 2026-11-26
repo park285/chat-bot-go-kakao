@@ -48,6 +48,7 @@ type messagesResponse struct {
 	StopReason string         `json:"stop_reason"`
 	Content    []contentBlock `json:"content"`
 	Usage      usage          `json:"usage"`
+	texts      []*strings.Builder
 }
 
 type contentBlock struct {

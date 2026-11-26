@@ -349,6 +349,10 @@ func TestGenerateImageEditStreamRequiresCompletedEvent(t *testing.T) {
 			stream: "event: error\n" + `data: {"type":"error","error":{"code":"moderation_blocked","message":"private-provider-message"}}` + "\n\n",
 			want:   ai.ErrImageGenerationRefused,
 		},
+		"content policy error event": {
+			stream: "event: error\n" + `data: {"type":"error","error":{"code":"image_content_policy_violation","message":"private-provider-message"}}` + "\n\n",
+			want:   ai.ErrImageGenerationRefused,
+		},
 		"untyped moderation error frame": {
 			stream: `data: {"error":{"code":"moderation_blocked","message":"private-provider-message"}}` + "\n\n",
 			want:   ai.ErrImageGenerationRefused,
