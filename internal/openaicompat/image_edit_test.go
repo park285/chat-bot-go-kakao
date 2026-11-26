@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -192,7 +193,10 @@ func TestGenerateImageEditDoesNotClassifyOversizedProviderErrorBody(t *testing.T
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 
-		testutil.WriteResponse(t, w, `{"error":{"message":"`+strings.Repeat("private-provider-body", maxImageAPIErrorResponseBytes)+`","code":"moderation_blocked"}}`)
+		body := `{"error":{"message":"` + strings.Repeat("private-provider-body", maxImageAPIErrorResponseBytes) + `","code":"moderation_blocked"}}`
+		if _, err := io.WriteString(w, body); err != nil && !errors.Is(err, syscall.EPIPE) && !errors.Is(err, syscall.ECONNRESET) {
+			t.Errorf("WriteString() error = %v", err)
+		}
 	}))
 	defer server.Close()
 
