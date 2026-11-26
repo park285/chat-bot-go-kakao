@@ -1,24 +1,27 @@
 package openaicompat
 
 import (
-	"bufio"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/park285/shared-go/v2/pkg/sse"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 )
 
 const (
-	maxSSEEventBytes      = 10 << 20
-	maxSSEEventTypeBytes  = 256
-	maxSSEEventDataLines  = 1024
-	maxSSEScannerLineSize = maxSSEEventBytes
+	maxSSEEventBytes     = 10 << 20
+	maxSSEEventTypeBytes = 256
+	maxSSEEventDataLines = 1024
 
 	outputTextDeltaEventType = "response.output_text.delta"
 )
+
+var sseLimits = sse.Limits{MaxEventBytes: maxSSEEventBytes, MaxTypeBytes: maxSSEEventTypeBytes, MaxDataLines: maxSSEEventDataLines}
 
 type sseStreamOrder struct {
 	terminal bool
@@ -38,48 +41,26 @@ type responseSSEHandlers struct {
 }
 
 func readResponseSSE(body io.Reader, order *sseStreamOrder, handlers responseSSEHandlers) error {
-	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxSSEScannerLineSize)
-
-	event := sseEventBuffer{}
-
-	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			if err := order.dispatch(&event, handlers); err != nil {
-				return fmt.Errorf("process sse event: %w", err)
-			}
-
-			event.reset()
-
-			continue
+	for event, err := range sse.Events(body, sseLimits) {
+		if errors.Is(err, sse.ErrEventTooLarge) {
+			return fmt.Errorf("buffer sse event: %w: %w", ai.ErrMalformedProviderEnvelope, err)
 		}
 
-		if err := event.addLine(line); err != nil {
-			return fmt.Errorf("buffer sse event: %w", err)
+		if err != nil {
+			return fmt.Errorf("scan streaming response: %w", err)
 		}
-	}
 
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("scan streaming response: %w", err)
-	}
-
-	if err := order.dispatch(&event, handlers); err != nil {
-		return fmt.Errorf("process trailing sse event: %w", err)
+		if err := order.dispatch(event, handlers); err != nil {
+			return fmt.Errorf("process sse event: %w", err)
+		}
 	}
 
 	return nil
 }
 
-func (order *sseStreamOrder) dispatch(event *sseEventBuffer, handlers responseSSEHandlers) error {
-	if len(event.dataLines) == 0 {
-		return nil
-	}
-
-	payload := strings.Join(event.dataLines, "\n")
-
-	if payload == "[DONE]" {
-		if strings.TrimSpace(event.eventType) != "" {
+func (order *sseStreamOrder) dispatch(event sse.Event, handlers responseSSEHandlers) error {
+	if strings.TrimSpace(event.Data) == "[DONE]" {
+		if strings.TrimSpace(event.Type) != "" {
 			return fmt.Errorf("semantic header on [DONE] event: %w", ai.ErrMalformedProviderEnvelope)
 		}
 
@@ -96,7 +77,7 @@ func (order *sseStreamOrder) dispatch(event *sseEventBuffer, handlers responseSS
 		return fmt.Errorf("semantic event after stream terminal state: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
-	terminal, err := handlers.process(event.eventType, payload)
+	terminal, err := handlers.process(event.Type, event.Data)
 	if err != nil {
 		return err
 	}
@@ -176,56 +157,6 @@ func appendOutputTextDelta(text *boundedTextAccumulator, envelope responseStream
 	if err := text.writeDelta(delta); err != nil {
 		return fmt.Errorf("append output_text.delta: %w", err)
 	}
-
-	return nil
-}
-
-type sseEventBuffer struct {
-	eventType string
-	dataLines []string
-	dataBytes int
-}
-
-func (event *sseEventBuffer) reset() {
-	event.eventType = ""
-	event.dataLines = nil
-	event.dataBytes = 0
-}
-
-func (event *sseEventBuffer) addLine(line string) error {
-	if value, ok := strings.CutPrefix(line, "event:"); ok {
-		if len(value) > maxSSEEventTypeBytes {
-			return fmt.Errorf("sse event type exceeds %d bytes: %w", maxSSEEventTypeBytes, ai.ErrMalformedProviderEnvelope)
-		}
-
-		event.eventType = strings.TrimSpace(value)
-
-		return nil
-	}
-
-	value, ok := strings.CutPrefix(line, "data:")
-	if !ok {
-		return nil
-	}
-
-	if len(event.dataLines) >= maxSSEEventDataLines {
-		return fmt.Errorf("sse event exceeds %d data lines: %w", maxSSEEventDataLines, ai.ErrMalformedProviderEnvelope)
-	}
-
-	separatorBytes := 0
-
-	if len(event.dataLines) > 0 {
-		separatorBytes = 1
-	}
-
-	remaining := maxSSEEventBytes - event.dataBytes
-	if separatorBytes > remaining || len(value) > remaining-separatorBytes {
-		return fmt.Errorf("sse event data exceeds %d bytes: %w", maxSSEEventBytes, ai.ErrMalformedProviderEnvelope)
-	}
-
-	event.dataLines = append(event.dataLines, strings.TrimSpace(value))
-
-	event.dataBytes += separatorBytes + len(value)
 
 	return nil
 }

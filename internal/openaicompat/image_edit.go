@@ -84,9 +84,10 @@ func buildImageEditRequestBody(req *ai.ImageGenerationRequest) ([]byte, string, 
 		payloadFieldQuality: defaultImageGenerationQuality(req.Quality),
 		"moderation":        strings.TrimSpace(req.Moderation),
 		payloadFieldOutput:  defaultImageGenerationOutputFormat(req.OutputFormat),
+		"stream":            "true",
 	}
 
-	for _, field := range []string{payloadFieldModel, "prompt", payloadFieldSize, payloadFieldQuality, "moderation", payloadFieldOutput} {
+	for _, field := range []string{payloadFieldModel, "prompt", payloadFieldSize, payloadFieldQuality, "moderation", payloadFieldOutput, "stream"} {
 		if fields[field] == "" {
 			continue
 		}
@@ -174,9 +175,9 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 		return nil, fmt.Errorf("classify image edit provider response: %w", imageAPIProviderError(resp, c.logger, "image edit", "image_edit_moderation_blocked"))
 	}
 
-	result, err := decodeImageAPIResponse(resp.Body, source)
+	result, err := consumeImageEditStream(resp.Body, source)
 	if err != nil {
-		return result, fmt.Errorf("decode image edit response: %w", err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
+		return result, fmt.Errorf("consume image edit stream: %w", err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	return result, nil

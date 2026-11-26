@@ -12,27 +12,27 @@ import (
 	"strings"
 
 	"github.com/park285/shared-go/v2/pkg/httputil"
+	"github.com/park285/shared-go/v2/pkg/sse"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
 )
 
 const (
-	maxImageAPIResponseBytes      = maxSSEEventBytes
 	maxImageAPIErrorResponseBytes = 4 << 10
 	imageAPIModerationBlockedCode = "moderation_blocked"
+	imageEditCompletedEventType   = "image_edit.completed"
 )
 
-type imageAPIResponse struct {
-	Usage *struct {
+type imageEditCompletedEvent struct {
+	Type    string `json:"type"`
+	B64JSON string `json:"b64_json"`
+	Usage   *struct {
 		Input        int            `json:"input_tokens"`
 		Output       int            `json:"output_tokens"`
 		Total        int            `json:"total_tokens"`
 		InputDetails jsontext.Value `json:"input_tokens_details"`
 	} `json:"usage"`
-	Data []struct {
-		B64JSON string `json:"b64_json"`
-	} `json:"data"`
 }
 
 type imageAPIErrorResponse struct {
@@ -45,47 +45,68 @@ type imageAPIErrorResponse struct {
 	} `json:"error"`
 }
 
-func decodeImageAPIResponse(body io.Reader, source *ai.ImageGenerationRequest) (*ai.ImageGenerationResult, error) {
+func consumeImageEditStream(body io.Reader, source *ai.ImageGenerationRequest) (*ai.ImageGenerationResult, error) {
 	if body == nil || source == nil {
 		return nil, ai.ErrMalformedProviderEnvelope
 	}
 
-	raw, err := httputil.ReadAllLimited(body, maxImageAPIResponseBytes)
-	if err != nil {
-		if errors.Is(err, httputil.ErrResponseBodyTooLarge) {
+	var (
+		order     sseStreamOrder
+		completed *imageEditCompletedEvent
+		refused   bool
+	)
+
+	handlers := responseSSEHandlers{semantic: map[string]sseEventHandler{
+		imageEditCompletedEventType: func(_ responseStreamEnvelope, payload string) (bool, error) {
+			var event imageEditCompletedEvent
+
+			if err := jsonv2.Unmarshal([]byte(payload), &event); err != nil {
+				return false, fmt.Errorf("decode image_edit.completed: %w", ai.ErrMalformedProviderEnvelope)
+			}
+
+			completed = &event
+
+			return true, nil
+		},
+	}, failure: func(payload string) {
+		var envelope streamFailureEnvelope
+
+		refused = jsonv2.Unmarshal([]byte(payload), &envelope) == nil && envelope.code() == imageAPIModerationBlockedCode
+	}}
+
+	if err := readResponseSSE(body, &order, handlers); err != nil {
+		switch {
+		case refused:
+			return nil, fmt.Errorf("%w: %w", ai.ErrImageGenerationRefused, err)
+		case errors.Is(err, sse.ErrEventTooLarge):
 			return nil, ai.ErrResponseOutputTooLarge
+		default:
+			return nil, fmt.Errorf("read image edit stream: %w", err)
 		}
-
-		return nil, fmt.Errorf("read Images API response: %w", err)
 	}
 
-	var decoded imageAPIResponse
-
-	if decodeErr := jsonv2.Unmarshal(raw, &decoded); decodeErr != nil {
-		return nil, ai.ErrMalformedProviderEnvelope
+	if completed == nil {
+		return nil, ai.ErrIncompleteImageStream
 	}
 
+	return imageEditResult(completed, source)
+}
+
+func imageEditResult(completed *imageEditCompletedEvent, source *ai.ImageGenerationRequest) (*ai.ImageGenerationResult, error) {
 	var usage ai.TokenUsage
 
 	var billing analytics.Billing
 
-	if decoded.Usage != nil {
-		usage = ai.TokenUsage{InputTokens: decoded.Usage.Input, OutputTokens: decoded.Usage.Output, TotalTokens: decoded.Usage.Total}
-		billing = directImageBilling(decoded.Usage.InputDetails)
+	if completed.Usage != nil {
+		usage = ai.TokenUsage{InputTokens: completed.Usage.Input, OutputTokens: completed.Usage.Output, TotalTokens: completed.Usage.Total}
+		billing = directImageBilling(completed.Usage.InputDetails)
 	}
 
 	result := &ai.ImageGenerationResult{
-		Usage: usage, UsageReported: decoded.Usage != nil, Billing: billing, Model: strings.TrimSpace(source.Model),
-	}
-	if len(decoded.Data) == 0 {
-		if !result.UsageReported {
-			return nil, ai.ErrMalformedProviderEnvelope
-		}
-
-		return result, ai.ErrMalformedProviderEnvelope //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
+		Usage: usage, UsageReported: completed.Usage != nil, Billing: billing, Model: strings.TrimSpace(source.Model),
 	}
 
-	imageData, err := base64.StdEncoding.DecodeString(strings.TrimSpace(decoded.Data[0].B64JSON))
+	imageData, err := base64.StdEncoding.DecodeString(strings.TrimSpace(completed.B64JSON))
 	if err != nil || len(imageData) == 0 {
 		if !result.UsageReported {
 			return nil, ai.ErrMalformedProviderEnvelope

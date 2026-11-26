@@ -229,9 +229,7 @@ func newOpenAIImageEditServer(t *testing.T, expectedEdit string) *httptest.Serve
 			t.Fatalf("image data = %q, want previous-image", data)
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-
-		testutil.WriteResponse(t, w, `{"created":1,"data":[{"b64_json":"aGVsbG8="}]}`)
+		testutil.WriteImageEditCompleted(t, w, "aGVsbG8=", "")
 	}))
 }
 

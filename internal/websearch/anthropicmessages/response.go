@@ -26,6 +26,7 @@ type messagesRequest struct {
 	System    string         `json:"system"`
 	Messages  []messageParam `json:"messages"`
 	Tools     []toolParam    `json:"tools"`
+	Stream    bool           `json:"stream"`
 }
 
 type thinkingConfig struct {

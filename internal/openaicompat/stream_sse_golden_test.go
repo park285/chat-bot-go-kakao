@@ -161,15 +161,3 @@ func TestProcessSSEEventInvalidDeltaJSON(t *testing.T) {
 		t.Fatal("process(invalid delta) error = nil, want error")
 	}
 }
-
-func TestProcessSSEEventEmptyDataIsNoop(t *testing.T) {
-	state := &sseStreamState{}
-
-	if err := state.dispatch(&sseEventBuffer{eventType: "response.output_text.delta"}, state.sseHandlers()); err != nil {
-		t.Fatalf("dispatch(no data) error = %v, want nil", err)
-	}
-
-	if state.buf.Len() != 0 {
-		t.Fatalf("buf length = %d, want 0 after no-op", state.buf.Len())
-	}
-}
