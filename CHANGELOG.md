@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.6 - 2026-11-26
+
 - **이미지 생성 거절 분류:** Responses 이미지 생성 스트림이 `response.failed`의 `response.error.code`로 `image_content_policy_violation`(또는 `moderation_blocked`)을 보내면 스트림 실패가 아니라 `ErrImageGenerationRefused`로 끝납니다. 사용자 입력 때문에 거절된 요청이 circuit breaker 실패로 세어지지 않고, 사용자에게는 거절 안내가 갑니다. 이미지 편집 스트림도 같은 두 code를 거절로 봅니다. 거절 code는 `image_generation_refused`·`image_edit_refused` 경고 로그에 남습니다(HTTP 400 거절의 `image_edit_moderation_blocked` 로그는 그대로이며 `code`가 더해집니다). 스트림 실패 설명에도 `response.error.code`가 들어갑니다. grounding 스트림의 텍스트 delta는 블록마다 `strings.Builder`로 모읍니다. Fallback delta: none.
 - **첨부 파일 응답 실패 시 본문 전달:** 모델이 첨부 파일 응답을 고르면 파일을 먼저 보내고 본문은 파일 전송이 확인된 뒤에만 보냈습니다. 그래서 KakaoTalk이 파일 전송을 실패로 끝내면(2026-11-26 `ChatSendingLogRequest file send failed terminal=exception`) 사용자는 멘션만 받고 답을 받지 못했습니다. 이제 파일 전송이 실패해도 본문을 `artifact-summary` 요청 ID로 보냅니다. 응답 결과는 그대로 파일의 실패이므로 inbox 재시도와 dead 처리, 경고는 바뀌지 않습니다. 재시도에서 본문은 같은 요청 ID라 Iris가 중복으로 처리해 다시 나가지 않습니다. Fallback delta: none.
 - **pre-push 셸 구문 검사 중복 제거:** 스택 pre-push hook은 저장소 gate를 부르기 전에 모든 `*.sh`에 ShellCheck를 돌리고, ShellCheck는 구문 오류를 error로 막습니다. 그래서 hook으로 push할 때 같은 파일을 다시 읽던 `bash -n` 순회를 gate에서 지웠습니다. hook 없이 gate를 직접 실행하면 셸 구문 검사는 돌지 않습니다. ShellCheck가 없는 GitHub CI의 `bash -n` 단계는 그대로 둡니다.
@@ -21,8 +23,3 @@
 
 - **PostgreSQL healthcheck:** `pg_hba.conf`가 컨테이너 healthcheck(`127.0.0.1`에서 `chatbot_runtime`으로 접속하는 `pg_isready`)를 `hostssl` `scram-sha-256`으로 받습니다. #182에서 `chatbot_runtime` TCP 접속을 pooler 주소로 좁힌 뒤로 이 접속이 `host all chatbot_runtime all reject`에 걸려 30초마다 `pg_hba.conf rejects connection` FATAL 로그를 남겼습니다. `pg_isready`는 거부도 응답으로 보므로 health 판정은 바뀌지 않습니다.
 - **봇 계정이 없는 방의 답장 실패:** Iris `/reply-status`가 `failed`와 `reason: room_not_joined`를 돌려주면(미참가·나가기·강퇴·계정 변경) 답장 확인이 `iris.ErrPermanent`로 끝납니다. 멘션 요약은 재시도 예산을 쓰지 않고 바로 실패로 닫힙니다. iris-client-go를 v6.0.0으로 올렸습니다. Fallback delta: none.
-
-## r1.0.3 - 2026-11-25
-
-- **PostgreSQL 코드 규칙:** 운영 SQL을 모두 `shared-go/postgres` v1.0.4의 `pgxdb.Statement`로 읽고 `pgxdb.Exec`·`Query`·`QueryRow`·`Queue`로 실행합니다. 원시 SQL 문자열을 받던 지역 인터페이스는 `pgxdb.Querier`로 바꿨으며 실행하는 SQL은 바뀌지 않습니다. 스택 ast-grep 규칙 `go-postgres-conventions.yml` 대신 golangci-lint forbidigo가 pgx·pgxpool의 SQL 직접 실행, `BeginFunc`, 트랜잭션 직접 `Rollback`, `pgxpool.New`를 거부합니다. 실행 시점에 SQL이 정해지는 migration 파일 본문·요구 조건 실행, `SET CONSTRAINTS` 복원, cutover 테이블 잠금과 shared-go dbmigrate 세션 설정 콜백만 줄 단위 `nolint`로 둡니다.
-- **형식 검증 동기화:** `WebhookInbox` 모델의 동기화 커밋을 `5179c5e36`과 `shared-go/postgres` v1.0.4로 옮겼습니다. 모델은 바뀌지 않았고, 정상 모델 통과와 순서 비교를 되돌린 복사본의 위반을 다시 확인했습니다.
