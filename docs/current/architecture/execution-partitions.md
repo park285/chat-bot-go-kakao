@@ -123,10 +123,11 @@ metadata만 있고 bytes가 없는 state는 폐기합니다. room root의 오래
 | `failed` + result 있음 | contradictory/malformed envelope | failure |
 | `completed` + result 없음 | malformed envelope | failure |
 | `completed` + 정상 base64 result | 성공 | success |
+| 실패 이벤트 + 거절 code | `ErrImageGenerationRefused` | 제외 |
 
 `ErrNoGeneratedImage`는 개별 요청에서 이미지가 생성되지 않은 정상적 결과이며 provider 전체 장애가 아닙니다. 반복되어도 circuit breaker를 열어서는 안 됩니다.
 
-텍스트와 이미지 `/responses` SSE는 같은 이벤트 규칙을 따릅니다. 실패 판정은 header `event:` type을 우선하고, header가 없으면 payload `type`을 쓰며 둘 다 앞뒤 공백을 지운 값으로 비교합니다. `error`, `response.error`, `response.failed`, `response.incomplete` 이벤트는 위 result envelope와 구별되는 종단 실패이며, header만 실패 type이고 payload가 JSON이 아니거나 payload type이 달라도 즉시 `ErrStreamFailed`를 반환합니다. 이후 이벤트를 읽지 않으므로 뒤따르는 `response.completed`가 성공으로 바꾸거나 EOF가 no-image로 바꾸지 못합니다. 오류에는 공급자 응답 본문을 포함하지 않으며 breaker failure로 집계합니다.
+텍스트와 이미지 `/responses` SSE는 같은 이벤트 규칙을 따릅니다. 실패 판정은 header `event:` type을 우선하고, header가 없으면 payload `type`을 쓰며 둘 다 앞뒤 공백을 지운 값으로 비교합니다. `error`, `response.error`, `response.failed`, `response.incomplete` 이벤트는 위 result envelope와 구별되는 종단 실패이며, header만 실패 type이고 payload가 JSON이 아니거나 payload type이 달라도 즉시 `ErrStreamFailed`를 반환합니다. 이후 이벤트를 읽지 않으므로 뒤따르는 `response.completed`가 성공으로 바꾸거나 EOF가 no-image로 바꾸지 못합니다. 오류에는 공급자 응답 본문을 포함하지 않으며 breaker failure로 집계합니다. 예외는 이미지 생성·편집 스트림의 거절입니다. 실패 이벤트의 정제된 code(`code`, `error.code`, `response.error.code` 순)가 `image_content_policy_violation`이나 `moderation_blocked`이면 `ErrStreamFailed`를 `ErrImageGenerationRefused`로 함께 감싸고, 이 오류는 breaker에서 제외합니다. 사용자 입력 때문에 생긴 거절이라 provider 장애가 아니기 때문입니다. code는 `image_generation_refused`·`image_edit_refused` 로그에 남깁니다.
 
 실패가 아닌 이벤트는 header와 payload type이 같아야 합니다. `response.output_text.delta`, `response.output_item.done`(이미지), `response.completed` 같은 의미 이벤트는 payload type이 공백 없이 정확히 일치해야 합니다. 그 밖의 type은 요청하지 않는 partial image 이벤트를 포함해 JSON 전체를 엄격히 풀어 검증한 뒤 무시하며, 풀 수 없는 JSON이나 범위를 넘는 숫자는 malformed envelope입니다.
 
@@ -143,5 +144,5 @@ metadata만 있고 bytes가 없는 state는 폐기합니다. room root의 오래
 - 614999ms 실패, 615000ms 통과, explicit value 보존, legacy 계산
 - independent cleanup context와 terminal/retry 분기, exactly-once cleanup
 - keyword-only fresh generation과 image-bytes evidence
-- no-image breaker exclusion과 malformed envelope failure
+- no-image·거절 breaker exclusion과 malformed envelope failure
 - `go test ./...`, 관련 PostgreSQL integration test, `go test -race` 및 repository CI
