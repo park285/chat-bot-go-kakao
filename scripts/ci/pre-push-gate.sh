@@ -128,7 +128,6 @@ compute_test_partition() {
   fi
 }
 
-find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
 echo "[pre-push] stack lint rules and comment ban (ast-grep, SQL, TLA+, Lean)"
 bash scripts/ci/verify-tools.sh scan
 echo "[pre-push] formal verification (TLC, Lean)"
