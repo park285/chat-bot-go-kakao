@@ -59,6 +59,7 @@ type ChatProviderConfig struct {
 	VertexProject        string
 	VertexLocation       string
 	VertexThinkingLevel  string
+	VertexServiceTier    string
 	AnthropicAPIKey      string
 	AnthropicWorkspaceID string
 	AnthropicEffort      string

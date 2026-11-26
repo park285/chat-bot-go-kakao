@@ -46,7 +46,11 @@ func Estimate(observation Observation) (nanodollars *int64, complete bool, versi
 
 	u := observation.Usage
 
-	if input == 0 || (write == 0 && u.CacheWrite != 0) || u.CacheWrite > u.Input-u.CachedInput {
+	if input == 0 {
+		return nil, false, version
+	}
+
+	if (write == 0 && u.CacheWrite != 0) || u.CacheWrite > u.Input-u.CachedInput {
 		return nil, false, "unpriced"
 	}
 
@@ -132,11 +136,15 @@ func tokenRates(observation Observation) (input, cached, write, output int64, ve
 	}
 
 	if price := gemini4TokenPrice(observation); price != nil {
-		return price.Input, price.CachedInput, price.CacheWrite, price.Output, price.Version
+		return gemini4TierRates(price, observation.Billing.ServiceTier)
 	}
 
 	if observation.Provider != ProviderVertex || observation.Region != "global" || observation.Model != "gemini-3.8-flash" || observation.StartedAt.Before(time.Date(2026, time.September, 13, 0, 0, 0, 0, time.UTC)) {
 		return 0, 0, 0, 0, "unpriced"
+	}
+
+	if tier := observation.Billing.ServiceTier; tier != "" && tier != "standard" {
+		return 0, 0, 0, 0, "unpriced-tier"
 	}
 
 	if !observation.StartedAt.Before(time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)) {
@@ -144,6 +152,17 @@ func tokenRates(observation Observation) (input, cached, write, output int64, ve
 	}
 
 	return 750, 75, 0, 3750, "vertex-global-2026-09-13"
+}
+
+func gemini4TierRates(price *tokenPrice, tier string) (input, cached, write, output int64, version string) {
+	switch tier {
+	case "", "standard":
+		return price.Input, price.CachedInput, price.CacheWrite, price.Output, price.Version
+	case "priority":
+		return price.Input * 9 / 5, price.CachedInput * 9 / 5, price.CacheWrite * 9 / 5, price.Output * 9 / 5, price.Version + "-priority"
+	default:
+		return 0, 0, 0, 0, "unpriced-tier"
+	}
 }
 
 func gemini4TokenPrice(observation Observation) *tokenPrice {

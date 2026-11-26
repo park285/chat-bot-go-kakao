@@ -16,6 +16,11 @@ const (
 	testGlobalRegion        = "global"
 )
 
+const (
+	testArgonModel   = "gemini-4-argon"
+	testPriorityTier = "priority"
+)
+
 func TestEstimatePreservesCacheAndReasoningSubsets(t *testing.T) {
 	observation := Observation{Provider: "vertex", Model: "gemini-3.8-flash", Region: testGlobalRegion, Operation: testGenerationOperation, StartedAt: time.Date(2026, time.September, 14, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
 	cost, complete, version := Estimate(observation)
@@ -46,7 +51,7 @@ func TestEstimateArgonStandardTokens(t *testing.T) {
 		{"vertex global standard", "vertex", testGlobalRegion, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 5240000, "gemini-standard-2026-12-01"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			observation := Observation{Provider: tc.provider, Model: "gemini-4-argon", Region: tc.region, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
+			observation := Observation{Provider: tc.provider, Model: testArgonModel, Region: tc.region, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}}
 			cost, complete, version := Estimate(observation)
 
 			if cost == nil || *cost != tc.want || !complete || version != tc.version {
@@ -56,13 +61,44 @@ func TestEstimateArgonStandardTokens(t *testing.T) {
 	}
 
 	for _, observation := range []Observation{
-		{Provider: "gemini_api", Model: "gemini-4-argon", StartedAt: time.Date(2026, time.October, 19, 0, 0, 0, 0, time.UTC)},
-		{Provider: "vertex", Model: "gemini-4-argon", Region: "us-central1", StartedAt: time.Date(2026, time.October, 21, 0, 0, 0, 0, time.UTC)},
+		{Provider: "gemini_api", Model: testArgonModel, StartedAt: time.Date(2026, time.October, 19, 0, 0, 0, 0, time.UTC)},
+		{Provider: "vertex", Model: testArgonModel, Region: "us-central1", StartedAt: time.Date(2026, time.October, 21, 0, 0, 0, 0, time.UTC)},
 	} {
 		observation.Operation, observation.Outcome, observation.Usage = testGenerationOperation, testSucceededOutcome, Usage{Reported: true, Input: 100}
 
 		if cost, complete, version := Estimate(observation); cost != nil || complete || version != "unpriced" {
 			t.Fatalf("unconfirmed argon price = %v, %v, %s", cost, complete, version)
+		}
+	}
+}
+
+func TestEstimateGemini4ObservedServiceTier(t *testing.T) {
+	usage := Usage{Reported: true, Input: 1000, CachedInput: 200, Output: 100, ReasoningOutput: 70}
+
+	for _, tc := range []struct {
+		model     string
+		tier      string
+		startedAt time.Time
+		cost      int64
+		version   string
+	}{
+		{testArgonModel, "standard", time.Date(2026, time.November, 26, 0, 0, 0, 0, time.UTC), 2620000, "gemini-standard-2026-10-20"},
+		{testArgonModel, testPriorityTier, time.Date(2026, time.November, 26, 0, 0, 0, 0, time.UTC), 4716000, "gemini-standard-2026-10-20-priority"},
+		{testArgonModel, testPriorityTier, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), 9432000, "gemini-standard-2026-12-01-priority"},
+		{"gemini-4-neon", testPriorityTier, time.Date(2026, time.November, 26, 0, 0, 0, 0, time.UTC), 7074000, "gemini-standard-2026-11-18-priority"},
+	} {
+		observation := Observation{Provider: ProviderVertex, Model: tc.model, Region: testGlobalRegion, Operation: testGenerationOperation, StartedAt: tc.startedAt, Outcome: testSucceededOutcome, Usage: usage, Billing: Billing{ServiceTier: tc.tier}}
+
+		if cost, complete, version := Estimate(observation); cost == nil || *cost != tc.cost || !complete || version != tc.version {
+			t.Fatalf("%s %s %s price = %v, %v, %s; want %d, true, %s", tc.model, tc.tier, tc.startedAt, cost, complete, version, tc.cost, tc.version)
+		}
+	}
+
+	for _, tier := range []string{"flex", "provisioned", "on_demand_future"} {
+		observation := Observation{Provider: ProviderVertex, Model: testArgonModel, Region: testGlobalRegion, Operation: testGenerationOperation, StartedAt: time.Date(2026, time.November, 26, 0, 0, 0, 0, time.UTC), Outcome: testSucceededOutcome, Usage: usage, Billing: Billing{ServiceTier: tier}}
+
+		if cost, complete, version := Estimate(observation); cost != nil || complete || version != "unpriced-tier" {
+			t.Fatalf("%s price = %v, %v, %s; want unpriced-tier", tier, cost, complete, version)
 		}
 	}
 }
@@ -265,7 +301,7 @@ func TestEstimateUsesBillableSearchActionsAndActualTier(t *testing.T) {
 	}{
 		{"two searches and two page operations", "default", new(int64(2)), false, 22770000, true},
 		{"page operations only", "default", new(int64(0)), false, 2770000, true},
-		{"fast token rates retain fixed search fee", "priority", new(int64(2)), false, 25540000, true},
+		{"fast token rates retain fixed search fee", testPriorityTier, new(int64(2)), false, 25540000, true},
 		{"flex token rates retain fixed search fee", "flex", new(int64(2)), false, 21385000, true},
 		{"historical action types unknown", "", nil, false, 2770000, false},
 		{"another tool remains unknown", "default", new(int64(2)), true, 22770000, false},
