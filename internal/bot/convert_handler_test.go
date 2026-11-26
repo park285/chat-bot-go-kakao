@@ -13,6 +13,7 @@ func TestConvertPreservesMarkdownForNativeRichText(t *testing.T) {
 	t.Parallel()
 
 	const input = "# 제목\n\n**'강조'**는 ~~취소선~~과 ||스포일러||\n\n$\\frac12$\n\n```tex\n$\\frac12$\n```"
+
 	const want = "# 제목\n\n**'강조'**는 ~~취소선~~과 ||스포일러||\n\n1/2\n\n```tex\n$\\frac12$\n```"
 
 	for _, test := range []struct {

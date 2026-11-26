@@ -72,6 +72,7 @@ func TestMathRendererPreservesMarkdownSource(t *testing.T) {
 
 	input := "# 제목\n" + `**계산**: $\frac{5}{2}$`
 	want := "# 제목\n**계산**: 5/2"
+
 	if got := RenderMathMarkdown(input); got != want {
 		t.Fatalf("RenderMathMarkdown() = %q, want %q", got, want)
 	}
