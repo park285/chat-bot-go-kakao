@@ -113,8 +113,7 @@ compute_test_partition() {
   packages="$(go list ./...)"
   while IFS= read -r package; do
     case "${package#"${module}"/}" in
-      internal/session | internal/session/*) ;;
-      internal/bot | internal/bot/* | internal/config | internal/config/* | internal/openaicompat | internal/openaicompat/* \
+      internal/session | internal/session/* | internal/bot | internal/bot/* | internal/config | internal/config/* | internal/openaicompat | internal/openaicompat/* \
         | internal/ai | internal/ai/* \
         | internal/storage/webhookinbox | internal/storage/webhookinbox/*)
         RACE_TEST_PARTITION+=("${package}")
@@ -139,12 +138,12 @@ go run ./scripts/check-sql.go
 
 run_nilaway
 
-provision_db_for_tests
-provision_valkey_for_tests
-
-./scripts/build-go-binaries.sh
+./scripts/build-go-binaries.sh --build-only
 
 compute_test_partition
+
+provision_db_for_tests
+provision_valkey_for_tests
 
 echo "[pre-push] go test -count=1 (${#TEST_PARTITION[@]} pkgs)"
 go test -count=1 "${TEST_PARTITION[@]}"

@@ -2,6 +2,10 @@
 
 This directory contains operator-run SQL that is not applied by the runtime bootstrap path.
 
-## pg18-observe-chatbotgo.sql
+## Current operations
 
-This read-only observation query reports PostgreSQL activity and index usage for runtime diagnostics. Run it with `psql` against the target database and do not store its output in the repository.
+- `pg19-runtime-contract.sql` checks the supported PostgreSQL runtime.
+- `hold-runtime-logins.sql` holds runtime logins during an operator-managed maintenance window.
+- `resolve-webhook-inbox-dead.sql` resolves selected dead webhook inbox entries.
+
+Use the current operation's runbook and selected database. Do not store query output in the repository.

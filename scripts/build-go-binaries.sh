@@ -65,6 +65,11 @@ build_binary() {
 }
 
 main() {
+  local build_only=false
+  if (( $# )); then
+    [[ $# == 1 && $1 == --build-only ]] || { echo "usage: $0 [--build-only]" >&2; return 2; }
+    build_only=true
+  fi
   require_command go
 
   validate_root_dir
@@ -83,8 +88,10 @@ main() {
   log_step "running Go lint matrix"
   run_go_lint_matrix "$binary" "$GOLANGCI_LINT_VERSION"
 
-  log_step "running go test -race -count=1 ./internal/session/..."
-  go test -race -count=1 ./internal/session/...
+  if [[ "$build_only" != true ]]; then
+    log_step "running go test -race -count=1 ./internal/session/..."
+    go test -race -count=1 ./internal/session/...
+  fi
 
   build_binary "bot" "./cmd/bot" "require-pgo"
   build_binary "db-migrate" "./cmd/db-migrate"
