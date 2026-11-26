@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **pre-push 셸 구문 검사 중복 제거:** 스택 pre-push hook은 저장소 gate를 부르기 전에 모든 `*.sh`에 ShellCheck를 돌리고, ShellCheck는 구문 오류를 error로 막습니다. 그래서 hook으로 push할 때 같은 파일을 다시 읽던 `bash -n` 순회를 gate에서 지웠습니다. hook 없이 gate를 직접 실행하면 셸 구문 검사는 돌지 않습니다. ShellCheck가 없는 GitHub CI의 `bash -n` 단계는 그대로 둡니다.
+
 ## r1.0.5 - 2026-11-26
 
 - **TwentyQ 퇴역:** 스택에서 TwentyQ를 내리면서 렌더한 `.golangci.yml`의 twentyq 경계 규칙과, 임시 PostgreSQL helper `scripts/ci/lib/ephemeral-postgres.sh`가 만들던 TwentyQ 소유권 표식·sentinel·`TWENTYQ_*` 환경 변수를 지웠습니다.
