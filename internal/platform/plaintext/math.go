@@ -16,13 +16,7 @@ var (
 	reReferenceDefinition = regexp.MustCompile(`(?m)^[ \t]{0,3}\[[^\]\n]+\]:[^\n]*`)
 )
 
-func RenderMath(input string) string {
-	return renderMath(input, func(value string) string { return value })
-}
-
-func RenderMathMarkdown(input string) string { return renderMath(input, kakaoformat.EscapeMarkdown) }
-
-func renderMath(input string, format func(string) string) string {
+func RenderMathMarkdown(input string) string {
 	if !utf8.ValidString(input) || strings.ContainsRune(input, 0) {
 		return input
 	}
@@ -34,7 +28,7 @@ func renderMath(input string, format func(string) string) string {
 
 	plainStart := 0
 	flush := func(end int) {
-		output.WriteString(latex.TransformLooseInlineLatexParens(input[plainStart:end], format))
+		output.WriteString(latex.TransformLooseInlineLatexParens(input[plainStart:end], kakaoformat.EscapeMarkdown))
 	}
 
 	for i := 0; i < len(input); {
@@ -50,7 +44,7 @@ func renderMath(input string, format func(string) string) string {
 		end, display, found := scan.expressionEnd(i)
 		if found {
 			flush(i)
-			output.WriteString(formatDelimitedMath(input, i, end, display, format))
+			output.WriteString(formatDelimitedMath(input, i, end, display))
 
 			i, plainStart = end, end
 
@@ -63,7 +57,7 @@ func renderMath(input string, format func(string) string) string {
 			if normalized == input[i:end] {
 				output.WriteString(input[i:end])
 			} else {
-				output.WriteString(formatMathExpression(normalized, true, format))
+				output.WriteString(formatMathExpression(normalized, true))
 			}
 
 			i, plainStart = end, end
@@ -83,17 +77,17 @@ func renderMath(input string, format func(string) string) string {
 	return output.String()
 }
 
-func formatDelimitedMath(input string, start, end int, display bool, format func(string) string) string {
+func formatDelimitedMath(input string, start, end int, display bool) string {
 	original := input[start:end]
 	if literal, ok := escapedBracketText(input, start, original); ok {
-		return format(literal)
+		return kakaoformat.EscapeMarkdown(literal)
 	}
 
 	if display && !ownLine(input, start, end) {
 		display = false
 	}
 
-	return formatMathExpression(original, display, format)
+	return formatMathExpression(original, display)
 }
 
 func ownLine(input string, start, end int) bool {
@@ -148,13 +142,13 @@ func containsHangul(value string) bool {
 	return false
 }
 
-func formatMathExpression(input string, display bool, format func(string) string) string {
+func formatMathExpression(input string, display bool) string {
 	rendered := latex.RenderLaTeX(input)
 	if display && rendered != input {
-		return "\n" + format(rendered) + "\n"
+		return "\n" + kakaoformat.EscapeMarkdown(rendered) + "\n"
 	}
 
-	return format(rendered)
+	return kakaoformat.EscapeMarkdown(rendered)
 }
 
 func mathProtectedRanges(input string) map[int]int {

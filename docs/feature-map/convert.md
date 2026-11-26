@@ -1,6 +1,6 @@
 # 메시지 서식 변환
 
-사용자가 보낸 Markdown을 카카오에서 읽기 좋은 본문으로 바꾼다.
+사용자가 보낸 Markdown과 수식을 일반 답변과 같은 전송 경로로 표시한다.
 
 ## 하위 기능
 
@@ -8,7 +8,7 @@
 
 ## 사용자 경로
 
-`!변환` 또는 `!변환 <텍스트>`. [처리기](../../internal/bot/convert_handler.go)는 LLM 대신 `plaintext.RenderKakao`를 사용한다.
+`!변환` 또는 `!변환 <텍스트>`. [처리기](../../internal/bot/convert_handler.go)는 LLM을 호출하지 않고 `plaintext.RenderMathMarkdown`으로 수식만 변환한다. 나머지 Markdown과 코드 원문은 유지하며, 오픈채팅은 Iris RichText로, 일반채팅과 방 유형이 확인되지 않은 방은 일반 텍스트로 전송한다.
 
 ## verify 스크립트로 구동
 
@@ -20,4 +20,4 @@ scripts/verify/chatbotgo-runtime.sh message '!변환 원문' '원문'
 
 ## 함정
 
-일반방의 굵은 숫자와 기호가 입력 Markdown의 바이트열과 다를 수 있다. 이 예의 무서식 원문 왕복은 전체 수식·서식 변환이나 카카오 화면 배치를 검증하지 않는다.
+일반채팅의 평문 표현은 고정한 `shared-go` 버전의 `kakaoformat.Render`를 따른다. 수식의 지수·집합·행렬 표기는 유지한다. 이 예의 무서식 원문 왕복은 전체 수식·서식 변환이나 카카오 화면 배치를 검증하지 않는다. 코드와 링크 목적지에 들어 있는 수식 문법은 변환하지 않는다.

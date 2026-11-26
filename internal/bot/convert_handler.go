@@ -18,7 +18,7 @@ func (s *Service) handleConvertTipCommand(ctx context.Context, meta *types.Messa
 }
 
 func (s *Service) handleConvertCommand(ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
-	converted := plaintext.RenderKakao(parsed.Prompt)
+	converted := plaintext.RenderMathMarkdown(parsed.Prompt)
 
 	s.sendMarkdownReplyWithPolicy(ctx, meta, converted, types.ReplyPolicy{FailureLog: "send_convert_reply_failed"})
 }

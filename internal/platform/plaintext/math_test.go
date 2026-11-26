@@ -1,10 +1,6 @@
 package plaintext
 
-import (
-	"testing"
-
-	"github.com/park285/shared-go/v2/pkg/kakaoformat"
-)
+import "testing"
 
 func TestRenderMathPreservesMarkdownAndCode(t *testing.T) {
 	t.Parallel()
@@ -14,8 +10,8 @@ func TestRenderMathPreservesMarkdownAndCode(t *testing.T) {
 	input := prefix + `\(\frac{5\cdot4}{2}=10\)` + code
 	want := prefix + "(5 · 4)/2 = 10" + code
 
-	if got := RenderMath(input); got != want {
-		t.Fatalf("RenderMath() = %q, want %q", got, want)
+	if got := RenderMathMarkdown(input); got != want {
+		t.Fatalf("RenderMathMarkdown() = %q, want %q", got, want)
 	}
 }
 
@@ -25,8 +21,8 @@ func TestRenderMathLadderAnswer(t *testing.T) {
 	input := "선택지가 5개라면\n[\n\\frac{5\\cdot4}{2}=10\n]\n개입니다. 또한 (\\frac{n(n-1)}{2})입니다."
 	want := "선택지가 5개라면\n\n(5 · 4)/2 = 10\n\n개입니다. 또한 ((n(n - 1))/2)입니다."
 
-	if got := RenderMath(input); got != want {
-		t.Fatalf("RenderMath() = %q, want %q", got, want)
+	if got := RenderMathMarkdown(input); got != want {
+		t.Fatalf("RenderMathMarkdown() = %q, want %q", got, want)
 	}
 }
 
@@ -42,8 +38,8 @@ func TestRenderMathLadderSequenceAndLooseCommands(t *testing.T) {
 		t.Run(tc.input, func(t *testing.T) {
 			t.Parallel()
 
-			if got := RenderMath(tc.input); got != tc.want {
-				t.Fatalf("RenderMath() = %q, want %q", got, tc.want)
+			if got := RenderMathMarkdown(tc.input); got != tc.want {
+				t.Fatalf("RenderMathMarkdown() = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -53,10 +49,10 @@ func TestRenderMathBoxedLadderBound(t *testing.T) {
 	t.Parallel()
 
 	input := "[\n\\boxed{\\binom n2=\\frac{n(n-1)}2}\n]"
-	want := "\n[C(n, 2) = (n(n - 1))/2]\n"
+	want := "\n\\[C(n, 2) = (n(n - 1))/2\\]\n"
 
-	if got := RenderMath(input); got != want {
-		t.Fatalf("RenderMath() = %q, want %q", got, want)
+	if got := RenderMathMarkdown(input); got != want {
+		t.Fatalf("RenderMathMarkdown() = %q, want %q", got, want)
 	}
 }
 
@@ -66,32 +62,17 @@ func TestRenderMathKeepsCurrencyBesideMath(t *testing.T) {
 	input := `가격은 $5부터 $10까지입니다. 수식: $\frac{5}{2}$`
 	want := `가격은 $5부터 $10까지입니다. 수식: 5/2`
 
-	if got := RenderMath(input); got != want {
-		t.Fatalf("RenderMath() = %q, want %q", got, want)
+	if got := RenderMathMarkdown(input); got != want {
+		t.Fatalf("RenderMathMarkdown() = %q, want %q", got, want)
 	}
 }
 
-func TestMathAndMarkdownRenderersHaveIndependentEffects(t *testing.T) {
+func TestMathRendererPreservesMarkdownSource(t *testing.T) {
 	t.Parallel()
 
 	input := "# 제목\n" + `**계산**: $\frac{5}{2}$`
-
-	for _, tc := range []struct {
-		name   string
-		render func(string) string
-		want   string
-	}{
-		{name: "math only", render: RenderMath, want: "# 제목\n**계산**: 5/2"},
-		{name: "markdown only", render: RenderMarkdown, want: "**【제목】**\n\n" + `**계산**: $\frac{5}{2}$`},
-		{name: "plain markdown only", render: kakaoformat.Render, want: "【제목】\n\n" + `❪계산❫: $\frac{5}{2}$`},
-		{name: "combined", render: RenderKakao, want: "**【제목】**\n\n**계산**: 5/2"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := tc.render(input); got != tc.want {
-				t.Fatalf("render() = %q, want %q", got, tc.want)
-			}
-		})
+	want := "# 제목\n**계산**: 5/2"
+	if got := RenderMathMarkdown(input); got != want {
+		t.Fatalf("RenderMathMarkdown() = %q, want %q", got, want)
 	}
 }

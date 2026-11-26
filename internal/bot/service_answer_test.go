@@ -172,7 +172,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조** 항목\n> 인용")}
 	plainReplier := &stubReplier{}
 	markdownReplier := &stubMarkdownReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, plainReplier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.RenderKakao})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, plainReplier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.RenderMathMarkdown})
 
 	svc.markdownReplier = markdownReplier
 
@@ -186,7 +186,7 @@ func TestServiceSendsGeneratedAnswerViaMarkdownReplierWhenAvailable(t *testing.T
 
 	reply := markdownReplier.messages[0]
 
-	for _, want := range []string{testTitleHeading, "⦁ **강조** 항목", "`‖ 인용`"} {
+	for _, want := range []string{"# 제목", "- **강조** 항목", "> 인용"} {
 		if !strings.Contains(reply, want) {
 			t.Fatalf("reply = %q, want substring %q", reply, want)
 		}
@@ -303,13 +303,13 @@ func assertMentionedAnswerCommand(t *testing.T, command types.ReplyCommand, want
 	}
 }
 
-func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {
+func TestServiceRendersMathForReplyAndPersistsOriginalAnswer(t *testing.T) {
 	t.Parallel()
 
 	sessions := &stubSessionStore{}
 	generator := &stubGenerator{reply: structuredAnswerPayload(t, "# 제목\n- **강조** 항목\n> 인용\n$\\frac{x+1}{\\sqrt{2}}$")}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.RenderKakao})
+	svc := newTestService(t, sessions, &stubUserPreferences{}, generator, replier, allowGuard{}, nil, Options{AsyncOptions: AsyncOptions{}, AnswerRenderer: plaintext.RenderMathMarkdown})
 
 	handleIrisMessage(t.Context(), svc, &webhook.Message{Msg: testAskTestCommand, Room: captureTestRoomID, JSON: &webhook.MessageJSON{UserID: captureTestUserID}})
 
@@ -321,7 +321,7 @@ func TestServiceAppliesPlaintextRendererBeforeReplyAndPersist(t *testing.T) {
 		t.Fatalf("persisted answer = %q, want raw answer", got)
 	}
 
-	for _, want := range []string{testTitleHeading, "⦁ **강조** 항목", "`‖ 인용`", "(x + 1)/√2"} {
+	for _, want := range []string{"# 제목", "- **강조** 항목", "> 인용", "(x + 1)/√2"} {
 		if !strings.Contains(replier.messages[0], want) {
 			t.Fatalf("reply = %q, want substring %q", replier.messages[0], want)
 		}

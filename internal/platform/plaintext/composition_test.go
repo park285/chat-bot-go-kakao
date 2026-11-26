@@ -13,7 +13,7 @@ func TestMathEmptyLinkDestinations(t *testing.T) {
 
 	for _, input := range []string{"[x]()", "[]()", "[x]() 다음 " + `$\frac12$`} {
 		want := strings.ReplaceAll(input, `$\frac12$`, "1/2")
-		if got := RenderMath(input); got != want {
+		if got := RenderMathMarkdown(input); got != want {
 			t.Errorf("input=%q got=%q", input, got)
 		}
 	}
@@ -23,7 +23,7 @@ func TestMathRepeatedIncompleteAmountFormula(t *testing.T) {
 	t.Parallel()
 
 	input := strings.Repeat("$1{", 100000)
-	if got := RenderMath(input); got != input {
+	if got := RenderMathMarkdown(input); got != input {
 		t.Fatal("incomplete formulas were changed")
 	}
 }
@@ -71,7 +71,7 @@ func TestCompositionMathMeaning(t *testing.T) {
 		t.Run(tc.input, func(t *testing.T) {
 			t.Parallel()
 
-			if got := RenderMath(tc.input); got != tc.want {
+			if got := kakaoformat.Render(RenderMathMarkdown(tc.input)); got != strings.TrimSpace(tc.want) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
@@ -83,7 +83,7 @@ func TestCompositionNestedEnvironments(t *testing.T) {
 
 	for _, inner := range []string{"pmatrix", "bmatrix"} {
 		input := `$\begin{pmatrix}\begin{` + inner + `}a&b\end{` + inner + `}&c\end{pmatrix}$`
-		got := RenderMath(input)
+		got := RenderMathMarkdown(input)
 
 		if strings.Contains(got, `\begin`) || !strings.Contains(got, "a, b") || !strings.Contains(got, ", c") {
 			t.Fatalf("nested matrix lost structure: %q", got)
@@ -91,7 +91,7 @@ func TestCompositionNestedEnvironments(t *testing.T) {
 	}
 
 	invalid := `$\begin{pmatrix}a\end{bmatrix}$`
-	if got := RenderMath(invalid); got != invalid {
+	if got := kakaoformat.Render(RenderMathMarkdown(invalid)); got != invalid {
 		t.Fatalf("mismatched environment changed: %q", got)
 	}
 }
@@ -101,13 +101,20 @@ func TestCompositionPreservesInvalidAndNonMath(t *testing.T) {
 
 	for _, input := range []string{
 		`$\sqrt[\unknown{n}]{x}$`, `$\left(x+1$`, `$x+1\right)$`, `$x^{}^2$`, `$\frac{1}{2$`,
+	} {
+		if got := kakaoformat.Render(RenderMathMarkdown(input)); got != input {
+			t.Errorf("input=%q got=%q", input, got)
+		}
+	}
+
+	for _, input := range []string{
 		"[\n(\\frac12)+\\unknown{x}\n]", "[\n변수 foo_bar와 \\alpha를 사용\n]",
 		"[ref]: /$x^2$/file\n\n[link][ref]", `(C:\alpha\beta)`,
 		"원문 \x00MATHCODE0\x00와 `$x$`",
 		"~~~tex\n$\\frac12$\n~~~", "> ~~~tex\n> $\\frac12$\n> ~~~",
 		"- ~~~tex\n  $\\frac12$\n  ~~~", "> ```tex\n> $\\frac12$\n> ````",
 	} {
-		if got := RenderMath(input); got != input {
+		if got := RenderMathMarkdown(input); got != input {
 			t.Errorf("input=%q got=%q", input, got)
 		}
 	}
@@ -120,11 +127,9 @@ func TestCompositionNoGeneratedMarkers(t *testing.T) {
 		for _, body := range []string{`\$5`, "`x`", `[x](y)`, "https://example.com "} {
 			input := `$\` + font + `{` + body + `}$`
 
-			for _, render := range []func(string) string{RenderMath, RenderMathMarkdown, RenderKakao} {
-				got := render(input)
-				if strings.ContainsRune(got, 0) || strings.Contains(got, "MATHCODE") {
-					t.Errorf("input=%q got=%q", input, got)
-				}
+			got := RenderMathMarkdown(input)
+			if strings.ContainsRune(got, 0) || strings.Contains(got, "MATHCODE") {
+				t.Errorf("input=%q got=%q", input, got)
 			}
 		}
 	}

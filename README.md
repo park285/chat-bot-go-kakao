@@ -8,6 +8,8 @@
 
 오픈채팅의 새 Markdown 답변은 Iris `SendRichText`(`type:"richtext"`)로 전송합니다. 카카오 일반채팅은 RichText 서식을 표시하지 않으므로 일반채팅과 방 유형을 확인하지 못한 방의 답변은 `plaintext` 렌더러로 변환해 일반 텍스트로 전송합니다. 방 유형은 room type이 `O`로 시작하거나 room link가 있으면 오픈채팅으로 판정합니다. 굵게·기울임·취소선·스포일러는 Iris가 일반 본문과 UTF-16 범위로 변환합니다. 표는 카카오 네이티브 서식이 아니며 Iris의 일반 텍스트 변환 대상입니다. 답변 수식은 기존 순서대로 먼저 변환하고 나머지 Markdown·코드 원문은 유지합니다. 멘션 답변의 선두 `@닉네임`은 Markdown 구두점만 이스케이프하여 변환 후에도 원래 닉네임과 일치하게 합니다. 스레드·client request ID와 전송 결과 확인은 유지합니다.
 
+`!변환`도 수식만 먼저 변환한 뒤 같은 전송 경로를 사용합니다. RichText 전송 전에 Markdown 제목·강조·취소선·코드에 장식 문자나 보이지 않는 문자를 삽입하던 전처리기는 제거했습니다. 일반채팅의 평문 표현은 의존성으로 고정한 `shared-go`의 `kakaoformat.Render`가 담당합니다. 수식의 지수·집합·행렬처럼 의미를 전달하는 수학 표기는 유지합니다.
+
 기존 `markdown` 카드 전송과 `PLAINTEXT_RENDER_ENABLED` 설정은 복구하지 않습니다. 실패 시 평문이나 구형 Markdown으로 다시 보내는 fallback도 없습니다. 평문 전송은 오픈채팅이 아닌 방의 새 답변과, 아래 저장 형식에 따라 `rich_text=false`로 저장된 기존 답변의 재생에만 씁니다.
 
 현행 writer는 rich-text 열을 포함한 완료 스키마에서만 기동합니다(구 릴리스에서는 `0048_reply_rich_text.sql`에서 도입). `question_reply_outbox`와 `mention_digest_claims`의 `rich_text`는 기존 행에서 `false`이며, 새 답변 staging·새 digest 준비 때 오픈채팅이면 `true`, 그 밖의 방이면 `false`를 기록합니다. 재시작·중복 staging은 저장된 본문·형식·ID를 유지하므로 같은 `clientRequestId`의 요청 의미를 바꾸지 않습니다. `rich_text=false` 평문 전송은 일반채팅의 현행 경로이므로 제거 대상이 아닙니다.
