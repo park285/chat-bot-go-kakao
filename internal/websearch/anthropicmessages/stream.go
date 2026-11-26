@@ -57,7 +57,7 @@ func readStream(body io.Reader, decoded *messagesResponse) error {
 }
 
 func readStreamEvents(body io.Reader, decoded *messagesResponse, finalUsage *bool) error {
-	bounded := &boundedReader{reader: body, remaining: maxResponseBody}
+	bounded := &boundedReader{reader: body, remaining: maxStreamBody}
 
 	for event, err := range sse.Events(bounded, streamLimits) {
 		if errors.Is(err, sse.ErrEventTooLarge) || errors.Is(err, ErrResponseTooLarge) {

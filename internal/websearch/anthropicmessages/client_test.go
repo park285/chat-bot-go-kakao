@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -341,8 +342,12 @@ func TestGroundRejectsOversizedBody(t *testing.T) {
 	t.Parallel()
 
 	server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		padding := strings.Repeat("a", maxResponseBody)
-		writeStream(t, w, `{"content":[{"type":"text","text":"`+padding+`"}]}`)
+		w.Header().Set("Content-Type", "text/event-stream")
+
+		_, writeErr := io.WriteString(w, "event: message_start\ndata: "+strings.Repeat("a", maxResponseBody)+"\n\n")
+		if writeErr != nil && !errors.Is(writeErr, syscall.EPIPE) && !errors.Is(writeErr, syscall.ECONNRESET) {
+			t.Errorf("write oversized event: %v", writeErr)
+		}
 	})
 
 	_, err := newTestClient(t, server.URL, nil).Ground(t.Context(), testQuery)
@@ -488,6 +493,33 @@ func TestGroundAccumulatesStreamUsageFromMessageDelta(t *testing.T) {
 
 	if *decoded.Usage.InputTokens != 30 || *decoded.Usage.OutputTokens != 7 || *decoded.Usage.ServerToolUse.WebSearchRequests != 1 {
 		t.Fatalf("usage = %+v, want final message_delta counters", decoded.Usage)
+	}
+}
+
+func TestReadStreamBoundsFramingSeparatelyFromContent(t *testing.T) {
+	t.Parallel()
+
+	const delta = "event: content_block_delta\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"a"}}` + "\n\n"
+
+	streamOf := func(deltas int) string {
+		return "event: message_start\n" + `data: {"type":"message_start","message":{"content":[],"usage":{"input_tokens":10}}}` + "\n\n" +
+			"event: content_block_start\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}` + "\n\n" +
+			strings.Repeat(delta, deltas) +
+			"event: message_stop\n" + `data: {"type":"message_stop"}` + "\n\n"
+	}
+
+	withinFraming := maxResponseBody*3/2/len(delta) + 1
+
+	var decoded messagesResponse
+
+	if err := readStream(strings.NewReader(streamOf(withinFraming)), &decoded); err != nil || len(decoded.Content) != 1 || len(decoded.Content[0].Text) != withinFraming {
+		t.Fatalf("readStream() = (%d blocks, %v), want %d bytes of text past the 1 MiB framing mark", len(decoded.Content), err, withinFraming)
+	}
+
+	var oversized messagesResponse
+
+	if err := readStream(strings.NewReader(streamOf(maxStreamBody/len(delta)+1)), &oversized); !errors.Is(err, ErrResponseTooLarge) {
+		t.Fatalf("readStream() error = %v, want ErrResponseTooLarge past the stream limit", err)
 	}
 }
 
