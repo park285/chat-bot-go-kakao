@@ -44,6 +44,10 @@ func sendStagedArtifactConfirmed(
 		s.metrics.ObserveBotReplyFailure()
 		s.metrics.ObserveBotArtifactReply(string(staged.Artifact.Format), artifactDeliveryStatus(outcome, err))
 
+		if hasCompanion {
+			sendStagedAnswerConfirmed(ctx, s, meta, companion, false)
+		}
+
 		return mapDeliveryOutcome(outcome), false
 	}
 
