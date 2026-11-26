@@ -158,6 +158,40 @@ func TestSendStagedAnswerConfirmedSendsArtifactThroughConfirmedFileCapability(t 
 	}
 }
 
+func TestSendStagedArtifactDeliversCompanionTextWhenFileFails(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		outcome irisreply.DeliveryOutcome
+		err     error
+	}{
+		{name: "terminal_failure", outcome: irisreply.DeliveryUnknown, err: errors.New("iris file delivery failed: failed")},
+		{name: "unrecoverable_conflict", outcome: irisreply.DeliveryConflict},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fileReply := &confirmedFileReplyStub{outcome: test.outcome, err: test.err}
+			markdown := &confirmedMarkdownReplyStub{outcome: irisreply.DeliveryFresh}
+			svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, fileReply, allowGuard{}, nil, Options{
+				MarkdownReplier: markdown,
+			})
+			staged := usage.StagedReply{
+				RoomID: captureTestRoomID, ThreadID: captureTestThreadID, CanonicalMessageID: "message:artifact-file-failed",
+				ClientRequestID: "artifact-request-failed", ReplyText: "companion answer",
+				Artifact: &artifact.Prepared{Format: artifact.FormatTXT, FileName: "notes.txt", ContentType: "text/plain", Content: []byte("hello")},
+			}
+
+			outcome, sent := sendStagedAnswerConfirmed(t.Context(), svc, nil, staged, false)
+
+			if sent || outcome != mapDeliveryOutcome(test.outcome) {
+				t.Fatalf("sendStagedAnswerConfirmed() = %v, %v, want file outcome %v/false", outcome, sent, mapDeliveryOutcome(test.outcome))
+			}
+			wantID := irisreply.ClientRequestID(&types.MessageContext{CanonicalMessageID: staged.CanonicalMessageID}, "artifact-summary", 0)
+			if markdown.command.Markdown != "companion answer" || markdown.command.ClientRequestID != wantID {
+				t.Fatalf("companion command = %#v, want companion text with %q", markdown.command, wantID)
+			}
+		})
+	}
+}
+
 func TestSendStagedAnswerConfirmedCarriesMentionOnMarkdownReply(t *testing.T) {
 	replier := &confirmedMarkdownReplyStub{outcome: irisreply.DeliveryFresh}
 	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, replier, allowGuard{}, nil, Options{
