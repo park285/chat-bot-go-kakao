@@ -12,11 +12,5 @@ resolve_go_tool() {
 }
 
 run_go_lint_matrix() {
-  local manifests status=0
-  manifests="$(mktemp -d)" || return
-  cp -- go.mod go.sum "$manifests/" &&
-    GOWORK=off GOFLAGS=-mod=readonly go mod download -modfile="$manifests/go.mod" || status=$?
-  rm -rf -- "$manifests"
-  ((status == 0)) || return "$status"
   python3 -I scripts/ci/go-lint-matrix.py --golangci-lint "$1" --golangci-lint-version "$2"
 }
