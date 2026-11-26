@@ -71,9 +71,11 @@ func consumeImageEditStream(body io.Reader, source *ai.ImageGenerationRequest, l
 			return true, nil
 		},
 	}, failure: func(payload string) {
-		refused = refusalStreamFailure(payload)
+		var code string
+
+		code, refused = refusalStreamCode(payload)
 		if refused {
-			logImageModeration(logger, "image_edit_moderation_blocked", streamModerationDetails(payload))
+			logImageRefusal(logger, "image_edit_refused", code, streamModerationDetails(payload))
 		}
 	}}
 
@@ -168,7 +170,7 @@ func imageAPIProviderError(resp *http.Response, logger *slog.Logger, operation, 
 		return statusErr
 	}
 
-	logImageModeration(logger, logEvent, decoded.Error.ModerationDetails)
+	logImageRefusal(logger, logEvent, imageAPIModerationBlockedCode, decoded.Error.ModerationDetails)
 
 	return fmt.Errorf("%w: %w", ai.ErrImageGenerationRefused, statusErr)
 }
@@ -183,12 +185,20 @@ func streamModerationDetails(payload string) imageModerationDetails {
 	return decoded.Error.ModerationDetails
 }
 
-func logImageModeration(logger *slog.Logger, logEvent string, details imageModerationDetails) {
+func logImageRefusal(logger *slog.Logger, logEvent, code string, details imageModerationDetails) {
 	if logger == nil {
 		return
 	}
 
-	logger.Warn(logEvent,
-		"moderation_stage", strings.TrimSpace(details.ModerationStage),
-		"categories", strings.Join(details.Categories, ","))
+	attrs := []any{"code", code}
+
+	if stage := strings.TrimSpace(details.ModerationStage); stage != "" {
+		attrs = append(attrs, "moderation_stage", stage)
+	}
+
+	if len(details.Categories) > 0 {
+		attrs = append(attrs, "categories", strings.Join(details.Categories, ","))
+	}
+
+	logger.Warn(logEvent, attrs...)
 }

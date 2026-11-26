@@ -149,7 +149,7 @@ func (handlers responseSSEHandlers) fail(eventType, payload string) error {
 
 func isStreamFailureEventType(eventType string) bool {
 	switch eventType {
-	case bareErrorEventType, "response.error", "response.failed", "response.incomplete":
+	case bareErrorEventType, "response.error", responseFailedEventType, "response.incomplete":
 		return true
 	default:
 		return false

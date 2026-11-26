@@ -496,7 +496,7 @@ func TestGroundAccumulatesStreamUsageFromMessageDelta(t *testing.T) {
 	}
 }
 
-func TestReadStreamBoundsFramingSeparatelyFromContent(t *testing.T) {
+func TestReadStreamAcceptsFramingPastEventLimitUntilStreamLimit(t *testing.T) {
 	t.Parallel()
 
 	const delta = "event: content_block_delta\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"a"}}` + "\n\n"

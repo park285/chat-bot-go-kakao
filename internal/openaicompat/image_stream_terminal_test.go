@@ -83,6 +83,7 @@ func TestImageGenerationSSEFailureDescribesProviderCodeLikeText(t *testing.T) {
 	}{
 		{name: "bare code", eventType: bareErrorEventType, payload: `{"type":"error","code":"server_error","message":"` + providerSecret + `"}`, want: "error (server_error)"},
 		{name: "nested code", eventType: "response.failed", payload: `{"type":"response.failed","error":{"code":"rate_limit_exceeded","message":"` + providerSecret + `"}}`, want: "response.failed (rate_limit_exceeded)"},
+		{name: "response error code", eventType: responseFailedEventType, payload: `{"type":"response.failed","response":{"error":{"code":"server_error","message":"` + providerSecret + `"}}}`, want: "response.failed (server_error)"},
 		{name: "incomplete reason", eventType: "response.incomplete", payload: `{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`, want: "response.incomplete (max_output_tokens)"},
 		{name: "free text code", eventType: "response.error", payload: `{"type":"response.error","code":"` + providerSecret + ` sk-abc"}`, want: "response.error"},
 	} {
