@@ -272,7 +272,7 @@ bash scripts/ci/pre-push-gate.sh --lint
 
 golangci-lint와 govulncheck의 버전은 `scripts/ci/pre-push-gate.sh`에 고정합니다. 수동 보안 워크플로도 이 게이트의 `--govulncheck`를 실행합니다. 스택 공용 `scripts/ci/resolve-go-tool.py`가 저장소의 Go 도구 체인으로 호스트의 기본 CPU 수준과 `CGO_ENABLED=0`을 적용해 도구를 빌드합니다. 실행 전에 사용자별 캐시의 소유권과 권한, 바이너리의 SHA-256과 Go 빌드 정보를 검증합니다. 고정 모듈과 의존성이 Go 모듈 캐시에 있고 해당 도구 체인을 사용할 수 있으면 `GOPROXY=off`로 두 도구를 오프라인에서 빌드할 수 있습니다.
 
-스택 작업 트리의 Git pre-commit 훅은 Go 파일에 대해 gofmt를 검사합니다. 기본 설정에서는 `scripts/pre-commit-go-checks.sh`를 수동으로 실행합니다. 저장소 로컬 훅에서 이 스크립트를 호출하도록 설정하면 커밋할 때도 실행됩니다. 기본 `patch` 모드는 Go 소스, `go.mod`, `go.sum`, `.golangci.yml` 중 하나가 스테이징되면 스테이징된 트리를 독립된 임시 Git 저장소에 복원해 privacylog 테스트와 전체 매트릭스를 실행합니다. `CHATBOTGO_HOOK_LINT_MODE=full`은 현재 작업 트리를 검사합니다. 두 모드 모두 매트릭스 실행 전에 호출자의 Git 인증·전송 설정으로 모듈 캐시를 채웁니다.
+스택 작업 트리의 Git pre-commit 훅은 Go 파일에 대해 gofmt를 검사합니다. 기본 설정에서는 `scripts/pre-commit-go-checks.sh`를 수동으로 실행합니다. 저장소 로컬 훅에서 이 스크립트를 호출하도록 설정하면 커밋할 때도 실행됩니다. 기본 `patch` 모드는 Go 소스, `go.mod`, `go.sum`, `.golangci.yml` 중 하나가 스테이징되면 스테이징된 트리를 독립된 임시 Git 저장소에 복원해 privacylog 테스트와 전체 매트릭스를 실행합니다. `CHATBOTGO_HOOK_LINT_MODE=full`은 현재 작업 트리를 검사합니다.
 
 ```bash
 # 소스 코드 빌드 (정적 분석, 린트 및 컴파일 수행)
