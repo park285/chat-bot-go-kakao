@@ -521,3 +521,48 @@ func TestGroundRejectsBrokenStreams(t *testing.T) {
 		}
 	}
 }
+
+func TestGroundRejectsNonStreamResponse(t *testing.T) {
+	t.Parallel()
+
+	server := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		if _, err := io.WriteString(w, `{"content":[{"type":"text","text":"leaked"}],"usage":{"input_tokens":1,"output_tokens":1}}`); err != nil {
+			t.Errorf("write body: %v", err)
+		}
+	})
+
+	_, err := newTestClient(t, server.URL, nil).Ground(t.Context(), testQuery)
+	if !errors.Is(err, ai.ErrMalformedProviderEnvelope) || strings.Contains(err.Error(), "leaked") {
+		t.Fatalf("Ground() error = %v, want malformed envelope without provider text", err)
+	}
+}
+
+func TestReadStreamReportsUsageOnlyAfterMessageDelta(t *testing.T) {
+	t.Parallel()
+
+	start := "event: message_start\n" + `data: {"type":"message_start","message":{"content":[],"usage":{"input_tokens":25,"output_tokens":1}}}` + "\n\n"
+	delta := "event: message_delta\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":25,"output_tokens":40}}` + "\n\n"
+	failure := "event: error\n" + `data: {"type":"error","error":{"type":"overloaded_error"}}` + "\n\n"
+
+	var provisional messagesResponse
+
+	if err := readStream(strings.NewReader(start+failure), &provisional); !errors.Is(err, ai.ErrStreamFailed) {
+		t.Fatalf("readStream() error = %v, want stream failure", err)
+	}
+
+	if provisional.Usage.InputTokens != nil || provisional.Usage.OutputTokens != nil {
+		t.Fatalf("usage = %+v, want unreported usage before message_delta", provisional.Usage)
+	}
+
+	var final messagesResponse
+
+	if err := readStream(strings.NewReader(start+delta), &final); !errors.Is(err, ai.ErrStreamIncomplete) {
+		t.Fatalf("readStream() error = %v, want incomplete stream", err)
+	}
+
+	if final.Usage.OutputTokens == nil || *final.Usage.OutputTokens != 40 {
+		t.Fatalf("usage = %+v, want message_delta usage", final.Usage)
+	}
+}

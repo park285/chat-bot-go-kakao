@@ -46,6 +46,17 @@ type usageDelta struct {
 }
 
 func readStream(body io.Reader, decoded *messagesResponse) error {
+	var finalUsage bool
+
+	err := readStreamEvents(body, decoded, &finalUsage)
+	if err != nil && !finalUsage {
+		decoded.Usage = usage{}
+	}
+
+	return err
+}
+
+func readStreamEvents(body io.Reader, decoded *messagesResponse, finalUsage *bool) error {
 	bounded := &boundedReader{reader: body, remaining: maxResponseBody}
 
 	for event, err := range sse.Events(bounded, streamLimits) {
@@ -57,7 +68,7 @@ func readStream(body io.Reader, decoded *messagesResponse) error {
 			return fmt.Errorf("scan anthropic messages stream: %w", err)
 		}
 
-		stopped, err := applyStreamEvent(decoded, event.Data)
+		stopped, err := applyStreamEvent(decoded, event.Data, finalUsage)
 		if err != nil {
 			return err
 		}
@@ -70,7 +81,7 @@ func readStream(body io.Reader, decoded *messagesResponse) error {
 	return fmt.Errorf("anthropic messages stream ended before message_stop: %w", ai.ErrStreamIncomplete)
 }
 
-func applyStreamEvent(decoded *messagesResponse, data string) (bool, error) {
+func applyStreamEvent(decoded *messagesResponse, data string, finalUsage *bool) (bool, error) {
 	var event streamEvent
 
 	if err := jsonv2.Unmarshal([]byte(data), &event); err != nil {
@@ -98,6 +109,8 @@ func applyStreamEvent(decoded *messagesResponse, data string) (bool, error) {
 		}
 
 		decoded.Usage.merge(event.Usage)
+
+		*finalUsage = *finalUsage || event.Usage != nil
 	case "message_stop":
 		return true, nil
 	}

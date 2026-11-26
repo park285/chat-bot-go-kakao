@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -229,6 +230,10 @@ func (c *Client) stream(ctx context.Context, body []byte, decoded *messagesRespo
 		}
 
 		return statusError(resp.StatusCode, raw)
+	}
+
+	if mediaType, _, mediaErr := mime.ParseMediaType(resp.Header.Get("Content-Type")); mediaErr != nil || mediaType != "text/event-stream" {
+		return fmt.Errorf("anthropic messages response is not an event stream: %w", ai.ErrMalformedProviderEnvelope)
 	}
 
 	if err = readStream(resp.Body, decoded); err != nil {

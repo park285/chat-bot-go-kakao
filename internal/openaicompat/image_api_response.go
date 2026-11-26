@@ -35,17 +35,19 @@ type imageEditCompletedEvent struct {
 	} `json:"usage"`
 }
 
+type imageModerationDetails struct {
+	ModerationStage string   `json:"moderation_stage"`
+	Categories      []string `json:"categories"`
+}
+
 type imageAPIErrorResponse struct {
 	Error struct {
-		Code              string `json:"code"`
-		ModerationDetails struct {
-			ModerationStage string   `json:"moderation_stage"`
-			Categories      []string `json:"categories"`
-		} `json:"moderation_details"`
+		Code              string                 `json:"code"`
+		ModerationDetails imageModerationDetails `json:"moderation_details"`
 	} `json:"error"`
 }
 
-func consumeImageEditStream(body io.Reader, source *ai.ImageGenerationRequest) (*ai.ImageGenerationResult, error) {
+func consumeImageEditStream(body io.Reader, source *ai.ImageGenerationRequest, logger *slog.Logger) (*ai.ImageGenerationResult, error) {
 	if body == nil || source == nil {
 		return nil, ai.ErrMalformedProviderEnvelope
 	}
@@ -72,17 +74,13 @@ func consumeImageEditStream(body io.Reader, source *ai.ImageGenerationRequest) (
 		var envelope streamFailureEnvelope
 
 		refused = jsonv2.Unmarshal([]byte(payload), &envelope) == nil && envelope.code() == imageAPIModerationBlockedCode
+		if refused {
+			logImageModeration(logger, "image_edit_moderation_blocked", streamModerationDetails(payload))
+		}
 	}}
 
 	if err := readResponseSSE(body, &order, handlers); err != nil {
-		switch {
-		case refused:
-			return nil, fmt.Errorf("%w: %w", ai.ErrImageGenerationRefused, err)
-		case errors.Is(err, sse.ErrEventTooLarge):
-			return nil, ai.ErrResponseOutputTooLarge
-		default:
-			return nil, fmt.Errorf("read image edit stream: %w", err)
-		}
+		return imageEditReceipt(completed, source), imageEditStreamError(err, refused) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}
 
 	if completed == nil {
@@ -92,18 +90,34 @@ func consumeImageEditStream(body io.Reader, source *ai.ImageGenerationRequest) (
 	return imageEditResult(completed, source)
 }
 
-func imageEditResult(completed *imageEditCompletedEvent, source *ai.ImageGenerationRequest) (*ai.ImageGenerationResult, error) {
-	var usage ai.TokenUsage
+func imageEditStreamError(err error, refused bool) error {
+	switch {
+	case refused:
+		return fmt.Errorf("%w: %w", ai.ErrImageGenerationRefused, err)
+	case errors.Is(err, sse.ErrEventTooLarge):
+		return ai.ErrResponseOutputTooLarge
+	default:
+		return fmt.Errorf("read image edit stream: %w", err)
+	}
+}
 
-	var billing analytics.Billing
-
-	if completed.Usage != nil {
-		usage = ai.TokenUsage{InputTokens: completed.Usage.Input, OutputTokens: completed.Usage.Output, TotalTokens: completed.Usage.Total}
-		billing = directImageBilling(completed.Usage.InputDetails)
+func imageEditReceipt(completed *imageEditCompletedEvent, source *ai.ImageGenerationRequest) *ai.ImageGenerationResult {
+	if completed == nil || completed.Usage == nil {
+		return nil
 	}
 
-	result := &ai.ImageGenerationResult{
-		Usage: usage, UsageReported: completed.Usage != nil, Billing: billing, Model: strings.TrimSpace(source.Model),
+	return &ai.ImageGenerationResult{
+		Usage:         ai.TokenUsage{InputTokens: completed.Usage.Input, OutputTokens: completed.Usage.Output, TotalTokens: completed.Usage.Total},
+		UsageReported: true,
+		Billing:       directImageBilling(completed.Usage.InputDetails),
+		Model:         strings.TrimSpace(source.Model),
+	}
+}
+
+func imageEditResult(completed *imageEditCompletedEvent, source *ai.ImageGenerationRequest) (*ai.ImageGenerationResult, error) {
+	result := imageEditReceipt(completed, source)
+	if result == nil {
+		result = &ai.ImageGenerationResult{Model: strings.TrimSpace(source.Model)}
 	}
 
 	imageData, err := base64.StdEncoding.DecodeString(strings.TrimSpace(completed.B64JSON))
@@ -156,11 +170,27 @@ func imageAPIProviderError(resp *http.Response, logger *slog.Logger, operation, 
 		return statusErr
 	}
 
-	if logger != nil {
-		logger.Warn(logEvent,
-			"moderation_stage", strings.TrimSpace(decoded.Error.ModerationDetails.ModerationStage),
-			"categories", strings.Join(decoded.Error.ModerationDetails.Categories, ","))
-	}
+	logImageModeration(logger, logEvent, decoded.Error.ModerationDetails)
 
 	return fmt.Errorf("%w: %w", ai.ErrImageGenerationRefused, statusErr)
+}
+
+func streamModerationDetails(payload string) imageModerationDetails {
+	var decoded imageAPIErrorResponse
+
+	if err := jsonv2.Unmarshal([]byte(payload), &decoded); err != nil {
+		return imageModerationDetails{}
+	}
+
+	return decoded.Error.ModerationDetails
+}
+
+func logImageModeration(logger *slog.Logger, logEvent string, details imageModerationDetails) {
+	if logger == nil {
+		return
+	}
+
+	logger.Warn(logEvent,
+		"moderation_stage", strings.TrimSpace(details.ModerationStage),
+		"categories", strings.Join(details.Categories, ","))
 }

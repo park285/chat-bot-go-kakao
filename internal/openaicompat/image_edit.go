@@ -175,7 +175,11 @@ func (c *Client) runImageEdit(ctx context.Context, body []byte, contentType stri
 		return nil, fmt.Errorf("classify image edit provider response: %w", imageAPIProviderError(resp, c.logger, "image edit", "image_edit_moderation_blocked"))
 	}
 
-	result, err := consumeImageEditStream(resp.Body, source)
+	if mediaErr := requireEventStream(resp.Header); mediaErr != nil {
+		return nil, fmt.Errorf("image edit response: %w", mediaErr)
+	}
+
+	result, err := consumeImageEditStream(resp.Body, source, c.logger)
 	if err != nil {
 		return result, fmt.Errorf("consume image edit stream: %w", err) //nolint:nilnil // 생성 실패와 별개로 이미 관측한 사용량 영수증을 보존한다.
 	}

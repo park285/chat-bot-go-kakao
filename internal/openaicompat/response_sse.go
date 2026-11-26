@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"net/http"
 	"strings"
 
 	"github.com/park285/shared-go/v2/pkg/sse"
@@ -19,6 +21,7 @@ const (
 	maxSSEEventDataLines = 1024
 
 	outputTextDeltaEventType = "response.output_text.delta"
+	eventStreamMediaType     = "text/event-stream"
 )
 
 var sseLimits = sse.Limits{MaxEventBytes: maxSSEEventBytes, MaxTypeBytes: maxSSEEventTypeBytes, MaxDataLines: maxSSEEventDataLines}
@@ -31,6 +34,7 @@ type sseStreamOrder struct {
 type responseStreamEnvelope struct {
 	Type  string         `json:"type"`
 	Delta jsontext.Value `json:"delta"`
+	Error jsontext.Value `json:"error"`
 }
 
 type sseEventHandler func(envelope responseStreamEnvelope, payload string) (terminal bool, err error)
@@ -38,6 +42,15 @@ type sseEventHandler func(envelope responseStreamEnvelope, payload string) (term
 type responseSSEHandlers struct {
 	semantic map[string]sseEventHandler
 	failure  func(payload string)
+}
+
+func requireEventStream(header http.Header) error {
+	mediaType, _, err := mime.ParseMediaType(header.Get("Content-Type"))
+	if err != nil || mediaType != eventStreamMediaType {
+		return fmt.Errorf("response is not %s: %w", eventStreamMediaType, ai.ErrMalformedProviderEnvelope)
+	}
+
+	return nil
 }
 
 func readResponseSSE(body io.Reader, order *sseStreamOrder, handlers responseSSEHandlers) error {
@@ -102,6 +115,8 @@ func (handlers responseSSEHandlers) process(eventType, payload string) (bool, er
 	payloadType := strings.TrimSpace(envelope.Type)
 
 	switch {
+	case payloadType == "" && envelope.Error.Kind() == '{':
+		return false, handlers.fail(bareErrorEventType, payload)
 	case payloadType == "":
 		return false, fmt.Errorf("missing response stream event type: %w", ai.ErrMalformedProviderEnvelope)
 	case headerType != "" && headerType != payloadType:
