@@ -8,6 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -26,6 +28,7 @@ func runImportPostgres(ctx context.Context, args []string, stdout, stderr io.Wri
 	flags.SetOutput(stderr)
 
 	targetID := flags.String("target-id", "", "독립적으로 확인한 PostgreSQL 영수증 UUID")
+	rehearse := flags.Bool("rehearse", false, "임시 SQLite에 전체 이관을 실행한 뒤 버린다. PostgreSQL writer lease와 STATE_DB_PATH는 건드리지 않는다")
 
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *targetID == "" {
 		return 2
@@ -42,22 +45,59 @@ func runImportPostgres(ctx context.Context, args []string, stdout, stderr io.Wri
 		return 1
 	}
 
-	logger := slog.New(slog.NewJSONHandler(stderr, nil))
+	run := importRun{
+		databaseURL: databaseURL, targetID: *targetID, stdout: stdout, stderr: stderr,
+		logger: slog.New(slog.NewJSONHandler(stderr, nil)),
+	}
 
-	db, err := statedb.Open(ctx, config.StateDBPathFromEnv(), logger)
+	if *rehearse {
+		return run.rehearse(ctx)
+	}
+
+	return run.into(ctx, config.StateDBPathFromEnv(), false)
+}
+
+type importRun struct {
+	databaseURL string
+	targetID    string
+	stdout      io.Writer
+	stderr      io.Writer
+	logger      *slog.Logger
+}
+
+func (r importRun) rehearse(ctx context.Context) int {
+	dir, err := os.MkdirTemp("", "chatbotgo-rehearsal-")
 	if err != nil {
-		reportStartupFailure(stderr, "open state database", err)
+		reportStartupFailure(r.stderr, "create rehearsal directory", err)
 
 		return 1
 	}
 
-	result, importErr := importPostgres(ctx, databaseURL, db, *targetID, logger)
+	code := r.into(ctx, filepath.Join(dir, "state.db"), true)
+	if err := os.RemoveAll(dir); err != nil {
+		reportStartupFailure(r.stderr, "remove rehearsal directory", err)
+
+		return 1
+	}
+
+	return code
+}
+
+func (r importRun) into(ctx context.Context, statePath string, rehearse bool) int {
+	db, err := statedb.Open(ctx, statePath, r.logger)
+	if err != nil {
+		reportStartupFailure(r.stderr, "open state database", err)
+
+		return 1
+	}
+
+	result, importErr := importPostgres(ctx, r.databaseURL, db, r.targetID, rehearse, r.logger)
 	if importErr == nil {
-		importErr = printImportResult(stdout, result)
+		importErr = printImportResult(r.stdout, result, rehearse)
 	}
 
 	if err := errors.Join(importErr, db.Close(context.WithoutCancel(ctx))); err != nil {
-		reportStartupFailure(stderr, importPostgresCommand, err)
+		reportStartupFailure(r.stderr, importPostgresCommand, err)
 
 		return 1
 	}
@@ -65,7 +105,7 @@ func runImportPostgres(ctx context.Context, args []string, stdout, stderr io.Wri
 	return 0
 }
 
-func importPostgres(ctx context.Context, databaseURL string, db *statedb.DB, targetID string, logger *slog.Logger) (pgimport.Result, error) {
+func importPostgres(ctx context.Context, databaseURL string, db *statedb.DB, targetID string, rehearse bool, logger *slog.Logger) (pgimport.Result, error) {
 	pool, err := pgxdb.OpenPoolDSN(ctx, databaseURL, pgxdb.Options{
 		Logger: logger,
 		Pool:   pgxdb.PoolConfig{MaxConns: 2},
@@ -76,7 +116,13 @@ func importPostgres(ctx context.Context, databaseURL string, db *statedb.DB, tar
 	}
 	defer pool.Close()
 
-	result, err := pgimport.Import(ctx, pool, db, targetID)
+	run := pgimport.Import
+
+	if rehearse {
+		run = pgimport.Rehearse
+	}
+
+	result, err := run(ctx, pool, db, targetID)
 	if err != nil {
 		return pgimport.Result{}, fmt.Errorf("import into state database: %w", err)
 	}
@@ -84,7 +130,7 @@ func importPostgres(ctx context.Context, databaseURL string, db *statedb.DB, tar
 	return result, nil
 }
 
-func printImportResult(stdout io.Writer, result pgimport.Result) error {
+func printImportResult(stdout io.Writer, result pgimport.Result, rehearse bool) error {
 	var err error
 
 	for _, table := range slices.Sorted(maps.Keys(result.Rows)) {
@@ -99,7 +145,13 @@ func printImportResult(stdout io.Writer, result pgimport.Result) error {
 		err = errors.Join(err, writeErr)
 	}
 
-	_, writeErr := fmt.Fprintf(stdout, "imported source_target_id=%s\n", result.SourceTargetID)
+	outcome := "imported"
+
+	if rehearse {
+		outcome = "rehearsed"
+	}
+
+	_, writeErr := fmt.Fprintf(stdout, "%s source_target_id=%s\n", outcome, result.SourceTargetID)
 
 	return errors.Join(err, writeErr)
 }

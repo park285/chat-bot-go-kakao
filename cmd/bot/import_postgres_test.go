@@ -34,6 +34,20 @@ SET disposition = 'fresh', imported_at = clock_timestamp(), counts = '{}' WHERE 
 		t.Fatalf("runImportPostgres() without -target-id = %d, want 2", code)
 	}
 
+	if code := runImportPostgres(t.Context(), []string{"-rehearse", "-target-id", targetID}, &stdout, &stderr); code != 0 {
+		t.Fatalf("runImportPostgres(-rehearse) = %d, stderr %s", code, stderr.String())
+	}
+
+	if want := "rows user_preferences=0\nrehearsed source_target_id=" + targetID + "\n"; !strings.HasSuffix(stdout.String(), want) {
+		t.Fatalf("rehearsal stdout = %q, want suffix %q", stdout.String(), want)
+	}
+
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("state directory after rehearsal = %v, %v; want empty", entries, err)
+	}
+
+	stdout.Reset()
+
 	if code := runImportPostgres(t.Context(), []string{"-target-id", targetID}, &stdout, &stderr); code != 0 {
 		t.Fatalf("runImportPostgres() = %d, stderr %s", code, stderr.String())
 	}

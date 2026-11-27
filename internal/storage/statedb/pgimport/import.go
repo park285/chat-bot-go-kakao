@@ -22,6 +22,8 @@ var (
 	ErrWriterLeaseHeld   = errors.New("pgimport: a live runtime holds the PostgreSQL writer lease")
 	ErrStateNotEmpty     = errors.New("pgimport: SQLite state database is not empty")
 	ErrOutcomeUnknown    = errors.New("pgimport: SQLite commit outcome is unknown; the PostgreSQL handoff fence stays held")
+
+	errRehearsalRollback = errors.New("pgimport: rehearsal discards the copied state")
 )
 
 type Result struct {
@@ -44,13 +46,30 @@ func Import(ctx context.Context, pool *pgxpool.Pool, db *statedb.DB, targetID st
 		return Result{}, err
 	}
 
-	result, err := copyState(ctx, pool, db, targetID)
+	result, err := copyState(ctx, pool, db, targetID, true)
 	if err == nil {
 		return result, nil
 	}
 
 	if settleErr := settleFailedCopy(ctx, pool, db, targetID, refenced, err); settleErr != nil {
 		return Result{}, settleErr
+	}
+
+	return result, nil
+}
+
+func Rehearse(ctx context.Context, pool *pgxpool.Pool, db *statedb.DB, targetID string) (Result, error) {
+	if err := requireEmptyOrigin(ctx, db); err != nil {
+		return Result{}, err
+	}
+
+	if err := requireSettledReceipt(ctx, pool, targetID); err != nil {
+		return Result{}, err
+	}
+
+	result, err := copyState(ctx, pool, db, targetID, false)
+	if !errors.Is(err, errRehearsalRollback) {
+		return Result{}, errors.Join(err, errors.New("pgimport: rehearsal did not roll back"))
 	}
 
 	return result, nil
@@ -129,7 +148,7 @@ func releaseWriterLease(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-func copyState(ctx context.Context, pool *pgxpool.Pool, db *statedb.DB, targetID string) (result Result, err error) {
+func copyState(ctx context.Context, pool *pgxpool.Pool, db *statedb.DB, targetID string, commit bool) (result Result, err error) {
 	source, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return Result{}, fmt.Errorf("pgimport: begin PostgreSQL snapshot: %w", err)
@@ -144,7 +163,11 @@ func copyState(ctx context.Context, pool *pgxpool.Pool, db *statedb.DB, targetID
 	result = Result{SourceTargetID: targetID, Rows: make(map[string]int64), MillisecondCollisions: make(map[string]int64)}
 
 	err = statedb.Write(ctx, db, func(tx *statedb.Tx) error {
-		return importTables(ctx, source, tx, sourceSchema, &result)
+		if importErr := importTables(ctx, source, tx, sourceSchema, &result); importErr != nil || commit {
+			return importErr
+		}
+
+		return errRehearsalRollback
 	})
 	if err != nil {
 		return result, fmt.Errorf("pgimport: %w", err)

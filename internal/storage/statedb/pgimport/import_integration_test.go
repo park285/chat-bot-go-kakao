@@ -104,6 +104,52 @@ func TestImportCopiesPostgresStateAndFencesOldWritersIntegration(t *testing.T) {
 	requireLeaseOwner(t, pool, pgimport.HandoffLeaseOwner)
 }
 
+func TestRehearseCopiesEveryRowAndKeepsNothingIntegration(t *testing.T) {
+	ctx := t.Context()
+	pool := migrateddb.New(t)
+
+	if _, err := pool.Exec(ctx, seedSQL); err != nil {
+		t.Fatalf("seed PostgreSQL: %v", err)
+	}
+
+	var targetID string
+
+	if err := pool.QueryRow(ctx, settleFreshReceiptSQL).Scan(&targetID); err != nil {
+		t.Fatalf("settle receipt: %v", err)
+	}
+
+	pgExec(t, pool, liveOldWriterSQL)
+
+	db := statedbtest.Open(t)
+
+	if _, err := pgimport.Rehearse(ctx, pool, db, "00000000-0000-4000-8000-00000000ffff"); !errors.Is(err, pgimport.ErrTargetMismatch) {
+		t.Fatalf("Rehearse() with another target error = %v, want %v", err, pgimport.ErrTargetMismatch)
+	}
+
+	result, err := pgimport.Rehearse(ctx, pool, db, targetID)
+	if err != nil {
+		t.Fatalf("Rehearse() with a live writer error = %v", err)
+	}
+
+	requireImportedRows(t, result)
+
+	var owner string
+
+	if err := pool.QueryRow(ctx, "SELECT owner_token FROM public.chatbot_writer_lease WHERE expires_at <> 'infinity'").Scan(&owner); err != nil || owner != "old-runtime" {
+		t.Fatalf("writer lease after rehearsal = %q, %v; want the live old-runtime lease", owner, err)
+	}
+
+	if _, err := statedb.ReadOrigin(ctx, db); !errors.Is(err, statedb.ErrOriginMissing) {
+		t.Fatalf("origin after rehearsal = %v, want %v", err, statedb.ErrOriginMissing)
+	}
+
+	var kept int64
+
+	if err := db.Reader().QueryRowContext(ctx, "SELECT count(*) FROM iris_webhook_inbox").Scan(&kept); err != nil || kept != 0 {
+		t.Fatalf("inbox rows after rehearsal = %d, %v; want 0", kept, err)
+	}
+}
+
 func requireImportedRows(t *testing.T, result pgimport.Result) {
 	t.Helper()
 
