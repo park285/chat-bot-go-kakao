@@ -101,6 +101,7 @@ func newChatbotgoFlowFixture(t *testing.T) *chatbotgoFlowFixture {
 		"FAKE_QUADLET_DIR=" + f.quadletDir,
 		"FAKE_PLATFORM=linux/arm64",
 		"FAKE_PG_ID=" + chatbotgoFlowPostgresImage,
+		"FAKE_PODMAN_TEMPLATE_BIN=" + os.Args[0],
 	}
 
 	return f

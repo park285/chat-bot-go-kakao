@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **`--installed-app-only` 기동 시각 파싱 수정:** `scripts/lib/chatbotgo-installed-app.sh`가 `podman inspect`의 `State.StartedAt`을 Go 기본 `String()` 형식 대신 UTC RFC3339Nano(`2006-01-02T15:04:05.000000000Z`)로 조회·검증하도록 고쳐 GNU `find -newerct`의 `+0000 UTC` 파싱 실패와 zero 시각 수용을 막았습니다. 가짜 `podman` 테스트도 실제 Go `text/template`과 `time.Time` 렌더링으로 검증합니다. Fallback delta: none.
+
 ## r1.0.12 - 2026-11-27
 
 - **lint 행렬 정본 동기화:** `integration` 태그 설정은 모듈 전체(1,321개 파일) 대신 `integration` 제약 파일이 있는 여섯 패키지(270개 파일)만 검사합니다. 기본 설정은 그대로 모듈 전체를 검사하고, 커버리지도 1,326/1,326으로 같습니다.

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -348,6 +349,57 @@ func TestChatbotgoInstalledAppRejectsExternalCandidateGitConfig(t *testing.T) {
 		countChatbotgoFlowEvents(f.events(t), "podman") != 0 || f.exists("old-git-executed") {
 		t.Fatalf("external candidate Git configuration was not rejected before activation: %v", err)
 	}
+}
+
+func TestChatbotgoInstalledAppStartedAtTimestampCheck(t *testing.T) {
+	t.Parallel()
+
+	kst := time.FixedZone("KST", 9*60*60)
+
+	t.Run("accepts_non_utc_started_at_under_kst_tz", func(t *testing.T) {
+		t.Parallel()
+
+		f := newChatbotgoInstalledFixture(t)
+		startedAt := time.Now().Add(time.Second).In(kst).Format(time.RFC3339Nano)
+
+		output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInstalledAppOnly},
+			"TZ=Asia/Seoul",
+			"FAKE_BOT_STARTED_AT="+startedAt,
+		)
+		if err != nil {
+			t.Fatalf("installed flow rejected unchanged credentials with non-UTC StartedAt: %v\n%s", err, output)
+		}
+	})
+
+	t.Run("rejects_credential_modified_after_started_at", func(t *testing.T) {
+		t.Parallel()
+
+		f := newChatbotgoInstalledFixture(t)
+		startedAt := time.Now().Add(-10 * time.Second).In(kst).Format(time.RFC3339Nano)
+
+		output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInstalledAppOnly},
+			"TZ=Asia/Seoul",
+			"FAKE_BOT_STARTED_AT="+startedAt,
+		)
+		if err == nil || !strings.Contains(output, "refuses credentials or env files modified after bot start") ||
+			!f.exists("bot-active") || countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 {
+			t.Fatalf("modified credential after StartedAt was not rejected before stop: err=%v\n%s", err, output)
+		}
+	})
+
+	t.Run("rejects_zero_started_at", func(t *testing.T) {
+		t.Parallel()
+
+		f := newChatbotgoInstalledFixture(t)
+
+		output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInstalledAppOnly},
+			"FAKE_BOT_STARTED_AT=0001-01-01T00:00:00Z",
+		)
+		if err == nil || !strings.Contains(output, "requires a valid UTC container start timestamp") ||
+			!f.exists("bot-active") || countChatbotgoFlowEvents(f.events(t), "systemctl mask") != 0 {
+			t.Fatalf("zero StartedAt was not rejected before stop: err=%v\n%s", err, output)
+		}
+	})
 }
 
 func TestChatbotgoRedeployFlowInfraOnlyOnFreshHostKeepsBotMasked(t *testing.T) {
