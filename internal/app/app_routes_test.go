@@ -199,7 +199,7 @@ func TestRoutesHealthAndReadyShape(t *testing.T) {
 	t.Parallel()
 
 	cache := newReadyStatusCache()
-	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: false, Postgres: false}, []string{"iris", "postgres"})
+	cache.Store(time.Now().UTC(), runtimekit.DependencyStatus{Valkey: true, Iris: false, StateDB: false}, []string{"iris", "state-db"})
 
 	app := &App{
 		cfg:        &config.Config{},
@@ -399,11 +399,11 @@ func seedRouteSession(t *testing.T, app *App, room, thread, user string) string 
 	id := newTestSessionID(t)
 
 	meta := &session.SessionMetadata{SessionID: id, RoomID: room, UserID: user, ThreadID: thread, Seq: 1}
-	if err := session.NewPGMetadataRepo(app.metadataPool).Upsert(t.Context(), meta); err != nil {
+	if err := session.NewStateMetadataRepo(app.stateDB).Upsert(t.Context(), meta); err != nil {
 		t.Fatalf("seed managed session metadata: %v", err)
 	}
 
-	if _, err := session.NewPGSessionCatalog(app.metadataPool, app.cfg.Session.TTL).CreateSession(t.Context(), room, user, id); err != nil {
+	if _, err := session.NewStateSessionCatalog(app.stateDB, app.cfg.Session.TTL).CreateSession(t.Context(), room, user, id); err != nil {
 		t.Fatalf("publish managed session: %v", err)
 	}
 

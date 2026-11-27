@@ -42,12 +42,12 @@ type Snapshot struct {
 
 type Enforcer struct {
 	usage Repo
-	draws *PostgresRepo
+	draws *StateRepo
 	limit int
 	now   func() time.Time
 }
 
-func NewEnforcer(usage Repo, draws *PostgresRepo, limit int) *Enforcer {
+func NewEnforcer(usage Repo, draws *StateRepo, limit int) *Enforcer {
 	return &Enforcer{
 		usage: usage,
 		draws: draws,

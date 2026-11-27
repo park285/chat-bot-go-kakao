@@ -2,22 +2,16 @@ package webhookinbox
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 )
 
 func (r *Repository) ReadReadySnapshot(ctx context.Context) (ReadySnapshot, error) {
-	if r == nil || r.pool == nil {
-		return ReadySnapshot{}, errors.New("webhook inbox repository unavailable")
+	if !r.available() {
+		return ReadySnapshot{}, errRepositoryUnavailable
 	}
 
-	core, err := r.core(r.pool)
-	if err != nil {
-		return ReadySnapshot{}, err
-	}
-
-	snapshot, err := core.InboxReadySnapshot(ctx)
+	snapshot, err := r.store.InboxReadySnapshot(ctx)
 	if err != nil {
 		return ReadySnapshot{}, fmt.Errorf("read webhook inbox ready snapshot: %w", err)
 	}

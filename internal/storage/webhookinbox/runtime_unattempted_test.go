@@ -142,8 +142,8 @@ func TestRepositoryMarkUnattemptedRestoresAttemptAndKeepsPayload(t *testing.T) {
 		payload  string
 	)
 
-	if err := db.QueryRow(t.Context(),
-		`SELECT status, attempts, payload::text FROM iris_webhook_inbox WHERE message_id = $1`,
+	if err := db.Reader().QueryRowContext(t.Context(),
+		`SELECT status, attempts, payload FROM iris_webhook_inbox WHERE message_id = ?1`,
 		"message:"+messageID,
 	).Scan(&status, &attempts, &payload); err != nil {
 		t.Fatalf("read inbox row: %v", err)

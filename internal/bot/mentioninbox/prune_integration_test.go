@@ -7,18 +7,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func TestPostgresRepositoryPruneExpiresAndDeletesBoundedTerminalData(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+func TestStateRepositoryPruneExpiresAndDeletesBoundedTerminalData(t *testing.T) {
+	db := newMentionInboxTestDB(t)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	before := time.Date(2026, time.June, 15, 12, 0, 0, 0, time.UTC)
 	old := before.Add(-time.Hour)
 
-	seedPruneFixture(t, pool, old)
+	seedPruneFixture(t, db, old)
 
 	result, err := repository.Prune(t.Context(), before, 10)
 	if err != nil {
@@ -26,17 +26,17 @@ func TestPostgresRepositoryPruneExpiresAndDeletesBoundedTerminalData(t *testing.
 	}
 
 	assertPruneResult(t, result)
-	assertPrunedFixture(t, pool)
+	assertPrunedFixture(t, db)
 }
 
 func TestPruneLoopPrunesOnceAtStart(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
-	seedPruneFixture(t, pool, time.Now().UTC().Add(-2*time.Hour))
+	db := newMentionInboxTestDB(t)
+	seedPruneFixture(t, db, time.Now().UTC().Add(-2*time.Hour))
 
 	finished := make(chan struct{}, 1)
 
 	loop, err := mentioninbox.NewPruneLoop(
-		mentioninbox.NewPostgresRepository(pool, nil),
+		mentioninbox.NewStateRepository(db, nil),
 		time.Hour,
 		24*time.Hour,
 		10,
@@ -64,7 +64,7 @@ func TestPruneLoopPrunesOnceAtStart(t *testing.T) {
 	cancel()
 	<-loopDone
 
-	assertPrunedFixture(t, pool)
+	assertPrunedFixture(t, db)
 }
 
 type pruneFinishedHandler struct {
@@ -85,59 +85,49 @@ func (h pruneFinishedHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 
 func (h pruneFinishedHandler) WithGroup(string) slog.Handler { return h }
 
-func seedPruneFixture(t *testing.T, pool *pgxpool.Pool, old time.Time) {
+func seedPruneFixture(t *testing.T, db *statedb.DB, old time.Time) {
 	t.Helper()
 
-	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO mention_inbox_items (
-			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
-			sender_name_snapshot, mentioned_at
-		) VALUES ('1', 'target', '100', 0, 'sender', '민수', $1)`, old); err != nil {
-		t.Fatalf("insert old pending item: %v", err)
-	}
+	at := old.UnixMilli()
 
-	if _, err := pool.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		INSERT INTO mention_inbox_items (
 			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
-			sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at
-		) VALUES ('1', 'target', '101', 0, 'sender', '민수', $1, 'ignored', 'expired', $1)`, old); err != nil {
-		t.Fatalf("insert old ignored item: %v", err)
-	}
+			sender_name_snapshot, mentioned_at, created_at, updated_at
+		) VALUES ('1', 'target', '100', 0, 'sender', '민수', ?1, ?1, ?1)`, at)
+
+	statedbtest.Exec(t, db, `
+		INSERT INTO mention_inbox_items (
+			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
+			sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at, created_at, updated_at
+		) VALUES ('1', 'target', '101', 0, 'sender', '민수', ?1, 'ignored', 'expired', ?1, ?1, ?1)`, at)
 
 	claimID := mentioninbox.ClaimID("1", "target", "200")
-	if _, err := pool.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		INSERT INTO mention_digest_claims (
 			id, room_id, target_user_id, return_message_id, reply_thread_id,
-			returned_at, state, markdown_body, body_sha256, completed_at
-		) VALUES ($1, '1', 'target', '200', '200', $2, 'delivered', 'body', $3, $2)`,
-		claimID, old, mentioninbox.MarkdownSHA256("body")); err != nil {
-		t.Fatalf("insert old delivered claim: %v", err)
-	}
+			returned_at, state, markdown_body, body_sha256, completed_at, created_at, updated_at
+		) VALUES (?1, '1', 'target', '200', '200', ?2, 'delivered', 'body', ?3, ?2, ?2, ?2)`,
+		claimID, at, mentioninbox.MarkdownSHA256("body"))
 
-	if _, err := pool.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		INSERT INTO mention_inbox_items (
 			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
-			sender_name_snapshot, mentioned_at, state, claim_id, resolution_reason, consumed_at
-		) VALUES ('1', 'target', '102', 0, 'sender', '민수', $1, 'delivered', $2, 'delivered', $1)`, old, claimID); err != nil {
-		t.Fatalf("insert old delivered item: %v", err)
-	}
+			sender_name_snapshot, mentioned_at, state, claim_id, resolution_reason, consumed_at, created_at, updated_at
+		) VALUES ('1', 'target', '102', 0, 'sender', '민수', ?1, 'delivered', ?2, 'delivered', ?1, ?1, ?1)`, at, claimID)
 
 	failedClaimID := mentioninbox.ClaimID("1", "target", "201")
-	if _, err := pool.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		INSERT INTO mention_digest_claims (
 			id, room_id, target_user_id, return_message_id, reply_thread_id,
-			returned_at, state, completed_at
-		) VALUES ($1, '1', 'target', '201', '201', $2, 'failed', $2)`, failedClaimID, old); err != nil {
-		t.Fatalf("insert old failed claim: %v", err)
-	}
+			returned_at, state, completed_at, created_at, updated_at
+		) VALUES (?1, '1', 'target', '201', '201', ?2, 'failed', ?2, ?2, ?2)`, failedClaimID, at)
 
-	if _, err := pool.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		INSERT INTO mention_inbox_items (
 			room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
-			sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at
-		) VALUES ('1', 'target', '103', 0, 'sender', '민수', $1, 'ignored', 'permanent_failure', $1)`, old); err != nil {
-		t.Fatalf("insert old permanent-failure item: %v", err)
-	}
+			sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at, created_at, updated_at
+		) VALUES ('1', 'target', '103', 0, 'sender', '민수', ?1, 'ignored', 'permanent_failure', ?1, ?1, ?1)`, at)
 }
 
 func assertPruneResult(t *testing.T, result mentioninbox.PruneResult) {
@@ -148,7 +138,7 @@ func assertPruneResult(t *testing.T, result mentioninbox.PruneResult) {
 	}
 }
 
-func assertPrunedFixture(t *testing.T, pool *pgxpool.Pool) {
+func assertPrunedFixture(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
 	var (
@@ -158,15 +148,15 @@ func assertPrunedFixture(t *testing.T, pool *pgxpool.Pool) {
 		reason          string
 	)
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&remainingItems); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&remainingItems); err != nil {
 		t.Fatalf("count remaining items: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_digest_claims").Scan(&remainingClaims); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_digest_claims").Scan(&remainingClaims); err != nil {
 		t.Fatalf("count remaining claims: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT state, resolution_reason FROM mention_inbox_items WHERE source_message_id = '100'").Scan(&state, &reason); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT state, resolution_reason FROM mention_inbox_items WHERE source_message_id = '100'").Scan(&state, &reason); err != nil {
 		t.Fatalf("load newly expired item: %v", err)
 	}
 
@@ -175,21 +165,19 @@ func assertPrunedFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func TestPostgresRepositoryPruneDrainsBacklogInBoundedBatches(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+func TestStateRepositoryPruneDrainsBacklogInBoundedBatches(t *testing.T) {
+	db := newMentionInboxTestDB(t)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	before := time.Date(2026, time.June, 15, 12, 0, 0, 0, time.UTC)
 	old := before.Add(-time.Hour)
 
 	for index := range 5 {
-		if _, err := pool.Exec(t.Context(), `
+		statedbtest.Exec(t, db, `
 			INSERT INTO mention_inbox_items (
 				room_id, target_user_id, source_message_id, source_thread_scope, sender_user_id,
-				sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at
-			) VALUES ('1', 'target', $1, 0, 'sender', '민수', $2, 'ignored', 'expired', $2)`,
-			strconv.Itoa(1000+index), old); err != nil {
-			t.Fatalf("insert terminal item %d: %v", index, err)
-		}
+				sender_name_snapshot, mentioned_at, state, resolution_reason, consumed_at, created_at, updated_at
+			) VALUES ('1', 'target', ?1, 0, 'sender', '민수', ?2, 'ignored', 'expired', ?2, ?2, ?2)`,
+			strconv.Itoa(1000+index), old.UnixMilli())
 	}
 
 	result, err := repository.Prune(t.Context(), before, 2)
@@ -203,7 +191,7 @@ func TestPostgresRepositoryPruneDrainsBacklogInBoundedBatches(t *testing.T) {
 
 	var remaining int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&remaining); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&remaining); err != nil {
 		t.Fatalf("count remaining terminal items: %v", err)
 	}
 

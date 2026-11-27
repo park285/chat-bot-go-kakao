@@ -70,7 +70,7 @@ func TestAppendExchangeRecognizesAppliedKeyAfterRepositoryRestart(t *testing.T) 
 		t.Fatalf("AppendExchange(first) error = %v", err)
 	}
 
-	restarted := NewRepository(repo.pool, nil, 0)
+	restarted := NewRepository(repo.db, nil, 0)
 	if err := restarted.AppendExchange(t.Context(), params); err != nil {
 		t.Fatalf("AppendExchange(restart retry) error = %v", err)
 	}

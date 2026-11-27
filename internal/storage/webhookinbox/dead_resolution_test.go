@@ -1,21 +1,25 @@
 package webhookinbox
 
 import (
-	"context"
 	"log/slog"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/postgres/pgxdb"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-const resolutionBatchIDs = "{1,2,3,4,5,6,7,8}"
+//nolint:unqueryvet // whole-row snapshots must observe every column the resolution could rewrite
+const (
+	deadResolutionOperator         = "kapu"
+	deadResolutionInboxSnapshotSQL = `SELECT inbox.*, metadata.* FROM iris_webhook_inbox AS inbox
+		JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id ORDER BY inbox.id`
+	deadResolutionOutboxSnapshotSQL = `SELECT * FROM question_reply_outbox ORDER BY canonical_message_id`
+)
+
+func deadResolutionBatch() []int64 {
+	return []int64{1, 2, 3, 4, 5, 6, 7, 8}
+}
 
 func TestResolveWebhookInboxDeadPreservesEvidenceAndIsIdempotent(t *testing.T) {
 	t.Parallel()
@@ -24,32 +28,31 @@ func TestResolveWebhookInboxDeadPreservesEvidenceAndIsIdempotent(t *testing.T) {
 	seedDeadResolutionRows(t, db)
 
 	beforeEvidence := readDeadResolutionEvidence(t, db)
-	beforeBlocked := readDeadResolutionBlockedRow(t, db)
-	tx := beginDeadResolution(t, db)
-	setDeadResolutionInputs(t, tx, new("{8,7,6,5,4,3,2,1}"), new(" \tkapu\n"))
-	execDeadResolutionSetup(t, tx, readDeadResolutionSQL(t))
 
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
+	statedbtest.Exec(t, db, `CREATE TRIGGER forbid_blocked_rewrite BEFORE UPDATE ON question_reply_outbox
+WHEN OLD.canonical_message_id = 'message:resolution-3'
+BEGIN
+	SELECT RAISE(ABORT, 'already blocked outbox row rewritten');
+END`)
+
+	result, err := ResolveDead(t.Context(), db, []int64{8, 7, 6, 5, 4, 3, 2, 1}, " \tkapu\n")
+	if err != nil || result != (DeadResolutionResult{TargetRows: 8, NewlyResolvedRows: 8, NewlyBlockedRows: 7}) {
+		t.Fatalf("ResolveDead() = %+v, %v; want 8 targets, 8 resolved and 7 newly blocked", result, err)
 	}
 
 	if beforeEvidence != readDeadResolutionEvidence(t, db) {
 		t.Fatal("resolution changed inbox evidence, reply contents, identity or unrelated rows")
 	}
 
-	if beforeBlocked != readDeadResolutionBlockedRow(t, db) {
-		t.Fatal("resolution changed an already blocked outbox row")
-	}
-
 	var resolved, blocked int
 
-	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM iris_webhook_inbox JOIN chatbot_webhook_inbox_metadata ON inbox_id = id
+	if err = db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM iris_webhook_inbox JOIN chatbot_webhook_inbox_metadata ON inbox_id = id
 		WHERE id BETWEEN 1 AND 8 AND status = 'manual_review' AND resolved_at IS NOT NULL
 		AND resolved_by = 'kapu' AND resolution_disposition = 'closed_without_replay'`).Scan(&resolved); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM question_reply_outbox
+	if err = db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM question_reply_outbox
 		WHERE canonical_message_id <> 'message:resolution-9' AND state = 'blocked'
 		AND terminal_at IS NOT NULL AND delivered_at IS NULL`).Scan(&blocked); err != nil {
 		t.Fatal(err)
@@ -63,16 +66,15 @@ func TestResolveWebhookInboxDeadPreservesEvidenceAndIsIdempotent(t *testing.T) {
 
 	beforeRepeat := readDeadResolutionRows(t, db)
 
-	tx = beginDeadResolution(t, db)
-	setDeadResolutionInputs(t, tx, new(resolutionBatchIDs), new("kapu"))
-	execDeadResolutionSetup(t, tx, readDeadResolutionSQL(t))
+	forbidDeadResolutionRewrites(t, db)
 
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
+	result, err = ResolveDead(t.Context(), db, deadResolutionBatch(), deadResolutionOperator)
+	if err != nil || result != (DeadResolutionResult{TargetRows: 8}) {
+		t.Fatalf("repeat ResolveDead() = %+v, %v; want a no-op over 8 targets", result, err)
 	}
 
 	if beforeRepeat != readDeadResolutionRows(t, db) {
-		t.Fatal("same-operator resolution rewrote row versions or audit metadata")
+		t.Fatal("same-operator resolution rewrote audit metadata")
 	}
 }
 
@@ -81,13 +83,9 @@ func TestResolveWebhookInboxDeadPreservesCompletedAtRetention(t *testing.T) {
 
 	repo, db := newTestRepository(t)
 	seedDeadResolutionRows(t, db)
-	execDeadResolutionSetup(t, db, `UPDATE iris_webhook_inbox SET terminal_at = now() - interval '8 days' WHERE id IN (1,2)`)
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET terminal_at = ?1 WHERE id IN (1,2)`, msAgo(8*24*time.Hour))
 
-	tx := beginDeadResolution(t, db)
-	setDeadResolutionInputs(t, tx, new(resolutionBatchIDs), new("kapu"))
-	execDeadResolutionSetup(t, tx, readDeadResolutionSQL(t))
-
-	if err := tx.Commit(t.Context()); err != nil {
+	if _, err := ResolveDead(t.Context(), db, deadResolutionBatch(), deadResolutionOperator); err != nil {
 		t.Fatal(err)
 	}
 
@@ -129,134 +127,71 @@ func assertResolvedBacklogSnapshots(t *testing.T, repo *Repository) {
 	}
 }
 
-func seedDeadResolutionRows(t *testing.T, db *pgxpool.Pool) {
+func seedDeadResolutionRows(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
-	execDeadResolutionSetup(t, db, `
-		INSERT INTO iris_webhook_inbox (scope, id, message_id, ordering_key, payload, status, attempts, terminal_at, terminal_reason)
+	now := time.Now()
+
+	statedbtest.Exec(t, db, `
+		WITH RECURSIVE series(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM series WHERE value < 9)
+		INSERT INTO iris_webhook_inbox (
+			scope, id, message_id, ordering_key, payload, status, attempts, terminal_at, terminal_reason,
+			available_at, created_at, updated_at
+		)
 		SELECT 'chatbotgo', value, 'message:resolution-' || value, 'room', '{}', 'manual_review', 6,
-		       now() - interval '2 hours', 'synthetic permanent failure'
-		FROM generate_series(1,9) AS value;
- INSERT INTO chatbot_webhook_inbox_metadata (inbox_id, last_error)
- SELECT id, terminal_reason FROM iris_webhook_inbox;
+		       ?1, 'synthetic permanent failure', ?2, ?2, ?2
+		FROM series`, now.Add(-2*time.Hour).UnixMilli(), now.UnixMilli())
+	statedbtest.Exec(t, db, `INSERT INTO chatbot_webhook_inbox_metadata (inbox_id, last_error)
+		SELECT id, terminal_reason FROM iris_webhook_inbox`)
+	statedbtest.Exec(t, db, `
+		WITH RECURSIVE series(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM series WHERE value < 9)
 		INSERT INTO question_reply_outbox (
 			canonical_message_id, user_id, room_id, thread_id, thread_scope, client_request_id,
 			reply_text, storage_text, input_tokens, output_tokens, total_tokens,
-			cached_input_tokens, reasoning_output_tokens, model, state, terminal_at
+			cached_input_tokens, reasoning_output_tokens, model, state, terminal_at, created_at
 		)
 		SELECT 'message:resolution-' || value, 'user', 'room', '', 0, 'request-' || value,
 		       'synthetic retained reply ' || value, 'synthetic storage', 10, 20, 30, 0, 0, 'test-model',
 		       CASE WHEN value = 3 THEN 'blocked' ELSE 'staged' END,
-		       CASE WHEN value = 3 THEN now() - interval '1 hour' ELSE NULL END
-		FROM generate_series(1,9) AS value`)
+		       CASE WHEN value = 3 THEN ?1 END, ?2
+		FROM series`, now.Add(-time.Hour).UnixMilli(), now.UnixMilli())
 }
 
-func readDeadResolutionSQL(t *testing.T) string {
+func forbidDeadResolutionRewrites(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
-	raw, err := os.ReadFile("../../../scripts/db/maintenance/resolve-webhook-inbox-dead.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return string(raw)
-}
-
-type resolutionExecer interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}
-
-func execDeadResolutionSetup(t *testing.T, db resolutionExecer, query string) {
-	t.Helper()
-
-	if _, err := db.Exec(t.Context(), query); err != nil {
-		t.Fatalf("execute resolution test statement: %v", err)
+	for _, table := range []string{"iris_webhook_inbox", "chatbot_webhook_inbox_metadata", "question_reply_outbox"} {
+		statedbtest.Exec(t, db, `CREATE TRIGGER forbid_rewrite_`+table+` BEFORE UPDATE ON `+table+`
+BEGIN
+	SELECT RAISE(ABORT, 'resolution rewrote `+table+`');
+END`)
 	}
 }
 
-func beginDeadResolution(t *testing.T, db *pgxpool.Pool) pgx.Tx {
+func readDeadResolutionRows(t *testing.T, db *statedb.DB) string {
 	t.Helper()
 
-	tx, err := db.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { rollbackDeadResolution(t, tx) })
-
-	return tx
+	return querySnapshot(t, db, deadResolutionInboxSnapshotSQL) + querySnapshot(t, db, deadResolutionOutboxSnapshotSQL)
 }
 
-func rollbackDeadResolution(t *testing.T, tx pgx.Tx) {
+func readDeadResolutionEvidence(t *testing.T, db *statedb.DB) string {
 	t.Helper()
 
-	if err := pgxdb.Rollback(t.Context(), tx); err != nil {
-		t.Errorf("rollback resolution transaction: %v", err)
-	}
-}
-
-func setDeadResolutionInputs(t *testing.T, tx pgx.Tx, ids, operator *string) {
-	t.Helper()
-
-	for name, value := range map[string]*string{
-		"chatbotgo.dead_resolution_ids": ids, "chatbotgo.dead_resolution_operator": operator,
-	} {
-		if value == nil {
-			continue
+	inbox := maskedSnapshot(t, db, func(row map[string]any) []string {
+		if id, ok := row["id"].(int64); ok && id <= 8 {
+			return []string{"resolved_at", "resolved_by", "resolution_disposition"}
 		}
 
-		if _, err := tx.Exec(t.Context(), `SELECT set_config($1, $2, true)`, name, *value); err != nil {
-			t.Fatal(err)
+		return nil
+	}, deadResolutionInboxSnapshotSQL)
+
+	outbox := maskedSnapshot(t, db, func(row map[string]any) []string {
+		if row["canonical_message_id"] != "message:resolution-9" {
+			return []string{"state", "terminal_at"}
 		}
-	}
-}
 
-func readDeadResolutionRows(t *testing.T, db dbtest.Querier) [2]string {
-	t.Helper()
+		return nil
+	}, deadResolutionOutboxSnapshotSQL)
 
-	var snapshot [2]string
-
-	if err := db.QueryRow(t.Context(), `
-		SELECT (SELECT jsonb_agg(to_jsonb(inbox) || to_jsonb(metadata) || jsonb_build_object('version', inbox.xmin::text, 'tuple', inbox.ctid::text, 'metadata_version', metadata.xmin::text, 'metadata_tuple', metadata.ctid::text)
-		                        ORDER BY id)::text FROM iris_webhook_inbox AS inbox JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id),
-		       (SELECT jsonb_agg(to_jsonb(outbox) || jsonb_build_object('version', xmin::text, 'tuple', ctid::text)
-		                        ORDER BY canonical_message_id)::text FROM question_reply_outbox AS outbox)
-	`).Scan(&snapshot[0], &snapshot[1]); err != nil {
-		t.Fatal(err)
-	}
-
-	return snapshot
-}
-
-func readDeadResolutionEvidence(t *testing.T, db dbtest.Querier) [2]string {
-	t.Helper()
-
-	var snapshot [2]string
-
-	if err := db.QueryRow(t.Context(), `
-		SELECT (SELECT jsonb_agg(CASE WHEN id <= 8
-		           THEN (to_jsonb(inbox) || to_jsonb(metadata)) - ARRAY['resolved_at', 'resolved_by', 'resolution_disposition']
-		           ELSE to_jsonb(inbox) || to_jsonb(metadata) END ORDER BY id)::text FROM iris_webhook_inbox AS inbox JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id),
-		       (SELECT jsonb_agg(CASE WHEN canonical_message_id <> 'message:resolution-9'
-		           THEN to_jsonb(outbox) - ARRAY['state', 'terminal_at']
-		           ELSE to_jsonb(outbox) END ORDER BY canonical_message_id)::text FROM question_reply_outbox AS outbox)
-	`).Scan(&snapshot[0], &snapshot[1]); err != nil {
-		t.Fatal(err)
-	}
-
-	return snapshot
-}
-
-func readDeadResolutionBlockedRow(t *testing.T, db dbtest.Querier) string {
-	t.Helper()
-
-	var row string
-
-	if err := db.QueryRow(t.Context(), `SELECT
-		(to_jsonb(outbox) || jsonb_build_object('version', xmin::text, 'tuple', ctid::text))::text
-		FROM question_reply_outbox AS outbox WHERE canonical_message_id = 'message:resolution-3'`).Scan(&row); err != nil {
-		t.Fatal(err)
-	}
-
-	return row
+	return inbox + outbox
 }

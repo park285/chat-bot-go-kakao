@@ -18,10 +18,6 @@ func (c *Config) ValidateBot() error {
 		return fmt.Errorf("validate bot config: %w", err)
 	}
 
-	if err := c.PreflightRuntimePools(); err != nil {
-		return fmt.Errorf("validate bot database config: %w", err)
-	}
-
 	return nil
 }
 
@@ -34,15 +30,7 @@ func (c *Config) validateStackWorkerProfile() []string {
 }
 
 func (c *Config) validateDatabase() []string {
-	var problems []string
-
-	problems = appendRequiredString(problems, c.DatabaseURL, "DATABASE_URL is required")
-	problems = appendMinInt(problems, c.DatabaseMaxOpenConns, 2, "DATABASE_MAX_OPEN_CONNS must be >= 2 for one reserved control connection")
-
-	problems = appendPositiveDuration(problems, int64(c.DatabaseConnMaxLifetime), "DATABASE_CONN_MAX_LIFETIME must be > 0")
-	problems = appendPositiveDuration(problems, int64(c.DatabaseConnMaxIdleTime), "DATABASE_CONN_MAX_IDLE_TIME must be > 0")
-
-	return problems
+	return appendRequiredString(nil, c.StateDBPath, "STATE_DB_PATH is required")
 }
 
 func joinValidationProblems(groups ...[]string) error {

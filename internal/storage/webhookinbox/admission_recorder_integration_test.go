@@ -7,19 +7,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-type admissionRecorderFunc func(context.Context, pgx.Tx, *webhook.Message, time.Time) (func(), error)
+type admissionRecorderFunc func(context.Context, *statedb.Tx, *webhook.Message, time.Time) (func(), error)
 
-func (fn admissionRecorderFunc) RecordAdmission(ctx context.Context, tx pgx.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
+func (fn admissionRecorderFunc) RecordAdmission(ctx context.Context, tx *statedb.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
 	hook, err := fn(ctx, tx, message, admittedAt)
 	if err != nil {
 		return nil, fmt.Errorf("record admission: %w", err)
@@ -31,20 +29,17 @@ func (fn admissionRecorderFunc) RecordAdmission(ctx context.Context, tx pgx.Tx, 
 func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 	t.Parallel()
 
-	pool := newWebhookInboxTestPool(t)
-	if _, err := pool.Exec(t.Context(), "CREATE TABLE mention_side_effects (message_id TEXT PRIMARY KEY, admitted_at TIMESTAMPTZ NOT NULL)"); err != nil {
-		t.Fatalf("create side effect table: %v", err)
-	}
+	db := newSideEffectTestDB(t)
 
-	recorder := admissionRecorderFunc(func(ctx context.Context, tx pgx.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
-		if _, err := tx.Exec(ctx, "INSERT INTO mention_side_effects (message_id, admitted_at) VALUES ($1, $2)", message.JSON.MessageID, admittedAt); err != nil {
+	recorder := admissionRecorderFunc(func(ctx context.Context, tx *statedb.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO mention_side_effects (message_id, admitted_at) VALUES (?1, ?2)", message.JSON.MessageID, admittedAt.UnixMilli()); err != nil {
 			return nil, fmt.Errorf("insert rollback side effect: %w", err)
 		}
 
 		return nil, errors.New("forced recorder failure")
 	})
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{}, webhookinbox.WithAdmissionRecorder(recorder))
+	repository, repositoryErr := webhookinbox.NewRepository(db, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{}, webhookinbox.WithAdmissionRecorder(recorder))
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
@@ -57,7 +52,7 @@ func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 	for _, table := range []string{"iris_webhook_inbox", "mention_side_effects"} {
 		var count int
 
-		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&count); err != nil {
+		if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&count); err != nil {
 			t.Fatalf("count %s: %v", table, err)
 		}
 
@@ -70,22 +65,19 @@ func TestRepositoryAdmissionRecorderRollsBackWithWebhookRow(t *testing.T) {
 func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testing.T) {
 	t.Parallel()
 
-	pool := newWebhookInboxTestPool(t)
-	if _, err := pool.Exec(t.Context(), "CREATE TABLE mention_side_effects (message_id TEXT PRIMARY KEY, admitted_at TIMESTAMPTZ NOT NULL)"); err != nil {
-		t.Fatalf("create side effect table: %v", err)
-	}
+	db := newSideEffectTestDB(t)
 
 	var afterCommitCalls int
 
-	recorder := admissionRecorderFunc(func(ctx context.Context, tx pgx.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
-		if _, err := tx.Exec(ctx, "INSERT INTO mention_side_effects (message_id, admitted_at) VALUES ($1, $2)", message.JSON.MessageID, admittedAt); err != nil {
+	recorder := admissionRecorderFunc(func(ctx context.Context, tx *statedb.Tx, message *webhook.Message, admittedAt time.Time) (func(), error) {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO mention_side_effects (message_id, admitted_at) VALUES (?1, ?2)", message.JSON.MessageID, admittedAt.UnixMilli()); err != nil {
 			return nil, fmt.Errorf("insert durable side effect: %w", err)
 		}
 
 		return func() { afterCommitCalls++ }, nil
 	})
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{}, webhookinbox.WithAdmissionRecorder(recorder))
+	repository, repositoryErr := webhookinbox.NewRepository(db, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{}, webhookinbox.WithAdmissionRecorder(recorder))
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
@@ -102,11 +94,11 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 
 	var inboxCount, sideEffectCount int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM iris_webhook_inbox").Scan(&inboxCount); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM iris_webhook_inbox").Scan(&inboxCount); err != nil {
 		t.Fatalf("count webhook inbox: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_side_effects").Scan(&sideEffectCount); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_side_effects").Scan(&sideEffectCount); err != nil {
 		t.Fatalf("count side effects: %v", err)
 	}
 
@@ -116,7 +108,7 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 
 	var sameTimestamp bool
 
-	if err := pool.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT inbox.created_at = side.admitted_at
 		FROM iris_webhook_inbox AS inbox
 		JOIN mention_side_effects AS side ON side.message_id = 'dedup-test'`).Scan(&sameTimestamp); err != nil {
@@ -128,24 +120,13 @@ func TestRepositoryAdmissionRecorderRunsOnceAndReceivesDurableTimestamp(t *testi
 	}
 }
 
-func newWebhookInboxTestPool(t *testing.T) *pgxpool.Pool {
+func newSideEffectTestDB(t *testing.T) *statedb.DB {
 	t.Helper()
 
-	dsn := dbtest.RequireDSN(t)
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+	db := statedbtest.Open(t)
+	statedbtest.Exec(t, db, "CREATE TABLE mention_side_effects (message_id TEXT PRIMARY KEY, admitted_at INTEGER NOT NULL)")
 
-	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	pool, err := pgxpool.New(t.Context(), tempDSN)
-	if err != nil {
-		t.Fatalf("pgxpool.New() error = %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	return pool
+	return db
 }
 
 func durableWebhook(messageID string) *webhook.Message {
@@ -162,9 +143,9 @@ func durableWebhook(messageID string) *webhook.Message {
 func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 	t.Parallel()
 
-	pool := newWebhookInboxTestPool(t)
+	db := statedbtest.Open(t)
 
-	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{})
+	repository, repositoryErr := webhookinbox.NewRepository(db, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{})
 	if repositoryErr != nil {
 		t.Fatal(repositoryErr)
 	}
@@ -188,7 +169,7 @@ func TestRepositoryPermanentFailureDeadLettersImmediately(t *testing.T) {
 
 	var status string
 
-	if err := pool.QueryRow(t.Context(), "SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:permanent-test'").Scan(&status); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:permanent-test'").Scan(&status); err != nil {
 		t.Fatalf("load permanent webhook status: %v", err)
 	}
 

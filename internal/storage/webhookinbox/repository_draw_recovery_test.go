@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
-	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func newDrawRecoveryFixture(t *testing.T) (*Repository, *pgxpool.Pool, Item) {
+func newDrawRecoveryFixture(t *testing.T) (*Repository, *statedb.DB, Item) {
 	t.Helper()
 
 	repo, db := newTestRepository(t)
@@ -27,11 +27,7 @@ func newDrawRecoveryFixture(t *testing.T) (*Repository, *pgxpool.Pool, Item) {
 	}
 
 	item := claim.Items[0]
-	if _, insertErr := db.Exec(t.Context(), `INSERT INTO draw_operations
-		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at)
-		VALUES ($1,'room','user','session','',0,current_date,false,-1,'provider_started','draw-token',now()-interval '1 second')`, item.MessageID); insertErr != nil {
-		t.Fatal(insertErr)
-	}
+	insertTestDraw(t, db, item.MessageID, "provider_started", false, -1)
 
 	return repo, db, item
 }
@@ -64,10 +60,8 @@ func TestDrawPendingStaleSweepUsesDurableEvidence(t *testing.T) {
 	t.Parallel()
 
 	repo, db, item := newDrawRecoveryFixture(t)
-	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET status='pending',claim_token=NULL,lease_until=NULL,
-		created_at=now()-interval '1 hour' WHERE id=$1`, item.ID); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET status='pending',claim_token=NULL,lease_until=NULL,
+		created_at=?1 WHERE id=?2`, msAgo(time.Hour), item.ID)
 
 	config := testRuntimeConfig()
 	runtime := &Runtime{
@@ -92,15 +86,12 @@ type drawRecoveryBlockScenario struct {
 	name      string
 	inboxLive bool
 	drawLive  bool
-	lockQuery string
 }
 
-func TestDrawRecoverySkipsLiveAndLockedClaims(t *testing.T) {
+func TestDrawRecoverySkipsLiveClaims(t *testing.T) {
 	scenarios := []drawRecoveryBlockScenario{
 		{name: "inbox_live", inboxLive: true},
 		{name: "draw_live", drawLive: true},
-		{name: "draw_locked", lockQuery: `SELECT message_id FROM draw_operations FOR UPDATE`},
-		{name: "inbox_locked", lockQuery: `SELECT message_id FROM iris_webhook_inbox FOR UPDATE`},
 	}
 	for _, scenario := range scenarios {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -117,53 +108,44 @@ func TestDrawRecoverySkipsLiveAndLockedClaims(t *testing.T) {
 	}
 }
 
-func prepareDrawRecoveryBlock(t *testing.T, db *pgxpool.Pool, id int64, scenario drawRecoveryBlockScenario) {
+func prepareDrawRecoveryBlock(t *testing.T, db *statedb.DB, id int64, scenario drawRecoveryBlockScenario) {
 	t.Helper()
 
 	if !scenario.inboxLive {
-		if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET lease_until=now()-interval '1 second' WHERE id=$1`, id); err != nil {
-			t.Fatal(err)
-		}
+		statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET lease_until=?1 WHERE id=?2`, msAgo(time.Second), id)
 	}
 
 	if scenario.drawLive {
-		if _, err := db.Exec(t.Context(), `UPDATE draw_operations SET claim_expires_at=now()+interval '1 hour'`); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if scenario.lockQuery != "" {
-		tx := beginDrawRecoveryTransaction(t, db)
-		if _, err := tx.Exec(t.Context(), scenario.lockQuery); err != nil {
-			t.Fatal(err)
-		}
+		statedbtest.Exec(t, db, `UPDATE draw_operations SET claim_expires_at=?1`, msAgo(-time.Hour))
 	}
 }
 
-func beginDrawRecoveryTransaction(t *testing.T, db *pgxpool.Pool) pgx.Tx {
+func insertTestDraw(t *testing.T, db *statedb.DB, messageID, state string, charged bool, remaining int) {
 	t.Helper()
 
-	tx, err := db.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
+	now := time.Now()
+
+	var terminalAt any
+
+	if state != "reserved" && state != "provider_started" {
+		terminalAt = now.UnixMilli()
 	}
 
-	t.Cleanup(func() {
-		if rollbackErr := pgxdb.Rollback(t.Context(), tx); rollbackErr != nil {
-			t.Errorf("rollback draw recovery transaction: %v", rollbackErr)
-		}
-	})
+	statedbtest.Exec(t, db, `INSERT INTO draw_operations
+		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at,created_at,updated_at,terminal_at)
+		VALUES (?1,'room','user','session','',0,?2,?3,?4,?5,'draw-token',?6,?7,?7,?8)`,
+		messageID, testQuotaDate(), charged, remaining, state, now.Add(-time.Second).UnixMilli(), now.UnixMilli(), terminalAt)
+}
 
-	return tx
+func testQuotaDate() string {
+	return time.Now().Format(time.DateOnly)
 }
 
 func TestDrawStaleClaimRejectsFormerOwner(t *testing.T) {
 	t.Parallel()
 
 	repo, db, item := newDrawRecoveryFixture(t)
-	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET claim_token='replacement' WHERE id=$1`, item.ID); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET claim_token='replacement' WHERE id=?1`, item.ID)
 
 	if _, err := repo.MarkStaleClaim(t.Context(), item); !errors.Is(err, ErrClaimLost) {
 		t.Fatalf("stale owner error=%v, want claim lost", err)
@@ -172,29 +154,14 @@ func TestDrawStaleClaimRejectsFormerOwner(t *testing.T) {
 	assertDrawRecoveryState(t, db, "processing", "provider_started")
 }
 
-func TestDrawRecoveryPreservesConcurrentTerminalSettlement(t *testing.T) {
+func TestDrawRecoveryCompletesAfterTerminalSettlement(t *testing.T) {
 	t.Parallel()
 
 	repo, db, item := newDrawRecoveryFixture(t)
-	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET lease_until=now()-interval '1 second' WHERE id=$1`, item.ID); err != nil {
-		t.Fatal(err)
-	}
-
-	tx := beginDrawRecoveryTransaction(t, db)
-	if _, err := tx.Exec(t.Context(), `UPDATE draw_operations SET state='handoff_completed',terminal_at=now() WHERE message_id=$1`, item.MessageID); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET lease_until=?1 WHERE id=?2`, msAgo(time.Second), item.ID)
+	statedbtest.Exec(t, db, `UPDATE draw_operations SET state='handoff_completed',terminal_at=?1 WHERE message_id=?2`, time.Now().UnixMilli(), item.MessageID)
 
 	result, err := repo.RecoverExpiredClaims(t.Context(), time.Now(), 6, 10)
-	if err != nil || result.count() != 0 {
-		t.Fatalf("recovery while settling=%+v error=%v", result, err)
-	}
-
-	if commitErr := tx.Commit(t.Context()); commitErr != nil {
-		t.Fatal(commitErr)
-	}
-
-	result, err = repo.RecoverExpiredClaims(t.Context(), time.Now(), 6, 10)
 	if err != nil || result.Completed != 1 {
 		t.Fatalf("recovery after settlement=%+v error=%v", result, err)
 	}
@@ -206,9 +173,7 @@ func TestDrawRecoveryRollsBackWithoutMetadata(t *testing.T) {
 	t.Parallel()
 
 	repo, db, item := newDrawRecoveryFixture(t)
-	if _, err := db.Exec(t.Context(), `DELETE FROM chatbot_webhook_inbox_metadata WHERE inbox_id=$1`, item.ID); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `DELETE FROM chatbot_webhook_inbox_metadata WHERE inbox_id=?1`, item.ID)
 
 	if _, err := repo.MarkStaleClaim(t.Context(), item); err == nil {
 		t.Fatal("missing metadata must roll back inbox and draw transitions")
@@ -233,38 +198,21 @@ func TestDrawRecoveryBatchRollsBackRefundAndEarlierMetadataGroup(t *testing.T) {
 		t.Fatalf("claim=%+v error=%v", claims, claimErr)
 	}
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO draw_operations
-		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at)
-		VALUES ($1,'room','user','session','',0,current_date,true,0,'reserved','reserved-token',now()-interval '1 second')`,
-		claims.Items[0].MessageID); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO image_quota_usage(user_id,used_date,usage_count) VALUES ('user',current_date,1);
-		UPDATE iris_webhook_inbox SET lease_until=now()-interval '1 second';
-		UPDATE chatbot_webhook_inbox_metadata SET last_error='before recovery',retry_scheduled=false`); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := db.Exec(t.Context(), `DELETE FROM chatbot_webhook_inbox_metadata WHERE inbox_id=$1`, unknown.ID); err != nil {
-		t.Fatal(err)
-	}
+	insertTestDraw(t, db, claims.Items[0].MessageID, "reserved", true, 0)
+	statedbtest.Exec(t, db, `INSERT INTO image_quota_usage(user_id,used_date,usage_count) VALUES ('user',?1,1)`, testQuotaDate())
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET lease_until=?1`, msAgo(time.Second))
+	statedbtest.Exec(t, db, `UPDATE chatbot_webhook_inbox_metadata SET last_error='before recovery',retry_scheduled=0`)
+	statedbtest.Exec(t, db, `DELETE FROM chatbot_webhook_inbox_metadata WHERE inbox_id=?1`, unknown.ID)
 
 	snapshot := func() string {
 		t.Helper()
 
-		var state string
-
-		if err := db.QueryRow(t.Context(), `SELECT jsonb_agg(jsonb_build_object(
-			'inbox',to_jsonb(i),'draw',to_jsonb(d),'metadata',to_jsonb(m),'quota',to_jsonb(q)) ORDER BY i.id)::text
+		//nolint:unqueryvet // whole-row snapshot must observe every column recovery could rewrite
+		return querySnapshot(t, db, `SELECT i.*, d.*, m.*, q.*
 			FROM iris_webhook_inbox i JOIN draw_operations d USING(message_id)
 			LEFT JOIN chatbot_webhook_inbox_metadata m ON m.inbox_id=i.id
-			JOIN image_quota_usage q ON q.user_id=d.user_id AND q.used_date=d.quota_date`).Scan(&state); err != nil {
-			t.Fatal(err)
-		}
-
-		return state
+			JOIN image_quota_usage q ON q.user_id=d.user_id AND q.used_date=d.quota_date
+			ORDER BY i.id`)
 	}
 	before := snapshot()
 
@@ -278,12 +226,12 @@ func TestDrawRecoveryBatchRollsBackRefundAndEarlierMetadataGroup(t *testing.T) {
 	}
 }
 
-func assertDrawRecoveryState(t *testing.T, db *pgxpool.Pool, inboxState, drawState string) {
+func assertDrawRecoveryState(t *testing.T, db *statedb.DB, inboxState, drawState string) {
 	t.Helper()
 
 	var inbox, draw string
 
-	if err := db.QueryRow(t.Context(), `SELECT i.status,d.state FROM iris_webhook_inbox i JOIN draw_operations d USING(message_id)`).Scan(&inbox, &draw); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT i.status,d.state FROM iris_webhook_inbox i JOIN draw_operations d USING(message_id)`).Scan(&inbox, &draw); err != nil {
 		t.Fatal(err)
 	}
 
@@ -292,7 +240,7 @@ func assertDrawRecoveryState(t *testing.T, db *pgxpool.Pool, inboxState, drawSta
 	}
 }
 
-func TestDrawRecoveryDoesNotRaceManualResolutionOrPrune(t *testing.T) {
+func TestDrawRecoveryLeavesManualResolutionToPrune(t *testing.T) {
 	t.Parallel()
 
 	repo, db, item := newDrawRecoveryFixture(t)
@@ -300,35 +248,17 @@ func TestDrawRecoveryDoesNotRaceManualResolutionOrPrune(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := db.Exec(t.Context(), `UPDATE draw_operations SET state='outcome_unknown',terminal_at=now();
-		UPDATE iris_webhook_inbox SET terminal_at=now()-interval '8 days'`); err != nil {
-		t.Fatal(err)
-	}
-
-	tx := beginDrawRecoveryTransaction(t, db)
-	if _, err := tx.Exec(t.Context(), `SELECT id FROM iris_webhook_inbox FOR UPDATE`); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := tx.Exec(t.Context(), `UPDATE chatbot_webhook_inbox_metadata
-		SET resolved_at=now(),resolved_by='operator',resolution_disposition='closed_without_replay' WHERE inbox_id=$1`, item.ID); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `UPDATE draw_operations SET state='outcome_unknown',terminal_at=?1`, time.Now().UnixMilli())
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET terminal_at=?1`, msAgo(8*24*time.Hour))
+	statedbtest.Exec(t, db, `UPDATE chatbot_webhook_inbox_metadata
+		SET resolved_at=?1,resolved_by='operator',resolution_disposition='closed_without_replay' WHERE inbox_id=?2`, time.Now().UnixMilli(), item.ID)
 
 	if result, err := repo.RecoverExpiredClaims(t.Context(), time.Now(), 6, 10); err != nil || result.count() != 0 {
-		t.Fatalf("recovery during manual resolution=%+v error=%v", result, err)
+		t.Fatalf("recovery after manual resolution=%+v error=%v", result, err)
 	}
 
 	if result, err := repo.MarkStaleBefore(t.Context(), time.Now(), 10); err != nil || result.count() != 0 {
-		t.Fatalf("sweep during manual resolution=%+v error=%v", result, err)
-	}
-
-	if n, err := repo.PruneTerminalBefore(t.Context(), time.Now(), 10); err != nil || n != 0 {
-		t.Fatalf("prune during manual resolution=%d error=%v", n, err)
-	}
-
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
+		t.Fatalf("sweep after manual resolution=%+v error=%v", result, err)
 	}
 
 	assertDrawRecoveryState(t, db, "manual_review", "outcome_unknown")
@@ -339,7 +269,7 @@ func TestDrawRecoveryDoesNotRaceManualResolutionOrPrune(t *testing.T) {
 
 	var state string
 
-	if err := db.QueryRow(t.Context(), `SELECT state FROM draw_operations WHERE message_id=$1`, item.MessageID).Scan(&state); err != nil || state != "outcome_unknown" {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT state FROM draw_operations WHERE message_id=?1`, item.MessageID).Scan(&state); err != nil || state != "outcome_unknown" {
 		t.Fatalf("retained draw receipt=%s error=%v", state, err)
 	}
 }

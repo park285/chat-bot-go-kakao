@@ -11,7 +11,7 @@ import (
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestThreadQuestionUsesObservedImageBeforeMissingTextNotice(t *testing.T) {
@@ -81,7 +81,7 @@ func seedObservedThreadRoot(t *testing.T, expired bool) imageobserved.Repository
 	var observed imageobserved.Repository = newTestObservedStore(t)
 
 	if expired {
-		store := imageobserved.NewPostgresStore(migrateddb.New(t), imageobserved.TTL)
+		store := imageobserved.NewStateStore(statedbtest.Open(t), imageobserved.TTL)
 		store.SetNow(func() time.Time { return now })
 
 		observed = store

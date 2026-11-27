@@ -1,18 +1,11 @@
 package memoryv2
 
 import (
-	"context"
 	"errors"
-	"io"
-	"net"
 	"strings"
-	"sync/atomic"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/pgwrite"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 func TestContextWriteFailureReturnsNoContentAndDoesNotConsumeReceipt(t *testing.T) {
@@ -22,7 +15,7 @@ func TestContextWriteFailureReturnsNoContentAndDoesNotConsumeReceipt(t *testing.
 
 	p.UserTurn.Content = "PRIVATE-CONTENT"
 
-	execTestSQL(t, r, "ALTER TABLE session_catalog_index ADD CONSTRAINT reject_activity CHECK(score<0)")
+	execTestSQL(t, r, "CREATE TRIGGER reject_activity BEFORE INSERT ON session_catalog_index BEGIN SELECT RAISE(ABORT, 'reject activity'); END")
 
 	if err := r.AppendExchange(ctx, p); err == nil || strings.Contains(err.Error(), testSID) || strings.Contains(err.Error(), "PRIVATE-") {
 		t.Fatalf("unexpected public failure: %v", err)
@@ -33,9 +26,9 @@ func TestContextWriteFailureReturnsNoContentAndDoesNotConsumeReceipt(t *testing.
 		t.Fatal("failed catalog write committed a partial exchange")
 	}
 
-	execTestSQL(t, r, "ALTER TABLE session_catalog_index DROP CONSTRAINT reject_activity")
+	execTestSQL(t, r, "DROP TRIGGER reject_activity")
 
-	if err := NewRepository(r.pool, nil, 0).AppendExchange(ctx, p); err != nil {
+	if err := NewRepository(r.db, nil, 0).AppendExchange(ctx, p); err != nil {
 		t.Fatal(err)
 	}
 
@@ -44,68 +37,29 @@ func TestContextWriteFailureReturnsNoContentAndDoesNotConsumeReceipt(t *testing.
 	}
 }
 
-type lostCommitReply struct{ armed atomic.Bool }
-
-func (f *lostCommitReply) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
-	if strings.EqualFold(q.SQL, "commit") {
-		f.armed.Store(true)
-	}
-
-	return ctx
-}
-
-func (*lostCommitReply) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
-type replyDroppingConn struct {
-	net.Conn
-
-	fault *lostCommitReply
-}
-
-func (c *replyDroppingConn) Read(buf []byte) (int, error) {
-	n, err := c.Conn.Read(buf)
-	if n > 0 && c.fault.armed.Swap(false) {
-		return 0, io.ErrUnexpectedEOF
-	}
-
-	return n, err
-}
-
-func TestAppendRetriesCommittedExchangeAfterLosingCommitReply(t *testing.T) {
+func TestAppendReportsUnknownOutcomeWhenCommitFailsAndRetryAppliesOnce(t *testing.T) {
 	r := newTestRepository(t)
-	cfg := r.pool.Config()
-	fault := new(lostCommitReply)
+	execTestSQL(t, r, `CREATE TABLE commit_probe_parent (id INTEGER PRIMARY KEY)`)
+	execTestSQL(t, r, `CREATE TABLE commit_probe (parent_id INTEGER REFERENCES commit_probe_parent (id) DEFERRABLE INITIALLY DEFERRED)`)
+	execTestSQL(t, r, `CREATE TRIGGER commit_probe_on_append AFTER INSERT ON session_context_items WHEN NEW.part = 'recent'
+BEGIN
+	INSERT INTO commit_probe (parent_id) VALUES (1);
+END`)
 
-	cfg.ConnConfig.Tracer = fault
+	p := AppendParams{SID: testSID, RoomID: appendTestRoomID, UserID: appendTestUserID, TTLSeconds: 120, IdempotencyKey: "commit-fails"}
+	if err := r.AppendExchange(t.Context(), p); !errors.Is(err, statedb.ErrCommitUnknown) {
+		t.Fatalf("AppendExchange() with a failing COMMIT = %v, want commit outcome unknown", err)
+	}
 
-	dial := cfg.ConnConfig.DialFunc
+	failed := mustLoadSnapshot(t, r, testSID, "failed commit")
+	assertRecentLen(t, &failed, 0)
 
-	cfg.ConnConfig.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
-		conn, err := dial(ctx, network, address)
-		if err != nil {
-			return nil, err
+	execTestSQL(t, r, `DROP TRIGGER commit_probe_on_append`)
+
+	for range 2 {
+		if err := r.AppendExchange(t.Context(), p); err != nil {
+			t.Fatal(err)
 		}
-
-		return &replyDroppingConn{Conn: conn, fault: fault}, nil
-	}
-
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	p := AppendParams{SID: testSID, RoomID: appendTestRoomID, UserID: appendTestUserID, TTLSeconds: 120, IdempotencyKey: "lost-commit"}
-	if err := NewRepository(pool, nil, 0).AppendExchange(t.Context(), p); !errors.Is(err, pgwrite.ErrCommitUnknown) {
-		t.Fatalf("lost COMMIT reply: %v", err)
-	}
-
-	before := mustLoadSnapshot(t, r, testSID, "committed before lost response")
-	assertRecentLen(t, &before, 2)
-
-	if err := r.AppendExchange(t.Context(), p); err != nil {
-		t.Fatal(err)
 	}
 
 	after := mustLoadSnapshot(t, r, testSID, "retry")

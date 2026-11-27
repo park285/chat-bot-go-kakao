@@ -4,17 +4,17 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -153,9 +153,7 @@ func TestRepositoryRetryDeadAndLeaseRecovery(t *testing.T) {
 	assertInboxStatusCount(t, db, "dead", 1)
 	assertInboxPayloadRedacted(t, db, "dead")
 
-	if _, execErr := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET lease_until = NOW() - INTERVAL '1 hour' WHERE id = $1`, items.Items[1].ID); execErr != nil {
-		t.Fatalf("age processing claim: %v", execErr)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET lease_until = ?1 WHERE id = ?2`, msAgo(time.Hour), items.Items[1].ID)
 
 	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now(), 3, 1000)
 	if err != nil || recovery != (RecoveryResult{Retried: 1}) {
@@ -241,9 +239,7 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 		t.Fatalf("Admit() error = %v", err)
 	}
 
-	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET created_at = NOW() - INTERVAL '2 minutes'`); err != nil {
-		t.Fatalf("age inbox row: %v", err)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET created_at = ?1`, msAgo(2*time.Minute))
 
 	marked, err := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Minute), 1000)
 	if err != nil || marked != (RecoveryResult{Stale: 1}) {
@@ -254,47 +250,33 @@ func TestRepositoryBacklogAndStaleTransitions(t *testing.T) {
 	assertInboxPayloadRedacted(t, db, "stale")
 }
 
-func TestRepositoryRecoveryIsBoundedSkipsLocksAndConverges(t *testing.T) {
+func TestRepositoryRecoveryIsBoundedAndConverges(t *testing.T) {
 	t.Parallel()
 
 	repo, db := newTestRepository(t)
 	now := time.Now().UTC()
 
-	if _, err := db.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
+		WITH RECURSIVE series(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM series WHERE value < 3)
 		INSERT INTO iris_webhook_inbox (
-			scope, message_id, ordering_key, payload, status, attempts, claim_token, lease_until, created_at, updated_at
+			scope, message_id, ordering_key, payload, status, attempts, claim_token, lease_until, available_at, created_at, updated_at
 		)
 		SELECT
 			'chatbotgo', 'recover-' || value, 'recover-order-' || value,
-			'{}'::jsonb, 'processing', 1, 'token', $1::timestamptz - (value * INTERVAL '1 second'), $2, $2
-		FROM generate_series(1, 3) AS value
-	`, now.Add(-time.Hour), now); err != nil {
-		t.Fatalf("insert recovery rows: %v", err)
-	}
+			'{}', 'processing', 1, 'token', ?1 - value * 1000, ?2, ?2, ?2
+		FROM series
+	`, now.Add(-time.Hour).UnixMilli(), now.UnixMilli())
 
 	seedInboxTestMetadata(t, db)
 
-	recoveryLock, err := db.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin recovery lock: %v", err)
-	}
-
-	if _, lockErr := recoveryLock.Exec(t.Context(), `SELECT id FROM iris_webhook_inbox WHERE message_id = 'recover-3' FOR UPDATE`); lockErr != nil {
-		t.Fatalf("lock oldest recovery row: %v", lockErr)
-	}
-
 	recovery, err := repo.RecoverExpiredClaims(t.Context(), now, 3, 2)
 	if err != nil || recovery != (RecoveryResult{Retried: 2}) {
-		t.Fatalf("locked RecoverExpiredClaims() = %#v, %v, want two unlocked rows", recovery, err)
-	}
-
-	if commitErr := recoveryLock.Commit(t.Context()); commitErr != nil {
-		t.Fatalf("commit recovery lock: %v", commitErr)
+		t.Fatalf("first RecoverExpiredClaims() = %#v, %v, want the bounded batch", recovery, err)
 	}
 
 	recovery, err = repo.RecoverExpiredClaims(t.Context(), now, 3, 2)
 	if err != nil || recovery != (RecoveryResult{Retried: 1}) {
-		t.Fatalf("second RecoverExpiredClaims() = %#v, %v, want locked remainder", recovery, err)
+		t.Fatalf("second RecoverExpiredClaims() = %#v, %v, want the remainder", recovery, err)
 	}
 
 	recovery, err = repo.RecoverExpiredClaims(t.Context(), now, 3, 2)
@@ -303,55 +285,29 @@ func TestRepositoryRecoveryIsBoundedSkipsLocksAndConverges(t *testing.T) {
 	}
 }
 
-func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
+func TestRepositoryStaleSweepIsBoundedAndConverges(t *testing.T) {
 	t.Parallel()
 
 	repo, db := newTestRepository(t)
 	now := time.Now().UTC()
 
-	if _, insertErr := db.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
+		WITH RECURSIVE series(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM series WHERE value < 12)
 		INSERT INTO iris_webhook_inbox (
-			scope, message_id, ordering_key, payload, status, created_at, updated_at
+			scope, message_id, ordering_key, payload, status, available_at, created_at, updated_at
 		)
 		SELECT
 			'chatbotgo', 'stale-' || value, 'stale-order-' || value,
-			'{}'::jsonb, 'pending',
-			$1::timestamptz + (value * INTERVAL '1 second'), $1
-		FROM generate_series(1, 12) AS value
-	`, now.Add(-3*time.Hour)); insertErr != nil {
-		t.Fatalf("insert stale rows: %v", insertErr)
-	}
+			'{}', 'pending', ?1, ?1 + value * 1000, ?1
+		FROM series
+	`, now.Add(-3*time.Hour).UnixMilli())
 
 	seedInboxTestMetadata(t, db)
-
-	staleLock, err := db.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin stale lock: %v", err)
-	}
-
-	if _, lockErr := staleLock.Exec(t.Context(), `
-		SELECT id
-		FROM iris_webhook_inbox
-		WHERE message_id LIKE 'stale-%'
-		ORDER BY created_at, id
-		LIMIT 5
-		FOR UPDATE`); lockErr != nil {
-		t.Fatalf("lock more than twice the stale batch size: %v", lockErr)
-	}
-
-	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
-	if err != nil || marked != (RecoveryResult{}) {
-		t.Fatalf("locked MarkStaleBefore() = %+v, %v, want bounded preselection underfill", marked, err)
-	}
-
-	if commitErr := staleLock.Commit(t.Context()); commitErr != nil {
-		t.Fatalf("commit stale lock: %v", commitErr)
-	}
 
 	var swept int64
 
 	for range 6 {
-		marked, err = repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
+		marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
 		if err != nil || marked.Stale < 1 || marked.Stale > 2 || marked.count() != marked.Stale {
 			t.Fatalf("repeat MarkStaleBefore() = %+v, %v, want bounded progress", marked, err)
 		}
@@ -360,56 +316,43 @@ func TestRepositoryStaleSweepIsBoundedSkipsLocksAndConverges(t *testing.T) {
 	}
 
 	if swept != 12 {
-		t.Fatalf("repeat stale sweep rows = %d, want all 12 remaining rows", swept)
+		t.Fatalf("repeat stale sweep rows = %d, want all 12 rows", swept)
 	}
 
-	marked, err = repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
+	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 2)
 	if err != nil || marked != (RecoveryResult{}) {
 		t.Fatalf("converged MarkStaleBefore() = %+v, %v, want empty", marked, err)
 	}
 }
 
-func TestRepositoryStaleSweepRechecksConcurrentStatusTransition(t *testing.T) {
+func TestRepositoryStaleSweepKeepsRowClaimedBeforeSweep(t *testing.T) {
 	t.Parallel()
 
 	repo, db := newTestRepository(t)
 	now := time.Now().UTC()
 
-	if _, err := db.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		INSERT INTO iris_webhook_inbox (
-			scope, message_id, ordering_key, payload, status, attempts, created_at, updated_at
-		) VALUES ('chatbotgo', 'transitioning', 'transitioning-order', '{}'::jsonb, 'pending', 1, $1, $1)
-	`, now.Add(-time.Hour)); err != nil {
-		t.Fatalf("insert transitioning row: %v", err)
-	}
+			scope, message_id, ordering_key, payload, status, attempts, available_at, created_at, updated_at
+		) VALUES ('chatbotgo', 'transitioning', 'transitioning-order', '{}', 'pending', 1, ?1, ?1, ?1)
+	`, now.Add(-time.Hour).UnixMilli())
 
 	seedInboxTestMetadata(t, db)
 
-	transition, err := db.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin concurrent transition: %v", err)
-	}
-
-	if _, updateErr := transition.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		UPDATE iris_webhook_inbox
-		SET status = 'processing', claim_token = 'concurrent-token', lease_until = $1, updated_at = $1
+		SET status = 'processing', claim_token = 'concurrent-token', lease_until = ?1, updated_at = ?1
 		WHERE message_id = 'transitioning'
-	`, now); updateErr != nil {
-		t.Fatalf("move candidate to processing while locked: %v", updateErr)
-	}
+	`, now.UnixMilli())
 
 	marked, err := repo.MarkStaleBefore(t.Context(), now.Add(-time.Minute), 1)
 	if err != nil || marked != (RecoveryResult{}) {
-		t.Fatalf("MarkStaleBefore() during concurrent transition = %+v, %v, want no overwrite", marked, err)
-	}
-
-	if commitErr := transition.Commit(t.Context()); commitErr != nil {
-		t.Fatalf("commit concurrent transition: %v", commitErr)
+		t.Fatalf("MarkStaleBefore() after claim = %+v, %v, want no overwrite", marked, err)
 	}
 
 	var status string
 
-	if err := db.QueryRow(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE message_id = 'transitioning'`).Scan(&status); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE message_id = 'transitioning'`).Scan(&status); err != nil {
 		t.Fatalf("read transitioned status: %v", err)
 	}
 
@@ -424,14 +367,12 @@ func TestRepositoryStaleSweepSelectsGlobalOldestAcrossStatuses(t *testing.T) {
 	repo, db := newTestRepository(t)
 	now := time.Now().UTC()
 
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, created_at, updated_at)
+	statedbtest.Exec(t, db, `
+		INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, available_at, created_at, updated_at)
 		VALUES
-			('chatbotgo', 'old-retry', 'old-retry-order', '{}'::jsonb, 'pending', $1, $1),
-			('chatbotgo', 'newer-pending', 'newer-pending-order', '{}'::jsonb, 'pending', $2, $2)
-	`, now.Add(-2*time.Hour), now.Add(-time.Hour)); err != nil {
-		t.Fatalf("insert cross-status stale rows: %v", err)
-	}
+			('chatbotgo', 'old-retry', 'old-retry-order', '{}', 'pending', ?1, ?1, ?1),
+			('chatbotgo', 'newer-pending', 'newer-pending-order', '{}', 'pending', ?2, ?2, ?2)
+	`, now.Add(-2*time.Hour).UnixMilli(), now.Add(-time.Hour).UnixMilli())
 
 	seedInboxTestMetadata(t, db)
 
@@ -442,7 +383,7 @@ func TestRepositoryStaleSweepSelectsGlobalOldestAcrossStatuses(t *testing.T) {
 
 	var retryStatus, pendingStatus string
 
-	if err := db.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT
 			max(status) FILTER (WHERE message_id = 'old-retry'),
 			max(status) FILTER (WHERE message_id = 'newer-pending')
@@ -456,30 +397,18 @@ func TestRepositoryStaleSweepSelectsGlobalOldestAcrossStatuses(t *testing.T) {
 	}
 }
 
-func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, *pgxpool.Pool) {
+func newTestRepository(t *testing.T, options ...RepositoryOption) (*Repository, *statedb.DB) {
 	t.Helper()
 
 	return newTestRepositoryWithPolicy(t, testInboxPolicy, options...)
 }
 
-func newTestRepositoryWithPolicy(t *testing.T, policy InboxPolicy, options ...RepositoryOption) (*Repository, *pgxpool.Pool) {
+func newTestRepositoryWithPolicy(t *testing.T, policy InboxPolicy, options ...RepositoryOption) (*Repository, *statedb.DB) {
 	t.Helper()
 
-	dsn := dbtest.RequireDSN(t)
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+	db := statedbtest.Open(t)
 
-	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
-		t.Fatalf("dbmigrate.Apply() error = %v", err)
-	}
-
-	pool, err := pgxpool.New(t.Context(), tempDSN)
-	if err != nil {
-		t.Fatalf("pgxpool.New() error = %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	repository, err := NewRepository(pool, policy, quota.InboxDrawReconciler{}, options...)
+	repository, err := NewRepository(db, policy, quota.InboxDrawReconciler{}, options...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,12 +416,16 @@ func newTestRepositoryWithPolicy(t *testing.T, policy InboxPolicy, options ...Re
 	return repository, db
 }
 
-func assertInboxStatusCount(t *testing.T, db *pgxpool.Pool, status string, want int) {
+func msAgo(d time.Duration) int64 {
+	return time.Now().Add(-d).UnixMilli()
+}
+
+func assertInboxStatusCount(t *testing.T, db *statedb.DB, status string, want int) {
 	t.Helper()
 
 	var got int
 
-	if err := db.QueryRow(t.Context(), `SELECT COUNT(*) FROM iris_webhook_inbox inbox JOIN chatbot_webhook_inbox_metadata meta ON meta.inbox_id = inbox.id WHERE `+inboxLogicalStatus+` = $1`, status).Scan(&got); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT COUNT(*) FROM iris_webhook_inbox inbox JOIN chatbot_webhook_inbox_metadata meta ON meta.inbox_id = inbox.id WHERE `+inboxLogicalStatus+` = ?1`, status).Scan(&got); err != nil {
 		t.Fatalf("query status %s: %v", status, err)
 	}
 
@@ -501,12 +434,12 @@ func assertInboxStatusCount(t *testing.T, db *pgxpool.Pool, status string, want 
 	}
 }
 
-func assertInboxPayloadRedacted(t *testing.T, db *pgxpool.Pool, status string) {
+func assertInboxPayloadRedacted(t *testing.T, db *statedb.DB, status string) {
 	t.Helper()
 
 	var payload string
 
-	if err := db.QueryRow(t.Context(), `SELECT payload::text FROM iris_webhook_inbox inbox JOIN chatbot_webhook_inbox_metadata meta ON meta.inbox_id = inbox.id WHERE `+inboxLogicalStatus+` = $1 LIMIT 1`, status).Scan(&payload); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT payload FROM iris_webhook_inbox inbox JOIN chatbot_webhook_inbox_metadata meta ON meta.inbox_id = inbox.id WHERE `+inboxLogicalStatus+` = ?1 LIMIT 1`, status).Scan(&payload); err != nil {
 		t.Fatalf("query payload for status %s: %v", status, err)
 	}
 
@@ -521,33 +454,93 @@ WHEN inbox.status = 'manual_review' THEN 'dead'
 WHEN inbox.status = 'pending' AND meta.retry_scheduled THEN 'retry'
 ELSE inbox.status END`
 
-func seedInboxTestMetadata(t *testing.T, db *pgxpool.Pool) {
+func seedInboxTestMetadata(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO chatbot_webhook_inbox_metadata (inbox_id)
- SELECT id FROM iris_webhook_inbox WHERE id NOT IN (SELECT inbox_id FROM chatbot_webhook_inbox_metadata)`); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `INSERT INTO chatbot_webhook_inbox_metadata (inbox_id)
+ SELECT id FROM iris_webhook_inbox WHERE id NOT IN (SELECT inbox_id FROM chatbot_webhook_inbox_metadata)`)
 }
 
-func seedSnapshotActiveRows(t *testing.T, db *pgxpool.Pool) {
+func seedSnapshotActiveRows(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO iris_webhook_inbox
- (scope, message_id, ordering_key, payload, status, claim_token, lease_until, terminal_at, terminal_reason)
+	now := time.Now().UnixMilli()
+
+	statedbtest.Exec(t, db, `INSERT INTO iris_webhook_inbox
+ (scope, message_id, ordering_key, payload, status, claim_token, lease_until, terminal_at, terminal_reason, available_at, created_at, updated_at)
  VALUES
- ('chatbotgo','active-pending','room:active','{}','pending',NULL,NULL,NULL,NULL),
- ('chatbotgo','active-retry','room:active','{}','pending',NULL,NULL,NULL,NULL),
- ('chatbotgo','active-processing','room:active','{}','processing','token',now()+interval '1 minute',NULL,NULL),
- ('chatbotgo','active-dead','room:active','{}','manual_review',NULL,NULL,now(),'fixture failure')`); err != nil {
-		t.Fatal(err)
-	}
+ ('chatbotgo','active-pending','room:active','{}','pending',NULL,NULL,NULL,NULL,?1,?1,?1),
+ ('chatbotgo','active-retry','room:active','{}','pending',NULL,NULL,NULL,NULL,?1,?1,?1),
+ ('chatbotgo','active-processing','room:active','{}','processing','token',?2,NULL,NULL,?1,?1,?1),
+ ('chatbotgo','active-dead','room:active','{}','manual_review',NULL,NULL,?1,'fixture failure',?1,?1,?1)`, now, now+time.Minute.Milliseconds())
 
 	seedInboxTestMetadata(t, db)
 
-	if _, err := db.Exec(t.Context(), `UPDATE chatbot_webhook_inbox_metadata SET retry_scheduled = true
- WHERE inbox_id = (SELECT id FROM iris_webhook_inbox WHERE message_id = 'active-retry');
- ANALYZE chatbot_webhook_inbox_metadata`); err != nil {
-		t.Fatal(err)
+	statedbtest.Exec(t, db, `UPDATE chatbot_webhook_inbox_metadata SET retry_scheduled = 1
+ WHERE inbox_id = (SELECT id FROM iris_webhook_inbox WHERE message_id = 'active-retry')`)
+}
+
+func querySnapshot(t *testing.T, db *statedb.DB, query string, args ...any) string {
+	t.Helper()
+
+	return maskedSnapshot(t, db, nil, query, args...)
+}
+
+func maskedSnapshot(t *testing.T, db *statedb.DB, mask func(map[string]any) []string, query string, args ...any) string {
+	t.Helper()
+
+	rows, err := db.Reader().QueryContext(t.Context(), query, args...)
+	if err != nil {
+		t.Fatalf("snapshot query: %v", err)
 	}
+	defer rows.Close()
+
+	columns, err := rows.Columns()
+	if err != nil {
+		t.Fatalf("snapshot columns: %v", err)
+	}
+
+	var snapshot strings.Builder
+
+	for rows.Next() {
+		values := make([]any, len(columns))
+		targets := make([]any, len(columns))
+
+		for i := range values {
+			targets[i] = &values[i]
+		}
+
+		if err := rows.Scan(targets...); err != nil {
+			t.Fatalf("snapshot scan: %v", err)
+		}
+
+		var masked []string
+
+		if mask != nil {
+			named := make(map[string]any, len(columns))
+			for i, column := range columns {
+				named[column] = values[i]
+			}
+
+			masked = mask(named)
+		}
+
+		for i, column := range columns {
+			if slices.Contains(masked, column) {
+				fmt.Fprintf(&snapshot, "%s=masked;", column)
+
+				continue
+			}
+
+			fmt.Fprintf(&snapshot, "%s=%#v;", column, values[i])
+		}
+
+		snapshot.WriteByte('\n')
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatalf("snapshot rows: %v", err)
+	}
+
+	return snapshot.String()
 }

@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/park285/iris-client-go/v6/webhook"
-	"github.com/park285/shared-go/postgres/pgxdb"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 type AdmissionRecorder struct {
@@ -43,7 +41,7 @@ func NewAdmissionRecorder(policy Policy, metrics AdmissionMetrics) (*AdmissionRe
 
 func (recorder *AdmissionRecorder) RecordAdmission(
 	ctx context.Context,
-	tx pgx.Tx,
+	tx *statedb.Tx,
 	message *webhook.Message,
 	admittedAt time.Time,
 ) (func(), error) {
@@ -94,24 +92,14 @@ func (recorder *AdmissionRecorder) RecordAdmission(
 
 func (recorder *AdmissionRecorder) runAdmissionStatements(
 	ctx context.Context,
-	tx pgx.Tx,
+	tx *statedb.Tx,
 	input normalizedAdmission,
 	admittedAt time.Time,
 	returnEligible bool,
 	observation *admissionObservation,
-) (returned returnWindow, err error) {
-	lockKeys := recorder.admissionLockKeys(input, returnEligible)
-	captureTargets := recorder.captureTargets(input, observation)
-	cutoff := admittedAt.Add(-recorder.policy.recentWindow)
-
-	batch := &pgx.Batch{}
-
-	for _, lockKey := range lockKeys {
-		pgxdb.Queue(batch, advisoryLockSQL, lockKey)
-	}
-
-	for _, targetUserID := range captureTargets {
-		pgxdb.Queue(batch,
+) (returnWindow, error) {
+	for _, targetUserID := range recorder.captureTargets(input, observation) {
+		result, err := tx.ExecContext(ctx,
 			captureItemSQL,
 			input.roomID,
 			targetUserID,
@@ -120,84 +108,101 @@ func (recorder *AdmissionRecorder) runAdmissionStatements(
 			input.sourceThreadID,
 			input.senderUserID,
 			input.senderName,
-			admittedAt,
+			admittedAt.UnixMilli(),
+			tx.NowMS(),
 		)
-	}
-
-	if returnEligible {
-		pgxdb.Queue(batch, ignoreExpiredSQL, input.roomID, input.senderUserID, admittedAt.Add(-recorder.policy.retention), admittedAt)
-		pgxdb.Queue(batch, ignoreRecentSQL, input.roomID, input.senderUserID, cutoff, admittedAt)
-		pgxdb.Queue(batch, selectDueUnlessActiveSQL, input.roomID, input.senderUserID, cutoff, recorder.policy.claimLimit)
-	}
-
-	if batch.Len() == 0 {
-		return returnWindow{}, nil
-	}
-
-	results := tx.SendBatch(ctx, batch)
-
-	defer func() {
-		if closeErr := results.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("close mention inbox admission batch: %w", closeErr)
-		}
-	}()
-
-	if err := readCaptureResults(results, len(lockKeys), len(captureTargets), observation); err != nil {
-		return returnWindow{}, err
-	}
-
-	if !returnEligible {
-		return returnWindow{}, nil
-	}
-
-	return readReturnWindow(results, cutoff)
-}
-
-func readCaptureResults(results pgx.BatchResults, lockCount, captureCount int, observation *admissionObservation) error {
-	for range lockCount {
-		if _, err := results.Exec(); err != nil {
-			return fmt.Errorf("lock mention inbox admission scopes: lock mention inbox admission scope: %w", err)
-		}
-	}
-
-	for range captureCount {
-		commandTag, err := results.Exec()
 		if err != nil {
-			return fmt.Errorf("capture mention inbox admission: capture mention inbox item: %w", err)
+			return returnWindow{}, fmt.Errorf("capture mention inbox admission: capture mention inbox item: %w", err)
 		}
 
-		if commandTag.RowsAffected() == 1 {
+		stored, err := result.RowsAffected()
+		if err != nil {
+			return returnWindow{}, fmt.Errorf("capture mention inbox admission: count captured item: %w", err)
+		}
+
+		if stored == 1 {
 			observation.stored++
 		} else {
 			observation.duplicate++
 		}
 	}
 
-	return nil
+	if !returnEligible {
+		return returnWindow{}, nil
+	}
+
+	return recorder.readReturnWindow(ctx, tx, input, admittedAt)
 }
 
-func readReturnWindow(results pgx.BatchResults, cutoff time.Time) (returnWindow, error) {
-	expiredTag, err := results.Exec()
+func (recorder *AdmissionRecorder) readReturnWindow(ctx context.Context, tx *statedb.Tx, input normalizedAdmission, admittedAt time.Time) (returnWindow, error) {
+	returned := returnWindow{cutoff: admittedAt.Add(-recorder.policy.recentWindow)}
+
+	expired, err := execCount(ctx, tx, ignoreExpiredSQL, input.roomID, input.senderUserID, admittedAt.Add(-recorder.policy.retention).UnixMilli(), admittedAt.UnixMilli())
 	if err != nil {
 		return returnWindow{}, fmt.Errorf("resolve mention inbox return: resolve mention inbox return window: expire pending items: %w", err)
 	}
 
-	recentTag, err := results.Exec()
+	recent, err := execCount(ctx, tx, ignoreRecentSQL, input.roomID, input.senderUserID, returned.cutoff.UnixMilli(), admittedAt.UnixMilli())
 	if err != nil {
 		return returnWindow{}, fmt.Errorf("resolve mention inbox return: resolve mention inbox return window: ignore recent items: %w", err)
 	}
 
-	returned := returnWindow{
-		cutoff:  cutoff,
-		expired: int(expiredTag.RowsAffected()),
-		recent:  int(recentTag.RowsAffected()),
+	returned.expired, returned.recent = int(expired), int(recent)
+
+	if err = tx.QueryRowContext(ctx, hasActiveClaimSQL, input.roomID, input.senderUserID).Scan(&returned.activeClaim); err != nil {
+		return returnWindow{}, fmt.Errorf("resolve mention inbox return: read active mention digest claim: %w", err)
 	}
 
-	if err := results.QueryRow().Scan(&returned.activeClaim, &returned.dueItemIDs); err != nil {
+	if returned.activeClaim {
+		return returned, nil
+	}
+
+	returned.dueItemIDs, err = selectDueItemIDs(ctx, tx, input, returned.cutoff, recorder.policy.claimLimit)
+	if err != nil {
 		return returnWindow{}, fmt.Errorf("resolve mention inbox return: select due mention inbox items: %w", err)
 	}
 
 	return returned, nil
+}
+
+func selectDueItemIDs(ctx context.Context, tx *statedb.Tx, input normalizedAdmission, cutoff time.Time, limit int) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, selectDueSQL, input.roomID, input.senderUserID, cutoff.UnixMilli(), limit)
+	if err != nil {
+		return nil, fmt.Errorf("query: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []int64
+
+	for rows.Next() {
+		var id int64
+
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan: %w", err)
+		}
+
+		ids = append(ids, id)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate: %w", err)
+	}
+
+	return ids, nil
+}
+
+func execCount(ctx context.Context, tx *statedb.Tx, statement string, args ...any) (int64, error) {
+	result, err := tx.ExecContext(ctx, statement, args...)
+	if err != nil {
+		return 0, fmt.Errorf("exec: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count affected rows: %w", err)
+	}
+
+	return affected, nil
 }
 
 func (recorder *AdmissionRecorder) skipAdmission(input normalizedAdmission, observation *admissionObservation) bool {
@@ -213,29 +218,6 @@ func (recorder *AdmissionRecorder) returnBlockedByPolicy(input normalizedAdmissi
 	return recorder.policy.access.BlockedScope(input.roomID, input.senderUserID) == PolicyScopeUser &&
 		!recorder.policy.bannedUser(input.senderUserID) && input.validThread &&
 		!isSystemProfileEvent(input.typeName, input.eventPayload)
-}
-
-func (recorder *AdmissionRecorder) admissionLockKeys(input normalizedAdmission, returnEligible bool) []string {
-	targets := make(map[string]struct{}, len(input.mentions)+1)
-	for _, target := range input.mentions {
-		targetUserID := strings.TrimSpace(target.UserID)
-		if targetUserID == "" || targetUserID == input.senderUserID || !recorder.policy.access.Allows(input.roomID, targetUserID) || recorder.policy.bannedUser(targetUserID) {
-			continue
-		}
-
-		targets[targetUserID] = struct{}{}
-	}
-
-	if returnEligible {
-		targets[input.senderUserID] = struct{}{}
-	}
-
-	lockKeys := make([]string, 0, len(targets))
-	for _, targetUserID := range slices.Sorted(maps.Keys(targets)) {
-		lockKeys = append(lockKeys, input.roomID+"\x1f"+targetUserID)
-	}
-
-	return lockKeys
 }
 
 func (recorder *AdmissionRecorder) captureTargets(input normalizedAdmission, observation *admissionObservation) []string {

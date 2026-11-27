@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var errClaimAlreadyRecorded = errors.New("mention digest claim already recorded")
@@ -22,7 +21,7 @@ type returnWindow struct {
 
 func resolveReturn(
 	ctx context.Context,
-	tx pgx.Tx,
+	tx *statedb.Tx,
 	input normalizedAdmission,
 	returnedAt time.Time,
 	returned returnWindow,
@@ -60,7 +59,7 @@ func resolveReturn(
 
 func createClaim(
 	ctx context.Context,
-	tx pgx.Tx,
+	tx *statedb.Tx,
 	input normalizedAdmission,
 	cutoff,
 	returnedAt time.Time,
@@ -68,14 +67,14 @@ func createClaim(
 ) error {
 	var dueCount int
 
-	countErr := pgxdb.QueryRow(ctx, tx, countDueSQL, input.roomID, input.senderUserID, cutoff).Scan(&dueCount)
+	countErr := tx.QueryRowContext(ctx, countDueSQL, input.roomID, input.senderUserID, cutoff.UnixMilli()).Scan(&dueCount)
 	if countErr != nil {
 		return fmt.Errorf("count due items: %w", countErr)
 	}
 
 	claimID := ClaimID(input.roomID, input.senderUserID, input.sourceMessage)
 
-	insertTag, insertErr := pgxdb.Exec(
+	inserted, insertErr := execCount(
 		ctx, tx,
 		insertClaimSQL,
 		claimID,
@@ -84,24 +83,30 @@ func createClaim(
 		input.sourceMessage,
 		input.replyThreadID,
 		2,
-		returnedAt,
+		returnedAt.UnixMilli(),
 		max(dueCount-len(itemIDs), 0),
+		tx.NowMS(),
 	)
 	if insertErr != nil {
 		return fmt.Errorf("insert claim: %w", insertErr)
 	}
 
-	if insertTag.RowsAffected() == 0 {
+	if inserted == 0 {
 		return errClaimAlreadyRecorded
 	}
 
-	claimedTag, claimErr := pgxdb.Exec(ctx, tx, claimItemsSQL, claimID, itemIDs, returnedAt)
+	encodedIDs, encodeErr := statedb.JSONList(itemIDs)
+	if encodeErr != nil {
+		return fmt.Errorf("claim items: %w", encodeErr)
+	}
+
+	claimed, claimErr := execCount(ctx, tx, claimItemsSQL, claimID, encodedIDs, returnedAt.UnixMilli())
 	if claimErr != nil {
 		return fmt.Errorf("claim items: %w", claimErr)
 	}
 
-	if claimedTag.RowsAffected() != int64(len(itemIDs)) {
-		return fmt.Errorf("claim items: updated %d of %d rows", claimedTag.RowsAffected(), len(itemIDs))
+	if claimed != int64(len(itemIDs)) {
+		return fmt.Errorf("claim items: updated %d of %d rows", claimed, len(itemIDs))
 	}
 
 	return nil

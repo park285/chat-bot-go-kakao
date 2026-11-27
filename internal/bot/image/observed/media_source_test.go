@@ -8,11 +8,11 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestObservedStoreWritesCapabilitySource(t *testing.T) {
-	store := NewPostgresStore(migrateddb.New(t), TTL)
+	store := NewStateStore(statedbtest.Open(t), TTL)
 	now := time.Date(2026, time.August, 13, 0, 0, 0, 0, time.UTC)
 
 	store.SetNow(func() time.Time { return now })

@@ -1,12 +1,14 @@
 # 웹훅 수신 확인과 같은 파티션의 처리권
 
-**결과:** 같은 실행 파티션의 두 메시지에 대해 영속 수락, 메타데이터, HTTP 응답, 처리권 단일성 네 불변식이 모두 통과했다. DB 수락 시각이 역행해도 먼저 수락한 행이 `processing`이면 후속 행은 처리권을 얻지 못한다.
+**결과:** 같은 실행 파티션의 두 메시지에 대해 네 불변식이 모두 통과했다. 네 불변식은 영속 수락, 메타데이터, HTTP 응답, 처리권 단일성이다. DB 수락 시각이 역행해도, 먼저 수락한 행이 `processing`이면 후속 행은 처리권을 얻지 못한다.
 
 동기화 커밋: 5179c5e36dec6077164c3619ce41a2bcf34a9ce8
 
-검사 대상은 `shared-go/postgres` `v1.0.4`의 [Inbox 수락 순서](https://github.com/park285/shared-go/blob/postgres/v1.0.4/README.md#inbox-수락-순서)와 `iris-client-go/v6` `v6.0.0`이다. `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 실행 파티션을 정의한다.
+SQLite 이전을 반영한 모델과 이 기록은 아직 커밋되지 않았다. 그래서 위 동기화 커밋은 PostgreSQL 구현 시점의 값으로 남아 있다. 이전을 커밋한 뒤 아래 검사를 그 커밋에서 다시 확인하고 값을 옮긴다.
 
-13.0.0의 `0055` 기준선은 inbox 시퀀스 기본값, `(scope, message_id)` 유일성, 메타데이터 PK·FK와 미종단 선두 인덱스를 유지합니다. Valkey 어댑터 분리는 모델 진입 전의 변경입니다. 모델·설정·메타데이터 INSERT와 수락·처리권 SQL이 동일하여 아래 음성 대조 결과는 기존 기록을 재사용했습니다. 마이그레이션 러너와 nonce 구현을 이 모델로 검증한 것은 아닙니다. `v1.0.4`와 #204는 같은 SQL을 `pgxdb.Statement`로 실행하도록 옮겼고, 렌더한 선점·준비 SQL은 `v1.0.3`과 바이트 단위로 같습니다. 이 동기화에서 정상 모델은 31,087개 생성·12,190개 고유로 통과했고, `Older`를 `(insertedAt, rowID)` 비교로 되돌린 복사본은 `OneProcessingPerPartition` 위반(종료 12)으로 실패했습니다.
+검사 대상은 두 가지다. 하나는 `shared-go/sqlite` `v1.0.0`(아직 태그 전이며 작업 공간 형제 모듈로 검사)의 `sqlitedb` 단일 writer와 `sqlitestore` inbox SQL이고, 다른 하나는 `iris-client-go/v6` `v6.1.0`이다. 실행 파티션은 `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 정의한다.
+
+상태 DB는 `internal/storage/statedb/migrations/0001_baseline.sql`의 `iris_webhook_inbox`(`id INTEGER PRIMARY KEY AUTOINCREMENT`, `UNIQUE (scope, message_id)`)와 `chatbot_webhook_inbox_metadata`를 쓴다. 쓰기는 모두 `sqlitedb`의 단일 writer 연결에서 `BEGIN IMMEDIATE` 트랜잭션으로 실행된다. 그래서 수락 트랜잭션이 열려 있는 동안에는 다른 수락, claim, 성공 정산이 실행되지 않는다. 모델은 이를 `HoldingWriter = {}` 가드로 나타낸다. 마이그레이션 러너와 nonce 구현은 이 모델로 검증하지 않았다.
 
 ## 실행
 
@@ -16,57 +18,58 @@
 TLC_WORKERS=2 bash scripts/ci/verify-tools.sh formal
 ```
 
-고정 `tla2tools` 1.7.4(TLC 2.19), 작업자 2개로 생성 31,087개·고유 12,190개를 탐색했다. 깊이 22, 남은 상태 0개, 종료 0이다.
+고정 `tla2tools` 1.7.4(TLC 2.19)와 작업자 2개로 탐색했다. 생성 상태 29,599개, 고유 상태 12,190개, 깊이 22, 남은 상태 0개, 종료 코드 0이다. PostgreSQL 기준 모델은 claim과 성공 정산이 열린 수락 트랜잭션과 교차할 수 있어 상태 31,087개를 생성했다. 고유 상태 수는 같다.
 
 ## 규칙과 위반 시 피해
 
 | 규칙 | 보장하려는 내용과 피해 | 결과 |
 |---|---|---|
-| `AcknowledgedIsDurable` | 한 번이라도 200을 보낸 메시지는 보존 기간 안에서 재기동해도 커밋된 행이 남아야 하며, 아니면 발신자는 재시도를 멈췄는데 요청이 사라진다. | 통과 |
-| `VisibleRowsHaveMetadata` | 공개된 모든 inbox 행에는 같은 트랜잭션에서 작성한 메타데이터가 있어야 하며, 아니면 `requireClaimMetadata`가 정상 본문까지 처리기에 넘기지 못한다. | 통과 |
-| `AdmissionResponseMatchesResult` | 인증 후 수락·중복 수락은 200, 저장 실패·커밋 결과 불명은 503이어야 하며, 아니면 불필요한 재전송이나 유실이 생긴다. | 통과 |
-| `OneProcessingPerPartition` | 같은 실행 파티션에서 동시에 `processing`인 행은 최대 하나여야 하며, 아니면 선행 명령을 정산하기 전에 후속 명령도 처리권을 얻는다. | 통과 |
+| `AcknowledgedIsDurable` | 한 번이라도 200을 보낸 메시지는 보존 기간 안에서 재기동해도 커밋된 행이 남아야 한다. 아니면 발신자는 재시도를 멈췄는데 요청이 사라진다. | 통과 |
+| `VisibleRowsHaveMetadata` | 공개된 모든 inbox 행에는 같은 트랜잭션에서 작성한 메타데이터가 있어야 한다. 아니면 `requireClaimMetadata`가 정상 본문까지 처리기에 넘기지 못한다. | 통과 |
+| `AdmissionResponseMatchesResult` | 인증 후 수락과 중복 수락은 200, 저장 실패와 커밋 결과 불명은 503이어야 한다. 아니면 불필요한 재전송이나 유실이 생긴다. | 통과 |
+| `OneProcessingPerPartition` | 같은 실행 파티션에서 동시에 `processing`인 행은 최대 하나여야 한다. 아니면 선행 명령을 정산하기 전에 후속 명령도 처리권을 얻는다. | 통과 |
 
-HTTP 상태는 서버의 `WriteHeader` 호출이지 발신자가 응답을 읽었다는 뜻이 아니다. 커밋 성공 뒤 연결이 끊겨 503 또는 무응답이 되고 새 서명으로 다시 들어오는 경우도 허용한다.
+HTTP 상태는 서버의 `WriteHeader` 호출이지, 발신자가 응답을 읽었다는 뜻이 아니다. 커밋 성공 뒤 연결이 끊겨 503 또는 무응답이 되고, 같은 메시지가 새 서명으로 다시 들어오는 경우도 허용한다.
 
 ## 코드와 모델의 대응
 
-입구는 `internal/app/app_iris_webhook.go`의 `buildIrisDurableWebhookHandler`와 SDK `webhook/handler.go`의 `ServeHTTP`다. `acceptTransport`·`decodeAndValidate`·`reconcileMessageID` 뒤에서 시작한다. 키는 `internal/app/app_webhook_inbox.go`의 `buildWebhookInboxRuntime`이 주입한 `internal/bot/webhook_ordering.go:WebhookOrderingPartitionKey`, `internal/bot/types/execution_partition.go:OrderingPartitionKey` 및 `internal/storage/webhookinbox/repository.go`의 `StableMessageID`·`admissionRow`에 맞춘다. A와 B는 서로 다른 canonical ID, 같은 방·스레드·사용자·실행 lane이다. **방 전체에 FIFO를 요구하지 않는다.**
+입구는 `internal/app/app_iris_webhook.go`의 `buildIrisDurableWebhookHandler`와 SDK `webhook/handler.go`의 `ServeHTTP`다. `acceptTransport`·`decodeAndValidate`·`reconcileMessageID`를 지난 뒤에서 시작한다. 파티션 키는 `internal/app/app_webhook_inbox.go`의 `buildWebhookInboxRuntime`이 주입한 `internal/bot/webhook_ordering.go:WebhookOrderingPartitionKey`, `internal/bot/types/execution_partition.go:OrderingPartitionKey`, 그리고 `internal/storage/webhookinbox/repository.go`의 `StableMessageID`·`admissionRow`에 맞춘다. A와 B는 canonical ID가 서로 다르고 방·스레드·사용자·실행 lane은 같다. **방 전체에 FIFO를 요구하지 않는다.**
 
-아래 저장소 파일의 기준 경로는 `internal/storage/webhookinbox/`, 공통 SQL은 위 버전의 `shared-go/postgres/pgstore/queries/`다. 각 동작은 외부에 효과가 보이는 한 지점이다. 같은 goroutine의 그 사이 로깅·함수 반환 등은 상태를 바꾸지 않는다.
+아래 저장소 파일의 기준 경로는 `internal/storage/webhookinbox/`이고, 공통 SQL은 `shared-go/sqlite/sqlitestore/queries/`다. 각 동작은 외부에 효과가 보이는 한 지점이다. 같은 goroutine 안의 로깅이나 함수 반환처럼 그 사이에 일어나는 일은 상태를 바꾸지 않는다.
 
 | 동작 | 한 단계에 해당하는 소스 지점 |
 |---|---|
-| `AdmitInbox` | `repository.go:Repository.AdmitResult`가 **tx**로 `Store.Admit` → `admit_inbox.sql`을 실행한다. INSERT가 `(scope, ordering_key)`의 advisory xact lock을 얻은 CTE에서 읽으므로 `iris_webhook_inbox_id_seq`의 `nextval` 기본값으로 ID가 잠금 안에서 발급된다. 중복은 `ON CONFLICT ... DO NOTHING`이다. `phase=inserted`여도 타 트랜잭션에는 행이 없다. |
-| `InsertMetadata` | `queries/insert_metadata.sql` 문 하나가 현재 tx에 메타데이터를 넣는다. 조건부 `RecordAdmission`의 내부 자료는 관찰하지 않는다. 그 오류는 이후 rollback으로 나타난다. |
-| `Commit` | `AdmitResult`의 `tx.Commit`이 DB에서 확정되는 순간 inbox·메타데이터가 함께 보이고 잠금이 풀린다. 식별자의 유일성은 새 `scripts/migrations/0055_chatbotgo_baseline.sql`과 완료된 구 스키마에서 동일한 `uq_iris_webhook_inbox_identity UNIQUE (scope, message_id)`가 보장한다. |
-| `CommitResult` | 같은 `tx.Commit` 호출이 클라이언트에 돌려준 결과다. 서버 확정과 분리했다. 성공과 응답 소실(`AdmissionOutcomeUnknown`) 둘 다 가능하다. |
-| `Rollback` | 미확정 트랜잭션의 abort/rollback 완료다. 새 행의 준비 값은 사라진다. 중복 경로는 이미 존재하는 행을 그대로 두고 `pgxdb.RollbackDeferred` 뒤 `AdmissionDuplicate`를 돌려준다. |
-| `WriteHeader` | `runtime.go:Runtime.AdmitMessage`의 오류·`ErrAlreadyAdmitted` 매핑을 거친 SDK `Handler.ServeHTTP`의 `w.WriteHeader` 호출이다. `acknowledged`·`wrongResponse`는 결과를 관찰하는 이력이지 제품의 저장 필드가 아니다. |
-| `Redelivery` | 같은 canonical ID의 유효한 새 요청이 admission 경계에 도착한다. 발신자가 200을 못 읽었거나 503을 받아도 재도착할 수 있다. |
-| `ProcessLoss` / `StartProcess` | 각각 프로세스 소실과 새 프로세스 기동이다. 소실 자체가 DB를 지우지 않는다. 이미 보낸 COMMIT은 프로세스가 죽은 뒤에도 확정될 수 있고, 연결 종료로 미확정 tx가 abort될 수도 있다. 기동 시 이전 HTTP 결과는 쓰지 않는다. 기존 `processing`의 토큰은 새 프로세스 소유가 아니다. |
-| `ClaimBatch` | `runtime.go:Runtime.poll` → `pgstore.go:Repository.Claim` → `Store.ClaimBatch`의 `claim_inbox.sql` 한 문장이 `processing`을 확정한다. `inbox_heads.sql`이 같은 `(scope, ordering_key)`의 `pending`·`processing` 중 최소 `id`인 행을 먼저 고른다. `inbox_eligible.sql`은 그 행이 `pending`이고 `available_at <= now()`일 때만 허용한다(`InboxExplicitRecovery=true`). 여러 키의 적격 선두 사이에서만 `(available_at, created_at, id)`로 한도를 적용한다. 이 모델은 키 하나만 다룬다. |
-| `MarkSucceeded` | `repository_transitions.go:MarkSucceeded`·`transition` → `pgstore.go:inTransaction`의 COMMIT이다. 내부 `complete_inbox.sql`의 살아 있는 토큰으로 성공한 정산만 그린다. |
+| `AdmitInbox` | `repository.go:Repository.AdmitResult`가 `statedb.Write`로 writer를 얻고 `BEGIN IMMEDIATE` 트랜잭션 안에서 `Store.WithTx(tx).Admit` → `admit_inbox.sql`을 실행한다. ID는 writer를 쥔 상태에서 `AUTOINCREMENT`로 발급되고, 중복은 `ON CONFLICT (scope, message_id) DO NOTHING`이다. 커밋 전에는 다른 연결이 이 행을 볼 수 없다. `created_at`은 같은 트랜잭션 안의 `time.Now().UnixMilli()`이며 벽시계라 역행할 수 있다. 모델의 `HoldingWriter = {}` 가드는 writer가 하나뿐이라 수락이 서로 겹치지 않는다는 뜻이다. |
+| `InsertMetadata` | 같은 트랜잭션에서 `recordAdmission`이 `queries/insert_metadata.sql` 문 하나로 메타데이터를 넣고 `created_at`을 돌려받는다. 조건부 `RecordAdmission`의 내부 자료는 관찰하지 않는다. 그 오류는 이후 rollback으로 나타난다. |
+| `Commit` | `statedb.Write`의 COMMIT이 WAL에 확정되는 순간 inbox와 메타데이터가 함께 보이고 writer가 풀린다(`synchronous=FULL`). 식별자 유일성은 `uq_iris_webhook_inbox_identity UNIQUE (scope, message_id)`가 보장한다. |
+| `CommitResult` | 같은 COMMIT 호출이 클라이언트에 돌려준 결과로, 서버 확정과 분리했다. `sqlitedb.ErrCommit`은 `AdmissionOutcomeUnknown`으로 바뀌어 503이 된다. 확정된 행에 실패 결과가 돌아오는 경우도 모델이 허용한다. |
+| `Rollback` | 미확정 트랜잭션의 rollback 완료다. 새 행의 준비 값은 사라진다. 중복 경로는 `Admit`이 `AdmissionDuplicate`를 돌려주면 비공개 sentinel로 트랜잭션을 되돌리고 `AdmissionDuplicate`를 그대로 반환한다. |
+| `WriteHeader` | `runtime.go:Runtime.AdmitMessage`의 오류·`ErrAlreadyAdmitted` 매핑을 거친 SDK `Handler.ServeHTTP`의 `w.WriteHeader` 호출이다. `acknowledged`와 `wrongResponse`는 결과를 관찰하는 이력일 뿐 제품의 저장 필드가 아니다. |
+| `Redelivery` | 같은 canonical ID의 유효한 새 요청이 admission 경계에 도착한다. 발신자가 200을 못 읽었거나 503을 받았어도 다시 도착할 수 있다. |
+| `ProcessLoss` / `StartProcess` | 각각 프로세스 소실과 새 프로세스 기동이다. 소실 자체가 DB를 지우지는 않는다. 소실 순간 진행 중이던 COMMIT은 WAL 복구에서 확정되거나 버려진다. 모델은 이를 기동 전의 `Commit` 또는 `Rollback`으로 나타낸다. 기동할 때 이전 HTTP 결과는 쓰지 않는다. 기존 `processing`의 토큰은 새 프로세스의 소유가 아니다. |
+| `ClaimBatch` | `runtime.go:Runtime.poll` → `inbox_store.go:Repository.Claim` → `Store.ClaimBatch`가 writer 트랜잭션 하나에서 `claim_candidates.sql`과 후보별 `claim_inbox.sql`을 실행해 `processing`을 확정한다. 후보는 같은 `(scope, ordering_key)`의 `pending`·`processing` 중 `min(id)`인 선두가 `pending`이고 `available_at <= now`일 때만 허용된다(`InboxExplicitRecovery=true`). 여러 키의 적격 선두 사이에서만 `(available_at, created_at, id)` 순서로 한도를 적용한다. 이 모델은 키 하나만 다룬다. 한 행이라도 실패하면 배치 전체가 rollback된다. |
+| `MarkSucceeded` | `repository_transitions.go:MarkSucceeded`·`transition` → `inbox_store.go:inTransaction`의 `statedb.Write` COMMIT이다. 그 안의 `complete_inbox.sql`이 살아 있는 토큰으로 성공한 정산만 그린다. |
 
-## 과거 반례: v1.0.3 채택으로 닫힘
+## 과거 반례: `shared-go/postgres` v1.0.3 채택으로 닫힘
 
-`v1.0.2`에서는 늦게 커밋한 B의 수락 시각이 A보다 이르면 A가 처리 중이어도 B가 선두가 됐다. pin을 올리기 전 모델의 기본 설정은 처리권을 검사하지 않아 통과했지만, 별도 설정은 두 행이 모두 `processing`이 되어 종료 12였다. `v1.0.3`에서는 B를 커밋해도 더 작은 ID의 A가 선두로 남는다. 시계 범위와 불변식은 바꾸지 않고 이 검사를 기본 설정으로 옮겼다.
+`v1.0.2`에서는 늦게 커밋한 B의 수락 시각이 A보다 이르면, A가 처리 중이어도 B가 선두가 됐다. `v1.0.3`부터 선두를 수락 순번(`id`)으로 고른다. SQLite 구현도 같은 `min(id)` 규칙을 쓴다. 시계 범위와 불변식은 바꾸지 않고 이 검사를 기본 설정에 두었다.
 
 ## 검출력 확인
 
-아래는 저장소 밖 사본에서 확인한 변이들이다. 첫 세 행은 기존 수락·응답 불변식의 검출 기록이고, 마지막 행은 새 기본 설정에서 선두 판정만 되돌려 재현한 결과다.
+아래 변이는 모두 저장소 밖 사본에서 SQLite 기준 모델에 하나씩 넣어 확인했다. 변이를 넣지 않은 사본은 다시 통과했다(29,599개 생성, 종료 0).
 
 | 규칙 | 망가뜨린 경계 | 관찰한 결과 |
 |---|---|---|
-| `AcknowledgedIsDurable` | `Rollback`의 신규 행 실패 분기에서 `failed` 대신 `accepted`를 반환한다. | 삽입 → 취소 → 존재하지 않는 행에 200. 종료 12, `AcknowledgedIsDurable` 위반. |
-| `VisibleRowsHaveMetadata` | 실제 `insert_metadata.sql` 사본의 INSERT CTE를 `SELECT created_at FROM iris_webhook_inbox WHERE scope = $1 AND message_id = $2`로 바꿨다. `Scan` 값은 있지만 쓰기는 없어 모델의 `Commit`에서 `UNCHANGED metadata`로 대응했다. | 삽입 → 메타데이터 문 성공 → 커밋 즉시 누락. 종료 12, `VisibleRowsHaveMetadata` 위반. SQL을 DB에서 실행한 테스트는 아니다. |
-| `AdmissionResponseMatchesResult` | `WriteHeader`에서 `accepted`만 200, `duplicate`도 503으로 잘못 분류한다. | 종료 중 커밋 → 재기동 → 기존 행 충돌 → 중복 수락에 503. 종료 12, `AdmissionResponseMatchesResult` 위반. |
-| `OneProcessingPerPartition` | `Older(a,b)`만 `(insertedAt, rowID)` 오름차순 비교로 되돌렸다. `ClockSamples={1,2}`와 기본 설정은 그대로다. | A `(id=1, 시각=2)`를 claim한 뒤 B `(id=2, 시각=1)`가 커밋되자 B도 claim됐다. 8단계 뒤 둘 다 `processing`, 종료 12, `OneProcessingPerPartition` 위반. |
+| `AcknowledgedIsDurable` | `Rollback`의 신규 행 실패 분기에서 `failed` 대신 `accepted`를 반환한다. | 삽입 → 취소 → 존재하지 않는 행에 200. 깊이 4, 종료 12, `AcknowledgedIsDurable` 위반. |
+| `VisibleRowsHaveMetadata` | `Commit`에서 `metadata`를 바꾸지 않는다. `insert_metadata.sql`이 INSERT 없이 `created_at`만 돌려주는 경우에 해당한다. | 삽입 → 메타데이터 문 성공 → 커밋 직후 누락. 깊이 4, 종료 12, `VisibleRowsHaveMetadata` 위반. SQL을 DB에서 실행한 테스트는 아니다. |
+| `AdmissionResponseMatchesResult` | `WriteHeader`에서 `accepted`만 200으로, `duplicate`는 503으로 잘못 분류한다. | 커밋 → 프로세스 소실 → 재기동 → 기존 행 충돌 → 중복 수락에 503. 깊이 9, 종료 12, `AdmissionResponseMatchesResult` 위반. |
+| `OneProcessingPerPartition` | `Older(a,b)`만 `(insertedAt, rowID)` 오름차순 비교로 되돌렸다. `ClockSamples={1,2}`와 기본 설정은 그대로다. | A를 `(id=1, 시각=2)`로 수락·커밋하고 claim했다. 이어서 B가 `(id=2, 시각=1)`로 수락·커밋되자 B도 claim됐다. 8단계 뒤 둘 다 `processing`, 종료 12, `OneProcessingPerPartition` 위반. |
 
 ## 한계와 재동기화
 
-- 단일 DB·scope·실행 파티션, 메시지 2개, ID별 동시 HTTP 시도 1개, 순차 소비 루프 1개다. 삽입·메타데이터·커밋·응답 사이에 임의로 교차한다. 반복 재전송·프로세스 소실에 횟수 제한은 없다. 메시지 수·파티션 수를 일반화한 증명이나 진행성 검사가 아니다.
-- `rowID`는 파티션 잠금 안에서 발급된 삽입 순번의 상대값이다. 실제 시퀀스는 증가폭 1, `CACHE 1`, `NO CYCLE`이며 실행 중 직접 ID 삽입과 `setval`을 하지 않는다는 계약을 전제로 한다. rollback·중복으로 생기는 번호의 구멍은 비교에 영향이 없다. 두 시각 표본은 증가·동률·역행을 모두 허용한다. claim은 `available_at <= now()`가 참이고 빈 슬롯이 있는 시점만 나타낸다. lease가 살아 있는 짧은 구간에서의 claim/성공 정산만 포함한다.
-- 제품은 HTTP와 DB가 독립적으로 실패할 수 있다. 모델은 새 프로세스의 admission이 기존 연결의 tx 정리 뒤 시작하는 경우, 정상 metadata 조회·decode 및 단일 claim 문 효과를 다룬다. 문장 실행 중 바뀌는 MVCC 스냅샷·다중 poller·잠금 경합 전부, 오류별 지연, PG 디스크/복제 손실은 다루지 않는다. `processing` 도중 죽은 프로세스의 claim은 이 모델에서 회수하지 않는다. `pending` 재기동 보존은 보지만 모든 행의 최종 처리까지 보장하지 않는다.
-- HMAC 계산·정규화·nonce·위조 방지, 파티션 키 인코딩·해시 충돌, recorder 부수 효과와 after-commit hook, 만료·회수·재시도·수동 검토·삭제, 실제 사용자 응답 순서, finalizer 개수·종료 예산·공유 클라이언트 close·writer guard는 검증하지 않았다. `repository_admission_order_test.go`는 잠금 대기와 커밋/취소, `admission_http_contract_test.go`는 SDK 상태 매핑을 별도로 검사한다. 이 모델은 그 테스트를 대신하지 않는다.
-- 위 파일이나 두 의존성 버전이 바뀌면 각 동작의 가시화 시점을 다시 확인한다. 같은 시계 범위에서 기본 설정의 통과와 관련 변이의 불변식 위반을 확인한 뒤에만 동기화 커밋을 옮긴다.
+- 범위는 단일 DB·scope·실행 파티션, 메시지 2개, ID별 동시 HTTP 시도 1개, 순차 소비 루프 1개다. 반복 재전송과 프로세스 소실 횟수에는 제한이 없다. 메시지 수나 파티션 수를 일반화한 증명이 아니며, 진행성 검사도 아니다.
+- writer가 하나뿐이라 삽입·메타데이터·커밋은 다른 쓰기와 교차하지 않는다. 응답과 재전송은 어느 시점에나 끼어들 수 있다. `rowID`는 writer 안에서 발급된 삽입 순번의 상대값이다. `AUTOINCREMENT`가 번호를 재사용하지 않고 실행 중에 ID를 직접 넣지 않는다는 계약을 전제로 한다. rollback이나 중복으로 생기는 번호 구멍은 비교에 영향이 없다. 두 시각 표본은 증가·동률·역행을 모두 허용한다.
+- claim은 `available_at <= now`가 참이고 빈 슬롯이 있는 시점만 나타낸다. lease가 살아 있는 짧은 구간의 claim과 성공 정산만 포함한다. `processing` 도중 죽은 프로세스의 claim은 이 모델에서 회수하지 않는다. `pending`이 재기동 뒤에도 남는 것은 보지만, 모든 행이 끝내 처리된다는 것까지 보장하지 않는다.
+- reader 연결의 스냅샷 시점, writer 대기 시간 초과, 오류별 지연, SQLite 파일·WAL 손상과 백업 범위는 다루지 않는다.
+- HMAC 계산·정규화·nonce·위조 방지, 파티션 키 인코딩과 해시 충돌은 검증하지 않았다. recorder 부수 효과와 after-commit hook, 만료·회수·재시도·수동 검토·삭제·dead 해소, 실제 사용자 응답 순서도 마찬가지다. finalizer 개수, 종료 예산, 공유 클라이언트 close, writer guard 역시 범위 밖이다. `repository_admission_order_test.go`가 writer 대기와 커밋·취소를, `admission_http_contract_test.go`가 SDK 상태 매핑을 따로 검사한다. 이 모델은 그 테스트를 대신하지 않는다.
+- 위 파일이나 두 의존성 버전이 바뀌면 각 동작이 언제 보이는지 다시 확인한다. 같은 시계 범위에서 기본 설정의 통과와 관련 변이의 불변식 위반을 확인한 뒤에만 동기화 커밋을 옮긴다.

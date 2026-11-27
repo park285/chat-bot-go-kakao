@@ -2,10 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/skill"
@@ -13,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 type botInitBundle struct {
@@ -22,10 +22,9 @@ type botInitBundle struct {
 	skillRegistry   *skill.Registry
 
 	sessionStore   *session.Store
-	sessionCatalog *session.PGSessionCatalog
-	metadataPool   *pgxpool.Pool
-	metadataRepo   *session.PGMetadataRepo
-	quotaPool      *pgxpool.Pool
+	sessionCatalog *session.StateSessionCatalog
+	metadataRepo   *session.StateMetadataRepo
+	stateDB        *statedb.DB
 }
 
 func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger) (botInitBundle, error) {
@@ -44,16 +43,13 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		return botInitBundle{}, fmt.Errorf("load skill registry: %w", err)
 	}
 
-	quotaPool, err := openQuotaPool(ctx, cfg.DatabaseURL, cfg, logger)
+	stateDB, err := statedb.Open(ctx, cfg.StateDBPath, logger)
 	if err != nil {
-		return botInitBundle{}, fmt.Errorf("prepare usage storage pool: %w", err)
+		return botInitBundle{}, fmt.Errorf("open state database: %w", err)
 	}
 
-	metadataPool, metadataRepo, err := openVerifiedMetadataRepo(ctx, cfg.DatabaseURL, cfg, logger)
-	if err != nil {
-		quotaPool.Close()
-
-		return botInitBundle{}, fmt.Errorf("prepare bot storage: %w", err)
+	if err := statedb.RequireOrigin(ctx, stateDB); err != nil {
+		return botInitBundle{}, errors.Join(fmt.Errorf("require state origin: %w", err), stateDB.Close(context.WithoutCancel(ctx)))
 	}
 
 	return botInitBundle{
@@ -62,11 +58,10 @@ func prepareBotInit(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		personaRegistry: personaRegistry,
 		skillRegistry:   skillRegistry,
 
-		sessionStore:   session.NewStore(metadataPool, cfg.Session.TTL),
-		sessionCatalog: session.NewPGSessionCatalog(metadataPool, cfg.Session.TTL),
-		metadataPool:   metadataPool,
-		metadataRepo:   metadataRepo,
-		quotaPool:      quotaPool,
+		sessionStore:   session.NewStore(stateDB, cfg.Session.TTL),
+		sessionCatalog: session.NewStateSessionCatalog(stateDB, cfg.Session.TTL),
+		metadataRepo:   session.NewStateMetadataRepo(stateDB),
+		stateDB:        stateDB,
 	}, nil
 }
 
@@ -81,11 +76,10 @@ func (b *botInitBundle) toBotBuildInput(app *App) *botBuildInput {
 		SessionStore:    b.sessionStore,
 		Catalog:         b.sessionCatalog,
 		MetadataRepo:    b.metadataRepo,
-		MetadataPool:    b.metadataPool,
 		MsgProvider:     b.msgProvider,
 		PromptStore:     b.promptStore,
 		PersonaRegistry: b.personaRegistry,
 		SkillRegistry:   b.skillRegistry,
-		QuotaPool:       b.quotaPool,
+		StateDB:         b.stateDB,
 	}
 }

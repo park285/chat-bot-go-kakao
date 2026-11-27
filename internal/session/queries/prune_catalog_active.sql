@@ -1,1 +1,2 @@
-DELETE FROM session_catalog_active WHERE ctid IN (SELECT ctid FROM session_catalog_active WHERE expires_at <= statement_timestamp() ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+DELETE FROM session_catalog_active
+WHERE rowid IN (SELECT rowid FROM session_catalog_active WHERE expires_at <= ?2 ORDER BY expires_at LIMIT ?1)

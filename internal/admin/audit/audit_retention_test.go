@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
-func TestPostgresAuditLogPrunesExpiredEntriesOutsideTail_76f6db7f(t *testing.T) {
+func TestStateAuditLogPrunesExpiredEntriesOutsideTail_76f6db7f(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, time.Hour)
@@ -37,7 +37,7 @@ func TestPostgresAuditLogPrunesExpiredEntriesOutsideTail_76f6db7f(t *testing.T) 
 	}
 }
 
-func TestPostgresAuditLogPrunesExpiredEntriesAcrossChunks_76f6db7f(t *testing.T) {
+func TestStateAuditLogPrunesExpiredEntriesAcrossChunks_76f6db7f(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 0)
@@ -97,7 +97,7 @@ func TestIdleAuditRetentionPrunesInBatches(t *testing.T) {
 		appendAuditEntries(t.Context(), t, env.log, AuditEntry{Action: "expired"})
 	}
 
-	reopened := NewPostgresAuditLog(env.pool, 10, time.Hour)
+	reopened := NewStateAuditLog(env.db, 10, time.Hour)
 
 	reopened.now = func() time.Time { return env.now.Add(2 * time.Hour) }
 
@@ -106,7 +106,7 @@ func TestIdleAuditRetentionPrunesInBatches(t *testing.T) {
 	}
 
 	for _, want := range []int64{2, 1, 0} {
-		err := pgx.BeginFunc(t.Context(), env.pool, func(tx pgx.Tx) error {
+		err := statedb.Write(t.Context(), env.db, func(tx *statedb.Tx) error {
 			n, err := reopened.PruneExpired(t.Context(), tx, 2)
 			if n != want {
 				t.Errorf("pruned %d audit entries, want %d", n, want)
@@ -125,7 +125,7 @@ func auditRawLength(t *testing.T, env auditLogTestEnv) int64 {
 
 	var length int64
 
-	if err := env.pool.QueryRow(t.Context(), `SELECT count(*) FROM public.chatbot_admin_audit`).Scan(&length); err != nil {
+	if err := env.db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM chatbot_admin_audit`).Scan(&length); err != nil {
 		t.Fatal(err)
 	}
 

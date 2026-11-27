@@ -10,7 +10,7 @@ usage() {
   cat <<'EOF'
 usage: bash scripts/ci/manual-smokes.sh <live-e2e|llm-role|web-search-quality|claude-live|openai-live|vertex-live|gemini-live>
 
-  live-e2e  Run the integration-tag webhook/admin flow against disposable Valkey and PostgreSQL.
+  live-e2e  Run the integration-tag webhook/admin flow against disposable Valkey and a temporary SQLite state database.
   llm-role  Run the opt-in live OpenAI role-layer contract smoke.
   web-search-quality  Run the billed native one-completion 10-case web-search quality E2E.
                       CHAT_PROVIDER=openai|anthropic|vertex|gemini selects the provider with its runtime env.
@@ -31,10 +31,6 @@ case "$1" in
   live-e2e)
     if [[ -z "${TEST_VALKEY_ADDR:-}" ]]; then
       echo "live-e2e requires TEST_VALKEY_ADDR for a dedicated disposable Valkey server" >&2
-      exit 2
-    fi
-    if [[ -z "${TEST_DATABASE_URL:-}" ]]; then
-      echo "live-e2e requires TEST_DATABASE_URL for a migrated dedicated disposable PostgreSQL server" >&2
       exit 2
     fi
     export CHATBOT_LIVE_E2E=1

@@ -2,27 +2,28 @@ package memoryv2
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 func (r *Repository) RemoveAppliedExchange(ctx context.Context, sid, key string) error {
 	key = strings.TrimSpace(key)
 
-	return r.mutate(ctx, sid, func(tx pgx.Tx) error {
+	return r.mutate(ctx, sid, func(tx *statedb.Tx) error {
 		if key == "" {
 			return nil
 		}
 
-		_, err := pgxdb.Exec(ctx, tx, deleteAppliedExchangeItemSQL, sid, key)
-		if err != nil {
-			return err
+		if _, err := tx.ExecContext(ctx, deleteAppliedExchangeItemSQL, sid, key); err != nil {
+			return fmt.Errorf("delete applied exchange item: %w", err)
 		}
 
-		_, err = pgxdb.Exec(ctx, tx, deleteAppliedExchangePartSQL, sid)
+		if _, err := tx.ExecContext(ctx, deleteAppliedExchangePartSQL, sid); err != nil {
+			return fmt.Errorf("delete empty applied exchange part: %w", err)
+		}
 
-		return err
+		return nil
 	})
 }

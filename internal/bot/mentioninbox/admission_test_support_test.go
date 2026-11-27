@@ -6,13 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
-	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const testRetention = 30 * 24 * time.Hour
@@ -28,52 +26,45 @@ func newAdmissionRecorder(t *testing.T, policy mentioninbox.Policy, metrics ment
 	return recorder
 }
 
-func newMentionInboxTestPool(t *testing.T) *pgxpool.Pool {
+func newMentionInboxTestDB(t *testing.T) *statedb.DB {
 	t.Helper()
 
-	dsn := dbtest.RequireDSN(t)
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
-
-	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	pool, err := pgxpool.New(t.Context(), tempDSN)
-	if err != nil {
-		t.Fatalf("pgxpool.New() error = %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	return pool
+	return statedbtest.Open(t)
 }
 
-func applyAdmission(t *testing.T, pool *pgxpool.Pool, recorder *mentioninbox.AdmissionRecorder, message *webhook.Message, admittedAt time.Time) {
+func applyAdmission(t *testing.T, db *statedb.DB, recorder *mentioninbox.AdmissionRecorder, message *webhook.Message, admittedAt time.Time) {
 	t.Helper()
 
-	tx, err := pool.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin admission transaction: %v", err)
-	}
-
-	defer func() {
-		if rollbackErr := pgxdb.Rollback(t.Context(), tx); rollbackErr != nil {
-			t.Errorf("Rollback() error = %v", rollbackErr)
-		}
-	}()
-
-	hook, err := recorder.RecordAdmission(t.Context(), tx, message, admittedAt)
+	hook, err := recordAdmission(t, db, recorder, message, admittedAt)
 	if err != nil {
 		t.Fatalf("RecordAdmission() error = %v", err)
-	}
-
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatalf("commit admission transaction: %v", err)
 	}
 
 	if hook != nil {
 		hook()
 	}
+}
+
+func recordAdmission(t *testing.T, db *statedb.DB, recorder *mentioninbox.AdmissionRecorder, message *webhook.Message, admittedAt time.Time) (func(), error) {
+	t.Helper()
+
+	var hook func()
+
+	err := statedb.Write(t.Context(), db, func(tx *statedb.Tx) error {
+		recorded, recordErr := recorder.RecordAdmission(t.Context(), tx, message, admittedAt)
+		if recordErr != nil {
+			return fmt.Errorf("record admission: %w", recordErr)
+		}
+
+		hook = recorded
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("write admission: %w", err)
+	}
+
+	return hook, nil
 }
 
 func mentionWebhook(messageID, roomID, chatLogID, senderUserID, senderName, targetUserID string) *webhook.Message {
@@ -108,12 +99,12 @@ func returnWebhookWithThreadScope(messageID, roomID, chatLogID, targetUserID str
 	}
 }
 
-func assertAdmissionBoundaryItems(t *testing.T, pool *pgxpool.Pool) {
+func assertAdmissionBoundaryItems(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
 	var itemCount int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&itemCount); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&itemCount); err != nil {
 		t.Fatalf("count mention inbox items: %v", err)
 	}
 
@@ -123,11 +114,11 @@ func assertAdmissionBoundaryItems(t *testing.T, pool *pgxpool.Pool) {
 
 	var dueState, recentState, recentReason string
 
-	if err := pool.QueryRow(t.Context(), "SELECT state FROM mention_inbox_items WHERE source_message_id = '100'").Scan(&dueState); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT state FROM mention_inbox_items WHERE source_message_id = '100'").Scan(&dueState); err != nil {
 		t.Fatalf("load exact-boundary item: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT state, resolution_reason FROM mention_inbox_items WHERE source_message_id = '101'").Scan(&recentState, &recentReason); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT state, resolution_reason FROM mention_inbox_items WHERE source_message_id = '101'").Scan(&recentState, &recentReason); err != nil {
 		t.Fatalf("load recent item: %v", err)
 	}
 
@@ -141,7 +132,7 @@ func assertAdmissionBoundaryItems(t *testing.T, pool *pgxpool.Pool) {
 
 	var snapshot string
 
-	if err := pool.QueryRow(t.Context(), "SELECT sender_name_snapshot FROM mention_inbox_items WHERE source_message_id = '100'").Scan(&snapshot); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT sender_name_snapshot FROM mention_inbox_items WHERE source_message_id = '100'").Scan(&snapshot); err != nil {
 		t.Fatalf("load sender snapshot: %v", err)
 	}
 
@@ -150,7 +141,7 @@ func assertAdmissionBoundaryItems(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func assertAdmissionBoundaryClaim(t *testing.T, pool *pgxpool.Pool) {
+func assertAdmissionBoundaryClaim(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
 	var (
@@ -159,7 +150,7 @@ func assertAdmissionBoundaryClaim(t *testing.T, pool *pgxpool.Pool) {
 		remaining int
 	)
 
-	if err := pool.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT reply_thread_id, reply_thread_scope, remaining_count
 		FROM mention_digest_claims
 		WHERE state = 'preparing'`).Scan(&threadID, &scope, &remaining); err != nil {
@@ -173,7 +164,7 @@ func assertAdmissionBoundaryClaim(t *testing.T, pool *pgxpool.Pool) {
 
 func admitMentionBatch(
 	t *testing.T,
-	pool *pgxpool.Pool,
+	db *statedb.DB,
 	recorder *mentioninbox.AdmissionRecorder,
 	returnedAt time.Time,
 	count int,
@@ -189,13 +180,13 @@ func admitMentionBatch(
 			"보낸 사람",
 			"9001",
 		)
-		applyAdmission(t, pool, recorder, message, returnedAt.Add(-time.Hour-time.Duration(index)*time.Second))
+		applyAdmission(t, db, recorder, message, returnedAt.Add(-time.Hour-time.Duration(index)*time.Second))
 	}
 }
 
 func admitConcurrentReturns(
 	t *testing.T,
-	pool *pgxpool.Pool,
+	db *statedb.DB,
 	recorder *mentioninbox.AdmissionRecorder,
 	returnedAt time.Time,
 ) {
@@ -211,27 +202,8 @@ func admitConcurrentReturns(
 
 	for index, message := range returns {
 		wait.Go(func() {
-			tx, err := pool.Begin(t.Context())
+			hook, err := recordAdmission(t, db, recorder, message, returnedAt.Add(time.Duration(index)*time.Second))
 			if err != nil {
-				errorsCh <- err
-
-				return
-			}
-
-			defer func() {
-				if rollbackErr := pgxdb.Rollback(t.Context(), tx); rollbackErr != nil {
-					errorsCh <- rollbackErr
-				}
-			}()
-
-			hook, err := recorder.RecordAdmission(t.Context(), tx, message, returnedAt.Add(time.Duration(index)*time.Second))
-			if err != nil {
-				errorsCh <- err
-
-				return
-			}
-
-			if err := tx.Commit(t.Context()); err != nil {
 				errorsCh <- err
 
 				return
@@ -253,24 +225,24 @@ func admitConcurrentReturns(
 	}
 }
 
-func assertBoundedClaimCounts(t *testing.T, pool *pgxpool.Pool) {
+func assertBoundedClaimCounts(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
 	var activeClaims, claimedItems, pendingItems, remaining int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_digest_claims WHERE state IN ('preparing', 'ready')").Scan(&activeClaims); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_digest_claims WHERE state IN ('preparing', 'ready')").Scan(&activeClaims); err != nil {
 		t.Fatalf("count active claims: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_inbox_items WHERE state = 'claimed'").Scan(&claimedItems); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_inbox_items WHERE state = 'claimed'").Scan(&claimedItems); err != nil {
 		t.Fatalf("count claimed items: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_inbox_items WHERE state = 'pending'").Scan(&pendingItems); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_inbox_items WHERE state = 'pending'").Scan(&pendingItems); err != nil {
 		t.Fatalf("count pending items: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT remaining_count FROM mention_digest_claims WHERE state = 'preparing'").Scan(&remaining); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT remaining_count FROM mention_digest_claims WHERE state = 'preparing'").Scan(&remaining); err != nil {
 		t.Fatalf("load remaining count: %v", err)
 	}
 
@@ -279,13 +251,13 @@ func assertBoundedClaimCounts(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func prepareStoredClaim(t *testing.T, repository *mentioninbox.PostgresRepository) (mentioninbox.Claim, string) {
+func prepareStoredClaim(t *testing.T, repository *mentioninbox.StateRepository) (mentioninbox.Claim, string) {
 	t.Helper()
 
 	return prepareStoredClaimFormat(t, repository, true)
 }
 
-func prepareStoredClaimFormat(t *testing.T, repository *mentioninbox.PostgresRepository, richText bool) (mentioninbox.Claim, string) {
+func prepareStoredClaimFormat(t *testing.T, repository *mentioninbox.StateRepository, richText bool) (mentioninbox.Claim, string) {
 	t.Helper()
 
 	claim, found, err := repository.LoadActiveClaim(t.Context(), "1", "9001")
@@ -311,7 +283,7 @@ func prepareStoredClaimFormat(t *testing.T, repository *mentioninbox.PostgresRep
 	return prepared, body
 }
 
-func assertPreparedClaimImmutable(t *testing.T, repository *mentioninbox.PostgresRepository, claimID, body string) {
+func assertPreparedClaimImmutable(t *testing.T, repository *mentioninbox.StateRepository, claimID, body string) {
 	t.Helper()
 
 	if _, err := repository.PrepareClaim(t.Context(), claimID, body, mentioninbox.MarkdownSHA256(body), true); err != nil {
@@ -328,7 +300,7 @@ func assertPreparedClaimImmutable(t *testing.T, repository *mentioninbox.Postgre
 	}
 }
 
-func completePreparedClaim(t *testing.T, repository *mentioninbox.PostgresRepository, claimID string, returnedAt time.Time) {
+func completePreparedClaim(t *testing.T, repository *mentioninbox.StateRepository, claimID string, returnedAt time.Time) {
 	t.Helper()
 
 	if err := repository.CompleteClaim(t.Context(), claimID, returnedAt.Add(2*time.Minute)); err != nil {
@@ -340,16 +312,16 @@ func completePreparedClaim(t *testing.T, repository *mentioninbox.PostgresReposi
 	}
 }
 
-func assertDeliveredClaim(t *testing.T, pool *pgxpool.Pool, claimID string) {
+func assertDeliveredClaim(t *testing.T, db *statedb.DB, claimID string) {
 	t.Helper()
 
 	var claimState, itemState, reason string
 
-	if err := pool.QueryRow(t.Context(), "SELECT state FROM mention_digest_claims WHERE id = $1", claimID).Scan(&claimState); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT state FROM mention_digest_claims WHERE id = ?1", claimID).Scan(&claimState); err != nil {
 		t.Fatalf("load completed claim state: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT state, resolution_reason FROM mention_inbox_items WHERE claim_id = $1", claimID).Scan(&itemState, &reason); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT state, resolution_reason FROM mention_inbox_items WHERE claim_id = ?1", claimID).Scan(&itemState, &reason); err != nil {
 		t.Fatalf("load completed item state: %v", err)
 	}
 

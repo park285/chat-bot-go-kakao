@@ -17,30 +17,24 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/app"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
-type cutoverFlags struct {
-	fresh  bool
-	target string
-}
-
-func (f cutoverFlags) requested() bool {
-	return f.fresh
-}
-
-func validFlags(extraArgs int, configCheck bool, cutover cutoverFlags) bool {
-	if extraArgs != 0 {
-		return false
-	}
-
-	if !cutover.requested() {
-		return cutover.target == ""
-	}
-
-	return cutover.target != "" && !configCheck
+func validFlags(extraArgs int, configCheck, freshInstall bool) bool {
+	return extraArgs == 0 && (!configCheck || !freshInstall)
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		if command := subcommand(os.Args[1]); command != nil {
+			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+			code := command(ctx, os.Args[2:], os.Stdout, os.Stderr)
+
+			stop()
+			os.Exit(code)
+		}
+	}
+
 	checkWorkerProfile := flag.Bool(
 		"check-worker-profile",
 		false,
@@ -52,14 +46,11 @@ func main() {
 		"실제 부팅 설정과 필요한 AI 공급자의 인증 준비 상태를 검증하고 종료",
 	)
 
-	var cutover cutoverFlags
-
-	flag.BoolVar(&cutover.fresh, "fresh-install", false, "새 빈 데이터베이스의 정본 초기화를 확정")
-	flag.StringVar(&cutover.target, "target-id", "", "독립적으로 확인한 PostgreSQL 영수증 UUID")
+	freshInstall := flag.Bool("fresh-install", false, "빈 상태 DB에 fresh 원장을 기록하고 종료")
 
 	flag.Parse()
 
-	if !validFlags(flag.NArg(), *checkWorkerProfile || *checkAIProviders, cutover) {
+	if !validFlags(flag.NArg(), *checkWorkerProfile || *checkAIProviders, *freshInstall) {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -68,8 +59,8 @@ func main() {
 
 	cfg, err := config.LoadBot()
 	if err != nil {
-		if cutover.requested() {
-			err = errors.New("cutover configuration rejected")
+		if *freshInstall {
+			err = errors.New("fresh install configuration rejected")
 		}
 
 		reportStartupFailure(os.Stderr, "load config", err)
@@ -77,7 +68,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	code := run(ctx, cfg, cutover, *checkWorkerProfile, *checkAIProviders)
+	code := run(ctx, cfg, *freshInstall, *checkWorkerProfile, *checkAIProviders)
 
 	stop()
 
@@ -86,13 +77,24 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, cfg *config.Config, cutover cutoverFlags, checkWorkerProfile, checkAIProviders bool) int {
+func subcommand(name string) func(context.Context, []string, io.Writer, io.Writer) int {
+	switch name {
+	case resolveDeadCommand:
+		return runResolveDead
+	case importPostgresCommand:
+		return runImportPostgres
+	default:
+		return nil
+	}
+}
+
+func run(ctx context.Context, cfg *config.Config, freshInstall, checkWorkerProfile, checkAIProviders bool) int {
 	if checkWorkerProfile || checkAIProviders {
 		return runConfigCheck(ctx, cfg, checkAIProviders)
 	}
 
-	if cutover.requested() {
-		return runCutover(ctx, cfg, cutover)
+	if freshInstall {
+		return runFreshInstall(ctx, cfg)
 	}
 
 	application, err := app.New(ctx, cfg)
@@ -111,9 +113,16 @@ func run(ctx context.Context, cfg *config.Config, cutover cutoverFlags, checkWor
 	return 0
 }
 
-func runCutover(ctx context.Context, cfg *config.Config, cutover cutoverFlags) int {
-	if err := app.InitializeFreshState(ctx, cfg, cutover.target); err != nil {
-		reportStartupFailure(os.Stderr, "initialize state", err)
+func runFreshInstall(ctx context.Context, cfg *config.Config) int {
+	db, err := statedb.Open(ctx, cfg.StateDBPath, slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	if err != nil {
+		reportStartupFailure(os.Stderr, "open state database", err)
+
+		return 1
+	}
+
+	if err := errors.Join(statedb.RecordFreshOrigin(ctx, db), db.Close(context.WithoutCancel(ctx))); err != nil {
+		reportStartupFailure(os.Stderr, "record fresh state origin", err)
 
 		return 1
 	}

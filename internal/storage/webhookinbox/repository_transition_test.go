@@ -5,8 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestRepositoryMarkRetryReturnsTypedTransitions(t *testing.T) {
@@ -74,12 +76,7 @@ func TestRepositoryClaimReportsDecodeFailuresAsDeadLetters(t *testing.T) {
 	repo, db := newTestRepository(t)
 	admitTransitionRows(t, repo, "corrupt", "healthy")
 
-	if _, err := db.Exec(
-		t.Context(),
-		`UPDATE iris_webhook_inbox SET payload = '{"msg": 123}'::jsonb WHERE message_id = 'message:corrupt'`,
-	); err != nil {
-		t.Fatalf("corrupt payload: %v", err)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET payload = '{"msg": 123}' WHERE message_id = 'message:corrupt'`)
 
 	claim, err := repo.Claim(t.Context(), 5)
 	if err != nil {
@@ -97,20 +94,12 @@ func TestRepositoryClaimReportsDecodeFailuresAsDeadLetters(t *testing.T) {
 	assertInboxStatusCount(t, db, "dead", 1)
 }
 
-func ageBacklogRows(t *testing.T, db *pgxpool.Pool) {
+func ageBacklogRows(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
-	statements := []string{
-		`UPDATE iris_webhook_inbox SET created_at = NOW() - INTERVAL '2 minutes' WHERE message_id = 'message:retry-row'`,
-		`UPDATE iris_webhook_inbox SET created_at = NOW() - INTERVAL '10 hours', terminal_at = NOW() - INTERVAL '1 hour'
-		 WHERE message_id = 'message:dead-row'`,
-	}
-
-	for _, statement := range statements {
-		if _, err := db.Exec(t.Context(), statement); err != nil {
-			t.Fatalf("age backlog rows: %v", err)
-		}
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET created_at = ?1 WHERE message_id = 'message:retry-row'`, msAgo(2*time.Minute))
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET created_at = ?1, terminal_at = ?2
+		 WHERE message_id = 'message:dead-row'`, msAgo(10*time.Hour), msAgo(time.Hour))
 }
 
 func admitTransitionRows(t *testing.T, repo *Repository, ids ...string) {

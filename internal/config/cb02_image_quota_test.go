@@ -20,7 +20,6 @@ func TestCB02ImageGenerationRequiresQuotaInProduction_563abb39(t *testing.T) {
 
 	cfg.ImageQuotaDisabled = false
 	cfg.ImageQuotaDaily = 50
-	cfg.DatabaseURL = "postgres://localhost/db"
 
 	if problems := cfg.validateBotImageQuota(); containsSubstring(problems, "IMAGE_QUOTA_DAILY must be > 0 when image generation is enabled") {
 		t.Fatalf("positive quota should clear the requirement, got %#v", problems)

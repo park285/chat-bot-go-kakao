@@ -5,20 +5,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func newTrackerHarness(t *testing.T, policy Policy) (*PostgresTracker, *pgxpool.Pool) {
+func newTrackerHarness(t *testing.T, policy Policy) (*StateTracker, *statedb.DB) {
 	t.Helper()
 
-	pool := migrateddb.New(t)
+	db := statedbtest.Open(t)
 
-	return NewPostgresTracker(pool, policy), pool
+	return NewStateTracker(db, policy), db
 }
 
-func TestPostgresTracker_EscalatesAfterThreshold(t *testing.T) {
+func nowMS() int64 {
+	return time.Now().UnixMilli()
+}
+
+func TestStateTracker_EscalatesAfterThreshold(t *testing.T) {
 	t.Parallel()
 
 	policy := Policy{Window: time.Minute, Threshold: 3, BaseMute: 5 * time.Minute, MaxMute: time.Hour}
@@ -55,17 +58,15 @@ func TestPostgresTracker_EscalatesAfterThreshold(t *testing.T) {
 	}
 }
 
-func TestPostgresTracker_SecondEscalationDoublesMute(t *testing.T) {
+func TestStateTracker_SecondEscalationDoublesMute(t *testing.T) {
 	t.Parallel()
 
 	policy := Policy{Window: time.Minute, Threshold: 2, BaseMute: 5 * time.Minute, MaxMute: time.Hour}
-	tracker, pool := newTrackerHarness(t, policy)
+	tracker, db := newTrackerHarness(t, policy)
 
 	mustEscalate(t, tracker, "room/user", 5*time.Minute)
 
-	if _, err := pool.Exec(t.Context(), `UPDATE public.chatbot_abuse_state SET expires_at = expires_at - interval '2 hours'`); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `UPDATE chatbot_abuse_state SET expires_at = expires_at - 7200000`)
 
 	res := mustEscalate(t, tracker, "room/user", 10*time.Minute)
 	if res.Duration != 10*time.Minute {
@@ -73,7 +74,7 @@ func TestPostgresTracker_SecondEscalationDoublesMute(t *testing.T) {
 	}
 }
 
-func TestPostgresTracker_SeparateKeysIsolated(t *testing.T) {
+func TestStateTracker_SeparateKeysIsolated(t *testing.T) {
 	t.Parallel()
 
 	policy := Policy{Window: time.Minute, Threshold: 2, BaseMute: 5 * time.Minute, MaxMute: time.Hour}
@@ -94,7 +95,7 @@ func TestPostgresTracker_SeparateKeysIsolated(t *testing.T) {
 	}
 }
 
-func mustEscalate(t *testing.T, tracker *PostgresTracker, key string, want time.Duration) Result {
+func mustEscalate(t *testing.T, tracker *StateTracker, key string, want time.Duration) Result {
 	t.Helper()
 
 	var last Result
@@ -118,16 +119,14 @@ func mustEscalate(t *testing.T, tracker *PostgresTracker, key string, want time.
 	return last
 }
 
-func TestPostgresTracker_RecordRestoresMissingViolationTTL(t *testing.T) {
+func TestStateTracker_RecordRestoresMissingViolationTTL(t *testing.T) {
 	t.Parallel()
 
 	policy := Policy{Window: time.Minute, Threshold: 10, BaseMute: 5 * time.Minute, MaxMute: time.Hour}
-	tracker, pool := newTrackerHarness(t, policy)
+	tracker, db := newTrackerHarness(t, policy)
 
 	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.chatbot_abuse_state (subject, kind, value) VALUES ('room/user', 'vio', 4)`); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `INSERT INTO chatbot_abuse_state (subject, kind, value) VALUES ('room/user', 'vio', 4)`)
 
 	if _, err := tracker.Record(ctx, "room/user"); err != nil {
 		t.Fatal(err)
@@ -135,13 +134,13 @@ func TestPostgresTracker_RecordRestoresMissingViolationTTL(t *testing.T) {
 
 	var restored bool
 
-	if err := pool.QueryRow(ctx, `SELECT value = 5 AND expires_at BETWEEN clock_timestamp() AND clock_timestamp() + interval '1 minute' FROM public.chatbot_abuse_state`).Scan(&restored); err != nil || !restored {
+	if err := db.Reader().QueryRowContext(ctx, `SELECT value = 5 AND expires_at BETWEEN ?1 AND ?1 + 60000 FROM chatbot_abuse_state`, nowMS()).Scan(&restored); err != nil || !restored {
 		t.Fatalf("restored = %v, %v", restored, err)
 	}
 
-	var shortened, after time.Time
+	var shortened, after int64
 
-	if err := pool.QueryRow(ctx, `UPDATE public.chatbot_abuse_state SET expires_at = expires_at - interval '30 seconds' RETURNING expires_at`).Scan(&shortened); err != nil {
+	if err := db.Writer().QueryRowContext(ctx, `UPDATE chatbot_abuse_state SET expires_at = expires_at - 30000 RETURNING expires_at`).Scan(&shortened); err != nil {
 		t.Fatal(err)
 	}
 
@@ -149,16 +148,16 @@ func TestPostgresTracker_RecordRestoresMissingViolationTTL(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := pool.QueryRow(ctx, `SELECT expires_at FROM public.chatbot_abuse_state`).Scan(&after); err != nil || !shortened.Equal(after) {
-		t.Fatalf("fixed window changed: %s -> %s (%v)", shortened, after, err)
+	if err := db.Reader().QueryRowContext(ctx, `SELECT expires_at FROM chatbot_abuse_state`).Scan(&after); err != nil || shortened != after {
+		t.Fatalf("fixed window changed: %d -> %d (%v)", shortened, after, err)
 	}
 }
 
-func TestPostgresTracker_EscalationSetsBoundedMuteAndStageTTL(t *testing.T) {
+func TestStateTracker_EscalationSetsBoundedMuteAndStageTTL(t *testing.T) {
 	t.Parallel()
 
 	policy := Policy{Window: time.Minute, Threshold: 1, BaseMute: 20 * time.Minute, MaxMute: 30 * time.Minute}
-	tracker, pool := newTrackerHarness(t, policy)
+	tracker, db := newTrackerHarness(t, policy)
 
 	for _, want := range []time.Duration{20 * time.Minute, 30 * time.Minute, 30 * time.Minute} {
 		res, err := tracker.Record(t.Context(), "room/user")
@@ -175,9 +174,9 @@ func TestPostgresTracker_EscalationSetsBoundedMuteAndStageTTL(t *testing.T) {
 			vioCount          int
 		)
 
-		err = pool.QueryRow(t.Context(), `SELECT extract(epoch FROM (max(expires_at) FILTER (WHERE kind='mc') - clock_timestamp())),
-			extract(epoch FROM (max(expires_at) FILTER (WHERE kind='mute') - clock_timestamp())), count(*) FILTER (WHERE kind='vio')
-			FROM public.chatbot_abuse_state`).Scan(&stageTTL, &muteTTL, &vioCount)
+		err = db.Reader().QueryRowContext(t.Context(), `SELECT (max(expires_at) FILTER (WHERE kind='mc') - ?1) / 1000.0,
+			(max(expires_at) FILTER (WHERE kind='mute') - ?1) / 1000.0, count(*) FILTER (WHERE kind='vio')
+			FROM chatbot_abuse_state`, nowMS()).Scan(&stageTTL, &muteTTL, &vioCount)
 
 		if err != nil || vioCount != 0 || muteTTL <= 0 || muteTTL > want.Seconds() || stageTTL <= 0 || stageTTL > (4*policy.MaxMute).Seconds() {
 			t.Fatalf("state: stage ttl=%f mute ttl=%f violation count=%d err=%v", stageTTL, muteTTL, vioCount, err)
@@ -188,7 +187,7 @@ func TestPostgresTracker_EscalationSetsBoundedMuteAndStageTTL(t *testing.T) {
 func TestConcurrentViolationsPreserveThresholdAndStage(t *testing.T) {
 	t.Parallel()
 
-	tracker, pool := newTrackerHarness(t, Policy{Window: time.Hour, Threshold: 4, BaseMute: time.Minute, MaxMute: time.Hour})
+	tracker, db := newTrackerHarness(t, Policy{Window: time.Hour, Threshold: 4, BaseMute: time.Minute, MaxMute: time.Hour})
 
 	const calls = 17
 
@@ -219,7 +218,7 @@ func TestConcurrentViolationsPreserveThresholdAndStage(t *testing.T) {
 
 	var vio, stage int
 
-	err := pool.QueryRow(t.Context(), `SELECT max(value) FILTER (WHERE kind='vio'), max(value) FILTER (WHERE kind='mc') FROM public.chatbot_abuse_state`).Scan(&vio, &stage)
+	err := db.Reader().QueryRowContext(t.Context(), `SELECT max(value) FILTER (WHERE kind='vio'), max(value) FILTER (WHERE kind='mc') FROM chatbot_abuse_state`).Scan(&vio, &stage)
 
 	if err != nil || escalations != 4 || stage != 4 || vio != 1 {
 		t.Fatalf("escalations=%d stored stage=%d remaining violations=%d err=%v", escalations, stage, vio, err)

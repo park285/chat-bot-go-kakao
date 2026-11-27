@@ -110,8 +110,8 @@ func TestWriteThroughPreservesCrossUserCollidingEvents(t *testing.T) {
 		t.Fatalf("WriteThrough() error = %v", err)
 	}
 
-	rows, err := store.db.Query(ctx,
-		`SELECT user_id, current_display_name FROM nickname_projection_events WHERE room_id = $1 ORDER BY user_id`, roomID)
+	rows, err := store.db.Reader().QueryContext(ctx,
+		`SELECT user_id, current_display_name FROM nickname_projection_events WHERE room_id = ?1 ORDER BY user_id`, roomID)
 	if err != nil {
 		t.Fatalf("query events: %v", err)
 	}

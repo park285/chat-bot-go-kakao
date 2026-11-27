@@ -22,10 +22,10 @@ func mentionInboxPolicy(cfg *config.Config) mentioninbox.Policy {
 	}
 }
 
-func buildMentionInboxRepository(in *botBuildInput) *mentioninbox.PostgresRepository {
-	if in == nil || in.Cfg == nil || !in.Cfg.MentionInboxEnabled || in.MetadataPool == nil {
+func buildMentionInboxRepository(in *botBuildInput) *mentioninbox.StateRepository {
+	if in == nil || in.Cfg == nil || !in.Cfg.MentionInboxEnabled || in.StateDB == nil {
 		return nil
 	}
 
-	return mentioninbox.NewPostgresRepository(in.MetadataPool, in.Metrics)
+	return mentioninbox.NewStateRepository(in.StateDB, in.Metrics)
 }

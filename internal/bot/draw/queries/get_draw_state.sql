@@ -1,2 +1,5 @@
-SELECT k.ord, d.payload FROM unnest($1::bytea[]) WITH ORDINALITY AS k(id, ord)
-JOIN public.draw_image_context d ON d.scope_id = k.id WHERE least(d.expires_at, d.valid_until) > $2 ORDER BY k.ord
+SELECT scopes.key + 1, d.payload
+FROM json_each(?1) AS scopes
+JOIN draw_image_context AS d ON d.scope_id = unhex(scopes.value)
+WHERE min(coalesce(d.expires_at, d.valid_until), d.valid_until) > ?2
+ORDER BY scopes.key

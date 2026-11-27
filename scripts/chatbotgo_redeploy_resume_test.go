@@ -215,11 +215,17 @@ func checkResumeLedger(t *testing.T, f *chatbotgoFlowFixture, args []string) {
 
 	ledgerPath := filepath.Join(f.fakeState, "ledger")
 
-	t.Run("pending_cutover_receipt", func(t *testing.T) {
-		path := filepath.Join(f.fakeState, "cutover-receipt")
-		receipt := readTempTextFile(t, path)
-		writeChatbotgoFlowFile(t, path, "pending_legacy\n", 0o600)
-		t.Cleanup(func() { writeChatbotgoFlowFile(t, path, receipt, 0o600) })
+	t.Run("missing_state_db", func(t *testing.T) {
+		moved := f.stateDBPath() + ".moved"
+		if err := os.Rename(f.stateDBPath(), moved); err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() {
+			if err := os.Rename(moved, f.stateDBPath()); err != nil {
+				t.Error(err)
+			}
+		})
 		f.rejectResume(t, args)
 	})
 

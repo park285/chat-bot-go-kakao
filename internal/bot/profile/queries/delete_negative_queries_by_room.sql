@@ -1,2 +1,2 @@
 DELETE FROM nickname_projection_negative_queries
-WHERE room_id = $1
+WHERE room_id = ?1

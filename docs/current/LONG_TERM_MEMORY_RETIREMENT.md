@@ -1,6 +1,6 @@
 # 장기기억 제거 계약
 
-ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되었습니다. PostgreSQL의 세션 단위 대화 맥락과 `user_preferences`의 쓰레드 답장 설정·persona 선택은 별도 계약으로 유지합니다.
+ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되었습니다. SQLite 상태 DB의 세션 단위 대화 맥락과 `user_preferences`의 쓰레드 답장 설정·persona 선택은 별도 계약으로 유지합니다.
 
 ## 제거 범위
 
@@ -16,11 +16,11 @@ ChatBotGo worker profile은 stack worker contract v1(`contract_version: 1`)과 `
 ## 보존하는 invariant
 
 - Iris HMAC v3 검증과 `X-Iris-Message-Id` canonical identity
-- PostgreSQL `iris_webhook_inbox` durable commit 후 성공 응답, 실패 시 `503`
+- SQLite 상태 DB `iris_webhook_inbox` durable commit 후 성공 응답, 실패 시 `503`
 - pending/processing/retry 복구와 room/thread ordering
 - exact-reply 및 session append idempotency
 - bounded worker admission과 shutdown drain
-- PostgreSQL의 만료 시각·소유자 토큰으로 단일 writer를 유지하며 소유권 상실 시 중단합니다.
+- 상태 DB 파일의 flock으로 단일 writer를 유지합니다. 잠금을 얻지 못한 프로세스는 기동하지 않습니다.
 - 현 세션의 문맥·고정·만료 시각을 보존합니다. 세션을 넘어선 장기기억 추출이나 recall은 하지 않습니다.
 - thread 이미지는 Iris graft 경로로 thread를 보존해 보냅니다. 운영에서 `true`로 운용하던 `IMAGE_THREAD_GRAFT_READY` rollout flag는 삭제했고 더 이상 읽지 않습니다.
 - `/etc/stack-secrets/chatbotgo` production static-secret 경로

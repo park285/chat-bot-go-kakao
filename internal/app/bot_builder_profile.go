@@ -7,11 +7,11 @@ import (
 )
 
 func buildNicknameProjectionStore(_ context.Context, in *botBuildInput) profile.NicknameProjectionStore {
-	if in == nil || in.QuotaPool == nil {
+	if in == nil || in.StateDB == nil {
 		return nil
 	}
 
-	return profile.NewPostgresNicknameProjectionStore(in.QuotaPool)
+	return profile.NewStateNicknameProjectionStore(in.StateDB)
 }
 
 func buildProfileLookup(in *botBuildInput, deps *botCoreDeps, store profile.NicknameProjectionStore) profile.LookupClient {

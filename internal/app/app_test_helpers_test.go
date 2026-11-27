@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
@@ -16,6 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 type repoFilePaths struct {
@@ -30,7 +30,7 @@ func newReadyStatusCache() *runtimekit.ReadyStatusCache {
 
 func withAdminAccess(app *App) *App {
 	app.adminAuthorizer = newAdminAuthorizer(app.cfg)
-	app.adminAudit = audit.NewPostgresAuditLog(app.metadataPool, app.cfg.AdminAuditMaxEntries, app.cfg.AdminAuditRetention)
+	app.adminAudit = audit.NewStateAuditLog(app.stateDB, app.cfg.AdminAuditMaxEntries, app.cfg.AdminAuditRetention)
 
 	return app
 }
@@ -309,37 +309,23 @@ func newTestSessionID(t *testing.T) string {
 	return id
 }
 
-func newUnavailableTestPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-
-	pool, err := pgxpool.New(t.Context(), testUnavailablePostgresURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	return pool
-}
-
 func buildBotRuntimeForTest(t *testing.T) builtBotRuntime {
 	t.Helper()
 
 	setup := newBuildBotRuntimeTestSetup(t)
 
-	pool := newUnavailableTestPool(t)
-	store := session.NewStore(pool, setup.cfg.Session.TTL)
+	stateDB := statedbtest.Open(t)
+	store := session.NewStore(stateDB, setup.cfg.Session.TTL)
 
 	runtime, err := buildBotRuntime(t.Context(), &botBuildInput{
 		Cfg:          setup.cfg,
 		Logger:       slog.New(slog.DiscardHandler),
 		Metrics:      observability.NewMetrics(),
-		QuotaPool:    pool,
+		StateDB:      stateDB,
 		ValkeyClient: setup.valkeyClient,
 		SessionStore: store,
-		MetadataPool: pool,
-		MetadataRepo: session.NewPGMetadataRepo(pool),
-		Catalog:      session.NewPGSessionCatalog(pool, setup.cfg.Session.TTL),
+		MetadataRepo: session.NewStateMetadataRepo(stateDB),
+		Catalog:      session.NewStateSessionCatalog(stateDB, setup.cfg.Session.TTL),
 		MsgProvider:  setup.msgProvider,
 		PromptStore:  setup.promptStore,
 	})

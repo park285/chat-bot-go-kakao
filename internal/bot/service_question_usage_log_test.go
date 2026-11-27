@@ -5,13 +5,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
@@ -37,7 +34,7 @@ func TestStageQuestionReplySkipsUsageLogForThreadBindingError(t *testing.T) {
 	}{
 		{
 			name:         "thread_binding_permanent_suppressed",
-			stageErr:     fmt.Errorf("%w: %w", session.ErrThreadBindingConflict, &pgconn.PgError{Code: "PTB01"}),
+			stageErr:     session.ErrThreadBindingConflict,
 			wantUsageLog: false,
 		},
 		{

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 type admissionCommitBarrier struct {
@@ -19,7 +19,7 @@ type admissionCommitBarrier struct {
 	err     error
 }
 
-func (b *admissionCommitBarrier) RecordAdmission(ctx context.Context, _ pgx.Tx, message *webhook.Message, _ time.Time) (func(), error) {
+func (b *admissionCommitBarrier) RecordAdmission(ctx context.Context, _ *statedb.Tx, message *webhook.Message, _ time.Time) (func(), error) {
 	if message.JSON.MessageID != "first" {
 		return nil, nil //nolint:nilnil // AdmissionRecorder는 commit 후 hook이 없는 성공을 (nil, nil)로 반환한다.
 	}
@@ -62,8 +62,8 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 
 	defer cancel()
 
-	first := admissionMessage("first", "room")
-	second := admissionMessage("second", "room")
+	first := admissionMessage("first")
+	second := admissionMessage("second")
 	firstDone := make(chan error, 1)
 
 	go func() { firstDone <- admitTestMessage(ctx, t, repo, first) }()
@@ -74,18 +74,17 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 		t.Fatal("first admission did not reach recorder")
 	}
 
+	waits := db.Writer().Stats().WaitCount
 	secondDone := make(chan error, 1)
 
 	go func() { secondDone <- admitTestMessage(ctx, t, repo, second) }()
 
-	waitAdmissionLock(ctx, t, db, secondDone)
+	waitWriterQueued(ctx, t, db, waits, secondDone)
 
-	require.NoError(t, admitTestMessage(ctx, t, repo, admissionMessage("other", "other-room")))
+	var visible int
 
-	claimed, err := repo.Claim(ctx, 3)
-	require.NoError(t, err)
-	require.Len(t, claimed.Items, 1)
-	require.Equal(t, "message:other", claimed.Items[0].MessageID, "uncommitted scope must be invisible; other scope must progress")
+	require.NoError(t, db.Reader().QueryRowContext(ctx, `SELECT count(*) FROM iris_webhook_inbox`).Scan(&visible))
+	require.Zero(t, visible, "uncommitted admission must be invisible")
 
 	close(barrier.release)
 
@@ -98,7 +97,7 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 		want = "message:second"
 	}
 
-	claimed, err = repo.Claim(ctx, 3)
+	claimed, err := repo.Claim(ctx, 3)
 	require.NoError(t, err)
 	require.Len(t, claimed.Items, 1)
 	require.Equal(t, want, claimed.Items[0].MessageID)
@@ -118,7 +117,7 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 	}
 }
 
-func TestRepositoryAdmissionLockCancellation(t *testing.T) {
+func TestRepositoryAdmissionWriterWaitCancellation(t *testing.T) {
 	t.Parallel()
 
 	barrier := &admissionCommitBarrier{entered: make(chan struct{}), release: make(chan struct{})}
@@ -129,7 +128,7 @@ func TestRepositoryAdmissionLockCancellation(t *testing.T) {
 
 	firstDone := make(chan error, 1)
 
-	go func() { firstDone <- admitTestMessage(ctx, t, repo, admissionMessage("first", "room")) }()
+	go func() { firstDone <- admitTestMessage(ctx, t, repo, admissionMessage("first")) }()
 
 	select {
 	case <-barrier.entered:
@@ -141,6 +140,7 @@ func TestRepositoryAdmissionLockCancellation(t *testing.T) {
 
 	defer cancelWait()
 
+	waits := db.Writer().Stats().WaitCount
 	secondDone := make(chan error, 1)
 
 	var result workercontract.AdmissionResult
@@ -148,14 +148,14 @@ func TestRepositoryAdmissionLockCancellation(t *testing.T) {
 	go func() {
 		var err error
 
-		second := admissionMessage("second", "room")
+		second := admissionMessage("second")
 
 		result, err = repo.AdmitResult(waitCtx, second, testIrisBody(t, second))
 
 		secondDone <- err
 	}()
 
-	waitAdmissionLock(ctx, t, db, secondDone)
+	waitWriterQueued(ctx, t, db, waits, secondDone)
 	cancelWait()
 
 	if err := <-secondDone; !errors.Is(err, context.Canceled) || result != workercontract.AdmissionFailed {
@@ -171,36 +171,23 @@ func TestRepositoryAdmissionLockCancellation(t *testing.T) {
 	assertInboxStatusCount(t, db, testInboxStatusPending, 1)
 }
 
-func admissionMessage(id, room string) *webhook.Message {
-	return &webhook.Message{Room: room, JSON: &webhook.MessageJSON{MessageID: id}}
+func admissionMessage(id string) *webhook.Message {
+	return &webhook.Message{Room: "room", JSON: &webhook.MessageJSON{MessageID: id}}
 }
 
-func waitAdmissionLock(ctx context.Context, t *testing.T, db *pgxpool.Pool, done <-chan error) {
+func waitWriterQueued(ctx context.Context, t *testing.T, db *statedb.DB, baseline int64, done <-chan error) {
 	t.Helper()
 
 	ticker := time.NewTicker(5 * time.Millisecond)
 
 	defer ticker.Stop()
 
-	for {
-		var waiting bool
-
-		if err := db.QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-			WHERE a.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted
-		)`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-
-		if waiting {
-			return
-		}
-
+	for db.Writer().Stats().WaitCount <= baseline {
 		select {
 		case err := <-done:
 			t.Fatalf("admission completed before prior transaction released: %v", err)
 		case <-ctx.Done():
-			t.Fatal("admission did not wait on PostgreSQL lock")
+			t.Fatal("admission did not wait for the state writer")
 		case <-ticker.C:
 		}
 	}

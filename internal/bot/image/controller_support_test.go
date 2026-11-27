@@ -15,7 +15,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -46,7 +46,7 @@ bot:
 `
 
 type imageControllerHarness struct {
-	observed *observed.PostgresStore
+	observed *observed.StateStore
 	metrics  *stubImageMetrics
 	draw     *stubImageDrawBridge
 	answer   *stubImageAnswerBridge
@@ -83,7 +83,7 @@ func newImageControllerHarness(t *testing.T) *imageControllerHarness {
 	}
 
 	h := &imageControllerHarness{
-		observed:       observed.NewPostgresStore(migrateddb.New(t), 0),
+		observed:       observed.NewStateStore(statedbtest.Open(t), 0),
 		metrics:        &stubImageMetrics{},
 		draw:           &stubImageDrawBridge{},
 		answer:         &stubImageAnswerBridge{},

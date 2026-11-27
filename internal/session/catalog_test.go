@@ -7,8 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -28,19 +29,12 @@ func mustNewSessionID(t *testing.T) string {
 	return id
 }
 
-func catalogExec(t *testing.T, pool *pgxpool.Pool, query string, args ...any) {
-	t.Helper()
-
-	if _, err := pool.Exec(t.Context(), query, args...); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestCatalogKeepsSelectedSessionAtCapacityAndDoesNotChangeItsScore(t *testing.T) {
-	_, pool := setupMetadataRepo(t)
-	catalog := NewPGSessionCatalog(pool, time.Hour)
-	catalogExec(t, pool, `INSERT INTO session_metadata(room_id,user_id,session_id,seq) SELECT 'room','user',lpad(n::text,26,'0'),n FROM generate_series(1,205) n`)
-	catalogExec(t, pool, `INSERT INTO session_catalog_index(room_id,user_id,session_id,score) SELECT room_id,user_id,session_id,seq FROM session_metadata WHERE seq <> 1`)
+	_, db := setupMetadataRepo(t)
+	catalog := NewStateSessionCatalog(db, time.Hour)
+	statedbtest.Exec(t, db, `WITH RECURSIVE n(v) AS (SELECT 1 UNION ALL SELECT v + 1 FROM n WHERE v < 205)
+INSERT INTO session_metadata(room_id,user_id,session_id,seq,created_at,updated_at) SELECT 'room','user',printf('%026d', v),v,0,0 FROM n`)
+	statedbtest.Exec(t, db, `INSERT INTO session_catalog_index(room_id,user_id,session_id,score) SELECT room_id,user_id,session_id,seq FROM session_metadata WHERE seq <> 1`)
 
 	selected := fmt.Sprintf("%026d", 1)
 	if err := catalog.setActiveSessionAt(t.Context(), catalogTestRoom, catalogTestUser, selected, time.Unix(1, 0)); err != nil {
@@ -76,8 +70,8 @@ func TestCatalogKeepsSelectedSessionAtCapacityAndDoesNotChangeItsScore(t *testin
 }
 
 func TestCatalogOwnerFenceDeletionAndRetry(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
-	catalog := NewPGSessionCatalog(pool, time.Hour)
+	repo, db := setupMetadataRepo(t)
+	catalog := NewStateSessionCatalog(db, time.Hour)
 	ids := []string{mustNewSessionID(t), mustNewSessionID(t)}
 
 	for i, id := range ids {
@@ -90,13 +84,13 @@ func TestCatalogOwnerFenceDeletionAndRetry(t *testing.T) {
 		}
 	}
 
-	catalogExec(t, pool, `INSERT INTO session_context_parts(session_id,part) VALUES ($1,'applied_exchanges')`, ids[0])
+	statedbtest.Exec(t, db, `INSERT INTO session_context_parts(session_id,part) VALUES (?1,'applied_exchanges')`, ids[0])
 
 	if err := catalog.DeleteSession(t.Context(), catalogTestRoom, catalogTestUser, ids[0]); err == nil {
 		t.Fatal("unprepared deletion succeeded")
 	}
 
-	catalogExec(t, pool, `INSERT INTO session_deletion_tombstones(session_id,state) VALUES ($1,'deleting')`, ids[0])
+	statedbtest.Exec(t, db, `INSERT INTO session_deletion_tombstones(session_id,state,deleted_at) VALUES (?1,'deleting',0)`, ids[0])
 
 	if err := catalog.DeleteSession(t.Context(), "wrong-room", catalogTestUser, ids[0]); err == nil {
 		t.Fatal("foreign deletion succeeded")
@@ -123,15 +117,11 @@ func TestCatalogOwnerFenceDeletionAndRetry(t *testing.T) {
 	assertCatalogDeletionCleanup(t, repo, catalog, ids)
 }
 
-func assertCatalogDeletionCleanup(t *testing.T, repo *PGMetadataRepo, catalog *PGSessionCatalog, ids []string) {
+func assertCatalogDeletionCleanup(t *testing.T, repo *StateMetadataRepo, catalog *StateSessionCatalog, ids []string) {
 	t.Helper()
 
-	pool := repo.pool
-
-	var remaining int
-
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM session_context_parts WHERE session_id=$1`, ids[0]).Scan(&remaining); err != nil || remaining != 0 {
-		t.Fatalf("deleted session context count: %d, %v", remaining, err)
+	if remaining := countRows(t, repo.db, `SELECT count(*) FROM session_context_parts WHERE session_id=?1`, ids[0]); remaining != 0 {
+		t.Fatalf("deleted session context count: %d", remaining)
 	}
 
 	if active, err := catalog.GetActiveSession(t.Context(), catalogTestRoom, catalogTestUser); err != nil || active != ids[1] {
@@ -152,8 +142,8 @@ func assertCatalogDeletionCleanup(t *testing.T, repo *PGMetadataRepo, catalog *P
 }
 
 func TestCatalogExpiryIsEffectiveBeforeBoundedPruning(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
-	catalog := NewPGSessionCatalog(pool, time.Hour)
+	repo, db := setupMetadataRepo(t)
+	catalog := NewStateSessionCatalog(db, time.Hour)
 	id := mustNewSessionID(t)
 
 	if err := repo.Upsert(t.Context(), &SessionMetadata{SessionID: id, RoomID: catalogTestRoom, UserID: catalogTestUser, Seq: 1, Pinned: true}); err != nil {
@@ -164,7 +154,10 @@ func TestCatalogExpiryIsEffectiveBeforeBoundedPruning(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	catalogExec(t, pool, `UPDATE session_catalog_index SET expires_at=now(); UPDATE session_catalog_active SET expires_at=now(); UPDATE session_metadata SET pin_expires_at=now()`)
+	expired := time.Now().UnixMilli()
+	statedbtest.Exec(t, db, `UPDATE session_catalog_index SET expires_at=?1`, expired)
+	statedbtest.Exec(t, db, `UPDATE session_catalog_active SET expires_at=?1`, expired)
+	statedbtest.Exec(t, db, `UPDATE session_metadata SET pin_expires_at=?1`, expired)
 
 	if refs, err := catalog.ListSessions(t.Context(), catalogTestRoom, catalogTestUser, 10); err != nil || len(refs) != 0 {
 		t.Fatalf("expired index visible: %v, %v", refs, err)
@@ -179,7 +172,7 @@ func TestCatalogExpiryIsEffectiveBeforeBoundedPruning(t *testing.T) {
 	}
 
 	for _, want := range []int64{1, 1, 1, 0} {
-		err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		err := statedb.Write(t.Context(), db, func(tx *statedb.Tx) error {
 			n, err := PruneExpired(t.Context(), tx, 1)
 			if err == nil && n != want {
 				return fmt.Errorf("pruned %d, want %d", n, want)
@@ -193,48 +186,51 @@ func TestCatalogExpiryIsEffectiveBeforeBoundedPruning(t *testing.T) {
 	}
 }
 
-func TestCatalogMutationWaitsForDeletionAndContextLock(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
-	catalog := NewPGSessionCatalog(pool, time.Hour)
+func TestCatalogMutationWaitsForHeldStateWriter(t *testing.T) {
+	repo, db := setupMetadataRepo(t)
+	catalog := NewStateSessionCatalog(db, time.Hour)
 	id := mustNewSessionID(t)
 
 	if err := repo.Upsert(t.Context(), &SessionMetadata{SessionID: id, RoomID: catalogTestRoom, UserID: catalogTestUser, Seq: 1}); err != nil {
 		t.Fatal(err)
 	}
 
-	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('question-reply-session:' || $1,0))`, id); err != nil {
-			return fmt.Errorf("hold deletion lock: %w", err)
-		}
-
-		for _, attempt := range []func(context.Context) error{
-			func(ctx context.Context) error {
-				return catalog.SetActiveSession(ctx, catalogTestRoom, catalogTestUser, id)
-			},
-			func(ctx context.Context) error { return catalog.PinSession(ctx, id) },
-			func(ctx context.Context) error { return catalog.UnpinSession(ctx, id) },
-			func(ctx context.Context) error {
-				return catalog.DeleteSession(ctx, catalogTestRoom, catalogTestUser, id)
-			},
-		} {
-			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-			err := attempt(ctx)
-
-			cancel()
-
-			if !errors.Is(err, context.DeadlineExceeded) {
-				return fmt.Errorf("expected canceled mutation behind held session lock: %w", err)
-			}
-		}
-
-		return nil
-	})
+	release, err := statedbtest.HoldWriter(t.Context(), t, db)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	for _, attempt := range []func(context.Context) error{
+		func(ctx context.Context) error {
+			return catalog.SetActiveSession(ctx, catalogTestRoom, catalogTestUser, id)
+		},
+		func(ctx context.Context) error { return catalog.PinSession(ctx, id) },
+		func(ctx context.Context) error { return catalog.UnpinSession(ctx, id) },
+		func(ctx context.Context) error {
+			return catalog.DeleteSession(ctx, catalogTestRoom, catalogTestUser, id)
+		},
+		func(ctx context.Context) error {
+			return catalog.LoadSession(ctx, ThreadBinding{RoomID: catalogTestRoom, UserID: catalogTestUser, ThreadID: "thread", SessionID: id})
+		},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		err := attempt(ctx)
+
+		cancel()
+
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("mutation behind a held state writer = %v, want deadline exceeded", err)
+		}
+	}
+
+	release()
+
 	if active, err := catalog.GetActiveSession(t.Context(), catalogTestRoom, catalogTestUser); err != nil || active != "" {
 		t.Fatalf("canceled publication set active: %q, %v", active, err)
+	}
+
+	if _, err := repo.ResolveThread(t.Context(), catalogTestRoom, catalogTestUser, "thread"); !errors.Is(err, ErrMetadataNotFound) {
+		t.Fatalf("canceled load bound the thread: %v", err)
 	}
 
 	if err := catalog.SetActiveSession(t.Context(), catalogTestRoom, catalogTestUser, id); err != nil {
@@ -243,8 +239,8 @@ func TestCatalogMutationWaitsForDeletionAndContextLock(t *testing.T) {
 }
 
 func TestAppendTouchCannotReplaceOrReviveActivePointer(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
-	catalog := NewPGSessionCatalog(pool, time.Hour)
+	repo, db := setupMetadataRepo(t)
+	catalog := NewStateSessionCatalog(db, time.Hour)
 	first, second := mustNewSessionID(t), mustNewSessionID(t)
 
 	for i, sid := range []string{first, second} {
@@ -262,7 +258,20 @@ func TestAppendTouchCannotReplaceOrReviveActivePointer(t *testing.T) {
 
 		var touched bool
 
-		if err := pool.QueryRow(t.Context(), `SELECT session_catalog_touch('room','user',$1,123,10000)`, sid).Scan(&touched); err != nil || !touched {
+		err := statedb.Write(t.Context(), db, func(tx *statedb.Tx) error {
+			allowed, err := memoryv2.TouchSessionCatalog(t.Context(), tx, memoryv2.CatalogTouch{
+				RoomID: catalogTestRoom, UserID: catalogTestUser, SessionID: sid, Activity: 123, TTL: 10 * time.Second,
+			})
+
+			touched = allowed
+
+			if err != nil {
+				return fmt.Errorf("touch catalog: %w", err)
+			}
+
+			return nil
+		})
+		if err != nil || !touched {
 			t.Fatalf("append touch: %v, %v", touched, err)
 		}
 	}
@@ -272,7 +281,7 @@ func TestAppendTouchCannotReplaceOrReviveActivePointer(t *testing.T) {
 		t.Fatalf("other session displaced active: %q, %v", active, err)
 	}
 
-	catalogExec(t, pool, `UPDATE session_catalog_active SET expires_at=now()`)
+	statedbtest.Exec(t, db, `UPDATE session_catalog_active SET expires_at=?1`, time.Now().UnixMilli())
 	touch(first)
 
 	if active, err := catalog.GetActiveSession(t.Context(), catalogTestRoom, catalogTestUser); err != nil || active != "" {
@@ -281,8 +290,8 @@ func TestAppendTouchCannotReplaceOrReviveActivePointer(t *testing.T) {
 }
 
 func TestExplicitLoadRollsBackThreadReplacementOnPointerFailure(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
-	catalog := NewPGSessionCatalog(pool, time.Hour)
+	repo, db := setupMetadataRepo(t)
+	catalog := NewStateSessionCatalog(db, time.Hour)
 	first, next := mustNewSessionID(t), mustNewSessionID(t)
 
 	for i, sid := range []string{first, next} {
@@ -295,8 +304,9 @@ func TestExplicitLoadRollsBackThreadReplacementOnPointerFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	catalogExec(t, pool, `INSERT INTO session_thread_bindings(room_id,user_id,thread_id,session_id) VALUES ('room','user','reply',$1)`, first)
-	catalogExec(t, pool, `ALTER TABLE session_catalog_active ADD CONSTRAINT reject_next CHECK (session_id='`+first+`')`)
+	statedbtest.Exec(t, db, seedBindingSQL, catalogTestRoom, catalogTestUser, "reply", first)
+	statedbtest.Exec(t, db, `CREATE TRIGGER reject_next BEFORE UPDATE ON session_catalog_active WHEN NEW.session_id <> '`+first+`'
+BEGIN SELECT RAISE(ABORT, 'reject next'); END`)
 
 	binding := ThreadBinding{RoomID: catalogTestRoom, UserID: catalogTestUser, ThreadID: "reply", SessionID: next}
 	if err := catalog.LoadSession(t.Context(), binding); err == nil {
@@ -308,7 +318,7 @@ func TestExplicitLoadRollsBackThreadReplacementOnPointerFailure(t *testing.T) {
 		kind ThreadResolutionSource
 	}{{first, ThreadResolutionImplicitReply}, {next, ThreadResolutionDurableBinding}} {
 		if want.sid == next {
-			catalogExec(t, pool, `ALTER TABLE session_catalog_active DROP CONSTRAINT reject_next`)
+			statedbtest.Exec(t, db, `DROP TRIGGER reject_next`)
 
 			if err := catalog.LoadSession(t.Context(), binding); err != nil {
 				t.Fatal(err)

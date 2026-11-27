@@ -9,6 +9,8 @@ import (
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestRuntimeStaleDiscardCountsCommittedRowsOnce(t *testing.T) {
@@ -30,10 +32,8 @@ func TestRuntimeStaleDiscardCountsCommittedRowsOnce(t *testing.T) {
 			item.CreatedAt = time.Now().Add(-time.Hour)
 
 			if path == "sweep" {
-				if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET status='pending',
-					claim_token=NULL,lease_until=NULL,created_at=$2 WHERE id=$1`, item.ID, item.CreatedAt); err != nil {
-					t.Fatal(err)
-				}
+				statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET status='pending',
+					claim_token=NULL,lease_until=NULL,created_at=?2 WHERE id=?1`, item.ID, item.CreatedAt.UnixMilli())
 			}
 
 			cfg := testRuntimeConfig()
@@ -70,7 +70,7 @@ func TestRuntimeStaleDiscardCountsCommittedRowsOnce(t *testing.T) {
 
 			var status string
 
-			require.NoError(t, db.QueryRow(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE id=$1`, item.ID).Scan(&status))
+			require.NoError(t, db.Reader().QueryRowContext(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE id=?1`, item.ID).Scan(&status))
 			require.Equal(t, testInboxStatusCompleted, status)
 		})
 	}
@@ -80,8 +80,7 @@ func TestRuntimePoolStaleFinalizationPreservesDurableEvidence(t *testing.T) {
 	for _, state := range []string{"provider_started", "handoff_completed"} {
 		t.Run(state, func(t *testing.T) {
 			repo, db, item := seedDrawRestartScenario(t, state)
-			_, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET lease_until=now()+interval '1 minute' WHERE id=$1`, item.ID)
-			require.NoError(t, err)
+			statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET lease_until=?1 WHERE id=?2`, msAgo(-time.Minute), item.ID)
 
 			cfg := testRuntimeConfig()
 			runtime := &Runtime{

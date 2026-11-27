@@ -22,7 +22,7 @@ func TestDrawStateRejectsOversizedImageBeforeDatabase(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			store := NewPostgresDrawStateStore(nil, time.Hour, nil)
+			store := NewDrawStateStore(nil, time.Hour, nil)
 
 			store.limits.maxImageBytes = 128
 			store.limits.maxEncodedRecordBytes = 160
@@ -91,7 +91,7 @@ func TestGeneratedDrawImageRejectedBeforeStateEncoding(t *testing.T) {
 func TestPostgresDrawStateRejectsTTLAbovePolicyMaximum(t *testing.T) {
 	t.Parallel()
 
-	store := NewPostgresDrawStateStore(nil, drawStateTTL+time.Second, nil)
+	store := NewDrawStateStore(nil, drawStateTTL+time.Second, nil)
 	if err := store.Store(t.Context(), transactionTestImageState(), openChatObservedThreadMeta()); !errors.Is(err, ErrDrawStateLimitExceeded) {
 		t.Fatalf("Store() error = %v, want TTL policy rejection", err)
 	}

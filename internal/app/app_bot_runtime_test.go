@@ -2,7 +2,6 @@ package app
 
 import (
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -73,7 +72,7 @@ func TestNew(t *testing.T) {
 		}
 	}()
 
-	if app.webhook == nil || app.metrics == nil || app.webhookInbox == nil || app.writerGuard == nil {
+	if app.webhook == nil || app.metrics == nil || app.webhookInbox == nil || app.stateDB == nil {
 		t.Fatalf("app = %#v", app)
 	}
 }
@@ -101,9 +100,7 @@ func TestNewNamesRuntimeBootstrapFailureOnce(t *testing.T) {
 	cfg := &config.Config{
 		LogLevel: slog.LevelInfo, LogDir: t.TempDir(), LogFile: "bootstrap-failure.log",
 		LogMaxSizeMB: 5, LogMaxBackups: 5, LogMaxAgeDays: 30,
-		ValkeyURL:   "redis://invalid%zz/0",
-		DatabaseURL: testUnavailablePostgresURL, DatabaseMaxOpenConns: 2, DatabaseQuotaMaxOpenConns: 2,
-		DatabaseConnMaxLifetime: time.Hour, DatabaseConnMaxIdleTime: time.Minute,
+		ValkeyURL: "redis://invalid%zz/0",
 	}
 
 	const want = "build runtime bootstrap: bootstrap valkey: create valkey client: invalid valkey connection configuration: "
@@ -126,26 +123,6 @@ func TestBuildBoundaryClientsRejectsMissingHangangComments(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "load hangang comments") {
 		t.Fatalf("buildBoundaryClients() error = %v, want hangang asset rejection", err)
-	}
-}
-
-func TestNewRejectsDatabaseBeforeCreatingRuntimeResources(t *testing.T) {
-	t.Parallel()
-
-	logDir := filepath.Join(t.TempDir(), "not-created")
-	cfg := &config.Config{
-		LogDir: logDir, LogFile: "bot.log",
-		DatabaseURL: "postgres://127.0.0.1:1/chatbot", DatabaseMaxOpenConns: 2, DatabaseQuotaMaxOpenConns: 2,
-		DatabaseConnMaxLifetime: time.Hour, DatabaseConnMaxIdleTime: time.Minute,
-	}
-
-	application, err := New(t.Context(), cfg)
-	if application != nil || err == nil {
-		t.Fatalf("New() = %v, %v, want local database rejection", application, err)
-	}
-
-	if _, err := os.Stat(logDir); !os.IsNotExist(err) {
-		t.Fatalf("runtime log directory exists or cannot be checked: %v", err)
 	}
 }
 

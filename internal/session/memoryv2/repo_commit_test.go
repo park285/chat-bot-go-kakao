@@ -15,8 +15,8 @@ func TestCommitCompactionRejectsPrefixMismatchAndTrimsOnlyOnCommit(t *testing.T)
 
 	appendExchangePairs(t, repo, sid, [][2]string{{"u1", "a1"}, {"u2", "a2"}})
 
-	execTestSQL(t, repo, "INSERT INTO session_context_parts(session_id,part) VALUES ($1,'applied_exchanges')", sid)
-	execTestSQL(t, repo, "INSERT INTO session_context_items(session_id,part,item_key) VALUES ($1,'applied_exchanges','message:commit')", sid)
+	execTestSQL(t, repo, "INSERT INTO session_context_parts(session_id,part) VALUES (?1,'applied_exchanges')", sid)
+	execTestSQL(t, repo, "INSERT INTO session_context_items(session_id,part,item_key) VALUES (?1,'applied_exchanges','message:commit')", sid)
 
 	before := mustLoadSnapshot(t, repo, sid, "before")
 	assertRecentLen(t, &before, 4)

@@ -2,30 +2,30 @@ package analytics
 
 import (
 	"context"
+	"database/sql"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 type Repository struct {
 	writer          *workerpool.ManagedPool
 	closed          atomic.Bool
-	pool            *pgxpool.Pool
+	db              *statedb.DB
 	logger          *slog.Logger
 	recordingErrors atomic.Uint64
 	now             func() time.Time
 }
 
-func NewRepository(pool *pgxpool.Pool, logger *slog.Logger) *Repository {
-	return &Repository{pool: pool, logger: logger, now: time.Now}
+func NewRepository(db *statedb.DB, logger *slog.Logger) *Repository {
+	return &Repository{db: db, logger: logger, now: time.Now}
 }
 
 func (r *Repository) persist(ctx context.Context, observation Observation) {
@@ -39,9 +39,16 @@ func (r *Repository) persist(ctx context.Context, observation Observation) {
 		return
 	}
 
-	_, err = pgxdb.Exec(ctx, r.pool, recordSQL, observation.ID, string(observation.Provider), observation.Model, observation.Operation,
-		observation.StartedAt.UTC(), observation.Duration.Milliseconds(), observation.Outcome, u.Reported,
-		u.Input, u.Output, u.CachedInput, u.CacheWrite, u.ReasoningOutput, cost, complete, version, observation.SearchRequests, string(billing))
+	err = statedb.Write(ctx, r.db, func(tx *statedb.Tx) error {
+		_, execErr := tx.ExecContext(ctx, recordSQL, observation.ID, string(observation.Provider), observation.Model, observation.Operation,
+			observation.StartedAt.UnixMilli(), observation.Duration.Milliseconds(), observation.Outcome, u.Reported,
+			u.Input, u.Output, u.CachedInput, u.CacheWrite, u.ReasoningOutput, cost, complete, version, observation.SearchRequests, string(billing))
+		if execErr != nil {
+			return fmt.Errorf("insert observation: %w", execErr)
+		}
+
+		return nil
+	})
 	if err != nil {
 		r.recordingErrors.Add(1)
 
@@ -51,14 +58,8 @@ func (r *Repository) persist(ctx context.Context, observation Observation) {
 	}
 }
 
-var openAIPricesJSON = sync.OnceValues(func() (string, error) {
-	prices, err := jsonv2.Marshal(openAIPrices)
-
-	return string(prices), err
-})
-
 func (r *Repository) Read(ctx context.Context, window string) (Snapshot, error) {
-	if r == nil || r.pool == nil {
+	if r == nil || r.db == nil {
 		return Snapshot{}, errors.New("analytics repository unavailable")
 	}
 
@@ -73,21 +74,9 @@ func (r *Repository) Read(ctx context.Context, window string) (Snapshot, error) 
 
 	defer cancel()
 
-	var raw []byte
-
-	prices, err := openAIPricesJSON()
+	snapshot, err := r.read(ctx, from, now, bucket, openAIPrices)
 	if err != nil {
-		return Snapshot{}, fmt.Errorf("encode analytics prices: %w", err)
-	}
-
-	if err := pgxdb.QueryRow(ctx, r.pool, readSQL, from, now, int64(bucket.Seconds()), prices).Scan(&raw); err != nil {
-		return Snapshot{}, fmt.Errorf("read admin analytics: %w", err)
-	}
-
-	var snapshot Snapshot
-
-	if err := jsonv2.Unmarshal(raw, &snapshot, jsonv2.RejectUnknownMembers(true)); err != nil {
-		return Snapshot{}, fmt.Errorf("decode admin analytics: %w", err)
+		return Snapshot{}, err
 	}
 
 	if len(snapshot.Groups) > 64 || len(snapshot.Series) > 289 || len(snapshot.RequestSeries) > 289 {
@@ -104,4 +93,65 @@ func (r *Repository) Read(ctx context.Context, window string) (Snapshot, error) 
 	snapshot.RecordingErrors = r.recordingErrors.Load()
 
 	return snapshot, nil
+}
+
+func (r *Repository) read(ctx context.Context, from, to time.Time, bucket time.Duration, prices []tokenPrice) (snapshot Snapshot, err error) {
+	tx, err := r.db.Reader().BeginTx(ctx, nil)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("read admin analytics: %w", err)
+	}
+
+	defer func() {
+		if rollbackErr := tx.Rollback(); rollbackErr != nil {
+			snapshot, err = Snapshot{}, errors.Join(err, fmt.Errorf("finish admin analytics read: %w", rollbackErr))
+		}
+	}()
+
+	var since sql.NullInt64
+
+	if err = tx.QueryRowContext(ctx, availableSinceSQL).Scan(&since); err != nil {
+		return Snapshot{}, fmt.Errorf("read admin analytics: %w", err)
+	}
+
+	aggregation := newAggregation(prices, bucket)
+
+	if err = scanObservations(ctx, tx, from, to, aggregation); err != nil {
+		return Snapshot{}, fmt.Errorf("read admin analytics: %w", err)
+	}
+
+	snapshot, err = aggregation.snapshot()
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("aggregate admin analytics: %w", err)
+	}
+
+	if since.Valid {
+		snapshot.AvailableSince = &since.Int64
+	}
+
+	return snapshot, nil
+}
+
+func scanObservations(ctx context.Context, tx *sql.Tx, from, to time.Time, aggregation *aggregation) error {
+	rows, err := tx.QueryContext(ctx, readSQL, from.UnixMilli(), to.UnixMilli())
+	if err != nil {
+		return fmt.Errorf("query observations: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var row observationRow
+
+		if err := rows.Scan(&row.provider, &row.model, &row.operation, &row.startedAt, &row.durationMS, &row.outcome, &row.reported,
+			&row.input, &row.output, &row.cachedInput, &row.cacheWrite, &row.reasoning, &row.cost, &row.complete, &row.priceVersion, &row.search); err != nil {
+			return fmt.Errorf("scan observation: %w", err)
+		}
+
+		aggregation.add(&row)
+	}
+
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate observations: %w", err)
+	}
+
+	return nil
 }

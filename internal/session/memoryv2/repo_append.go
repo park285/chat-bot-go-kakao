@@ -4,15 +4,14 @@ import (
 	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
-
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var errContextOwner = errors.New("session context owner unavailable")
@@ -20,7 +19,7 @@ var errContextOwner = errors.New("session context owner unavailable")
 func (r *Repository) AppendExchange(ctx context.Context, p AppendParams) error {
 	p.IdempotencyKey = strings.TrimSpace(p.IdempotencyKey)
 
-	return r.mutate(ctx, p.SID, func(tx pgx.Tx) error {
+	return r.mutate(ctx, p.SID, func(tx *statedb.Tx) error {
 		meta, applied, err := readAppendWindow(ctx, tx, &p)
 		if err != nil || applied {
 			return err
@@ -30,7 +29,7 @@ func (r *Repository) AppendExchange(ctx context.Context, p AppendParams) error {
 	})
 }
 
-func readAppendWindow(ctx context.Context, tx pgx.Tx, p *AppendParams) (memtypes.RecentMeta, bool, error) {
+func readAppendWindow(ctx context.Context, tx *statedb.Tx, p *AppendParams) (memtypes.RecentMeta, bool, error) {
 	var (
 		owner, applied, recent bool
 		compactParts           int
@@ -39,10 +38,10 @@ func readAppendWindow(ctx context.Context, tx pgx.Tx, p *AppendParams) (memtypes
 		meta                   memtypes.RecentMeta
 	)
 
-	err := pgxdb.QueryRow(ctx, tx, readAppendWindowSQL,
+	err := tx.QueryRowContext(ctx, readAppendWindowSQL,
 		p.SID, p.RoomID, p.UserID, p.IdempotencyKey).Scan(&owner, &applied, &raw, &recent, &compactParts, &first, &last)
 	if err != nil {
-		return meta, false, err
+		return meta, false, fmt.Errorf("read append window: %w", err)
 	}
 
 	if !owner {
@@ -82,7 +81,7 @@ func matchesWindow(meta *memtypes.RecentMeta, recent bool, compactParts int, fir
 	return recent && first == compacted+1 && last == meta.TurnSeq
 }
 
-func (r *Repository) appendWindow(ctx context.Context, tx pgx.Tx, p *AppendParams, meta memtypes.RecentMeta) error {
+func (r *Repository) appendWindow(ctx context.Context, tx *statedb.Tx, p *AppendParams, meta memtypes.RecentMeta) error {
 	user, assist := r.completeExchangeTurns(&meta, p)
 	if !validAppendPair(&meta, &user, &assist, &p.Usage) {
 		return errUnsupportedSessionMemorySnapshot
@@ -124,9 +123,9 @@ func (r *Repository) appendWindow(ctx context.Context, tx pgx.Tx, p *AppendParam
 		return err
 	}
 
-	_, writeErr = pgxdb.Exec(ctx, tx, insertRecentItemsSQL, p.SID, strconv.FormatInt(user.TurnID, 10), user.TurnID, string(userJSON), strconv.FormatInt(assist.TurnID, 10), assist.TurnID, string(assistJSON))
+	_, writeErr = tx.ExecContext(ctx, insertRecentItemsSQL, p.SID, strconv.FormatInt(user.TurnID, 10), user.TurnID, string(userJSON), strconv.FormatInt(assist.TurnID, 10), assist.TurnID, string(assistJSON))
 	if writeErr != nil {
-		return writeErr
+		return fmt.Errorf("insert recent turns: %w", writeErr)
 	}
 
 	if p.IdempotencyKey != "" {
@@ -134,22 +133,24 @@ func (r *Repository) appendWindow(ctx context.Context, tx pgx.Tx, p *AppendParam
 			return err
 		}
 
-		if _, writeErr = pgxdb.Exec(ctx, tx, insertAppliedExchangeSQL, p.SID, p.IdempotencyKey); writeErr != nil {
-			return writeErr
+		if _, writeErr = tx.ExecContext(ctx, insertAppliedExchangeSQL, p.SID, p.IdempotencyKey); writeErr != nil {
+			return fmt.Errorf("insert applied exchange: %w", writeErr)
 		}
 	}
 
 	return finishAppend(ctx, tx, p, now)
 }
 
-func finishAppend(ctx context.Context, tx pgx.Tx, p *AppendParams, now time.Time) error {
+func finishAppend(ctx context.Context, tx *statedb.Tx, p *AppendParams, now time.Time) error {
 	if err := refreshExpiry(ctx, tx, p.SID, p.TTLSeconds); err != nil {
 		return err
 	}
 
-	var touched bool
-
-	if err := pgxdb.QueryRow(ctx, tx, touchSessionCatalogSQL, p.RoomID, p.UserID, p.SID, float64(now.Unix()), int64(p.TTLSeconds)*1000).Scan(&touched); err != nil {
+	touched, err := TouchSessionCatalog(ctx, tx, CatalogTouch{
+		RoomID: p.RoomID, UserID: p.UserID, SessionID: p.SID,
+		Activity: float64(now.Unix()), TTL: time.Duration(p.TTLSeconds) * time.Second,
+	})
+	if err != nil {
 		return err
 	}
 
@@ -167,7 +168,7 @@ func validAppendPair(meta *memtypes.RecentMeta, user, assist *memtypes.Turn, usa
 		user.ReplayTokensEst <= math.MaxInt-meta.RecentReplayTokensEst-assist.ReplayTokensEst
 }
 
-func saveJSONPart(ctx context.Context, tx pgx.Tx, sid, part string, value any) error {
+func saveJSONPart(ctx context.Context, tx *statedb.Tx, sid, part string, value any) error {
 	raw, err := jsonv2.Marshal(value)
 	if err != nil {
 		return errUnsupportedSessionMemorySnapshot

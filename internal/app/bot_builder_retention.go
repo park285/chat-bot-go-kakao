@@ -4,36 +4,35 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 func buildUsageRetention(in *botBuildInput) *question.PruneRotation {
-	if in == nil || in.QuotaPool == nil {
+	if in == nil || in.StateDB == nil {
 		return nil
 	}
 
-	return newUsageRetention(in.QuotaPool)
+	return newUsageRetention(in.StateDB)
 }
 
-func newUsageRetention(pool *pgxpool.Pool) *question.PruneRotation {
+func newUsageRetention(db *statedb.DB) *question.PruneRotation {
 	return question.NewPruneRotation(
-		bindPrunePool(pool, quota.ExpireDueDrawClaims),
-		bindPrunePool(pool, quota.PruneTerminalDrawOperations),
-		bindPrunePool(pool, usage.PruneRepliesBefore),
-		bindPrunePool(pool, session.PruneTurnApplicationsBefore),
-		bindPrunePool(pool, usage.PruneSessionDeletionsBefore),
-		bindPrunePool(pool, usage.PruneLedgerBefore),
-		bindPrunePool(pool, quota.PruneUsageBefore),
+		bindPruneState(db, quota.ExpireDueDrawClaims),
+		bindPruneState(db, quota.PruneTerminalDrawOperations),
+		bindPruneState(db, usage.PruneRepliesBefore),
+		bindPruneState(db, session.PruneTurnApplicationsBefore),
+		bindPruneState(db, usage.PruneSessionDeletionsBefore),
+		bindPruneState(db, usage.PruneLedgerBefore),
+		bindPruneState(db, quota.PruneUsageBefore),
 	)
 }
 
-func bindPrunePool(pool *pgxpool.Pool, prune func(context.Context, *pgxpool.Pool, time.Time, int) (int64, error)) question.PruneTarget {
+func bindPruneState(db *statedb.DB, prune func(context.Context, *statedb.DB, time.Time, int) (int64, error)) question.PruneTarget {
 	return func(ctx context.Context, before time.Time, limit int) (int64, error) {
-		return prune(ctx, pool, before, limit)
+		return prune(ctx, db, before, limit)
 	}
 }

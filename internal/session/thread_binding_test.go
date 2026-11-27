@@ -1,7 +1,6 @@
 package session
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -9,14 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func TestPGMetadataRepoThreadResolutionPrefersExactMetadataThenBinding(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoThreadResolutionPrefersExactMetadataThenBinding(t *testing.T) {
+	repo, db := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("resolve")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	exact := owner.metadata("exact", "thread-exact", 1)
 	root := owner.metadata("root", "", 2)
@@ -40,13 +38,7 @@ func TestPGMetadataRepoThreadResolutionPrefersExactMetadataThenBinding(t *testin
 		t.Fatalf("alias resolution = %#v, want durable root %q", alias, root.SessionID)
 	}
 
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO session_thread_bindings (room_id, user_id, thread_id, session_id)
-		VALUES ($1, $2, $3, $4)`,
-		owner.roomID, owner.userID, exact.ThreadID, root.SessionID,
-	); err != nil {
-		t.Fatalf("seed shadowed binding: %v", err)
-	}
+	statedbtest.Exec(t, db, seedBindingSQL, owner.roomID, owner.userID, exact.ThreadID, root.SessionID)
 
 	exactResolution, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, exact.ThreadID)
 	if err != nil {
@@ -58,11 +50,10 @@ func TestPGMetadataRepoThreadResolutionPrefersExactMetadataThenBinding(t *testin
 	}
 }
 
-func TestPGMetadataRepoThreadBindingIsImmutable(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoThreadBindingIsImmutable(t *testing.T) {
+	repo, _ := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("immutable")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	first := owner.metadata("first", "", 1)
 	second := owner.metadata("second", "", 2)
@@ -95,16 +86,13 @@ func TestPGMetadataRepoThreadBindingIsImmutable(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoThreadBindingOwnerIsolationAndCascade(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoThreadBindingOwnerIsolationAndCascade(t *testing.T) {
+	repo, _ := setupMetadataRepo(t)
 	ctx := t.Context()
 	firstOwner := newThreadBindingOwner("isolation-a")
 	secondOwner := newThreadBindingOwner("isolation-b")
 
 	secondOwner.roomID = firstOwner.roomID
-
-	cleanupThreadBindingOwner(t, pool, firstOwner)
-	cleanupThreadBindingOwner(t, pool, secondOwner)
 
 	first := firstOwner.metadata("root", "", 1)
 	second := secondOwner.metadata("root", "", 1)
@@ -142,11 +130,10 @@ func TestPGMetadataRepoThreadBindingOwnerIsolationAndCascade(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoThreadBindingCapacityEvictsOldestBinding(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoThreadBindingCapacityEvictsOldestBinding(t *testing.T) {
+	repo, db := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("capacity")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	root := owner.metadata("root", "", 1)
 	if err := repo.Upsert(ctx, &root); err != nil {
@@ -163,13 +150,7 @@ func TestPGMetadataRepoThreadBindingCapacityEvictsOldestBinding(t *testing.T) {
 		t.Fatalf("over-cap BindThread() = %v, %v, want true/nil", created, err)
 	}
 
-	var bindingCount int
-
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM session_thread_bindings WHERE room_id = $1 AND user_id = $2`,
-		owner.roomID, owner.userID,
-	).Scan(&bindingCount); err != nil {
-		t.Fatalf("count bindings: %v", err)
-	}
+	bindingCount := countRows(t, db, `SELECT count(*) FROM session_thread_bindings WHERE room_id = ?1 AND user_id = ?2`, owner.roomID, owner.userID)
 
 	if bindingCount != sessionIndexMaxEntries {
 		t.Fatalf("binding count = %d, want %d", bindingCount, sessionIndexMaxEntries)
@@ -197,11 +178,10 @@ func TestPGMetadataRepoThreadBindingCapacityEvictsOldestBinding(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoConcurrentDuplicateThreadBindingCreatesOneRow(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoConcurrentDuplicateThreadBindingCreatesOneRow(t *testing.T) {
+	repo, _ := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("concurrent-binding")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	root := owner.metadata("root", "", 1)
 	if err := repo.Upsert(ctx, &root); err != nil {
@@ -243,11 +223,10 @@ func TestPGMetadataRepoConcurrentDuplicateThreadBindingCreatesOneRow(t *testing.
 	}
 }
 
-func TestPGMetadataRepoConcurrentExactThreadInsertAllowsOneOwner(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoConcurrentExactThreadInsertAllowsOneOwner(t *testing.T) {
+	repo, _ := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("concurrent-exact")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	results := make(chan error, 2)
 
@@ -281,43 +260,36 @@ func TestPGMetadataRepoConcurrentExactThreadInsertAllowsOneOwner(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoThreadBindingRejectsDeletingOwner(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoThreadBindingRejectsDeletingOwner(t *testing.T) {
+	repo, db := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("deleting")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	metadata := owner.metadata("session", "", 1)
 	if err := repo.Upsert(ctx, &metadata); err != nil {
 		t.Fatalf("Upsert(metadata) error = %v", err)
 	}
 
-	if _, err := pool.Exec(ctx, `INSERT INTO session_deletion_tombstones (session_id, state) VALUES ($1, 'deleting')`, metadata.SessionID); err != nil {
-		t.Fatalf("insert deletion tombstone: %v", err)
-	}
+	statedbtest.Exec(t, db, `INSERT INTO session_deletion_tombstones (session_id, state, deleted_at) VALUES (?1, 'deleting', 0)`, metadata.SessionID)
 
 	if _, err := repo.BindThread(ctx, owner.binding("thread-deleting", metadata.SessionID)); !errors.Is(err, ErrThreadBindingOwnerUnavailable) {
 		t.Fatalf("BindThread(deleting owner) error = %v, want %v", err, ErrThreadBindingOwnerUnavailable)
 	}
 }
 
-func TestIsThreadBindingPermanentErrorRecognizesDatabaseSQLStates(t *testing.T) {
-	for _, code := range []string{threadBindingConflictSQLState, threadBindingOwnerSQLState} {
-		if !IsThreadBindingPermanentError(fmt.Errorf("wrapped: %w", &pgconn.PgError{Code: code})) {
-			t.Fatalf("SQLSTATE %s was not classified permanent", code)
+func TestThreadBindingErrorsKeepTheirSQLState(t *testing.T) {
+	for err, code := range map[error]string{
+		ErrThreadBindingConflict:         threadBindingConflictSQLState,
+		ErrThreadBindingOwnerUnavailable: threadBindingOwnerSQLState,
+	} {
+		wrapped := fmt.Errorf("wrapped: %w", err)
+		if !IsThreadBindingPermanentError(wrapped) || ThreadBindingSQLState(wrapped) != code {
+			t.Fatalf("%v: permanent=%v state=%q, want permanent %s", err, IsThreadBindingPermanentError(wrapped), ThreadBindingSQLState(wrapped), code)
 		}
 	}
 
-	if IsThreadBindingPermanentError(&pgconn.PgError{Code: "40001"}) {
-		t.Fatal("serialization failure classified permanent")
-	}
-
-	if got := ThreadBindingSQLState(fmt.Errorf("wrapped: %w", &pgconn.PgError{Code: threadBindingConflictSQLState})); got != threadBindingConflictSQLState {
-		t.Fatalf("ThreadBindingSQLState(pg error) = %q, want %q", got, threadBindingConflictSQLState)
-	}
-
-	if got := ThreadBindingSQLState(errors.New("plain failure")); got != "" {
-		t.Fatalf("ThreadBindingSQLState(plain error) = %q, want empty", got)
+	if IsThreadBindingPermanentError(errors.New("busy")) || ThreadBindingSQLState(errors.New("plain failure")) != "" {
+		t.Fatal("plain failure classified as a thread binding outcome")
 	}
 }
 
@@ -350,20 +322,5 @@ func (owner threadBindingOwner) binding(threadID, sessionID string) ThreadBindin
 	}
 }
 
-func cleanupThreadBindingOwner(t *testing.T, pool interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}, owner threadBindingOwner,
-) {
-	t.Helper()
-
-	cleanupCtx := context.WithoutCancel(t.Context())
-	t.Cleanup(func() {
-		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_deletion_tombstones WHERE session_id IN (
-			SELECT session_id FROM session_metadata WHERE room_id = $1 AND user_id = $2
-		)`, owner.roomID, owner.userID)
-
-		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE room_id = $1 AND user_id = $2`, owner.roomID, owner.userID)
-
-		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_sequence_counters WHERE room_id = $1 AND user_id = $2`, owner.roomID, owner.userID)
-	})
-}
+const seedBindingSQL = `INSERT INTO session_thread_bindings (room_id, user_id, thread_id, session_id, created_at)
+VALUES (?1, ?2, ?3, ?4, 0)`

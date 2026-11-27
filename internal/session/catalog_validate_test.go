@@ -9,7 +9,7 @@ import (
 func TestCatalogSessionIDBoundaryRejectsNonULID(t *testing.T) {
 	t.Parallel()
 
-	catalog := NewPGSessionCatalog(nil, time.Minute)
+	catalog := NewStateSessionCatalog(nil, time.Minute)
 	ctx := t.Context()
 
 	cases := map[string]func(sessionID string) error{
@@ -39,7 +39,7 @@ func TestCatalogSessionIDBoundaryRejectsNonULID(t *testing.T) {
 func TestCatalogSessionIDBoundaryAcceptsULID(t *testing.T) {
 	t.Parallel()
 
-	catalog := NewPGSessionCatalog(nil, time.Minute)
+	catalog := NewStateSessionCatalog(nil, time.Minute)
 	sessionID := mustNewSessionID(t)
 
 	if err := catalog.PinSession(t.Context(), sessionID); !errors.Is(err, errCatalogUnavailable) {

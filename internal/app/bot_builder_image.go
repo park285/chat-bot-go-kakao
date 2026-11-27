@@ -38,12 +38,12 @@ func buildImageRuntime(ctx context.Context, in *botBuildInput, creator draw.Imag
 
 	runtime.UserLocker = userlock.NewInMemoryLocker()
 
-	if in.QuotaPool == nil {
-		return imageRuntime{}, errors.New("image context requires PostgreSQL")
+	if in.StateDB == nil {
+		return imageRuntime{}, errors.New("image context requires the state database")
 	}
 
-	runtime.ObservedStore = imageobserved.NewPostgresStore(in.QuotaPool, 0)
-	runtime.DrawStateStore = draw.NewPostgresDrawStateStore(in.QuotaPool, 0, in.Logger)
+	runtime.ObservedStore = imageobserved.NewStateStore(in.StateDB, 0)
+	runtime.DrawStateStore = draw.NewDrawStateStore(in.StateDB, 0, in.Logger)
 
 	return runtime, nil
 }
@@ -73,16 +73,16 @@ func buildOpenAIImageCreator(in *botBuildInput, openAIClient *openaicompat.Clien
 func buildQuotaEnforcer(_ context.Context, in *botBuildInput) (*quota.Enforcer, error) {
 	limit := in.Cfg.ImageQuotaDaily
 
-	if in.QuotaPool == nil && limit > 0 {
+	if in.StateDB == nil && limit > 0 {
 		in.Logger.Warn(
 			"image_quota_database_missing",
 			slog.Int("image_quota_daily", limit),
 		)
 
-		return nil, fmt.Errorf("image quota requires database but DATABASE_URL is empty (image_quota_daily=%d)", limit)
+		return nil, fmt.Errorf("image quota requires the state database (image_quota_daily=%d)", limit)
 	}
 
-	quotaRepo := quota.NewPostgresRepo(in.QuotaPool)
+	quotaRepo := quota.NewStateRepo(in.StateDB)
 
 	return quota.NewEnforcer(quotaRepo, quotaRepo, limit), nil
 }

@@ -67,7 +67,7 @@ func buildBoundaryClients(ctx context.Context, in *botBuildInput) (boundaryClien
 		return boundaryClients{}, fmt.Errorf("build hangang reporter: %w", err)
 	}
 
-	contextClient := botMemoryContextContract(userprefs.NewStore(in.MetadataPool))
+	contextClient := botMemoryContextContract(userprefs.NewStore(in.StateDB))
 
 	return boundaryClients{
 		Guard:             guard,

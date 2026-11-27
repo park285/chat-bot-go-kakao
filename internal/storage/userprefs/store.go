@@ -2,21 +2,20 @@ package userprefs
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 type Store struct {
-	pool *pgxpool.Pool
+	db *statedb.DB
 }
 
-func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool}
+func NewStore(db *statedb.DB) *Store {
+	return &Store{db: db}
 }
 
 type Preferences struct {
@@ -27,7 +26,7 @@ type Preferences struct {
 var defaultPreferences = Preferences{ThreadRepliesEnabled: true}
 
 func (s *Store) Preferences(ctx context.Context, userID string) (Preferences, error) {
-	if s == nil || s.pool == nil {
+	if s == nil || s.db == nil {
 		return defaultPreferences, nil
 	}
 
@@ -38,8 +37,8 @@ func (s *Store) Preferences(ctx context.Context, userID string) (Preferences, er
 
 	var prefs Preferences
 
-	err := pgxdb.QueryRow(ctx, s.pool, getPreferencesSQL, userID).Scan(&prefs.ThreadRepliesEnabled, &prefs.PersonaID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := s.db.Reader().QueryRowContext(ctx, getPreferencesSQL, userID).Scan(&prefs.ThreadRepliesEnabled, &prefs.PersonaID)
+	if errors.Is(err, sql.ErrNoRows) {
 		return defaultPreferences, nil
 	}
 
@@ -51,24 +50,15 @@ func (s *Store) Preferences(ctx context.Context, userID string) (Preferences, er
 }
 
 func (s *Store) SetThreadRepliesEnabled(ctx context.Context, userID string, enabled bool) error {
-	if s == nil || s.pool == nil {
-		return errors.New("user preference store unavailable")
-	}
-
-	userID = strings.TrimSpace(userID)
-	if userID == "" {
-		return errors.New("user id is required")
-	}
-
-	if _, err := pgxdb.Exec(ctx, s.pool, setThreadRepliesEnabledSQL, userID, enabled); err != nil {
-		return fmt.Errorf("upsert thread reply preference: %w", err)
-	}
-
-	return nil
+	return s.upsert(ctx, userID, "thread reply", setThreadRepliesEnabledSQL, enabled)
 }
 
 func (s *Store) SetPersonaID(ctx context.Context, userID, personaID string) error {
-	if s == nil || s.pool == nil {
+	return s.upsert(ctx, userID, "persona", setPersonaIDSQL, strings.TrimSpace(personaID))
+}
+
+func (s *Store) upsert(ctx context.Context, userID, name, statement string, value any) error {
+	if s == nil || s.db == nil {
 		return errors.New("user preference store unavailable")
 	}
 
@@ -77,8 +67,12 @@ func (s *Store) SetPersonaID(ctx context.Context, userID, personaID string) erro
 		return errors.New("user id is required")
 	}
 
-	if _, err := pgxdb.Exec(ctx, s.pool, setPersonaIDSQL, userID, strings.TrimSpace(personaID)); err != nil {
-		return fmt.Errorf("upsert persona preference: %w", err)
+	if err := statedb.Write(ctx, s.db, func(tx *statedb.Tx) error {
+		_, err := tx.ExecContext(ctx, statement, userID, value, tx.NowMS())
+
+		return err //nolint:wrapcheck // wrapped once below with the preference name
+	}); err != nil {
+		return fmt.Errorf("upsert %s preference: %w", name, err)
 	}
 
 	return nil

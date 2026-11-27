@@ -178,48 +178,24 @@ func TestValidateMethodsWrapValidationProblems(t *testing.T) {
 	}
 }
 
-func TestValidateBotRequiresDatabaseURL(t *testing.T) {
-	t.Parallel()
-
-	cfg := newValidSplitBotConfig()
-
-	cfg.DatabaseURL = ""
-
-	err := cfg.ValidateBot()
-	if err == nil {
-		t.Fatal("ValidateBot() error = nil, want DATABASE_URL error")
-	}
-
-	assertErrorContainsAll(t, err, "DATABASE_URL is required")
-
-	if count := strings.Count(err.Error()+";", "DATABASE_URL is required;"); count != 1 {
-		t.Fatalf("DATABASE_URL problem count = %d, want 1: %v", count, err)
-	}
-}
-
 func TestValidateBotAllowsSplitRuntimeWithoutGeminiWhenImageQuotaDisabled(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
-
-	cfg.DatabaseURL = testPostgresURL
 
 	if err := cfg.ValidateBot(); err != nil {
 		t.Fatalf("ValidateBot() error = %v", err)
 	}
 }
 
-func TestValidateBotRequiresDatabaseWhenImageQuotaEnabled(t *testing.T) {
+func TestValidateBotRequiresStateDBPath(t *testing.T) {
 	t.Parallel()
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.ImageQuotaDaily = 5
-	cfg.DatabaseURL = ""
+	cfg.StateDBPath = ""
 
-	assertErrorContainsAll(t, cfg.ValidateBot(),
-		"DATABASE_URL is required when IMAGE_QUOTA_DAILY > 0",
-	)
+	assertErrorContainsAll(t, cfg.ValidateBot(), "STATE_DB_PATH is required")
 }
 
 func TestValidateBotRequiresIrisBaseURL(t *testing.T) {
@@ -228,7 +204,6 @@ func TestValidateBotRequiresIrisBaseURL(t *testing.T) {
 	for _, baseURL := range []string{"", " \t "} {
 		cfg := newValidSplitBotConfig()
 
-		cfg.DatabaseURL = testPostgresURL
 		cfg.IrisBaseURL = baseURL
 
 		assertErrorContainsAll(t, cfg.ValidateBot(), "IRIS_BASE_URL is required")

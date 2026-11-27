@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	botanswer "github.com/kapu/chat-bot-go-kakao/internal/bot/answer"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
@@ -311,12 +309,12 @@ func TestHandleQuestionReplyErrorRecordsThreadBindingSQLState(t *testing.T) {
 	}{
 		{
 			name:      "conflict",
-			err:       fmt.Errorf("stage exact question reply: %w", fmt.Errorf("%w: %w", session.ErrThreadBindingConflict, &pgconn.PgError{Code: "PTB01"})),
+			err:       fmt.Errorf("stage exact question reply: %w", session.ErrThreadBindingConflict),
 			wantCodes: []string{"PTB01"},
 		},
 		{
 			name:      "owner_unavailable",
-			err:       fmt.Errorf("bind session thread: %w", fmt.Errorf("%w: %w", session.ErrThreadBindingOwnerUnavailable, &pgconn.PgError{Code: "PTB02"})),
+			err:       fmt.Errorf("bind session thread: %w", session.ErrThreadBindingOwnerUnavailable),
 			wantCodes: []string{"PTB02"},
 		},
 		{

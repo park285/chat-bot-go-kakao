@@ -2,55 +2,54 @@ package mentioninbox
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
-func (repository *PostgresRepository) beginClaimTransition(
+func (repository *StateRepository) claimTransition(
 	ctx context.Context,
 	claimID string,
-	transition string,
-) (pgx.Tx, string, error) {
-	if repository == nil || repository.pool == nil {
-		return nil, "", errors.New("mention inbox repository is unavailable")
+	apply func(*statedb.Tx, string) error,
+) error {
+	if repository == nil || repository.db == nil {
+		return errors.New("mention inbox repository is unavailable")
 	}
 
 	claimID = strings.TrimSpace(claimID)
 	if claimID == "" {
-		return nil, "", ErrClaimNotFound
+		return ErrClaimNotFound
 	}
 
-	tx, err := repository.pool.Begin(ctx)
-	if err != nil {
-		return nil, "", fmt.Errorf("begin mention digest %s transaction: %w", transition, err)
+	if err := statedb.Write(ctx, repository.db, func(tx *statedb.Tx) error { return apply(tx, claimID) }); err != nil {
+		return fmt.Errorf("mention digest claim transition: %w", err)
 	}
 
-	return tx, claimID, nil
+	return nil
 }
 
-func lockClaimState(ctx context.Context, tx pgx.Tx, claimID string) (string, error) {
+func readClaimState(ctx context.Context, tx *statedb.Tx, claimID string) (string, error) {
 	var state string
 
-	err := pgxdb.QueryRow(ctx, tx, lockClaimForCompletionSQL, claimID).Scan(&state)
-	if errors.Is(err, pgx.ErrNoRows) {
+	err := tx.QueryRowContext(ctx, readClaimStateSQL, claimID).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrClaimNotFound
 	}
 
 	if err != nil {
-		return "", fmt.Errorf("lock claim state: %w", err)
+		return "", fmt.Errorf("read claim state: %w", err)
 	}
 
 	return state, nil
 }
 
-func lockClaimedItemCount(ctx context.Context, tx pgx.Tx, claimID string) (int, error) {
-	rows, err := pgxdb.Query(ctx, tx, lockClaimItemsForCompletionSQL, claimID)
+func readClaimedItemCount(ctx context.Context, tx *statedb.Tx, claimID string) (int, error) {
+	rows, err := tx.QueryContext(ctx, readClaimItemsSQL, claimID)
 	if err != nil {
-		return 0, fmt.Errorf("lock claimed items: %w", err)
+		return 0, fmt.Errorf("read claimed items: %w", err)
 	}
 	defer rows.Close()
 

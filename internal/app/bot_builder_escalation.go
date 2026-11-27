@@ -9,7 +9,7 @@ func buildEscalationTracker(in *botBuildInput) abuse.Tracker {
 		return nil
 	}
 
-	return abuse.NewPostgresTracker(in.MetadataPool, abuse.Policy{
+	return abuse.NewStateTracker(in.StateDB, abuse.Policy{
 		Window:    in.Cfg.GuardEscalationWindow,
 		Threshold: in.Cfg.GuardEscalationThreshold,
 		BaseMute:  in.Cfg.GuardEscalationBaseMute,

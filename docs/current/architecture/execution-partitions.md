@@ -47,7 +47,7 @@ repository는 이 raw key를 `sha256:<lowercase-hex>`로 변환합니다. 공용
 
 ## Durable claim semantics
 
-claim은 기존 PostgreSQL 원자성을 유지합니다.
+claim은 SQLite 상태 DB의 단일 writer transaction 안에서 원자적으로 실행됩니다.
 
 - 대상 상태는 실행 가능한 `pending`이며 retry 대기도 같은 core 상태를 사용합니다.
 - 같은 합성 `ordering_key`의 가장 앞선 non-terminal row만 claim합니다.
@@ -139,10 +139,10 @@ metadata만 있고 bytes가 없는 state는 폐기합니다. room root의 오래
 
 - persisted raw key와 digest golden test
 - cross-user/cross-lane 병렬성 및 same-lane 직렬성
-- PostgreSQL claim/retry/legacy barrier/경쟁 claim
+- 상태 DB claim/retry/legacy barrier/경쟁 claim
 - paid-work limiter와 inbox의 canonical partition 일치
 - 614999ms 실패, 615000ms 통과, explicit value 보존, legacy 계산
 - independent cleanup context와 terminal/retry 분기, exactly-once cleanup
 - keyword-only fresh generation과 image-bytes evidence
 - no-image·거절 breaker exclusion과 malformed envelope failure
-- `go test ./...`, 관련 PostgreSQL integration test, `go test -race` 및 repository CI
+- `go test ./...`, 관련 상태 DB 테스트, `go test -race` 및 repository CI

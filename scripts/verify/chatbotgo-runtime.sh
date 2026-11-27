@@ -257,7 +257,10 @@ fi
 podman exec -d "$pg" sh -c 'exec /work/wire iris >/work/replies.jsonl 2>/work/iris.log' >"$evidence/iris-exec.id"
 podman exec -d "$pg" sh -c 'exec /work/wire provider >/work/provider.log 2>&1' >"$evidence/provider-exec.id"
 printf 'DATABASE_URL=%s\n' "$runtime_url" >"$work/runtime.env"
-bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e LOG_DIR=/tmp/bot-logs -e VALKEY_URL=rediss://127.0.0.1:6379/0 -e VALKEY_TLS_CA_FILE=/work/cert.pem
+mkdir -m 0700 "$work/state"
+state_db=/work/state/chatbotgo-state.db
+state_sql() { podman exec "$pg" /work/wire state-sql "$state_db" "$1"; }
+bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e "STATE_DB_PATH=$state_db" -e LOG_DIR=/tmp/bot-logs -e VALKEY_URL=rediss://127.0.0.1:6379/0 -e VALKEY_TLS_CA_FILE=/work/cert.pem
   -e VALKEY_USERNAME=chatbotgo-cache -e VALKEY_PASSWORD_FILE=/work/valkey-cache-password
   --env-file "$work/runtime.env" -e CHAT_PROVIDER=openai -e CHAT_MODEL=gpt-5.6-terra
   -e "OPENAI_API_KEY=$(openssl rand -hex 20)" -e SSL_CERT_FILE=/work/cert.pem -e WEB_SEARCH_MODE=disabled -e IRIS_BASE_URL=https://127.0.0.1:3001
@@ -356,7 +359,7 @@ drive_step() {
   grep -Fq "status=200 message_id=$id " "$dir/admission.txt"
   deadline=$((SECONDS+35))
   while :; do
-    sql "SELECT status, attempts, payload, terminal_reason FROM iris_webhook_inbox WHERE message_id='message:$id'" >"$dir/inbox.txt"
+    state_sql "SELECT status, attempts, payload, terminal_reason FROM iris_webhook_inbox WHERE message_id='message:$id'" >"$dir/inbox.txt"
     if grep -q '^completed|' "$dir/inbox.txt"; then break; fi
     if grep -q '^manual_review|' "$dir/inbox.txt" || (( SECONDS >= deadline )); then echo "Step $step: expected a completed inbox receipt" >&2; exit 1; fi
     sleep 0.25
@@ -371,7 +374,7 @@ drive_step() {
     sleep .25
   done
 }
-complete_cutover
+initialize_state
 start_bot() {
   podman exec -d "${bot_env[@]}" "$pg" sh -ec 'read -r stat </proc/$$/stat; set -- ${stat##*) }; printf "%s %s\n" "$$" "${20}" >/work/bot.process; exec /work/bot >>/work/bot.log 2>&1' >>"$evidence/bot-exec.id"
   local deadline=$((SECONDS+35))
@@ -408,6 +411,6 @@ else
 fi
 while IFS= read -r spec; do drive_step "$spec"; done <"$evidence/scenario.jsonl"
 if [[ $mode == preference ]]; then
-  sql "SELECT user_id, thread_replies_enabled FROM user_preferences ORDER BY user_id" >"$evidence/preferences.txt"
-  [[ $(cat "$evidence/preferences.txt") == '42|f' ]] || { echo "Expected preferences 42|f, observed $(cat "$evidence/preferences.txt")" >&2; exit 1; }
+  state_sql "SELECT user_id, thread_replies_enabled FROM user_preferences ORDER BY user_id" >"$evidence/preferences.txt"
+  [[ $(cat "$evidence/preferences.txt") == '42|0' ]] || { echo "Expected preferences 42|0, observed $(cat "$evidence/preferences.txt")" >&2; exit 1; }
 fi

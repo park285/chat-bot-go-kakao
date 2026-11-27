@@ -26,7 +26,7 @@ func (r fixedDrawStateRepository) Get(context.Context, *types.MessageContext) (*
 func TestDrawStateReadFailureStopsGeneration(t *testing.T) {
 	t.Parallel()
 
-	controller := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: &PostgresDrawStateStore{}}}
+	controller := Controller{Deps: Deps{Runtime: &drawTestRuntime{}, DrawStates: &DrawStateStore{}}}
 	meta := &types.MessageContext{RoomID: testRoomID, UserID: testUserID, ThreadID: testThreadID}
 	request, err := controller.buildDrawGenerationRequest(t.Context(), meta, "edit", "system")
 

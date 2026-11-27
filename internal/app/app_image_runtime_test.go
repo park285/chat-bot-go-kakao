@@ -18,6 +18,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/openaicompat"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/openaicompattest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -76,9 +77,9 @@ func TestBuildImageRuntime_UsesInMemoryCoordinationStores(t *testing.T) {
 	cfg, client := newOpenAIImageRuntimeTestSetup(t, "http://proxy.example/v1")
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:       cfg,
-		Logger:    slog.New(slog.DiscardHandler),
-		QuotaPool: newUnavailableTestPool(t),
+		Cfg:     cfg,
+		Logger:  slog.New(slog.DiscardHandler),
+		StateDB: statedbtest.Open(t),
 	}, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
@@ -101,9 +102,9 @@ func TestBuildImageRuntime_UsesConfiguredOpenAIImageCreator(t *testing.T) {
 	cfg, client := newOpenAIImageRuntimeTestSetup(t, server.URL+"/v1")
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:       cfg,
-		Logger:    slog.New(slog.DiscardHandler),
-		QuotaPool: newUnavailableTestPool(t),
+		Cfg:     cfg,
+		Logger:  slog.New(slog.DiscardHandler),
+		StateDB: statedbtest.Open(t),
 	}, newTestOpenAIImageCreator(client))
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)
@@ -157,9 +158,9 @@ func TestBuildImageRuntime_DisabledDrawAllowsDeepSeekWithoutImageBackend(t *test
 	cfg.ImageQuotaDaily = 50
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:       cfg,
-		Logger:    slog.New(slog.DiscardHandler),
-		QuotaPool: newUnavailableTestPool(t),
+		Cfg:     cfg,
+		Logger:  slog.New(slog.DiscardHandler),
+		StateDB: statedbtest.Open(t),
 	}, nil)
 	if err != nil {
 		t.Fatalf("disabled draw requires image backend or quota storage: %v", err)
@@ -188,9 +189,9 @@ func TestBuildImageRuntime_AppliesConfiguredPrimaryTimeout(t *testing.T) {
 	cfg := &config.Config{DrawEnabled: true, DrawPrimaryTimeout: 50 * time.Millisecond}
 
 	runtime, err := buildImageRuntime(t.Context(), &botBuildInput{
-		Cfg:       cfg,
-		Logger:    slog.New(slog.DiscardHandler),
-		QuotaPool: newUnavailableTestPool(t),
+		Cfg:     cfg,
+		Logger:  slog.New(slog.DiscardHandler),
+		StateDB: statedbtest.Open(t),
 	}, waitForImageDeadline{})
 	if err != nil {
 		t.Fatalf("buildImageRuntime() error = %v", err)

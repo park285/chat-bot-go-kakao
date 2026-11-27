@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/valkey-io/valkey-go"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 const (
@@ -115,7 +115,7 @@ func (a *App) readyRuntimePublic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) dependencyStatus(ctx context.Context) runtimekit.DependencyStatusSnapshot {
-	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.metadataPool, irisReadyProbe(a.irisClient, a.logger, &a.irisReady), a.quotaPool)
+	status := evaluateBotDependencyStatusWithIrisReady(ctx, a.valkeyClient, a.stateDB, irisReadyProbe(a.irisClient, a.logger, &a.irisReady))
 
 	return a.withRuntimeProblems(status)
 }
@@ -134,10 +134,6 @@ func (a *App) publicReadyStatus(_ context.Context) runtimekit.DependencyStatusSn
 }
 
 func (a *App) withRuntimeProblems(status runtimekit.DependencyStatusSnapshot) runtimekit.DependencyStatusSnapshot {
-	if a.writerGuard != nil && a.writerGuard.Err() != nil && !slices.Contains(status.Problems, "writer-guard") {
-		status.Problems = append(slices.Clone(status.Problems), "writer-guard")
-	}
-
 	if a.webhookInbox != nil && a.webhookInbox.Err() != nil && !slices.Contains(status.Problems, "webhook-inbox") {
 		status.Problems = append(slices.Clone(status.Problems), "webhook-inbox")
 	}
@@ -145,20 +141,16 @@ func (a *App) withRuntimeProblems(status runtimekit.DependencyStatusSnapshot) ru
 	return status
 }
 
-func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, metadataPool *pgxpool.Pool, irisReady func(context.Context) bool, quotaPool *pgxpool.Pool) runtimekit.DependencyStatusSnapshot {
+func evaluateBotDependencyStatusWithIrisReady(ctx context.Context, valkeyClient valkey.Client, stateDB *statedb.DB, irisReady func(context.Context) bool) runtimekit.DependencyStatusSnapshot {
 	checks := []runtimekit.DependencyCheck{
 		runtimekit.NewValkeyDependencyCheck(valkeyClient),
 		runtimekit.NewDependencyCheck("iris", irisReady, func(report *runtimekit.DependencyStatus) { report.Iris = true }),
 	}
 
-	if metadataPool != nil {
-		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("postgres", metadataPool, func(report *runtimekit.DependencyStatus) { report.Postgres = true }))
-	}
-
-	if quotaPool != nil {
-		checks = append(checks, runtimekit.NewErrorPingDependencyCheck("quota-db", quotaPool, func(report *runtimekit.DependencyStatus) {
-			report.QuotaDB = true
-		}))
+	if stateDB != nil {
+		checks = append(checks, runtimekit.NewDependencyCheck("state-db", func(ctx context.Context) bool {
+			return statedb.RequireOrigin(ctx, stateDB) == nil
+		}, func(report *runtimekit.DependencyStatus) { report.StateDB = true }))
 	}
 
 	return runtimekit.EvaluateDependencyStatus(ctx, checks...)

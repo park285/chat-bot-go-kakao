@@ -10,10 +10,9 @@ import (
 )
 
 type DependencyStatus struct {
-	Valkey   bool `json:"valkey"`
-	Postgres bool `json:"postgres"`
-	Iris     bool `json:"iris"`
-	QuotaDB  bool `json:"quotaDB"`
+	Valkey  bool `json:"valkey"`
+	StateDB bool `json:"stateDB"`
+	Iris    bool `json:"iris"`
 }
 
 func ReadyStatusText(problems []string) string {
@@ -63,10 +62,6 @@ type DependencyCheck struct {
 	mark func(*DependencyStatus)
 }
 
-type errorDependencyPinger interface {
-	Ping(context.Context) error
-}
-
 type HealthRoutesOptions struct {
 	DependencyStatus func(context.Context) (DependencyStatus, []string)
 	ReadyTimeout     time.Duration
@@ -79,12 +74,6 @@ type DependencyStatusSnapshot struct {
 
 func NewDependencyCheck(name string, ok func(context.Context) bool, mark func(*DependencyStatus)) DependencyCheck {
 	return DependencyCheck{name: name, ok: ok, mark: mark}
-}
-
-func NewErrorPingDependencyCheck(name string, pinger errorDependencyPinger, mark func(*DependencyStatus)) DependencyCheck {
-	return NewDependencyCheck(name, func(ctx context.Context) bool {
-		return pinger != nil && pinger.Ping(ctx) == nil
-	}, mark)
 }
 
 func NewValkeyDependencyCheck(client valkey.Client) DependencyCheck {

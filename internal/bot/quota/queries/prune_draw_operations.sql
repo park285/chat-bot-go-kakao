@@ -1,10 +1,10 @@
 DELETE FROM draw_operations
 WHERE message_id IN (
-    SELECT d.message_id FROM draw_operations d
-    WHERE d.state IN ('handoff_completed','failed','released') AND d.terminal_at < $1
+    SELECT d.message_id FROM draw_operations AS d
+    WHERE d.state IN ('handoff_completed', 'failed', 'released') AND d.terminal_at < ?1
       AND NOT EXISTS (
-          SELECT 1 FROM iris_webhook_inbox i
-          WHERE i.scope='chatbotgo' AND i.message_id=d.message_id
+          SELECT 1 FROM iris_webhook_inbox AS i
+          WHERE i.scope = 'chatbotgo' AND i.message_id = d.message_id
       )
-    ORDER BY d.terminal_at, d.message_id LIMIT $2
+    ORDER BY d.terminal_at, d.message_id LIMIT ?2
 )

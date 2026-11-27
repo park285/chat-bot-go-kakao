@@ -3,10 +3,7 @@
 # Valkey는 자체 컨테이너 없이 hololive-seoul Valkey HA의 chatbotgo Sentinel 그룹을 쓴다.
 [Unit]
 Description=ChatBotGo bot
-# postgres와는 After=로 순서만 맞춘다(두 unit 모두 multi-user.target이 끌어온다). Requires=면 postgres 자동 재시작·helper의
-# 설정 재시작이 bot restart로 번지고 postgres 재기동이 bot drain(최대 2h5min)을 기다리며, postgres start job이 한 번 실패하면
-# bot이 result=dependency로 다시 시도하지 않는다. Wants=면 bot 재시작이 정비·복원을 위해 멈춘 postgres를 다시 띄운다.
-After=chatbotgo-postgres.service tailscaled.service
+After=tailscaled.service
 # 기본 StartLimit(10초 5회)은 즉시 실패(이미지 없음, bind 원본 부재 등)를 영구 failed로 굳힌다. 실패는 NRestarts·journal로 보인다.
 StartLimitIntervalSec=0
 

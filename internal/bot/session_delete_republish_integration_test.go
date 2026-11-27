@@ -9,16 +9,14 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 type expirableSessionLeaseLocker struct {
@@ -110,9 +108,9 @@ func (b *commitSessionDeletionBarrier) CheckSessionReplyAllowed(ctx context.Cont
 }
 
 type sessionDeletionFixture struct {
-	pool       *pgxpool.Pool
-	metadata   *session.PGMetadataRepo
-	catalog    *session.PGSessionCatalog
+	db         *statedb.DB
+	metadata   *session.StateMetadataRepo
+	catalog    *session.StateSessionCatalog
 	repository *usage.Repository
 	service    *Service
 	sessionID  string
@@ -124,19 +122,9 @@ type sessionDeletionFixture struct {
 func newSessionDeletionFixture(t *testing.T, roomID, userID, threadID string, locker userlock.Locker) *sessionDeletionFixture {
 	t.Helper()
 
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-	if migrateErr := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); migrateErr != nil {
-		t.Fatalf("apply migrations: %v", migrateErr)
-	}
+	db := statedbtest.Open(t)
 
-	pool, err := pgxpool.New(t.Context(), tempDSN)
-	if err != nil {
-		t.Fatalf("open runtime pool: %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	metadata := session.NewPGMetadataRepo(pool)
+	metadata := session.NewStateMetadataRepo(db)
 
 	sessionID, err := session.NewSessionID()
 	if err != nil {
@@ -149,12 +137,12 @@ func newSessionDeletionFixture(t *testing.T, roomID, userID, threadID string, lo
 		t.Fatalf("seed session metadata: %v", seedErr)
 	}
 
-	catalog := session.NewPGSessionCatalog(pool, time.Hour)
+	catalog := session.NewStateSessionCatalog(db, time.Hour)
 	if _, createErr := catalog.CreateSession(t.Context(), roomID, userID, sessionID); createErr != nil {
 		t.Fatalf("seed catalog: %v", createErr)
 	}
 
-	repository := usage.NewRepository(pool)
+	repository := usage.NewRepository(db)
 	service := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, Options{
 		UserLocker: locker,
 		Catalog:    catalog, MetadataRepo: metadata, UsageRepository: repository,
@@ -166,7 +154,7 @@ func newSessionDeletionFixture(t *testing.T, roomID, userID, threadID string, lo
 	})
 
 	return &sessionDeletionFixture{
-		pool: pool, metadata: metadata, catalog: catalog, repository: repository, service: service,
+		db: db, metadata: metadata, catalog: catalog, repository: repository, service: service,
 		sessionID: sessionID, roomID: roomID, userID: userID, threadID: threadID,
 	}
 }
@@ -176,7 +164,7 @@ func (f *sessionDeletionFixture) assertDeletionState(t *testing.T, want string) 
 
 	var state string
 
-	if err := f.pool.QueryRow(t.Context(), `SELECT state FROM session_deletion_tombstones WHERE session_id=$1`, f.sessionID).Scan(&state); err != nil || state != want {
+	if err := f.db.Reader().QueryRowContext(t.Context(), `SELECT state FROM session_deletion_tombstones WHERE session_id=?1`, f.sessionID).Scan(&state); err != nil || state != want {
 		t.Fatalf("deletion marker = %q, %v; want %s", state, err, want)
 	}
 }
@@ -219,7 +207,7 @@ func startDeletionAtCommitBarrier(t *testing.T, fixture *sessionDeletionFixture)
 	case <-barrier.entered:
 	case <-time.After(5 * time.Second):
 		run.finish(t)
-		t.Fatal("delete did not reach the post-catalog PG commit barrier")
+		t.Fatal("delete did not reach the post-catalog state commit barrier")
 	}
 
 	return run

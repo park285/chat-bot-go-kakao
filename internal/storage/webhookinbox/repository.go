@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/iris"
 	"github.com/park285/iris-client-go/v6/webhook"
-	"github.com/park285/shared-go/postgres/pgstore"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/park285/shared-go/sqlite/sqlitedb"
+	"github.com/park285/shared-go/sqlite/sqlitestore"
 	"github.com/park285/shared-go/v2/pkg/irisdurable"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 const Scope = "chatbotgo"
@@ -32,7 +32,7 @@ type Item struct {
 }
 
 type AdmissionRecorder interface {
-	RecordAdmission(ctx context.Context, tx pgx.Tx, message *webhook.Message, admittedAt time.Time) (afterCommit func(), err error)
+	RecordAdmission(ctx context.Context, tx *statedb.Tx, message *webhook.Message, admittedAt time.Time) (afterCommit func(), err error)
 }
 
 type RepositoryOption func(*Repository)
@@ -40,8 +40,8 @@ type RepositoryOption func(*Repository)
 type OrderingPartitionKeyResolver func(*webhook.Message) string
 
 type Repository struct {
-	pool                        *pgxpool.Pool
-	coreOptions                 pgstore.Options
+	db                          *statedb.DB
+	store                       *sqlitestore.Store
 	reconciler                  RecoveryReconciler
 	admissionRecorder           AdmissionRecorder
 	resolveOrderingPartitionKey OrderingPartitionKeyResolver
@@ -50,6 +50,8 @@ type Repository struct {
 var ErrClaimLost = errors.New("webhook inbox claim no longer owned")
 
 var ErrMissingMessageIdentity = errors.New("webhook inbox message has no durable producer identity")
+
+var errAdmissionNotAccepted = errors.New("webhook inbox admission not accepted")
 
 func WithAdmissionRecorder(recorder AdmissionRecorder) RepositoryOption {
 	return func(repository *Repository) {
@@ -68,7 +70,7 @@ type InboxPolicy struct {
 	TerminalRetention time.Duration
 }
 
-func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, reconciler RecoveryReconciler, options ...RepositoryOption) (*Repository, error) {
+func NewRepository(db *statedb.DB, policy InboxPolicy, reconciler RecoveryReconciler, options ...RepositoryOption) (*Repository, error) {
 	if policy.Lease <= 0 || policy.TerminalRetention <= 0 {
 		return nil, errors.New("webhook inbox policy requires positive lease and terminal retention")
 	}
@@ -77,13 +79,22 @@ func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, reconciler RecoveryRe
 		return nil, errors.New("webhook inbox recovery reconciler is required")
 	}
 
-	repository := &Repository{pool: pool, reconciler: reconciler, coreOptions: pgstore.Options{
-		Scope: Scope, InboxExplicitRecovery: true, DiscardInboxManualReviewPayload: true,
+	if db == nil {
+		return nil, errRepositoryUnavailable
+	}
+
+	store, err := sqlitestore.New(db, sqlitestore.Options{
+		Scope: Scope, DiscardInboxManualReviewPayload: true,
 		Lease:                      policy.Lease,
 		IrisAdmissionRetention:     iris.ReplyAdmissionRetention,
 		InboxTerminalRetention:     policy.TerminalRetention,
 		InboxManualReviewRetention: policy.TerminalRetention,
-	}}
+	})
+	if err != nil {
+		return nil, fmt.Errorf("configure webhook inbox core: %w", err)
+	}
+
+	repository := &Repository{db: db, store: store, reconciler: reconciler}
 
 	for _, option := range options {
 		if option != nil {
@@ -91,23 +102,18 @@ func NewRepository(pool *pgxpool.Pool, policy InboxPolicy, reconciler RecoveryRe
 		}
 	}
 
-	core, err := repository.core(pool)
-	if err != nil {
-		return nil, err
-	}
-
-	repository.coreOptions = core.Options()
-
 	return repository, nil
 }
 
 func (r *Repository) Policy() InboxPolicy {
-	return InboxPolicy{Lease: r.coreOptions.Lease, TerminalRetention: r.coreOptions.InboxTerminalRetention}
+	options := r.store.Options()
+
+	return InboxPolicy{Lease: options.Lease, TerminalRetention: options.InboxTerminalRetention}
 }
 
-func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, body []byte) (_ workercontract.AdmissionResult, err error) {
-	if r == nil || r.pool == nil {
-		return workercontract.AdmissionFailed, errors.New("webhook inbox repository unavailable")
+func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, body []byte) (workercontract.AdmissionResult, error) {
+	if !r.available() {
+		return workercontract.AdmissionFailed, errRepositoryUnavailable
 	}
 
 	if message == nil {
@@ -123,46 +129,38 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, 
 		return workercontract.AdmissionFailed, fmt.Errorf("build webhook inbox admission row: %w", err)
 	}
 
-	tx, beginErr := r.pool.Begin(ctx)
-	if beginErr != nil {
-		return workercontract.AdmissionFailed, fmt.Errorf("begin webhook inbox admission: %w", beginErr)
-	}
+	var (
+		admission   workercontract.AdmissionResult
+		afterCommit func()
+	)
 
-	defer pgxdb.RollbackDeferred(ctx, tx, &err)
+	err = statedb.Write(ctx, r.db, func(tx *statedb.Tx) error {
+		var admitErr error
 
-	core, coreErr := r.core(tx)
-	if coreErr != nil {
-		return workercontract.AdmissionFailed, coreErr
-	}
-
-	admission, admitErr := core.Admit(ctx, irisdurable.AdmissionInput{
-		MessageID: row.messageID, OrderingKey: row.orderingKey + ":" + row.orderingPartition, Payload: row.payload,
-	})
-	if admitErr != nil {
-		return workercontract.AdmissionFailed, fmt.Errorf("insert webhook inbox admission: %w", admitErr)
-	}
-
-	if admission != workercontract.AdmissionAccepted {
-		return admission, nil
-	}
-
-	var admittedAt time.Time
-
-	if err = pgxdb.QueryRow(ctx, tx, insertMetadataSQL, r.coreOptions.Scope, row.messageID).Scan(&admittedAt); err != nil {
-		return workercontract.AdmissionFailed, fmt.Errorf("insert webhook inbox metadata: %w", err)
-	}
-
-	var afterCommit func()
-
-	if r.admissionRecorder != nil {
-		afterCommit, err = r.admissionRecorder.RecordAdmission(ctx, tx, message, admittedAt.UTC())
-		if err != nil {
-			return workercontract.AdmissionFailed, fmt.Errorf("record webhook inbox admission side effects: %w", err)
+		admission, admitErr = r.store.WithTx(tx.Tx).Admit(ctx, irisdurable.AdmissionInput{
+			MessageID: row.messageID, OrderingKey: row.orderingKey + ":" + row.orderingPartition, Payload: row.payload,
+		})
+		if admitErr != nil {
+			return fmt.Errorf("insert webhook inbox admission: %w", admitErr)
 		}
-	}
 
-	if err = tx.Commit(ctx); err != nil {
+		if admission != workercontract.AdmissionAccepted {
+			return errAdmissionNotAccepted
+		}
+
+		afterCommit, admitErr = r.recordAdmission(ctx, tx, message, row.messageID)
+
+		return admitErr
+	})
+
+	switch {
+	case err == nil:
+	case errors.Is(err, errAdmissionNotAccepted):
+		return admission, nil
+	case errors.Is(err, sqlitedb.ErrCommit):
 		return workercontract.AdmissionOutcomeUnknown, fmt.Errorf("commit webhook inbox admission: %w", err)
+	default:
+		return workercontract.AdmissionFailed, fmt.Errorf("admit webhook inbox message: %w", err)
 	}
 
 	if afterCommit != nil {
@@ -170,6 +168,25 @@ func (r *Repository) AdmitResult(ctx context.Context, message *webhook.Message, 
 	}
 
 	return workercontract.AdmissionAccepted, nil
+}
+
+func (r *Repository) recordAdmission(ctx context.Context, tx *statedb.Tx, message *webhook.Message, messageID string) (func(), error) {
+	var admittedMS int64
+
+	if err := tx.QueryRowContext(ctx, insertMetadataSQL, Scope, messageID).Scan(&admittedMS); err != nil {
+		return nil, fmt.Errorf("insert webhook inbox metadata: %w", err)
+	}
+
+	if r.admissionRecorder == nil {
+		return func() {}, nil
+	}
+
+	afterCommit, err := r.admissionRecorder.RecordAdmission(ctx, tx, message, time.UnixMilli(admittedMS).UTC())
+	if err != nil {
+		return nil, fmt.Errorf("record webhook inbox admission side effects: %w", err)
+	}
+
+	return afterCommit, nil
 }
 
 type admissionRow struct {

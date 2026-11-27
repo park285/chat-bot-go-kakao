@@ -62,9 +62,7 @@ func loadWithContext(ctx context.Context, role string) (*Config, error) {
 		return nil, fmt.Errorf("apply bot runtime env config: %w", err)
 	}
 
-	if err := applyDatabaseRuntimeEnvConfig(cfg); err != nil {
-		return nil, fmt.Errorf("apply database runtime env config: %w", err)
-	}
+	cfg.StateDBPath = StateDBPathFromEnv()
 
 	return cfg, nil
 }

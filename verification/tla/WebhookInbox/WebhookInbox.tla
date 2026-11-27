@@ -16,14 +16,14 @@ Init ==
     /\ wrongResponse = FALSE
     /\ runtime = [online |-> TRUE, stranded |-> {}]
 
-HoldingLock == {m \in Messages : phase[m] \in {"inserted", "withMetadata", "conflict"}}
+HoldingWriter == {m \in Messages : phase[m] \in {"inserted", "withMetadata", "conflict"}}
 
 Running == runtime.online /\ UNCHANGED runtime
 
 AdmitInbox(m) ==
     /\ Running
     /\ phase[m] = "request"
-    /\ HoldingLock = {}
+    /\ HoldingWriter = {}
     /\ IF status[m] = "absent"
           THEN /\ phase' = [phase EXCEPT ![m] = "inserted"]
                /\ \E t \in ClockSamples : insertedAt' = [insertedAt EXCEPT ![m] = t]
@@ -54,7 +54,7 @@ CommitResult(m) ==
 
 Rollback(m) ==
     /\ UNCHANGED runtime
-    /\ m \in HoldingLock
+    /\ m \in HoldingWriter
     /\ IF phase[m] = "conflict"
           THEN /\ phase' = [phase EXCEPT ![m] = "duplicate"]
                /\ UNCHANGED <<insertedAt, rowID>>
@@ -85,7 +85,7 @@ ProcessLoss ==
 
 StartProcess ==
     /\ ~runtime.online
-    /\ HoldingLock = {}
+    /\ HoldingWriter = {}
     /\ runtime' = [runtime EXCEPT !.online = TRUE]
     /\ phase' = [m \in Messages |-> "request"]
     /\ UNCHANGED <<insertedAt, rowID, status, metadata, acknowledged, wrongResponse>>
@@ -94,6 +94,7 @@ Older(a, b) == rowID[a] < rowID[b]
 
 ClaimBatch(m) ==
     /\ Running
+    /\ HoldingWriter = {}
     /\ status[m] = "pending"
     /\ ~\E n \in Messages : status[n] \in {"pending", "processing"} /\ Older(n, m)
     /\ status' = [status EXCEPT ![m] = "processing"]
@@ -101,6 +102,7 @@ ClaimBatch(m) ==
 
 MarkSucceeded(m) ==
     /\ Running
+    /\ HoldingWriter = {}
     /\ status[m] = "processing"
     /\ m \notin runtime.stranded
     /\ status' = [status EXCEPT ![m] = "completed"]

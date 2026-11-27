@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,6 +22,7 @@ import (
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -165,9 +168,62 @@ func requestBot(ctx context.Context, method, path, body string) error {
 	return nil
 }
 
+func queryState(ctx context.Context, path, query string) error {
+	db, err := statedb.Attach(ctx, path, slog.New(slog.DiscardHandler))
+	if err != nil {
+		return fmt.Errorf("attach state database: %w", err)
+	}
+
+	return errors.Join(printStateRows(ctx, db.Reader(), query), db.Close(ctx))
+}
+
+func printStateRows(ctx context.Context, reader *sql.DB, query string) error {
+	rows, err := reader.QueryContext(ctx, query) //nolint:gosec // 검증 스크립트의 조회를 query_only 읽기 연결에서만 실행한다.
+	if err != nil {
+		return fmt.Errorf("query state database: %w", err)
+	}
+
+	defer rows.Close()
+
+	columns, err := rows.Columns()
+	if err != nil {
+		return fmt.Errorf("read state columns: %w", err)
+	}
+
+	values := make([]sql.NullString, len(columns))
+	targets := make([]any, len(columns))
+
+	for i := range values {
+		targets[i] = &values[i]
+	}
+
+	for rows.Next() {
+		if err := rows.Scan(targets...); err != nil {
+			return fmt.Errorf("scan state row: %w", err)
+		}
+
+		fields := make([]string, len(values))
+		for i, value := range values {
+			fields[i] = value.String
+		}
+
+		fmt.Println(strings.Join(fields, "|"))
+	}
+
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read state rows: %w", err)
+	}
+
+	return nil
+}
+
 func run() error {
 	if len(os.Args) == 5 && os.Args[1] == "http" {
 		return requestBot(context.Background(), os.Args[2], os.Args[3], os.Args[4])
+	}
+
+	if len(os.Args) == 4 && os.Args[1] == "state-sql" {
+		return queryState(context.Background(), os.Args[2], os.Args[3])
 	}
 
 	if len(os.Args) == 2 {
@@ -185,7 +241,7 @@ func run() error {
 		}
 	}
 
-	return errors.New("expected iris, provider, incumbent-identity, incumbent-stop, bot-stop or http METHOD PATH BODY")
+	return errors.New("expected iris, provider, incumbent-identity, incumbent-stop, bot-stop, state-sql PATH QUERY or http METHOD PATH BODY")
 }
 
 func main() {

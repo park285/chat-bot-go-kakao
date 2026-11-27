@@ -36,7 +36,6 @@ func (a *App) Run(ctx context.Context) error {
 	errCh := a.runtimeErrors
 	if errCh == nil {
 		errCh = make(chan error, 5)
-		a.startWriterGuardMonitor(errCh)
 	}
 
 	go func() {
@@ -78,31 +77,6 @@ func (a *App) Run(ctx context.Context) error {
 
 		return err
 	}
-}
-
-func (a *App) startWriterGuardMonitor(errCh chan<- error) {
-	if a == nil || a.writerGuard == nil {
-		return
-	}
-
-	writerGuard := a.writerGuard
-
-	go func() {
-		select {
-		case <-writerGuard.Lost():
-			if err := writerGuard.Err(); err != nil {
-				a.cancelRuntimeWork()
-
-				errCh <- fmt.Errorf("writer guard lost: %w", err)
-			}
-		case <-writerGuard.Done():
-			if err := writerGuard.Err(); err != nil {
-				a.cancelRuntimeWork()
-
-				errCh <- fmt.Errorf("writer guard lost: %w", err)
-			}
-		}
-	}()
 }
 
 func (a *App) cancelRuntimeWork() {
@@ -318,29 +292,8 @@ func (a *App) resourceCloseSteps() []lifecycle.CloseStep {
 		})
 	}
 
-	if a.writerGuard != nil {
-		steps = append(steps, lifecycle.CloseStep{
-			Name: "writer guard",
-			Close: func(ctx context.Context) error {
-				err := a.writerGuard.CloseContext(ctx)
-
-				a.writerGuard = nil
-
-				if err != nil {
-					return fmt.Errorf("close writer guard: %w", err)
-				}
-
-				return nil
-			},
-		})
-	}
-
-	if a.quotaPool != nil {
-		steps = append(steps, poolCloseStep("quota pool", a.quotaPool))
-	}
-
-	if a.metadataPool != nil {
-		steps = append(steps, poolCloseStep("metadata pool", a.metadataPool))
+	if a.stateDB != nil {
+		steps = append(steps, lifecycle.CloseStep{Name: "state database", Close: a.stateDB.Close})
 	}
 
 	if a.metricsServer != nil {

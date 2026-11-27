@@ -364,43 +364,6 @@ func TestChatbotgoWriterStopDistinguishesContainerPresence(t *testing.T) {
 	}
 }
 
-func TestChatbotgoRuntimePoolBudgetUsesEffectiveBotEnvironment(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name     string
-		metadata string
-		quota    string
-		accepted bool
-	}{
-		{name: "defaults", accepted: true},
-		{name: "overrides", metadata: "10", quota: "6", accepted: true},
-		{name: "atoi decimal and whitespace", metadata: " +008 ", quota: " 04 ", accepted: true},
-		{name: "blank uses defaults", metadata: " ", quota: "", accepted: true},
-		{name: "largest ordinary budget", metadata: "25", quota: "4", accepted: true},
-		{name: "control reserve missing", metadata: "1"},
-		{name: "invalid integer", metadata: "0x08"},
-		{name: "ordinary budget exhausted", metadata: "26", quota: "4"},
-		{name: "overflow", metadata: "999999999999999999999999999"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			env := writeChatbotgoEnvFixture(t, map[string]string{
-				"DATABASE_MAX_OPEN_CONNS": tc.metadata, "DATABASE_QUOTA_MAX_OPEN_CONNS": tc.quota,
-			})
-			output, err := runChatbotgoDeployLibsOutput(t,
-				"CHATBOTGO_BOT_ENV_FILE="+shellQuote(env)+"\n"+
-					"DATABASE_MAX_OPEN_CONNS=99\nDATABASE_QUOTA_MAX_OPEN_CONNS=99\n"+
-					"require_runtime_pool_budget\n")
-
-			if (err == nil) != tc.accepted {
-				t.Fatalf("runtime pool budget err=%v, want accepted=%v: %s", err, tc.accepted, output)
-			}
-		})
-	}
-}
-
 func TestChatbotgoQuadletAppOnlyKeepsRecoveryGeneration(t *testing.T) {
 	t.Parallel()
 

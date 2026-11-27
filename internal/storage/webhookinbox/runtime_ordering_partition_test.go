@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 type partitionHandlerStart struct {
@@ -17,7 +18,7 @@ type partitionHandlerStart struct {
 }
 
 type partitionBlockingHandler struct {
-	db      *pgxpool.Pool
+	db      *statedb.DB
 	started chan partitionHandlerStart
 }
 
@@ -29,7 +30,7 @@ func (h *partitionBlockingHandler) HandleMessage(ctx context.Context, message *w
 	}
 
 	if start.id == "second" {
-		start.readErr = h.db.QueryRow(ctx, `SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:first'`).Scan(&start.firstStatusAtEntry)
+		start.readErr = h.db.Reader().QueryRowContext(ctx, `SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:first'`).Scan(&start.firstStatusAtEntry)
 	}
 
 	select {
@@ -139,7 +140,7 @@ func startPartitionRuntime(t *testing.T, secondUser, secondLane string) *partiti
 	config.MaxQueueAge = budget
 	config.CleanupTimeout = budget
 
-	handler := &partitionBlockingHandler{db: repo.pool, started: make(chan partitionHandlerStart)}
+	handler := &partitionBlockingHandler{db: repo.db, started: make(chan partitionHandlerStart)}
 
 	runtime, err := NewRuntime(ctx, repo, handler, config)
 	if err != nil {
@@ -183,8 +184,8 @@ func (f *partitionRuntimeFixture) assertRow(t *testing.T, id, wantStatus string,
 		attempts       int
 	)
 
-	err := f.repo.pool.QueryRow(t.Context(), `SELECT status, attempts, COALESCE(terminal_reason, '')
-FROM iris_webhook_inbox WHERE message_id = $1`, "message:"+id).Scan(&status, &attempts, &reason)
+	err := f.repo.db.Reader().QueryRowContext(t.Context(), `SELECT status, attempts, COALESCE(terminal_reason, '')
+FROM iris_webhook_inbox WHERE message_id = ?1`, "message:"+id).Scan(&status, &attempts, &reason)
 	if err != nil {
 		t.Fatalf("query %s: %v", id, err)
 	}

@@ -1,10 +1,10 @@
 UPDATE mention_digest_claims
-SET markdown_body = $2,
-    body_sha256 = $3,
-    rich_text = $5,
+SET markdown_body = ?2,
+    body_sha256 = ?3,
+    rich_text = ?5,
     state = 'ready',
-    updated_at = $4
-WHERE id = $1
+    updated_at = ?4
+WHERE id = ?1
   AND state = 'preparing'
   AND markdown_body IS NULL
   AND body_sha256 IS NULL
@@ -25,4 +25,4 @@ RETURNING id,
           completed_at,
           created_at,
           updated_at,
-          rich_text;
+          rich_text

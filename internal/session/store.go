@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var (
@@ -31,14 +31,14 @@ type Session struct {
 }
 
 type Store struct {
-	pool     *pgxpool.Pool
+	db       *statedb.DB
 	memoryV2 *MemoryV2Runtime
 }
 
-func NewStore(pool *pgxpool.Pool, ttl time.Duration) *Store {
-	store := &Store{pool: pool}
-	if pool != nil {
-		store.memoryV2 = NewMemoryV2Runtime(pool, ttl)
+func NewStore(db *statedb.DB, ttl time.Duration) *Store {
+	store := &Store{db: db}
+	if db != nil {
+		store.memoryV2 = NewMemoryV2Runtime(db, ttl)
 	}
 
 	return store
@@ -160,5 +160,5 @@ func (s *Store) CompactionPoolSnapshot() (workerpool.ManagedSnapshot, bool) {
 }
 
 func (s *Store) hasRepository() bool {
-	return s.pool != nil && s.memoryV2 != nil && s.memoryV2.repo != nil
+	return s.db != nil && s.memoryV2 != nil && s.memoryV2.repo != nil
 }

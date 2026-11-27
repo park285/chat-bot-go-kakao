@@ -5,19 +5,20 @@ import (
 	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func TestPostgresRepositoryRecordDeliveryStartKeepsFirstAttempt(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+func TestStateRepositoryRecordDeliveryStartKeepsFirstAttempt(t *testing.T) {
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
 	}, nil)
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, db, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	claim, _ := prepareStoredClaim(t, repository)
 	firstAttemptAt := returnedAt.Add(time.Minute)
@@ -30,29 +31,28 @@ func TestPostgresRepositoryRecordDeliveryStartKeepsFirstAttempt(t *testing.T) {
 		}
 	}
 
-	var storedFirstAttemptAt time.Time
+	var storedFirstAttemptAt int64
 
-	if err := pool.QueryRow(
-		t.Context(),
-		"SELECT first_attempt_at FROM mention_digest_claims WHERE id = $1",
+	if err := db.Reader().QueryRowContext(t.Context(),
+		"SELECT first_attempt_at FROM mention_digest_claims WHERE id = ?1",
 		claim.ID,
 	).Scan(&storedFirstAttemptAt); err != nil {
 		t.Fatalf("load first attempt time: %v", err)
 	}
 
-	if !storedFirstAttemptAt.Equal(firstAttemptAt) {
-		t.Fatalf("first_attempt_at = %s, want %s", storedFirstAttemptAt, firstAttemptAt)
+	if storedFirstAttemptAt != firstAttemptAt.UnixMilli() {
+		t.Fatalf("first_attempt_at = %d, want %s", storedFirstAttemptAt, firstAttemptAt)
 	}
 }
 
 func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, db, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	claim, body := prepareStoredClaim(t, repository)
 	if !claim.RichText {
@@ -60,16 +60,14 @@ func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 	}
 
 	for _, richText := range []bool{true, false} {
-		if _, err := pool.Exec(t.Context(), "UPDATE mention_digest_claims SET rich_text = $2 WHERE id = $1", claim.ID, richText); err != nil {
-			t.Fatalf("set persisted format: %v", err)
-		}
+		statedbtest.Exec(t, db, "UPDATE mention_digest_claims SET rich_text = ?2 WHERE id = ?1", claim.ID, richText)
 
 		prepared, err := repository.PrepareClaim(t.Context(), claim.ID, body+"changed", mentioninbox.MarkdownSHA256(body+"changed"), !richText)
 		if err != nil || prepared.RichText != richText || prepared.MarkdownBody != body {
 			t.Fatalf("retry preparation changed stored payload: %#v, %v", prepared, err)
 		}
 
-		loaded, found, err := mentioninbox.NewPostgresRepository(pool, nil).LoadActiveClaim(t.Context(), "1", "9001")
+		loaded, found, err := mentioninbox.NewStateRepository(db, nil).LoadActiveClaim(t.Context(), "1", "9001")
 		if err != nil || !found || loaded.RichText != richText || loaded.MarkdownBody != body || loaded.BodySHA256 != mentioninbox.MarkdownSHA256(body) {
 			t.Fatalf("reload changed stored digest: %#v, %t, %v", loaded, found, err)
 		}
@@ -77,13 +75,13 @@ func TestPreparedDigestKeepsStoredFormatOnRetry(t *testing.T) {
 }
 
 func TestPreparedDigestPersistsPlaintextForNonOpenChat(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, db, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	claim, body := prepareStoredClaimFormat(t, repository, false)
 	if claim.RichText {

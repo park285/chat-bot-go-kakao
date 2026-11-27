@@ -9,13 +9,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/privacylog"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var errMemoryV2PatchFullyOmitted = errors.New("memoryv2 patch fully omitted by prompt guard")
@@ -65,9 +65,9 @@ type memoryV2PatchGenerator interface {
 	GeneratePatch(ctx context.Context, input memoryv2.PatchGenInput) (memtypes.Patch, error)
 }
 
-func NewMemoryV2Runtime(pool *pgxpool.Pool, ttl time.Duration) *MemoryV2Runtime {
+func NewMemoryV2Runtime(db *statedb.DB, ttl time.Duration) *MemoryV2Runtime {
 	return &MemoryV2Runtime{
-		repo:            memoryv2.NewRepository(pool, memoryv2.RoughEstimator{}, memoryv2.DefaultRecentEmergencyCeiling),
+		repo:            memoryv2.NewRepository(db, memoryv2.RoughEstimator{}, memoryv2.DefaultRecentEmergencyCeiling),
 		renderer:        &memoryv2.BriefRenderer{},
 		budget:          memoryv2.DefaultBudgetPolicy(),
 		prune:           memoryv2.DefaultPrunePolicy(),

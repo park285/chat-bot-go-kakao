@@ -1,8 +1,9 @@
 DELETE FROM nickname_projection_negative_queries
-WHERE (room_id, query) IN (
-      SELECT room_id, query
+WHERE room_id = ?1
+  AND query IN (
+      SELECT query
       FROM nickname_projection_negative_queries
-      WHERE room_id = $1
+      WHERE room_id = ?1
       ORDER BY expires_at DESC, query DESC
-      OFFSET $2
+      LIMIT -1 OFFSET ?2
   )

@@ -12,6 +12,7 @@ out/
 **/.omc/
 .gocache/
 .tmp/
+.chatbotgo-state/
 .runlogs/
 .tasklists/
 logs/*.log

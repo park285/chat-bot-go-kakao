@@ -6,6 +6,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
@@ -27,9 +28,7 @@ func TestMemoryV2AppendAndIdleCompactionChecksSkipRecentListRead(t *testing.T) {
 
 	seedMemoryV2Exchange(t, store, sid, 5000)
 
-	if _, err := store.pool.Exec(t.Context(), "UPDATE session_context_items SET body='not-json' WHERE session_id=$1 AND part='recent' AND ordinal=1", sid); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, store.db, "UPDATE session_context_items SET body='not-json' WHERE session_id=?1 AND part='recent' AND ordinal=1", sid)
 
 	if err := store.AppendTurnPairIdempotent(t.Context(), sid, "room", "user", "질문", "답변", ai.TokenUsage{InputTokens: 5000, OutputTokens: 300}, unknownMemoryV2TestModel, "message:1"); err != nil {
 		t.Fatalf("AppendTurnPairManagedIdempotent() error = %v", err)

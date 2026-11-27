@@ -9,7 +9,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func storeURL(ctx context.Context, store Repository, meta *types.MessageContext) error {
@@ -49,10 +49,10 @@ type observedStoreHarness struct {
 	setCapacity func(int)
 }
 
-func newPostgresObservedHarness(t *testing.T) observedStoreHarness {
+func newStateObservedHarness(t *testing.T) observedStoreHarness {
 	t.Helper()
 
-	store := NewPostgresStore(migrateddb.New(t), TTL)
+	store := NewStateStore(statedbtest.Open(t), TTL)
 	now := time.Date(2026, time.April, 29, 0, 0, 0, 0, time.UTC)
 
 	store.SetNow(func() time.Time { return now })
@@ -234,7 +234,7 @@ func assertObservedDelayedReplyWindow(t *testing.T, newStore func(t *testing.T) 
 	}
 }
 
-func TestPostgresObservedStoreContract(t *testing.T) {
+func TestStateObservedStoreContract(t *testing.T) {
 	t.Parallel()
-	runObservedStoreContract(t, newPostgresObservedHarness)
+	runObservedStoreContract(t, newStateObservedHarness)
 }

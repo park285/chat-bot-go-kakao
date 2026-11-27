@@ -2,18 +2,17 @@ package usage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/postgres/pgxdb"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	bottypes "github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var (
@@ -86,24 +85,13 @@ type StagedReply struct {
 	Canceled           bool
 }
 
-type database interface {
-	pgxdb.Querier
-	Begin(ctx context.Context) (pgx.Tx, error)
-}
-
 type Repository struct {
-	db  database
+	db  *statedb.DB
 	now func() time.Time
 }
 
-func NewRepository(db *pgxpool.Pool) *Repository {
-	var repositoryDB database
-
-	if db != nil {
-		repositoryDB = db
-	}
-
-	return &Repository{db: repositoryDB, now: time.Now}
+func NewRepository(db *statedb.DB) *Repository {
+	return &Repository{db: db, now: time.Now}
 }
 
 func CanonicalTokens(total, input, output int64) (int64, error) {
@@ -123,7 +111,7 @@ func CanonicalTokens(total, input, output int64) (int64, error) {
 }
 
 //nolint:wsl_v5 // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.
-func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ StagedReply, err error) {
+func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (StagedReply, error) {
 	staged.CanonicalMessageID = strings.TrimSpace(staged.CanonicalMessageID)
 	staged.UserID = strings.TrimSpace(staged.UserID)
 	staged.RoomID = strings.TrimSpace(staged.RoomID)
@@ -132,56 +120,74 @@ func (r *Repository) StageReply(ctx context.Context, staged StagedReply) (_ Stag
 	staged.ActiveSessionID = strings.TrimSpace(staged.ActiveSessionID)
 	staged.SessionThreadID = strings.TrimSpace(staged.SessionThreadID)
 	staged.Model = strings.TrimSpace(staged.Model)
-	if err = validateStagedReply(staged); err != nil {
+	if err := validateStagedReply(staged); err != nil {
 		return StagedReply{}, fmt.Errorf("validate staged question reply: %w", err)
 	}
 	if r == nil || r.db == nil {
 		return StagedReply{}, errors.New("usage repository unavailable")
 	}
-
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return StagedReply{}, fmt.Errorf("begin question reply stage: %w", err)
-	}
-	defer pgxdb.RollbackDeferred(ctx, tx, &err)
-
-	if err = guardSessionReplyStage(ctx, tx, staged.ActiveSessionID); err != nil {
-		return StagedReply{}, fmt.Errorf("guard staged question reply session: %w", err)
-	}
-
 	replyKind, err := staged.Kind.databaseValue()
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("encode staged question reply kind: %w", err)
 	}
 
+	var result StagedReply
+
+	err = statedb.Write(ctx, r.db, func(tx *statedb.Tx) error {
+		stored, stageErr := r.stageReply(ctx, tx, staged, replyKind)
+
+		result = stored
+
+		return stageErr
+	})
+	if err != nil {
+		return StagedReply{}, fmt.Errorf("commit question reply stage: %w", err)
+	}
+
+	return result, nil
+}
+
+//nolint:wsl_v5 // exact payload와 ledger를 한 transaction에서 단계별로 처리한다.
+func (r *Repository) stageReply(ctx context.Context, tx *statedb.Tx, staged StagedReply, replyKind string) (StagedReply, error) {
+	if err := guardSessionReplyStage(ctx, tx, staged.ActiveSessionID); err != nil {
+		return StagedReply{}, fmt.Errorf("guard staged question reply session: %w", err)
+	}
 	artifactFormat, artifactFileName, artifactContentType, artifactContent := stagedArtifactFields(staged.Artifact)
-	if _, err = pgxdb.Exec(ctx, tx, stageReplySQL,
+	inserted, err := execCount(ctx, tx, stageReplySQL,
 		staged.CanonicalMessageID, staged.UserID, staged.RoomID, staged.ThreadID, staged.ThreadScope, staged.ClientRequestID, staged.ReplyText, staged.StorageText,
 		artifactFormat, artifactFileName, artifactContentType, artifactContent,
 		staged.InputTokens, staged.OutputTokens, staged.TotalTokens, staged.CachedInput,
-		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID, replyKind, staged.RichText,
-	); err != nil {
+		staged.ReasoningOutput, staged.Model, staged.ActiveSessionID, staged.SessionThreadID, replyKind, staged.RichText, tx.NowMS(),
+	)
+	if err != nil {
 		return StagedReply{}, fmt.Errorf("stage question reply: %w", err)
 	}
-
-	result, err := scanStagedReply(pgxdb.QueryRow(ctx, tx, loadReplySQL, staged.CanonicalMessageID))
+	result, err := scanStagedReply(tx.QueryRowContext(ctx, loadReplySQL, staged.CanonicalMessageID))
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("read staged question reply: %w", err)
+	}
+	if inserted == 1 && strings.TrimSpace(result.ActiveSessionID) != "" && strings.TrimSpace(result.ThreadID) != "" {
+		if err = session.BindReplyThread(ctx, tx, session.ThreadBinding{
+			RoomID: result.RoomID, UserID: result.UserID, ThreadID: result.ThreadID, SessionID: result.ActiveSessionID,
+		}); err != nil {
+			return StagedReply{}, fmt.Errorf("bind staged question reply thread: %w", err)
+		}
 	}
 	tokens, err := CanonicalTokens(int64(result.TotalTokens), int64(result.InputTokens), int64(result.OutputTokens))
 	if err != nil {
 		return StagedReply{}, fmt.Errorf("canonicalize staged usage: %w", err)
 	}
 	if tokens > 0 && !result.Blocked && !result.Finalized && !result.Canceled {
-		if _, err = pgxdb.Exec(ctx, tx, reserveSQL, result.CanonicalMessageID, result.UserID, bottypes.KSTDate(r.clock()), tokens); err != nil {
+		if _, err = tx.ExecContext(ctx, reserveSQL, result.CanonicalMessageID, result.UserID, usageDate(r.clock()), tokens, tx.NowMS()); err != nil {
 			return StagedReply{}, fmt.Errorf("reserve staged AI usage: %w", err)
 		}
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return StagedReply{}, fmt.Errorf("commit question reply stage: %w", err)
-	}
 
 	return result, nil
+}
+
+func usageDate(now time.Time) string {
+	return bottypes.KSTDate(now).Format(time.DateOnly)
 }
 
 //nolint:wsl_v5 // not-found와 저장소 오류를 구분한다.
@@ -193,8 +199,8 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 	if r == nil || r.db == nil {
 		return StagedReply{}, false, errors.New("usage repository unavailable")
 	}
-	staged, err := scanStagedReply(pgxdb.QueryRow(ctx, r.db, loadReplySQL, canonicalMessageID))
-	if errors.Is(err, pgx.ErrNoRows) {
+	staged, err := scanStagedReply(r.db.Reader().QueryRowContext(ctx, loadReplySQL, canonicalMessageID))
+	if errors.Is(err, sql.ErrNoRows) {
 		return StagedReply{}, false, nil
 	}
 	if err != nil {
@@ -204,20 +210,23 @@ func (r *Repository) LoadReply(ctx context.Context, canonicalMessageID string) (
 	return staged, true, nil
 }
 
-//nolint:wsl_v5 // outbox와 ledger를 동일 transaction에서 확정한다.
-func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID string) (err error) {
+func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID string) error {
 	canonicalMessageID = strings.TrimSpace(canonicalMessageID)
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
 	}
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin question reply delivery: %w", err)
-	}
-	defer pgxdb.RollbackDeferred(ctx, tx, &err)
 
+	if err := statedb.Write(ctx, r.db, func(tx *statedb.Tx) error { return markReplyDelivered(ctx, tx, canonicalMessageID) }); err != nil {
+		return fmt.Errorf("commit question reply delivery: %w", err)
+	}
+
+	return nil
+}
+
+//nolint:wsl_v5 // outbox와 ledger를 동일 transaction에서 확정한다.
+func markReplyDelivered(ctx context.Context, tx *statedb.Tx, canonicalMessageID string) error {
 	var totalTokens, inputTokens, outputTokens int64
-	if err = pgxdb.QueryRow(ctx, tx, markReplyDeliveredSQL, canonicalMessageID).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRowContext(ctx, markReplyDeliveredSQL, canonicalMessageID, tx.NowMS()).Scan(&totalTokens, &inputTokens, &outputTokens); errors.Is(err, sql.ErrNoRows) {
 		return errors.New("mark question reply delivered: staged reply is missing or blocked")
 	} else if err != nil {
 		return fmt.Errorf("mark question reply delivered: %w", err)
@@ -227,24 +236,48 @@ func (r *Repository) MarkReplyDelivered(ctx context.Context, canonicalMessageID 
 		return fmt.Errorf("canonicalize delivered question reply usage: %w", err)
 	}
 	if tokens == 0 {
-		if err = tx.Commit(ctx); err != nil {
-			return fmt.Errorf("commit zero-usage question reply delivery: %w", err)
-		}
-
 		return nil
 	}
-	usageResult, err := pgxdb.Exec(ctx, tx, finalizeStagedUsageSQL, canonicalMessageID)
+	updated, err := execCount(ctx, tx, finalizeStagedUsageSQL, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("finalize staged AI usage: %w", err)
 	}
-	if usageResult.RowsAffected() != 1 {
+	if updated != 1 {
 		return errors.New("finalize staged AI usage: reservation is missing")
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit question reply delivery: %w", err)
 	}
 
 	return nil
+}
+
+func execCount(ctx context.Context, tx *statedb.Tx, query string, args ...any) (int64, error) {
+	result, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, fmt.Errorf("exec usage statement: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count usage statement rows: %w", err)
+	}
+
+	return affected, nil
+}
+
+func (r *Repository) writeCount(ctx context.Context, query string, args ...any) (int64, error) {
+	var affected int64
+
+	err := statedb.Write(ctx, r.db, func(tx *statedb.Tx) error {
+		count, err := execCount(ctx, tx, query, append(args, tx.NowMS())...)
+
+		affected = count
+
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("write usage statement: %w", err)
+	}
+
+	return affected, nil
 }
 
 //nolint:wsl_v5 // conflict 상태만 저장하며 원문 오류는 저장하지 않는다.
@@ -253,11 +286,11 @@ func (r *Repository) BlockReply(ctx context.Context, canonicalMessageID string) 
 	if canonicalMessageID == "" || r == nil || r.db == nil {
 		return errors.New("canonical identity and repository are required")
 	}
-	result, err := pgxdb.Exec(ctx, r.db, blockReplySQL, canonicalMessageID)
+	blocked, err := r.writeCount(ctx, blockReplySQL, canonicalMessageID)
 	if err != nil {
 		return fmt.Errorf("block conflicting question reply: %w", err)
 	}
-	if result.RowsAffected() != 1 {
+	if blocked != 1 {
 		return errors.New("block conflicting question reply: staged reply is missing or terminal")
 	}
 
@@ -362,7 +395,7 @@ func (r *Repository) Get(ctx context.Context, userID string) (DailyUsage, error)
 
 	var tokens int64
 
-	if err := pgxdb.QueryRow(ctx, r.db, getSQL, userID, date).Scan(&tokens); err != nil {
+	if err := r.db.Reader().QueryRowContext(ctx, getSQL, userID, date.Format(time.DateOnly)).Scan(&tokens); err != nil {
 		return DailyUsage{}, fmt.Errorf("get daily AI usage: %w", err)
 	}
 

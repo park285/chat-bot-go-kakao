@@ -7,9 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -18,24 +17,24 @@ const (
 )
 
 type auditLogTestEnv struct {
-	pool *pgxpool.Pool
-	now  time.Time
-	log  *PostgresAuditLog
+	db  *statedb.DB
+	now time.Time
+	log *StateAuditLog
 }
 
 func newAuditLogTestEnv(t *testing.T, retention time.Duration) auditLogTestEnv {
 	t.Helper()
 
-	pool := migrateddb.New(t)
+	db := statedbtest.Open(t)
 	now := time.Date(2026, time.March, 13, 12, 0, 0, 0, time.UTC)
-	log := NewPostgresAuditLog(pool, 10, retention)
+	log := NewStateAuditLog(db, 10, retention)
 
 	log.now = func() time.Time { return now }
 
-	return auditLogTestEnv{pool: pool, now: now, log: log}
+	return auditLogTestEnv{db: db, now: now, log: log}
 }
 
-func appendAuditEntries(ctx context.Context, t *testing.T, log *PostgresAuditLog, entries ...AuditEntry) {
+func appendAuditEntries(ctx context.Context, t *testing.T, log *StateAuditLog, entries ...AuditEntry) {
 	t.Helper()
 
 	for i := range entries {
@@ -55,10 +54,10 @@ func newAuditListFixture(now time.Time) []AuditEntry {
 	}
 }
 
-func TestPostgresAuditLogNilClientBehavior(t *testing.T) {
+func TestStateAuditLogNilClientBehavior(t *testing.T) {
 	t.Parallel()
 
-	log := NewPostgresAuditLog(nil, 10, time.Hour)
+	log := NewStateAuditLog(nil, 10, time.Hour)
 
 	if err := log.Append(t.Context(), &AuditEntry{Action: testActionSessionReset}); !errors.Is(err, ErrAuditLogUnavailable) {
 		t.Fatalf("Append() error = %v, want %v", err, ErrAuditLogUnavailable)
@@ -78,7 +77,7 @@ func TestPostgresAuditLogNilClientBehavior(t *testing.T) {
 	}
 }
 
-func TestPostgresAuditLogPrunesExpiredEntries(t *testing.T) {
+func TestStateAuditLogPrunesExpiredEntries(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, time.Hour)
@@ -113,7 +112,7 @@ func TestPostgresAuditLogPrunesExpiredEntries(t *testing.T) {
 	}
 }
 
-func TestPostgresAuditLogListAppliesSinceAndHasMore(t *testing.T) {
+func TestStateAuditLogListAppliesSinceAndHasMore(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 24*time.Hour)
@@ -145,7 +144,7 @@ func TestPostgresAuditLogListAppliesSinceAndHasMore(t *testing.T) {
 	}
 }
 
-func TestPostgresAuditLogListOffsetPastFilteredResults(t *testing.T) {
+func TestStateAuditLogListOffsetPastFilteredResults(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 24*time.Hour)
@@ -193,7 +192,7 @@ func TestPostgresAuditLogListOffsetPastFilteredResults(t *testing.T) {
 	}
 }
 
-func TestPostgresAuditLogListIncludesSinceBoundary(t *testing.T) {
+func TestStateAuditLogListIncludesSinceBoundary(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 24*time.Hour)
@@ -228,7 +227,7 @@ func TestPostgresAuditLogListIncludesSinceBoundary(t *testing.T) {
 	}
 }
 
-func TestPostgresAuditLogListUsesCursorForNextPage(t *testing.T) {
+func TestStateAuditLogListUsesCursorForNextPage(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 24*time.Hour)
@@ -274,7 +273,7 @@ func TestPostgresAuditLogListUsesCursorForNextPage(t *testing.T) {
 	}
 }
 
-func TestPostgresAuditLogListRejectsInvalidCursor(t *testing.T) {
+func TestStateAuditLogListRejectsInvalidCursor(t *testing.T) {
 	t.Parallel()
 
 	log := newAuditLogTestEnv(t, time.Hour).log
@@ -287,7 +286,7 @@ func TestPostgresAuditLogListRejectsInvalidCursor(t *testing.T) {
 
 const testActionSessionReset = "session_reset"
 
-func TestPostgresAuditLogTrimsOldestAppendEvenWithEqualTimestamps(t *testing.T) {
+func TestStateAuditLogTrimsOldestAppendEvenWithEqualTimestamps(t *testing.T) {
 	t.Parallel()
 
 	env := newAuditLogTestEnv(t, 0)

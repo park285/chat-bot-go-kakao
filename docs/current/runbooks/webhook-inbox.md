@@ -4,14 +4,15 @@
 
 Execution lane, persisted partition encoding, paid-work admission, timeout, draw-state, and provider breaker invariants are defined in [`../architecture/execution-partitions.md`](../architecture/execution-partitions.md). Treat that document as a correctness contract, not a tuning guide.
 
-`POST /webhook/iris` returns `200 OK` only after the HMAC-verified original Iris webhook body is committed to PostgreSQL `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is the unique idempotency key. The stored payload is the Iris body itself, not an SDK struct encoding; a claim restores it with iris-client-go `webhook.DecodeMessage`, and a row that cannot be restored goes to `manual_review` without retry.
+`POST /webhook/iris` returns `200 OK` only after the HMAC-verified original Iris webhook body is committed to the SQLite state database table `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is the unique idempotency key. The stored payload is the Iris body itself, not an SDK struct encoding; a claim restores it with iris-client-go `webhook.DecodeMessage`, and a row that cannot be restored goes to `manual_review` without retry.
 
-The runtime uses shared-go `pgstore` for all common inbox writes: admission, claims, transitions,
-recovery, and terminal pruning. Bot-owned bounded recovery keeps the inbox candidate locks and
-calls the required `RecoveryReconciler` (`quota.InboxDrawReconciler`) in the same transaction: it locks the
-candidates' `draw_operations`, expires lease-expired draws through `quota.ExpireDraws` (the single owner of the
-draw expiry transition and grouped quota refunds), and returns pre-transition draw states. Inbox SQL only
-classifies with that evidence and skips candidates whose draw is locked elsewhere or still leased. It returns decisions
+The runtime uses shared-go `sqlitestore` for all common inbox writes: admission, claims, transitions,
+recovery, and terminal pruning. Every write runs in one `BEGIN IMMEDIATE` transaction on the single
+writer connection. Bot-owned bounded recovery calls the required `RecoveryReconciler`
+(`quota.InboxDrawReconciler`) in the same transaction: it reads the candidates' `draw_operations`, expires
+lease-expired draws through `quota.ExpireDraws` (the single owner of the draw expiry transition and grouped
+quota refunds), and returns pre-transition draw states. Inbox SQL only classifies with that evidence and skips
+candidates whose draw is still leased. It returns decisions
 with the exact inbox identity, attempt, claim-token, and lease snapshot to transaction-bound
 `ApplyInboxRecovery`, then updates bot metadata in at most five outcome groups. Any lost snapshot
 fence or missing metadata rolls back the inbox, draw, quota, and metadata changes together.
@@ -183,7 +184,7 @@ hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에
 1. 상위 webhook 신규 전달을 중지하고 이전 바이너리와 이전 shared-go 버전으로 미완료 작업을
    기존 확인·복구 절차에 따라 처리합니다. 결과가 불명인 작업은 전달 여부를 확인하거나 기존
    manual-review·무재전송 종결 절차를 따릅니다.
-2. 다음 세 건수가 **각각 0**인지 확인합니다. 본문을 조회할 필요는 없습니다.
+2. 다음 세 건수가 **각각 0**인지 상태 DB에서 확인합니다([조회 방법](#observation)). 본문을 조회할 필요는 없습니다.
 
    ```sql
    SELECT 'webhook_inbox' AS queue, count(*) AS active_rows
@@ -211,7 +212,7 @@ hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에
 Use application metrics rather than dumping payloads:
 
 - `iris_stack_worker_queue_depth{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` includes ready durable `pending`/`retry` backlog and excludes future retry/FIFO-blocked rows.
-- `iris_stack_worker_in_flight{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` reports PostgreSQL `processing` claims.
+- `iris_stack_worker_in_flight{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` reports state database `processing` claims.
 - `iris_stack_worker_oldest_queued_age_seconds{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` reports the oldest ready row age.
 - `iris_stack_worker_attempts_total{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox",outcome="..."}` reports common worker outcomes. Storage transition detail remains in the domain families below.
 - `chat_bot_worker_inbox_transitions_total{transition="succeeded|retry|dead|stale|claim_lost|failed|released"}` owns storage-transition accounting, including lease recovery and the bulk stale sweep. `claim_lost` means another actor (lease recovery, stale sweep, or a competing consumer) had already moved the row, so this consumer's write matched no `processing` row; `failed` means the write itself failed and the row stays for lease recovery; `released` means a claimed row whose handler never started was returned to pending without consuming an attempt.
@@ -220,9 +221,9 @@ Use application metrics rather than dumping payloads:
 - `chat_bot_worker_inbox_unresolved_dead_rows` counts core `status = 'manual_review'`이고 metadata `resolved_at IS NULL`인 행. Operational resolution reduces this gauge while retained dead rows, terminal ages, transition counters, and the common worker metrics keep their existing meaning. The terminal snapshot refreshes once per minute; the next scrape and any existing alert hold time also affect when resolution becomes visible.
 - Dead-letter rows are logged once as `webhook_inbox_dead_letter` with `inbox_id`/`reason`, or with `reason=max_attempts, source=lease_recovery, rows=N` for the bulk recovery path. This log is the only per-row triage evidence for decode failures, because the `payload` column is redacted to `{}` on the dead transition.
 
-Counter limitation: the decode-failure dead transition commits in PostgreSQL before the result reaches the consumer. If the connection drops between commit and response, the row is dead in the database while `chat_bot_worker_inbox_dead_total{reason="decode_failure"}` misses that increment. Reconcile against `SELECT count(*) FROM iris_webhook_inbox WHERE scope = 'chatbotgo' AND status = 'manual_review'` when the counter and `chat_bot_worker_inbox_dead_rows` disagree.
+Counter limitation: the decode-failure dead transition commits in the state database before the result reaches the consumer. If the commit outcome is unknown (`sqlitedb.ErrCommit`), the row is dead in the database while `chat_bot_worker_inbox_dead_total{reason="decode_failure"}` misses that increment. Reconcile against `SELECT count(*) FROM iris_webhook_inbox WHERE scope = 'chatbotgo' AND status = 'manual_review'` when the counter and `chat_bot_worker_inbox_dead_rows` disagree.
 
-For database diagnosis, inspect only identifiers, status, timestamps, and attempt counts. Do not print the `payload` column into shared logs.
+For database diagnosis, inspect only identifiers, status, timestamps, and attempt counts. Do not print the `payload` column into shared logs. Open the state database read-only on the host with `sudo sqlite3 -readonly /var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`; this needs the `sqlite3` CLI on the host and never takes the writer. Time columns are Unix milliseconds.
 
 ```sql
 SELECT status, COUNT(*)
@@ -247,34 +248,19 @@ LIMIT 100;
 
 이 종결은 운영상 처리를 마쳤다는 기록입니다. 전송 성공이나 사용자의 미수신을 확정하지 않습니다. inbox의 `status`, `attempts`, `terminal_at`, `payload`, `message_id`와 metadata의 `last_error`와 outbox의 `reply_text`, canonical identity, `client_request_id`를 보존합니다. 재전송하거나 재시도 큐로 되돌리지 않습니다. `terminal_at` 기준 기존 7일 retention을 그대로 적용하므로 종결 시각부터 보존 기간을 다시 계산하지 않습니다. 별도 감사 테이블이나 추가 보존 기간도 없습니다.
 
-운영 종결은 대상 DB, inbox ID, 작업자와 무재전송 종결 범위에 대한 명시적 승인을 받은 뒤 수행합니다. 먼저 완료된 구 계보 또는 신규 baseline에서 `db-migrate --verify`를 통과시킵니다. 단일 운영 파일 [`scripts/db/maintenance/resolve-webhook-inbox-dead.sql`](../../../scripts/db/maintenance/resolve-webhook-inbox-dead.sql)이 검증과 변경의 원본이며, 로컬 DB 테스트도 그 파일을 그대로 실행합니다. SQL을 별도로 복사·수정해 실행하지 않습니다.
+운영 종결은 대상 DB, inbox ID, 작업자와 무재전송 종결 범위에 대한 명시적 승인을 받은 뒤 수행합니다. 검증과 변경의 원본은 `chat-bot resolve-webhook-inbox-dead` 명령 하나이며, 로컬 테스트도 같은 `webhookinbox.ResolveDead`를 실행합니다. SQL을 따로 작성해 상태 DB에 실행하지 않습니다.
 
-SQL은 공백 없는 `{id,id,...}` 표기로 양의 bigint ID 1~8개와 작업자를 받습니다. 누락·빈 값·잘못된 ID·중복·상한 초과, 존재하지 않거나 dead가 아닌 inbox, 누락되거나 전달 완료·기타 상태인 outbox, artifact가 하나라도 남아 있는 outbox, 충돌하거나 일부만 있는 종결 메타데이터는 전체 거절합니다. 본문을 출력하지 않고 ID·상태·시각·건수와 artifact 존재 여부만 사전 확인합니다.
+명령은 쉼표로 구분한 양의 정수 ID 1~8개(`-ids`)와 작업자(`-operator`)를 받습니다. 누락·빈 값·잘못된 ID·중복·상한 초과, 존재하지 않거나 dead가 아닌 inbox, 누락되거나 전달 완료·기타 상태인 outbox, artifact가 하나라도 남아 있는 outbox, 충돌하거나 일부만 있는 종결 메타데이터는 전체 거절합니다. 본문은 출력하지 않습니다.
 
-모든 core inbox와 metadata를 ID 순서로 잠근 뒤 모든 outbox를 canonical identity 순서로 잠그고, 전체 조건을 검사합니다. text-only `staged` outbox만 `blocked`로 바꾸고 `terminal_at = COALESCE(terminal_at, now())`를 설정합니다. 이미 `blocked`인 outbox와 기존 `terminal_at`은 변경하지 않습니다. 종결 메타데이터는 모두 `NULL`인 행에만 설정합니다. 같은 작업자와 disposition으로 재실행하면 기존 감사값과 행을 변경하지 않으며, 이미 종결된 inbox의 outbox가 `staged`이거나 다른 작업자의 기록이 있으면 전체 거절합니다. 행 수와 변경 전후 전체 행을 검사하므로 허용되지 않은 변경이나 중간 실패는 트랜잭션 전체를 실패시킵니다.
+검사와 변경은 상태 DB의 쓰기 transaction(`BEGIN IMMEDIATE`) 하나에서 실행됩니다. text-only `staged` outbox만 `blocked`로 바꾸고, `terminal_at`이 비어 있을 때만 현재 시각을 넣습니다. 이미 `blocked`인 outbox와 기존 `terminal_at`은 변경하지 않습니다. 종결 메타데이터는 세 필드가 모두 `NULL`인 행에만 설정합니다. 같은 작업자와 disposition으로 재실행하면 기존 감사값과 행을 변경하지 않습니다. 이미 종결된 inbox의 outbox가 `staged`이거나 다른 작업자의 기록이 있으면 전체 거절합니다. 변경 전후의 대상 행 전체를 비교하므로 허용되지 않은 변경이나 중간 실패는 transaction 전체를 되돌립니다.
 
-저장소 루트에서 승인된 대상에 연결한 `psql` 세션을 사용합니다. 아래 ID와 작업자는 예시이므로 승인된 값으로 바꿉니다. 실행 전후에도 payload, reply text, artifact 본문을 조회하거나 로그로 남기지 않습니다.
+운영 host에서는 실행 중인 bot 컨테이너 안에서 같은 상태 DB로 실행합니다. 아래 ID와 작업자는 예시이므로 승인된 값으로 바꿉니다.
 
-```sql
-\set ON_ERROR_STOP on
-BEGIN;
-SET LOCAL lock_timeout = '5s';
-SET LOCAL statement_timeout = '30s';
-SELECT set_config('chatbotgo.dead_resolution_ids', '{101,102}', true);
-SELECT set_config('chatbotgo.dead_resolution_operator', 'operator-name', true);
-\i scripts/db/maintenance/resolve-webhook-inbox-dead.sql
-SELECT inbox.id, inbox.status, inbox.attempts, inbox.terminal_at,
-       metadata.resolved_at, metadata.resolved_by, metadata.resolution_disposition,
-       outbox.state AS outbox_state, outbox.terminal_at
-FROM iris_webhook_inbox AS inbox
-JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id
-JOIN question_reply_outbox AS outbox ON outbox.canonical_message_id = inbox.message_id
-WHERE inbox.id = ANY(current_setting('chatbotgo.dead_resolution_ids')::bigint[])
-ORDER BY inbox.id;
-COMMIT;
+```bash
+sudo podman exec chatbotgo-bot /app/chat-bot resolve-webhook-inbox-dead -ids=101,102 -operator=operator-name
 ```
 
-검사 실패나 잠금 timeout이면 `ROLLBACK`하고 원인을 확인합니다. commit 전 검토에서 적용을 중단할 때도 `ROLLBACK`하면 됩니다. 연결 단절 등으로 commit 결과가 불명확하면 즉시 다시 실행하지 않습니다. 대상 행의 종결 메타데이터와 outbox 상태를 새 연결에서 본문 없이 확인하여 확정된 결과를 구분합니다. 전체 대상에 같은 작업자·disposition과 `blocked`가 확인되면 이미 완료된 작업입니다. 미종결이 확인된 경우에만 실패 원인과 기존 승인 범위를 검토한 뒤 다시 실행하고, 혼합·충돌·누락 상태는 완료로 간주하지 않습니다.
+성공하면 `dead resolution checked: target_rows=…, newly_resolved_rows=…, newly_blocked_rows=…`를 출력하고 0으로 끝납니다. 인자 오류는 2, 검사 거절이나 쓰기 실패는 1로 끝나며 이때는 아무것도 바꾸지 않습니다. 쓰기 결과가 불명확하면 같은 인자로 한 번 다시 실행해 확인합니다. 이미 반영됐다면 행을 바꾸지 않고 `newly_resolved_rows=0`으로 끝나며, 혼합·충돌·누락 상태는 거절되므로 완료로 간주하지 않습니다.
 
 ## Shutdown and recovery
 

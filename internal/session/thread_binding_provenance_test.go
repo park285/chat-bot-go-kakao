@@ -4,14 +4,15 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/ncruces/go-sqlite3"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func TestPGMetadataRepoThreadResolutionUsesImplicitReplyThenPrefersExplicit(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoThreadResolutionUsesImplicitReplyThenPrefersExplicit(t *testing.T) {
+	repo, db := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("binding-provenance")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	root := owner.metadata("root", "", 1)
 	if err := repo.Upsert(ctx, &root); err != nil {
@@ -19,13 +20,7 @@ func TestPGMetadataRepoThreadResolutionUsesImplicitReplyThenPrefersExplicit(t *t
 	}
 
 	binding := owner.binding("thread-implicit", root.SessionID)
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO session_thread_bindings (room_id, user_id, thread_id, session_id)
-		VALUES ($1, $2, $3, $4)`,
-		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
-	); err != nil {
-		t.Fatalf("seed implicit binding: %v", err)
-	}
+	statedbtest.Exec(t, db, seedBindingSQL, binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID)
 
 	implicit, err := repo.ResolveThread(ctx, owner.roomID, owner.userID, binding.ThreadID)
 	if err != nil || implicit.Metadata.SessionID != root.SessionID || implicit.Source != ThreadResolutionImplicitReply {
@@ -44,26 +39,23 @@ func TestPGMetadataRepoThreadResolutionUsesImplicitReplyThenPrefersExplicit(t *t
 }
 
 func TestSessionMetadataThreadUpdateIsRejected(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+	repo, db := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("thread-update")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	metadata := owner.metadata("session", "origin-thread", 1)
 	if err := repo.Upsert(ctx, &metadata); err != nil {
 		t.Fatalf("Upsert(metadata) error = %v", err)
 	}
 
-	_, err := pool.Exec(ctx, `UPDATE session_metadata SET thread_id = $1 WHERE session_id = $2`, "alias-thread", metadata.SessionID)
-
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	if !ok || pgErr.Code != "55000" {
-		t.Fatalf("thread_id update error = %v, want object_not_in_prerequisite_state", err)
+	_, err := db.Writer().ExecContext(ctx, `UPDATE session_metadata SET thread_id = ?1 WHERE session_id = ?2`, "alias-thread", metadata.SessionID)
+	if !errors.Is(err, sqlite3.CONSTRAINT_TRIGGER) {
+		t.Fatalf("thread_id update error = %v, want the immutability trigger to reject it", err)
 	}
 
 	var origin string
 
-	if err := pool.QueryRow(ctx, `SELECT thread_id FROM session_metadata WHERE session_id = $1`, metadata.SessionID).Scan(&origin); err != nil {
+	if err := db.Reader().QueryRowContext(ctx, `SELECT thread_id FROM session_metadata WHERE session_id = ?1`, metadata.SessionID).Scan(&origin); err != nil {
 		t.Fatalf("read metadata origin: %v", err)
 	}
 
@@ -76,11 +68,10 @@ func TestSessionMetadataThreadUpdateIsRejected(t *testing.T) {
 	}
 }
 
-func TestPGMetadataRepoThreadResolutionDoesNotCrossUserOwner(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+func TestStateMetadataRepoThreadResolutionDoesNotCrossUserOwner(t *testing.T) {
+	repo, db := setupMetadataRepo(t)
 	ctx := t.Context()
 	owner := newThreadBindingOwner("cross-user")
-	cleanupThreadBindingOwner(t, pool, owner)
 
 	root := owner.metadata("root", "origin-thread", 1)
 	if err := repo.Upsert(ctx, &root); err != nil {
@@ -88,13 +79,7 @@ func TestPGMetadataRepoThreadResolutionDoesNotCrossUserOwner(t *testing.T) {
 	}
 
 	binding := owner.binding("reply-thread", root.SessionID)
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO session_thread_bindings (room_id, user_id, thread_id, session_id)
-		VALUES ($1, $2, $3, $4)`,
-		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
-	); err != nil {
-		t.Fatalf("seed implicit binding: %v", err)
-	}
+	statedbtest.Exec(t, db, seedBindingSQL, binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID)
 
 	if _, err := repo.ResolveThread(ctx, owner.roomID, owner.userID+"-other", binding.ThreadID); !errors.Is(err, ErrMetadataNotFound) {
 		t.Fatalf("ResolveThread(other user) error = %v, want not found", err)

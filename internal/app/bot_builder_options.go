@@ -81,11 +81,11 @@ func buildTTLWindowStore(in *botBuildInput) ttlwindow.Store {
 }
 
 func buildUsageRepository(in *botBuildInput) *usage.Repository {
-	if in == nil || in.QuotaPool == nil {
+	if in == nil || in.StateDB == nil {
 		return nil
 	}
 
-	return usage.NewRepository(in.QuotaPool)
+	return usage.NewRepository(in.StateDB)
 }
 
 func buildAsyncOptions(cfg *config.Config) bot.AsyncOptions {

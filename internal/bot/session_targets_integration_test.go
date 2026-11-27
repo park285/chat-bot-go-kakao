@@ -13,8 +13,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -29,10 +28,7 @@ func TestHTTPResetManagedAliasesAndActivePointerIntegration(t *testing.T) {
 		}
 
 		t.Run(name, func(t *testing.T) {
-			pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-			if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
-				t.Fatal(err)
-			}
+			pool := statedbtest.Open(t)
 
 			store := session.NewStore(pool, time.Hour)
 
@@ -40,8 +36,8 @@ func TestHTTPResetManagedAliasesAndActivePointerIntegration(t *testing.T) {
 				testutil.CloseNow(t, "session store", func() error { return store.CloseContext(context.WithoutCancel(t.Context())) })
 			})
 
-			catalog := session.NewPGSessionCatalog(pool, time.Hour)
-			metadata := session.NewPGMetadataRepo(pool)
+			catalog := session.NewStateSessionCatalog(pool, time.Hour)
+			metadata := session.NewStateMetadataRepo(pool)
 			selected := seedManagedTarget(t, metadata, catalog, store, testAliasOwner, "origin", 1, "selected")
 			distinct := seedManagedTarget(t, metadata, catalog, store, testAliasOwner, "distinct", 2, "distinct")
 			seedManagedTarget(t, metadata, catalog, store, "bob", "alias", 1, "other owner")
@@ -106,7 +102,7 @@ func resetManagedAliasThroughHTTP(t *testing.T, targets admin.SessionManager) {
 	}
 }
 
-func seedManagedTarget(t *testing.T, metadata *session.PGMetadataRepo, catalog *session.PGSessionCatalog, store *session.Store, user, thread string, seq int, content string) string {
+func seedManagedTarget(t *testing.T, metadata *session.StateMetadataRepo, catalog *session.StateSessionCatalog, store *session.Store, user, thread string, seq int, content string) string {
 	t.Helper()
 
 	id, err := session.NewSessionID()

@@ -7,10 +7,10 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func TestEscalationBuilderUsesMetadataDatabaseWithoutCache(t *testing.T) {
+func TestEscalationBuilderUsesStateDatabaseWithoutCache(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
@@ -36,7 +36,7 @@ func TestEscalationBuilderUsesMetadataDatabaseWithoutCache(t *testing.T) {
 		t.Fatalf("missing database error = %v", err)
 	}
 
-	in.MetadataPool = migrateddb.New(t)
+	in.StateDB = statedbtest.Open(t)
 
 	recorder := buildEscalationTracker(in)
 	if recorder == nil {

@@ -6,8 +6,8 @@ SELECT id,
        reply_thread_scope,
        returned_at,
        state,
-       COALESCE(markdown_body, ''),
-       COALESCE(body_sha256, ''),
+       coalesce(markdown_body, ''),
+       coalesce(body_sha256, ''),
        remaining_count,
        attempts,
        first_attempt_at,
@@ -17,8 +17,8 @@ SELECT id,
        updated_at,
        rich_text
 FROM mention_digest_claims
-WHERE room_id = $1
-  AND target_user_id = $2
+WHERE room_id = ?1
+  AND target_user_id = ?2
   AND state IN ('preparing', 'ready')
 ORDER BY created_at, id
-LIMIT 1;
+LIMIT 1

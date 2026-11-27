@@ -2,13 +2,12 @@ package profile
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 const (
@@ -33,27 +32,27 @@ type irisNicknameSearchResult struct {
 	matches                []NicknameLookupResult
 }
 
-type PostgresNicknameProjectionStore struct {
-	db *pgxpool.Pool
+type StateNicknameProjectionStore struct {
+	db *statedb.DB
 }
 
-func NewPostgresNicknameProjectionStore(db *pgxpool.Pool) *PostgresNicknameProjectionStore {
+func NewStateNicknameProjectionStore(db *statedb.DB) *StateNicknameProjectionStore {
 	if db == nil {
 		return nil
 	}
 
-	return &PostgresNicknameProjectionStore{db: db}
+	return &StateNicknameProjectionStore{db: db}
 }
 
 type nicknameProjectionLookupRow struct {
 	ProjectionValid bool
-	UserID          pgtype.Text
-	Previous        pgtype.Text
-	Current         pgtype.Text
-	CreatedAtMS     pgtype.Int8
+	UserID          sql.NullString
+	Previous        sql.NullString
+	Current         sql.NullString
+	CreatedAtMS     sql.NullInt64
 }
 
-func (s *PostgresNicknameProjectionStore) Lookup(ctx context.Context, roomID, name string) ([]NicknameLookupResult, bool, error) {
+func (s *StateNicknameProjectionStore) Lookup(ctx context.Context, roomID, name string) ([]NicknameLookupResult, bool, error) {
 	if s == nil || s.db == nil {
 		return nil, false, nil
 	}
@@ -78,7 +77,7 @@ func (s *PostgresNicknameProjectionStore) Lookup(ctx context.Context, roomID, na
 	return projectionLookupRowsToResults(rows), true, nil
 }
 
-func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, roomID, query string) (bool, error) {
+func (s *StateNicknameProjectionStore) NegativeLookup(ctx context.Context, roomID, query string) (bool, error) {
 	if s == nil || s.db == nil {
 		return false, nil
 	}
@@ -93,15 +92,15 @@ func (s *PostgresNicknameProjectionStore) NegativeLookup(ctx context.Context, ro
 
 	var hit bool
 
-	if err := pgxdb.QueryRow(ctx, s.db, negativeLookupSQL, roomID, target).Scan(&hit); err != nil {
+	if err := s.db.Reader().QueryRowContext(ctx, negativeLookupSQL, roomID, target, time.Now().UnixMilli()).Scan(&hit); err != nil {
 		return false, fmt.Errorf("nickname projection negative lookup: %w", err)
 	}
 
 	return hit, nil
 }
 
-func (s *PostgresNicknameProjectionStore) lookupProjectionRows(ctx context.Context, roomID, target string) ([]nicknameProjectionLookupRow, error) {
-	rows, err := pgxdb.Query(ctx, s.db, lookupProjectionSQL, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit)
+func (s *StateNicknameProjectionStore) lookupProjectionRows(ctx context.Context, roomID, target string) ([]nicknameProjectionLookupRow, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, lookupProjectionSQL, roomID, target, nicknameProjectionStatusFresh, nicknameProjectionHistoryLimit, time.Now().UnixMilli())
 	if err != nil {
 		return nil, fmt.Errorf("query projection lookup: %w", err)
 	}
