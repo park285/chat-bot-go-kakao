@@ -79,6 +79,17 @@ INSERT INTO public.session_metadata
 VALUES ('sess-1', '100', 'user-1', '9001', 1, 'hello', 1, true, 'gpt', 0.25,
         '2026-11-20 01:00:00+00', '2026-11-20 01:00:00+00');
 
+ALTER TABLE public.session_metadata DISABLE TRIGGER session_metadata_thread_guard;
+
+INSERT INTO public.session_metadata
+    (session_id, room_id, user_id, thread_id, seq, preview, turn_count, pinned, model, temperature, created_at, updated_at)
+VALUES ('sess-legacy-a', '100', 'user-legacy', '9100', 1, NULL, 0, false, '', NULL,
+        '2026-05-01 00:00:00+00', '2026-05-01 00:00:00+00'),
+       ('sess-legacy-b', '100', 'user-legacy', '9100', 2, NULL, 0, false, '', NULL,
+        '2026-05-02 00:00:00+00', '2026-05-02 00:00:00+00');
+
+ALTER TABLE public.session_metadata ENABLE TRIGGER session_metadata_thread_guard;
+
 INSERT INTO public.session_thread_bindings (room_id, user_id, thread_id, session_id, created_at, binding_kind)
 VALUES ('100', 'user-1', '9002', 'sess-1', '2026-11-20 01:00:00+00', 'explicit_load');
 

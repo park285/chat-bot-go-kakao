@@ -23,6 +23,7 @@ var (
 	countMillisecondCollisionsSQL = sqlitedb.MustQuery(postgresQueries, "queries/postgres/count_millisecond_collisions.sql")
 
 	listTablesSQL     = sqlitedb.MustQuery(sqliteQueries, "queries/sqlite/list_tables.sql")
+	listTriggersSQL   = sqlitedb.MustQuery(sqliteQueries, "queries/sqlite/list_triggers.sql")
 	tableColumnsSQL   = sqlitedb.MustQuery(sqliteQueries, "queries/sqlite/table_columns.sql")
 	raiseSequenceSQL  = sqlitedb.MustQuery(sqliteQueries, "queries/sqlite/raise_sequence.sql")
 	insertSequenceSQL = sqlitedb.MustQuery(sqliteQueries, "queries/sqlite/insert_sequence.sql")

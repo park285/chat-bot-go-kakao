@@ -186,10 +186,19 @@ func importTables(ctx context.Context, source pgx.Tx, tx *statedb.Tx, sourceSche
 		return setErr
 	}
 
+	triggers, err := suspendTriggers(ctx, tx)
+	if err != nil {
+		return err
+	}
+
 	for _, table := range tableOrder {
 		if copyErr := copyTable(ctx, source, tx, table, sourceSchema[table], destination[table], result); copyErr != nil {
 			return copyErr
 		}
+	}
+
+	if restoreErr := restoreTriggers(ctx, tx, triggers); restoreErr != nil {
+		return restoreErr
 	}
 
 	counts, err := jsonv2.Marshal(result.Rows, jsonv2.Deterministic(true))
