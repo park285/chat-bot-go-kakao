@@ -146,7 +146,9 @@ func TestComposeWrapsGuardFailureInValidationError(t *testing.T) {
 func TestStructuredComposerIncludesFinalOutputRules(t *testing.T) {
 	t.Parallel()
 
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), allowTestGuard{}, nil)
+	prompts := newPromptComposerTestPrompts(t)
+	defaultParts := promptComposerTestDefaultParts(t, prompts, "bot.structured.developer")
+	composer := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithPersonaDeveloper(defaultParts)
 	messages, err := composer.Compose(session.Session{}, "hello")
 
 	require.NoError(t, err)
@@ -160,26 +162,25 @@ func TestStructuredComposerIncludesFinalOutputRules(t *testing.T) {
 	assert.Equal(t, messageRoleDeveloper, messages[3].Role)
 	assert.True(t, strings.HasPrefix(messages[3].Content, "Answering guidance:"))
 	assert.Equal(t, messageRoleDeveloper, messages[4].Role)
-	assert.Equal(t, "역할: structured developer identity", messages[4].Content)
+	assert.Equal(t, defaultParts.Identity, messages[4].Content)
 }
 
 func TestComposerEmitsAnswerGuidanceAsDeveloperInstructions(t *testing.T) {
 	t.Parallel()
 
-	composer := NewStructuredComposer(newPromptComposerTestPrompts(t), allowTestGuard{}, nil)
+	prompts := newPromptComposerTestPrompts(t)
+	composer := NewStructuredComposer(prompts, allowTestGuard{}, nil)
 	messages, err := composer.Compose(session.Session{}, "hello")
 
 	require.NoError(t, err)
-	require.Len(t, messages, 7)
+	require.Len(t, messages, 6)
 	assert.Equal(t, messageRoleSystem, messages[0].Role)
 	assert.Equal(t, messageRoleDeveloper, messages[1].Role)
 	assert.Equal(t, messageRoleDeveloper, messages[2].Role)
 	assert.Equal(t, messageRoleDeveloper, messages[3].Role)
 	assert.Contains(t, messages[3].Content, "Answering guidance:")
-	assert.Equal(t, messageRoleDeveloper, messages[4].Role)
-	assert.Equal(t, "역할: structured developer identity", messages[4].Content)
+	assert.Equal(t, messageRoleUser, messages[4].Role)
 	assert.Equal(t, messageRoleUser, messages[5].Role)
-	assert.Equal(t, messageRoleUser, messages[6].Role)
 }
 
 func TestValidatePromptBundleRejectsNonCanonicalInstructionOrder(t *testing.T) {
@@ -257,7 +258,7 @@ bot:
   final_output_rules: "final output rules"
   structured:
     system: "structured system"
-    developer: "역할: structured developer identity\n\n[[developer_shared]]\n\nstructured developer shared"
+    developer: "structured developer shared"
     time_context: "structured time context {currentTime}"
     developer_guidance:
       context: "structured developer context"

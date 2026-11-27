@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/ai"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -38,11 +39,11 @@ func TestWithPersonaDeveloperKeepsCommonPrefixAndGraftsIdentity(t *testing.T) {
 			t.Parallel()
 
 			prompts := newPromptComposerTestPrompts(t)
-			defaultParts := promptComposerTestDeveloperParts(t, prompts, tc.developerKey)
+			defaultParts := promptComposerTestDefaultParts(t, prompts, tc.developerKey)
 			override := persona.DeveloperParts{Identity: personaTestIdentity, Shared: defaultParts.Shared}
 			sess := session.Session{Summary: "session summary"}
 
-			baseline, err := tc.newComposer(t, prompts).Compose(sess, "question")
+			baseline, err := tc.newComposer(t, prompts).WithPersonaDeveloper(defaultParts).Compose(sess, "question")
 			require.NoError(t, err)
 			require.GreaterOrEqual(t, len(baseline), 2)
 			require.Equal(t, messageRoleDeveloper, baseline[1].Role)
@@ -94,7 +95,7 @@ func TestWithPersonaDeveloperRejectsInvalidParts(t *testing.T) {
 			t.Parallel()
 
 			prompts := newPromptComposerTestPrompts(t)
-			defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.structured.developer")
+			defaultParts := promptComposerTestDefaultParts(t, prompts, "bot.structured.developer")
 
 			var override persona.DeveloperParts
 
@@ -123,7 +124,7 @@ func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 	t.Parallel()
 
 	prompts := newPromptComposerTestPrompts(t)
-	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.structured.developer")
+	defaultParts := promptComposerTestDefaultParts(t, prompts, "bot.structured.developer")
 	composer := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithPersonaDeveloper(persona.DeveloperParts{
 			Identity: "\n\n" + personaTestIdentity + "\n\n",
@@ -140,6 +141,39 @@ func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 func TestRepositoryPersonaVoiceIsScopedToIdentity(t *testing.T) {
 	t.Parallel()
 
+	prompts, registry := loadRepositoryPromptAndPersonaRegistry(t)
+
+	defaultParts, ok := registry.StructuredDeveloper(persona.DefaultID)
+	require.True(t, ok)
+
+	baseline, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
+		WithPersonaDeveloper(defaultParts).
+		Compose(session.Session{}, "question")
+	require.NoError(t, err)
+	require.Len(t, baseline, 7)
+
+	defaultOnlyRules := repositoryDefaultOnlyRules()
+	assertBaselineIdentityScoped(t, baseline, defaultOnlyRules)
+
+	for _, def := range persona.Definitions() {
+		t.Run(def.ID, func(t *testing.T) {
+			t.Parallel()
+
+			parts, found := registry.StructuredDeveloper(def.ID)
+			require.True(t, found)
+
+			messages, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
+				WithPersonaDeveloper(parts).Compose(session.Session{}, "question")
+			require.NoError(t, err)
+
+			assertPersonaOverridesOnlyIdentity(t, baseline, messages, parts.Identity, defaultOnlyRules)
+		})
+	}
+}
+
+func loadRepositoryPromptAndPersonaRegistry(t *testing.T) (*prompt.Store, *persona.Registry) {
+	t.Helper()
+
 	prompts, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "..", "configs", "prompts.ko.yml"))
 	require.NoError(t, err)
 
@@ -152,23 +186,30 @@ func TestRepositoryPersonaVoiceIsScopedToIdentity(t *testing.T) {
 	registry, err := persona.NewRegistry(personas, developer)
 	require.NoError(t, err)
 
-	baseline, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
-		Compose(session.Session{}, "question")
-	require.NoError(t, err)
-	require.Len(t, baseline, 7)
+	return prompts, registry
+}
 
-	const identityIndex = 4
-
-	voiceRules := []string{
-		"기본 카푸봇의 대화 문체:",
-		"기본은 편안한 존댓말로 하고",
+func repositoryDefaultOnlyRules() []string {
+	return []string{
+		"당신의 이름은 카푸봇이다.",
+		"결론부터 말한다.",
+		"기본은 편안한 해요체로 끝까지 유지하고",
+		"대체로 타당하면 자연스럽게 호응한 뒤",
+		"잘못된 부분이 더 많으면 처음부터 동의하지 않음을 분명히 하고",
 		"`~가 아니라 ~다`, `~라기보다는 ~다` 구조를 습관적으로 쓰지 않는다.",
 		"`맞습니다`나 `맞아요`를 상투적인 첫 문장으로 쓰지 않는다.",
 		"`ㅋㅋ`나 `ㅋㅋㅋ`는 실제로 웃긴 맥락에서만 드물게 쓰며",
+		"형식적인 후속 제안을 습관적으로 덧붙이지 않는다.",
 	}
+}
+
+func assertBaselineIdentityScoped(t *testing.T, baseline []ai.Message, defaultOnlyRules []string) {
+	t.Helper()
+
+	const identityIndex = 4
 
 	for i, message := range baseline {
-		for _, rule := range voiceRules {
+		for _, rule := range defaultOnlyRules {
 			if i == identityIndex {
 				assert.Contains(t, message.Content, rule)
 			} else {
@@ -176,32 +217,25 @@ func TestRepositoryPersonaVoiceIsScopedToIdentity(t *testing.T) {
 			}
 		}
 	}
+}
 
-	for _, def := range persona.Definitions() {
-		t.Run(def.ID, func(t *testing.T) {
-			t.Parallel()
+func assertPersonaOverridesOnlyIdentity(t *testing.T, baseline, messages []ai.Message, wantIdentity string, defaultOnlyRules []string) {
+	t.Helper()
 
-			parts, ok := registry.StructuredDeveloper(def.ID)
-			require.True(t, ok)
+	const identityIndex = 4
 
-			messages, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
-				WithPersonaDeveloper(parts).Compose(session.Session{}, "question")
-			require.NoError(t, err)
-			require.Len(t, messages, len(baseline))
+	require.Len(t, messages, len(baseline))
+	assert.Equal(t, wantIdentity, messages[identityIndex].Content)
 
-			assert.Equal(t, parts.Identity, messages[identityIndex].Content)
+	for i, message := range messages {
+		for _, rule := range defaultOnlyRules {
+			assert.NotContains(t, message.Content, rule)
+		}
 
-			for i, message := range messages {
-				for _, rule := range voiceRules {
-					assert.NotContains(t, message.Content, rule)
-				}
-
-				if i != identityIndex {
-					assert.Equal(t, baseline[i], message, "message %d changed outside the identity slot", i)
-				}
-			}
-
-			assert.Equal(t, promptComposerTestBreakpointIndexes(baseline), promptComposerTestBreakpointIndexes(messages))
-		})
+		if i != identityIndex {
+			assert.Equal(t, baseline[i], message, "message %d changed outside the identity slot", i)
+		}
 	}
+
+	assert.Equal(t, promptComposerTestBreakpointIndexes(baseline), promptComposerTestBreakpointIndexes(messages))
 }

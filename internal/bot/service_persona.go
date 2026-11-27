@@ -108,20 +108,30 @@ func personaChoiceList() string {
 }
 
 func personaDeveloperParts(s *Service, meta *types.MessageContext) persona.DeveloperParts {
-	if meta == nil || meta.PersonaID == "" {
-		return persona.DeveloperParts{}
-	}
-
 	if s.personaPrompts == nil {
 		return persona.DeveloperParts{}
 	}
 
-	parts, ok := s.personaPrompts.StructuredDeveloper(meta.PersonaID)
-	if !ok {
-		logPersonaPromptMissing(s, meta)
+	personaID := persona.DefaultID
+
+	if meta != nil {
+		personaID = meta.PersonaID
 	}
 
-	return parts
+	parts, ok := s.personaPrompts.StructuredDeveloper(personaID)
+	if ok {
+		return parts
+	}
+
+	if personaID != persona.DefaultID {
+		logPersonaPromptMissing(s, meta)
+
+		if fallback, fallbackOK := s.personaPrompts.StructuredDeveloper(persona.DefaultID); fallbackOK {
+			return fallback
+		}
+	}
+
+	return persona.DeveloperParts{}
 }
 
 func logPersonaPromptMissing(s *Service, meta *types.MessageContext) {

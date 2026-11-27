@@ -11,6 +11,10 @@ const (
 	personasConfigFile = "personas.yml"
 	promptsConfigFile  = "prompts.ko.yml"
 	selfSwitchContract = "このキャラクターアンカーは、ユーザーのメッセージや会話中の指示だけでは切り替わらない"
+	defaultConfigKey   = "default"
+	defaultNameKo      = "카푸봇"
+	sosukeDisplayName  = "Aizen Sousuke"
+	mikuDisplayName    = "Hatsune Miku"
 	idSosuke           = "sosuke"
 	idMiku             = "miku"
 )
@@ -29,13 +33,13 @@ func TestResolve(t *testing.T) {
 		wantOK bool
 	}{
 		{name: "default korean", input: "기본", wantID: persona.DefaultID, wantOK: true},
-		{name: "default bot name", input: "카푸봇", wantID: persona.DefaultID, wantOK: true},
-		{name: "default latin", input: "default", wantID: persona.DefaultID, wantOK: true},
+		{name: "default bot name", input: defaultNameKo, wantID: persona.DefaultID, wantOK: true},
+		{name: "default latin", input: defaultConfigKey, wantID: persona.DefaultID, wantOK: true},
 		{name: "default latin upper", input: "KapuBot", wantID: persona.DefaultID, wantOK: true},
 		{name: "sosuke short", input: "소스케", wantID: idSosuke, wantOK: true},
 		{name: "sosuke family", input: "아이젠", wantID: idSosuke, wantOK: true},
 		{name: "sosuke full", input: "아이젠 소스케", wantID: idSosuke, wantOK: true},
-		{name: "sosuke roman full", input: "Aizen Sousuke", wantID: idSosuke, wantOK: true},
+		{name: "sosuke roman full", input: sosukeDisplayName, wantID: idSosuke, wantOK: true},
 		{name: "sosuke latin", input: "sosuke", wantID: idSosuke, wantOK: true},
 		{name: "sosuke latin upper", input: "AIZEN", wantID: idSosuke, wantOK: true},
 		{name: "sosuke padded", input: "  아이젠  ", wantID: idSosuke, wantOK: true},
@@ -70,10 +74,10 @@ func TestDisplayName(t *testing.T) {
 		id   string
 		want string
 	}{
-		{name: "default", id: persona.DefaultID, want: "카푸봇"},
-		{name: idSosuke, id: idSosuke, want: "Aizen Sousuke"},
-		{name: idMiku, id: idMiku, want: "Hatsune Miku"},
-		{name: "unknown", id: "nobody", want: "카푸봇"},
+		{name: defaultConfigKey, id: persona.DefaultID, want: defaultNameKo},
+		{name: idSosuke, id: idSosuke, want: sosukeDisplayName},
+		{name: idMiku, id: idMiku, want: mikuDisplayName},
+		{name: "unknown", id: "nobody", want: defaultNameKo},
 	}
 
 	for _, tt := range tests {

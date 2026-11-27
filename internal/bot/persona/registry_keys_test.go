@@ -19,12 +19,12 @@ func TestNewRegistryRejectsUnexpectedPersonaKeys(t *testing.T) {
 	}{
 		{
 			name:    "unknown persona id",
-			yaml:    "persona:\n  sosuke:\n    anchor: \"anchor\"\n  miku:\n    anchor: \"anchor\"\n  unknown:\n    anchor: \"anchor\"\n",
-			wantErr: `persona keys = [miku sosuke unknown], want [miku sosuke]`,
+			yaml:    "persona:\n  default:\n    anchor: \"anchor\"\n  sosuke:\n    anchor: \"anchor\"\n  miku:\n    anchor: \"anchor\"\n  unknown:\n    anchor: \"anchor\"\n",
+			wantErr: `persona keys = [default miku sosuke unknown], want [default miku sosuke]`,
 		},
 		{
 			name:    "unknown persona field",
-			yaml:    "persona:\n  sosuke:\n    anchor: \"anchor\"\n    label: \"unused\"\n  miku:\n    anchor: \"anchor\"\n",
+			yaml:    "persona:\n  default:\n    anchor: \"anchor\"\n  sosuke:\n    anchor: \"anchor\"\n    label: \"unused\"\n  miku:\n    anchor: \"anchor\"\n",
 			wantErr: `persona "sosuke" keys = [anchor label], want [anchor]`,
 		},
 	}

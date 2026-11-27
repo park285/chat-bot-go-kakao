@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **기본 프롬프트와 페르소나 완전 분리 및 일상 대화 응대 고도화:** `configs/prompts.ko.yml`에서 카푸봇 정체성·문체·대화 습관과 `[[developer_shared]]` 경계를 제거해 보안·스키마·근거·검색·언어·원문 보존 등 페르소나 중립 계약만 남기고, `configs/personas.yml`에 기본 카푸봇(`persona.default.anchor`)을 포함한 3개 페르소나(`default`·`sosuke`·`miku`)를 동일 4섹션 구조로 일원화했습니다. `persona.Registry`·`Composer`·`service_persona`가 공유 prefix 캐시 경계를 유지한 채 활성 페르소나 앵커만 identity 슬롯에 주입하며, `sosuke`의 일상 잡담 퉁명 명령 차단·온화한 여유 응대와 `miku`·`default`의 일상 호응·해요체 일관성을 보강했습니다. Fallback delta: none.
 - **`--installed-app-only` 기동 시각 파싱 수정:** `scripts/lib/chatbotgo-installed-app.sh`가 `podman inspect`의 `State.StartedAt`을 Go 기본 `String()` 형식 대신 UTC RFC3339Nano(`2006-01-02T15:04:05.000000000Z`)로 조회·검증하도록 고쳐 GNU `find -newerct`의 `+0000 UTC` 파싱 실패와 zero 시각 수용을 막았습니다. 가짜 `podman` 테스트도 실제 Go `text/template`과 `time.Time` 렌더링으로 검증합니다. Fallback delta: none.
 
 ## r1.0.12 - 2026-11-27

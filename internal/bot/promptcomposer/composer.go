@@ -151,11 +151,15 @@ func (c *Composer) appendCachedDeveloperPrompts(messages []ai.Message, identity 
 		})
 	}
 
-	return append(messages, ai.Message{
-		Role:            messageRoleDeveloper,
-		Content:         strings.TrimSpace(identity),
-		CacheBreakpoint: true,
-	})
+	if trimmed := strings.TrimSpace(identity); trimmed != "" {
+		messages = append(messages, ai.Message{
+			Role:            messageRoleDeveloper,
+			Content:         trimmed,
+			CacheBreakpoint: true,
+		})
+	}
+
+	return messages
 }
 
 func appendSessionContextMessages(messages []ai.Message, sess session.Session) []ai.Message {
@@ -180,32 +184,35 @@ func appendSessionContextMessages(messages []ai.Message, sess session.Session) [
 func (c *Composer) loadDeveloperParts(key string) (persona.DeveloperParts, error) {
 	developerPrompt, err := c.prompts.Static(key)
 	if err != nil {
-		return persona.DeveloperParts{}, fmt.Errorf("load default developer prompt %q: %w", key, err)
+		return persona.DeveloperParts{}, fmt.Errorf("load shared developer prompt %q: %w", key, err)
 	}
 
-	defaultParts, err := persona.ParseDeveloperParts(developerPrompt)
+	shared, err := persona.ValidateSharedDeveloper(developerPrompt)
 	if err != nil {
-		return persona.DeveloperParts{}, fmt.Errorf("parse default developer prompt %q: %w", key, err)
+		return persona.DeveloperParts{}, fmt.Errorf("validate shared developer prompt %q: %w", key, err)
 	}
 
 	if c.personaDeveloper == nil {
-		return defaultParts, nil
+		return persona.DeveloperParts{Shared: shared}, nil
 	}
 
 	override := *c.personaDeveloper
-	if strings.TrimSpace(override.Identity) == "" {
+
+	identity := strings.TrimSpace(override.Identity)
+	if identity == "" {
 		return persona.DeveloperParts{}, errors.New("persona developer identity is blank")
 	}
 
-	if strings.TrimSpace(override.Shared) == "" {
+	overrideShared := strings.TrimSpace(override.Shared)
+	if overrideShared == "" {
 		return persona.DeveloperParts{}, errors.New("persona developer shared prompt is blank")
 	}
 
-	if override.Shared != defaultParts.Shared {
+	if overrideShared != shared {
 		return persona.DeveloperParts{}, errors.New("persona developer shared prompt does not match the default")
 	}
 
-	return override, nil
+	return persona.DeveloperParts{Identity: identity, Shared: shared}, nil
 }
 
 func (c *Composer) buildTimeContextUserMessage(key string) (ai.Message, error) {

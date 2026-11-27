@@ -28,15 +28,16 @@ func TestLoadPersonaRegistryBuildsFromRepoAssets(t *testing.T) {
 		t.Fatalf("loadPersonaRegistry() error = %v", err)
 	}
 
-	for _, def := range persona.Definitions() {
-		structured, ok := registry.StructuredDeveloper(def.ID)
-		if !ok || strings.TrimSpace(structured.Identity) == "" || strings.TrimSpace(structured.Shared) == "" {
-			t.Fatalf("StructuredDeveloper(%q) = %+v/%t, want non-empty identity and shared parts", def.ID, structured, ok)
-		}
+	defaultParts, ok := registry.StructuredDeveloper(persona.DefaultID)
+	if !ok || strings.TrimSpace(defaultParts.Identity) == "" || strings.TrimSpace(defaultParts.Shared) == "" {
+		t.Fatalf("StructuredDeveloper(default) = %+v/%t, want non-empty identity and shared parts", defaultParts, ok)
 	}
 
-	if developer, ok := registry.StructuredDeveloper(persona.DefaultID); ok || developer != (persona.DeveloperParts{}) {
-		t.Fatalf("StructuredDeveloper(default) = %+v/%t, want the base developer prompt to stay in place", developer, ok)
+	for _, def := range persona.Definitions() {
+		structured, ok := registry.StructuredDeveloper(def.ID)
+		if !ok || strings.TrimSpace(structured.Identity) == "" || structured.Shared != defaultParts.Shared {
+			t.Fatalf("StructuredDeveloper(%q) = %+v/%t, want non-empty identity matching shared developer", def.ID, structured, ok)
+		}
 	}
 }
 

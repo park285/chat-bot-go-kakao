@@ -12,6 +12,7 @@ import (
 	sharedllm "github.com/park285/shared-go/v2/pkg/llm"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
@@ -23,7 +24,15 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 	preferences := &stubUserPreferences{}
 	generator := &stubGenerator{reply: structuredAnswerPayload(t, testActionAnswer)}
 	replier := &stubReplier{}
-	svc := newTestService(t, sessions, preferences, generator, replier, allowGuard{}, nil, Options{})
+	catalog := &stubPersonaCatalog{
+		structuredDeveloper: map[string]persona.DeveloperParts{
+			persona.DefaultID: {
+				Identity: "default test bot identity",
+				Shared:   testBaseDeveloperPrompt,
+			},
+		},
+	}
+	svc := newTestService(t, sessions, preferences, generator, replier, allowGuard{}, nil, Options{PersonaPrompts: catalog})
 	withFixedPromptClock(t, svc, fixedTestPromptTime())
 
 	threadID := " thread-1 "
@@ -38,7 +47,7 @@ func TestServiceSuccessBuildsMessagesAndAppendsSession(t *testing.T) {
 		{Role: ai.MessageRoleDeveloper, Content: testBaseDeveloperPrompt},
 		{Role: ai.MessageRoleDeveloper, Content: "final output rules"},
 		{Role: ai.MessageRoleDeveloper, Content: "Answering guidance:\n\nstructured developer context\n\nstructured developer constraints\n\nstructured developer desired output", CacheBreakpoint: true},
-		{Role: ai.MessageRoleDeveloper, Content: "역할: structured test bot identity", CacheBreakpoint: true},
+		{Role: ai.MessageRoleDeveloper, Content: "default test bot identity", CacheBreakpoint: true},
 	}
 	assertMessagesPrefix(t, generator.input.Messages, wantPrefix)
 	assertNativeWebSearchContextPlacement(t, generator.input.Messages)

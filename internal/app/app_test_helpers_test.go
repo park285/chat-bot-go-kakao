@@ -153,12 +153,7 @@ bot:
   system: "system"
   structured:
     system: "structured system"
-    developer: |
-      역할: 당신의 이름은 카푸봇이다.
-
-      [[developer_shared]]
-
-      structured developer
+    developer: "structured developer"
     time_context: "structured current time {currentTime}"
     developer_guidance:
       context: "structured user context"
@@ -180,6 +175,8 @@ image_generation:
 
 const testPersonasYAML = `
 persona:
+  default:
+    anchor: "default anchor"
   sosuke:
     anchor: "sosuke anchor"
   miku:
