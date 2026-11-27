@@ -6,6 +6,8 @@ import (
 	_ "embed"
 	"errors"
 	"maps"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,6 +198,56 @@ func requireImportedState(t *testing.T, db *statedb.DB, targetID string) {
 
 	requireConvertedColumns(t, db)
 	requireNextInboxID(t, db, 101)
+	requireLegacyThreadSessions(t, db)
+}
+
+func requireLegacyThreadSessions(t *testing.T, db *statedb.DB) {
+	t.Helper()
+
+	var copied int
+
+	if err := db.Reader().QueryRowContext(t.Context(),
+		"SELECT count(*) FROM session_metadata WHERE user_id = 'user-legacy' AND thread_id = '9100'").Scan(&copied); err != nil || copied != 2 {
+		t.Fatalf("legacy sessions sharing a thread = %d, %v; want both copied", copied, err)
+	}
+
+	if got, want := triggerSchema(t, db), triggerSchema(t, statedbtest.Open(t)); !slices.Equal(got, want) {
+		t.Fatalf("triggers after import = %q, want the migrated set %q", got, want)
+	}
+
+	_, err := db.Writer().ExecContext(t.Context(), `INSERT INTO session_metadata
+(session_id, room_id, user_id, thread_id, seq, created_at, updated_at) VALUES ('sess-legacy-c', '100', 'user-legacy', '9100', 3, 0, 0)`)
+	if err == nil || !strings.Contains(err.Error(), "PTB01") {
+		t.Fatalf("new session on a taken thread error = %v, want the PTB01 guard", err)
+	}
+}
+
+func triggerSchema(t *testing.T, db *statedb.DB) []string {
+	t.Helper()
+
+	rows, err := db.Reader().QueryContext(t.Context(), "SELECT name || ' ' || tbl_name || ' ' || sql FROM sqlite_schema WHERE type = 'trigger' ORDER BY name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+
+	var triggers []string
+
+	for rows.Next() {
+		var trigger string
+
+		if err := rows.Scan(&trigger); err != nil {
+			t.Fatal(err)
+		}
+
+		triggers = append(triggers, trigger)
+	}
+
+	if err := rows.Err(); err != nil || len(triggers) == 0 {
+		t.Fatalf("read triggers = %q, %v", triggers, err)
+	}
+
+	return triggers
 }
 
 func requireConvertedColumns(t *testing.T, db *statedb.DB) {
