@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.14 - 2026-11-28
+
 - **상태 저장소 PostgreSQL → SQLite 전환:** bot의 영속 상태 전체(웹훅 inbox·nonce, 세션·thread binding, 답변 outbox·사용량 원장, 이미지 quota·draw 원장, 멘션 inbox, 감사·제재, 분석, 사용자 설정)를 `STATE_DB_PATH`의 SQLite 파일 하나(운영 `/var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`)로 옮겼습니다. 상태 파일의 flock이 PostgreSQL writer lease를 대신하고, bot runtime은 PostgreSQL에 연결하지 않습니다. 기동하려면 SQLite `chatbot_state_origin` 영수증이 필요합니다. 첫 전환은 `chatbotgo-redeploy.sh --import-postgres`(`chat-bot import-postgres -target-id`), 새 호스트는 `--fresh-install`입니다. `import-postgres -rehearse`는 bot을 멈추지 않고 임시 SQLite에서 같은 이관을 실행한 뒤 롤백합니다. 이관은 PostgreSQL `chatbot_writer_lease`를 `sqlite-handoff`로 영구 점유해 구 image writer를 막고, 시각은 µs에서 ms로 절단합니다. runtime `DATABASE_*` 풀 설정과 배포 풀 예산 검사, `chat_bot_db_pool_*` 지표, `resolve-webhook-inbox-dead.sql`을 제거했고 dead 해소는 `chat-bot resolve-webhook-inbox-dead`가 맡습니다. readiness 의존성 필드는 `valkey`·`stateDB`·`iris`입니다. 전환 뒤 구 image로 되돌리면 이관 이후 SQLite 쓰기를 잃습니다.
 
 ## r1.0.13 - 2026-11-27
@@ -20,8 +22,3 @@
 - **페르소나 문체 경계 분리 및 Gemini 프롬프트·스키마 고도화:** 기본 카푸봇의 정체성 고정·권한 경계와 전용 문체 규칙을 `bot.structured.developer`의 `[[developer_shared]]` 앞으로 옮기고, `bot.final_output_rules`는 페르소나 중립 공통 응답 규칙과 답변 내 종결 어미 일관성·후속 제안 금지로 정리했습니다. `configs/personas.yml`의 `sosuke`·`miku` 앵커를 동일한 4개 섹션 구조로 통일해 `miku`의 한국어 해요체 고정·어미 혼용과 설정어 반복 방지, `sosuke`의 인격 사칭 거절·기능 범위 제한·명령형 및 거절 상투어 억제 규칙을 명시했습니다. `configs/schemas/bot.json` 필드 `description`을 보완하고 `Schema rules:` 순서를 스키마 필드 순서에 맞췄으며, 웹 검색 원칙에 현재 KST 날짜·연도 기준 검색 구성과 `desired_output` 최종 검증 요약을 반영했습니다. Fallback delta: none.
 - **구형 `SendMarkdown` 테스트 스텁 제거 및 SDK 갱신:** `iris-client-go`를 `v6.1.0`으로 올리고 퇴역한 `SendMarkdown` 테스트 스텁을 정리했습니다. 서식 응답은 기존과 같이 `SendRichText` 경로를 사용합니다. Fallback delta: none.
 - **pre-push 순서 정리:** 린트와 바이너리 빌드가 끝난 뒤 PostgreSQL·Valkey를 기동하고 session 시험을 race 분할에서 한 번 실행합니다. `build-go-binaries.sh --build-only`를 추가했습니다. PR CI가 일회용 PostgreSQL에서 session race를 실행하고 skip을 실패로 봅니다. 선행 `go mod download`와 퇴역한 `pg18-observe-chatbotgo.sql`을 지웠습니다.
-
-## r1.0.11 - 2026-11-26
-
-- **Vertex Priority PayGo 선택:** `VERTEX_SERVICE_TIER=standard|priority`(기본 `standard`)를 추가했습니다. `priority`는 모든 Vertex 요청에 `X-Vertex-AI-LLM-Shared-Request-Type: priority` 헤더를 붙이고, 재배포 helper는 이 값을 `common.env`에서 전달합니다. 응답의 `usageMetadata.trafficType`을 analytics `billing.service_tier`와 `generation_succeeded` 로그의 `service_tier`로 기록합니다. 공급자가 Standard로 내린 요청은 Standard로 남습니다. Gemini 4 priority 관측은 Standard 단가의 1.8배로 계산하고 다른 비표준 등급은 `unpriced-tier`로 둡니다. Fallback delta: none.
-
