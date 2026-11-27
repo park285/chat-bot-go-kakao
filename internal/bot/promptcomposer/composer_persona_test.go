@@ -2,7 +2,9 @@ package promptcomposer
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -193,11 +195,11 @@ func repositoryDefaultOnlyRules() []string {
 	return []string{
 		"당신의 이름은 카푸봇이다.",
 		"결론부터 말한다.",
-		"기본은 편안한 해요체로 끝까지 유지하고",
+		"기본은 편안한 해요체로 첫 문장부터 마지막 문장까지 일관되게 유지하고",
 		"대체로 타당하면 자연스럽게 호응한 뒤",
 		"잘못된 부분이 더 많으면 처음부터 동의하지 않음을 분명히 하고",
 		"`~가 아니라 ~다`, `~라기보다는 ~다` 구조를 습관적으로 쓰지 않는다.",
-		"`맞습니다`나 `맞아요`를 상투적인 첫 문장으로 쓰지 않는다.",
+		"`맞습니다`나 `맞아요`를 상투적인 첫 문장으로 쓰지 않고",
 		"`ㅋㅋ`나 `ㅋㅋㅋ`는 실제로 웃긴 맥락에서만 드물게 쓰며",
 		"형식적인 후속 제안을 습관적으로 덧붙이지 않는다.",
 	}
@@ -238,4 +240,66 @@ func assertPersonaOverridesOnlyIdentity(t *testing.T, baseline, messages []ai.Me
 	}
 
 	assert.Equal(t, promptComposerTestBreakpointIndexes(baseline), promptComposerTestBreakpointIndexes(messages))
+}
+
+func TestRepositoryPersonaDialogExamplesPassGenerationProtection(t *testing.T) {
+	t.Parallel()
+
+	prompts, registry := loadRepositoryPromptAndPersonaRegistry(t)
+	ids := []string{persona.DefaultID, "sosuke", "miku"}
+
+	for _, id := range ids {
+		t.Run(id, func(t *testing.T) {
+			t.Parallel()
+
+			parts, ok := registry.StructuredDeveloper(id)
+			require.True(t, ok)
+
+			messages, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
+				WithPersonaDeveloper(parts).
+				Compose(session.Session{}, "HTTP 429 상태 코드는 언제 반환돼?")
+			require.NoError(t, err)
+
+			protection, err := prompt.NewGenerationProtection(messages)
+			require.NoError(t, err)
+
+			replies := extractXMLReplyExamples(parts.Identity)
+			require.Len(t, replies, 3)
+
+			for _, reply := range replies {
+				assert.Less(t, utf8.RuneCountInString(reply), 80)
+				require.NoError(t, protection.ValidateDecodedStructuredText(reply))
+			}
+
+			require.Error(t, protection.ValidateDecodedStructuredText(parts.Identity))
+		})
+	}
+}
+
+func extractXMLReplyExamples(anchor string) []string {
+	const (
+		openTag  = "<reply>"
+		closeTag = "</reply>"
+	)
+
+	var replies []string
+
+	rest := anchor
+
+	for {
+		_, afterOpen, found := strings.Cut(rest, openTag)
+		if !found {
+			break
+		}
+
+		body, afterClose, closed := strings.Cut(afterOpen, closeTag)
+		if !closed {
+			break
+		}
+
+		replies = append(replies, strings.TrimSpace(body))
+		rest = afterClose
+	}
+
+	return replies
 }

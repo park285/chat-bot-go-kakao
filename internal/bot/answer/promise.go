@@ -113,8 +113,8 @@ func (e GenerationEngine) correctPromiseOnly(
 }
 
 func checkCorrectedAnswer(protection prompt.GenerationProtection, text string) (answermetrics.PromiseCorrectionStatus, error) {
-	if err := protection.Validate(text); err != nil {
-		return answermetrics.PromiseCorrectionStatusStillPromise, fmt.Errorf("validate corrective answer: %w", err)
+	if err := validateCorrectedAnswerText(protection, text); err != nil {
+		return answermetrics.PromiseCorrectionStatusStillPromise, err
 	}
 
 	if promiseOnly(text) {
@@ -122,4 +122,42 @@ func checkCorrectedAnswer(protection prompt.GenerationProtection, text string) (
 	}
 
 	return answermetrics.PromiseCorrectionStatusSuccess, nil
+}
+
+func validateCorrectedAnswerText(protection prompt.GenerationProtection, raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if !strings.HasPrefix(trimmed, "{") {
+		if err := protection.Validate(raw); err != nil {
+			return fmt.Errorf("validate corrective answer: %w", err)
+		}
+
+		return nil
+	}
+
+	var payload struct {
+		AnswerBody string `json:"answer_body"`
+		Artifact   *struct {
+			Content string `json:"content"`
+		} `json:"artifact"`
+	}
+
+	if err := jsonv2.Unmarshal([]byte(trimmed), &payload); err != nil || strings.TrimSpace(payload.AnswerBody) == "" {
+		if validateErr := protection.Validate(raw); validateErr != nil {
+			return fmt.Errorf("validate corrective answer: %w", validateErr)
+		}
+
+		return nil
+	}
+
+	if err := validateStructuredText(protection, payload.AnswerBody); err != nil {
+		return fmt.Errorf("validate corrective answer body: %w", err)
+	}
+
+	if payload.Artifact != nil && strings.TrimSpace(payload.Artifact.Content) != "" {
+		if err := validateStructuredText(protection, payload.Artifact.Content); err != nil {
+			return fmt.Errorf("validate corrective artifact content: %w", err)
+		}
+	}
+
+	return nil
 }

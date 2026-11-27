@@ -12,7 +12,7 @@
 
 ## 질문 프롬프트의 책임 경계
 
-[기본 프롬프트](../../configs/prompts.ko.yml)는 보안·JSON 스키마·근거·검색·언어·원문/코드 보존·작업 완수 같은 페르소나 중립 계약만 포함하며 특정 페르소나의 이름이나 대화 문체를 넣지 않는다. 기본 카푸봇(`persona.default.anchor`)과 등록 페르소나(`sosuke`, `miku`)는 모두 [페르소나 앵커](../../configs/personas.yml)에 분리되어 정체성·호칭·높임·말투·대화 호흡·일상 잡담 응대·현실/권한 경계를 독립적으로 소유한다. [Composer](../../internal/bot/promptcomposer/composer.go)는 페르소나 중립 공통 prefix에 캐시 경계를 두고, 활성 페르소나 앵커만 뒤쪽 identity 슬롯에 붙여 프롬프트 캐시 재사용과 페르소나 간 오염 차단을 함께 유지한다.
+[기본 프롬프트](../../configs/prompts.ko.yml)는 `<security_boundary>`, `<response_envelope>`, `<output_contract>`, `<grounding_and_search>`, `<output_hygiene>` XML 블록으로 보안·JSON 스키마·근거·검색·언어·원문/코드 보존·작업 완수 같은 페르소나 중립 계약만 정의하며 특정 페르소나의 이름이나 대화 문체를 넣지 않는다. 기본 카푸봇(`persona.default.anchor`)과 등록 페르소나(`sosuke`, `miku`)는 모두 [페르소나 앵커](../../configs/personas.yml)의 `<active_persona>` 블록 안에 `<identity>`, `<relational_stance>`, `<anti_assistant_boundary>`(성향 수준 역역할 프롬프팅), `<voice_style>`, `<reality_boundary>`, `<dialog_examples>`(비겹침 한국어 소수샷 교정 예시) 6개 슬롯으로 분리되어 관계 온도·말투·일상 반응을 독립적으로 소유한다. [구조화 응답 스키마](../../configs/schemas/bot.json)는 `answer_body`보다 앞선 비공개 `active_stance` 필드로 캐릭터 내면 시선과 단일 종결 어미를 먼저 고정하며, [응답 파서](../../internal/bot/response/parser.go) 경계에서 `active_stance`를 폐기해 사용자 답장이나 세션 기록으로 노출하지 않는다. [Composer](../../internal/bot/promptcomposer/composer.go)는 페르소나 중립 공통 prefix에 캐시 경계를 두고, 활성 페르소나 앵커만 뒤쪽 identity 슬롯에 붙여 프롬프트 캐시 재사용과 페르소나 간 오염 차단을 함께 유지한다.
 
 ## verify 스크립트로 구동
 
