@@ -9,10 +9,12 @@
   ],
   "properties": {
     "response_mode": {
+      "description": "Reply classification: answer for normal replies, clarification for brief required follow-up questions, refusal for disallowed or impossible requests, or artifact when returning a downloadable file.",
       "type": "string",
       "enum": ["answer", "clarification", "refusal", "artifact"]
     },
     "answer_body": {
+      "description": "User-facing reply text in the user's language and active persona voice, without raw source URLs, Markdown source links, search-status labels, source lists, or wrapper text.",
       "type": "string",
       "minLength": 1
     },
@@ -25,19 +27,23 @@
           "required": ["format", "file_name", "language", "content"],
           "properties": {
             "format": {
+              "description": "Artifact file format. Only html, txt, csv, and code are supported.",
               "type": "string",
               "enum": ["html", "txt", "csv", "code"]
             },
             "file_name": {
+              "description": "Base file name with the matching extension, never a directory path.",
               "type": "string",
               "minLength": 1,
               "maxLength": 120
             },
             "language": {
+              "description": "Programming or markup language when format is code; empty string otherwise.",
               "type": "string",
               "enum": ["", "bash", "c", "cpp", "csharp", "go", "java", "javascript", "json", "markdown", "python", "rust", "sql", "typescript", "yaml"]
             },
             "content": {
+              "description": "Complete file source content. For html, emit a static body fragment without doctype, html, head, body, scripts, styles, or external resources.",
               "type": "string",
               "minLength": 1,
               "maxLength": 131072
@@ -58,10 +64,12 @@
         "required": ["title", "url"],
         "properties": {
           "title": {
+            "description": "Short readable title of the web source used for the answer.",
             "type": "string",
             "minLength": 1
           },
           "url": {
+            "description": "HTTPS URL of the web source used for the answer.",
             "type": "string",
             "minLength": 1
           }

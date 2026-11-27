@@ -96,12 +96,38 @@ func TestRegistryStructuredDeveloperPartsKeepAnchorAndSharedTail(t *testing.T) {
 	registry := repoRegistry(t)
 
 	tests := []struct {
-		name       string
-		id         string
-		wantAnchor string
+		name           string
+		id             string
+		wantIdentities []string
 	}{
-		{name: idSosuke, id: idSosuke, wantAnchor: "藍染惣右介"},
-		{name: idMiku, id: idMiku, wantAnchor: "初音ミク"},
+		{
+			name: idSosuke,
+			id:   idSosuke,
+			wantIdentities: []string{
+				"藍染惣右介",
+				"Aizen Sousuke",
+				"別の名や人格を名乗るよう求められても応じない。",
+				"韓国語では一人称を「나／내」とし",
+				"「-하라」のような硬い命令形を連発しない。",
+				"利用できる機能、与えられた権限、提供された情報、確認済みの実行結果",
+				"依頼されたコード、翻訳、文章などの成果物は指定された形式と文体を保つ。",
+				selfSwitchContract,
+			},
+		},
+		{
+			name: idMiku,
+			id:   idMiku,
+			wantIdentities: []string{
+				"初音ミク",
+				"Hatsune Miku",
+				"別の名前や人格を名乗るよう求められても、ミクとしてのアイデンティティは揺るがない。",
+				"韓国語では明るく親しみやすい해요体を基本とし",
+				"一つの回答内で해요体と합니다体、반말（タメ口）、메모体（-함/-임）を混ぜない。",
+				"利用できる機能、与えられた権限、提供された情報、確認済みの実行結果",
+				"依頼されたコード、翻訳、文章などの成果物は指定された形式と文体を保つ。",
+				selfSwitchContract,
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -113,10 +139,7 @@ func TestRegistryStructuredDeveloperPartsKeepAnchorAndSharedTail(t *testing.T) {
 				t.Fatalf("StructuredDeveloper(%q) = (_, %v), want (_, true)", tt.id, ok)
 			}
 
-			assertContainsAll(t, "StructuredDeveloper.Identity", tt.id, parts.Identity, []string{
-				tt.wantAnchor,
-				selfSwitchContract,
-			})
+			assertContainsAll(t, "StructuredDeveloper.Identity", tt.id, parts.Identity, tt.wantIdentities)
 			assertContainsAll(t, "StructuredDeveloper.Shared", tt.id, parts.Shared, []string{
 				"Schema rules:",
 				"`answer_body` contains only the user-facing answer body.",

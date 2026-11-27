@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **페르소나 문체 경계 분리 및 Gemini 프롬프트·스키마 고도화:** 기본 카푸봇의 정체성 고정·권한 경계와 전용 문체 규칙을 `bot.structured.developer`의 `[[developer_shared]]` 앞으로 옮기고, `bot.final_output_rules`는 페르소나 중립 공통 응답 규칙과 답변 내 종결 어미 일관성·후속 제안 금지로 정리했습니다. `configs/personas.yml`의 `sosuke`·`miku` 앵커를 동일한 4개 섹션 구조로 통일해 `miku`의 한국어 해요체 고정·어미 혼용과 설정어 반복 방지, `sosuke`의 인격 사칭 거절·기능 범위 제한·명령형 및 거절 상투어 억제 규칙을 명시했습니다. `configs/schemas/bot.json` 필드 `description`을 보완하고 `Schema rules:` 순서를 스키마 필드 순서에 맞췄으며, 웹 검색 원칙에 현재 KST 날짜·연도 기준 검색 구성과 `desired_output` 최종 검증 요약을 반영했습니다. Fallback delta: none.
 - **구형 `SendMarkdown` 테스트 스텁 제거 및 SDK 갱신:** `iris-client-go`를 `v6.1.0`으로 올리고 퇴역한 `SendMarkdown` 테스트 스텁을 정리했습니다. 서식 응답은 기존과 같이 `SendRichText` 경로를 사용합니다. Fallback delta: none.
 - **pre-push 순서 정리:** 린트와 바이너리 빌드가 끝난 뒤 PostgreSQL·Valkey를 기동하고 session 시험을 race 분할에서 한 번 실행합니다. `build-go-binaries.sh --build-only`를 추가했습니다. PR CI가 일회용 PostgreSQL에서 session race를 실행하고 skip을 실패로 봅니다. 선행 `go mod download`와 퇴역한 `pg18-observe-chatbotgo.sql`을 지웠습니다.
 
