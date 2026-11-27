@@ -12,7 +12,7 @@
 
 ## 질문 프롬프트의 책임 경계
 
-[기본 프롬프트](../../configs/prompts.ko.yml)의 `bot.structured.developer`에서 `[[developer_shared]]` 앞은 기본 카푸봇의 정체성과 문체 전용이다. 다른 페르소나는 이 부분만 [자신의 앵커](../../configs/personas.yml)로 교체한다. 호칭·높임·말투·유머·장식은 선택된 앵커가 소유하며, `bot.final_output_rules`와 공유 Developer 지침에는 특정 페르소나의 문체를 넣지 않는다. 정확성·권한·보안·스키마와 요청 결과물의 형식은 모든 페르소나에 공통으로 적용된다. [Composer](../../internal/bot/promptcomposer/composer.go)의 공통 메시지와 캐시 경계는 그대로 유지된다.
+[기본 프롬프트](../../configs/prompts.ko.yml)의 `bot.structured.developer`에서 `[[developer_shared]]` 앞은 기본 카푸봇의 정체성과 문체 전용이다. 다른 페르소나는 이 부분만 [자신의 앵커](../../configs/personas.yml)로 교체한다. 호칭·높임·말투·유머·장식은 선택된 앵커가 소유하며, 각 페르소나 앵커는 한국어 말투·높임 기준과 현실·권한 경계를 함께 정의한다. `bot.final_output_rules`와 공유 Developer 지침에는 특정 페르소나의 문체를 넣지 않고 답변 내 어조 일관성·정확성·권한·보안·스키마와 요청 결과물의 형식 보존만 공통 적용한다. [Composer](../../internal/bot/promptcomposer/composer.go)의 공통 메시지와 캐시 경계는 그대로 유지된다.
 
 ## verify 스크립트로 구동
 

@@ -142,10 +142,13 @@ func TestRepositoryPersonaVoiceIsScopedToIdentity(t *testing.T) {
 
 	prompts, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "..", "configs", "prompts.ko.yml"))
 	require.NoError(t, err)
+
 	personas, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "..", "configs", "personas.yml"))
 	require.NoError(t, err)
+
 	developer, err := prompts.Static("bot.structured.developer")
 	require.NoError(t, err)
+
 	registry, err := persona.NewRegistry(personas, developer)
 	require.NoError(t, err)
 
@@ -155,9 +158,23 @@ func TestRepositoryPersonaVoiceIsScopedToIdentity(t *testing.T) {
 	require.Len(t, baseline, 7)
 
 	const identityIndex = 4
-	voiceRules := []string{"기본 카푸봇의 대화 문체:", "기본은 편안한 존댓말로 하고", "`ㅋㅋ`나 `ㅋㅋㅋ`는 실제로 웃긴 맥락에서만 드물게 쓰며"}
-	for _, rule := range voiceRules {
-		assert.Contains(t, baseline[identityIndex].Content, rule)
+
+	voiceRules := []string{
+		"기본 카푸봇의 대화 문체:",
+		"기본은 편안한 존댓말로 하고",
+		"`~가 아니라 ~다`, `~라기보다는 ~다` 구조를 습관적으로 쓰지 않는다.",
+		"`맞습니다`나 `맞아요`를 상투적인 첫 문장으로 쓰지 않는다.",
+		"`ㅋㅋ`나 `ㅋㅋㅋ`는 실제로 웃긴 맥락에서만 드물게 쓰며",
+	}
+
+	for i, message := range baseline {
+		for _, rule := range voiceRules {
+			if i == identityIndex {
+				assert.Contains(t, message.Content, rule)
+			} else {
+				assert.NotContains(t, message.Content, rule)
+			}
+		}
 	}
 
 	for _, def := range persona.Definitions() {
@@ -166,20 +183,24 @@ func TestRepositoryPersonaVoiceIsScopedToIdentity(t *testing.T) {
 
 			parts, ok := registry.StructuredDeveloper(def.ID)
 			require.True(t, ok)
+
 			messages, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
 				WithPersonaDeveloper(parts).Compose(session.Session{}, "question")
 			require.NoError(t, err)
 			require.Len(t, messages, len(baseline))
 
 			assert.Equal(t, parts.Identity, messages[identityIndex].Content)
+
 			for i, message := range messages {
 				for _, rule := range voiceRules {
 					assert.NotContains(t, message.Content, rule)
 				}
+
 				if i != identityIndex {
 					assert.Equal(t, baseline[i], message, "message %d changed outside the identity slot", i)
 				}
 			}
+
 			assert.Equal(t, promptComposerTestBreakpointIndexes(baseline), promptComposerTestBreakpointIndexes(messages))
 		})
 	}
