@@ -1,6 +1,7 @@
 package promptcomposer
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -134,4 +135,52 @@ func TestWithPersonaDeveloperTrimsIdentityMessageOnly(t *testing.T) {
 	require.GreaterOrEqual(t, len(messages), 5)
 
 	assert.Equal(t, personaTestIdentity, messages[4].Content)
+}
+
+func TestRepositoryPersonaVoiceIsScopedToIdentity(t *testing.T) {
+	t.Parallel()
+
+	prompts, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "..", "configs", "prompts.ko.yml"))
+	require.NoError(t, err)
+	personas, err := prompt.NewStoreFromPath(filepath.Join("..", "..", "..", "configs", "personas.yml"))
+	require.NoError(t, err)
+	developer, err := prompts.Static("bot.structured.developer")
+	require.NoError(t, err)
+	registry, err := persona.NewRegistry(personas, developer)
+	require.NoError(t, err)
+
+	baseline, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
+		Compose(session.Session{}, "question")
+	require.NoError(t, err)
+	require.Len(t, baseline, 7)
+
+	const identityIndex = 4
+	voiceRules := []string{"기본 카푸봇의 대화 문체:", "기본은 편안한 존댓말로 하고", "`ㅋㅋ`나 `ㅋㅋㅋ`는 실제로 웃긴 맥락에서만 드물게 쓰며"}
+	for _, rule := range voiceRules {
+		assert.Contains(t, baseline[identityIndex].Content, rule)
+	}
+
+	for _, def := range persona.Definitions() {
+		t.Run(def.ID, func(t *testing.T) {
+			t.Parallel()
+
+			parts, ok := registry.StructuredDeveloper(def.ID)
+			require.True(t, ok)
+			messages, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
+				WithPersonaDeveloper(parts).Compose(session.Session{}, "question")
+			require.NoError(t, err)
+			require.Len(t, messages, len(baseline))
+
+			assert.Equal(t, parts.Identity, messages[identityIndex].Content)
+			for i, message := range messages {
+				for _, rule := range voiceRules {
+					assert.NotContains(t, message.Content, rule)
+				}
+				if i != identityIndex {
+					assert.Equal(t, baseline[i], message, "message %d changed outside the identity slot", i)
+				}
+			}
+			assert.Equal(t, promptComposerTestBreakpointIndexes(baseline), promptComposerTestBreakpointIndexes(messages))
+		})
+	}
 }
