@@ -456,7 +456,7 @@ bot:
   system: "test system instruction"
   structured:
     system: "structured system"
-    developer: "역할: structured test bot identity\n\n[[developer_shared]]\n\nstructured developer"
+    developer: "structured developer"
     time_context: "structured current time {currentTime}"
     developer_guidance:
       context: "structured developer context"

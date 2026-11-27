@@ -12,7 +12,7 @@
 
 ## 질문 프롬프트의 책임 경계
 
-[기본 프롬프트](../../configs/prompts.ko.yml)의 `bot.structured.developer`에서 `[[developer_shared]]` 앞은 기본 카푸봇의 정체성과 문체 전용이다. 다른 페르소나는 이 부분만 [자신의 앵커](../../configs/personas.yml)로 교체한다. 호칭·높임·말투·유머·장식은 선택된 앵커가 소유하며, 각 페르소나 앵커는 한국어 말투·높임 기준과 현실·권한 경계를 함께 정의한다. `bot.final_output_rules`와 공유 Developer 지침에는 특정 페르소나의 문체를 넣지 않고 답변 내 어조 일관성·정확성·권한·보안·스키마와 요청 결과물의 형식 보존만 공통 적용한다. [Composer](../../internal/bot/promptcomposer/composer.go)의 공통 메시지와 캐시 경계는 그대로 유지된다.
+[기본 프롬프트](../../configs/prompts.ko.yml)는 보안·JSON 스키마·근거·검색·언어·원문/코드 보존·작업 완수 같은 페르소나 중립 계약만 포함하며 특정 페르소나의 이름이나 대화 문체를 넣지 않는다. 기본 카푸봇(`persona.default.anchor`)과 등록 페르소나(`sosuke`, `miku`)는 모두 [페르소나 앵커](../../configs/personas.yml)에 분리되어 정체성·호칭·높임·말투·대화 호흡·일상 잡담 응대·현실/권한 경계를 독립적으로 소유한다. [Composer](../../internal/bot/promptcomposer/composer.go)는 페르소나 중립 공통 prefix에 캐시 경계를 두고, 활성 페르소나 앵커만 뒤쪽 identity 슬롯에 붙여 프롬프트 캐시 재사용과 페르소나 간 오염 차단을 함께 유지한다.
 
 ## verify 스크립트로 구동
 

@@ -115,7 +115,7 @@ bot:
   final_output_rules: "Use the response schema. Set answer_body to OK, response_mode to answer, artifact to null, and sources to an empty array."
   structured:
     system: "Return only a JSON object that matches the structured response format required by the API."
-    developer: "역할: 기본 테스트 봇이다.\n\n[[developer_shared]]\n\nAnswer accurately."
+    developer: "Answer accurately."
     time_context: "Current time: {currentTime}"
 `, time.Now().UnixNano()))
 	require.NoError(t, err)
@@ -123,20 +123,24 @@ bot:
 	developerText, err := prompts.Static("bot.structured.developer")
 	require.NoError(t, err)
 
-	defaultParts, err := persona.ParseDeveloperParts(developerText)
+	shared, err := persona.ValidateSharedDeveloper(developerText)
 	require.NoError(t, err)
 
 	stableSkill := "Installed skills\n\n" + strings.Repeat("Use the stable cache skill instruction. ", 800)
 	firstMessages, err := promptcomposer.NewStructuredComposer(prompts, allowGuard{}, nil).
 		WithSkillDeveloper(stableSkill).
+		WithPersonaDeveloper(persona.DeveloperParts{
+			Identity: "기본 테스트 페르소나",
+			Shared:   shared,
+		}).
 		Compose(session.Session{}, "Return OK.")
 	require.NoError(t, err)
 
 	secondMessages, err := promptcomposer.NewStructuredComposer(prompts, allowGuard{}, nil).
 		WithSkillDeveloper(stableSkill).
 		WithPersonaDeveloper(persona.DeveloperParts{
-			Identity: "역할: 다른 테스트 봇이다.",
-			Shared:   defaultParts.Shared,
+			Identity: "다른 테스트 페르소나",
+			Shared:   shared,
 		}).
 		Compose(session.Session{}, "Return OK.")
 	require.NoError(t, err)

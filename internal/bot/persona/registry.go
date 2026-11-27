@@ -10,9 +10,8 @@ import (
 )
 
 const (
-	rolePrefix              = "역할:"
-	developerSharedBoundary = "[[developer_shared]]"
-	developerPartsSeparator = "\n\n" + developerSharedBoundary + "\n\n"
+	defaultAnchorConfigKey = "default"
+	rolePrefix             = "역할:"
 )
 
 type Registry struct {
@@ -24,19 +23,26 @@ type DeveloperParts struct {
 	Shared   string
 }
 
-func NewRegistry(store *prompt.Store, defaultStructuredDeveloper string) (*Registry, error) {
-	structuredParts, err := ParseDeveloperParts(defaultStructuredDeveloper)
+func NewRegistry(store *prompt.Store, sharedStructuredDeveloper string) (*Registry, error) {
+	shared, err := ValidateSharedDeveloper(sharedStructuredDeveloper)
 	if err != nil {
-		return nil, fmt.Errorf("parse persona structured developer prompt: %w", err)
+		return nil, fmt.Errorf("validate persona shared developer prompt: %w", err)
 	}
 
-	if err := validatePersonaKeys(store); err != nil {
-		return nil, fmt.Errorf("validate persona keys: %w", err)
+	if keyErr := validatePersonaKeys(store); keyErr != nil {
+		return nil, fmt.Errorf("validate persona keys: %w", keyErr)
 	}
 
 	registry := &Registry{
-		structuredDeveloper: make(map[string]DeveloperParts, len(definitions)),
+		structuredDeveloper: make(map[string]DeveloperParts, len(definitions)+1),
 	}
+
+	defaultAnchor, err := loadAnchor(store, anchorKey(defaultAnchorConfigKey))
+	if err != nil {
+		return nil, fmt.Errorf("load persona anchor %q: %w", anchorKey(defaultAnchorConfigKey), err)
+	}
+
+	registry.structuredDeveloper[DefaultID] = DeveloperParts{Identity: defaultAnchor, Shared: shared}
 
 	for _, def := range definitions {
 		key := anchorKey(def.ID)
@@ -46,7 +52,7 @@ func NewRegistry(store *prompt.Store, defaultStructuredDeveloper string) (*Regis
 			return nil, fmt.Errorf("load persona anchor %q: %w", key, err)
 		}
 
-		registry.structuredDeveloper[def.ID] = DeveloperParts{Identity: anchor, Shared: structuredParts.Shared}
+		registry.structuredDeveloper[def.ID] = DeveloperParts{Identity: anchor, Shared: shared}
 	}
 
 	return registry, nil
@@ -58,7 +64,8 @@ func validatePersonaKeys(store *prompt.Store) error {
 		return fmt.Errorf("list persona ids: %w", err)
 	}
 
-	wantIDs := make([]string, 0, len(definitions))
+	wantIDs := append(make([]string, 0, len(definitions)+1), defaultAnchorConfigKey)
+
 	for _, def := range definitions {
 		wantIDs = append(wantIDs, def.ID)
 	}
@@ -84,7 +91,7 @@ func validatePersonaKeys(store *prompt.Store) error {
 }
 
 func (r *Registry) StructuredDeveloper(id string) (DeveloperParts, bool) {
-	if r == nil || id == DefaultID {
+	if r == nil {
 		return DeveloperParts{}, false
 	}
 
@@ -115,35 +122,19 @@ func loadAnchor(store *prompt.Store, key string) (string, error) {
 	return anchor, nil
 }
 
-func ParseDeveloperParts(developer string) (DeveloperParts, error) {
-	if !strings.HasPrefix(developer, rolePrefix) {
-		return DeveloperParts{}, fmt.Errorf("developer prompt must start with %q", rolePrefix)
+func ValidateSharedDeveloper(developer string) (string, error) {
+	shared := strings.TrimSpace(developer)
+	if shared == "" {
+		return "", errors.New("shared developer prompt is blank")
 	}
 
-	switch strings.Count(developer, developerSharedBoundary) {
-	case 0:
-		return DeveloperParts{}, fmt.Errorf("developer prompt must contain the %q boundary", developerSharedBoundary)
-	case 1:
-	default:
-		return DeveloperParts{}, fmt.Errorf("developer prompt must contain exactly one %q boundary", developerSharedBoundary)
-	}
-
-	identity, shared, found := strings.Cut(developer, developerPartsSeparator)
-	if !found {
-		return DeveloperParts{}, fmt.Errorf("developer prompt boundary %q must be surrounded by blank lines", developerSharedBoundary)
-	}
-
-	if strings.TrimSpace(identity) == "" {
-		return DeveloperParts{}, errors.New("developer prompt has no identity before the boundary")
-	}
-
-	if strings.TrimSpace(shared) == "" {
-		return DeveloperParts{}, errors.New("developer prompt has no shared content after the boundary")
+	if strings.HasPrefix(shared, rolePrefix) {
+		return "", fmt.Errorf("shared developer prompt must not embed a persona role prefix %q", rolePrefix)
 	}
 
 	if strings.Contains(shared, defaultDisplayName) {
-		return DeveloperParts{}, fmt.Errorf("developer prompt keeps the default identity %q after the boundary", defaultDisplayName)
+		return "", fmt.Errorf("shared developer prompt must not embed persona identity %q", defaultDisplayName)
 	}
 
-	return DeveloperParts{Identity: identity, Shared: shared}, nil
+	return shared, nil
 }

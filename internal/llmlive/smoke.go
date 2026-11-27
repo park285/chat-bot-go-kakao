@@ -20,6 +20,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/persona"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/promptcomposer"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
@@ -299,12 +300,34 @@ func ProductionRequest(t *testing.T, repoRoot, question string) *ai.CompletionRe
 		t.Fatalf("load production prompts: %v", err)
 	}
 
+	personas, err := prompt.NewStoreFromPath(filepath.Join(repoRoot, "configs", "personas.yml"))
+	if err != nil {
+		t.Fatalf("load production personas: %v", err)
+	}
+
+	sharedDeveloper, err := prompts.Static("bot.structured.developer")
+	if err != nil {
+		t.Fatalf("load production shared developer: %v", err)
+	}
+
+	personaRegistry, err := persona.NewRegistry(personas, sharedDeveloper)
+	if err != nil {
+		t.Fatalf("build production persona registry: %v", err)
+	}
+
+	defaultPersona, ok := personaRegistry.StructuredDeveloper(persona.DefaultID)
+	if !ok {
+		t.Fatal("default persona missing from production registry")
+	}
+
 	guard, err := promptguard.NewGuard(promptguard.Config{Enabled: true, UseEmbeddedDefaults: true, CacheMaxSize: 100, CacheTTL: time.Hour}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("create prompt guard: %v", err)
 	}
 
-	messages, err := promptcomposer.NewStructuredComposer(prompts, guard, slog.New(slog.DiscardHandler)).Compose(session.Session{}, question)
+	messages, err := promptcomposer.NewStructuredComposer(prompts, guard, slog.New(slog.DiscardHandler)).
+		WithPersonaDeveloper(defaultPersona).
+		Compose(session.Session{}, question)
 	if err != nil {
 		t.Fatalf("compose production prompt: %v", err)
 	}

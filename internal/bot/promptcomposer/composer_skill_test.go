@@ -35,9 +35,10 @@ func TestWithSkillDeveloperAddsCachedSkillBeforePersonaAndSessionData(t *testing
 			t.Parallel()
 
 			prompts := newPromptComposerTestPrompts(t)
-			defaultParts := promptComposerTestDeveloperParts(t, prompts, test.developerKey)
+			defaultParts := promptComposerTestDefaultParts(t, prompts, test.developerKey)
 			messages, err := test.newComposer(prompts).
 				WithSkillDeveloper(skillTestDeveloperPrompt).
+				WithPersonaDeveloper(defaultParts).
 				Compose(session.Session{Summary: "session summary"}, "current question")
 			require.NoError(t, err)
 
@@ -58,11 +59,12 @@ func TestWithSkillDeveloperKeepsSkillPrefixReusableAcrossPersonas(t *testing.T) 
 	t.Parallel()
 
 	prompts := newPromptComposerTestPrompts(t)
-	defaultParts := promptComposerTestDeveloperParts(t, prompts, "bot.structured.developer")
+	defaultParts := promptComposerTestDefaultParts(t, prompts, "bot.structured.developer")
 	sess := session.Session{Summary: "persona session context"}
 
 	baseline, err := NewStructuredComposer(prompts, allowTestGuard{}, nil).WithClock(fixedTestClock).
 		WithSkillDeveloper(skillTestDeveloperPrompt).
+		WithPersonaDeveloper(defaultParts).
 		Compose(sess, "question")
 	require.NoError(t, err)
 

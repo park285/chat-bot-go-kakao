@@ -59,8 +59,9 @@ func TestComposePlacesCommonAndIdentityPromptCacheBreakpoints(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			composer := tt.composer(newPromptComposerTestPrompts(t))
-			defaultParts := promptComposerTestDeveloperParts(t, composer.prompts, tt.developerKey)
+			prompts := newPromptComposerTestPrompts(t)
+			defaultParts := promptComposerTestDefaultParts(t, prompts, tt.developerKey)
+			composer := tt.composer(prompts).WithPersonaDeveloper(defaultParts)
 			messages, err := composer.Compose(session.Session{
 				Summary: "session summary",
 				Turns: []session.Turn{
@@ -135,7 +136,9 @@ func TestComposeMarksLastNonAssistantSessionMessageAsCacheBreakpoint(t *testing.
 			t.Run(cc.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 
-				messages, err := cc.composer(newPromptComposerTestPrompts(t)).Compose(tc.sess, "current question")
+				prompts := newPromptComposerTestPrompts(t)
+				defaultParts := promptComposerTestDefaultParts(t, prompts, cc.developerKey)
+				messages, err := cc.composer(prompts).WithPersonaDeveloper(defaultParts).Compose(tc.sess, "current question")
 				require.NoError(t, err)
 
 				assertPromptComposerSessionBreakpoints(t, messages, tc.wantLen, tc.wantIndexes)
@@ -172,7 +175,7 @@ func TestComposeLongestPathStaysWithinFourCacheBreakpoints(t *testing.T) {
 			t.Parallel()
 
 			prompts := newPromptComposerTestPrompts(t)
-			defaultParts := promptComposerTestDeveloperParts(t, prompts, tt.developerKey)
+			defaultParts := promptComposerTestDefaultParts(t, prompts, tt.developerKey)
 			messages, err := tt.composer(prompts).
 				WithSkillDeveloper(skillTestDeveloperPrompt).
 				WithPersonaDeveloper(persona.DeveloperParts{Identity: personaTestIdentity, Shared: defaultParts.Shared}).
@@ -218,16 +221,18 @@ func promptComposerTestComposers() []promptComposerTestComposer {
 	}
 }
 
-func promptComposerTestDeveloperParts(t *testing.T, prompts *prompt.Store, key string) persona.DeveloperParts {
+const defaultTestIdentity = "default persona identity"
+
+func promptComposerTestDefaultParts(t *testing.T, prompts *prompt.Store, key string) persona.DeveloperParts {
 	t.Helper()
 
 	developer, err := prompts.Static(key)
 	require.NoError(t, err)
 
-	parts, err := persona.ParseDeveloperParts(developer)
+	shared, err := persona.ValidateSharedDeveloper(developer)
 	require.NoError(t, err)
 
-	return parts
+	return persona.DeveloperParts{Identity: defaultTestIdentity, Shared: shared}
 }
 
 func promptComposerTestBreakpointIndexes(messages []ai.Message) []int {

@@ -13,16 +13,26 @@ func TestRegistryDeveloperPartsPreserveInternalBlankParagraphs(t *testing.T) {
 	registry := repoRegistry(t)
 	store := repoPersonaStore(t)
 
-	structuredParts, err := persona.ParseDeveloperParts(repoStructuredDeveloper(t))
+	shared, err := persona.ValidateSharedDeveloper(repoStructuredDeveloper(t))
 	if err != nil {
-		t.Fatalf("ParseDeveloperParts(bot.structured.developer) = %v, want nil", err)
+		t.Fatalf("ValidateSharedDeveloper(bot.structured.developer) = %v, want nil", err)
 	}
 
-	for _, id := range []string{idSosuke, idMiku} {
-		t.Run(id, func(t *testing.T) {
+	cases := []struct {
+		name      string
+		id        string
+		configKey string
+	}{
+		{name: defaultConfigKey, id: persona.DefaultID, configKey: defaultConfigKey},
+		{name: idSosuke, id: idSosuke, configKey: idSosuke},
+		{name: idMiku, id: idMiku, configKey: idMiku},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			key := "persona." + id + ".anchor"
+			key := "persona." + tc.configKey + ".anchor"
 
 			anchor, err := store.Static(key)
 			if err != nil {
@@ -31,17 +41,17 @@ func TestRegistryDeveloperPartsPreserveInternalBlankParagraphs(t *testing.T) {
 
 			wantIdentity := strings.TrimSpace(anchor)
 
-			gotStructured, ok := registry.StructuredDeveloper(id)
+			gotStructured, ok := registry.StructuredDeveloper(tc.id)
 			if !ok {
-				t.Fatalf("StructuredDeveloper(%q) = (_, %v), want (_, true)", id, ok)
+				t.Fatalf("StructuredDeveloper(%q) = (_, %v), want (_, true)", tc.id, ok)
 			}
 
 			if gotStructured.Identity != wantIdentity {
-				t.Fatalf("StructuredDeveloper(%q).Identity = %q, want %q", id, gotStructured.Identity, wantIdentity)
+				t.Fatalf("StructuredDeveloper(%q).Identity = %q, want %q", tc.id, gotStructured.Identity, wantIdentity)
 			}
 
-			if gotStructured.Shared != structuredParts.Shared {
-				t.Fatalf("StructuredDeveloper(%q).Shared = %q, want %q", id, gotStructured.Shared, structuredParts.Shared)
+			if gotStructured.Shared != shared {
+				t.Fatalf("StructuredDeveloper(%q).Shared = %q, want %q", tc.id, gotStructured.Shared, shared)
 			}
 		})
 	}
