@@ -14,8 +14,8 @@ import (
 )
 
 func buildBotRuntime(ctx context.Context, in *botBuildInput) (result builtBotRuntime, resultErr error) {
-	if in.QuotaPool != nil {
-		in.Analytics = analytics.NewRepository(in.QuotaPool, in.Logger)
+	if in.StateDB != nil {
+		in.Analytics = analytics.NewRepository(in.StateDB, in.Logger)
 		result.Analytics = in.Analytics
 
 		if err := in.Analytics.Start(); err != nil {

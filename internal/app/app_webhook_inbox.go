@@ -6,27 +6,26 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/analytics"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
 func buildWebhookInboxRuntime(
 	ctx context.Context,
-	pool *pgxpool.Pool,
+	db *statedb.DB,
 	downstream webhookinbox.Dispatcher,
 	cfg *config.Config,
 	logger *slog.Logger,
 	recorder analytics.Recorder,
 	admissionMetrics mentioninbox.AdmissionMetrics,
 ) (*webhookinbox.Runtime, error) {
-	if pool == nil {
-		return nil, errors.New("create durable webhook inbox runtime: postgres pool is nil")
+	if db == nil {
+		return nil, errors.New("create durable webhook inbox runtime: state database is nil")
 	}
 
 	if cfg == nil {
@@ -50,7 +49,7 @@ func buildWebhookInboxRuntime(
 		repositoryOptions = append(repositoryOptions, webhookinbox.WithAdmissionRecorder(admissionRecorder))
 	}
 
-	repository, err := webhookinbox.NewRepository(pool, webhookInboxPolicy(cfg), quota.InboxDrawReconciler{}, repositoryOptions...)
+	repository, err := webhookinbox.NewRepository(db, webhookInboxPolicy(cfg), quota.InboxDrawReconciler{}, repositoryOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("create durable webhook inbox repository: %w", err)
 	}

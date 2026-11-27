@@ -1,26 +1,19 @@
 package analytics
 
 import (
-	jsonv2 "encoding/json/v2"
 	"math"
 	"math/big"
 	"testing"
 	"time"
 
-	"github.com/park285/shared-go/postgres/pgxdb"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestOpenAICostAggregationPreservesHistoricalObservationsIntegration(t *testing.T) {
-	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
-		t.Fatal(err)
-	}
+	db := statedbtest.Open(t)
 
 	now := time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC)
-	repo := NewRepository(pool, nil)
+	repo := NewRepository(db, nil)
 
 	repo.now = func() time.Time { return now }
 
@@ -41,19 +34,16 @@ func TestOpenAICostAggregationPreservesHistoricalObservationsIntegration(t *test
 
 	var historicalUnpriced int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM admin_ai_observations WHERE estimated_cost_nanousd IS NULL AND price_version = 'unpriced'").Scan(&historicalUnpriced); err != nil || historicalUnpriced != 8 {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM admin_ai_observations WHERE estimated_cost_nanousd IS NULL AND price_version = 'unpriced'").Scan(&historicalUnpriced); err != nil || historicalUnpriced != 8 {
 		t.Fatalf("historical rows changed: count=%d error=%v", historicalUnpriced, err)
 	}
 }
 
 func TestBillingReceiptPersistenceAndHistoricalTerraRecalculationIntegration(t *testing.T) {
-	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
-		t.Fatal(err)
-	}
+	db := statedbtest.Open(t)
 
 	now := time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC)
-	repo := NewRepository(pool, nil)
+	repo := NewRepository(db, nil)
 
 	repo.now = func() time.Time { return now }
 
@@ -64,9 +54,7 @@ func TestBillingReceiptPersistenceAndHistoricalTerraRecalculationIntegration(t *
 	terra.Usage = Usage{Reported: true, Input: 1000, CachedInput: 200, CacheWrite: 300, Output: 100}
 	repo.persist(t.Context(), terra)
 
-	if _, err := pool.Exec(t.Context(), "UPDATE admin_ai_observations SET estimated_cost_nanousd = NULL, cost_complete = false, price_version = 'unpriced' WHERE id = $1", terra.ID); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, "UPDATE admin_ai_observations SET estimated_cost_nanousd = NULL, cost_complete = 0, price_version = 'unpriced' WHERE id = ?1", terra.ID)
 
 	sol := Start(testOpenAIProvider, testSolModel, "", testGenerationOperation)
 
@@ -81,7 +69,7 @@ func TestBillingReceiptPersistenceAndHistoricalTerraRecalculationIntegration(t *
 
 	var searches, cost int64
 
-	if err := pool.QueryRow(t.Context(), "SELECT billing->>'service_tier', (billing->>'billable_search_requests')::bigint, estimated_cost_nanousd FROM admin_ai_observations WHERE id = $1", sol.ID).Scan(&tier, &searches, &cost); err != nil || tier != testPriorityTier || searches != 2 || cost != 25540000 {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT billing ->> '$.service_tier', billing ->> '$.billable_search_requests', estimated_cost_nanousd FROM admin_ai_observations WHERE id = ?1", sol.ID).Scan(&tier, &searches, &cost); err != nil || tier != testPriorityTier || searches != 2 || cost != 25540000 {
 		t.Fatalf("stored billing = %s, %d, %d, %v", tier, searches, cost, err)
 	}
 
@@ -97,7 +85,7 @@ func TestBillingReceiptPersistenceAndHistoricalTerraRecalculationIntegration(t *
 
 	var unchanged bool
 
-	if err := pool.QueryRow(t.Context(), "SELECT estimated_cost_nanousd IS NULL FROM admin_ai_observations WHERE id = $1", terra.ID).Scan(&unchanged); err != nil || !unchanged {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT estimated_cost_nanousd IS NULL FROM admin_ai_observations WHERE id = ?1", terra.ID).Scan(&unchanged); err != nil || !unchanged {
 		t.Fatalf("historical row mutated: %v, %v", unchanged, err)
 	}
 }
@@ -133,43 +121,28 @@ func seedOpenAIPricingObservations(t *testing.T, repo *Repository, now time.Time
 		repo.persist(t.Context(), observation)
 
 		if tc.historical {
-			if _, err := repo.pool.Exec(t.Context(), "UPDATE admin_ai_observations SET estimated_cost_nanousd = NULL, cost_complete = false, price_version = 'unpriced' WHERE id = $1", observation.ID); err != nil {
-				t.Fatal(err)
-			}
+			statedbtest.Exec(t, repo.db, "UPDATE admin_ai_observations SET estimated_cost_nanousd = NULL, cost_complete = 0, price_version = 'unpriced' WHERE id = ?1", observation.ID)
 		}
 	}
 }
 
 func TestHistoricalPricingWindowsDoNotDuplicateObservationsIntegration(t *testing.T) {
-	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
-		t.Fatal(err)
-	}
+	db := statedbtest.Open(t)
 
 	first := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
 	next := first.Add(24 * time.Hour)
-	repo := NewRepository(pool, nil)
+	repo := NewRepository(db, nil)
 
 	seedHistoricalPricingWindows(t, repo, first, next)
 
-	prices, err := jsonv2.Marshal([]tokenPrice{
+	prices := []tokenPrice{
 		{Model: testLunaModel, Since: next, Input: 20, LongContextAbove: math.MaxInt64, Version: "new"},
 		{Model: testSolModel, Since: first, Input: 30, LongContextAbove: math.MaxInt64, Version: "other"},
 		{Model: testLunaModel, Since: first, Input: 10, LongContextAbove: math.MaxInt64, Version: "old"},
-	})
+	}
+
+	snapshot, err := repo.read(t.Context(), first.Add(-time.Hour), next.Add(2*time.Hour), time.Hour, prices)
 	if err != nil {
-		t.Fatal(err)
-	}
-
-	var raw []byte
-
-	if err := pgxdb.QueryRow(t.Context(), pool, readSQL, first.Add(-time.Hour), next.Add(2*time.Hour), int64(3600), string(prices)).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
-
-	var snapshot Snapshot
-
-	if err := jsonv2.Unmarshal(raw, &snapshot); err != nil {
 		t.Fatal(err)
 	}
 
@@ -186,7 +159,7 @@ func TestHistoricalPricingWindowsDoNotDuplicateObservationsIntegration(t *testin
 
 	var unpriced, saved int
 
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE price_version='unpriced' AND estimated_cost_nanousd IS NULL), count(*) FILTER (WHERE price_version='saved-version' AND estimated_cost_nanousd=123) FROM admin_ai_observations`).Scan(&unpriced, &saved); err != nil || unpriced != 7 || saved != 1 {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FILTER (WHERE price_version='unpriced' AND estimated_cost_nanousd IS NULL), count(*) FILTER (WHERE price_version='saved-version' AND estimated_cost_nanousd=123) FROM admin_ai_observations`).Scan(&unpriced, &saved); err != nil || unpriced != 7 || saved != 1 {
 		t.Fatalf("stored prices changed: unpriced=%d saved=%d error=%v", unpriced, saved, err)
 	}
 }
@@ -194,7 +167,7 @@ func TestHistoricalPricingWindowsDoNotDuplicateObservationsIntegration(t *testin
 func seedHistoricalPricingWindows(t *testing.T, repo *Repository, first, next time.Time) {
 	t.Helper()
 
-	pool := repo.pool
+	db := repo.db
 
 	for _, tc := range []struct {
 		at     time.Time
@@ -227,9 +200,7 @@ func seedHistoricalPricingWindows(t *testing.T, repo *Repository, first, next ti
 			cost, version = new(int64(123)), "saved-version"
 		}
 
-		if _, err := pool.Exec(t.Context(), "UPDATE admin_ai_observations SET estimated_cost_nanousd=$2, cost_complete=$3, price_version=$4 WHERE id=$1", o.ID, cost, tc.saved, version); err != nil {
-			t.Fatal(err)
-		}
+		statedbtest.Exec(t, db, "UPDATE admin_ai_observations SET estimated_cost_nanousd=?2, cost_complete=?3, price_version=?4 WHERE id=?1", o.ID, cost, tc.saved, version)
 	}
 }
 

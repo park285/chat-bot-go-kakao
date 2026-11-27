@@ -2,9 +2,11 @@ package usage
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 //nolint:wsl_v5,gocyclo // disposable DB lifecycle 단계와 assertion 경계를 순서대로 검증한다.
@@ -112,7 +114,7 @@ func TestStageReplyAfterSessionDeletionCreatesTerminalTombstoneWithoutUsageInteg
 
 	var ledgerRows int
 
-	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM ai_usage_ledger WHERE canonical_message_id = $1`, staged.CanonicalMessageID).Scan(&ledgerRows); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM ai_usage_ledger WHERE canonical_message_id = ?1`, staged.CanonicalMessageID).Scan(&ledgerRows); err != nil {
 		t.Fatalf("count usage ledger rows: %v", err)
 	}
 
@@ -184,27 +186,56 @@ func TestAbortSessionDeletionUnblocksFutureStageAndPreservesExistingRowsIntegrat
 	}
 }
 
-func loadSessionReplySnapshots(t *testing.T, db *pgxpool.Pool, messageIDs []string) map[string]string {
+func loadSessionReplySnapshots(t *testing.T, db *statedb.DB, messageIDs []string) map[string]string {
 	t.Helper()
 
 	snapshots := make(map[string]string, len(messageIDs))
 	for _, messageID := range messageIDs {
-		var snapshot string
-
-		if err := db.QueryRow(t.Context(), `
-			SELECT jsonb_build_object(
-				'outbox', to_jsonb(outbox_row),
-				'ledger', (SELECT to_jsonb(ledger_row) FROM ai_usage_ledger AS ledger_row WHERE ledger_row.canonical_message_id = outbox_row.canonical_message_id)
-			)::text
-			FROM question_reply_outbox AS outbox_row
-			WHERE canonical_message_id = $1`, messageID).Scan(&snapshot); err != nil {
-			t.Fatalf("snapshot reply %q: %v", messageID, err)
-		}
-
-		snapshots[messageID] = snapshot
+		snapshots[messageID] = rowSnapshot(t, db, "SELECT * FROM question_reply_outbox WHERE canonical_message_id = ?1", messageID) + //nolint:unqueryvet // whole-row snapshots must observe every column
+			rowSnapshot(t, db, "SELECT * FROM ai_usage_ledger WHERE canonical_message_id = ?1", messageID) //nolint:unqueryvet // whole-row snapshots must observe every column
 	}
 
 	return snapshots
+}
+
+func rowSnapshot(t *testing.T, db *statedb.DB, query string, args ...any) string {
+	t.Helper()
+
+	rows, err := db.Reader().QueryContext(t.Context(), query, args...)
+	if err != nil {
+		t.Fatalf("snapshot %q: %v", query, err)
+	}
+	defer rows.Close()
+
+	columns, err := rows.Columns()
+	if err != nil {
+		t.Fatalf("snapshot columns: %v", err)
+	}
+
+	var snapshot strings.Builder
+
+	for rows.Next() {
+		values := make([]any, len(columns))
+		targets := make([]any, len(columns))
+
+		for i := range values {
+			targets[i] = &values[i]
+		}
+
+		if err := rows.Scan(targets...); err != nil {
+			t.Fatalf("snapshot scan: %v", err)
+		}
+
+		for i, column := range columns {
+			fmt.Fprintf(&snapshot, "%s=%#v;", column, values[i])
+		}
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatalf("snapshot rows: %v", err)
+	}
+
+	return snapshot.String()
 }
 
 func assertSessionReplySnapshots(t *testing.T, want, got map[string]string, phase string) {
@@ -238,18 +269,13 @@ func sessionReplyFixture(messageID, sessionID string) StagedReply {
 	}
 }
 
-func newSessionDeletionTestDB(t *testing.T) *pgxpool.Pool {
+func newSessionDeletionTestDB(t *testing.T) *statedb.DB {
 	t.Helper()
 
-	db := newUsageTestPool(t)
+	db := newUsageTestDB(t)
 
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
-		VALUES ('session-delete', 'room-session-delete', 'user-session-delete', 1),
-		       ('session-delete-failed', 'room-session-delete', 'user-session-delete', 4)
-	`); err != nil {
-		t.Fatalf("insert managed session fixtures: %v", err)
-	}
+	insertUsageMetadata(t, db, "session-delete", "room-session-delete", "user-session-delete", "", 1)
+	insertUsageMetadata(t, db, "session-delete-failed", "room-session-delete", "user-session-delete", "", 4)
 
 	return db
 }

@@ -1,7 +1,6 @@
 package session
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -9,7 +8,7 @@ import (
 
 //nolint:wsl_v5 // DB 적용/재시도 결과를 순서대로 검증한다.
 func TestIncrementTurnCountOnceAppliesCanonicalMessageOnlyOnceIntegration(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+	repo, db := setupMetadataRepo(t)
 	stamp := time.Now().UTC().Format("20060102150405.000000000")
 	metadata := &SessionMetadata{
 		SessionID: "session-turn-once-" + stamp,
@@ -17,10 +16,6 @@ func TestIncrementTurnCountOnceAppliesCanonicalMessageOnlyOnceIntegration(t *tes
 		UserID:    "user-turn-once",
 		Seq:       1,
 	}
-	cleanupCtx := context.WithoutCancel(t.Context())
-	t.Cleanup(func() {
-		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE session_id = $1`, metadata.SessionID)
-	})
 
 	if err := repo.Upsert(t.Context(), metadata); err != nil {
 		t.Fatalf("Upsert() error = %v", err)
@@ -44,7 +39,7 @@ func TestIncrementTurnCountOnceAppliesCanonicalMessageOnlyOnceIntegration(t *tes
 
 	var turnCount int
 	var preview string
-	if queryErr := pool.QueryRow(t.Context(), `SELECT turn_count, preview FROM session_metadata WHERE session_id = $1`, metadata.SessionID).Scan(&turnCount, &preview); queryErr != nil {
+	if queryErr := db.Reader().QueryRowContext(t.Context(), `SELECT turn_count, preview FROM session_metadata WHERE session_id = ?1`, metadata.SessionID).Scan(&turnCount, &preview); queryErr != nil {
 		t.Fatalf("read session metadata: %v", queryErr)
 	}
 	if turnCount != 1 || preview != "first preview" {
@@ -60,9 +55,6 @@ func TestIncrementTurnCountOnceAppliesCanonicalMessageOnlyOnceIntegration(t *tes
 	if upsertErr := repo.Upsert(t.Context(), other); upsertErr != nil {
 		t.Fatalf("Upsert(other) error = %v", upsertErr)
 	}
-	t.Cleanup(func() {
-		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE session_id = $1`, other.SessionID)
-	})
 
 	crossSessionRetry, err := repo.IncrementTurnCountOnce(t.Context(), other.SessionID, "message:turn-once", "must not apply")
 	if err != nil {
@@ -75,7 +67,7 @@ func TestIncrementTurnCountOnceAppliesCanonicalMessageOnlyOnceIntegration(t *tes
 
 //nolint:wsl_v5 // concurrent application 결과와 최종 DB 상태를 함께 검증한다.
 func TestIncrementTurnCountOnceConcurrentRetriesApplyExactlyOnceIntegration(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+	repo, db := setupMetadataRepo(t)
 	stamp := time.Now().UTC().Format("20060102150405.000000000")
 	metadata := &SessionMetadata{
 		SessionID: "session-turn-concurrent-" + stamp,
@@ -83,10 +75,6 @@ func TestIncrementTurnCountOnceConcurrentRetriesApplyExactlyOnceIntegration(t *t
 		UserID:    "user-turn-concurrent",
 		Seq:       1,
 	}
-	cleanupCtx := context.WithoutCancel(t.Context())
-	t.Cleanup(func() {
-		execCleanup(cleanupCtx, t, pool, `DELETE FROM session_metadata WHERE session_id = $1`, metadata.SessionID)
-	})
 	if err := repo.Upsert(t.Context(), metadata); err != nil {
 		t.Fatalf("Upsert() error = %v", err)
 	}
@@ -127,7 +115,7 @@ func TestIncrementTurnCountOnceConcurrentRetriesApplyExactlyOnceIntegration(t *t
 	}
 
 	var turnCount int
-	if err := pool.QueryRow(t.Context(), `SELECT turn_count FROM session_metadata WHERE session_id = $1`, metadata.SessionID).Scan(&turnCount); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT turn_count FROM session_metadata WHERE session_id = ?1`, metadata.SessionID).Scan(&turnCount); err != nil {
 		t.Fatalf("read concurrent turn count: %v", err)
 	}
 	if turnCount != 1 {
@@ -137,7 +125,7 @@ func TestIncrementTurnCountOnceConcurrentRetriesApplyExactlyOnceIntegration(t *t
 
 //nolint:wsl_v5 // 삭제 전후 application ledger lifecycle을 순서대로 검증한다.
 func TestIncrementTurnCountOnceDoesNotApplyAfterMetadataDeletionIntegration(t *testing.T) {
-	repo, pool := setupMetadataRepo(t)
+	repo, db := setupMetadataRepo(t)
 	stamp := time.Now().UTC().Format("20060102150405.000000000")
 	metadata := &SessionMetadata{
 		SessionID: "session-turn-delete-" + stamp,
@@ -164,7 +152,7 @@ func TestIncrementTurnCountOnceDoesNotApplyAfterMetadataDeletionIntegration(t *t
 	}
 
 	var applications int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM session_turn_applications WHERE session_id = $1`, metadata.SessionID).Scan(&applications); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM session_turn_applications WHERE session_id = ?1`, metadata.SessionID).Scan(&applications); err != nil {
 		t.Fatalf("count turn applications: %v", err)
 	}
 	if applications != 0 {
@@ -174,7 +162,7 @@ func TestIncrementTurnCountOnceDoesNotApplyAfterMetadataDeletionIntegration(t *t
 
 //nolint:wsl_v5 // 두 독립 identity validation을 함께 검증한다.
 func TestIncrementTurnCountOnceRejectsBlankIdentity(t *testing.T) {
-	repo := NewPGMetadataRepo(nil)
+	repo := NewStateMetadataRepo(nil)
 
 	if _, err := repo.IncrementTurnCountOnce(t.Context(), "", "message:x", "preview"); err == nil {
 		t.Fatal("IncrementTurnCountOnce() blank session error = nil")

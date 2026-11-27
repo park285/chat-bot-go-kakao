@@ -11,7 +11,7 @@ import (
 )
 
 func (r *Repository) Start() error {
-	if r == nil || r.pool == nil || r.writer != nil {
+	if r == nil || r.db == nil || r.writer != nil {
 		return errors.New("analytics writer cannot start")
 	}
 

@@ -2,29 +2,20 @@ package analytics
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/postgres/pgxdb"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
-	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
-		t.Fatal(err)
-	}
-
+	db := statedbtest.Open(t)
 	now := time.Now().UTC()
-	repo := NewRepository(pool, nil)
+	repo := NewRepository(db, nil)
 
 	if err := repo.Start(); err != nil {
 		t.Fatal(err)
@@ -44,12 +35,7 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 	assertEmptyRepository(t, repo)
 
 	first := seedObservations(t, repo, now)
-
-	if replayErr := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); replayErr != nil {
-		t.Fatal(replayErr)
-	}
-
-	restarted := NewRepository(pool, nil)
+	restarted := NewRepository(db, nil)
 
 	restarted.now = repo.now
 
@@ -63,96 +49,47 @@ func TestAggregationPersistenceCoverageAndRetentionIntegration(t *testing.T) {
 	assertRetention(t, repo, first, now)
 }
 
-func TestPruneDeletesOneOldestBatchIntegration(t *testing.T) {
-	const plannerOff = "off"
+func TestPruneDeletesOneOldestBatch(t *testing.T) {
+	db := statedbtest.Open(t)
+	old := seedPruneObservations(t, db)
+	repo := NewRepository(db, nil)
 
-	cases := []struct {
-		name    string
-		planner map[string]string
-	}{
-		{name: "default planner"},
-		{name: "nested loop rescan", planner: map[string]string{
-			"enable_hashjoin":  plannerOff,
-			"enable_mergejoin": plannerOff,
-			"enable_hashagg":   plannerOff,
-			"enable_material":  plannerOff,
-			"enable_sort":      plannerOff,
-		}},
+	if err := repo.Prune(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			pool, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-			if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
-				t.Fatal(err)
-			}
+	assertPruneRemaining(t, db, old[1000:])
 
-			old := seedPruneObservations(t, pool)
-
-			locker, err := pool.Begin(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			defer func() {
-				if rollbackErr := pgxdb.Rollback(t.Context(), locker); rollbackErr != nil {
-					t.Errorf("rollback locking transaction: %v", rollbackErr)
-				}
-			}()
-
-			if _, err = locker.Exec(t.Context(), "SELECT 1 FROM admin_ai_observations WHERE id = $1 FOR UPDATE", old[0]); err != nil {
-				t.Fatal(err)
-			}
-
-			repo := NewRepository(prunePool(t, tempDSN, tc.planner), nil)
-			if err = repo.Prune(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-
-			want := append([]string{old[0]}, old[1001:]...)
-			assertPruneRemaining(t, pool, want)
-
-			if err = pgxdb.Rollback(t.Context(), locker); err != nil {
-				t.Fatal(err)
-			}
-
-			if err = repo.Prune(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-
-			assertPruneRemaining(t, pool, nil)
-		})
+	if err := repo.Prune(t.Context()); err != nil {
+		t.Fatal(err)
 	}
+
+	assertPruneRemaining(t, db, nil)
 }
 
-func seedPruneObservations(t *testing.T, pool *pgxpool.Pool) []string {
+func seedPruneObservations(t *testing.T, db *statedb.DB) []string {
 	t.Helper()
 
-	if _, err := pool.Exec(t.Context(), `
+	now := time.Now()
+
+	statedbtest.Exec(t, db, `WITH RECURSIVE seeded(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seeded WHERE n < 1500)
 INSERT INTO admin_ai_observations (
     id, provider, model, operation, started_at, duration_ms, outcome, usage_reported,
     input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_output_tokens,
     estimated_cost_nanousd, cost_complete, price_version, search_requests
 )
-SELECT gen_random_uuid(), 'p', 'm', 'o', started_at, 1, 'succeeded', false, 0, 0, 0, 0, 0, NULL, false, 'v', 0
-FROM (
-    SELECT now() - interval '32 days' + g * interval '1 second' AS started_at FROM generate_series(1, 1500) AS g
-    UNION ALL
-    SELECT now() - interval '29 days'
-    UNION ALL
-    SELECT now() - interval '1 hour'
-    UNION ALL
-    SELECT now()
-) AS seeded
-ORDER BY started_at`); err != nil {
-		t.Fatal(err)
+SELECT printf('00000000-0000-4000-8000-%012d', n), 'p', 'm', 'o', ?1 + n * 1000, 1, 'succeeded', 0, 0, 0, 0, 0, 0, NULL, 0, 'v', 0
+FROM seeded`, now.Add(-32*24*time.Hour).UnixMilli())
+
+	for i, at := range []time.Time{now.Add(-29 * 24 * time.Hour), now.Add(-time.Hour), now} {
+		statedbtest.Exec(t, db, `INSERT INTO admin_ai_observations (
+    id, provider, model, operation, started_at, duration_ms, outcome, usage_reported,
+    input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_output_tokens,
+    estimated_cost_nanousd, cost_complete, price_version, search_requests
+) VALUES (printf('00000000-0000-4000-9000-%012d', ?1), 'p', 'm', 'o', ?2, 1, 'succeeded', 0, 0, 0, 0, 0, 0, NULL, 0, 'v', 0)`, i, at.UnixMilli())
 	}
 
-	if _, err := pool.Exec(t.Context(), "ANALYZE admin_ai_observations"); err != nil {
-		t.Fatal(err)
-	}
-
-	old := expiredObservationIDs(t, pool)
+	old := expiredObservationIDs(t, db)
 	if len(old) != 1500 {
 		t.Fatalf("seeded expired rows = %d, want 1500", len(old))
 	}
@@ -160,52 +97,44 @@ ORDER BY started_at`); err != nil {
 	return old
 }
 
-func prunePool(t *testing.T, dsn string, planner map[string]string) *pgxpool.Pool {
+func assertPruneRemaining(t *testing.T, db *statedb.DB, wantExpired []string) {
 	t.Helper()
 
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatalf("pgxpool.ParseConfig() error = %v", err)
-	}
-
-	maps.Copy(cfg.ConnConfig.RuntimeParams, planner)
-
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatalf("pgxpool.NewWithConfig() error = %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	return pool
-}
-
-func assertPruneRemaining(t *testing.T, pool *pgxpool.Pool, wantExpired []string) {
-	t.Helper()
-
-	if got := expiredObservationIDs(t, pool); !slices.Equal(got, wantExpired) {
+	if got := expiredObservationIDs(t, db); !slices.Equal(got, wantExpired) {
 		t.Fatalf("remaining expired rows = %d, want %d (first got %v)", len(got), len(wantExpired), got[:min(len(got), 3)])
 	}
 
 	var recent int
 
-	if err := pool.QueryRow(t.Context(),
-		"SELECT count(*) FROM admin_ai_observations WHERE started_at >= now() - interval '30 days'").Scan(&recent); err != nil || recent != 3 {
+	if err := db.Reader().QueryRowContext(t.Context(),
+		"SELECT count(*) FROM admin_ai_observations WHERE started_at >= ?1", time.Now().Add(-observationRetention).UnixMilli()).Scan(&recent); err != nil || recent != 3 {
 		t.Fatalf("retained recent rows = %d, %v; want 3", recent, err)
 	}
 }
 
-func expiredObservationIDs(t *testing.T, pool *pgxpool.Pool) []string {
+func expiredObservationIDs(t *testing.T, db *statedb.DB) []string {
 	t.Helper()
 
-	rows, err := pool.Query(t.Context(),
-		"SELECT id::text FROM admin_ai_observations WHERE started_at < now() - interval '30 days' ORDER BY started_at, id")
+	rows, err := db.Reader().QueryContext(t.Context(),
+		"SELECT id FROM admin_ai_observations WHERE started_at < ?1 ORDER BY started_at, id", time.Now().Add(-observationRetention).UnixMilli())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
+	var ids []string
+
+	for rows.Next() {
+		var id string
+
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+
+		ids = append(ids, id)
+	}
+
+	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -254,7 +183,7 @@ func assertConcurrentReads(t *testing.T, restarted *Repository) {
 func assertRetention(t *testing.T, repo *Repository, first Observation, now time.Time) {
 	t.Helper()
 
-	pool := repo.pool
+	db := repo.db
 
 	old := first
 
@@ -272,13 +201,11 @@ func assertRetention(t *testing.T, repo *Repository, first Observation, now time
 
 	var count int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM admin_ai_observations").Scan(&count); err != nil || count != 22 {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM admin_ai_observations").Scan(&count); err != nil || count != 22 {
 		t.Fatalf("retention count: %d, %v", count, err)
 	}
 
-	if _, err := pool.Exec(t.Context(), "ALTER TABLE admin_ai_observations DROP COLUMN search_requests"); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, "ALTER TABLE admin_ai_observations RENAME COLUMN search_requests TO retired_search_requests")
 
 	if _, err := repo.Read(t.Context(), "24h"); err == nil || !strings.Contains(err.Error(), "read admin analytics") {
 		t.Fatal("invalid schema became empty success", err)

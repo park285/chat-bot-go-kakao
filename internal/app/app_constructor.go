@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/park285/shared-go/postgres/pgstore"
+	"github.com/park285/shared-go/sqlite/sqlitestore"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin/audit"
@@ -21,10 +20,6 @@ import (
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if cfg == nil {
 		return nil, errors.New("app config is required")
-	}
-
-	if err := cfg.PreflightRuntimePools(); err != nil {
-		return nil, fmt.Errorf("preflight app database config: %w", err)
 	}
 
 	workCtx, cancel := context.WithCancel(ctx)
@@ -47,12 +42,6 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, errors.Join(err, app.Close(context.WithoutCancel(ctx)))
 	}
 
-	if err := app.writerGuard.Err(); err != nil {
-		cancel()
-
-		return nil, errors.Join(fmt.Errorf("writer guard lost during app initialization: %w", err), app.Close(context.WithoutCancel(ctx)))
-	}
-
 	return app, nil
 }
 
@@ -65,12 +54,8 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 	}
 
 	a.sessionStore = bundle.sessionStore
-	a.metadataPool = bundle.metadataPool
-	a.quotaPool = bundle.quotaPool
-
-	if authorityErr := a.acquireStateAuthority(ctx, cfg, bundle.metadataPool); authorityErr != nil {
-		return authorityErr
-	}
+	a.stateDB = bundle.stateDB
+	a.adminAudit = audit.NewStateAuditLog(a.stateDB, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
 
 	botRuntime, err := buildBotRuntime(ctx, bundle.toBotBuildInput(a))
 
@@ -88,14 +73,14 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 		return fmt.Errorf("build bot service: %w", err)
 	}
 
-	inboxRuntime, err := buildWebhookInboxRuntime(ctx, bundle.metadataPool, botRuntime.Handler, cfg, logger, botRuntime.Analytics, metrics)
+	inboxRuntime, err := buildWebhookInboxRuntime(ctx, a.stateDB, botRuntime.Handler, cfg, logger, botRuntime.Analytics, metrics)
 	if err != nil {
 		return fmt.Errorf("build durable webhook inbox: %w", err)
 	}
 
 	a.webhookInbox = inboxRuntime
 
-	if webhookErr := a.initializeWebhook(ctx, cfg, bundle.metadataPool, inboxRuntime); webhookErr != nil {
+	if webhookErr := a.initializeWebhook(ctx, cfg, inboxRuntime); webhookErr != nil {
 		return webhookErr
 	}
 
@@ -104,12 +89,12 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 		return fmt.Errorf("build stack worker registry: %w", err)
 	}
 
-	mentionPrune, err := a.newMentionInboxPruneLoop(bundle.metadataPool)
+	mentionPrune, err := a.newMentionInboxPruneLoop()
 	if err != nil {
 		return fmt.Errorf("build mention inbox prune loop: %w", err)
 	}
 
-	bindAppMetrics(metrics, workerRegistry, inboxRuntime, bundle)
+	bindAppMetrics(metrics, workerRegistry, inboxRuntime)
 
 	a.startedAt = time.Now().UTC()
 	a.sessionTargets = botRuntime.Service.SessionTargets()
@@ -119,26 +104,8 @@ func (a *App) initialize(ctx context.Context, cfg *config.Config) error {
 	return nil
 }
 
-func (a *App) acquireStateAuthority(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool) error {
-	if err := requireStateCutover(ctx, pool); err != nil {
-		return err
-	}
-
-	guard, err := runtimekit.AcquireWriterGuard(ctx, pool, 0)
-	if err != nil {
-		return fmt.Errorf("acquire writer lease: %w", err)
-	}
-
-	a.writerGuard = guard
-	a.startWriterGuardMonitor(a.runtimeErrors)
-
-	a.adminAudit = audit.NewPostgresAuditLog(pool, cfg.AdminAuditMaxEntries, cfg.AdminAuditRetention)
-
-	return nil
-}
-
-func (a *App) initializeWebhook(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, inbox *webhookinbox.Runtime) error {
-	nonce, err := pgstore.New(pool, pgstore.Options{Scope: webhookinbox.Scope})
+func (a *App) initializeWebhook(ctx context.Context, cfg *config.Config, inbox *webhookinbox.Runtime) error {
+	nonce, err := sqlitestore.New(a.stateDB, sqlitestore.Options{Scope: webhookinbox.Scope})
 	if err != nil {
 		return fmt.Errorf("create webhook nonce store: %w", err)
 	}
@@ -164,10 +131,9 @@ func newBootstrappedApp(cfg *config.Config, runtime *runtimekit.RuntimeBootstrap
 	}
 }
 
-func bindAppMetrics(metrics *observability.Metrics, registry *workercontract.Registry, inbox *webhookinbox.Runtime, bundle botInitBundle) {
+func bindAppMetrics(metrics *observability.Metrics, registry *workercontract.Registry, inbox *webhookinbox.Runtime) {
 	metrics.SetStackWorkerRegistry(registry)
 	bindInboxDiagnostics(metrics, inbox.Diagnostics)
-	metrics.SetDatabasePools(bundle.metadataPool, bundle.quotaPool)
 }
 
 func startAppBackgroundLoops(

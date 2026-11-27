@@ -2,26 +2,28 @@ package session
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var (
 	ErrThreadBindingConflict         = errors.New("session thread binding conflicts with an existing owner")
 	ErrThreadBindingOwnerUnavailable = errors.New("session thread binding owner is unavailable")
+	errThreadBindingIncomplete       = errors.New("session thread binding requires room, user, thread, and session IDs")
 )
 
 const (
 	threadBindingConflictSQLState = "PTB01"
 	threadBindingOwnerSQLState    = "PTB02"
+	threadBindingsPerOwner        = 200
 )
 
-func (r *PGMetadataRepo) ResolveThread(
+func (r *StateMetadataRepo) ResolveThread(
 	ctx context.Context,
 	roomID, userID, threadID string,
 ) (ThreadResolution, error) {
@@ -30,9 +32,9 @@ func (r *PGMetadataRepo) ResolveThread(
 		return ThreadResolution{}, ErrMetadataNotFound
 	}
 
-	resolution, err := scanThreadResolution(pgxdb.QueryRow(ctx, r.pool, resolveThreadSQL, roomID, userID, threadID))
+	resolution, err := scanThreadResolution(r.db.Reader().QueryRowContext(ctx, resolveThreadSQL, roomID, userID, threadID, time.Now().UnixMilli()))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return ThreadResolution{}, ErrMetadataNotFound
 		}
 
@@ -42,7 +44,7 @@ func (r *PGMetadataRepo) ResolveThread(
 	return resolution, nil
 }
 
-func (r *PGMetadataRepo) BindThread(ctx context.Context, binding ThreadBinding) (bool, error) {
+func (r *StateMetadataRepo) BindThread(ctx context.Context, binding ThreadBinding) (bool, error) {
 	binding = normalizeThreadBinding(binding)
 	if err := validateThreadBinding(binding); err != nil {
 		return false, fmt.Errorf("validate session thread binding: %w", err)
@@ -50,56 +52,127 @@ func (r *PGMetadataRepo) BindThread(ctx context.Context, binding ThreadBinding) 
 
 	var created bool
 
-	if err := pgxdb.QueryRow(ctx, r.pool, bindThreadSQL,
-		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
-	).Scan(&created); err != nil {
-		return false, fmt.Errorf("bind session thread: %w", classifyThreadBindingError(err))
+	err := statedb.Write(ctx, r.db, func(tx *statedb.Tx) error {
+		changed, err := bindExplicitThread(ctx, tx, binding)
+
+		created = changed
+
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("bind session thread: %w", err)
 	}
 
 	return created, nil
 }
 
+func BindReplyThread(ctx context.Context, tx *statedb.Tx, binding ThreadBinding) error {
+	binding = normalizeThreadBinding(binding)
+	if err := validateThreadBinding(binding); err != nil {
+		return err
+	}
+
+	_, err := bindThread(ctx, tx, binding)
+
+	return err
+}
+
+func bindExplicitThread(ctx context.Context, tx *statedb.Tx, binding ThreadBinding) (bool, error) {
+	replaced, err := execRows(ctx, tx, deleteImplicitThreadBindingSQL, binding.RoomID, binding.UserID, binding.ThreadID)
+	if err != nil {
+		return false, fmt.Errorf("replace implicit session thread binding: %w", err)
+	}
+
+	created, err := bindThread(ctx, tx, binding)
+	if err != nil {
+		return false, err
+	}
+
+	promoted, err := execRows(ctx, tx, promoteThreadBindingSQL, binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID)
+	if err != nil {
+		return false, fmt.Errorf("promote session thread binding: %w", err)
+	}
+
+	return created || replaced > 0 || promoted > 0, nil
+}
+
+func bindThread(ctx context.Context, tx *statedb.Tx, binding ThreadBinding) (bool, error) {
+	var (
+		owner               bool
+		exactSession, bound sql.NullString
+	)
+
+	if err := tx.QueryRowContext(ctx, bindThreadStateSQL,
+		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID,
+	).Scan(&owner, &exactSession, &bound); err != nil {
+		return false, fmt.Errorf("read session thread binding state: %w", err)
+	}
+
+	if !owner {
+		return false, ErrThreadBindingOwnerUnavailable
+	}
+
+	for _, existing := range [...]sql.NullString{exactSession, bound} {
+		if !existing.Valid {
+			continue
+		}
+
+		if existing.String != binding.SessionID {
+			return false, ErrThreadBindingConflict
+		}
+
+		return false, nil
+	}
+
+	if _, err := tx.ExecContext(ctx, evictThreadBindingsSQL, binding.RoomID, binding.UserID, threadBindingsPerOwner-1); err != nil {
+		return false, fmt.Errorf("evict session thread bindings: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx, insertThreadBindingSQL,
+		binding.RoomID, binding.UserID, binding.ThreadID, binding.SessionID, tx.NowMS(),
+	); err != nil {
+		return false, fmt.Errorf("insert session thread binding: %w", err)
+	}
+
+	return true, nil
+}
+
+func execRows(ctx context.Context, tx *statedb.Tx, query string, args ...any) (int64, error) {
+	result, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, fmt.Errorf("exec session statement: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count session statement rows: %w", err)
+	}
+
+	return affected, nil
+}
+
 func IsThreadBindingPermanentError(err error) bool {
-	if errors.Is(err, ErrThreadBindingConflict) ||
-		errors.Is(err, ErrThreadBindingOwnerUnavailable) {
-		return true
-	}
-
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	if !ok {
-		return false
-	}
-
-	switch pgErr.Code {
-	case threadBindingConflictSQLState, threadBindingOwnerSQLState:
-		return true
-	default:
-		return false
-	}
+	return errors.Is(err, ErrThreadBindingConflict) || errors.Is(err, ErrThreadBindingOwnerUnavailable)
 }
 
 func ThreadBindingSQLState(err error) string {
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
-		return pgErr.Code
+	switch {
+	case errors.Is(err, ErrThreadBindingConflict):
+		return threadBindingConflictSQLState
+	case errors.Is(err, ErrThreadBindingOwnerUnavailable):
+		return threadBindingOwnerSQLState
+	default:
+		return ""
 	}
-
-	return ""
 }
 
-func scanThreadResolution(row pgx.Row) (ThreadResolution, error) {
+func scanThreadResolution(row *sql.Row) (ThreadResolution, error) {
 	var (
 		resolution ThreadResolution
 		source     string
 	)
 
-	if err := row.Scan(
-		&resolution.Metadata.SessionID, &resolution.Metadata.RoomID,
-		&resolution.Metadata.UserID, &resolution.Metadata.ThreadID,
-		&resolution.Metadata.Seq, &resolution.Metadata.Preview,
-		&resolution.Metadata.TurnCount,
-		&resolution.Metadata.Pinned, &resolution.Metadata.CreatedAt,
-		&resolution.Metadata.UpdatedAt, &source,
-	); err != nil {
+	if err := scanMetadataInto(row, &resolution.Metadata, &source); err != nil {
 		return ThreadResolution{}, fmt.Errorf("scan thread resolution: %w", err)
 	}
 
@@ -112,19 +185,11 @@ func scanThreadResolution(row pgx.Row) (ThreadResolution, error) {
 }
 
 func classifyThreadBindingError(err error) error {
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	if !ok {
-		return err
+	if statedb.IsTriggerRejection(err, threadBindingConflictSQLState) {
+		return fmt.Errorf("%w: %w", ErrThreadBindingConflict, err)
 	}
 
-	switch pgErr.Code {
-	case threadBindingConflictSQLState:
-		return fmt.Errorf("%w: %w", ErrThreadBindingConflict, err)
-	case threadBindingOwnerSQLState:
-		return fmt.Errorf("%w: %w", ErrThreadBindingOwnerUnavailable, err)
-	default:
-		return err
-	}
+	return err
 }
 
 func normalizeThreadBinding(binding ThreadBinding) ThreadBinding {
@@ -138,7 +203,7 @@ func normalizeThreadBinding(binding ThreadBinding) ThreadBinding {
 
 func validateThreadBinding(binding ThreadBinding) error {
 	if binding.RoomID == "" || binding.UserID == "" || binding.ThreadID == "" || binding.SessionID == "" {
-		return errors.New("session thread binding requires room, user, thread, and session IDs")
+		return errThreadBindingIncomplete
 	}
 
 	return nil

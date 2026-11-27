@@ -4,15 +4,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestPruneBeforeReportsDrawOperationBatchIntegration(t *testing.T) {
 	for _, state := range []string{"provider_started", "reserved"} {
 		t.Run(state, func(t *testing.T) {
-			db := newUsageRetentionTestPool(t)
+			db := newUsageRetentionTestDB(t)
 			seedExpiredDrawBatch(t, db, state)
 
 			retention := newUsageRetention(db)
@@ -32,7 +32,7 @@ func TestPruneBeforeReportsDrawOperationBatchIntegration(t *testing.T) {
 func TestDrawReconciliationNormalPrunePass(t *testing.T) {
 	for _, state := range []string{"provider_started", "reserved"} {
 		t.Run(state, func(t *testing.T) {
-			db := newUsageRetentionTestPool(t)
+			db := newUsageRetentionTestDB(t)
 			seedExpiredDrawBatch(t, db, state)
 
 			pruner := &question.State{Retention: newUsageRetention(db), RetentionDays: 30, PruneTimeout: 5 * time.Second}
@@ -46,19 +46,16 @@ func TestDrawReconciliationNormalPrunePass(t *testing.T) {
 }
 
 func TestPruneKeepsUnknownDrawUsageAndRefundsUnattemptedReservation(t *testing.T) {
-	db := newUsageRetentionTestPool(t)
+	db := newUsageRetentionTestDB(t)
+	now := time.Now()
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO image_quota_usage(user_id,used_date,usage_count)
-		VALUES ('started',current_date-40,1), ('unstarted',current_date-40,1)`); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := db.Exec(t.Context(), `INSERT INTO draw_operations
-		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at)
-		VALUES ('started','room','started','session','',0,current_date-40,true,4,'provider_started','token-started',now()-interval '1 second'),
-		       ('unstarted','room','unstarted','session','',0,current_date-40,true,4,'reserved','token-unstarted',now()-interval '1 second')`); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `INSERT INTO image_quota_usage(user_id,used_date,usage_count)
+		VALUES ('started',?1,1), ('unstarted',?1,1)`, retentionQuotaDay(-40))
+	statedbtest.Exec(t, db, `INSERT INTO draw_operations
+		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at,created_at,updated_at)
+		VALUES ('started','room','started','session','',0,?1,1,4,'provider_started','token-started',?2,?3,?3),
+		       ('unstarted','room','unstarted','session','',0,?1,1,4,'reserved','token-unstarted',?2,?3,?3)`,
+		retentionQuotaDay(-40), now.Add(-time.Second).UnixMilli(), now.UnixMilli())
 
 	retention := newUsageRetention(db)
 
@@ -80,8 +77,8 @@ func TestPruneKeepsUnknownDrawUsageAndRefundsUnattemptedReservation(t *testing.T
 			usage int
 		)
 
-		if err := db.QueryRow(t.Context(), `SELECT d.state, COALESCE((SELECT sum(q.usage_count) FROM image_quota_usage q WHERE q.user_id=d.user_id),0)
-			FROM draw_operations d WHERE d.message_id=$1`, tc.user).Scan(&state, &usage); err != nil {
+		if err := db.Reader().QueryRowContext(t.Context(), `SELECT d.state, COALESCE((SELECT sum(q.usage_count) FROM image_quota_usage q WHERE q.user_id=d.user_id),0)
+			FROM draw_operations d WHERE d.message_id=?1`, tc.user).Scan(&state, &usage); err != nil {
 			t.Fatal(err)
 		}
 
@@ -91,32 +88,30 @@ func TestPruneKeepsUnknownDrawUsageAndRefundsUnattemptedReservation(t *testing.T
 	}
 }
 
-func seedExpiredDrawBatch(t *testing.T, db *pgxpool.Pool, state string) {
+func seedExpiredDrawBatch(t *testing.T, db *statedb.DB, state string) {
 	t.Helper()
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO image_quota_usage(user_id,used_date,usage_count)
-		VALUES ('batch-user',current_date,1001)`); err != nil {
-		t.Fatal(err)
-	}
+	now := time.Now()
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO draw_operations
-		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at)
-		SELECT 'batch:'||n,'room','batch-user','session','',0,current_date,true,0,$1,'token:'||n,now()-interval '1 second'
-		FROM generate_series(1,1001) n`, state); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `INSERT INTO image_quota_usage(user_id,used_date,usage_count)
+		VALUES ('batch-user',?1,1001)`, retentionQuotaDay(0))
+	statedbtest.Exec(t, db, `WITH RECURSIVE series(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM series WHERE n < 1001)
+		INSERT INTO draw_operations
+		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at,created_at,updated_at)
+		SELECT 'batch:'||n,'room','batch-user','session','',0,?2,1,0,?1,'token:'||n,?3,?4,?4
+		FROM series`, state, retentionQuotaDay(0), now.Add(-time.Second).UnixMilli(), now.UnixMilli())
 }
 
-func assertExpiredDrawBatchSettled(t *testing.T, db *pgxpool.Pool, state, phase string) {
+func assertExpiredDrawBatchSettled(t *testing.T, db *statedb.DB, state, phase string) {
 	t.Helper()
 
 	var active, used int
 
-	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM draw_operations WHERE state IN ('reserved','provider_started')`).Scan(&active); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM draw_operations WHERE state IN ('reserved','provider_started')`).Scan(&active); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := db.QueryRow(t.Context(), `SELECT usage_count FROM image_quota_usage WHERE user_id='batch-user'`).Scan(&used); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT usage_count FROM image_quota_usage WHERE user_id='batch-user'`).Scan(&used); err != nil {
 		t.Fatal(err)
 	}
 

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
-func (repository *PostgresRepository) Prune(ctx context.Context, before time.Time, batchSize int) (PruneResult, error) {
-	if repository == nil || repository.pool == nil {
+func (repository *StateRepository) Prune(ctx context.Context, before time.Time, batchSize int) (PruneResult, error) {
+	if repository == nil || repository.db == nil {
 		return PruneResult{}, nil
 	}
 
@@ -24,12 +24,12 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	result := PruneResult{}
 
 	expired, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := pgxdb.Exec(ctx, repository.pool, expirePendingSQL, before, batchSize, now)
+		expired, execErr := repository.pruneBatch(ctx, expirePendingSQL, before.UnixMilli(), batchSize, now.UnixMilli())
 		if execErr != nil {
 			return 0, fmt.Errorf("expire pending mention inbox items: %w", execErr)
 		}
 
-		return tag.RowsAffected(), nil
+		return expired, nil
 	})
 
 	result.ExpiredPending = expired
@@ -39,12 +39,12 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	}
 
 	deletedItems, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := pgxdb.Exec(ctx, repository.pool, deleteTerminalItemsSQL, before, batchSize)
+		deleted, execErr := repository.pruneBatch(ctx, deleteTerminalItemsSQL, before.UnixMilli(), batchSize)
 		if execErr != nil {
 			return 0, fmt.Errorf("delete terminal mention inbox items: %w", execErr)
 		}
 
-		return tag.RowsAffected(), nil
+		return deleted, nil
 	})
 
 	result.DeletedItems = deletedItems
@@ -54,12 +54,12 @@ func (repository *PostgresRepository) Prune(ctx context.Context, before time.Tim
 	}
 
 	deletedClaims, err := drainPruneBatches(ctx, batchSize, func() (int64, error) {
-		tag, execErr := pgxdb.Exec(ctx, repository.pool, deleteDeliveredClaimsSQL, before, batchSize)
+		deleted, execErr := repository.pruneBatch(ctx, deleteDeliveredClaimsSQL, before.UnixMilli(), batchSize)
 		if execErr != nil {
 			return 0, fmt.Errorf("delete delivered mention digest claims: %w", execErr)
 		}
 
-		return tag.RowsAffected(), nil
+		return deleted, nil
 	})
 
 	result.DeletedClaims = deletedClaims
@@ -111,16 +111,33 @@ func drainPruneBatches(ctx context.Context, batchSize int, execute func() (int64
 	}
 }
 
-func (repository *PostgresRepository) CountPending(ctx context.Context) (int, error) {
-	if repository == nil || repository.pool == nil {
+func (repository *StateRepository) CountPending(ctx context.Context) (int, error) {
+	if repository == nil || repository.db == nil {
 		return 0, nil
 	}
 
 	var count int
 
-	if err := pgxdb.QueryRow(ctx, repository.pool, countPendingSQL).Scan(&count); err != nil {
+	if err := repository.db.Reader().QueryRowContext(ctx, countPendingSQL).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count pending mention inbox items: %w", err)
 	}
 
 	return count, nil
+}
+
+func (repository *StateRepository) pruneBatch(ctx context.Context, statement string, args ...any) (int64, error) {
+	var affected int64
+
+	err := statedb.Write(ctx, repository.db, func(tx *statedb.Tx) error {
+		var execErr error
+
+		affected, execErr = execCount(ctx, tx, statement, args...)
+
+		return execErr
+	})
+	if err != nil {
+		return 0, fmt.Errorf("prune batch: %w", err)
+	}
+
+	return affected, nil
 }

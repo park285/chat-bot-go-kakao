@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/quic-go/quic-go/http3"
@@ -20,6 +19,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/runtimekit"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 )
 
@@ -44,13 +44,11 @@ type App struct {
 	irisReady         irisReadyState
 	irisClient        appIrisClient
 	valkeyClient      valkey.Client
-	writerGuard       *runtimekit.WriterGuard
-	quotaPool         *pgxpool.Pool
-	metadataPool      *pgxpool.Pool
+	stateDB           *statedb.DB
 	workerRegistry    *workercontract.Registry
 	workerProfileLoop *backgroundLoop
 	adminAuthorizer   *admin.Authorizer
-	adminAudit        *audit.PostgresAuditLog
+	adminAudit        *audit.StateAuditLog
 
 	statePrune     *backgroundLoop
 	readyWarmer    *backgroundLoop

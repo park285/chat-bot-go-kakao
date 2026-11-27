@@ -58,8 +58,8 @@ func TestNicknameCache_EmptyResultNoWipe_ab805d3f(t *testing.T) {
 
 	var eventCount int
 
-	if err := store.db.QueryRow(ctx,
-		`SELECT count(*) FROM nickname_projection_events WHERE room_id = $1`, roomID,
+	if err := store.db.Reader().QueryRowContext(ctx,
+		`SELECT count(*) FROM nickname_projection_events WHERE room_id = ?1`, roomID,
 	).Scan(&eventCount); err != nil {
 		t.Fatalf("count events: %v", err)
 	}

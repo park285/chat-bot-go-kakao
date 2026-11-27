@@ -28,7 +28,7 @@ func buildAdminRuntime(in *botBuildInput, irisClient *iris.APIClient) *adminchat
 				pinger = irisClient
 			}
 
-			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.ValkeyClient, in.MetadataPool, irisReadyProbe(pinger, in.Logger, nil), in.QuotaPool)
+			status := evaluateBotDependencyStatusWithIrisReady(checkCtx, in.ValkeyClient, in.StateDB, irisReadyProbe(pinger, in.Logger, nil))
 
 			return status.Deps, status.Problems
 		},

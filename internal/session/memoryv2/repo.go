@@ -4,9 +4,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	memtypes "github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var errRepositoryUnavailable = errors.New("session memory v2 repository unavailable")
@@ -46,13 +45,13 @@ type CommitParams struct {
 }
 
 type Repository struct {
-	pool                   *pgxpool.Pool
+	db                     *statedb.DB
 	estimator              TokenEstimator
 	now                    func() time.Time
 	recentEmergencyCeiling int
 }
 
-func NewRepository(pool *pgxpool.Pool, estimator TokenEstimator, recentEmergencyCeiling int) *Repository {
+func NewRepository(db *statedb.DB, estimator TokenEstimator, recentEmergencyCeiling int) *Repository {
 	if estimator == nil {
 		estimator = RoughEstimator{}
 	}
@@ -62,7 +61,7 @@ func NewRepository(pool *pgxpool.Pool, estimator TokenEstimator, recentEmergency
 	}
 
 	return &Repository{
-		pool:                   pool,
+		db:                     db,
 		estimator:              estimator,
 		now:                    func() time.Time { return time.Now().UTC() },
 		recentEmergencyCeiling: recentEmergencyCeiling,

@@ -2,22 +2,20 @@ package webhookinbox
 
 import (
 	"context"
-	"errors"
 	"fmt"
-
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"time"
 )
 
 var _ Store = (*Repository)(nil)
 
 func (r *Repository) ReadActiveBacklogSnapshot(ctx context.Context) (ActiveBacklogSnapshot, error) {
-	if r == nil || r.pool == nil {
-		return ActiveBacklogSnapshot{}, errors.New("webhook inbox repository unavailable")
+	if !r.available() {
+		return ActiveBacklogSnapshot{}, errRepositoryUnavailable
 	}
 
 	var oldestRetrySeconds float64
 
-	if err := pgxdb.QueryRow(ctx, r.pool, readActiveBacklogSnapshotSQL).Scan(&oldestRetrySeconds); err != nil {
+	if err := r.db.Reader().QueryRowContext(ctx, readActiveBacklogSnapshotSQL, time.Now().UnixMilli()).Scan(&oldestRetrySeconds); err != nil {
 		return ActiveBacklogSnapshot{}, fmt.Errorf("read active webhook inbox backlog snapshot: %w", err)
 	}
 
@@ -25,8 +23,8 @@ func (r *Repository) ReadActiveBacklogSnapshot(ctx context.Context) (ActiveBackl
 }
 
 func (r *Repository) ReadTerminalBacklogSnapshot(ctx context.Context) (TerminalBacklogSnapshot, error) {
-	if r == nil || r.pool == nil {
-		return TerminalBacklogSnapshot{}, errors.New("webhook inbox repository unavailable")
+	if !r.available() {
+		return TerminalBacklogSnapshot{}, errRepositoryUnavailable
 	}
 
 	var (
@@ -34,7 +32,7 @@ func (r *Repository) ReadTerminalBacklogSnapshot(ctx context.Context) (TerminalB
 		oldestDeadSeconds float64
 	)
 
-	if err := pgxdb.QueryRow(ctx, r.pool, readTerminalBacklogSnapshotSQL).Scan(
+	if err := r.db.Reader().QueryRowContext(ctx, readTerminalBacklogSnapshotSQL, time.Now().UnixMilli()).Scan(
 		&snapshot.Dead,
 		&oldestDeadSeconds,
 		&snapshot.UnresolvedDead,

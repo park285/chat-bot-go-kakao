@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -8,12 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -25,11 +24,6 @@ func newLiveStorageAppConfig(t *testing.T) *config.Config {
 	previous := slog.Default()
 
 	t.Cleanup(func() { slog.SetDefault(previous) })
-
-	migratePool, databaseURL := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), migratePool, migratePool.Config().ConnConfig.User); err != nil {
-		t.Fatalf("dbmigrate.Apply() error = %v", err)
-	}
 
 	valkeyServer := testutil.RunMiniredis(t)
 	dir := t.TempDir()
@@ -47,33 +41,28 @@ func newLiveStorageAppConfig(t *testing.T) *config.Config {
 	cfg.MetricsEnabled = true
 	cfg.ReadyCacheTTL = time.Second
 	cfg.ReadyTimeout = time.Second
-	cfg.DatabaseURL = databaseURL
-	cfg.DatabaseMaxOpenConns = 4
-	cfg.DatabaseQuotaMaxOpenConns = 4
-	cfg.DatabaseConnMaxLifetime = time.Hour
-	cfg.DatabaseConnMaxIdleTime = time.Minute
+	cfg.StateDBPath = statedbtest.Path(t)
 	cfg.IrisBaseURL = "http://127.0.0.1:1"
 	cfg.IrisBotToken = "stub-token"
 	cfg.IrisWebhookToken = "webhook-token"
 	cfg.HTTPReadHeaderTimeout = time.Second
 	cfg.HTTPIdleTimeout = time.Second
 
-	initializeFreshTestDatabase(t, migratePool, cfg)
+	initializeFreshTestDatabase(t, cfg)
 
 	return cfg
 }
 
-func initializeFreshTestDatabase(t *testing.T, pool *pgxpool.Pool, cfg *config.Config) {
+func initializeFreshTestDatabase(t *testing.T, cfg *config.Config) {
 	t.Helper()
 
-	var targetID string
-
-	if err := pool.QueryRow(t.Context(), `SELECT target_id::text FROM public.chatbot_valkey_cutover WHERE singleton`).Scan(&targetID); err != nil {
-		t.Fatalf("read cutover target: %v", err)
+	db, err := statedb.Open(t.Context(), cfg.StateDBPath, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("open fresh test state database: %v", err)
 	}
 
-	if err := InitializeFreshState(t.Context(), cfg, targetID); err != nil {
-		t.Fatalf("initialize fresh test database: %v", err)
+	if err := errors.Join(statedb.RecordFreshOrigin(t.Context(), db), db.Close(t.Context())); err != nil {
+		t.Fatalf("initialize fresh test state database: %v", err)
 	}
 }
 

@@ -199,7 +199,6 @@ func TestValidateBotAllowsImageGenerationSizeAuto(t *testing.T) {
 
 	cfg := newValidSplitBotConfig()
 
-	cfg.DatabaseURL = testPostgresURL
 	cfg.ImageQuotaDaily = 50
 	cfg.ImageGenerationModel = DefaultImageGenerationModel
 	cfg.ImageEditModel = DefaultImageEditModel

@@ -4,19 +4,20 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestImageRuntimeRecoversEditAndObservedImagesWithoutValkey(t *testing.T) {
 	t.Parallel()
 
 	cfg, client := newOpenAIImageRuntimeTestSetup(t, "http://proxy.example/v1")
-	input := &botBuildInput{Cfg: cfg, QuotaPool: migrateddb.New(t)}
+	input := &botBuildInput{Cfg: cfg, StateDB: statedbtest.Open(t)}
 
 	first, err := buildImageRuntime(t.Context(), input, newTestOpenAIImageCreator(client))
 	if err != nil {
@@ -75,12 +76,12 @@ func assertIndependentImageLocks(t *testing.T, runtimes ...imageRuntime) {
 	}
 }
 
-func TestImageRuntimeRejectsMissingPostgresPool(t *testing.T) {
+func TestImageRuntimeRejectsMissingStateDatabase(t *testing.T) {
 	t.Parallel()
 
 	cfg, client := newOpenAIImageRuntimeTestSetup(t, "http://proxy.example/v1")
 
-	if _, err := buildImageRuntime(t.Context(), &botBuildInput{Cfg: cfg}, newTestOpenAIImageCreator(client)); err == nil {
-		t.Fatal("buildImageRuntime() error = nil, want missing PostgreSQL pool rejection")
+	if _, err := buildImageRuntime(t.Context(), &botBuildInput{Cfg: cfg}, newTestOpenAIImageCreator(client)); err == nil || !strings.Contains(err.Error(), "requires the state database") {
+		t.Fatalf("buildImageRuntime() error = %v, want missing state database rejection", err)
 	}
 }

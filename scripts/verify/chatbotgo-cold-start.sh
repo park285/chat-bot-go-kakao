@@ -2,22 +2,18 @@
 # shellcheck disable=SC2154
 
 source_run_id() { vcli info server | awk -F: '$1=="run_id" {sub(/\r$/, "", $2); print $2}'; }
-cutover_row() { sql 'SELECT row_to_json(c) FROM public.chatbot_valkey_cutover c WHERE singleton'; }
+origin_row() { state_sql "SELECT json_object('disposition', disposition, 'source_target_id', source_target_id, 'recorded_at', recorded_at, 'counts', json(counts)) FROM chatbot_state_origin WHERE singleton = 1"; }
 
-complete_cutover() {
-  local target_id rc
+initialize_state() {
+  local rc=0
   ledger >"$evidence/ledger.after"
-  cutover_row >"$evidence/cutover.before.json"
-  target_id=$(jq -er '.target_id | select(test("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"))' "$evidence/cutover.before.json")
-  rc=0
-  timeout 35 podman exec "${bot_env[@]}" "$pg" /work/bot >"$evidence/pending-writer-refusal.log" 2>&1 || rc=$?
+  timeout 35 podman exec "${bot_env[@]}" "$pg" /work/bot >"$evidence/missing-origin-refusal.log" 2>&1 || rc=$?
   [[ $rc == 1 ]]
-  grep -Fq 'fresh state initialization is incomplete' "$evidence/pending-writer-refusal.log"
+  grep -Fq 'state database has no origin receipt' "$evidence/missing-origin-refusal.log"
   cut -d'|' -f1 "$evidence/ledger.after" | cmp <(awk '{print $2}' scripts/migrations/manifest.txt) -
-  jq -e '.disposition=="pending_fresh" and .counts==null' "$evidence/cutover.before.json" >/dev/null
-  podman exec "${bot_env[@]}" "$pg" /work/bot --fresh-install "--target-id=$target_id" >"$evidence/cutover.log" 2>&1
-  cutover_row >"$evidence/cutover.after.json"
-  jq -e '.disposition=="fresh" and .source_run_id==null and .imported_at!=null and .counts=={}' "$evidence/cutover.after.json" >/dev/null
+  podman exec "${bot_env[@]}" "$pg" /work/bot --fresh-install >"$evidence/fresh-install.log" 2>&1
+  origin_row >"$evidence/origin.after.json"
+  jq -e '.disposition=="fresh" and .source_target_id==null and .recorded_at>0 and .counts=={}' "$evidence/origin.after.json" >/dev/null
 }
 
 replace_valkey() {
@@ -64,7 +60,11 @@ session_readback() {
 }
 
 pinned_session() {
-  sql "SELECT session_id FROM session_metadata WHERE room_id='81' AND user_id='42' AND seq=1 AND pinned"
+  state_sql "SELECT session_id FROM session_metadata WHERE room_id='81' AND user_id='42' AND seq=1 AND pinned = 1"
+}
+
+inbox_row() {
+  state_sql "SELECT json_object('id', id, 'scope', scope, 'message_id', message_id, 'ordering_key', ordering_key, 'payload', json(payload), 'status', status, 'attempts', attempts, 'available_at', available_at, 'claim_token', claim_token, 'lease_until', lease_until, 'terminal_at', terminal_at, 'terminal_reason', terminal_reason, 'created_at', created_at, 'updated_at', updated_at) FROM iris_webhook_inbox WHERE message_id='message:c1-journey-1'"
 }
 
 seed_conversation() {
@@ -74,21 +74,23 @@ seed_conversation() {
   jq -e '.turnCount==2 and any(.turns[]; .role=="user" and (.contentPreview|contains("C1-SEED-71")))' "$evidence/session.before.json" >/dev/null
   pinned_session >"$evidence/pinned.before"
   grep -Exq '[0-9A-HJKMNP-TV-Z]{26}' "$evidence/pinned.before"
-  sql "SELECT row_to_json(i) FROM iris_webhook_inbox i WHERE message_id='message:c1-journey-1'" >"$evidence/replay.before.json"
+  inbox_row >"$evidence/replay.before.json"
   jq -e '.status=="completed" and .attempts==1' "$evidence/replay.before.json" >/dev/null
 }
 
 continue_conversation() {
   local replies
   pinned_session | cmp "$evidence/pinned.before" -
-  sql "SELECT m.session_id FROM session_metadata m JOIN session_catalog_index i USING(room_id,user_id,session_id) JOIN session_context_parts p USING(session_id) WHERE m.room_id='81' AND m.user_id='42' AND m.seq=1 AND m.pinned AND m.pin_expires_at IS NULL AND p.part='recent' AND p.expires_at IS NULL" | cmp "$evidence/pinned.before" -
+  state_sql "SELECT m.session_id FROM session_metadata m JOIN session_catalog_index i USING(room_id,user_id,session_id) JOIN session_context_parts p USING(session_id) WHERE m.room_id='81' AND m.user_id='42' AND m.seq=1 AND m.pinned = 1 AND m.pin_expires_at IS NULL AND p.part='recent' AND p.expires_at IS NULL" | cmp "$evidence/pinned.before" -
   session_readback restored
   diff -u <(jq -S . "$evidence/session.before.json") <(jq -S . "$evidence/session.restored.json")
   replies=$(wc -l <"$work/replies.jsonl")
   post_webhook "$evidence/step-1/webhook.json" >"$evidence/replay.admission" 2>&1
   grep -Fq 'status=200 message_id=c1-journey-1' "$evidence/replay.admission"
+  if podman exec "${bot_env[@]}" "$pg" /work/bot resolve-webhook-inbox-dead -ids=999999 -operator=c1 >"$evidence/dead-resolution-refusal.log" 2>&1; then return 1; fi
+  grep -Fq 'dead resolution requires every inbox row to exist' "$evidence/dead-resolution-refusal.log"
   cold_event '!질문 C1-FOLLOW-83 이어서 답해 주세요' 'C1 고정 답변'
-  sql "SELECT row_to_json(i) FROM iris_webhook_inbox i WHERE message_id='message:c1-journey-1'" | tee "$evidence/replay.after.json" | cmp "$evidence/replay.before.json" -
+  inbox_row | tee "$evidence/replay.after.json" | cmp "$evidence/replay.before.json" -
   tail -n "+$((replies+1))" "$work/replies.jsonl" >"$evidence/replay-and-followup.replies"
   jq -es --slurpfile seed "$evidence/step-1/replies.jsonl" '
     ($seed|map(.request.clientRequestId)) as $old |
@@ -98,6 +100,6 @@ continue_conversation() {
   grep -qx 'generation seed=true followup=true' "$work/provider.log"
   session_readback continued
   jq -e '.turnCount==4 and any(.turns[]; .role=="user" and (.contentPreview|contains("C1-FOLLOW-83")))' "$evidence/session.continued.json" >/dev/null
-  cutover_row | cmp "$evidence/cutover.after.json" -
+  origin_row | cmp "$evidence/origin.after.json" -
   pinned_session | cmp "$evidence/pinned.before" -
 }

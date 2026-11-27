@@ -7,13 +7,13 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestCreateSessionPublishesOnlyAfterMetadataCommit(t *testing.T) {
-	pool := migrateddb.New(t)
-	catalog := session.NewPGSessionCatalog(pool, time.Hour)
-	metadata := session.NewPGMetadataRepo(pool)
+	db := statedbtest.Open(t)
+	catalog := session.NewStateSessionCatalog(db, time.Hour)
+	metadata := session.NewStateMetadataRepo(db)
 	upsertStarted := make(chan struct{})
 	allowCommit := make(chan struct{})
 	repo := &stubMetadataRepoForNew{nextSeqVal: 1, upsertHook: func(md *session.SessionMetadata) error {
@@ -58,9 +58,9 @@ func TestCreateSessionPublishesOnlyAfterMetadataCommit(t *testing.T) {
 }
 
 func TestCreateSessionPublishFailureRetainsConfirmedMetadata(t *testing.T) {
-	pool := migrateddb.New(t)
-	repo := session.NewPGMetadataRepo(pool)
-	unavailable := session.NewPGSessionCatalog(nil, time.Hour)
+	db := statedbtest.Open(t)
+	repo := session.NewStateMetadataRepo(db)
+	unavailable := session.NewStateSessionCatalog(nil, time.Hour)
 	meta := &types.MessageContext{RoomID: "room", UserID: "user", ThreadID: "thread"}
 	controller := Controller{Deps: Deps{Catalog: unavailable, MetadataRepo: repo}}
 	_, sessionErr := controller.createAndActivateSessionLocked(t.Context(), meta, "thread")
@@ -78,7 +78,7 @@ func TestCreateSessionPublishFailureRetainsConfirmedMetadata(t *testing.T) {
 		t.Fatalf("unavailable publication: active=%q err=%v", meta.ActiveSessionID, err)
 	}
 
-	catalog := session.NewPGSessionCatalog(pool, time.Hour)
+	catalog := session.NewStateSessionCatalog(db, time.Hour)
 
 	controller.Deps.Catalog = catalog
 

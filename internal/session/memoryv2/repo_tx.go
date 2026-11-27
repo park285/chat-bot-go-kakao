@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/ncruces/go-sqlite3"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/pgwrite"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var errContextStorage = errors.New("session context storage failure")
@@ -19,35 +17,27 @@ func contextDBError(err error) error {
 		return nil
 	}
 
-	for _, known := range [...]error{context.Canceled, context.DeadlineExceeded, pgx.ErrTxCommitRollback, errContextOwner, errUnsupportedSessionMemorySnapshot, errRecentTooShort, errPrefixFirstMismatch, errPrefixLastMismatch, errVersionMismatch} {
+	for _, known := range [...]error{context.Canceled, context.DeadlineExceeded, errContextOwner, errUnsupportedSessionMemorySnapshot, errRecentTooShort, errPrefixFirstMismatch, errPrefixLastMismatch, errVersionMismatch} {
 		if errors.Is(err, known) {
 			return known
 		}
 	}
 
-	if server, ok := errors.AsType[*pgconn.PgError](err); ok {
-		return fmt.Errorf("%w (%s)", errContextStorage, server.Code)
+	if engine, ok := errors.AsType[*sqlite3.Error](err); ok {
+		return fmt.Errorf("%w (sqlite %d)", errContextStorage, int(engine.ExtendedCode()))
 	}
 
 	return errContextStorage
 }
 
-func (r *Repository) mutate(ctx context.Context, sid string, apply func(pgx.Tx) error) error {
-	if r == nil || r.pool == nil {
+func (r *Repository) mutate(ctx context.Context, sid string, apply func(*statedb.Tx) error) error {
+	if r == nil || r.db == nil {
 		return errRepositoryUnavailable
 	}
 
-	err := pgwrite.Run(ctx, r.pool, errContextStorage, func(tx pgx.Tx) error {
-		if _, err := pgxdb.Exec(ctx, tx, lockReplySessionSQL, sid); err != nil {
-			return err
-		}
-
-		if _, err := pgxdb.Exec(ctx, tx, lockSessionPartsSQL, sid); err != nil {
-			return err
-		}
-
-		if _, err := pgxdb.Exec(ctx, tx, deleteExpiredPartsSQL, sid); err != nil {
-			return err
+	err := statedb.Run(ctx, r.db, errContextStorage, func(tx *statedb.Tx) error {
+		if _, err := tx.ExecContext(ctx, deleteExpiredPartsSQL, sid, tx.NowMS()); err != nil {
+			return fmt.Errorf("delete expired context parts: %w", err)
 		}
 
 		return apply(tx)
@@ -59,27 +49,36 @@ func (r *Repository) mutate(ctx context.Context, sid string, apply func(pgx.Tx) 
 	return nil
 }
 
-func savePart(ctx context.Context, tx pgx.Tx, sid, part, body string) error {
-	_, err := pgxdb.Exec(ctx, tx, savePartSQL, sid, part, body)
+func savePart(ctx context.Context, tx *statedb.Tx, sid, part, body string) error {
+	if _, err := tx.ExecContext(ctx, savePartSQL, sid, part, body); err != nil {
+		return fmt.Errorf("save context part %s: %w", part, err)
+	}
 
-	return err
+	return nil
 }
 
-func refreshExpiry(ctx context.Context, tx pgx.Tx, sid string, seconds int) error {
-	_, err := pgxdb.Exec(ctx, tx, refreshExpirySQL, sid, seconds)
+func refreshExpiry(ctx context.Context, tx *statedb.Tx, sid string, seconds int) error {
+	if _, err := tx.ExecContext(ctx, refreshExpirySQL, sid, seconds, tx.NowMS()); err != nil {
+		return fmt.Errorf("refresh context expiry: %w", err)
+	}
 
-	return err
+	return nil
 }
 
-func PruneExpired(ctx context.Context, tx pgx.Tx, limit int) (int64, error) {
+func PruneExpired(ctx context.Context, tx *statedb.Tx, limit int) (int64, error) {
 	if limit <= 0 {
 		return 0, errors.New("session context prune limit must be positive")
 	}
 
-	tag, err := pgxdb.Exec(ctx, tx, pruneContextPartsSQL, limit)
+	result, err := tx.ExecContext(ctx, pruneContextPartsSQL, limit, tx.NowMS())
 	if err != nil {
 		return 0, contextDBError(err)
 	}
 
-	return tag.RowsAffected(), nil
+	pruned, err := result.RowsAffected()
+	if err != nil {
+		return 0, contextDBError(err)
+	}
+
+	return pruned, nil
 }

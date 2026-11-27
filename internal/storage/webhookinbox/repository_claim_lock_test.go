@@ -3,57 +3,13 @@ package webhookinbox
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgstore"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/park285/shared-go/sqlite/sqlitestore"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
-
-func TestRepositoryClaimSkipsLockedHeadWithoutOvertaking(t *testing.T) {
-	t.Parallel()
-
-	repo, db := newTestRepository(t, WithOrderingPartitionKeyResolver(testExecutionOrderingPartition))
-	admitPartitionMessage(t, repo, "locked-head", partitionTestUserA, partitionTestStandardLane)
-	admitPartitionMessage(t, repo, "blocked-tail", partitionTestUserA, partitionTestStandardLane)
-	admitPartitionMessage(t, repo, "independent", partitionTestUserB, partitionTestStandardLane)
-
-	tx, err := db.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin head lock: %v", err)
-	}
-
-	t.Cleanup(func() { rollbackClaimSQLTest(t, tx) })
-
-	var lockedID int64
-
-	if queryErr := tx.QueryRow(t.Context(), `SELECT id FROM iris_webhook_inbox
-	        WHERE message_id = 'message:locked-head' FOR UPDATE`).Scan(&lockedID); queryErr != nil {
-		t.Fatalf("lock head: %v", queryErr)
-	}
-
-	snapshot, err := repo.ReadReadySnapshot(t.Context())
-	if err != nil || snapshot.Depth != 2 {
-		t.Fatalf("ready snapshot depth=%d error=%v, want 2 logical heads", snapshot.Depth, err)
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	claimed, err := repo.Claim(ctx, 3)
-	if err != nil || len(claimed.Items) != 1 || claimed.Items[0].MessageID != "message:independent" {
-		t.Fatalf("claim while locked: %#v, %v; want only independent partition", claimed, err)
-	}
-
-	if err := pgxdb.Rollback(t.Context(), tx); err != nil {
-		t.Fatalf("release head lock: %v", err)
-	}
-
-	assertPredecessorTestEligibility(t, repo, "message:locked-head")
-}
 
 func TestRepositoryCanceledClaimDoesNotSpendAttempt(t *testing.T) {
 	t.Parallel()
@@ -74,7 +30,7 @@ func TestRepositoryCanceledClaimDoesNotSpendAttempt(t *testing.T) {
 		attempts int
 	)
 
-	if queryErr := db.QueryRow(t.Context(), `SELECT status, attempts FROM iris_webhook_inbox
+	if queryErr := db.Reader().QueryRowContext(t.Context(), `SELECT status, attempts FROM iris_webhook_inbox
 	        WHERE message_id = 'message:canceled'`).Scan(&status, &attempts); queryErr != nil {
 		t.Fatalf("read canceled admission: %v", queryErr)
 	}
@@ -86,77 +42,39 @@ func TestRepositoryCanceledClaimDoesNotSpendAttempt(t *testing.T) {
 	assertPredecessorTestEligibility(t, repo, "message:canceled")
 }
 
-func rollbackClaimSQLTest(t *testing.T, tx pgx.Tx) {
-	t.Helper()
-
-	if err := pgxdb.Rollback(t.Context(), tx); err != nil {
-		t.Errorf("rollback claim SQL test: %v", err)
-	}
-}
-
-func TestRepositoryCanceledTransitionRollsBackAndReusesConnection(t *testing.T) {
+func TestRepositoryCanceledTransitionRollsBackAndReusesWriter(t *testing.T) {
 	t.Parallel()
 
-	_, db := newTestRepository(t)
-
-	pool, err := pgxdb.OpenPoolDSN(t.Context(), db.Config().ConnString(), pgxdb.Options{
-		Pool: pgxdb.PoolConfig{MaxConns: 1},
-		Ping: pgxdb.PingConfig{PingTimeout: 5 * time.Second},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	repo, err := NewRepository(pool, testInboxPolicy, quota.InboxDrawReconciler{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	repo, db := newTestRepository(t)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	var originalPID uint32
-
 	wantErr := errors.New("transition failed after cancellation")
 
-	err = repo.inTransaction(ctx, func(tx pgx.Tx, _ *pgstore.Store) error {
-		originalPID = tx.Conn().PgConn().PID()
-		if _, execErr := tx.Exec(ctx, `CREATE TEMP TABLE rollback_probe (id integer) ON COMMIT PRESERVE ROWS`); execErr != nil {
-			return execErr
+	err := repo.inTransaction(ctx, func(tx *statedb.Tx, _ *sqlitestore.Store) error {
+		if _, execErr := tx.ExecContext(ctx, `CREATE TABLE rollback_probe (id INTEGER)`); execErr != nil {
+			return fmt.Errorf("create rollback probe: %w", execErr)
 		}
 
 		cancel()
 
 		return wantErr
 	})
-
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("transition error=%v, want original failure", err)
 	}
 
-	conn, err := pool.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
+	var probes int
 
-	if got := conn.Conn().PgConn().PID(); got != originalPID {
-		t.Fatalf("backend=%d, want original backend %d", got, originalPID)
-	}
-
-	if got := conn.Conn().PgConn().TxStatus(); got != 'I' {
-		t.Fatalf("transaction status=%q, want idle", got)
-	}
-
-	var rolledBack bool
-
-	if err := conn.QueryRow(t.Context(), `SELECT to_regclass('pg_temp.rollback_probe') IS NULL`).Scan(&rolledBack); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_schema WHERE name = 'rollback_probe'`).Scan(&probes); err != nil {
 		t.Fatal(err)
 	}
 
-	if !rolledBack {
+	if probes != 0 {
 		t.Fatal("canceled transition left its table behind")
 	}
+
+	admitTransitionRows(t, repo, "after-cancel")
+	assertInboxStatusCount(t, db, testInboxStatusPending, 1)
 }

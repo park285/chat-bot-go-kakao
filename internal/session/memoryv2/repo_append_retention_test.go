@@ -4,9 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 func partTTL(t *testing.T, r *Repository, sid, part string) time.Duration {
@@ -14,7 +13,7 @@ func partTTL(t *testing.T, r *Repository, sid, part string) time.Duration {
 
 	var ms *int64
 
-	if err := r.pool.QueryRow(t.Context(), "SELECT floor(extract(epoch FROM (expires_at-clock_timestamp()))*1000)::bigint FROM session_context_parts WHERE session_id=$1 AND part=$2", sid, part).Scan(&ms); err != nil {
+	if err := r.db.Reader().QueryRowContext(t.Context(), "SELECT expires_at-?3 FROM session_context_parts WHERE session_id=?1 AND part=?2", sid, part, time.Now().UnixMilli()).Scan(&ms); err != nil {
 		t.Fatal(err)
 	}
 
@@ -44,7 +43,7 @@ func TestContextRetentionWithCompactionPinAndExpiry(t *testing.T) {
 
 	cp := commitParamsForRecentPrefix(t, mustMarshalState(t, &memtypes.CanonicalState{SchemaVersion: 1}), "hash", &before, 1)
 	mustCommitCompaction(t, repo, &cp, "compacted")
-	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=statement_timestamp()+interval '5 seconds' WHERE session_id=$1", sid)
+	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=?2 WHERE session_id=?1", sid, msFromNow(5*time.Second))
 
 	p.IdempotencyKey = "second"
 	if err := repo.AppendExchange(ctx, p); err != nil {
@@ -57,8 +56,8 @@ func TestContextRetentionWithCompactionPinAndExpiry(t *testing.T) {
 		}
 	}
 
-	execTestSQL(t, repo, "UPDATE session_metadata SET pinned=true WHERE session_id=$1", sid)
-	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=NULL WHERE session_id=$1", sid)
+	execTestSQL(t, repo, "UPDATE session_metadata SET pinned=1 WHERE session_id=?1", sid)
+	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=NULL WHERE session_id=?1", sid)
 
 	p.IdempotencyKey = "third"
 	if err := repo.AppendExchange(ctx, p); err != nil {
@@ -69,8 +68,8 @@ func TestContextRetentionWithCompactionPinAndExpiry(t *testing.T) {
 		t.Fatal("pinned markers acquired an expiry")
 	}
 
-	execTestSQL(t, repo, "UPDATE session_metadata SET pinned=false WHERE session_id=$1", sid)
-	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=statement_timestamp()-interval '1 second' WHERE session_id=$1", sid)
+	execTestSQL(t, repo, "UPDATE session_metadata SET pinned=0 WHERE session_id=?1", sid)
+	execTestSQL(t, repo, "UPDATE session_context_parts SET expires_at=?2 WHERE session_id=?1", sid, msFromNow(-time.Second))
 
 	if got := mustLoadSnapshot(t, repo, sid, "expired"); len(got.Recent) != 0 || got.StateMeta.SummaryVersion != 0 {
 		t.Fatal("expired context visible")
@@ -91,7 +90,7 @@ func TestContextRetentionWithCompactionPinAndExpiry(t *testing.T) {
 func assertPrunesTwoExpiredParts(t *testing.T, repo *Repository) {
 	t.Helper()
 
-	if err := pgx.BeginFunc(t.Context(), repo.pool, func(tx pgx.Tx) error {
+	if err := statedb.Write(t.Context(), repo.db, func(tx *statedb.Tx) error {
 		n, err := PruneExpired(t.Context(), tx, 2)
 		if n != 2 {
 			t.Errorf("pruned %d, want 2", n)

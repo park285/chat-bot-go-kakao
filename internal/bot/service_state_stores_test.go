@@ -178,7 +178,7 @@ func TestNewServiceRequiresAssembledStateStores(t *testing.T) {
 		{"usage repository", func(o *Options) { o.UsageRepository = nil }},
 		{"usage repository typed nil", func(o *Options) { o.UsageRepository = (*usage.Repository)(nil) }},
 		{"usage retention", func(o *Options) { o.UsageRetention = nil }},
-		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.PostgresStore)(nil) }},
+		{"observed image store typed nil", func(o *Options) { o.ObservedImageStore = (*imageobserved.StateStore)(nil) }},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
 			t.Parallel()
@@ -203,7 +203,7 @@ func TestNewServiceRequiresSessionCatalog(t *testing.T) {
 
 	for name, catalog := range map[string]sessioncmd.Catalog{
 		"nil":       nil,
-		"typed nil": (*session.PGSessionCatalog)(nil),
+		"typed nil": (*session.StateSessionCatalog)(nil),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

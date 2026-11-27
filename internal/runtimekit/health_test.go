@@ -3,7 +3,6 @@ package runtimekit
 import (
 	"context"
 	jsonv2 "encoding/json/v2"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -15,14 +14,6 @@ import (
 )
 
 const testComponentValkey = "valkey"
-
-type runtimekitErrorPinger struct {
-	err error
-}
-
-func (p runtimekitErrorPinger) Ping(context.Context) error {
-	return p.err
-}
 
 func TestReadyStatusCacheStoresCopiesAndExpires(t *testing.T) {
 	t.Parallel()
@@ -59,30 +50,26 @@ func TestEvaluateDependencyStatusChecks(t *testing.T) {
 	t.Parallel()
 
 	result := EvaluateDependencyStatus(t.Context(),
-		NewDependencyCheck("postgres", func(context.Context) bool { return true }, func(deps *DependencyStatus) {
-			deps.Postgres = true
+		NewDependencyCheck("state-db", func(context.Context) bool { return true }, func(deps *DependencyStatus) {
+			deps.StateDB = true
 		}),
 		NewDependencyCheck("iris", func(context.Context) bool { return false }, func(deps *DependencyStatus) {
 			deps.Iris = true
 		}),
-		NewDependencyCheck("quota", nil, func(deps *DependencyStatus) {
-			deps.QuotaDB = true
-		}),
-		NewErrorPingDependencyCheck("error-ok", runtimekitErrorPinger{}, func(deps *DependencyStatus) {
+		NewDependencyCheck("valkey", nil, func(deps *DependencyStatus) {
 			deps.Valkey = true
 		}),
-		NewErrorPingDependencyCheck("error-fail", runtimekitErrorPinger{err: errors.New("down")}, nil),
 	)
 
-	if !result.Deps.Postgres || !result.Deps.Valkey {
+	if !result.Deps.StateDB {
 		t.Fatalf("EvaluateDependencyStatus() deps = %#v, want successful marks", result.Deps)
 	}
 
-	if result.Deps.Iris || result.Deps.QuotaDB {
+	if result.Deps.Iris || result.Deps.Valkey {
 		t.Fatalf("EvaluateDependencyStatus() deps = %#v, want failed checks unmarked", result.Deps)
 	}
 
-	wantProblems := []string{"iris", "quota", "error-fail"}
+	wantProblems := []string{"iris", "valkey"}
 	if !reflect.DeepEqual(result.Problems, wantProblems) {
 		t.Fatalf("EvaluateDependencyStatus() problems = %#v, want %#v", result.Problems, wantProblems)
 	}

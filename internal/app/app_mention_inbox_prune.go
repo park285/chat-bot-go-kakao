@@ -3,14 +3,12 @@ package app
 import (
 	"fmt"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
 )
 
-func (a *App) newMentionInboxPruneLoop(pool *pgxpool.Pool) (mentioninbox.PruneLoop, error) {
+func (a *App) newMentionInboxPruneLoop() (mentioninbox.PruneLoop, error) {
 	loop, err := mentioninbox.NewPruneLoop(
-		mentioninbox.NewPostgresRepository(pool, a.metrics),
+		mentioninbox.NewStateRepository(a.stateDB, a.metrics),
 		a.cfg.MentionInboxRetention,
 		a.cfg.MentionInboxPruneInterval,
 		a.cfg.MentionInboxPruneBatchSize,

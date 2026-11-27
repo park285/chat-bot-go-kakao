@@ -6,12 +6,13 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 	t.Parallel()
 
-	pool := newWebhookInboxTestPool(t)
+	pool := statedbtest.Open(t)
 
 	repository, repositoryErr := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{})
 	if repositoryErr != nil {
@@ -43,7 +44,7 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 
 	var status string
 
-	if queryErr := pool.QueryRow(
+	if queryErr := pool.Reader().QueryRowContext(
 		t.Context(),
 		"SELECT status FROM iris_webhook_inbox WHERE message_id = 'message:terminal-timeout-test'",
 	).Scan(&status); queryErr != nil {
@@ -67,7 +68,7 @@ func TestPermanentFailureRowCannotBeClaimedAgain(t *testing.T) {
 func TestOutcomeUnknownRequiresManualReviewWithoutRetry(t *testing.T) {
 	t.Parallel()
 
-	pool := newWebhookInboxTestPool(t)
+	pool := statedbtest.Open(t)
 
 	repository, err := webhookinbox.NewRepository(pool, webhookinbox.TestInboxPolicy, quota.InboxDrawReconciler{})
 	if err != nil {
@@ -90,7 +91,7 @@ func TestOutcomeUnknownRequiresManualReviewWithoutRetry(t *testing.T) {
 
 	var status string
 
-	if lookupErr := pool.QueryRow(t.Context(), "SELECT status FROM iris_webhook_inbox WHERE message_id='message:draw-unknown'").Scan(&status); lookupErr != nil || status != "manual_review" {
+	if lookupErr := pool.Reader().QueryRowContext(t.Context(), "SELECT status FROM iris_webhook_inbox WHERE message_id='message:draw-unknown'").Scan(&status); lookupErr != nil || status != "manual_review" {
 		t.Fatalf("status=%s err=%v", status, lookupErr)
 	}
 

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 const (
@@ -52,8 +52,8 @@ type normalizedAuditListOptions struct {
 	offset int
 }
 
-type PostgresAuditLog struct {
-	pool       *pgxpool.Pool
+type StateAuditLog struct {
+	db         *statedb.DB
 	maxEntries int
 	retention  time.Duration
 	now        func() time.Time

@@ -1,35 +1,21 @@
 package userprefs
 
 import (
+	"database/sql"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const personaSosuke = "sosuke"
 
-func newPersonaTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
+func newPersonaTestStore(t *testing.T) (*Store, *statedb.DB) {
 	t.Helper()
 
-	dsn := dbtest.RequireDSN(t)
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dsn, t.Name())
+	db := statedbtest.Open(t)
 
-	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	pool, err := pgxpool.New(t.Context(), tempDSN)
-	if err != nil {
-		t.Fatalf("pgxpool.New() error = %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	return NewStore(pool), db
+	return NewStore(db), db
 }
 
 func TestPersonaIDRoundTripIntegration(t *testing.T) {
@@ -115,26 +101,22 @@ func TestPersonaColumnContractAfterMigrationIntegration(t *testing.T) {
 	_, db := newPersonaTestStore(t)
 
 	var (
-		udtName       string
-		isNullable    string
-		columnDefault pgtype.Text
+		columnType    string
+		notNull       bool
+		columnDefault sql.NullString
 	)
 
-	row := db.QueryRow(t.Context(), `
-		SELECT udt_name, is_nullable, column_default
-		FROM information_schema.columns
-		WHERE table_schema = 'public'
-		  AND table_name = 'user_preferences'
-		  AND column_name = 'persona_id'`)
-	if err := row.Scan(&udtName, &isNullable, &columnDefault); err != nil {
+	row := db.Reader().QueryRowContext(t.Context(),
+		"SELECT type, \"notnull\", dflt_value FROM pragma_table_info('user_preferences') WHERE name = 'persona_id'")
+	if err := row.Scan(&columnType, &notNull, &columnDefault); err != nil {
 		t.Fatalf("scan user_preferences.persona_id contract: %v", err)
 	}
 
-	if udtName != "text" || isNullable != "NO" {
-		t.Fatalf("persona_id column = (%s, %s), want (text, NO)", udtName, isNullable)
+	if columnType != "TEXT" || !notNull {
+		t.Fatalf("persona_id column = (%s, notnull=%v), want (TEXT, true)", columnType, notNull)
 	}
 
-	if !columnDefault.Valid || columnDefault.String != "''::text" {
-		t.Fatalf("persona_id column_default = %#v, want %q", columnDefault, "''::text")
+	if !columnDefault.Valid || columnDefault.String != "''" {
+		t.Fatalf("persona_id column default = %#v, want %q", columnDefault, "''")
 	}
 }

@@ -359,7 +359,7 @@ func (c *checker) scanFile(files fs.FS, rel string, entry fs.DirEntry) error {
 		return c.goFile(rel, source)
 	}
 
-	migration := strings.HasPrefix(rel, "scripts/migrations/")
+	migration := strings.HasPrefix(rel, "scripts/migrations/") || strings.HasPrefix(rel, "internal/storage/statedb/migrations/")
 	if migration {
 		c.checkMigrationName(rel, entry.Name())
 	}

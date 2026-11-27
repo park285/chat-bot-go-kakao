@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/park285/shared-go/postgres/pgxdb"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 )
 
@@ -22,17 +21,15 @@ func (r *Runtime) finalize(ctx context.Context, item Item, outcome workerpool.Jo
 		err        error
 	)
 
-	settleCtx := pgxdb.WithControlAcquire(ctx)
-
 	switch {
 	case outcome == workerpool.JobOutcomeSuccess:
-		transition, err = r.store.MarkSucceeded(settleCtx, item)
+		transition, err = r.store.MarkSucceeded(ctx, item)
 	case outcome == workerpool.JobOutcomeStale:
-		transition, err = r.store.MarkStaleClaim(settleCtx, item)
+		transition, err = r.store.MarkStaleClaim(ctx, item)
 	case !handlerRan && (outcome == workerpool.JobOutcomeRejected || outcome == workerpool.JobOutcomeShutdown):
-		transition, err = r.store.MarkUnattempted(settleCtx, item, time.Now().Add(r.retryDelay(item.Attempts)))
+		transition, err = r.store.MarkUnattempted(ctx, item, time.Now().Add(r.retryDelay(item.Attempts)))
 	default:
-		transition, err = r.store.MarkRetry(settleCtx, item, string(outcome), time.Now().Add(r.retryDelay(item.Attempts)), r.config.MaxAttempts)
+		transition, err = r.store.MarkRetry(ctx, item, string(outcome), time.Now().Add(r.retryDelay(item.Attempts)), r.config.MaxAttempts)
 	}
 
 	if err != nil && !isContextDone(err) {

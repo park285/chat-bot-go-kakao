@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestRepositoryBacklogSnapshotsSeparateDeadFromBacklog(t *testing.T) {
@@ -64,16 +66,17 @@ func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
 	t.Parallel()
 
 	repo, db := newTestRepository(t)
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, available_at, created_at)
+	now := time.Now()
+
+	statedbtest.Exec(t, db, `
+		INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, available_at, created_at, updated_at)
 		VALUES
-			('chatbotgo', 'ready-first', 'room:one:lane:a', '{}'::jsonb, 'pending', NOW(), NOW() - INTERVAL '2 minutes'),
-			('chatbotgo', 'blocked-second', 'room:one:lane:a', '{}'::jsonb, 'pending', NOW(), NOW()),
-			('chatbotgo', 'future-retry', 'room:two:lane:b', '{}'::jsonb, 'pending', NOW() + INTERVAL '1 hour', NOW() - INTERVAL '1 hour'),
-			('chatbotgo', 'ready-retry', 'room:three:lane:c', '{}'::jsonb, 'pending', NOW(), NOW() - INTERVAL '1 minute'),
-			('chatbotgo', 'unpartitioned', 'room:four', '{}'::jsonb, 'pending', NOW(), NOW())`); err != nil {
-		t.Fatalf("seed ready snapshot rows: %v", err)
-	}
+			('chatbotgo', 'ready-first', 'room:one:lane:a', '{}', 'pending', ?1, ?2, ?1),
+			('chatbotgo', 'blocked-second', 'room:one:lane:a', '{}', 'pending', ?1, ?1, ?1),
+			('chatbotgo', 'future-retry', 'room:two:lane:b', '{}', 'pending', ?3, ?4, ?1),
+			('chatbotgo', 'ready-retry', 'room:three:lane:c', '{}', 'pending', ?1, ?5, ?1),
+			('chatbotgo', 'unpartitioned', 'room:four', '{}', 'pending', ?1, ?1, ?1)`,
+		now.UnixMilli(), now.Add(-2*time.Minute).UnixMilli(), now.Add(time.Hour).UnixMilli(), now.Add(-time.Hour).UnixMilli(), now.Add(-time.Minute).UnixMilli())
 
 	snapshot, err := repo.ReadReadySnapshot(t.Context())
 	if err != nil {
@@ -88,30 +91,27 @@ func TestRepositoryReadySnapshotUsesClaimDueAndOrderingPredicate(t *testing.T) {
 func TestRepositoryBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 	_, db := newTestRepository(t)
 
-	if _, err := db.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
+		WITH RECURSIVE series(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM series WHERE value < 20000)
 		INSERT INTO iris_webhook_inbox (
-			scope, message_id, ordering_key, payload, status, terminal_at
+			scope, message_id, ordering_key, payload, status, terminal_at, available_at, created_at, updated_at
 		)
-		SELECT 'chatbotgo', 'terminal-' || value, 'room:terminal', '{}'::jsonb, 'completed', NOW()
-		FROM generate_series(1, 20000) AS value`); err != nil {
-		t.Fatalf("seed terminal rows: %v", err)
-	}
+		SELECT 'chatbotgo', 'terminal-' || value, 'room:terminal', '{}', 'completed', ?1, ?1, ?1, ?1
+		FROM series`, time.Now().UnixMilli())
 
 	seedSnapshotActiveRows(t, db)
 
-	if _, err := db.Exec(t.Context(), `VACUUM (ANALYZE) iris_webhook_inbox`); err != nil {
-		t.Fatalf("vacuum iris_webhook_inbox: %v", err)
-	}
+	statedbtest.Exec(t, db, `ANALYZE`)
 
 	for _, test := range []struct {
 		name  string
 		query string
 	}{
-		{name: "active", query: readActiveBacklogSnapshotSQL.SQL()},
-		{name: "terminal", query: readTerminalBacklogSnapshotSQL.SQL()},
+		{name: "active", query: readActiveBacklogSnapshotSQL},
+		{name: "terminal", query: readTerminalBacklogSnapshotSQL},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			rows, err := db.Query(t.Context(), `EXPLAIN (COSTS OFF) `+test.query)
+			rows, err := db.Reader().QueryContext(t.Context(), `EXPLAIN QUERY PLAN `+test.query, time.Now().UnixMilli())
 			if err != nil {
 				t.Fatalf("explain %s snapshot: %v", test.name, err)
 			}
@@ -121,9 +121,12 @@ func TestRepositoryBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 			var plan strings.Builder
 
 			for rows.Next() {
-				var line string
+				var (
+					id, parent, unused int
+					line               string
+				)
 
-				if scanErr := rows.Scan(&line); scanErr != nil {
+				if scanErr := rows.Scan(&id, &parent, &unused, &line); scanErr != nil {
 					t.Fatalf("scan %s explain plan: %v", test.name, scanErr)
 				}
 
@@ -142,7 +145,7 @@ func TestRepositoryBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 			}
 
 			if !slices.ContainsFunc(indexes, func(index string) bool {
-				return strings.Contains(plan.String(), "Index Only Scan using "+index+" ")
+				return strings.Contains(plan.String(), "USING COVERING INDEX "+index+" ")
 			}) {
 				t.Fatalf("%s snapshot plan did not use a partial covering index %v:\n%s", test.name, indexes, plan.String())
 			}

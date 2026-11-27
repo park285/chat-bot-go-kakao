@@ -3,8 +3,9 @@ package memoryv2
 import (
 	jsonv2 "encoding/json/v2"
 	"testing"
+	"time"
 
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -16,20 +17,20 @@ const (
 func newTestRepository(t *testing.T) *Repository {
 	t.Helper()
 
-	pool := migrateddb.New(t)
-	if _, err := pool.Exec(t.Context(), "INSERT INTO session_metadata(session_id,room_id,user_id,seq) VALUES($1,$2,$3,1)", testSID, appendTestRoomID, appendTestUserID); err != nil {
-		t.Fatal(err)
-	}
+	db := statedbtest.Open(t)
+	statedbtest.Exec(t, db, "INSERT INTO session_metadata(session_id,room_id,user_id,seq,created_at,updated_at) VALUES(?1,?2,?3,1,0,0)", testSID, appendTestRoomID, appendTestUserID)
 
-	return NewRepository(pool, RoughEstimator{}, DefaultRecentEmergencyCeiling)
+	return NewRepository(db, RoughEstimator{}, DefaultRecentEmergencyCeiling)
 }
 
 func execTestSQL(t *testing.T, r *Repository, sql string, args ...any) {
 	t.Helper()
 
-	if _, err := r.pool.Exec(t.Context(), sql, args...); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, r.db, sql, args...)
+}
+
+func msFromNow(offset time.Duration) int64 {
+	return time.Now().Add(offset).UnixMilli()
 }
 
 func mustMarshalTurn(t *testing.T, turn any) string {

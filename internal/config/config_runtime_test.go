@@ -230,20 +230,6 @@ func TestApplySharedRuntimeEnvConfigKeepsRoleRuntimeFieldsUntouched(t *testing.T
 	}
 }
 
-func TestApplyMemoryDatabaseEnvConfigDefaultsPoolToEnvelope(t *testing.T) {
-	t.Setenv("DATABASE_MAX_OPEN_CONNS", "")
-
-	var cfg Config
-
-	if err := applyDatabaseRuntimeEnvConfig(&cfg); err != nil {
-		t.Fatalf("applyDatabaseRuntimeEnvConfig() error = %v", err)
-	}
-
-	if cfg.DatabaseMaxOpenConns != 8 {
-		t.Fatalf("database pool default = %d, want 8", cfg.DatabaseMaxOpenConns)
-	}
-}
-
 func TestApplyBotClientTimeoutEnvConfigUsesNewSecondVars(t *testing.T) {
 	cfg := &Config{}
 

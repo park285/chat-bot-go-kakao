@@ -3,17 +3,16 @@ package draw
 import (
 	"embed"
 
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/park285/shared-go/sqlite/sqlitedb"
 )
 
 //go:embed queries/*.sql
 var queryFS embed.FS
 
 var (
-	lockDrawStateSQL         = pgxdb.MustStatement(queryFS, "queries/lock_draw_state.sql")
-	upsertDrawStateSQL       = pgxdb.MustStatement(queryFS, "queries/upsert_draw_state.sql")
-	recentDrawStateExistsSQL = pgxdb.MustStatement(queryFS, "queries/recent_draw_state_exists.sql")
-	drawStateUsageSQL        = pgxdb.MustStatement(queryFS, "queries/draw_state_usage.sql")
-	getDrawStateSQL          = pgxdb.MustStatement(queryFS, "queries/get_draw_state.sql")
-	pruneDrawStateSQL        = pgxdb.MustStatement(queryFS, "queries/prune_draw_state.sql")
+	upsertDrawStateSQL       = sqlitedb.MustQuery(queryFS, "queries/upsert_draw_state.sql")
+	recentDrawStateExistsSQL = sqlitedb.MustQuery(queryFS, "queries/recent_draw_state_exists.sql")
+	drawStateUsageSQL        = sqlitedb.MustQuery(queryFS, "queries/draw_state_usage.sql")
+	getDrawStateSQL          = sqlitedb.MustQuery(queryFS, "queries/get_draw_state.sql")
+	pruneDrawStateSQL        = sqlitedb.MustQuery(queryFS, "queries/prune_draw_state.sql")
 )

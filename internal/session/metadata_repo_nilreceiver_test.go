@@ -13,10 +13,10 @@ func nilReceiverCall(err error) error {
 	return nil
 }
 
-func TestPGMetadataRepo_NilReceiverPanics(t *testing.T) {
+func TestStateMetadataRepo_NilReceiverPanics(t *testing.T) {
 	t.Parallel()
 
-	var repo *PGMetadataRepo
+	var repo *StateMetadataRepo
 
 	ctx := t.Context()
 

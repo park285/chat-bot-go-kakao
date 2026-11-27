@@ -1,8 +1,8 @@
 DELETE FROM ai_usage_ledger
-WHERE canonical_message_id = ANY (ARRAY(
+WHERE canonical_message_id IN (
     SELECT ledger.canonical_message_id
     FROM ai_usage_ledger AS ledger
-    WHERE ledger.used_date < $1
+    WHERE ledger.used_date < ?1
       AND NOT EXISTS (
           SELECT 1
           FROM iris_webhook_inbox
@@ -10,5 +10,5 @@ WHERE canonical_message_id = ANY (ARRAY(
             AND iris_webhook_inbox.scope = 'chatbotgo' AND iris_webhook_inbox.status IN ('pending', 'processing')
       )
     ORDER BY ledger.used_date, ledger.canonical_message_id
-    LIMIT $2
-))
+    LIMIT ?2
+)

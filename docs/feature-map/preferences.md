@@ -21,7 +21,7 @@ run=$(scripts/verify/chatbotgo-runtime.sh preference)
 cat "$run/step-1/webhook.json" "$run/step-1/replies.jsonl" "$run/preferences.txt" "$run/exit-codes.txt"
 ```
 
-초기 빈 DB에서 42가 끄기를 요청한다. 루트 전송 안내와 별도로 PostgreSQL에서 읽은 유일한 행 `42|f`가 필요하다. 페르소나 조회는 다음과 같다.
+초기 빈 DB에서 42가 끄기를 요청한다. 루트 전송 안내와 별도로 SQLite 상태 DB에서 읽은 유일한 행 `42|0`이 필요하다. 페르소나 조회는 다음과 같다.
 
 ```bash
 scripts/verify/chatbotgo-runtime.sh message '!질문 페르소나' '고를 수 있는 페르소나'

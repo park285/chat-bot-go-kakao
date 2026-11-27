@@ -1,12 +1,9 @@
-WITH selected AS (
+DELETE FROM mention_inbox_items
+WHERE id IN (
     SELECT id
     FROM mention_inbox_items
-    WHERE consumed_at < $1
+    WHERE consumed_at < ?1
       AND state IN ('delivered', 'ignored')
     ORDER BY consumed_at, id
-    LIMIT $2
-    FOR UPDATE SKIP LOCKED
+    LIMIT ?2
 )
-DELETE FROM mention_inbox_items AS item
-USING selected
-WHERE item.id = selected.id;

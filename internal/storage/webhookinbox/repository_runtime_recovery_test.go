@@ -5,8 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
@@ -32,13 +34,11 @@ func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 		t.Fatalf("Claim() items=%d error=%v, want one processing row", len(claimed.Items), claimErr)
 	}
 
-	if _, execErr := db.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		UPDATE iris_webhook_inbox
-		SET created_at = NOW() - INTERVAL '2 seconds',
-		    lease_until = NOW() - INTERVAL '2 seconds'
-		WHERE id = $1`, claimed.Items[0].ID); execErr != nil {
-		t.Fatalf("age abandoned claim: %v", execErr)
-	}
+		SET created_at = ?1,
+		    lease_until = ?1
+		WHERE id = ?2`, msAgo(2*time.Second), claimed.Items[0].ID)
 
 	handler := &recordingHandler{called: make(chan *webhook.Message, 1)}
 	config := testRuntimeConfig()
@@ -67,7 +67,7 @@ func TestRuntimeRedactsCrashedClaimPastQueueAge(t *testing.T) {
 	assertInboxPayloadRedacted(t, db, "stale")
 }
 
-func assertCrashedClaimRedacted(t *testing.T, db *pgxpool.Pool) {
+func assertCrashedClaimRedacted(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
 	var (
@@ -75,7 +75,7 @@ func assertCrashedClaimRedacted(t *testing.T, db *pgxpool.Pool) {
 		rows   int
 	)
 
-	err := db.QueryRow(t.Context(), `
+	err := db.Reader().QueryRowContext(t.Context(), `
  SELECT min(status), count(*) FROM iris_webhook_inbox
  WHERE message_id = 'message:crash-recovery'`).Scan(&status, &rows)
 	if err != nil {
@@ -87,27 +87,8 @@ func assertCrashedClaimRedacted(t *testing.T, db *pgxpool.Pool) {
 	}
 }
 
-func observeInboxSettlement(t *testing.T, db *pgxpool.Pool) func(string) {
+func observeInboxSettlement(t *testing.T, db *statedb.DB) func(string) {
 	t.Helper()
-
-	listener, err := db.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(listener.Release)
-
-	if _, err := listener.Exec(t.Context(), `
- CREATE FUNCTION notify_test_settlement() RETURNS trigger LANGUAGE plpgsql AS $$
- BEGIN
-   PERFORM pg_notify('test_settlement', NEW.message_id);
-   RETURN NEW;
- END $$;
- CREATE TRIGGER notify_test_settlement AFTER UPDATE OF status ON iris_webhook_inbox
- FOR EACH ROW WHEN (NEW.status IN ('completed', 'manual_review')) EXECUTE FUNCTION notify_test_settlement();
- LISTEN test_settlement`); err != nil {
-		t.Fatalf("subscribe to committed inbox settlement: %v", err)
-	}
 
 	return func(messageID string) {
 		t.Helper()
@@ -115,13 +96,27 @@ func observeInboxSettlement(t *testing.T, db *pgxpool.Pool) func(string) {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 
-		note, err := listener.Conn().WaitForNotification(ctx)
-		if err != nil {
-			t.Fatalf("wait for %q settlement: %v", messageID, err)
-		}
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
 
-		if note.Payload != messageID {
-			t.Fatalf("settled message = %q, want %q", note.Payload, messageID)
+		for {
+			var settled bool
+
+			err := db.Reader().QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 FROM iris_webhook_inbox WHERE message_id = ?1 AND status IN ('completed', 'manual_review'))`, messageID).Scan(&settled)
+			if err != nil {
+				t.Fatalf("wait for %q settlement: %v", messageID, err)
+			}
+
+			if settled {
+				return
+			}
+
+			select {
+			case <-ctx.Done():
+				t.Fatalf("wait for %q settlement: %v", messageID, ctx.Err())
+			case <-ticker.C:
+			}
 		}
 	}
 }

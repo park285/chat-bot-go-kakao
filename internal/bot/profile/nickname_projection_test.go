@@ -5,47 +5,29 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func testDB(t *testing.T) *pgxpool.Pool {
+func setupProjectionDB(t *testing.T) *StateNicknameProjectionStore {
 	t.Helper()
 
-	dsn := dbtest.RequireDSN(t)
-	pool := dbtest.NewTempDB(t, dsn, t.Name())
-
-	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
-		t.Fatalf("apply db migrations: %v", err)
-	}
-
-	return pool
+	return NewStateNicknameProjectionStore(statedbtest.Open(t))
 }
 
-func setupProjectionDB(t *testing.T) *PostgresNicknameProjectionStore {
+func seedSyncState(ctx context.Context, t *testing.T, store *StateNicknameProjectionStore, roomID string, asOf, head int64, complete bool, status string, expiresAt time.Time) {
 	t.Helper()
 
-	db := testDB(t)
-
-	return NewPostgresNicknameProjectionStore(db)
-}
-
-func seedSyncState(ctx context.Context, t *testing.T, store *PostgresNicknameProjectionStore, roomID string, asOf, head int64, complete bool, status string, expiresAt time.Time) {
-	t.Helper()
-
-	if _, err := store.db.Exec(ctx,
+	if _, err := store.db.Writer().ExecContext(ctx,
 		`INSERT INTO nickname_projection_sync_state
              (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status)
-         VALUES ($1, $2, $3, $4, now(), $5, $6)
+         VALUES (?1, ?2, ?3, ?4, ?7, ?5, ?6)
          ON CONFLICT (room_id) DO UPDATE SET
              as_of_source_log_id = EXCLUDED.as_of_source_log_id,
              iris_head_source_log_id = EXCLUDED.iris_head_source_log_id,
              complete = EXCLUDED.complete,
              expires_at = EXCLUDED.expires_at,
              status = EXCLUDED.status`,
-		roomID, asOf, head, complete, expiresAt, status,
+		roomID, asOf, head, complete, expiresAt.UnixMilli(), status, time.Now().UnixMilli(),
 	); err != nil {
 		t.Fatalf("seed sync state: %v", err)
 	}
@@ -135,9 +117,9 @@ func TestProjectionWriteThroughPopulatesSyncStateAndEvents(t *testing.T) {
 		status     string
 	)
 
-	if err := store.db.QueryRow(ctx,
+	if err := store.db.Reader().QueryRowContext(ctx,
 		`SELECT as_of_source_log_id, iris_head_source_log_id, complete, status
-         FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
+         FROM nickname_projection_sync_state WHERE room_id = ?1`, roomID,
 	).Scan(&asOf, &head, &complete, &status); err != nil {
 		t.Fatalf("read sync state: %v", err)
 	}
@@ -152,8 +134,8 @@ func TestProjectionWriteThroughPopulatesSyncStateAndEvents(t *testing.T) {
 
 	var eventCount int
 
-	if err := store.db.QueryRow(ctx,
-		`SELECT count(*) FROM nickname_projection_events WHERE room_id = $1`, roomID,
+	if err := store.db.Reader().QueryRowContext(ctx,
+		`SELECT count(*) FROM nickname_projection_events WHERE room_id = ?1`, roomID,
 	).Scan(&eventCount); err != nil {
 		t.Fatalf("count events: %v", err)
 	}
@@ -223,8 +205,8 @@ func TestProjectionAdvanceHeadInvalidatesValidRow(t *testing.T) {
 
 	var complete bool
 
-	if err := store.db.QueryRow(ctx,
-		`SELECT complete FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
+	if err := store.db.Reader().QueryRowContext(ctx,
+		`SELECT complete FROM nickname_projection_sync_state WHERE room_id = ?1`, roomID,
 	).Scan(&complete); err != nil {
 		t.Fatalf("read complete after advance: %v", err)
 	}
@@ -249,8 +231,8 @@ func TestProjectionAdvanceHeadDoesNotSetComplete(t *testing.T) {
 		status   string
 	)
 
-	if err := store.db.QueryRow(ctx,
-		`SELECT complete, status FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
+	if err := store.db.Reader().QueryRowContext(ctx,
+		`SELECT complete, status FROM nickname_projection_sync_state WHERE room_id = ?1`, roomID,
 	).Scan(&complete, &status); err != nil {
 		t.Fatalf("read sync state: %v", err)
 	}

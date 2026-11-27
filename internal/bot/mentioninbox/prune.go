@@ -9,7 +9,7 @@ import (
 )
 
 type PruneLoop struct {
-	repository *PostgresRepository
+	repository *StateRepository
 	retention  time.Duration
 	interval   time.Duration
 	batchSize  int
@@ -17,14 +17,14 @@ type PruneLoop struct {
 }
 
 func NewPruneLoop(
-	repository *PostgresRepository,
+	repository *StateRepository,
 	retention, interval time.Duration,
 	batchSize int,
 	logger *slog.Logger,
 ) (PruneLoop, error) {
 	switch {
-	case repository == nil || repository.pool == nil:
-		return PruneLoop{}, errors.New("mention inbox prune repository requires a postgres pool")
+	case repository == nil || repository.db == nil:
+		return PruneLoop{}, errors.New("mention inbox prune repository requires a state database")
 	case retention <= 0:
 		return PruneLoop{}, fmt.Errorf("mention inbox prune retention must be > 0, got %s", retention)
 	case interval <= 0:

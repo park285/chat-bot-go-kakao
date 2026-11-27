@@ -1,24 +1,25 @@
 package app
 
 import (
+	"errors"
 	"log/slog"
-	"strings"
 	"testing"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func TestPrepareBotInitRequiresDatabaseStorage(t *testing.T) {
+func TestPrepareBotInitRequiresStateOrigin(t *testing.T) {
 	dir := t.TempDir()
 	paths := writeRepoFiles(t, dir)
 	t.Chdir(dir)
 
 	cfg := newBotHTTPTransportConfig(paths)
 
-	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler))
-	if err == nil {
-		t.Fatal("prepareBotInit() error = nil, want database storage failure")
-	}
+	cfg.StateDBPath = statedbtest.Path(t)
 
-	if !strings.Contains(err.Error(), "DATABASE_URL is required for usage and reply outbox storage") {
-		t.Fatalf("prepareBotInit() error = %v, want missing DATABASE_URL guidance", err)
+	_, err := prepareBotInit(t.Context(), cfg, slog.New(slog.DiscardHandler))
+	if !errors.Is(err, statedb.ErrOriginMissing) {
+		t.Fatalf("prepareBotInit() error = %v, want %v", err, statedb.ErrOriginMissing)
 	}
 }

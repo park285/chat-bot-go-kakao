@@ -2,11 +2,11 @@ package usage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 func (r *Repository) CheckSessionReplyAllowed(ctx context.Context, sessionID string) error {
@@ -20,8 +20,8 @@ func (r *Repository) CheckSessionReplyAllowed(ctx context.Context, sessionID str
 
 	var deletionState string
 
-	err := pgxdb.QueryRow(ctx, r.db, loadSessionDeletionStateSQL, sessionID).Scan(&deletionState)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	err := r.db.Reader().QueryRowContext(ctx, loadSessionDeletionStateSQL, sessionID).Scan(&deletionState)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read question reply session deletion: %w", err)
 	}
 
@@ -35,19 +35,15 @@ func (r *Repository) CheckSessionReplyAllowed(ctx context.Context, sessionID str
 	return nil
 }
 
-func guardSessionReplyStage(ctx context.Context, tx pgx.Tx, sessionID string) error {
+func guardSessionReplyStage(ctx context.Context, tx *statedb.Tx, sessionID string) error {
 	if sessionID == "" {
 		return nil
 	}
 
-	if _, err := pgxdb.Exec(ctx, tx, lockSessionSQL, sessionID); err != nil {
-		return fmt.Errorf("lock staged question reply session: %w", err)
-	}
-
 	var deletionState string
 
-	err := pgxdb.QueryRow(ctx, tx, loadSessionDeletionStateSQL, sessionID).Scan(&deletionState)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	err := tx.QueryRowContext(ctx, loadSessionDeletionStateSQL, sessionID).Scan(&deletionState)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read staged question reply session deletion: %w", err)
 	}
 

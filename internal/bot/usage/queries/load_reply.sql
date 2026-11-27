@@ -3,4 +3,4 @@ SELECT canonical_message_id, user_id, room_id, thread_id, thread_scope, client_r
        input_tokens, output_tokens, total_tokens, cached_input_tokens,
        reasoning_output_tokens, model, active_session_id, session_thread_id, reply_kind, state, rich_text
 FROM question_reply_outbox
-WHERE canonical_message_id = $1
+WHERE canonical_message_id = ?1

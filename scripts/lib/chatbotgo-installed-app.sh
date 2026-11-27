@@ -263,7 +263,8 @@ installed_writer_snapshot() {
   [[ $(podman inspect --format '{{.Config.User}}' chatbotgo-bot) == "$CHATBOTGO_UID:$CHATBOTGO_GID" ]]
   while IFS=: read -r source target options; do
     source=${source//'${CHATBOTGO_ROOT}'/$PROTECTED_ROOT}
-    [[ $options == ro,idmap || ( $target == /app/logs && $options == idmap ) ]]
+    source=${source//\/var\/lib\/chat-bot-go-kakao\//$CHATBOTGO_STATE_DIR/}
+    [[ $options == ro,idmap || ( ( $target == /app/logs || $target == /app/state ) && $options == idmap ) ]]
     installed_mount_identity chatbotgo-bot "$target" "$source"
   done < <(sed -n 's/^Volume=//p' "$CHATBOTGO_QUADLET_DIR/chatbotgo-runtime.conf")
 }
@@ -278,7 +279,7 @@ installed_app_health() {
 deploy_chatbotgo_installed_app() (
   attempt="$CHATBOTGO_STATE_DIR/installed-app-$REVISION" stage=preflight activation_started=0
   local old_image old_rev protected_rev old_source old_candidate secret_id network profile profile_hash head old_generation new_generation
-  local started_at changed promoted_digest source post_head receipt
+  local started_at changed promoted_digest source post_head
   local network_id network_interface network_subnet network_gateway writer_gate gate_parent gate_runtime gate_lease gate_created_parent writer_gate_active=0
   local -a protected_credentials=()
   local pending="$CHATBOTGO_STATE_DIR/installed-app.pending" transition="$CHATBOTGO_STATE_DIR/installed-app.transition"
@@ -343,12 +344,7 @@ deploy_chatbotgo_installed_app() (
     sed -n 's|^Volume=\(/[^:]*\):[^:]*:ro,idmap$|\1|p' "$CHATBOTGO_QUADLET_DIR"/chatbotgo-{runtime,migrator}.conf | LC_ALL=C sort -u
   )
   started_at=$(podman inspect --format '{{.State.StartedAt.UTC.Format "2006-01-02T15:04:05.000000000Z"}}' chatbotgo-bot)
-  read_chatbotgo_valkey_receipt
-  receipt=$CUTOVER_RECEIPT
-  chatbotgo_cutover_receipt_matches "$receipt" || {
-    echo '[chatbotgo-redeploy] 설치 전환에는 일치하는 완료 영수증이 필요합니다.' >&2
-    return 1
-  }
+  require_chatbotgo_state_db
   if [[ ! $started_at =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{9}Z$ || $started_at == 0001-01-01T00:00:00.000000000Z ]]; then
     echo '[chatbotgo-redeploy] installed-app requires a valid UTC container start timestamp' >&2
     return 1
@@ -421,8 +417,8 @@ deploy_chatbotgo_installed_app() (
   require_chatbotgo_writer_absent
   [[ $(clean_git_source_revision "$ROOT_DIR" 'candidate app') == "$REVISION" ]]
   require_chatbotgo_writer_absent
-  require_chatbotgo_cutover_receipt
-  installed_app_stage cutover-receipt-verified
+  require_chatbotgo_state_db
+  installed_app_stage state-db-verified
   stage=publishing-image
   installed_app_stage "$stage"
   mv -T -- "$attempt/promoted.env" "$CHATBOTGO_STATE_FILE"

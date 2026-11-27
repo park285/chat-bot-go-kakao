@@ -9,7 +9,7 @@ import (
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestNilReceiverBehavior(t *testing.T) {
@@ -224,7 +224,7 @@ func assertStoreAppliedExchangeMembership(t *testing.T, store *Store, sid, idemp
 
 	var got bool
 
-	err := store.pool.QueryRow(t.Context(), "SELECT EXISTS(SELECT FROM session_context_items WHERE session_id=$1 AND part='applied_exchanges' AND item_key=$2)", sid, idempotencyKey).Scan(&got)
+	err := store.db.Reader().QueryRowContext(t.Context(), "SELECT EXISTS(SELECT 1 FROM session_context_items WHERE session_id=?1 AND part='applied_exchanges' AND item_key=?2)", sid, idempotencyKey).Scan(&got)
 	if err != nil {
 		t.Fatalf("Sismember(%q) error = %v", idempotencyKey, err)
 	}
@@ -281,7 +281,7 @@ func TestResetClearsOnlyMatchingSession(t *testing.T) {
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 
-	store := NewStore(migrateddb.New(t), time.Minute)
+	store := NewStore(statedbtest.Open(t), time.Minute)
 
 	t.Cleanup(func() {
 		//nolint:usetesting // Cleanup은 t.Context가 취소된 뒤 실행되므로 독립된 bounded context가 필요하다.
@@ -303,10 +303,7 @@ func newTestStore(t *testing.T) *Store {
 func seedStoreOwner(t *testing.T, store *Store, sid, room, user string) {
 	t.Helper()
 
-	_, err := store.pool.Exec(t.Context(), "INSERT INTO session_metadata(session_id,room_id,user_id,seq) SELECT $1,$2,$3,coalesce(max(seq),0)+1 FROM session_metadata WHERE room_id=$2 AND user_id=$3 ON CONFLICT(session_id) DO NOTHING", sid, room, user)
-	if err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, store.db, "INSERT INTO session_metadata(session_id,room_id,user_id,seq,created_at,updated_at) SELECT ?1,?2,?3,coalesce(max(seq),0)+1,0,0 FROM session_metadata WHERE room_id=?2 AND user_id=?3 ON CONFLICT(session_id) DO NOTHING", sid, room, user)
 }
 
 type allowMemoryV2Guard struct{}

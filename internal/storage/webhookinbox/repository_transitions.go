@@ -7,15 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgstore"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/park285/shared-go/sqlite/sqlitestore"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 const decodeFailureDetail = "webhook inbox payload decode failed"
 
 func (r *Repository) MarkSucceeded(ctx context.Context, item Item) (Transition, error) {
-	if err := r.transition(ctx, item, new(""), false, func(core *pgstore.Store) error { return core.Complete(ctx, item.claim(), "") }); err != nil {
+	if err := r.transition(ctx, item, new(""), false, func(core *sqlitestore.Store) error { return core.Complete(ctx, item.claim(), "") }); err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item succeeded: %w", err)
 	}
 
@@ -37,7 +37,7 @@ func (r *Repository) MarkRetry(
 		return Transition{Kind: TransitionDead, DeadReason: reason}, nil
 	}
 
-	if err := r.transition(ctx, item, new(truncateInboxError(detail)), true, func(core *pgstore.Store) error { return core.ReleaseInboxAt(ctx, item.claim(), availableAt) }); err != nil {
+	if err := r.transition(ctx, item, new(truncateInboxError(detail)), true, func(core *sqlitestore.Store) error { return core.ReleaseInboxAt(ctx, item.claim(), availableAt) }); err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item retryable: %w", err)
 	}
 
@@ -45,7 +45,7 @@ func (r *Repository) MarkRetry(
 }
 
 func (r *Repository) MarkUnattempted(ctx context.Context, item Item, availableAt time.Time) (Transition, error) {
-	if err := r.transition(ctx, item, nil, false, func(core *pgstore.Store) error { return core.DeferInboxUntil(ctx, item.claim(), availableAt) }); err != nil {
+	if err := r.transition(ctx, item, nil, false, func(core *sqlitestore.Store) error { return core.DeferInboxUntil(ctx, item.claim(), availableAt) }); err != nil {
 		return failedTransition(err), fmt.Errorf("release webhook inbox item without attempt: %w", err)
 	}
 
@@ -53,8 +53,15 @@ func (r *Repository) MarkUnattempted(ctx context.Context, item Item, availableAt
 }
 
 func (r *Repository) MarkStaleClaim(ctx context.Context, item Item) (Transition, error) {
-	result, err := r.reconcileInbox(ctx, true, 0, lockStaleClaimSQL,
-		r.coreOptions.Scope, item.ID, item.MessageID, item.ClaimToken)
+	if !r.available() {
+		return failedTransition(errRepositoryUnavailable), errRepositoryUnavailable
+	}
+
+	scope := r.store.Options().Scope
+
+	result, err := r.reconcileInbox(ctx, true, 0, selectStaleClaimSQL, func(int64) []any {
+		return []any{scope, item.ID, item.MessageID, item.ClaimToken, time.Now().UnixMilli()}
+	})
 	if err != nil {
 		return failedTransition(err), fmt.Errorf("mark webhook inbox item stale: %w", err)
 	}
@@ -83,11 +90,11 @@ func (r *Repository) markDead(ctx context.Context, item Item, detail string) err
 		reason = "max attempts exhausted"
 	}
 
-	return r.transition(ctx, item, new(detail), false, func(core *pgstore.Store) error { return core.ManualReviewInbox(ctx, item.claim(), reason) })
+	return r.transition(ctx, item, new(detail), false, func(core *sqlitestore.Store) error { return core.ManualReviewInbox(ctx, item.claim(), reason) })
 }
 
-func (r *Repository) transition(ctx context.Context, item Item, detail *string, retryScheduled bool, apply func(*pgstore.Store) error) error {
-	return r.inTransaction(ctx, func(tx pgx.Tx, core *pgstore.Store) error {
+func (r *Repository) transition(ctx context.Context, item Item, detail *string, retryScheduled bool, apply func(*sqlitestore.Store) error) error {
+	return r.inTransaction(ctx, func(tx *statedb.Tx, core *sqlitestore.Store) error {
 		if err := apply(core); err != nil {
 			return err
 		}
@@ -96,17 +103,27 @@ func (r *Repository) transition(ctx context.Context, item Item, detail *string, 
 	})
 }
 
-func updateInboxMetadata(ctx context.Context, tx pgx.Tx, ids []int64, detail *string, retryScheduled bool) error {
+func updateInboxMetadata(ctx context.Context, tx *statedb.Tx, ids []int64, detail *string, retryScheduled bool) error {
 	if len(ids) == 0 {
 		return nil
 	}
 
-	tag, err := pgxdb.Exec(ctx, tx, updateRetryErrorsSQL, ids, detail, retryScheduled)
+	encoded, err := statedb.JSONList(ids)
 	if err != nil {
 		return fmt.Errorf("update inbox metadata: %w", err)
 	}
 
-	if tag.RowsAffected() != int64(len(ids)) {
+	result, err := tx.ExecContext(ctx, updateRetryErrorsSQL, encoded, detail, retryScheduled)
+	if err != nil {
+		return fmt.Errorf("update inbox metadata: %w", err)
+	}
+
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count updated inbox metadata: %w", err)
+	}
+
+	if updated != int64(len(ids)) {
 		return errors.New("webhook inbox metadata missing for transition")
 	}
 

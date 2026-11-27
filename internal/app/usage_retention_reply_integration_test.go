@@ -4,21 +4,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestPruneBeforeBoundsAIUsageLedgerAndKeepsCurrentUsageIntegration(t *testing.T) {
-	db := newUsageRetentionTestPool(t)
+	db := newUsageRetentionTestDB(t)
 
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO ai_usage_ledger (canonical_message_id, user_id, used_date, token_count, state)
-		VALUES ('message:1', 'user-1', DATE '2026-07-19', 12, 'delivered'),
-		       ('old:1', 'user-1', DATE '2026-07-01', 1, 'delivered'),
-		       ('old:2', 'user-1', DATE '2026-07-02', 1, 'delivered')`); err != nil {
-		t.Fatalf("insert usage ledger: %v", err)
-	}
+	statedbtest.Exec(t, db, `
+		INSERT INTO ai_usage_ledger (canonical_message_id, user_id, used_date, token_count, state, created_at)
+		VALUES ('message:1', 'user-1', '2026-07-19', 12, 'delivered', 0),
+		       ('old:1', 'user-1', '2026-07-01', 1, 'delivered', 0),
+		       ('old:2', 'user-1', '2026-07-02', 1, 'delivered', 0)`)
 
 	deleted, err := newUsageRetention(db).PruneBefore(t.Context(), time.Date(2026, time.July, 10, 0, 0, 0, 0, time.UTC), 1)
 	if err != nil {
@@ -31,8 +29,8 @@ func TestPruneBeforeBoundsAIUsageLedgerAndKeepsCurrentUsageIntegration(t *testin
 
 	var current int64
 
-	if err := db.QueryRow(t.Context(), `SELECT COALESCE(SUM(token_count), 0) FROM ai_usage_ledger
-		WHERE user_id = 'user-1' AND used_date = DATE '2026-07-19' AND state = 'delivered'`).Scan(&current); err != nil || current != 12 {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT COALESCE(SUM(token_count), 0) FROM ai_usage_ledger
+		WHERE user_id = 'user-1' AND used_date = '2026-07-19' AND state = 'delivered'`).Scan(&current); err != nil || current != 12 {
 		t.Fatalf("current daily usage after prune = %d, %v", current, err)
 	}
 
@@ -42,16 +40,14 @@ func TestPruneBeforeBoundsAIUsageLedgerAndKeepsCurrentUsageIntegration(t *testin
 }
 
 func TestPruneBeforeRemovesAgedBlockedReplyAndKeepsThreadBindingIntegration(t *testing.T) {
-	db := newUsageRetentionTestPool(t)
+	db := newUsageRetentionTestDB(t)
 	repository := usage.NewRepository(db)
 
 	sessionID := newTestSessionID(t)
-	if _, err := db.Exec(t.Context(), `
-		INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq)
-		VALUES ($1, 'room-1', 'user-1', 'session-thread-original', 1)
-	`, sessionID); err != nil {
-		t.Fatalf("insert managed session metadata: %v", err)
-	}
+	statedbtest.Exec(t, db, `
+		INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq, created_at, updated_at)
+		VALUES (?1, 'room-1', 'user-1', 'session-thread-original', 1, 0, 0)
+	`, sessionID)
 
 	first := usage.StagedReply{
 		CanonicalMessageID: "message:stage-1", UserID: "user-1", RoomID: "room-1",
@@ -90,7 +86,7 @@ func TestPruneBeforeRemovesAgedBlockedReplyAndKeepsThreadBindingIntegration(t *t
 }
 
 func TestPruneBeforeRemovesAgedFinalizedNoticeIntegration(t *testing.T) {
-	db := newUsageRetentionTestPool(t)
+	db := newUsageRetentionTestDB(t)
 	repository := usage.NewRepository(db)
 	notice := usage.StagedReply{
 		CanonicalMessageID: "message:notice-first", UserID: "notice-user", RoomID: "notice-room",
@@ -122,7 +118,7 @@ func TestPruneBeforeRemovesAgedFinalizedNoticeIntegration(t *testing.T) {
 }
 
 func TestPruneBeforeReportsFullOutboxBatchIntegration(t *testing.T) {
-	db := newUsageRetentionTestPool(t)
+	db := newUsageRetentionTestDB(t)
 	old := time.Now().UTC().Add(-60 * 24 * time.Hour)
 
 	insertRetentionOutbox(t, db, "message:outbox-old-1", retentionStateFinalized, old)
@@ -143,7 +139,7 @@ func TestPruneBeforeReportsFullOutboxBatchIntegration(t *testing.T) {
 }
 
 func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *testing.T) {
-	db := newUsageRetentionTestPool(t)
+	db := newUsageRetentionTestDB(t)
 	repository := usage.NewRepository(db)
 
 	terminalID := insertRetentionSession(t, db)
@@ -169,9 +165,7 @@ func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *tes
 		t.Fatalf("stage live reply: %v", err)
 	}
 
-	if _, err := db.Exec(t.Context(), `UPDATE question_reply_outbox SET created_at = now() - interval '60 days' WHERE canonical_message_id = $1`, live.CanonicalMessageID); err != nil {
-		t.Fatalf("age live reply: %v", err)
-	}
+	statedbtest.Exec(t, db, `UPDATE question_reply_outbox SET created_at = ?2 WHERE canonical_message_id = ?1`, live.CanonicalMessageID, sixtyDaysAgoMS())
 
 	insertRetentionInbox(t, db, live.CanonicalMessageID, "retry", time.Now().UTC().Add(-60*24*time.Hour))
 
@@ -189,7 +183,7 @@ func TestPruneBeforeKeepsActiveRetryReplyAndBoundsTerminalRowsIntegration(t *tes
 }
 
 func TestPruneBeforeKeepsDeletionTombstoneUntilMetadataIsDeletedIntegration(t *testing.T) {
-	db := newUsageRetentionTestPool(t)
+	db := newUsageRetentionTestDB(t)
 
 	sessionID := insertRetentionSession(t, db)
 
@@ -216,9 +210,7 @@ func TestPruneBeforeKeepsDeletionTombstoneUntilMetadataIsDeletedIntegration(t *t
 
 	ageDeletionTombstone(t, db, sessionID)
 
-	if _, err := db.Exec(t.Context(), `DELETE FROM session_metadata WHERE session_id = $1`, sessionID); err != nil {
-		t.Fatalf("delete session metadata: %v", err)
-	}
+	statedbtest.Exec(t, db, `DELETE FROM session_metadata WHERE session_id = ?1`, sessionID)
 
 	if _, err := retention.PruneBefore(t.Context(), time.Now().Add(-30*24*time.Hour), 10); err != nil {
 		t.Fatalf("PruneBefore() after metadata deletion error = %v", err)
@@ -246,43 +238,43 @@ func retentionSessionReply(messageID, sessionID string) usage.StagedReply {
 	}
 }
 
-func ageReplyTerminalAt(t *testing.T, db *pgxpool.Pool, messageID string) {
-	t.Helper()
-
-	if _, err := db.Exec(t.Context(), `UPDATE question_reply_outbox SET terminal_at = now() - interval '60 days' WHERE canonical_message_id = $1`, messageID); err != nil {
-		t.Fatalf("age terminal reply %q: %v", messageID, err)
-	}
+func sixtyDaysAgoMS() int64 {
+	return time.Now().Add(-60 * 24 * time.Hour).UnixMilli()
 }
 
-func ageDeletionTombstone(t *testing.T, db *pgxpool.Pool, sessionID string) {
+func ageReplyTerminalAt(t *testing.T, db *statedb.DB, messageID string) {
 	t.Helper()
 
-	if _, err := db.Exec(t.Context(), `UPDATE session_deletion_tombstones SET deleted_at = now() - interval '60 days' WHERE session_id = $1`, sessionID); err != nil {
-		t.Fatalf("age deletion tombstone: %v", err)
-	}
+	statedbtest.Exec(t, db, `UPDATE question_reply_outbox SET terminal_at = ?2 WHERE canonical_message_id = ?1`, messageID, sixtyDaysAgoMS())
 }
 
-func deletionTombstoneCount(t *testing.T, db *pgxpool.Pool, sessionID string) int {
+func ageDeletionTombstone(t *testing.T, db *statedb.DB, sessionID string) {
+	t.Helper()
+
+	statedbtest.Exec(t, db, `UPDATE session_deletion_tombstones SET deleted_at = ?2 WHERE session_id = ?1`, sessionID, sixtyDaysAgoMS())
+}
+
+func deletionTombstoneCount(t *testing.T, db *statedb.DB, sessionID string) int {
 	t.Helper()
 
 	var tombstones int
 
-	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM session_deletion_tombstones WHERE session_id = $1`, sessionID).Scan(&tombstones); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM session_deletion_tombstones WHERE session_id = ?1`, sessionID).Scan(&tombstones); err != nil {
 		t.Fatalf("count deletion tombstones: %v", err)
 	}
 
 	return tombstones
 }
 
-func assertDurableThreadBinding(t *testing.T, db *pgxpool.Pool, staged usage.StagedReply) {
+func assertDurableThreadBinding(t *testing.T, db *statedb.DB, staged usage.StagedReply) {
 	t.Helper()
 
 	var boundSessionID, bindingKind string
 
-	if err := db.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT session_id, binding_kind
 		FROM session_thread_bindings
-		WHERE room_id = $1 AND user_id = $2 AND thread_id = $3
+		WHERE room_id = ?1 AND user_id = ?2 AND thread_id = ?3
 	`, staged.RoomID, staged.UserID, staged.ThreadID).Scan(&boundSessionID, &bindingKind); err != nil {
 		t.Fatalf("read durable thread binding: %v", err)
 	}

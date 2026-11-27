@@ -7,13 +7,13 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/parse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/migrateddb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestPinCommandsPreserveContextWhenTransactionFails(t *testing.T) {
-	pool := migrateddb.New(t)
-	catalog := session.NewPGSessionCatalog(pool, time.Hour)
-	repo := session.NewPGMetadataRepo(pool)
+	db := statedbtest.Open(t)
+	catalog := session.NewStateSessionCatalog(db, time.Hour)
+	repo := session.NewStateMetadataRepo(db)
 
 	sid, idErr := session.NewSessionID()
 	if idErr != nil {
@@ -24,9 +24,7 @@ func TestPinCommandsPreserveContextWhenTransactionFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := pool.Exec(t.Context(), `INSERT INTO session_context_parts(session_id,part,body,expires_at) VALUES ($1,'state','{}',now() + interval '5 minutes')`, sid); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `INSERT INTO session_context_parts(session_id,part,body,expires_at) VALUES (?1,'state','{}',?2)`, sid, time.Now().Add(5*time.Minute).UnixMilli())
 
 	reply := &collectingReplier{}
 	svc := newPartialServiceForTest(partialServiceForTest{catalog: catalog, metadataRepo: repo, userLocker: &fakeLocker{}, irisClient: reply, messages: phase5TestMessages(t), sessionMaxPinned: 1})
@@ -36,9 +34,8 @@ func TestPinCommandsPreserveContextWhenTransactionFails(t *testing.T) {
 	controller.HandleSessionPinCommand(t.Context(), meta, command)
 	assertSingleReply(t, reply.messages, "pinned 1")
 
-	if _, err := pool.Exec(t.Context(), `ALTER TABLE session_context_parts ADD CONSTRAINT test_pin_persistence CHECK (expires_at IS NULL)`); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `CREATE TRIGGER test_pin_persistence BEFORE UPDATE OF expires_at ON session_context_parts WHEN NEW.expires_at IS NOT NULL
+BEGIN SELECT RAISE(ABORT, 'test pin persistence'); END`)
 
 	reply.messages = nil
 
@@ -52,13 +49,11 @@ func TestPinCommandsPreserveContextWhenTransactionFails(t *testing.T) {
 
 	var persistent bool
 
-	if err := pool.QueryRow(t.Context(), `SELECT expires_at IS NULL FROM session_context_parts WHERE session_id=$1`, sid).Scan(&persistent); err != nil || !persistent {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT expires_at IS NULL FROM session_context_parts WHERE session_id=?1`, sid).Scan(&persistent); err != nil || !persistent {
 		t.Fatalf("failed unpin changed retention: %v, %v", persistent, err)
 	}
 
-	if _, err := pool.Exec(t.Context(), `ALTER TABLE session_context_parts DROP CONSTRAINT test_pin_persistence`); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `DROP TRIGGER test_pin_persistence`)
 
 	reply.messages = nil
 
@@ -70,7 +65,7 @@ func TestPinCommandsPreserveContextWhenTransactionFails(t *testing.T) {
 		t.Fatalf("retried unpin did not commit metadata: %v, %v", md, idErr)
 	}
 
-	if err := pool.QueryRow(t.Context(), `SELECT expires_at > now() FROM session_context_parts WHERE session_id=$1`, sid).Scan(&persistent); err != nil || !persistent {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT expires_at > ?2 FROM session_context_parts WHERE session_id=?1`, sid, time.Now().UnixMilli()).Scan(&persistent); err != nil || !persistent {
 		t.Fatalf("retried unpin did not restore expiry: %v, %v", persistent, err)
 	}
 }

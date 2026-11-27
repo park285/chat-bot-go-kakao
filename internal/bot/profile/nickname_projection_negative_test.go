@@ -5,15 +5,16 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
-func countNegativeQueries(ctx context.Context, t *testing.T, store *PostgresNicknameProjectionStore, roomID string) int {
+func countNegativeQueries(ctx context.Context, t *testing.T, store *StateNicknameProjectionStore, roomID string) int {
 	t.Helper()
 
 	var n int
 
-	if err := store.db.QueryRow(ctx,
-		`SELECT count(*) FROM nickname_projection_negative_queries WHERE room_id = $1`,
+	if err := store.db.Reader().QueryRowContext(ctx,
+		`SELECT count(*) FROM nickname_projection_negative_queries WHERE room_id = ?1`,
 		roomID,
 	).Scan(&n); err != nil {
 		t.Fatalf("count negative queries: %v", err)
@@ -101,10 +102,10 @@ func TestNegativeMarkersPhysicallyPurgeExpired(t *testing.T) {
 
 	const roomID = "room-negative-purge"
 
-	if _, err := store.db.Exec(ctx,
+	if _, err := store.db.Writer().ExecContext(ctx,
 		`INSERT INTO nickname_projection_negative_queries (room_id, query, expires_at)
-         VALUES ($1, $2, now() - interval '1 second')`,
-		roomID, "만료닉",
+         VALUES (?1, ?2, ?3)`,
+		roomID, "만료닉", time.Now().Add(-time.Second).UnixMilli(),
 	); err != nil {
 		t.Fatalf("seed expired negative marker: %v", err)
 	}
@@ -120,8 +121,8 @@ func TestNegativeMarkersPhysicallyPurgeExpired(t *testing.T) {
 
 	var lingering int
 
-	if err := store.db.QueryRow(ctx,
-		`SELECT count(*) FROM nickname_projection_negative_queries WHERE room_id = $1 AND query = $2`,
+	if err := store.db.Reader().QueryRowContext(ctx,
+		`SELECT count(*) FROM nickname_projection_negative_queries WHERE room_id = ?1 AND query = ?2`,
 		roomID, "만료닉",
 	).Scan(&lingering); err != nil {
 		t.Fatalf("count expired marker: %v", err)
@@ -245,8 +246,8 @@ func TestNegativeMarkerStaleAfterHeadAdvanceIsNotHonored(t *testing.T) {
 		t.Fatalf("NegativeLookup at observed head hit=%v err=%v, want true", hit, err)
 	}
 
-	if _, err := store.db.Exec(ctx,
-		`UPDATE nickname_projection_sync_state SET iris_head_source_log_id = 200 WHERE room_id = $1`,
+	if _, err := store.db.Writer().ExecContext(ctx,
+		`UPDATE nickname_projection_sync_state SET iris_head_source_log_id = 200 WHERE room_id = ?1`,
 		roomID,
 	); err != nil {
 		t.Fatalf("bump head past observed_head without deleting the marker: %v", err)
@@ -263,10 +264,10 @@ func TestNegativeMarkerExpires(t *testing.T) {
 
 	const roomID = "room-negative-expiry"
 
-	if _, err := store.db.Exec(ctx,
+	if _, err := store.db.Writer().ExecContext(ctx,
 		`INSERT INTO nickname_projection_negative_queries (room_id, query, expires_at)
-         VALUES ($1, $2, now() - interval '1 second')`,
-		roomID, "만료닉",
+         VALUES (?1, ?2, ?3)`,
+		roomID, "만료닉", time.Now().Add(-time.Second).UnixMilli(),
 	); err != nil {
 		t.Fatalf("seed expired negative marker: %v", err)
 	}

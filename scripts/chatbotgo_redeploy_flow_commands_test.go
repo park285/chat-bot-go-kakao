@@ -258,18 +258,25 @@ case "$1" in
   run)
     [[ $* == *"--pull=never"* && $* == *"--network $(printf '%064d' 6)"* && $* == *"--security-opt label=level:s0:c902,c903"* ]]
     [[ $* == *"sha256:$FAKE_BOT_ID"* ]]
+    state_dir=
+    for arg in "$@"; do [[ $arg != *:/app/state:idmap ]] || state_dir=${arg%%:*}; done
     case "${*: -1}" in
-      --target-id=11111111-1111-4111-8111-111111111111)
-        [[ $* == *"--entrypoint /app/chat-bot sha256:$FAKE_BOT_ID --fresh-install --target-id="* && $* == *"--user $CHATBOTGO_UID:$CHATBOTGO_GID "* ]]
+      --fresh-install|-target-id=11111111-1111-4111-8111-111111111111)
+        [[ $* == *"--user $CHATBOTGO_UID:$CHATBOTGO_GID "* && -d $state_dir && $* == *"--env STATE_DB_PATH=/app/state/chatbotgo-state.db "* ]]
         [[ $* != *"target=DATABASE_MIGRATION_URL"* && $* != *"--secret "* && -e $s/runtime-proof && -e $s/bot-masked && ! -e $s/bot-active ]]
-        [[ $(<"$s/cutover-receipt") == pending_fresh ]]
-        printf 'import --fresh-install\n' >>"$s/events"
+        if [[ ${*: -1} == --fresh-install ]]; then
+          [[ $* == *"--entrypoint /app/chat-bot sha256:$FAKE_BOT_ID --fresh-install" && $(<"$s/cutover-receipt") == pending_fresh ]]
+          printf 'import --fresh-install\n' >>"$s/events"
+        else
+          [[ $* == *"--entrypoint /app/chat-bot sha256:$FAKE_BOT_ID import-postgres -target-id="* && $(<"$s/cutover-receipt") =~ ^(fresh|imported:[0-9a-f]{40})$ ]]
+          printf 'import --import-postgres\n' >>"$s/events"
+        fi
         case "${FAKE_IMPORT_RESULT:-ok}" in
           failed) exit 1 ;;
           missing-receipt) exit 0 ;;
-          unknown) printf 'fresh\n' >"$s/cutover-receipt"; exit 125 ;;
-          ok) printf 'fresh\n' >"$s/cutover-receipt" ;;
-          writer-returned) printf 'fresh\n' >"$s/cutover-receipt"; touch "$s/bot-active" ;;
+          unknown) : >"$state_dir/chatbotgo-state.db"; exit 125 ;;
+          ok) : >"$state_dir/chatbotgo-state.db" ;;
+          writer-returned) : >"$state_dir/chatbotgo-state.db"; touch "$s/bot-active" ;;
           *) exit 95 ;;
         esac ;;
       --verify)

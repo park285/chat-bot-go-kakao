@@ -72,7 +72,7 @@ func TestAppendExchangeSerializesConcurrentAppendsForSameSession(t *testing.T) {
 
 	for i := range appenders {
 		wg.Go(func() {
-			err := appendExchangeForRepoTest(t, NewRepository(repo.pool, nil, 0), sid, memtypes.RequestUsage{}, fmt.Sprintf("질문-%02d", i), fmt.Sprintf("답변-%02d", i))
+			err := appendExchangeForRepoTest(t, NewRepository(repo.db, nil, 0), sid, memtypes.RequestUsage{}, fmt.Sprintf("질문-%02d", i), fmt.Sprintf("답변-%02d", i))
 			errCh <- err
 		})
 	}

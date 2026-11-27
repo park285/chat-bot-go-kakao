@@ -19,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/v6/iris"
 	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/quic-go/quic-go/http3"
@@ -27,8 +26,7 @@ import (
 
 	"github.com/kapu/chat-bot-go-kakao/internal/admin"
 	"github.com/kapu/chat-bot-go-kakao/internal/ai"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/valkeytest"
 )
@@ -179,7 +177,6 @@ func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) 
 
 	cache := valkeytest.NewExclusiveDBClient(t, liveE2EValkeyDB)
 
-	pool, databaseURL := newLiveDatabase(t)
 	configDir := filepath.Join("..", "..", "configs")
 
 	irisBaseURL, irisCAFile := startLiveIrisH3Stub(t, liveIrisHandler(t, replyCh))
@@ -219,11 +216,7 @@ func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) 
 	cfg.IrisWebhookToken = "webhook-secret"
 	cfg.IrisBotToken = "bot-secret"
 
-	cfg.DatabaseURL = databaseURL
-	cfg.DatabaseMaxOpenConns = 4
-	cfg.DatabaseQuotaMaxOpenConns = 4
-	cfg.DatabaseConnMaxLifetime = time.Hour
-	cfg.DatabaseConnMaxIdleTime = time.Minute
+	cfg.StateDBPath = statedbtest.Path(t)
 	cfg.WebhookEnqueueTimeout = 100 * time.Millisecond
 	cfg.WebhookDedupTimeout = 100 * time.Millisecond
 	cfg.HTTPReadHeaderTimeout = 5 * time.Second
@@ -232,7 +225,7 @@ func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) 
 	cfg.GuardCacheSize = 1000
 	cfg.GuardCacheTTL = time.Hour
 
-	initializeFreshTestDatabase(t, pool, cfg)
+	initializeFreshTestDatabase(t, cfg)
 
 	app, err := New(t.Context(), cfg)
 	if err != nil {
@@ -240,22 +233,6 @@ func newLiveIntegrationApp(t *testing.T, replyCh chan<- testutil.IrisReplyWire) 
 	}
 
 	return app, cache
-}
-
-func newLiveDatabase(t *testing.T) (*pgxpool.Pool, string) {
-	t.Helper()
-
-	databaseURL := os.Getenv(dbtest.DSNEnv)
-	if databaseURL == "" {
-		t.Fatal("TEST_DATABASE_URL must target a dedicated disposable PostgreSQL server")
-	}
-
-	migratePool, liveDatabaseURL := dbtest.NewTempDBWithDSN(t, databaseURL, t.Name())
-	if err := dbmigrate.Apply(t.Context(), migratePool, migratePool.Config().ConnConfig.User); err != nil {
-		t.Fatalf("dbmigrate.Apply() error = %v", err)
-	}
-
-	return migratePool, liveDatabaseURL
 }
 
 func liveIrisHandler(t *testing.T, replyCh chan<- testutil.IrisReplyWire) http.Handler {

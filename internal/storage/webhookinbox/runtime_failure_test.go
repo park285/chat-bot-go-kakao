@@ -130,7 +130,7 @@ func TestRuntimeReportedFailuresCountAfterSettlement(t *testing.T) {
 					var err error
 
 					if settlement == "claim-lost" {
-						_, err = db.Exec(ctx, `UPDATE iris_webhook_inbox
+						_, err = db.Writer().ExecContext(ctx, `UPDATE iris_webhook_inbox
 							SET claim_token='ffffffff-ffff-ffff-ffff-ffffffffffff'
 							WHERE message_id='message:reported-failure'`)
 					}

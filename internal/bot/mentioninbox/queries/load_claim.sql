@@ -6,8 +6,8 @@ SELECT id,
        reply_thread_scope,
        returned_at,
        state,
-       COALESCE(markdown_body, ''),
-       COALESCE(body_sha256, ''),
+       coalesce(markdown_body, ''),
+       coalesce(body_sha256, ''),
        remaining_count,
        attempts,
        first_attempt_at,
@@ -17,4 +17,4 @@ SELECT id,
        updated_at,
        rich_text
 FROM mention_digest_claims
-WHERE id = $1;
+WHERE id = ?1

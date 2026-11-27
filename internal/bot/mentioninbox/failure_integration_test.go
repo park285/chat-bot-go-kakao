@@ -1,27 +1,26 @@
 package mentioninbox_test
 
 import (
+	"database/sql"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
-func TestPostgresRepositoryDeliveryAttemptLimitReleasesActiveClaimAndAllowsNextReturn(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+func TestStateRepositoryDeliveryAttemptLimitReleasesActiveClaimAndAllowsNextReturn(t *testing.T) {
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
 	}, nil)
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture-a", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return-a", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture-a", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, db, recorder, returnWebhook("return-a", "200", "9001"), returnedAt)
 
 	claim, _ := prepareStoredClaim(t, repository)
 
@@ -33,23 +32,23 @@ func TestPostgresRepositoryDeliveryAttemptLimitReleasesActiveClaimAndAllowsNextR
 	}
 
 	failClaimIdempotently(t, repository, claim.ID, failedAt.Add(2*time.Minute))
-	assertFailedClaimState(t, pool, claim.ID, failedAt)
-	assertClaimAttempts(t, pool, claim.ID, mentioninbox.MaxDeliveryAttempts)
-	assertClaimAttemptTimes(t, pool, claim.ID, returnedAt.Add(time.Minute), failedAt)
+	assertFailedClaimState(t, db, claim.ID, failedAt)
+	assertClaimAttempts(t, db, claim.ID, mentioninbox.MaxDeliveryAttempts)
+	assertClaimAttemptTimes(t, db, claim.ID, returnedAt.Add(time.Minute), failedAt)
 	assertNoActiveClaim(t, repository)
 
 	secondMentionAt := failedAt.Add(time.Minute)
 	secondReturnAt := failedAt.Add(20 * time.Minute)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture-b", "1", "101", "8001", "민수", "9001"), secondMentionAt)
-	applyAdmission(t, pool, recorder, returnWebhook("return-b", "201", "9001"), secondReturnAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture-b", "1", "101", "8001", "민수", "9001"), secondMentionAt)
+	applyAdmission(t, db, recorder, returnWebhook("return-b", "201", "9001"), secondReturnAt)
 
 	assertNextActiveClaim(t, repository, claim.ID)
 }
 
 func recordFailureSequence(
 	t *testing.T,
-	repository *mentioninbox.PostgresRepository,
+	repository *mentioninbox.StateRepository,
 	claimID string,
 	returnedAt time.Time,
 ) time.Time {
@@ -79,18 +78,18 @@ func recordFailureSequence(
 	return failedAt
 }
 
-func TestPostgresRepositoryRecordSendFailureSerializesConcurrentCarriers(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+func TestStateRepositoryRecordSendFailureSerializesConcurrentCarriers(t *testing.T) {
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
 	}, nil)
 	metrics := &resolveMetricsRecorder{}
-	repository := mentioninbox.NewPostgresRepository(pool, metrics)
+	repository := mentioninbox.NewStateRepository(db, metrics)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture-c", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return-c", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture-c", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, db, recorder, returnWebhook("return-c", "200", "9001"), returnedAt)
 
 	claim, _ := prepareStoredClaim(t, repository)
 
@@ -113,7 +112,7 @@ func TestPostgresRepositoryRecordSendFailureSerializesConcurrentCarriers(t *test
 	wait.Wait()
 
 	assertConcurrentSendFailureResults(t, results, errs)
-	assertClaimAttempts(t, pool, claim.ID, mentioninbox.MaxDeliveryAttempts)
+	assertClaimAttempts(t, db, claim.ID, mentioninbox.MaxDeliveryAttempts)
 	assertNoActiveClaim(t, repository)
 
 	if got := metrics.permanentResolves(); got != 1 {
@@ -177,12 +176,12 @@ func (recorder *resolveMetricsRecorder) permanentResolves() int {
 	return recorder.resolves[mentioninbox.ResolutionPermanentFailure]
 }
 
-func assertClaimAttempts(t *testing.T, pool *pgxpool.Pool, claimID string, want int) {
+func assertClaimAttempts(t *testing.T, db *statedb.DB, claimID string, want int) {
 	t.Helper()
 
 	var attempts int
 
-	if err := pool.QueryRow(t.Context(), "SELECT attempts FROM mention_digest_claims WHERE id = $1", claimID).Scan(&attempts); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT attempts FROM mention_digest_claims WHERE id = ?1", claimID).Scan(&attempts); err != nil {
 		t.Fatalf("load claim attempts: %v", err)
 	}
 
@@ -191,22 +190,21 @@ func assertClaimAttempts(t *testing.T, pool *pgxpool.Pool, claimID string, want 
 	}
 }
 
-func assertClaimAttemptTimes(t *testing.T, pool *pgxpool.Pool, claimID string, wantFirst, wantLast time.Time) {
+func assertClaimAttemptTimes(t *testing.T, db *statedb.DB, claimID string, wantFirst, wantLast time.Time) {
 	t.Helper()
 
-	var firstAttemptAt, lastAttemptAt time.Time
+	var firstAttemptAt, lastAttemptAt int64
 
-	if err := pool.QueryRow(
-		t.Context(),
-		"SELECT first_attempt_at, last_attempt_at FROM mention_digest_claims WHERE id = $1",
+	if err := db.Reader().QueryRowContext(t.Context(),
+		"SELECT first_attempt_at, last_attempt_at FROM mention_digest_claims WHERE id = ?1",
 		claimID,
 	).Scan(&firstAttemptAt, &lastAttemptAt); err != nil {
 		t.Fatalf("load claim attempt times: %v", err)
 	}
 
-	if !firstAttemptAt.Equal(wantFirst) || !lastAttemptAt.Equal(wantLast) {
+	if firstAttemptAt != wantFirst.UnixMilli() || lastAttemptAt != wantLast.UnixMilli() {
 		t.Fatalf(
-			"claim attempt times = first %s last %s, want %s/%s",
+			"claim attempt times = first %d last %d, want %s/%s",
 			firstAttemptAt,
 			lastAttemptAt,
 			wantFirst,
@@ -215,17 +213,17 @@ func assertClaimAttemptTimes(t *testing.T, pool *pgxpool.Pool, claimID string, w
 	}
 }
 
-func TestPostgresRepositoryFailClaimTransitionsReadyClaim(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+func TestStateRepositoryFailClaimTransitionsReadyClaim(t *testing.T) {
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
 	}, nil)
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, db, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	claim, _ := prepareStoredClaim(t, repository)
 	failedAt := returnedAt.Add(time.Minute)
@@ -234,21 +232,21 @@ func TestPostgresRepositoryFailClaimTransitionsReadyClaim(t *testing.T) {
 		t.Fatalf("FailClaim(ready) error = %v", err)
 	}
 
-	assertFailedClaimState(t, pool, claim.ID, failedAt)
+	assertFailedClaimState(t, db, claim.ID, failedAt)
 	assertNoActiveClaim(t, repository)
 }
 
-func TestPostgresRepositoryFailClaimSupportsPreparingClaimWithoutBody(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+func TestStateRepositoryFailClaimSupportsPreparingClaimWithoutBody(t *testing.T) {
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
 	}, nil)
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, db, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
 	claim, ok, err := repository.LoadActiveClaim(t.Context(), "1", "9001")
 	if err != nil || !ok || claim.State != mentioninbox.ClaimStatePreparing {
@@ -261,14 +259,14 @@ func TestPostgresRepositoryFailClaimSupportsPreparingClaimWithoutBody(t *testing
 
 	var (
 		state        string
-		markdownBody pgtype.Text
-		bodySHA256   pgtype.Text
+		markdownBody sql.NullString
+		bodySHA256   sql.NullString
 	)
 
-	if err := pool.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT state, markdown_body, body_sha256
 		FROM mention_digest_claims
-		WHERE id = $1`, claim.ID).Scan(&state, &markdownBody, &bodySHA256); err != nil {
+		WHERE id = ?1`, claim.ID).Scan(&state, &markdownBody, &bodySHA256); err != nil {
 		t.Fatalf("load failed preparing claim: %v", err)
 	}
 
@@ -279,7 +277,7 @@ func TestPostgresRepositoryFailClaimSupportsPreparingClaimWithoutBody(t *testing
 
 func failClaimIdempotently(
 	t *testing.T,
-	repository *mentioninbox.PostgresRepository,
+	repository *mentioninbox.StateRepository,
 	claimID string,
 	failedAt time.Time,
 ) {
@@ -294,37 +292,37 @@ func failClaimIdempotently(
 	}
 }
 
-func assertFailedClaimState(t *testing.T, pool *pgxpool.Pool, claimID string, failedAt time.Time) {
+func assertFailedClaimState(t *testing.T, db *statedb.DB, claimID string, failedAt time.Time) {
 	t.Helper()
 
 	var (
 		claimState  string
-		completedAt time.Time
+		completedAt int64
 		itemState   string
-		itemClaimID pgtype.Text
+		itemClaimID sql.NullString
 		reason      string
-		consumedAt  time.Time
+		consumedAt  int64
 	)
 
-	if err := pool.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT state, completed_at
 		FROM mention_digest_claims
-		WHERE id = $1`, claimID).Scan(&claimState, &completedAt); err != nil {
+		WHERE id = ?1`, claimID).Scan(&claimState, &completedAt); err != nil {
 		t.Fatalf("load failed claim: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT state, claim_id, resolution_reason, consumed_at
 		FROM mention_inbox_items
 		WHERE source_message_id = '100'`).Scan(&itemState, &itemClaimID, &reason, &consumedAt); err != nil {
 		t.Fatalf("load permanently resolved item: %v", err)
 	}
 
-	if claimState != mentioninbox.ClaimStateFailed || !completedAt.Equal(failedAt) {
+	if claimState != mentioninbox.ClaimStateFailed || completedAt != failedAt.UnixMilli() {
 		t.Fatalf("failed claim state/time = %q/%v, want failed/%v", claimState, completedAt, failedAt)
 	}
 
-	if itemState != mentioninbox.ItemStateIgnored || itemClaimID.Valid || reason != mentioninbox.ResolutionPermanentFailure || !consumedAt.Equal(failedAt) {
+	if itemState != mentioninbox.ItemStateIgnored || itemClaimID.Valid || reason != mentioninbox.ResolutionPermanentFailure || consumedAt != failedAt.UnixMilli() {
 		t.Fatalf(
 			"failed item = state %q claim %v reason %q consumed %v",
 			itemState,
@@ -335,7 +333,7 @@ func assertFailedClaimState(t *testing.T, pool *pgxpool.Pool, claimID string, fa
 	}
 }
 
-func assertNoActiveClaim(t *testing.T, repository *mentioninbox.PostgresRepository) {
+func assertNoActiveClaim(t *testing.T, repository *mentioninbox.StateRepository) {
 	t.Helper()
 
 	active, found, err := repository.LoadActiveClaim(t.Context(), "1", "9001")
@@ -344,7 +342,7 @@ func assertNoActiveClaim(t *testing.T, repository *mentioninbox.PostgresReposito
 	}
 }
 
-func assertNextActiveClaim(t *testing.T, repository *mentioninbox.PostgresRepository, previousClaimID string) {
+func assertNextActiveClaim(t *testing.T, repository *mentioninbox.StateRepository, previousClaimID string) {
 	t.Helper()
 
 	nextClaim, found, err := repository.LoadActiveClaim(t.Context(), "1", "9001")

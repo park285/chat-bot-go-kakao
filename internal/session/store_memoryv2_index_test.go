@@ -20,7 +20,7 @@ func TestAppendIndexesSessionUnderOwner(t *testing.T) {
 
 	var indexed string
 
-	err := store.pool.QueryRow(t.Context(), "SELECT session_id FROM session_catalog_index WHERE room_id=$1 AND user_id=$2", "room-1", "user-1").Scan(&indexed)
+	err := store.db.Reader().QueryRowContext(t.Context(), "SELECT session_id FROM session_catalog_index WHERE room_id=?1 AND user_id=?2", "room-1", "user-1").Scan(&indexed)
 
 	if err != nil || indexed != sessionID {
 		t.Fatalf("index = %s, error = %v", indexed, err)

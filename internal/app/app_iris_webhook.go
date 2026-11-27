@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v6/webhook"
-	"github.com/park285/shared-go/postgres/pgstore"
+	"github.com/park285/shared-go/sqlite/sqlitestore"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 )
 
-type webhookReplayStore struct{ *pgstore.Store }
+type webhookReplayStore struct{ *sqlitestore.Store }
 
 func replayDigest(raw string) string {
 	sum := sha256.Sum256([]byte(raw))

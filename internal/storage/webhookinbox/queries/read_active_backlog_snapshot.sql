@@ -1,4 +1,4 @@
-SELECT COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at))), 0)
+SELECT coalesce((?1 - min(created_at)) / 1000.0, 0)
 FROM iris_webhook_inbox
 WHERE scope = 'chatbotgo'
   AND status = 'pending'

@@ -8,34 +8,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/sessioncmd"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testing.T) {
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
+func TestQuestionChatLogRootsIsolateAndReplayThroughStateDBIntegration(t *testing.T) {
+	db := statedbtest.Open(t)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, db, db.Config().ConnConfig.User); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	pool, err := pgxpool.New(ctx, tempDSN)
-	if err != nil {
-		t.Fatalf("pgxpool.New() error = %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	repo := session.NewPGMetadataRepo(pool)
-	catalog := &continuityCatalog{PGSessionCatalog: session.NewPGSessionCatalog(pool, time.Hour), createdSessionIDs: make([]string, 3)}
+	repo := session.NewStateMetadataRepo(db)
+	catalog := &continuityCatalog{StateSessionCatalog: session.NewStateSessionCatalog(db, time.Hour), createdSessionIDs: make([]string, 3)}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: repo}}
 
 	for i, threadID := range []string{questionRootA, "root-b", questionRootA} {
@@ -61,7 +48,7 @@ func TestQuestionChatLogRootsIsolateAndReplayThroughPostgresIntegration(t *testi
 	assertQuestionLoadedThreadBoundary(t, controller, repo, catalog)
 }
 
-func assertQuestionLoadedThreadBoundary(t *testing.T, controller sessioncmd.Controller, repo *session.PGMetadataRepo, catalog *continuityCatalog) {
+func assertQuestionLoadedThreadBoundary(t *testing.T, controller sessioncmd.Controller, repo *session.StateMetadataRepo, catalog *continuityCatalog) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -93,22 +80,11 @@ func assertQuestionLoadedThreadBoundary(t *testing.T, controller sessioncmd.Cont
 	}
 }
 
-func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPostgresIntegration(t *testing.T) {
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
+func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughStateDBIntegration(t *testing.T) {
+	db := statedbtest.Open(t)
 	ctx := t.Context()
 
-	if err := dbmigrate.Apply(ctx, db, db.Config().ConnConfig.User); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	pool, poolErr := pgxpool.New(ctx, tempDSN)
-	if poolErr != nil {
-		t.Fatalf("pgxpool.New() error = %v", poolErr)
-	}
-
-	t.Cleanup(pool.Close)
-
-	metadataRepo := session.NewPGMetadataRepo(pool)
+	metadataRepo := session.NewStateMetadataRepo(db)
 
 	const (
 		roomID  = "room-open-continuity"
@@ -120,7 +96,7 @@ func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPos
 
 	seedContinuitySessions(t, metadataRepo, roomID, userID, rootID, otherID, threadT)
 
-	catalog := &continuityCatalog{PGSessionCatalog: session.NewPGSessionCatalog(pool, time.Hour), activeSessionID: otherID}
+	catalog := &continuityCatalog{StateSessionCatalog: session.NewStateSessionCatalog(db, time.Hour), activeSessionID: otherID}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: metadataRepo}}
 	q1 := legacyContinuityQ1(roomID, userID, otherID, threadT)
 
@@ -148,7 +124,7 @@ func TestOpenChatChatLogGraftCannotRebindExactThreadAndQ2RestoresOwnerThroughPos
 
 func seedContinuitySessions(
 	t *testing.T,
-	repo *session.PGMetadataRepo,
+	repo *session.StateMetadataRepo,
 	roomID string,
 	userID string,
 	rootID string,
@@ -219,20 +195,8 @@ func resolveContinuityQ2(
 	}
 }
 
-func TestRootOpenedReplyThreadFollowUpReusesSessionThroughPostgresIntegration(t *testing.T) {
-	db, tempDSN := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-	ctx := t.Context()
-
-	if err := dbmigrate.Apply(ctx, db, db.Config().ConnConfig.User); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-
-	pool, poolErr := pgxpool.New(ctx, tempDSN)
-	if poolErr != nil {
-		t.Fatalf("pgxpool.New() error = %v", poolErr)
-	}
-
-	t.Cleanup(pool.Close)
+func TestRootOpenedReplyThreadFollowUpReusesSessionThroughStateDBIntegration(t *testing.T) {
+	db := statedbtest.Open(t)
 
 	const (
 		roomID      = "room-root-opened"
@@ -242,10 +206,10 @@ func TestRootOpenedReplyThreadFollowUpReusesSessionThroughPostgresIntegration(t 
 		replyThread = "thread-opened-from-root"
 	)
 
-	metadataRepo := session.NewPGMetadataRepo(pool)
+	metadataRepo := session.NewStateMetadataRepo(db)
 	seedRootOpenedSession(t, metadataRepo, roomID, userID, rootID, originID)
 
-	catalog := &continuityCatalog{PGSessionCatalog: session.NewPGSessionCatalog(pool, time.Hour), activeSessionID: rootID}
+	catalog := &continuityCatalog{StateSessionCatalog: session.NewStateSessionCatalog(db, time.Hour), activeSessionID: rootID}
 	controller := sessioncmd.Controller{Deps: sessioncmd.Deps{Catalog: catalog, MetadataRepo: metadataRepo}}
 	q1 := legacyRootOpenedQ1(roomID, userID, rootID, originID, replyThread)
 	stageRootOpenedA1(t, db, q1)
@@ -255,7 +219,7 @@ func TestRootOpenedReplyThreadFollowUpReusesSessionThroughPostgresIntegration(t 
 
 func seedRootOpenedSession(
 	t *testing.T,
-	repo *session.PGMetadataRepo,
+	repo *session.StateMetadataRepo,
 	roomID, userID, rootID, originID string,
 ) {
 	t.Helper()
@@ -281,7 +245,7 @@ func legacyRootOpenedQ1(
 	return q1
 }
 
-func stageRootOpenedA1(t *testing.T, db *pgxpool.Pool, q1 *types.MessageContext) {
+func stageRootOpenedA1(t *testing.T, db *statedb.DB, q1 *types.MessageContext) {
 	t.Helper()
 
 	service := &Service{
@@ -299,7 +263,7 @@ func stageRootOpenedA1(t *testing.T, db *pgxpool.Pool, q1 *types.MessageContext)
 
 func assertRootOpenedImplicitBinding(
 	t *testing.T,
-	repo *session.PGMetadataRepo,
+	repo *session.StateMetadataRepo,
 	roomID, userID, replyThread, rootID string,
 ) {
 	t.Helper()
@@ -336,7 +300,7 @@ func resolveRootOpenedQ2(
 }
 
 type continuityCatalog struct {
-	*session.PGSessionCatalog
+	*session.StateSessionCatalog
 
 	activeSessionID   string
 	createdSessionIDs []string

@@ -190,31 +190,6 @@ require_runtime_infra_endpoints() {
   done
 }
 
-chatbotgo_runtime_pool_limit() {
-  local key="$1" default="$2" value
-  value="$(read_env_assignment_from_files "$key" "$CHATBOTGO_BOT_ENV_FILE" || true)"
-  value="$(trim_env_whitespace "$value")"
-  [[ -n "$value" ]] || value="$default"
-  [[ "$value" =~ ^\+?[0-9]+$ ]] || { echo "[chatbotgo-redeploy] invalid runtime pool limit: $key" >&2; return 1; }
-  value="${value#+}"
-  while [[ "${#value}" -gt 1 && "$value" == 0* ]]; do value="${value#0}"; done
-  if [[ "${#value}" -gt 2 ]] || (( 10#$value < 2 || 10#$value > 28 )); then
-    echo "[chatbotgo-redeploy] runtime pool limit exceeds the PostgreSQL budget or lacks its control reserve: $key" >&2
-    return 1
-  fi
-  printf '%s' "$((10#$value))"
-}
-
-require_runtime_pool_budget() {
-  local metadata quota
-  metadata="$(chatbotgo_runtime_pool_limit DATABASE_MAX_OPEN_CONNS 8)" || return 1
-  quota="$(chatbotgo_runtime_pool_limit DATABASE_QUOTA_MAX_OPEN_CONNS 4)" || return 1
-  if (( metadata + quota + 7 >= 37 )); then
-    echo "[chatbotgo-redeploy] runtime pools exhaust the ordinary PostgreSQL connection budget" >&2
-    return 1
-  fi
-}
-
 require_migration_database_endpoint() {
   local migration_url migration_file relative_path host_path
   migration_url="$(read_env_assignment_from_files DATABASE_MIGRATION_URL "$@" || true)"

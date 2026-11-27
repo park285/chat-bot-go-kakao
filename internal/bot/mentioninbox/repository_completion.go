@@ -6,25 +6,27 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
-func (repository *PostgresRepository) CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) (err error) {
-	tx, canonicalClaimID, err := repository.beginClaimTransition(ctx, claimID, "completion")
+func (repository *StateRepository) CompleteClaim(ctx context.Context, claimID string, completedAt time.Time) error {
+	var (
+		itemCount int
+		changed   bool
+	)
+
+	err := repository.claimTransition(ctx, claimID, func(tx *statedb.Tx, canonicalClaimID string) error {
+		var applyErr error
+
+		itemCount, changed, applyErr = completeClaimTransaction(ctx, tx, canonicalClaimID, completedAt.UTC())
+		if applyErr != nil {
+			return fmt.Errorf("apply mention digest completion: %w", applyErr)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("initialize mention digest completion: %w", err)
-	}
-
-	defer pgxdb.RollbackDeferred(ctx, tx, &err)
-
-	itemCount, changed, err := completeClaimTransaction(ctx, tx, canonicalClaimID, completedAt.UTC())
-	if err != nil {
-		return fmt.Errorf("apply mention digest completion: %w", err)
-	}
-
-	if commitErr := tx.Commit(ctx); commitErr != nil {
-		return fmt.Errorf("commit mention digest completion: %w", commitErr)
+		return fmt.Errorf("complete mention digest claim: %w", err)
 	}
 
 	if changed {
@@ -36,13 +38,13 @@ func (repository *PostgresRepository) CompleteClaim(ctx context.Context, claimID
 
 func completeClaimTransaction(
 	ctx context.Context,
-	tx pgx.Tx,
+	tx *statedb.Tx,
 	claimID string,
 	completedAt time.Time,
 ) (int, bool, error) {
-	state, err := lockClaimState(ctx, tx, claimID)
+	state, err := readClaimState(ctx, tx, claimID)
 	if err != nil {
-		return 0, false, fmt.Errorf("lock claim for completion: %w", err)
+		return 0, false, fmt.Errorf("read claim for completion: %w", err)
 	}
 
 	if state == ClaimStateDelivered {
@@ -53,9 +55,9 @@ func completeClaimTransaction(
 		return 0, false, ErrClaimNotReady
 	}
 
-	itemCount, err := lockClaimedItemCount(ctx, tx, claimID)
+	itemCount, err := readClaimedItemCount(ctx, tx, claimID)
 	if err != nil {
-		return 0, false, fmt.Errorf("lock items for completion: %w", err)
+		return 0, false, fmt.Errorf("read items for completion: %w", err)
 	}
 
 	if itemCount == 0 {
@@ -69,25 +71,25 @@ func completeClaimTransaction(
 	return itemCount, true, nil
 }
 
-func completeClaimRows(ctx context.Context, tx pgx.Tx, claimID string, completedAt time.Time, itemCount int) error {
-	itemTag, err := pgxdb.Exec(ctx, tx, completeItemsSQL, claimID, completedAt)
+func completeClaimRows(ctx context.Context, tx *statedb.Tx, claimID string, completedAt time.Time, itemCount int) error {
+	completedItems, err := execCount(ctx, tx, completeItemsSQL, claimID, completedAt.UnixMilli())
 	if err != nil {
 		return fmt.Errorf("complete mention digest claim items: %w", err)
 	}
 
-	if itemTag.RowsAffected() != int64(itemCount) {
+	if completedItems != int64(itemCount) {
 		return errors.Join(
 			ErrPermanentValidation,
-			fmt.Errorf("complete mention digest claim items: updated %d of %d rows", itemTag.RowsAffected(), itemCount),
+			fmt.Errorf("complete mention digest claim items: updated %d of %d rows", completedItems, itemCount),
 		)
 	}
 
-	claimTag, err := pgxdb.Exec(ctx, tx, completeClaimSQL, claimID, completedAt)
+	completedClaims, err := execCount(ctx, tx, completeClaimSQL, claimID, completedAt.UnixMilli())
 	if err != nil {
 		return fmt.Errorf("complete mention digest claim: %w", err)
 	}
 
-	if claimTag.RowsAffected() != 1 {
+	if completedClaims != 1 {
 		return errors.Join(ErrPermanentValidation, errors.New("mention digest claim state changed during completion"))
 	}
 

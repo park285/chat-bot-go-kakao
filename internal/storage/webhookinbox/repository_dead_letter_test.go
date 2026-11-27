@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v6/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T) {
@@ -28,13 +30,9 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 		t.Fatalf("Claim() items=%d error=%v, want 2", len(items.Items), err)
 	}
 
-	if _, execErr := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET lease_until = NOW() - INTERVAL '1 hour'`); execErr != nil {
-		t.Fatalf("age claims: %v", execErr)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET lease_until = ?1`, msAgo(time.Hour))
 
-	if _, execErr := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET attempts = 3 WHERE message_id = 'message:exhausted'`); execErr != nil {
-		t.Fatalf("exhaust attempts: %v", execErr)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET attempts = 3 WHERE message_id = 'message:exhausted'`)
 
 	recovery, err := repo.RecoverExpiredClaims(t.Context(), time.Now(), 3, 1000)
 	if err != nil || recovery != (RecoveryResult{Retried: 1, Dead: 1}) {
@@ -47,7 +45,7 @@ func TestRepositoryRecoverExpiredClaimsDeadLettersExhaustedAttempts(t *testing.T
 
 	var deadID string
 
-	if scanErr := db.QueryRow(t.Context(), `SELECT message_id FROM iris_webhook_inbox WHERE status = 'manual_review'`).Scan(&deadID); scanErr != nil {
+	if scanErr := db.Reader().QueryRowContext(t.Context(), `SELECT message_id FROM iris_webhook_inbox WHERE status = 'manual_review'`).Scan(&deadID); scanErr != nil {
 		t.Fatalf("query dead row: %v", scanErr)
 	}
 
@@ -82,9 +80,7 @@ func TestRepositoryClaimIsolatesUndecodableRow(t *testing.T) {
 
 	const payloadMarker = "MARKER7ROOM7SECRET"
 
-	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET payload = '{"room": "`+payloadMarker+`", "msg": 123}'::jsonb WHERE message_id = 'message:bad-1'`); err != nil {
-		t.Fatalf("corrupt payload: %v", err)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET payload = '{"room": "`+payloadMarker+`", "msg": 123}' WHERE message_id = 'message:bad-1'`)
 
 	items, err := repo.Claim(t.Context(), 10)
 	if err != nil {
@@ -100,7 +96,7 @@ func TestRepositoryClaimIsolatesUndecodableRow(t *testing.T) {
 
 	var lastError string
 
-	if scanErr := db.QueryRow(t.Context(), `SELECT last_error FROM iris_webhook_inbox JOIN chatbot_webhook_inbox_metadata ON inbox_id = id WHERE status = 'manual_review'`).Scan(&lastError); scanErr != nil {
+	if scanErr := db.Reader().QueryRowContext(t.Context(), `SELECT last_error FROM iris_webhook_inbox JOIN chatbot_webhook_inbox_metadata ON inbox_id = id WHERE status = 'manual_review'`).Scan(&lastError); scanErr != nil {
 		t.Fatalf("query dead last_error: %v", scanErr)
 	}
 

@@ -4,4 +4,4 @@ FROM (
     FROM mention_inbox_items
     WHERE state = 'pending'
     LIMIT 10000
-) AS bounded_pending;
+) AS bounded_pending

@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/park285/shared-go/v2/pkg/obsmetrics"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
@@ -54,7 +53,6 @@ type Metrics struct {
 	webSearch                    webSearchMetrics
 	answer                       answerMetrics
 	stackWorkerRegistry          *workercontract.Registry
-	databasePools                [2]*pgxpool.Pool
 	valkey                       valkeyMetrics
 }
 
@@ -290,7 +288,7 @@ func (m *Metrics) Handler() http.Handler {
 			return
 		}
 
-		if !m.writeDatabasePoolMetrics(w) || !m.writeInboxDiagnostics(w) || !m.writeValkeyMetrics(w, time.Now()) {
+		if !m.writeInboxDiagnostics(w) || !m.writeValkeyMetrics(w, time.Now()) {
 			return
 		}
 

@@ -5,39 +5,38 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/artifact"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func newUsageTestPool(t *testing.T) *pgxpool.Pool {
+func newUsageTestDB(t *testing.T) *statedb.DB {
 	t.Helper()
 
-	pool := dbtest.NewTempDB(t, dbtest.RequireDSN(t), t.Name())
+	return statedbtest.Open(t)
+}
 
-	if err := dbmigrate.Apply(t.Context(), pool, pool.Config().ConnConfig.User); err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
+func insertUsageMetadata(t *testing.T, db *statedb.DB, sessionID, roomID, userID, threadID string, seq int) {
+	t.Helper()
 
-	return pool
+	statedbtest.Exec(t, db, `INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq, created_at, updated_at)
+		VALUES (?1, ?2, ?3, ?4, ?5, 0, 0)`, sessionID, roomID, userID, threadID, seq)
 }
 
 func TestRepositoryIdempotencyAndKSTIntegration(t *testing.T) {
-	pool := newUsageTestPool(t)
-	repository := NewRepository(pool)
+	db := newUsageTestDB(t)
+	repository := NewRepository(db)
 
 	repository.now = func() time.Time { return time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC) }
 
 	stageDeliveredUsage(t, repository, "message:1", 12)
 
 	for _, tokens := range []int64{0, -1} {
-		if _, insertErr := pool.Exec(t.Context(), `
-			INSERT INTO ai_usage_ledger (canonical_message_id, user_id, used_date, token_count)
-			VALUES ($1, 'user-1', DATE '2026-07-19', $2)`, "invalid:"+time.Now().String(), tokens); insertErr == nil {
-			t.Fatalf("database accepted token_count %d, want strict-positive constraint failure", tokens)
+		if _, insertErr := db.Writer().ExecContext(t.Context(), `
+			INSERT INTO ai_usage_ledger (canonical_message_id, user_id, used_date, token_count, created_at)
+			VALUES (?1, 'user-1', '2026-07-19', ?2, 0)`, "invalid:"+time.Now().String(), tokens); !statedb.IsConstraint(insertErr) {
+			t.Fatalf("database accepted token_count %d (%v), want strict-positive constraint failure", tokens, insertErr)
 		}
 	}
 
@@ -73,16 +72,11 @@ func stageDeliveredUsage(t *testing.T, repository *Repository, messageID string,
 
 //nolint:gocyclo,wsl_v5,govet,maintidx // 하나의 disposable DB에서 stage부터 cleanup까지 lifecycle을 검증한다.
 func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *testing.T) {
-	pool := newUsageTestPool(t)
+	db := newUsageTestDB(t)
 
-	repository := NewRepository(pool)
+	repository := NewRepository(db)
 	repository.now = func() time.Time { return time.Date(2026, time.July, 18, 15, 0, 0, 0, time.UTC) }
-	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO session_metadata (session_id, room_id, user_id, thread_id, seq)
-		VALUES ('session-original', 'room-1', 'user-1', 'session-thread-original', 1)
-	`); err != nil {
-		t.Fatalf("insert managed session metadata: %v", err)
-	}
+	insertUsageMetadata(t, db, "session-original", "room-1", "user-1", "session-thread-original", 1)
 	first := StagedReply{
 		CanonicalMessageID: "message:stage-1", UserID: "user-1", RoomID: "room-1",
 		ThreadID: "thread-original", ThreadScope: 2, ClientRequestID: "request-exact-1",
@@ -100,7 +94,7 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 		staged.Artifact == nil || string(staged.Artifact.Content) != "exact artifact" {
 		t.Fatalf("staged reply = %#v, want exact first payload", staged)
 	}
-	assertDurableThreadBinding(t, pool, first)
+	assertDurableThreadBinding(t, db, first)
 
 	conflict := first
 	conflict.ReplyText = "different reply"
@@ -166,8 +160,8 @@ func TestRepositoryStagesExactReplyAndFinalizesUsageAtomicallyIntegration(t *tes
 
 //nolint:wsl_v5 // notice의 stage부터 finalization까지 단일 DB lifecycle로 검증한다.
 func TestRepositoryPreservesFirstNoticeKindAndPayloadIntegration(t *testing.T) {
-	pool := newUsageTestPool(t)
-	repository := NewRepository(pool)
+	db := newUsageTestDB(t)
+	repository := NewRepository(db)
 	first := StagedReply{
 		CanonicalMessageID: "message:notice-first", UserID: "notice-user", RoomID: "notice-room",
 		ThreadID: "notice-thread", ThreadScope: 2, ClientRequestID: "notice-request",
@@ -205,20 +199,20 @@ func TestRepositoryPreservesFirstNoticeKindAndPayloadIntegration(t *testing.T) {
 	if err != nil || !found || !loaded.Finalized || loaded.Kind != StagedReplyNotice {
 		t.Fatalf("LoadReply(finalized notice) = %#v, found=%v error=%v", loaded, found, err)
 	}
-	if rows := retentionRowCount(t, pool, "ai_usage_ledger"); rows != 0 {
+	if rows := retentionRowCount(t, db, "ai_usage_ledger"); rows != 0 {
 		t.Fatalf("AI usage rows after notice delivery = %d, want 0", rows)
 	}
 }
 
-func assertDurableThreadBinding(t *testing.T, pool *pgxpool.Pool, staged StagedReply) {
+func assertDurableThreadBinding(t *testing.T, db *statedb.DB, staged StagedReply) {
 	t.Helper()
 
 	var boundSessionID, bindingKind string
 
-	if err := pool.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT session_id, binding_kind
 		FROM session_thread_bindings
-		WHERE room_id = $1 AND user_id = $2 AND thread_id = $3
+		WHERE room_id = ?1 AND user_id = ?2 AND thread_id = ?3
 	`, staged.RoomID, staged.UserID, staged.ThreadID).Scan(&boundSessionID, &bindingKind); err != nil {
 		t.Fatalf("read durable thread binding: %v", err)
 	}
@@ -233,18 +227,16 @@ func assertDurableThreadBinding(t *testing.T, pool *pgxpool.Pool, staged StagedR
 }
 
 func TestRepositoryThreadBindingConflictRollsBackOutboxAndUsageIntegration(t *testing.T) {
-	pool := newUsageTestPool(t)
+	db := newUsageTestDB(t)
 
-	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO session_metadata (session_id, room_id, user_id, seq)
-		VALUES ('session-first', 'room-conflict', 'user-conflict', 1),
-		       ('session-second', 'room-conflict', 'user-conflict', 2)
-	`); err != nil {
-		t.Fatalf("insert managed sessions: %v", err)
-	}
+	insertUsageMetadata(t, db, "session-first", "room-conflict", "user-conflict", "", 1)
+	insertUsageMetadata(t, db, "session-second", "room-conflict", "user-conflict", "", 2)
 
-	if _, err := pool.Exec(t.Context(), `SELECT bind_session_thread($1, $2, $3, $4)`,
-		"room-conflict", "user-conflict", "thread-conflict", "session-first"); err != nil {
+	if err := statedb.Write(t.Context(), db, func(tx *statedb.Tx) error {
+		return session.BindReplyThread(t.Context(), tx, session.ThreadBinding{
+			RoomID: "room-conflict", UserID: "user-conflict", ThreadID: "thread-conflict", SessionID: "session-first",
+		})
+	}); err != nil {
 		t.Fatalf("seed immutable binding: %v", err)
 	}
 
@@ -253,7 +245,7 @@ func TestRepositoryThreadBindingConflictRollsBackOutboxAndUsageIntegration(t *te
 		ThreadID: "thread-conflict", ThreadScope: 2, ClientRequestID: "request-binding-conflict",
 		ActiveSessionID: "session-second", ReplyText: "must roll back", TotalTokens: 11,
 	}
-	if _, err := NewRepository(pool).StageReply(t.Context(), staged); !session.IsThreadBindingPermanentError(err) {
+	if _, err := NewRepository(db).StageReply(t.Context(), staged); !session.IsThreadBindingPermanentError(err) {
 		t.Fatalf("StageReply(conflict) error = %v, want permanent binding failure", err)
 	}
 
@@ -263,9 +255,9 @@ func TestRepositoryThreadBindingConflictRollsBackOutboxAndUsageIntegration(t *te
 	} {
 		var count int
 
-		query := "SELECT count(*) FROM " + table + " WHERE " + keyColumn + " = $1"
+		query := "SELECT count(*) FROM " + table + " WHERE " + keyColumn + " = ?1"
 
-		if err := pool.QueryRow(t.Context(), query, staged.CanonicalMessageID).Scan(&count); err != nil {
+		if err := db.Reader().QueryRowContext(t.Context(), query, staged.CanonicalMessageID).Scan(&count); err != nil {
 			t.Fatalf("count %s rollback rows: %v", table, err)
 		}
 
@@ -275,42 +267,42 @@ func TestRepositoryThreadBindingConflictRollsBackOutboxAndUsageIntegration(t *te
 	}
 }
 
-//nolint:wsl_v5 // EXPLAIN 결과를 한 test에서 수집·검증한다.
 func TestDailyUsageQueryCanUseCoveringIndexIntegration(t *testing.T) {
-	pool := newUsageTestPool(t)
+	db := newUsageTestDB(t)
 
-	conn, err := pool.Acquire(t.Context())
-	if err != nil {
-		t.Fatalf("acquire EXPLAIN connection: %v", err)
-	}
-	defer conn.Release()
-	if _, execErr := conn.Exec(t.Context(), "SET enable_seqscan = off"); execErr != nil {
-		t.Fatalf("disable seqscan: %v", execErr)
-	}
-	rows, err := conn.Query(t.Context(), "EXPLAIN "+getSQL.SQL(), "user-1", time.Date(2026, time.July, 18, 0, 0, 0, 0, time.UTC))
+	rows, err := db.Reader().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+getSQL, "user-1", "2026-07-18")
 	if err != nil {
 		t.Fatalf("EXPLAIN daily usage: %v", err)
 	}
 	defer rows.Close()
+
 	var plan strings.Builder
+
 	for rows.Next() {
-		var line string
-		if err := rows.Scan(&line); err != nil {
+		var (
+			id, parent, unused int
+			detail             string
+		)
+
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
 			t.Fatalf("scan EXPLAIN: %v", err)
 		}
-		plan.WriteString(line)
+
+		plan.WriteString(detail)
 	}
+
 	if err := rows.Err(); err != nil {
 		t.Fatalf("read EXPLAIN: %v", err)
 	}
-	if !strings.Contains(plan.String(), "idx_ai_usage_ledger_user_date") {
+
+	if !strings.Contains(plan.String(), "COVERING INDEX idx_ai_usage_ledger_user_date") {
 		t.Fatalf("daily usage plan = %q, want covering index", plan.String())
 	}
 }
 
 func TestRepositoryPreservesReplyFormatAcrossRestaging(t *testing.T) {
-	pool := newUsageTestPool(t)
-	repository := NewRepository(pool)
+	db := newUsageTestDB(t)
+	repository := NewRepository(db)
 
 	for _, richText := range []bool{false, true} {
 		t.Run(map[bool]string{false: "legacy", true: "richtext"}[richText], func(t *testing.T) {
@@ -336,7 +328,7 @@ func TestRepositoryPreservesReplyFormatAcrossRestaging(t *testing.T) {
 				t.Fatalf("restage changed original wire payload: %#v, %v", winner, err)
 			}
 
-			loaded, found, err := NewRepository(pool).LoadReply(t.Context(), first.CanonicalMessageID)
+			loaded, found, err := NewRepository(db).LoadReply(t.Context(), first.CanonicalMessageID)
 			if err != nil || !found || loaded.RichText != richText || loaded.ReplyText != first.ReplyText || loaded.ClientRequestID != first.ClientRequestID {
 				t.Fatalf("reload changed original wire payload: %#v, %t, %v", loaded, found, err)
 			}
@@ -345,20 +337,18 @@ func TestRepositoryPreservesReplyFormatAcrossRestaging(t *testing.T) {
 }
 
 func TestDeliveryFinalizationFailsClosedWithoutUsageReservationIntegration(t *testing.T) {
-	db := newUsageTestPool(t)
+	db := newUsageTestDB(t)
 
 	const messageID = "missing-usage-reservation"
 
-	if _, err := db.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		INSERT INTO question_reply_outbox (
 			canonical_message_id, user_id, room_id, thread_id, thread_scope,
 			client_request_id, reply_text, storage_text, input_tokens, output_tokens,
-			total_tokens, cached_input_tokens, reasoning_output_tokens, model, state
-		) VALUES ($1, 'retention-user', 'retention-room', '', 0, $2, 'exact reply',
-			'exact storage', 1, 1, 2, 0, 0, 'retention-model', 'staged')`,
-		messageID, "request:"+messageID); err != nil {
-		t.Fatalf("insert outbox %q: %v", messageID, err)
-	}
+			total_tokens, cached_input_tokens, reasoning_output_tokens, model, state, created_at
+		) VALUES (?1, 'retention-user', 'retention-room', '', 0, ?2, 'exact reply',
+			'exact storage', 1, 1, 2, 0, 0, 'retention-model', 'staged', 0)`,
+		messageID, "request:"+messageID)
 
 	repository := NewRepository(db)
 	err := repository.MarkReplyDelivered(t.Context(), messageID)
@@ -374,7 +364,7 @@ func TestDeliveryFinalizationFailsClosedWithoutUsageReservationIntegration(t *te
 }
 
 func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testing.T) {
-	db := newUsageTestPool(t)
+	db := newUsageTestDB(t)
 	repository := NewRepository(db)
 	staged := StagedReply{
 		CanonicalMessageID: "zero-usage-reply", UserID: "zero-user", RoomID: "zero-room",
@@ -415,14 +405,14 @@ func TestZeroUsageReplyDeliveryAndFinalizationWithoutLedgerIntegration(t *testin
 	}
 }
 
-func retentionRowCount(t *testing.T, db *pgxpool.Pool, table string) int {
+func retentionRowCount(t *testing.T, db *statedb.DB, table string) int {
 	t.Helper()
 
 	query := "SELECT count(*) FROM " + table
 
 	var count int
 
-	if err := db.QueryRow(t.Context(), query).Scan(&count); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), query).Scan(&count); err != nil {
 		t.Fatalf("count %s rows: %v", table, err)
 	}
 

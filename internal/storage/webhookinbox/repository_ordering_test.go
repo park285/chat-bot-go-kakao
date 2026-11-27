@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/park285/iris-client-go/v6/webhook"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -165,7 +167,7 @@ func TestRepositoryOrderingPartitionCanonicalDigest(t *testing.T) {
 
 	var stored string
 
-	if err := db.QueryRow(t.Context(), `SELECT ordering_key FROM iris_webhook_inbox WHERE message_id = 'message:digest'`).Scan(&stored); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), `SELECT ordering_key FROM iris_webhook_inbox WHERE message_id = 'message:digest'`).Scan(&stored); err != nil {
 		t.Fatalf("query ordering_partition: %v", err)
 	}
 
@@ -280,13 +282,11 @@ func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
 		t.Fatalf("Claim() items=%d error=%v, want only the partition head", len(head.Items), headErr)
 	}
 
-	if _, execErr := db.Exec(t.Context(), `
+	statedbtest.Exec(t, db, `
 		UPDATE iris_webhook_inbox
-		SET created_at = NOW() - INTERVAL '2 seconds',
-		    lease_until = NOW() - INTERVAL '2 seconds'
-		WHERE id = $1`, head.Items[0].ID); execErr != nil {
-		t.Fatalf("age abandoned claim: %v", execErr)
-	}
+		SET created_at = ?1,
+		    lease_until = ?1
+		WHERE id = ?2`, msAgo(2*time.Second), head.Items[0].ID)
 
 	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second), 1000); sweepErr != nil {
 		t.Fatalf("MarkStaleBefore() error = %v", sweepErr)

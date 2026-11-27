@@ -4,10 +4,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
 	"github.com/park285/shared-go/v2/pkg/workercontract"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
+
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -51,7 +53,7 @@ func TestRuntimeDrawRestartPastQueueAge(t *testing.T) {
 	}
 }
 
-func seedDrawRestartScenario(t *testing.T, state string) (*Repository, *pgxpool.Pool, Item) {
+func seedDrawRestartScenario(t *testing.T, state string) (*Repository, *statedb.DB, Item) {
 	t.Helper()
 
 	repo, db := newTestRepositoryWithPolicy(t, InboxPolicy{Lease: 1920 * time.Second, TerminalRetention: 8 * 24 * time.Hour})
@@ -67,18 +69,11 @@ func seedDrawRestartScenario(t *testing.T, state string) (*Repository, *pgxpool.
 	}
 
 	item := claimed.Items[0]
-	if _, err := db.Exec(t.Context(), `UPDATE iris_webhook_inbox SET
-		created_at=now()-interval '1921 seconds', updated_at=now()-interval '1921 seconds',
-		lease_until=now()-interval '1 second' WHERE id=$1`, item.ID); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `UPDATE iris_webhook_inbox SET
+		created_at=?1, updated_at=?1,
+		lease_until=?2 WHERE id=?3`, msAgo(1921*time.Second), msAgo(time.Second), item.ID)
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO draw_operations
-		(message_id,room_id,user_id,session_id,thread_id,thread_scope,quota_date,charged,remaining,state,claim_token,claim_expires_at,terminal_at)
-		VALUES ($1,'room','user','session','',0,current_date,true,0,$2,'draw-token',now()-interval '1 second',
-		CASE WHEN $2 IN ('reserved','provider_started') THEN NULL ELSE now() END)`, item.MessageID, state); err != nil {
-		t.Fatal(err)
-	}
+	insertTestDraw(t, db, item.MessageID, state, true, 0)
 
 	used := 1
 
@@ -86,10 +81,8 @@ func seedDrawRestartScenario(t *testing.T, state string) (*Repository, *pgxpool.
 		used = 0
 	}
 
-	if _, err := db.Exec(t.Context(), `INSERT INTO image_quota_usage(user_id,used_date,usage_count)
-		SELECT user_id,quota_date,$2 FROM draw_operations WHERE message_id=$1`, item.MessageID, used); err != nil {
-		t.Fatal(err)
-	}
+	statedbtest.Exec(t, db, `INSERT INTO image_quota_usage(user_id,used_date,usage_count)
+		SELECT user_id,quota_date,?2 FROM draw_operations WHERE message_id=?1`, item.MessageID, used)
 
 	return repo, db, item
 }
@@ -119,15 +112,15 @@ type drawRestartSettlement struct {
 	used      int
 }
 
-func readDrawRestartSettlement(t *testing.T, db *pgxpool.Pool, id int64) drawRestartSettlement {
+func readDrawRestartSettlement(t *testing.T, db *statedb.DB, id int64) drawRestartSettlement {
 	t.Helper()
 
 	var settlement drawRestartSettlement
 
-	err := db.QueryRow(t.Context(), `SELECT i.status,i.payload::text,d.state,q.usage_count
+	err := db.Reader().QueryRowContext(t.Context(), `SELECT i.status,i.payload,d.state,q.usage_count
 			FROM iris_webhook_inbox i JOIN draw_operations d USING(message_id)
 			JOIN image_quota_usage q ON q.user_id=d.user_id AND q.used_date=d.quota_date
-			WHERE i.id=$1`, id).Scan(&settlement.status, &settlement.payload, &settlement.drawState, &settlement.used)
+			WHERE i.id=?1`, id).Scan(&settlement.status, &settlement.payload, &settlement.drawState, &settlement.used)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +188,7 @@ func TestRuntimeUnknownCanonicalAttemptTotals(t *testing.T) {
 
 			var status string
 
-			if queryErr := db.QueryRow(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE id=$1`, item.ID).Scan(&status); queryErr != nil {
+			if queryErr := db.Reader().QueryRowContext(t.Context(), `SELECT status FROM iris_webhook_inbox WHERE id=?1`, item.ID).Scan(&status); queryErr != nil {
 				t.Fatal(queryErr)
 			}
 

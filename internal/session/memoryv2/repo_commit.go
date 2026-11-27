@@ -2,15 +2,15 @@ package memoryv2
 
 import (
 	"context"
+	"database/sql"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 var (
@@ -25,11 +25,11 @@ func (r *Repository) CommitCompaction(ctx context.Context, p CommitParams) error
 		return errRecentTooShort
 	}
 
-	return r.mutate(ctx, p.SID, func(tx pgx.Tx) error {
+	return r.mutate(ctx, p.SID, func(tx *statedb.Tx) error {
 		var owner bool
 
-		if err := pgxdb.QueryRow(ctx, tx, commitCompactionSQL, p.SID).Scan(&owner); err != nil {
-			return err
+		if err := tx.QueryRowContext(ctx, commitCompactionSQL, p.SID).Scan(&owner); err != nil {
+			return fmt.Errorf("check compaction owner: %w", err)
 		}
 
 		if !owner {
@@ -44,20 +44,20 @@ func (r *Repository) CommitCompaction(ctx context.Context, p CommitParams) error
 	})
 }
 
-func verifyCompactionPrefix(ctx context.Context, tx pgx.Tx, p *CommitParams) error {
+func verifyCompactionPrefix(ctx context.Context, tx *statedb.Tx, p *CommitParams) error {
 	var (
 		first, last string
 		from, to    int64
 	)
 
-	err := pgxdb.QueryRow(ctx, tx, verifyCompactionPrefixSQL, p.SID, p.BatchTurns-1).Scan(&from, &first, &to, &last)
+	err := tx.QueryRowContext(ctx, verifyCompactionPrefixSQL, p.SID, p.BatchTurns-1).Scan(&from, &first, &to, &last)
 
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return errRecentTooShort
 	}
 
 	if err != nil {
-		return err
+		return fmt.Errorf("read compaction prefix: %w", err)
 	}
 
 	if first != p.ExpectedFirstRawJSON || from != p.FromTurnID {
@@ -71,7 +71,7 @@ func verifyCompactionPrefix(ctx context.Context, tx pgx.Tx, p *CommitParams) err
 	return nil
 }
 
-func (r *Repository) applyCompaction(ctx context.Context, tx pgx.Tx, p *CommitParams) error {
+func (r *Repository) applyCompaction(ctx context.Context, tx *statedb.Tx, p *CommitParams) error {
 	var meta memtypes.StateMeta
 
 	if _, err := readMeta(ctx, tx, p.SID, "meta", &meta, true); err != nil {
@@ -120,20 +120,20 @@ func (r *Repository) applyCompaction(ctx context.Context, tx pgx.Tx, p *CommitPa
 		return err
 	}
 
-	if _, err := pgxdb.Exec(ctx, tx, deleteCompactedItemsSQL, p.SID, p.ToTurnID); err != nil {
-		return err
+	if _, err := tx.ExecContext(ctx, deleteCompactedItemsSQL, p.SID, p.ToTurnID); err != nil {
+		return fmt.Errorf("delete compacted items: %w", err)
 	}
 
 	if recent.RecentTurnsExact == 0 {
-		if _, err := pgxdb.Exec(ctx, tx, deleteCompactedPartsSQL, p.SID); err != nil {
-			return err
+		if _, err := tx.ExecContext(ctx, deleteCompactedPartsSQL, p.SID); err != nil {
+			return fmt.Errorf("delete compacted parts: %w", err)
 		}
 	}
 
 	return refreshExpiry(ctx, tx, p.SID, p.TTLSeconds)
 }
 
-func saveSegment(ctx context.Context, tx pgx.Tx, p *CommitParams) error {
+func saveSegment(ctx context.Context, tx *statedb.Tx, p *CommitParams) error {
 	if err := savePart(ctx, tx, p.SID, "segments", ""); err != nil {
 		return err
 	}
@@ -145,11 +145,14 @@ func saveSegment(ctx context.Context, tx pgx.Tx, p *CommitParams) error {
 		return errUnsupportedSessionMemorySnapshot
 	}
 
-	if _, err = pgxdb.Exec(ctx, tx, insertSegmentSQL, p.SID, "v:"+strconv.FormatInt(p.NextSummaryVersion, 10), p.NextSummaryVersion, string(raw)); err != nil {
-		return err
+	if _, err = tx.ExecContext(ctx, insertSegmentSQL, p.SID, "v:"+strconv.FormatInt(p.NextSummaryVersion, 10), p.NextSummaryVersion, string(raw)); err != nil {
+		return fmt.Errorf("insert summary segment: %w", err)
 	}
 
-	_, err = pgxdb.Exec(ctx, tx, trimSegmentsSQL, p.SID, p.SegmentsMaxLen)
+	_, err = tx.ExecContext(ctx, trimSegmentsSQL, p.SID, p.SegmentsMaxLen)
+	if err != nil {
+		return fmt.Errorf("trim summary segments: %w", err)
+	}
 
-	return err
+	return nil
 }

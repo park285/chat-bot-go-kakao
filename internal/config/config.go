@@ -133,11 +133,8 @@ type AIUsageConfig struct {
 }
 
 type DatabaseConfig struct {
-	DatabaseURL               string
-	DatabaseMaxOpenConns      int
-	DatabaseQuotaMaxOpenConns int
-	DatabaseConnMaxLifetime   time.Duration
-	DatabaseConnMaxIdleTime   time.Duration
+	StateDBPath string
+	DatabaseURL string
 }
 
 type ValkeyConfig struct {

@@ -1,2 +1,2 @@
-DELETE FROM public.chatbot_admin_audit WHERE id <=
-(SELECT id FROM public.chatbot_admin_audit ORDER BY id DESC OFFSET $1 LIMIT 1)
+DELETE FROM chatbot_admin_audit WHERE id <=
+(SELECT id FROM chatbot_admin_audit ORDER BY id DESC LIMIT 1 OFFSET ?1)

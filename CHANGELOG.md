@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **상태 저장소 PostgreSQL → SQLite 전환:** bot의 영속 상태 전체(웹훅 inbox·nonce, 세션·thread binding, 답변 outbox·사용량 원장, 이미지 quota·draw 원장, 멘션 inbox, 감사·제재, 분석, 사용자 설정)를 `STATE_DB_PATH`의 SQLite 파일 하나(운영 `/var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`)로 옮겼습니다. 상태 파일의 flock이 PostgreSQL writer lease를 대신하고, bot runtime은 PostgreSQL에 연결하지 않습니다. 기동하려면 SQLite `chatbot_state_origin` 영수증이 필요합니다. 첫 전환은 `chatbotgo-redeploy.sh --import-postgres`(`chat-bot import-postgres -target-id`), 새 호스트는 `--fresh-install`입니다. `import-postgres -rehearse`는 bot을 멈추지 않고 임시 SQLite에서 같은 이관을 실행한 뒤 롤백합니다. 이관은 PostgreSQL `chatbot_writer_lease`를 `sqlite-handoff`로 영구 점유해 구 image writer를 막고, 시각은 µs에서 ms로 절단합니다. runtime `DATABASE_*` 풀 설정과 배포 풀 예산 검사, `chat_bot_db_pool_*` 지표, `resolve-webhook-inbox-dead.sql`을 제거했고 dead 해소는 `chat-bot resolve-webhook-inbox-dead`가 맡습니다. readiness 의존성 필드는 `valkey`·`stateDB`·`iris`입니다. 전환 뒤 구 image로 되돌리면 이관 이후 SQLite 쓰기를 잃습니다.
+
 ## r1.0.13 - 2026-11-27
 
 - **XML 지시 계층·한국어 4축 역역할 프롬프팅·비공개 `active_stance` 이중 처리 도입:** `configs/prompts.ko.yml`과 `Composer` 지침을 `<security_boundary>`, `<response_envelope>`, `<output_contract>`, `<grounding_and_search>`, `<output_hygiene>` XML 블록으로 구조화하고, `configs/personas.yml`의 3개 페르소나(`default`·`sosuke`·`miku`)를 한국어 네이티브 6슬롯(`<identity>`, `<relational_stance>`, `<anti_assistant_boundary>`, `<voice_style>`, `<reality_boundary>`, `<dialog_examples>`)으로 재편해 성향 수준 역역할 프롬프팅(RRP)과 `outputguard` 중첩 임계값 미만의 단문 소수샷 예시로 RLHF 기본 어시스턴트 온기 회귀와 보호 문구 오탐을 함께 차단했습니다. `configs/schemas/bot.json`에 `answer_body`보다 먼저 생성되는 비공개 `active_stance` 필드를 추가해 캐릭터 내면 태도와 단일 종결 어미를 선행 고정하고, `response.Parse` 및 `correctPromiseOnly` 검증 경계에서 이를 제외해 사용자 답장·세션 기록 유출과 비공개 필드 오탐을 막았습니다. Fallback delta: none.

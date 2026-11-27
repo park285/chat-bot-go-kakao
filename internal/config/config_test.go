@@ -11,6 +11,7 @@ import (
 
 const (
 	testPostgresURL                            = "postgres://localhost/chatbot?sslmode=disable"
+	testStateDBPath                            = "/var/lib/chatbotgo/state/chatbot.db"
 	testOpenAIAPIKey                           = "proxy-key"
 	testOpenAIKeySetting                       = "OPENAI_API_KEY"
 	testAdminTokenFixture                      = "0123456789abcdef0123456789abcdef"
@@ -101,7 +102,6 @@ func loadRuntimeEnvValues() map[string]string {
 		"SESSION_MAX_LIST_SIZE":             "15",
 		"SESSION_TEMPERATURE_MIN":           "0.1",
 		"SESSION_TEMPERATURE_MAX":           "1.2",
-		"DATABASE_URL":                      testPostgresURL,
 	}
 }
 
@@ -127,11 +127,9 @@ func testResponseRendererPath() string {
 
 func loadDatabaseEnvValues() map[string]string {
 	return map[string]string{
-		"DATABASE_MAX_OPEN_CONNS":     "20",
-		"DATABASE_CONN_MAX_LIFETIME":  "2h",
-		"DATABASE_CONN_MAX_IDLE_TIME": "20m",
-		"MESSAGES_PATH":               "messages.yml",
-		"PROMPTS_PATH":                "prompts.yml",
+		"STATE_DB_PATH": testStateDBPath,
+		"MESSAGES_PATH": "messages.yml",
+		"PROMPTS_PATH":  "prompts.yml",
 	}
 }
 
@@ -411,12 +409,8 @@ func assertLoadedSessionAndDatabaseConfig(t *testing.T, cfg *Config) {
 
 	assertLoadedSessionConfig(t, cfg)
 
-	if cfg.DatabaseMaxOpenConns != 20 {
-		t.Fatalf("database pool size = %d, want 20", cfg.DatabaseMaxOpenConns)
-	}
-
-	if cfg.DatabaseConnMaxLifetime != 2*time.Hour || cfg.DatabaseConnMaxIdleTime != 20*time.Minute {
-		t.Fatalf("database pool duration = (%v,%v), want (%v,%v)", cfg.DatabaseConnMaxLifetime, cfg.DatabaseConnMaxIdleTime, 2*time.Hour, 20*time.Minute)
+	if cfg.StateDBPath != testStateDBPath {
+		t.Fatalf("state database path = %q, want %q", cfg.StateDBPath, testStateDBPath)
 	}
 }
 
@@ -558,11 +552,7 @@ func applyValidOpenAIRuntimeConfig(cfg *Config) {
 }
 
 func applyValidDatabaseRuntimeConfig(cfg *Config) {
-	cfg.DatabaseURL = testPostgresURL
-	cfg.DatabaseMaxOpenConns = 20
-	cfg.DatabaseQuotaMaxOpenConns = 4
-	cfg.DatabaseConnMaxLifetime = time.Hour
-	cfg.DatabaseConnMaxIdleTime = 15 * time.Minute
+	cfg.StateDBPath = testStateDBPath
 }
 
 func newValidSplitBotConfig() *Config {

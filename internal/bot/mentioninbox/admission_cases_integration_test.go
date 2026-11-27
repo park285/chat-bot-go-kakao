@@ -1,20 +1,17 @@
 package mentioninbox_test
 
 import (
-	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
-	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -74,7 +71,7 @@ type admissionCaseStep struct {
 }
 
 func TestAdmissionRecorderKeepsRowsAndHookCountersPerAdmissionCase(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	metrics := &admissionCounterRecorder{counts: make(map[string]int)}
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:         true,
@@ -87,25 +84,25 @@ func TestAdmissionRecorderKeepsRowsAndHookCountersPerAdmissionCase(t *testing.T)
 
 	for _, step := range steps {
 		clear(metrics.counts)
-		applyAdmission(t, pool, recorder, step.message, step.admittedAt)
+		applyAdmission(t, db, recorder, step.message, step.admittedAt)
 
 		if !maps.Equal(metrics.counts, step.counters) {
 			t.Fatalf("%s: hook counters = %v, want %v", step.name, metrics.counts, step.counters)
 		}
 
-		assertAdmissionCaseRows(t, pool, step.name, step.items, step.claims)
+		assertAdmissionCaseRows(t, db, step.name, step.items, step.claims)
 	}
 
 	last := steps[len(steps)-1]
 
 	clear(metrics.counts)
-	admitReturnWhileClaimIsActive(t, pool, recorder, returnWebhook("return-second", "201", "9001"), returnedAt.Add(30*time.Minute))
+	applyAdmission(t, db, recorder, returnWebhook("return-second", "201", "9001"), returnedAt.Add(30*time.Minute))
 
 	if want := map[string]int{counterClaimActive: 1}; !maps.Equal(metrics.counts, want) {
 		t.Fatalf("return while claim is active: hook counters = %v, want %v", metrics.counts, want)
 	}
 
-	assertAdmissionCaseRows(t, pool, "return while claim is active", last.items, last.claims)
+	assertAdmissionCaseRows(t, db, "return while claim is active", last.items, last.claims)
 }
 
 var (
@@ -190,82 +187,61 @@ func admissionReturnSteps(returnedAt time.Time) []admissionCaseStep {
 	}
 }
 
-func admitReturnWhileClaimIsActive(
-	t *testing.T,
-	pool *pgxpool.Pool,
-	recorder *mentioninbox.AdmissionRecorder,
-	message *webhook.Message,
-	admittedAt time.Time,
-) {
+func assertAdmissionCaseRows(t *testing.T, db *statedb.DB, name string, wantItems []admissionItemRow, wantClaims []admissionClaimRow) {
 	t.Helper()
 
-	tx, err := pool.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin admission transaction: %v", err)
-	}
-
-	defer rollbackAdmissionTestTx(t, tx)
-
-	hook, err := recorder.RecordAdmission(t.Context(), tx, message, admittedAt)
-	if err != nil {
-		t.Fatalf("RecordAdmission() error = %v", err)
-	}
-
-	var unlockedPending int
-
-	if err := pool.QueryRow(t.Context(), `
-		SELECT count(*)
-		FROM (
-			SELECT id
-			FROM mention_inbox_items
-			WHERE target_user_id = '9001' AND state = 'pending'
-			FOR UPDATE SKIP LOCKED
-		) AS unlocked`).Scan(&unlockedPending); err != nil {
-		t.Fatalf("probe pending item locks: %v", err)
-	}
-
-	if unlockedPending != 1 {
-		t.Fatalf("unlocked pending items during active-claim return = %d, want 1", unlockedPending)
-	}
-
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatalf("commit admission transaction: %v", err)
-	}
-
-	hook()
-}
-
-func assertAdmissionCaseRows(t *testing.T, pool *pgxpool.Pool, name string, wantItems []admissionItemRow, wantClaims []admissionClaimRow) {
-	t.Helper()
-
-	itemRows, err := pool.Query(t.Context(), `
+	itemRows, err := db.Reader().QueryContext(t.Context(), `
 		SELECT source_message_id, target_user_id, state, COALESCE(resolution_reason, ''), claim_id IS NOT NULL
 		FROM mention_inbox_items
 		ORDER BY source_message_id, target_user_id`)
 	if err != nil {
 		t.Fatalf("%s: query mention inbox items: %v", name, err)
 	}
+	defer itemRows.Close()
 
-	items, err := pgx.CollectRows(itemRows, pgx.RowToStructByPos[admissionItemRow])
-	if err != nil {
-		t.Fatalf("%s: collect mention inbox items: %v", name, err)
+	var items []admissionItemRow
+
+	for itemRows.Next() {
+		var item admissionItemRow
+
+		if err = itemRows.Scan(&item.SourceMessageID, &item.TargetUserID, &item.State, &item.Reason, &item.Claimed); err != nil {
+			t.Fatalf("%s: scan mention inbox item: %v", name, err)
+		}
+
+		items = append(items, item)
+	}
+
+	if err = itemRows.Err(); err != nil {
+		t.Fatalf("%s: iterate mention inbox items: %v", name, err)
 	}
 
 	if !slices.Equal(items, wantItems) {
 		t.Fatalf("%s: mention inbox items = %+v, want %+v", name, items, wantItems)
 	}
 
-	claimRows, err := pool.Query(t.Context(), `
+	claimRows, err := db.Reader().QueryContext(t.Context(), `
 		SELECT return_message_id, target_user_id, state, remaining_count
 		FROM mention_digest_claims
 		ORDER BY return_message_id`)
 	if err != nil {
 		t.Fatalf("%s: query mention digest claims: %v", name, err)
 	}
+	defer claimRows.Close()
 
-	claims, err := pgx.CollectRows(claimRows, pgx.RowToStructByPos[admissionClaimRow])
-	if err != nil {
-		t.Fatalf("%s: collect mention digest claims: %v", name, err)
+	var claims []admissionClaimRow
+
+	for claimRows.Next() {
+		var claim admissionClaimRow
+
+		if err := claimRows.Scan(&claim.ReturnMessageID, &claim.TargetUserID, &claim.State, &claim.Remaining); err != nil {
+			t.Fatalf("%s: scan mention digest claim: %v", name, err)
+		}
+
+		claims = append(claims, claim)
+	}
+
+	if err := claimRows.Err(); err != nil {
+		t.Fatalf("%s: iterate mention digest claims: %v", name, err)
 	}
 
 	if !slices.Equal(claims, wantClaims) {
@@ -273,58 +249,30 @@ func assertAdmissionCaseRows(t *testing.T, pool *pgxpool.Pool, name string, want
 	}
 }
 
-func TestAdmissionRecorderFailsWholeAdmissionWhenLockStatementFails(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+func TestAdmissionRecorderFailsWholeAdmissionWhenStatementFails(t *testing.T) {
+	db := newMentionInboxTestDB(t)
 	metrics := &admissionCounterRecorder{counts: make(map[string]int)}
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, metrics)
 	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	message := mentionWebhook("capture-blocked", "1", "100", "8001", "민수", "9001")
 
-	holder, err := pool.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin lock holder: %v", err)
+	statedbtest.Exec(t, db, `CREATE TRIGGER fail_mention_capture BEFORE INSERT ON mention_inbox_items
+BEGIN
+	SELECT RAISE(ABORT, 'injected mention capture failure');
+END`)
+
+	hook, err := recordAdmission(t, db, recorder, message, admittedAt)
+	if hook != nil || err == nil || !strings.Contains(err.Error(), "injected mention capture failure") {
+		t.Fatalf("RecordAdmission() = hook %t, error %v; want the injected statement failure", hook != nil, err)
 	}
 
-	defer rollbackAdmissionTestTx(t, holder)
+	assertAdmissionCaseRows(t, db, "failed admission", nil, nil)
 
-	if _, holdErr := holder.Exec(t.Context(), "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "1\x1f9001"); holdErr != nil {
-		t.Fatalf("hold target admission scope: %v", holdErr)
-	}
-
-	tx, err := pool.Begin(t.Context())
-	if err != nil {
-		t.Fatalf("begin admission transaction: %v", err)
-	}
-
-	defer rollbackAdmissionTestTx(t, tx)
-
-	if _, timeoutErr := tx.Exec(t.Context(), "SET LOCAL lock_timeout = '50ms'"); timeoutErr != nil {
-		t.Fatalf("set lock timeout: %v", timeoutErr)
-	}
-
-	hook, err := recorder.RecordAdmission(t.Context(), tx, message, admittedAt)
-
-	pgErr, isPgErr := errors.AsType[*pgconn.PgError](err)
-	if hook != nil || !isPgErr || pgErr.Code != "55P03" || !strings.Contains(err.Error(), "lock mention inbox admission scope") {
-		t.Fatalf("RecordAdmission() = hook %t, error %v; want lock_not_available from the scope lock", hook != nil, err)
-	}
-
-	rollbackAdmissionTestTx(t, tx)
-	rollbackAdmissionTestTx(t, holder)
-
-	assertAdmissionCaseRows(t, pool, "failed admission", nil, nil)
-
-	applyAdmission(t, pool, recorder, message, admittedAt)
+	statedbtest.Exec(t, db, `DROP TRIGGER fail_mention_capture`)
+	clear(metrics.counts)
+	applyAdmission(t, db, recorder, message, admittedAt)
 
 	if want := map[string]int{counterRecordStored: 1, counterClaimEmpty: 1}; !maps.Equal(metrics.counts, want) {
 		t.Fatalf("admission after failure: hook counters = %v, want %v", metrics.counts, want)
-	}
-}
-
-func rollbackAdmissionTestTx(t *testing.T, tx pgx.Tx) {
-	t.Helper()
-
-	if err := pgxdb.Rollback(t.Context(), tx); err != nil {
-		t.Errorf("Rollback() error = %v", err)
 	}
 }

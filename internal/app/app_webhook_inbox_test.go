@@ -5,20 +5,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
-func TestBuildWebhookInboxRuntimeRejectsMissingPostgres(t *testing.T) {
+func TestBuildWebhookInboxRuntimeRejectsMissingStateDatabase(t *testing.T) {
 	_, err := buildWebhookInboxRuntime(t.Context(), nil, nil, nil, nil, nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "postgres pool is nil") {
+	if err == nil || !strings.Contains(err.Error(), "state database is nil") {
 		t.Fatalf("buildWebhookInboxRuntime() error = %v", err)
 	}
 }
 
 func TestBuildWebhookInboxRuntimeRejectsMissingConfig(t *testing.T) {
-	_, err := buildWebhookInboxRuntime(t.Context(), new(pgxpool.Pool), nil, nil, nil, nil, nil)
+	_, err := buildWebhookInboxRuntime(t.Context(), statedbtest.Open(t), nil, nil, nil, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "config is nil") {
 		t.Fatalf("buildWebhookInboxRuntime() error = %v", err)
 	}

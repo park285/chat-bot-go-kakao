@@ -3,6 +3,7 @@ package memoryv2
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -20,8 +21,8 @@ func TestAppendRejectsOrphanRecentAndMissingOwner(t *testing.T) {
 
 	p.UserID = appendTestUserID
 
-	execTestSQL(t, r, "INSERT INTO session_context_parts(session_id,part,expires_at) VALUES($1,'recent',statement_timestamp()+interval '60 seconds')", testSID)
-	execTestSQL(t, r, "INSERT INTO session_context_items(session_id,part,item_key,ordinal,body) VALUES($1,'recent','1',1,$2)", testSID, mustMarshalTurn(t, memtypes.Turn{TurnID: 1}))
+	execTestSQL(t, r, "INSERT INTO session_context_parts(session_id,part,expires_at) VALUES(?1,'recent',?2)", testSID, msFromNow(time.Minute))
+	execTestSQL(t, r, "INSERT INTO session_context_items(session_id,part,item_key,ordinal,body) VALUES(?1,'recent','1',1,?2)", testSID, mustMarshalTurn(t, memtypes.Turn{TurnID: 1}))
 
 	before := partTTL(t, r, testSID, "recent")
 	if err := r.AppendExchange(ctx, p); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
@@ -36,7 +37,7 @@ func TestAppendRejectsOrphanRecentAndMissingOwner(t *testing.T) {
 		t.Fatal("failed append extended orphan TTL")
 	}
 
-	execTestSQL(t, r, "INSERT INTO session_deletion_tombstones(session_id) VALUES($1)", testSID)
+	execTestSQL(t, r, "INSERT INTO session_deletion_tombstones(session_id,deleted_at) VALUES(?1,0)", testSID)
 
 	if err := r.AppendExchange(ctx, p); !errors.Is(err, errContextOwner) {
 		t.Fatalf("tombstone: %v", err)
@@ -51,7 +52,7 @@ func TestExpiryOfRecentOnlyCannotPublishPhantomTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	execTestSQL(t, r, `UPDATE session_context_parts SET expires_at=now() WHERE session_id=$1 AND part='recent'`, testSID)
+	execTestSQL(t, r, `UPDATE session_context_parts SET expires_at=?2 WHERE session_id=?1 AND part='recent'`, testSID, msFromNow(0))
 
 	if _, err := r.Load(t.Context(), testSID); !errors.Is(err, errUnsupportedSessionMemorySnapshot) {
 		t.Fatalf("load after partial expiry: %v", err)
@@ -64,7 +65,7 @@ func TestExpiryOfRecentOnlyCannotPublishPhantomTurns(t *testing.T) {
 
 	var receipts int
 
-	if err := r.pool.QueryRow(t.Context(), `SELECT count(*) FROM session_context_items WHERE part='applied_exchanges' AND item_key=$1`, p.IdempotencyKey).Scan(&receipts); err != nil || receipts != 0 {
+	if err := r.db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM session_context_items WHERE part='applied_exchanges' AND item_key=?1`, p.IdempotencyKey).Scan(&receipts); err != nil || receipts != 0 {
 		t.Fatalf("receipt rows=%d, err=%v", receipts, err)
 	}
 }

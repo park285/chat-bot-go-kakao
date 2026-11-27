@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	iris "github.com/park285/iris-client-go/v6/iris"
 	promptguard "github.com/park285/shared-go/v2/pkg/promptguard"
 	"github.com/valkey-io/valkey-go"
@@ -30,6 +29,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/observability"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 	"github.com/kapu/chat-bot-go-kakao/internal/session"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/userprefs"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/webhookinbox"
 	"github.com/kapu/chat-bot-go-kakao/internal/websearch"
@@ -55,16 +55,15 @@ type botBuildInput struct {
 	Metrics         *observability.Metrics
 	ValkeyClient    valkey.Client
 	AdminAuthorizer *admin.Authorizer
-	AdminAudit      *audit.PostgresAuditLog
+	AdminAudit      *audit.StateAuditLog
 	SessionStore    *session.Store
-	Catalog         *session.PGSessionCatalog
-	MetadataRepo    *session.PGMetadataRepo
-	MetadataPool    *pgxpool.Pool
+	Catalog         *session.StateSessionCatalog
+	MetadataRepo    *session.StateMetadataRepo
 	MsgProvider     *messageprovider.Provider
 	PromptStore     *prompt.Store
 	PersonaRegistry *persona.Registry
 	SkillRegistry   *skill.Registry
-	QuotaPool       *pgxpool.Pool
+	StateDB         *statedb.DB
 }
 
 type boundaryClients struct {

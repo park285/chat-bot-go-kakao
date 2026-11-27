@@ -4,23 +4,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 func TestNewPruneLoopRejectsSettingsThatWouldNotPrune(t *testing.T) {
-	repository := mentioninbox.NewPostgresRepository(new(pgxpool.Pool), nil)
+	repository := mentioninbox.NewStateRepository(statedbtest.Open(t), nil)
 
 	for _, test := range []struct {
 		name       string
-		repository *mentioninbox.PostgresRepository
+		repository *mentioninbox.StateRepository
 		retention  time.Duration
 		interval   time.Duration
 		batchSize  int
 	}{
 		{name: "nil repository", repository: nil, retention: time.Hour, interval: time.Hour, batchSize: 1},
-		{name: "repository without pool", repository: mentioninbox.NewPostgresRepository(nil, nil), retention: time.Hour, interval: time.Hour, batchSize: 1},
+		{name: "repository without state database", repository: mentioninbox.NewStateRepository(nil, nil), retention: time.Hour, interval: time.Hour, batchSize: 1},
 		{name: "zero retention", repository: repository, retention: 0, interval: time.Hour, batchSize: 1},
 		{name: "negative retention", repository: repository, retention: -time.Hour, interval: time.Hour, batchSize: 1},
 		{name: "zero interval", repository: repository, retention: time.Hour, interval: 0, batchSize: 1},
@@ -34,8 +33,8 @@ func TestNewPruneLoopRejectsSettingsThatWouldNotPrune(t *testing.T) {
 	}
 }
 
-func TestPostgresRepositoryPruneRejectsNonPositiveBatchSize(t *testing.T) {
-	repository := mentioninbox.NewPostgresRepository(new(pgxpool.Pool), nil)
+func TestStateRepositoryPruneRejectsNonPositiveBatchSize(t *testing.T) {
+	repository := mentioninbox.NewStateRepository(statedbtest.Open(t), nil)
 
 	if _, err := repository.Prune(t.Context(), time.Now(), 0); err == nil {
 		t.Fatal("Prune() error = nil for batch size 0")

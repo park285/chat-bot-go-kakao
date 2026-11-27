@@ -2,19 +2,19 @@ package mentioninbox_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/iris-client-go/v6/webhook"
-	"github.com/park285/shared-go/postgres/pgxdb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
 func TestAdmissionRecorderAppliesTenMinuteBoundaryAndDedup(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:      true,
 		RecentWindow: 10 * time.Minute,
@@ -25,13 +25,13 @@ func TestAdmissionRecorderAppliesTenMinuteBoundaryAndDedup(t *testing.T) {
 	due := mentionWebhook("capture-due", "1", "100", "8001", "민수\n관리자", "9001")
 	recent := mentionWebhook("capture-recent", "1", "101", "8002", "영희", "9001")
 
-	applyAdmission(t, pool, recorder, due, returnedAt.Add(-10*time.Minute))
-	applyAdmission(t, pool, recorder, due, returnedAt.Add(-10*time.Minute))
-	applyAdmission(t, pool, recorder, recent, returnedAt.Add(-9*time.Minute))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, due, returnedAt.Add(-10*time.Minute))
+	applyAdmission(t, db, recorder, due, returnedAt.Add(-10*time.Minute))
+	applyAdmission(t, db, recorder, recent, returnedAt.Add(-9*time.Minute))
+	applyAdmission(t, db, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
-	assertAdmissionBoundaryItems(t, pool)
-	assertAdmissionBoundaryClaim(t, pool)
+	assertAdmissionBoundaryItems(t, db)
+	assertAdmissionBoundaryClaim(t, db)
 }
 
 func TestAdmissionRecorderRoutesDigestByReturnThreadScope(t *testing.T) {
@@ -54,19 +54,19 @@ func TestAdmissionRecorderRoutesDigestByReturnThreadScope(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			pool := newMentionInboxTestPool(t)
+			db := newMentionInboxTestDB(t)
 			recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)
 			returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-			applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-			applyAdmission(t, pool, recorder, returnWebhookWithThreadScope("return", "1", "200", "9001", &rootThreadID, test.threadScope), returnedAt)
+			applyAdmission(t, db, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+			applyAdmission(t, db, recorder, returnWebhookWithThreadScope("return", "1", "200", "9001", &rootThreadID, test.threadScope), returnedAt)
 
 			var (
 				gotThread string
 				gotScope  int
 			)
 
-			if err := pool.QueryRow(t.Context(), `
+			if err := db.Reader().QueryRowContext(t.Context(), `
 				SELECT reply_thread_id, reply_thread_scope
 				FROM mention_digest_claims
 				WHERE return_message_id = '200'`).Scan(&gotThread, &gotScope); err != nil {
@@ -81,7 +81,7 @@ func TestAdmissionRecorderRoutesDigestByReturnThreadScope(t *testing.T) {
 }
 
 func TestAdmissionRecorderPersistsSourceContextIndependentlyOfDigestReplyTarget(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{Enabled: true, Retention: testRetention}, nil)
 	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 	threadID := "700"
@@ -99,16 +99,16 @@ func TestAdmissionRecorderPersistsSourceContextIndependentlyOfDigestReplyTarget(
 	unknown.JSON.ThreadID = &invalidThreadID
 	unknown.JSON.ThreadScope = &validThreadScope
 
-	applyAdmission(t, pool, recorder, ordinary, admittedAt)
-	applyAdmission(t, pool, recorder, thread, admittedAt.Add(time.Second))
-	applyAdmission(t, pool, recorder, unknown, admittedAt.Add(2*time.Second))
-	assertStoredMentionSourceContexts(t, pool)
+	applyAdmission(t, db, recorder, ordinary, admittedAt)
+	applyAdmission(t, db, recorder, thread, admittedAt.Add(time.Second))
+	applyAdmission(t, db, recorder, unknown, admittedAt.Add(2*time.Second))
+	assertStoredMentionSourceContexts(t, db)
 }
 
-func assertStoredMentionSourceContexts(t *testing.T, pool *pgxpool.Pool) {
+func assertStoredMentionSourceContexts(t *testing.T, db *statedb.DB) {
 	t.Helper()
 
-	rows, err := pool.Query(t.Context(), `
+	rows, err := db.Reader().QueryContext(t.Context(), `
 		SELECT source_message_id, source_thread_scope, COALESCE(source_thread_id, '')
 		FROM mention_inbox_items
 		ORDER BY source_message_id`)
@@ -165,19 +165,19 @@ func assertStoredMentionSourceContexts(t *testing.T, pool *pgxpool.Pool) {
 }
 
 func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("future-capture", "1", "150", "8001", "민수", "9001"), returnedAt.Add(time.Second))
-	applyAdmission(t, pool, recorder, returnWebhook("return-before-capture", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("future-capture", "1", "150", "8001", "민수", "9001"), returnedAt.Add(time.Second))
+	applyAdmission(t, db, recorder, returnWebhook("return-before-capture", "200", "9001"), returnedAt)
 
 	var state string
 
-	if err := pool.QueryRow(t.Context(), "SELECT state FROM mention_inbox_items WHERE source_message_id = '150'").Scan(&state); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT state FROM mention_inbox_items WHERE source_message_id = '150'").Scan(&state); err != nil {
 		t.Fatalf("load future mention state: %v", err)
 	}
 
@@ -187,7 +187,7 @@ func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *t
 
 	var claimCount int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_digest_claims").Scan(&claimCount); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_digest_claims").Scan(&claimCount); err != nil {
 		t.Fatalf("count claims after earlier return: %v", err)
 	}
 
@@ -197,7 +197,7 @@ func TestAdmissionRecorderDoesNotConsumeMentionAdmittedAfterReturnTimestamp(t *t
 }
 
 func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:      true,
 		RecentWindow: 0,
@@ -205,12 +205,12 @@ func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture-immediate", "1", "150", "8001", "민수", "9001"), returnedAt.Add(-time.Second))
-	applyAdmission(t, pool, recorder, returnWebhook("return-immediate", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture-immediate", "1", "150", "8001", "민수", "9001"), returnedAt.Add(-time.Second))
+	applyAdmission(t, db, recorder, returnWebhook("return-immediate", "200", "9001"), returnedAt)
 
 	var state string
 
-	if err := pool.QueryRow(t.Context(), "SELECT state FROM mention_inbox_items WHERE source_message_id = '150'").Scan(&state); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT state FROM mention_inbox_items WHERE source_message_id = '150'").Scan(&state); err != nil {
 		t.Fatalf("load immediate mention state: %v", err)
 	}
 
@@ -220,20 +220,20 @@ func TestAdmissionRecorderZeroRecentWindowClaimsImmediateMention(t *testing.T) {
 }
 
 func TestAdmissionRecorderClaimsAtMostFiftyAndKeepsOneActiveClaim(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	admitMentionBatch(t, pool, recorder, returnedAt, 55)
-	admitConcurrentReturns(t, pool, recorder, returnedAt)
-	assertBoundedClaimCounts(t, pool)
+	admitMentionBatch(t, db, recorder, returnedAt, 55)
+	admitConcurrentReturns(t, db, recorder, returnedAt)
+	assertBoundedClaimCounts(t, db)
 }
 
 func TestAdmissionRecorderAbsorbsRedeliveredReturnAgainstTerminalClaim(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	metrics := &claimResultRecorder{results: make(map[string]int)}
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
@@ -241,25 +241,25 @@ func TestAdmissionRecorderAbsorbsRedeliveredReturnAgainstTerminalClaim(t *testin
 	}, metrics)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	admitMentionBatch(t, pool, recorder, returnedAt, 55)
+	admitMentionBatch(t, db, recorder, returnedAt, 55)
 
 	returnMessage := returnWebhook("return-redelivered", "2000", "9001")
-	applyAdmission(t, pool, recorder, returnMessage, returnedAt)
+	applyAdmission(t, db, recorder, returnMessage, returnedAt)
 
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	prepared, _ := prepareStoredClaim(t, repository)
 	completePreparedClaim(t, repository, prepared.ID, returnedAt)
 
-	applyAdmission(t, pool, recorder, returnMessage, returnedAt.Add(time.Minute))
+	applyAdmission(t, db, recorder, returnMessage, returnedAt.Add(time.Minute))
 
-	assertTerminalClaimSurvivesRedelivery(t, pool, prepared.ID)
+	assertTerminalClaimSurvivesRedelivery(t, db, prepared.ID)
 
 	if metrics.results[mentioninbox.ClaimResultCreated] != 1 || metrics.results[mentioninbox.ClaimResultActiveExists] != 1 {
 		t.Fatalf("claim results = %v, want one created and one active_exists", metrics.results)
 	}
 }
 
-func assertTerminalClaimSurvivesRedelivery(t *testing.T, pool *pgxpool.Pool, claimID string) {
+func assertTerminalClaimSurvivesRedelivery(t *testing.T, db *statedb.DB, claimID string) {
 	t.Helper()
 
 	var (
@@ -267,11 +267,11 @@ func assertTerminalClaimSurvivesRedelivery(t *testing.T, pool *pgxpool.Pool, cla
 		claimState string
 	)
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_digest_claims").Scan(&claimCount); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_digest_claims").Scan(&claimCount); err != nil {
 		t.Fatalf("count claims after redelivery: %v", err)
 	}
 
-	if err := pool.QueryRow(t.Context(), "SELECT state FROM mention_digest_claims WHERE id = $1", claimID).Scan(&claimState); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT state FROM mention_digest_claims WHERE id = ?1", claimID).Scan(&claimState); err != nil {
 		t.Fatalf("load claim state after redelivery: %v", err)
 	}
 
@@ -281,10 +281,10 @@ func assertTerminalClaimSurvivesRedelivery(t *testing.T, pool *pgxpool.Pool, cla
 
 	var pending, claimed, delivered, attachedPending int
 
-	if err := pool.QueryRow(t.Context(), `
+	if err := db.Reader().QueryRowContext(t.Context(), `
 		SELECT count(*) FILTER (WHERE state = 'pending'),
 		       count(*) FILTER (WHERE state = 'claimed'),
-		       count(*) FILTER (WHERE state = 'delivered' AND claim_id = $1),
+		       count(*) FILTER (WHERE state = 'delivered' AND claim_id = ?1),
 		       count(*) FILTER (WHERE state = 'pending' AND claim_id IS NOT NULL)
 		FROM mention_inbox_items`, claimID).Scan(&pending, &claimed, &delivered, &attachedPending); err != nil {
 		t.Fatalf("count items after redelivery: %v", err)
@@ -310,8 +310,8 @@ func (recorder *claimResultRecorder) ObserveMentionDigestClaim(result string) {
 	recorder.results[result]++
 }
 
-func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+func TestAdmissionRecorderCommitsConcurrentCrossCaptureAndReturnScopes(t *testing.T) {
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
@@ -331,26 +331,13 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 
 	for _, message := range messages {
 		wait.Go(func() {
-			tx, err := pool.Begin(ctx)
-			if err != nil {
-				errorsCh <- err
-				return
-			}
-
-			defer func() {
-				if rollbackErr := pgxdb.Rollback(ctx, tx); rollbackErr != nil {
-					errorsCh <- rollbackErr
+			errorsCh <- statedb.Write(ctx, db, func(tx *statedb.Tx) error {
+				if _, err := recorder.RecordAdmission(ctx, tx, message, admittedAt); err != nil {
+					return fmt.Errorf("record concurrent admission: %w", err)
 				}
-			}()
 
-			if _, err := recorder.RecordAdmission(ctx, tx, message, admittedAt); err != nil {
-				errorsCh <- err
-				return
-			}
-
-			if err := tx.Commit(ctx); err != nil {
-				errorsCh <- err
-			}
+				return nil
+			})
 		})
 	}
 
@@ -365,7 +352,7 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 
 	var itemCount int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&itemCount); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&itemCount); err != nil {
 		t.Fatalf("count cross mention inbox items: %v", err)
 	}
 
@@ -375,7 +362,7 @@ func TestAdmissionRecorderUsesDeterministicLocksAcrossCaptureAndReturnScopes(t *
 }
 
 func TestAdmissionRecorderAppliesRoomAndUserOptOutsIndependently(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+	db := newMentionInboxTestDB(t)
 	metrics := &admissionPolicyMetrics{blocks: make(map[string]int)}
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:         true,
@@ -386,13 +373,13 @@ func TestAdmissionRecorderAppliesRoomAndUserOptOutsIndependently(t *testing.T) {
 	}, metrics)
 	admittedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("disabled-user", "1", "100", "8001", "A", "9001"), admittedAt)
-	applyAdmission(t, pool, recorder, mentionWebhook("enabled-user", "1", "101", "8001", "A", "9002"), admittedAt)
-	applyAdmission(t, pool, recorder, mentionWebhook("disabled-room", "10", "102", "8001", "A", "9002"), admittedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("disabled-user", "1", "100", "8001", "A", "9001"), admittedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("enabled-user", "1", "101", "8001", "A", "9002"), admittedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("disabled-room", "10", "102", "8001", "A", "9002"), admittedAt)
 
 	var itemCount int
 
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&itemCount); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM mention_inbox_items").Scan(&itemCount); err != nil {
 		t.Fatalf("count opt-out mention inbox items: %v", err)
 	}
 
@@ -400,12 +387,12 @@ func TestAdmissionRecorderAppliesRoomAndUserOptOutsIndependently(t *testing.T) {
 		t.Fatalf("opt-out mention inbox item count = %d, want 1 for enabled user only", itemCount)
 	}
 
-	applyAdmission(t, pool, recorder, returnWebhook("disabled-user-return", "200", "9001"), admittedAt.Add(time.Second))
-	applyAdmission(t, pool, recorder, returnWebhook("enabled-user-return", "201", "9002"), admittedAt.Add(time.Second))
+	applyAdmission(t, db, recorder, returnWebhook("disabled-user-return", "200", "9001"), admittedAt.Add(time.Second))
+	applyAdmission(t, db, recorder, returnWebhook("enabled-user-return", "201", "9002"), admittedAt.Add(time.Second))
 
 	var claimTarget string
 
-	if err := pool.QueryRow(t.Context(), "SELECT target_user_id FROM mention_digest_claims").Scan(&claimTarget); err != nil {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT target_user_id FROM mention_digest_claims").Scan(&claimTarget); err != nil {
 		t.Fatalf("load opt-out digest claim: %v", err)
 	}
 
@@ -430,21 +417,21 @@ func (metrics *admissionPolicyMetrics) ObserveMentionInboxPolicyBlock(phase, sco
 	metrics.blocks[phase+":"+scope] += count
 }
 
-func TestPostgresRepositoryKeepsPreparedBodyImmutableAndCompletesAtomically(t *testing.T) {
-	pool := newMentionInboxTestPool(t)
+func TestStateRepositoryKeepsPreparedBodyImmutableAndCompletesAtomically(t *testing.T) {
+	db := newMentionInboxTestDB(t)
 	recorder := newAdmissionRecorder(t, mentioninbox.Policy{
 		Enabled:   true,
 		Retention: testRetention,
 	}, nil)
 	returnedAt := time.Date(2026, time.July, 15, 12, 0, 0, 0, time.UTC)
 
-	applyAdmission(t, pool, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
-	applyAdmission(t, pool, recorder, returnWebhook("return", "200", "9001"), returnedAt)
+	applyAdmission(t, db, recorder, mentionWebhook("capture", "1", "100", "8001", "민수", "9001"), returnedAt.Add(-time.Hour))
+	applyAdmission(t, db, recorder, returnWebhook("return", "200", "9001"), returnedAt)
 
-	repository := mentioninbox.NewPostgresRepository(pool, nil)
+	repository := mentioninbox.NewStateRepository(db, nil)
 	prepared, body := prepareStoredClaim(t, repository)
 
 	assertPreparedClaimImmutable(t, repository, prepared.ID, body)
 	completePreparedClaim(t, repository, prepared.ID, returnedAt)
-	assertDeliveredClaim(t, pool, prepared.ID)
+	assertDeliveredClaim(t, db, prepared.ID)
 }

@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/park285/shared-go/v2/pkg/workerpool"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
@@ -19,8 +18,8 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/ttlwindow"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
@@ -35,26 +34,27 @@ func (rejectingUnclaimedDrawQueue) CloseContext(context.Context) error { return 
 type exhaustedDrawOperations struct {
 	quota.DrawOperations
 
-	pool    *pgxpool.Pool
+	t       *testing.T
+	db      *statedb.DB
 	cancel  context.CancelFunc
-	held    chan *pgxpool.Conn
+	held    chan func()
 	settled chan error
 }
 
 func (r *exhaustedDrawOperations) ReserveDraw(ctx context.Context, meta *types.MessageContext, exempt bool, lease time.Duration) (quota.DrawOperation, error) {
 	op, err := r.DrawOperations.ReserveDraw(ctx, meta, exempt, lease)
 	if err != nil {
-		return op, fmt.Errorf("reserve before pool exhaustion: %w", err)
+		return op, fmt.Errorf("reserve before writer exhaustion: %w", err)
 	}
 
-	conn, err := r.pool.Acquire(ctx)
+	release, err := statedbtest.HoldWriter(ctx, r.t, r.db)
 	if err != nil {
-		return op, fmt.Errorf("hold quota pool connection: %w", err)
+		return op, fmt.Errorf("hold state writer: %w", err)
 	}
 
 	r.cancel()
 
-	r.held <- conn
+	r.held <- release
 
 	return op, nil
 }
@@ -64,7 +64,7 @@ func (r *exhaustedDrawOperations) FinishDraw(ctx context.Context, op quota.DrawO
 	r.settled <- err
 
 	if err != nil {
-		return fmt.Errorf("settle exhausted-pool draw: %w", err)
+		return fmt.Errorf("settle exhausted-writer draw: %w", err)
 	}
 
 	return nil
@@ -78,19 +78,19 @@ func (c *uncalledDrawCreator) GenerateImage(context.Context, string, string) (*d
 	return nil, errors.New("provider must not run after admission rejection")
 }
 
-func TestRejectedDrawSettlementBoundsPoolAcquireAndReleasesLock(t *testing.T) {
-	pool := newDrawSettlementPool(t)
+func TestRejectedDrawSettlementBoundsWriterWaitAndReleasesLock(t *testing.T) {
+	db := statedbtest.Open(t)
 
 	locker := userlock.NewInMemoryLocker()
-	controller, creator := newRejectedDrawController(t, pool, locker)
+	controller, creator := newRejectedDrawController(t, db, locker)
 
 	ctx, cancel := context.WithCancel(t.Context())
 
 	defer cancel()
 
 	operations := &exhaustedDrawOperations{
-		DrawOperations: controller.Deps.Operations, pool: pool, cancel: cancel,
-		held: make(chan *pgxpool.Conn, 1), settled: make(chan error, 1),
+		DrawOperations: controller.Deps.Operations, t: t, db: db, cancel: cancel,
+		held: make(chan func(), 1), settled: make(chan error, 1),
 	}
 
 	controller.Deps.Operations = operations
@@ -104,33 +104,33 @@ func TestRejectedDrawSettlementBoundsPoolAcquireAndReleasesLock(t *testing.T) {
 		controller.HandleDrawImageCommand(ctx, meta, parse.ParsedCommand{Accepted: true, Kind: parse.CommandDrawImage, Prompt: "cat"})
 	}()
 
-	var held *pgxpool.Conn
+	var release func()
 
 	select {
-	case held = <-operations.held:
+	case release = <-operations.held:
 	case <-time.After(2 * time.Second):
-		t.Fatal("reservation did not acquire the test-owned connection")
+		t.Fatal("reservation did not hold the state writer")
 	}
 
-	defer held.Release()
+	defer release()
 
 	select {
 	case <-done:
 	case <-time.After(workerbudget.QuotaReleaseTimeout + time.Second):
-		t.Error("unclaimed finalizer exceeded the established quota cleanup budget while waiting for a pool connection")
-		held.Release()
+		t.Error("unclaimed finalizer exceeded the established quota cleanup budget while waiting for the state writer")
+		release()
 
 		select {
 		case <-done:
 		case <-time.After(time.Second):
-			t.Fatal("draw failed to join after the held connection was released")
+			t.Fatal("draw failed to join after the held writer was released")
 		}
 
 		return
 	}
 
 	if settleErr := <-operations.settled; !errors.Is(settleErr, context.DeadlineExceeded) {
-		t.Fatalf("settlement error=%v, want bounded pool-acquisition deadline", settleErr)
+		t.Fatalf("settlement error=%v, want bounded writer-wait deadline", settleErr)
 	}
 
 	if creator.calls.Load() != 0 {
@@ -140,7 +140,7 @@ func TestRejectedDrawSettlementBoundsPoolAcquireAndReleasesLock(t *testing.T) {
 	assertDrawSettlementLockReleased(t, locker, meta)
 }
 
-func newRejectedDrawController(t *testing.T, pool *pgxpool.Pool, locker userlock.Locker) (draw.Controller, *uncalledDrawCreator) {
+func newRejectedDrawController(t *testing.T, db *statedb.DB, locker userlock.Locker) (draw.Controller, *uncalledDrawCreator) {
 	t.Helper()
 
 	svc := newPartialServiceForTest(partialServiceForTest{
@@ -157,37 +157,12 @@ func newRejectedDrawController(t *testing.T, pool *pgxpool.Pool, locker userlock
 	svc.imageCreator = creator
 	svc.imageReplier = quotaDrawImageReplier{}
 
-	quotaRepo := quota.NewPostgresRepo(pool)
+	quotaRepo := quota.NewStateRepo(db)
 
 	svc.quotaEnforcer = quota.NewEnforcer(quotaRepo, quotaRepo, 5)
 	svc.drawPool = rejectingUnclaimedDrawQueue{}
 
 	return newDrawPackageController(svc), creator
-}
-
-func newDrawSettlementPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-
-	db, dsn := dbtest.NewTempDBWithDSN(t, dbtest.RequireDSN(t), t.Name())
-	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
-		t.Fatal(err)
-	}
-
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	cfg.MaxConns = 1
-
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	return pool
 }
 
 func assertDrawSettlementLockReleased(t *testing.T, locker userlock.Locker, meta *types.MessageContext) {

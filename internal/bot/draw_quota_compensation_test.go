@@ -16,8 +16,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/quota"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
-	"github.com/kapu/chat-bot-go-kakao/internal/storage/dbmigrate"
-	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/dbtest"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 type failingQuotaDrawCreator struct{}
@@ -84,14 +83,7 @@ func (q *quotaDrawQueue) CloseContext(ctx context.Context) error {
 }
 
 func TestDrawGenerationFailureConsumesReservedQuotaAfterProviderAttemptThroughProductionAdapter(t *testing.T) {
-	dsn := dbtest.RequireDSN(t)
-	db := dbtest.NewTempDB(t, dsn, t.Name())
-
-	if err := dbmigrate.Apply(t.Context(), db, db.Config().ConnConfig.User); err != nil {
-		t.Fatalf("apply db migrations: %v", err)
-	}
-
-	repo := quota.NewPostgresRepo(db)
+	repo := quota.NewStateRepo(statedbtest.Open(t))
 	queue := &quotaDrawQueue{}
 	svc := newPartialServiceForTest(partialServiceForTest{
 		irisClient: &stubReplier{},

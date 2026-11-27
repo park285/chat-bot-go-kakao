@@ -141,6 +141,7 @@ installed_app_probe() {
   while IFS= read -r line; do
     value=${line#*=}
     value=${value//'${CHATBOTGO_ROOT}'/$PROTECTED_ROOT}
+    value=${value//\/var\/lib\/chat-bot-go-kakao\//$CHATBOTGO_STATE_DIR/}
     value=${value//'${IRIS_PEER_IPV4}'/$IRIS_PEER_IPV4}
     case "$line" in
       Environment=*) args+=(--env "$value") ;;

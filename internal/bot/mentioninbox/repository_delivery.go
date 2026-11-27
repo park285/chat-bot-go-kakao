@@ -7,15 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
-func (repository *PostgresRepository) RecordDeliveryStart(
+func (repository *StateRepository) RecordDeliveryStart(
 	ctx context.Context,
 	claimID string,
 	startedAt time.Time,
 ) (bool, error) {
-	if repository == nil || repository.pool == nil {
+	if repository == nil || repository.db == nil {
 		return false, errors.New("mention inbox repository is unavailable")
 	}
 
@@ -24,10 +24,18 @@ func (repository *PostgresRepository) RecordDeliveryStart(
 		return false, ErrClaimNotFound
 	}
 
-	commandTag, err := pgxdb.Exec(ctx, repository.pool, recordDeliveryStartSQL, claimID, startedAt.UTC())
+	var recorded int64
+
+	err := statedb.Write(ctx, repository.db, func(tx *statedb.Tx) error {
+		var execErr error
+
+		recorded, execErr = execCount(ctx, tx, recordDeliveryStartSQL, claimID, startedAt.UnixMilli())
+
+		return execErr
+	})
 	if err != nil {
 		return false, fmt.Errorf("record mention digest delivery start: %w", err)
 	}
 
-	return commandTag.RowsAffected() == 1, nil
+	return recorded == 1, nil
 }

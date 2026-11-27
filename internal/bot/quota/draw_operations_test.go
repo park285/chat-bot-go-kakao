@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/statedbtest"
 )
 
 const (
@@ -19,7 +19,7 @@ const (
 
 func TestDrawOperationsAtomicCanonicalReservation(t *testing.T) {
 	db := testDB(t)
-	repo := NewPostgresRepo(db)
+	repo := NewStateRepo(db)
 	e := NewEnforcer(repo, repo, 5)
 	meta := &types.MessageContext{CanonicalMessageID: "canonical-one", RoomID: drawOperationRoomID, UserID: drawOperationUserID, ActiveSessionID: "session"}
 	results := make(chan DrawOperation, 8)
@@ -128,7 +128,7 @@ func assertExpiredDrawClaim(t *testing.T, started bool) {
 	t.Helper()
 
 	db := testDB(t)
-	repo := NewPostgresRepo(db)
+	repo := NewStateRepo(db)
 	e := NewEnforcer(repo, repo, 5)
 	meta := &types.MessageContext{CanonicalMessageID: "crash", RoomID: drawOperationRoomID, UserID: drawOperationUserID}
 
@@ -143,9 +143,7 @@ func assertExpiredDrawClaim(t *testing.T, started bool) {
 		}
 	}
 
-	if _, expireErr := db.Exec(t.Context(), "UPDATE draw_operations SET claim_expires_at=now()-interval '1 second' WHERE message_id=$1", op.MessageID); expireErr != nil {
-		t.Fatal(expireErr)
-	}
+	statedbtest.Exec(t, db, "UPDATE draw_operations SET claim_expires_at = ?1 WHERE message_id = ?2", time.Now().Add(-time.Second).UnixMilli(), op.MessageID)
 
 	replayed, err := e.ReserveDraw(t.Context(), meta, false, time.Minute)
 	want := DrawReserved
@@ -168,7 +166,7 @@ func assertExpiredDrawClaim(t *testing.T, started bool) {
 	assertDrawOperationUsage(t, repo, 1)
 }
 
-func assertDrawOperationUsage(t *testing.T, repo *PostgresRepo, want int) {
+func assertDrawOperationUsage(t *testing.T, repo *StateRepo, want int) {
 	t.Helper()
 
 	n, err := repo.GetUsage(t.Context(), drawOperationUserID, types.KSTDate(time.Now()))
@@ -191,7 +189,7 @@ func assertDrawClaimLost(t *testing.T, e *Enforcer, op DrawOperation) {
 
 func TestDrawOperationsMissingIdentityAndDeniedQuotaAreAtomic(t *testing.T) {
 	db := testDB(t)
-	repo := NewPostgresRepo(db)
+	repo := NewStateRepo(db)
 	e := NewEnforcer(repo, repo, 1)
 
 	reserveTestUsage(t, db, drawOperationUserID, types.KSTDate(time.Now()), 1)
@@ -208,7 +206,7 @@ func TestDrawOperationsMissingIdentityAndDeniedQuotaAreAtomic(t *testing.T) {
 
 	var count int
 
-	if err := db.QueryRow(t.Context(), "SELECT count(message_id) FROM draw_operations").Scan(&count); err != nil || count != 0 {
+	if err := db.Reader().QueryRowContext(t.Context(), "SELECT count(message_id) FROM draw_operations").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("partial operation count=%d err=%v", count, err)
 	}
 
@@ -220,17 +218,7 @@ func TestDrawOperationsMissingIdentityAndDeniedQuotaAreAtomic(t *testing.T) {
 
 func TestDrawSettlementKeepsShorterCallerDeadline(t *testing.T) {
 	db := testDB(t)
-	cfg := db.Config()
-
-	cfg.MaxConns = 1
-
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-
-	repo := NewPostgresRepo(pool)
+	repo := NewStateRepo(db)
 	enforcer := NewEnforcer(repo, repo, 5)
 
 	op, err := enforcer.ReserveDraw(t.Context(), &types.MessageContext{
@@ -240,11 +228,28 @@ func TestDrawSettlementKeepsShorterCallerDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	held, err := pool.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer held.Release()
+	holding := make(chan struct{})
+	release := make(chan struct{})
+	held := make(chan error, 1)
+
+	go func() {
+		held <- statedb.Write(context.WithoutCancel(t.Context()), db, func(*statedb.Tx) error {
+			close(holding)
+			<-release
+
+			return nil
+		})
+	}()
+
+	<-holding
+
+	defer func() {
+		close(release)
+
+		if heldErr := <-held; heldErr != nil {
+			t.Errorf("held writer: %v", heldErr)
+		}
+	}()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()

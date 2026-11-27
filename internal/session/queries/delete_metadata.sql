@@ -1,2 +1,2 @@
 DELETE FROM session_metadata
-WHERE session_id = $1
+WHERE session_id = ?1

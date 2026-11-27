@@ -2,7 +2,7 @@
 
 ## 공통 라이브러리 경계
 
-환경·문자열은 `shared-go/core`, PostgreSQL은 `shared-go/postgres`, H3·probe는 `shared-go/transport`, OpenAI 어댑터는 `shared-go/openai`를 사용합니다. 중립 LLM·logging·guard 계약은 `shared-go/v2`에 남습니다. 각 `go.mod`·`go.sum`이 정본이며 최초 전환(root `v2.24.0`, 하위 모듈 `v1.0.0`)의 게시·공식 checksum·실제 공개 pin 검증을 완료했습니다. 로컬 workspace/임시 modfile 검사와 실제 게시 pin 검증을 구분하며, 신규 영구 `replace`나 구경로 alias는 없습니다.
+환경·문자열은 `shared-go/core`, SQLite 상태 DB는 `shared-go/sqlite`, PostgreSQL migration·이관 도구는 `shared-go/postgres`, H3·probe는 `shared-go/transport`, OpenAI 어댑터는 `shared-go/openai`를 사용합니다. 중립 LLM·logging·guard 계약은 `shared-go/v2`에 남습니다. 각 `go.mod`·`go.sum`이 정본이며 최초 전환(root `v2.24.0`, 하위 모듈 `v1.0.0`)의 게시·공식 checksum·실제 공개 pin 검증을 완료했습니다. 로컬 workspace/임시 modfile 검사와 실제 게시 pin 검증을 구분하며, 신규 영구 `replace`나 구경로 alias는 없습니다.
 
 ## 메시지 서식 변환
 
@@ -39,9 +39,9 @@ Kakao가 type=1 장문을 미리보기로 전달한 경우, 봇은 기존 Iris �
 
 `!질문 쓰레드 켜기|끄기` 또는 `!질문 인쓰레드 켜기|끄기`로 사용자별 답장 위치를 저장할 수 있습니다. 끄더라도 수신 쓰레드는 세션과 이미지 상관관계에 계속 사용되고 outbound 답장만 채팅방 루트로 전송됩니다.
 
-관리형 텍스트·이미지 질문은 PostgreSQL `session_metadata`의 `room_id + user_id + thread_id` 바인딩으로 복원합니다. inbound thread가 없는 일반 질문은 `ChatLogID`를 root identity로 사용합니다. 독립 질문은 새 세션을 만들고, 같은 root의 재처리나 연결된 스레드의 후속 질문은 기존 세션을 이어갑니다. 같은 owner의 exact metadata → `explicit_load` → `implicit_reply` 순서를 유지합니다. thread와 root를 확인할 수 없거나 metadata 조회가 실패하면 다른 활성 세션을 읽지 않고 중단합니다. 같은 thread라도 방·사용자가 다르면 다른 owner입니다. 이미 섞인 과거 대화를 자동 분할하지 않으며, 유료 작업과 세션 변경의 동시성 경계는 `room + user`입니다. 해석한 세션 ID 하나로만 PG의 본문·요약·턴을 읽고 씁니다. 빈 ID는 오류이며, catalog 없이 기동하지 않습니다.
+관리형 텍스트·이미지 질문은 SQLite 상태 DB `session_metadata`의 `room_id + user_id + thread_id` 바인딩으로 복원합니다. inbound thread가 없는 일반 질문은 `ChatLogID`를 root identity로 사용합니다. 독립 질문은 새 세션을 만들고, 같은 root의 재처리나 연결된 스레드의 후속 질문은 기존 세션을 이어갑니다. 같은 owner의 exact metadata → `explicit_load` → `implicit_reply` 순서를 유지합니다. thread와 root를 확인할 수 없거나 metadata 조회가 실패하면 다른 활성 세션을 읽지 않고 중단합니다. 같은 thread라도 방·사용자가 다르면 다른 owner입니다. 이미 섞인 과거 대화를 자동 분할하지 않으며, 유료 작업과 세션 변경의 동시성 경계는 `room + user`입니다. 해석한 세션 ID 하나로만 상태 DB의 본문·요약·턴을 읽고 씁니다. 빈 ID는 오류이며, catalog 없이 기동하지 않습니다.
 
-새 세션은 PG metadata가 먼저 확정된 뒤 같은 ID를 목록과 활성 포인터에 공개합니다. 목록 순서·상한과 활성 전환은 PG에서 함께 갱신합니다. 결과 불명 시 기존 metadata를 삭제하거나 새 ID로 자동 재시도하지 않습니다. 삭제 tombstone이 있는 ID를 활성화하지 않습니다.
+새 세션은 상태 DB metadata가 먼저 확정된 뒤 같은 ID를 목록과 활성 포인터에 공개합니다. 목록 순서·상한과 활성 전환은 같은 상태 DB transaction에서 함께 갱신합니다. 결과 불명 시 기존 metadata를 삭제하거나 새 ID로 자동 재시도하지 않습니다. 삭제 tombstone이 있는 ID를 활성화하지 않습니다.
 
 HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target resolver를 사용합니다. reset은 owner·ask·draw·image 잠금을 잡고, 잠금이 이미 점유돼 있으면 세션을 바꾸지 않고 `POST /admin/sessions/reset`이 409 `{"status":"error","error":"session target busy"}`로 거절합니다(실행하지 않았다고 확정된 거절). 잠금 키 해석이나 잠금 backend 오류는 점유가 아니므로 masked 경고(`admin_session_target_lock_key_unavailable`·`admin_session_target_lock_acquire_failed`)를 남기고 500 `admin session reset failed`로 냅니다. 세션 잠금은 프로세스 내 잠금이라 backend 오류는 locker가 구성되지 않았을 때만 생깁니다. 관리 조회(`GET /admin/sessions`)는 잠금 없이 owner 포인터를 해석해 순간 snapshot을 읽으므로 대상 사용자의 질문과 경쟁하지 않습니다. 관리자 요청은 `roomId`와 `userId`가 필수이며, 선택 `threadId`가 있으면 그 owner의 기존 스레드를, 없으면 기존 활성 세션을 대상으로 합니다. 조회/reset 때문에 세션을 만들거나 활성 포인터를 바꾸지 않으며, raw composite key를 해석하는 호환 경로는 없습니다. 다른 owner의 동일 thread는 별도 세션으로 남습니다.
 
@@ -53,33 +53,23 @@ HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target re
 
 일반 채팅의 `!세션 <번호>`는 그 명령에 연결된 스레드에서만 선택한 세션을 이어갑니다. 이후 일반 채팅의 새 질문은 선택과 무관하게 독립 세션으로 시작합니다. `!세션 새로`도 해당 명령에 연결된 스레드에서 이어서 질문할 수 있습니다.
 
-사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application, 지난 KST 날짜의 `image_quota_usage` 행의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 답변 전송 뒤 PG에 대화 턴을 반영하는 예산은 `SESSION_APPEND_TIMEOUT`(기본 3s)입니다. 이 시간 예산들과 보존 기간의 기본값·양수 검증은 config가 소유하며, bot Service는 0 이하 값을 자체 기본값으로 바꾸지 않고 생성 시 거절합니다. 보존 기간은 durable inbox의 재시도·idempotency 범위를 덮도록 7일 이상이어야 합니다. 미해결 draw operation이 참조하는 quota 날짜의 집계는 자동 삭제하지 않습니다.
+사용량 ledger, 임시 exact-reply outbox, 수렴한 session turn application, 지난 KST 날짜의 `image_quota_usage` 행의 보존 기간은 `AI_USAGE_RETENTION_DAYS`, 상태 조회의 전체 제한 시간은 `QUESTION_STATUS_LOOKUP_TIMEOUT`, 전송 전 staging과 전송 확인 후 확정의 DB 제한 시간은 `AI_USAGE_WRITE_TIMEOUT`이 소유합니다. 답변 전송 뒤 상태 DB에 대화 턴을 반영하는 예산은 `SESSION_APPEND_TIMEOUT`(기본 3s)입니다. 이 시간 예산들과 보존 기간의 기본값·양수 검증은 config가 소유하며, bot Service는 0 이하 값을 자체 기본값으로 바꾸지 않고 생성 시 거절합니다. 보존 기간은 durable inbox의 재시도·idempotency 범위를 덮도록 7일 이상이어야 합니다. 미해결 draw operation이 참조하는 quota 날짜의 집계는 자동 삭제하지 않습니다.
 
-### Runtime PostgreSQL 획득 용량
+### SQLite 상태 DB
 
-metadata(`chatbotgo-metadata`, 기본 max 8)와 quota(`chatbotgo-quota`, 기본 max 4)는 각각 기존 단일 pool 안에 control 연결 1개를 예약합니다. 따라서 두 환경 설정 `DATABASE_MAX_OPEN_CONNS`·`DATABASE_QUOTA_MAX_OPEN_CONNS`는 모두 2 이상이어야 하며 min 0은 유지합니다. worker 수와 연결 수의 비율로 제한하거나 pool 크기를 자동으로 올리지 않습니다. LLM 실행 중에는 DB 연결을 계속 점유하지 않습니다.
+bot의 영속 상태는 `STATE_DB_PATH`가 가리키는 SQLite 파일 하나가 정본입니다. 웹훅 inbox·nonce, 세션·thread binding, 답변 outbox·사용량 원장, 이미지 quota·draw 원장, 멘션 inbox, 감사·제재, 분석 관측, 사용자 설정이 모두 이 파일에 있습니다. 운영 경로는 컨테이너의 `/app/state/chatbotgo-state.db`(호스트 `/var/lib/chat-bot-go-kakao/state/`)입니다. 드라이버는 CGO 없이 동작하는 `github.com/ncruces/go-sqlite3`이고, 연결은 `shared-go/sqlite/sqlitedb`가 소유합니다.
 
-운영 runtime과 migration은 모두 `postgres:5432`에 직접 연결하며 role(`chatbot_runtime`, `chatbot_migrator`)로 구분합니다. 둘 다 verify-full TLS가 필요합니다. 앱 직접 연결은 두 pool max의 합계(기본 12)이며, 배포 helper는 다른 연결과 정비 여유를 남기도록 합계 29 이하만 허용합니다. [배포 계약](deploy/README.md#runtime-database-connection)은 writer 정지 순서와 내부 PgBouncer를 쓰던 설치의 전환 절차를 정의합니다. 이 소스 준비는 운영 전환 완료를 뜻하지 않습니다.
+bot은 `<경로>.lock` 파일에 flock을 잡은 뒤 쓰기 연결 하나와 `query_only` 읽기 연결 풀을 엽니다. 모든 쓰기는 `BEGIN IMMEDIATE` transaction으로 직렬 실행됩니다. 설정은 WAL, `synchronous=FULL`, `foreign_keys=ON`, busy timeout 5초입니다. 상태 디렉터리는 소유자 전용이어야 하며, 그룹·기타 권한이 있으면 기동을 거절합니다. 다른 bot 프로세스는 같은 파일을 열 수 없으므로 writer 프로세스는 항상 하나이며 HA 구성은 지원하지 않습니다. 운영 명령 `resolve-webhook-inbox-dead`는 잠금 파일 없이 붙고, 쓰기는 SQLite 파일 잠금과 busy timeout으로 bot과 직렬화됩니다. 쓰기 처리량은 이 단일 연결이 상한입니다.
 
-일반 획득은 shared-go `pgxdb.AcquirePolicy`가 실제 pool acquire 전에 max−1개로 제한합니다. semaphore 대기와 물리 연결 획득을 합친 제한은 5초이며 더 이른 호출자 deadline을 지킵니다. SQL 실행 제한 10초와 기존 개별 정리 예산·분리된 rollback 5초는 별개입니다. transaction은 commit/rollback까지, rows는 close/소진까지 일반 permit을 보유합니다. 기존 pgx pool wait 통계는 native pool 대기만 재며 이 외부 gate 대기는 포함하지 않지만, worker deadline에는 gate 대기도 포함됩니다.
-
-`ValidateBot`과 애플리케이션 자원 생성 전 검사가 두 pool의 같은 `RuntimePoolOptions`·`PreflightDSN`을 사용합니다. DSN·로컬 CA·수명·시작 Ping·제어 예약을 연결 없이 검증하며, 잘못된 설정에서는 logger·Valkey·listener·worker를 먼저 만들지 않습니다. 사전 점검 성공은 원격 TLS·권한·SQL 호환성을 증명하지 않습니다.
-
-| Pool | 예약 용량을 사용하는 짧은 기존 정산 호출 | 일반 용량을 사용하는 작업 |
-| --- | --- | --- |
-| metadata | inbox finalizer의 성공·재시도/수동 검토·미시도 반환·단일 stale claim 정산; mention digest 완료·영구 실패·전송 실패 정산; 답변 finalization의 멱등 metadata turn 반영 | webhook admission/claim, claim 시 decode/stale 처리, ready/backlog/terminal 조회, lease 만료 복구·stale sweep·보존 정리 batch, session 생성/조회/변경/삭제·thread binding, 사용자 설정, mention admission/조회/prepare/delivery-start, schema/readiness |
-| quota | 확인된 reply delivery와 usage 확정, reply clear/block 종단 전이, draw FinishDraw(released/handoff_completed/failed/outcome_unknown), 기존 quota Release | reply 조회/staging·usage 예약, session 삭제 transaction, draw reserve/start/check·quota 조회/예약, nickname projection, summary cursor, analytics 기록/조회·모든 보존 정리, readiness |
-
-표의 control 표식은 해당 DB 작업의 context에만 적용합니다. inbox cleanup, reply write, draw/quota release, session append의 기존 예산과 mention handler의 기존 deadline을 유지하며 provider·전송·전체 worker에는 전파하지 않습니다. Inbox는 기존 고정 processing lease와 자식 작업/finalizer 소유권을 유지하며 별도 DB heartbeat를 추가하지 않습니다. `outcome_unknown`은 여전히 수동 검토 대상이고 자동 재시도·재생성·환불 근거가 아닙니다. 예약은 서버/네트워크 장애나 control 작업끼리의 포화를 해결하지 않습니다. runtime에는 `AcquireAllIdle`/`Conn.Hijack` 우회 호출이 없으며 이 API들은 정책 적용 범위가 아닙니다. 별도 migrator는 정책 미지정 상태와 독립 예산을 유지합니다.
+시각은 INTEGER 밀리초, KST 날짜는 TEXT로 저장합니다. 기동하면 schema migration(`sqlitedb_migrations` 원장)을 적용한 뒤 `chatbot_state_origin` 영수증을 확인합니다. 영수증이 `fresh` 또는 `imported`가 아니면 `state database has no origin receipt; writer cannot start`로 기동을 거절합니다. 상태 DB를 읽지 못했다고 빈 상태로 처리하지 않습니다. `/ready/runtime`의 의존성 필드는 `valkey`·`stateDB`·`iris`이며, `stateDB`는 영수증 조회 성공 여부입니다.
 
 ### 데이터베이스 배포
 
-
-구 writer를 중지·차단한 뒤 schema migration → schema 검증 → 상태 이관 및 영수증 확인 → 새 writer 기동 순서입니다. 빈 DB는 `0055` 기준선부터, 완료된 기존 DB는 원래 52개 영수증 또는 `0055` 영수증을 보존하고 `0056`–`0060`을 적용합니다. 미완료 계보를 새 설치로 취급하지 않습니다. [계보 판정](docs/current/runbooks/schema-snapshot.md#전환복구)과 [이관 절차](deploy/README.md)를 따릅니다.
+구 writer를 중지·차단한 뒤 PostgreSQL schema migration → schema 검증 → (선택) SQLite 상태 초기화 → 상태 DB 확인 → 새 writer 기동 순서입니다. PostgreSQL은 이관 원본으로 남지만 bot runtime은 연결하지 않습니다. 첫 전환은 `--import-postgres`, 선행 상태가 없는 새 호스트는 `--fresh-install`을 사용합니다. 두 절차는 [SQLite 상태 DB 배포 계약](deploy/README.md#sqlite-상태-db)을 따릅니다. PostgreSQL 원장 판정은 그대로입니다. 빈 DB는 `0055` 기준선부터, 완료된 기존 DB는 원래 52개 영수증 또는 `0055` 영수증을 보존하고 `0056`–`0060`을 적용합니다. 미완료 계보를 새 설치로 취급하지 않습니다. [계보 판정](docs/current/runbooks/schema-snapshot.md#전환복구)과 [이관 절차](deploy/README.md)를 따릅니다.
 
 ### 이미지 생성의 durable 실행 경계 (migration 0045)
 
-`draw_operations`는 canonical message별 실행 identity·owner·session·outbound target·quota 예약·claim token을 보존합니다. quota 예약과 operation 생성은 같은 PostgreSQL transaction이며, 같은 메시지의 재처리로 추가 차감하지 않습니다. quota 비활성·면제 사용자도 무과금 실행 영수증은 남깁니다. 새 prompt·이미지 원본 저장은 추가하지 않습니다.
+`draw_operations`는 canonical message별 실행 identity·owner·session·outbound target·quota 예약·claim token을 보존합니다. quota 예약과 operation 생성은 같은 상태 DB transaction이며, 같은 메시지의 재처리로 추가 차감하지 않습니다. quota 비활성·면제 사용자도 무과금 실행 영수증은 남깁니다. 새 prompt·이미지 원본 저장은 추가하지 않습니다.
 
 provider 진입 전에 `provider_started`를 확정합니다. 그 이후 timeout·shutdown·crash 또는 claim 회수로 결과가 불명확하면 `outcome_unknown`과 inbox `manual_review`로 보존하며, 자동 재생성·재전송·환불하지 않습니다. provider가 확정적으로 이미지를 만들지 못한 결과는 `failed`이지만 기존 provider 시도 과금은 유지합니다. provider 미진입을 영속 상태로 증명한 예약만 한 번 해제하고, 기존 inbox retry가 같은 canonical operation을 새 fence로 재예약할 수 있습니다.
 
@@ -87,7 +77,7 @@ lease가 지난 `reserved`의 `released`(charged면 환불)와 `provider_started
 
 현행 binary는 `draw_operations`가 있는 완료 스키마를 요구합니다. 운영 migration·배포는 별도 승인 절차이며, 구 binary 혼합 실행이나 구형 in-memory 실행 경로로의 fallback을 제공하지 않습니다. Iris 결과는 canonical `handoff_completed`만 완료로 취급하고 `queued`와 구분합니다. 진단 오류 본문이나 과거 `sent`·`delivered` 같은 별칭은 완료·안전 재발급의 증거가 아닙니다.
 
-그림 편집 상태의 TTL은 24시간입니다. PostgreSQL에서 이미지 본문·별칭·절대 만료 시각을 보관하고, 전역 및 사용자별 개수·바이트 상한을 같은 트랜잭션에서 검사합니다. 유료 이미지 생성의 과금·실행 결과는 별도 `draw_operations` 원장이 소유합니다.
+그림 편집 상태의 TTL은 24시간입니다. 상태 DB에 이미지 본문·별칭·절대 만료 시각을 보관하고, 전역 및 사용자별 개수·바이트 상한을 같은 트랜잭션에서 검사합니다. 유료 이미지 생성의 과금·실행 결과는 별도 `draw_operations` 원장이 소유합니다.
 
 
 Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
@@ -102,8 +92,8 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 * **Rollback:** 질문 root를 `room + user` 활성 포인터로 재사용하는 이전 binary는 독립 질문을 다시 합치므로 이 격리 계약을 보존하는 rollback 대상이 아닙니다. 0032 이전 binary도 현행 binding provenance 계약을 만족하지 않으므로 새 binary와 schema로 roll-forward합니다. 같은 owner의 `implicit_reply` 조회 자체는 현재도 스레드 연속성을 위해 유지합니다.
 * **Roll-forward (schema repair):** 기존 원장을 삭제하거나 과거 SQL을 재생하지 않습니다. 검증된 백업을 복원하거나 별도 승인된 새 정방향 변경에서 현재 제약과 데이터를 함께 복구합니다.
 * **Cap:** binding은 owner(`room_id` + `user_id`)당 최대 200개입니다. 자동 outbox 행은 `implicit_reply`로 남고, 같은 owner가 그 thread에서 후속 `!질문`을 보내면 해당 세션을 이어갑니다. 명시적 load는 같은 thread의 기존 implicit row를 사용자가 선택한 session의 `explicit_load`로 대체합니다. cap 도달 시 가장 오래된 binding을 축출하며, 소유 session 삭제 시 FK cascade로 capacity를 회수합니다.
-* **계측:** binding 실패는 `chat_bot_session_thread_binding_failures_total{code}` counter로 관측하며 `code`는 `ptb01`·`ptb02`·`other`입니다. cap 축출은 PostgreSQL server log의 `session thread binding cap eviction` 라인으로 관측합니다.
-* **thread_id 불변:** `session_metadata.thread_id`는 생성 시점의 정본입니다. `guard_session_metadata_thread`는 이후의 `thread_id` UPDATE를 `55000`으로 거절합니다(0051). 구 binary가 UPDATE로 alias를 만들던 경로와 그 경로 전용 try-lock은 0051에서 퇴역했습니다.
+* **계측:** binding 실패는 `chat_bot_session_thread_binding_failures_total{code}` counter로 관측하며 `code`는 `ptb01`·`ptb02`·`other`입니다. cap 축출은 별도 로그나 지표를 남기지 않습니다.
+* **thread_id 불변:** `session_metadata.thread_id`는 생성 시점의 정본입니다. 상태 DB trigger `session_metadata_thread_immutable`이 이후의 `thread_id` UPDATE를 거절합니다(PostgreSQL 0051의 `guard_session_metadata_thread`를 이은 규칙). 구 binary가 UPDATE로 alias를 만들던 경로와 그 경로 전용 try-lock은 0051에서 퇴역했습니다.
 
 ---
 
@@ -111,9 +101,9 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
 ```text
 카카오톡 메시지 유입 -> Iris 웹훅 발송 (POST /webhook/iris) -> 챗봇 (Go)
-  ├─ HMAC 서명 검사 → PG nonce 예약 → PG inbox 수락 또는 중복 판정
+  ├─ HMAC 서명 검사 → 상태 DB nonce 예약 → 상태 DB inbox 수락 또는 중복 판정
   ├─ 사용자 입력 명령어 파싱 (예: !질문, !리셋, !관리자 등)
-  ├─ PostgreSQL에서 해당 대화의 세션 문맥 로드
+  ├─ SQLite 상태 DB에서 해당 대화의 세션 문맥 로드
   ├─ shared-go embedded v3 보안 룰팩 검증 -> 최종 프롬프트 빌드 -> 선택한 Vertex AI, Gemini API, Claude, OpenAI 또는 DeepSeek로 직접 답변 생성
   └─ Iris /reply 엔드포인트 호출을 통한 답변 전달 -> 세션 최신화
 ```
@@ -123,7 +113,7 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 | 역할 분류 | 적용 기술 |
 |---------|------|
 | 답변 생성 (LLM) | Google Vertex AI·Gemini API(genai SDK), Anthropic Claude Messages API, OpenAI Responses 또는 DeepSeek Chat Completions |
-| 세션 저장소 | PostgreSQL |
+| 세션·상태 저장소 | SQLite(`ncruces/go-sqlite3`, 단일 writer) |
 | 보안 가드레일 | shared-go embedded promptguard v3 + optional application rules-only overlay |
 | JSON 엔진 | 표준 라이브러리 `encoding/json/v2` |
 
@@ -139,11 +129,11 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 # 환경 변수 설정 복사 및 수정
 cp .env.example .env
 
-# DATABASE_URL과 VALKEY_URL은 개발 전용 PostgreSQL/Valkey endpoint로 수정
+# VALKEY_URL은 개발 전용 Valkey endpoint로, STATE_DB_PATH는 로컬 파일 경로로 수정
 # 운영 static-secret mirror는 로컬 dependency provider가 아님
 
-# 데이터베이스 마이그레이션 실행
-CHATBOTGO_LOAD_DOTENV=true go run ./cmd/db-migrate
+# 빈 SQLite 상태 DB를 한 번 초기화
+CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot --fresh-install
 
 # 챗봇 서버 실행
 CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
@@ -151,7 +141,7 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 
 ### 2. 운영 Quadlet 배포 구성
 
-운영 host는 rootful Podman과 Quadlet을 사용합니다. `sudo scripts/chatbotgo-redeploy.sh`가 `deploy/quadlet/chat-bot-go-kakao/` 정의를 dry-run한 뒤 `/etc/containers/systemd/chat-bot-go-kakao/`에 설치합니다. bot은 `chatbotgo.network`에서 PostgreSQL(`postgres:5432`)에 직접 연결하고 중앙 TLS Valkey에 연결합니다. 호스트 값과 이미지 ID는 `/var/lib/chat-bot-go-kakao/quadlet.env`, 보간 값은 `bot-interpolated.env`에 두며 두 파일은 0600입니다. superuser 비밀번호가 있는 `common.env`를 컨테이너에 전달하지 않고 DB 비밀번호는 Podman secret으로 전달합니다. 기존 writer를 멈출 때와 첫 설치 전 모두 writer를 mask합니다. 스키마·이관 결과가 불명이면 mask를 유지합니다. `quadlet.env`가 손상됐을 때 삭제하여 새 설치로 처리하지 않습니다. 후보 사전 검사는 후보 env를 사용하며, 현재 env는 기존 writer 정지 후에만 교체합니다. 정지 전 거절 및 설치 복구 절차는 [배포 계약](deploy/README.md)을 따릅니다.
+운영 host는 rootful Podman과 Quadlet을 사용합니다. `sudo scripts/chatbotgo-redeploy.sh`가 `deploy/quadlet/chat-bot-go-kakao/` 정의를 dry-run한 뒤 `/etc/containers/systemd/chat-bot-go-kakao/`에 설치합니다. bot은 호스트 `/var/lib/chat-bot-go-kakao/state`를 `/app/state`에 마운트한 SQLite 상태 DB를 쓰고 중앙 TLS Valkey에 연결합니다. PostgreSQL(`postgres:5432`)은 migration·runtime 인증 검사와 `--import-postgres` 이관에서만 `chatbotgo.network`로 연결합니다. 호스트 값과 이미지 ID는 `/var/lib/chat-bot-go-kakao/quadlet.env`, 보간 값은 `bot-interpolated.env`에 두며 두 파일은 0600입니다. superuser 비밀번호가 있는 `common.env`를 컨테이너에 전달하지 않고 DB 비밀번호는 Podman secret으로 전달합니다. 기존 writer를 멈출 때와 첫 설치 전 모두 writer를 mask합니다. 스키마·이관 결과가 불명이면 mask를 유지합니다. `quadlet.env`가 손상됐을 때 삭제하여 새 설치로 처리하지 않습니다. 후보 사전 검사는 후보 env를 사용하며, 현재 env는 기존 writer 정지 후에만 교체합니다. 정지 전 거절 및 설치 복구 절차는 [배포 계약](deploy/README.md)을 따릅니다.
 
 ### 3. chatbotgo 전용 레이닝 스크립트 실행
 
@@ -190,8 +180,8 @@ CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다.
 * **H3 본문 수신 예산:** webhook은 기존 `HTTP_READ_TIMEOUT`을 총 본문 수신 제한으로도 사용합니다. FIN을 보류하거나 조금씩 보내도 예산은 연장되지 않으며, 본문 완료 뒤 응답 쓰기·요청 context의 수명은 제한하지 않습니다.
 * **발송 형식:** thread 이미지는 항상 Iris graft 경로로 thread를 보존해 보내고, 새 Markdown 답변은 오픈채팅이면 RichText, 그 밖의 방이면 평문으로 발송하며, 질문 답변은 structured output만 씁니다. 구형 저장 답변은 기존 평문 형식을 유지합니다.
-* **Durable webhook admission:** 정상 운영 경로의 `POST /webhook/iris`는 `X-Iris-Message-Id` 기반 row를 PostgreSQL `iris_webhook_inbox`에 commit한 뒤에만 `200 OK`를 반환합니다. commit 실패 시 `503`을 반환하여 Iris outbox retry를 유지하고, 미완료 row는 재기동 후 다시 claim합니다. 동일한 room/thread 안에서 user·execution lane별 durable ordering key로 순차 처리합니다. 전환은 [inbox runbook](docs/current/runbooks/webhook-inbox.md)의 `0041` drain·종단 receipt 이관 절차를 따릅니다. inbox payload는 HMAC 검증을 통과한 Iris 원본 webhook 본문이며 claim 때 iris-client-go `webhook.DecodeMessage`로 복원합니다. 복원하지 못한 행은 재시도 없이 수동 검토로 보냅니다. claim 문 뒤의 오류나 후속 단계(trace 조회·수동 검토 전이) 실패 시 runtime에 넘기는 항목만 processing으로 남기고 나머지는 같은 claim token으로 즉시 pending에 반납합니다. 종단·수동 검토 보존(worker profile `webhook_inbox.terminal_retention_ms`)은 Iris admission 보존 168시간(`iris.ReplyAdmissionRetention`)보다 길어야 하며 같거나 짧으면 기동을 거절합니다.
-* **Worker profile 계약:** `cmd/bot`은 `STACK_WORKER_PROFILE_FILE`의 service-local Stack Worker Contract v1 파일을 strict하게 검증한 뒤 실제 PostgreSQL/memory worker를 생성합니다. 파일이 없거나 identity/settings가 맞지 않으면 listener와 worker를 시작하기 전에 실패하며, `/diagnostics/workers`와 `iris_stack_worker_*`가 실제 runtime 상태를 노출합니다.
+* **Durable webhook admission:** 정상 운영 경로의 `POST /webhook/iris`는 `X-Iris-Message-Id` 기반 row를 SQLite 상태 DB `iris_webhook_inbox`에 commit한 뒤에만 `200 OK`를 반환합니다. commit 실패 시 `503`을 반환하여 Iris outbox retry를 유지하고, 미완료 row는 재기동 후 다시 claim합니다. 동일한 room/thread 안에서 user·execution lane별 durable ordering key로 순차 처리합니다. 전환은 [inbox runbook](docs/current/runbooks/webhook-inbox.md)의 `0041` drain·종단 receipt 이관 절차를 따릅니다. inbox payload는 HMAC 검증을 통과한 Iris 원본 webhook 본문이며 claim 때 iris-client-go `webhook.DecodeMessage`로 복원합니다. 복원하지 못한 행은 재시도 없이 수동 검토로 보냅니다. claim 문 뒤의 오류나 후속 단계(trace 조회·수동 검토 전이) 실패 시 runtime에 넘기는 항목만 processing으로 남기고 나머지는 같은 claim token으로 즉시 pending에 반납합니다. 종단·수동 검토 보존(worker profile `webhook_inbox.terminal_retention_ms`)은 Iris admission 보존 168시간(`iris.ReplyAdmissionRetention`)보다 길어야 하며 같거나 짧으면 기동을 거절합니다.
+* **Worker profile 계약:** `cmd/bot`은 `STACK_WORKER_PROFILE_FILE`의 service-local Stack Worker Contract v1 파일을 strict하게 검증한 뒤 실제 SQLite/memory worker를 생성합니다. 파일이 없거나 identity/settings가 맞지 않으면 listener와 worker를 시작하기 전에 실패하며, `/diagnostics/workers`와 `iris_stack_worker_*`가 실제 runtime 상태를 노출합니다.
 
   draw의 활성화 정본은 `workers.draw.executor.enabled`입니다. 비활성 draw는 executor·admission·memory queue를 만들지 않고 진단에 disabled·depth 0을 보고합니다. 나머지 네 워커의 `enabled=false`는 기동 전에 거부합니다. 비활성이어도 프로필의 필수 settings·shape 검증은 유지합니다. 기존 `IMAGE_GENERATION_ENABLED`는 읽지 않으므로 이 값으로 이미지를 껐던 구성은 배포 전에 draw 프로필을 명시적으로 바꿔야 합니다.
 
@@ -302,13 +292,13 @@ bash scripts/ci/manual-smokes.sh --help
 
 `GET /admin/analytics?window=24h|7d|30d`의 `groups[].provider`는 `internal/platform/analytics.Provider` 닫힌 집합 `openai`·`deepseek`·`vertex`·`gemini_api`·`anthropic`·`anthropic_compatible`이 정본입니다. webhook 요청 관측의 `chatbot`은 `operation=request`에만 쓰고 `requests`·`requestSeries`로만 집계하므로 `groups`에 나오지 않습니다. 집합 밖 이름이나 `chatbot`이 아닌 `request` 관측은 저장하지 않고 `recordingErrors`로 셉니다. 소비자(Iris Console)는 provider·model·operation의 형식(`[A-Za-z0-9._-]{1,128}`)만 검사합니다. 이름을 추가할 때는 이 집합·adapter·README를 함께 바꾸고, 제거할 때는 `admin_ai_observations` 30일 보존 범위에 그 이름의 행이 0건인지 먼저 확인합니다.
 
-### PostgreSQL 정본과 Valkey 캐시
+### SQLite 정본과 Valkey 캐시
 
 Valkey가 비워져도 사라져도 되는 상태는 **질문 도움말 카드와 큐 포화 안내의 중복 억제 창**입니다. 캐시 초기화 직후 안내가 한 번 더 나갈 수 있습니다. 운영 앱은 `VALKEY_URL=rediss://100.100.1.8:16380/0`, `VALKEY_USERNAME`, `VALKEY_PASSWORD_FILE`, `VALKEY_TLS_CA_FILE`로 직접 연결합니다. 인증된 평문 TCP와 URL 자격 증명은 거절합니다.
 
-대화 문맥·고정·활성 세션, 그림 편집 및 관찰 이미지 참조, 감사·제재, 웹훅 nonce와 단일 writer lease는 PG 정본입니다. PG를 읽지 못했다고 빈 대화로 처리하지 않습니다. 과금·inbox/outbox·결과 불명의 기존 원장도 그대로 유지합니다.
+대화 문맥·고정·활성 세션, 그림 편집 및 관찰 이미지 참조, 감사·제재, 웹훅 nonce는 SQLite 상태 DB가 정본입니다. 상태 DB를 읽지 못했다고 빈 대화로 처리하지 않습니다. 과금·inbox/outbox·결과 불명의 기존 원장도 그대로 옮겨 유지합니다. 단일 writer는 상태 파일의 flock이 보장하며 Valkey나 PostgreSQL lease를 쓰지 않습니다.
 
-writer가 차단된 동안 이전 영속 Valkey를 읽고 기존 만료 시각과 무기한 상태를 PG로 이관합니다. 신규 writer는 완료 영수증 없이 시작하지 않습니다. 최종 캐시는 `noeviction`, AOF off, 자동 RDB 저장 off입니다. 옛 볼륨을 단순 재기동해 PG 이관 이후 쓰기를 되돌릴 수는 없습니다.
+구 Valkey 상태의 PostgreSQL 이관은 끝났습니다. PostgreSQL 상태는 writer가 차단된 동안 `--import-postgres`로 SQLite에 한 번 옮기며, 신규 writer는 상태 DB의 origin 영수증 없이 시작하지 않습니다. 최종 캐시는 `noeviction`, AOF off, 자동 RDB 저장 off입니다. 이관 뒤 구 PostgreSQL writer로 되돌리면 이관 이후의 SQLite 쓰기를 잃습니다.
 
 ### Valkey 메모리·영속성 관측
 
@@ -331,7 +321,7 @@ writer가 차단된 동안 이전 영속 Valkey를 읽고 기존 만료 시각�
 
 sampler는 기동 성공 조건·readiness 의미·worker attempt/outcome 계상과 독립적입니다. 종료 시 취소 후 join하고 공유 Valkey client를 닫습니다. join이 종료 예산 안에 끝나지 않으면 오류를 반환하고 해당 client를 보존합니다. 종료된 sampler는 현재 관측을 unavailable로 전환합니다.
 
-PG 만료 정리·ready cache warmer·Valkey sampler·mention inbox prune·analytics prune 중 하나라도 종료 예산 안에 멈추지 않으면 Close는 오류를 반환하고 해당 goroutine이 쓸 수 있는 자원을 닫지 않습니다. durable inbox의 queue sampler도 CloseContext에서 join합니다.
+상태 DB 만료 정리·ready cache warmer·Valkey sampler·mention inbox prune·analytics prune 중 하나라도 종료 예산 안에 멈추지 않으면 Close는 오류를 반환하고 해당 goroutine이 쓸 수 있는 자원을 닫지 않습니다. durable inbox의 queue sampler도 CloseContext에서 join합니다.
 
 사용량 비율은 양수인 maxmemory에서만 계산합니다. RSS/컨테이너 한도는 `valkey_endpoint`가 같은 노드끼리만 결합하며, 다른 호스트나 봇 컨테이너의 한도를 차용하지 않습니다. high-memory, OOM 쓰기 거절, 예상 밖 eviction, AOF 활성화, missing/stale 관측을 구분합니다. 소스 준비·격리 검증은 운영 활성화·메모리 여유·실제 알림 전달의 증명이 아닙니다.
 

@@ -61,16 +61,12 @@ func TestAppDependencyStatusMapsFields(t *testing.T) {
 				t.Fatalf("Deps.Iris = %t, want %t", status.Deps.Iris, tt.wantIris)
 			}
 
-			if status.Deps.Postgres {
-				t.Fatal("Deps.Postgres = true, want false (memory disabled)")
+			if status.Deps.StateDB {
+				t.Fatal("Deps.StateDB = true, want false (nil state database)")
 			}
 
 			if status.Deps.Valkey {
 				t.Fatal("Deps.Valkey = true, want false (nil client)")
-			}
-
-			if status.Deps.QuotaDB {
-				t.Fatal("Deps.QuotaDB = true, want false (nil quotaPool)")
 			}
 
 			if !equalStringSlices(status.Problems, tt.wantProblems) {

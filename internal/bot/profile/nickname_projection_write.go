@@ -2,16 +2,18 @@ package profile
 
 import (
 	"context"
+	"database/sql"
+	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
 )
 
-func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) (err error) {
+func (s *StateNicknameProjectionStore) WriteThrough(ctx context.Context, roomID string, resp irisNicknameSearchResult) error {
 	if s == nil || s.db == nil {
 		return nil
 	}
@@ -21,61 +23,67 @@ func (s *PostgresNicknameProjectionStore) WriteThrough(ctx context.Context, room
 		return nil
 	}
 
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin projection write-through: %w", err)
-	}
+	err := statedb.Write(ctx, s.db, func(tx *statedb.Tx) error {
+		currentAsOf, readErr := readProjectionAsOf(ctx, tx, roomID)
+		if readErr != nil {
+			return fmt.Errorf("projection write-through as-of: %w", readErr)
+		}
 
-	defer pgxdb.RollbackDeferred(ctx, tx, &err)
+		if currentAsOf > resp.durableHeadSourceLogID {
+			return nil
+		}
 
-	currentAsOf, lockErr := s.lockProjectionSyncState(ctx, tx, roomID)
-	if lockErr != nil {
-		return fmt.Errorf("projection write-through lock: %w", lockErr)
-	}
+		if writeErr := s.rewriteProjectionEvents(ctx, tx, roomID, resp.query, resp.matches); writeErr != nil {
+			return fmt.Errorf("projection write-through events: %w", writeErr)
+		}
 
-	if currentAsOf > resp.durableHeadSourceLogID {
+		if stateErr := s.upsertProjectionSyncState(ctx, tx, roomID, resp.durableHeadSourceLogID); stateErr != nil {
+			return fmt.Errorf("projection write-through sync state: %w", stateErr)
+		}
+
+		if negErr := s.applyNegativeQueryMarker(ctx, tx, roomID, resp.query, resp.durableHeadSourceLogID, len(resp.matches)); negErr != nil {
+			return fmt.Errorf("projection write-through negative marker: %w", negErr)
+		}
+
 		return nil
-	}
-
-	if writeErr := s.rewriteProjectionEvents(ctx, tx, roomID, resp.query, resp.matches); writeErr != nil {
-		return fmt.Errorf("projection write-through events: %w", writeErr)
-	}
-
-	if stateErr := s.upsertProjectionSyncState(ctx, tx, roomID, resp.durableHeadSourceLogID); stateErr != nil {
-		return fmt.Errorf("projection write-through sync state: %w", stateErr)
-	}
-
-	if negErr := s.applyNegativeQueryMarker(ctx, tx, roomID, resp.query, resp.durableHeadSourceLogID, len(resp.matches)); negErr != nil {
-		return fmt.Errorf("projection write-through negative marker: %w", negErr)
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit projection write-through: %w", err)
+	})
+	if err != nil {
+		return fmt.Errorf("projection write-through: %w", err)
 	}
 
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) lockProjectionSyncState(ctx context.Context, tx pgx.Tx, roomID string) (int64, error) {
+func readProjectionAsOf(ctx context.Context, tx *statedb.Tx, roomID string) (int64, error) {
 	var asOf int64
 
-	if err := pgxdb.QueryRow(ctx, tx, lockProjectionSyncStateSQL, roomID).Scan(&asOf); err != nil {
-		return 0, fmt.Errorf("lock projection sync state: %w", err)
+	err := tx.QueryRowContext(ctx, readProjectionAsOfSQL, roomID).Scan(&asOf)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+
+	if err != nil {
+		return 0, fmt.Errorf("read projection sync state: %w", err)
 	}
 
 	return asOf, nil
 }
 
-func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Context, tx pgx.Tx, roomID, query string, matches []NicknameLookupResult) error {
+func (s *StateNicknameProjectionStore) clearProjectionScope(ctx context.Context, tx *statedb.Tx, roomID, query string, matches []NicknameLookupResult) error {
 	if target := strings.TrimSpace(query); target != "" {
-		if _, err := pgxdb.Exec(ctx, tx, clearProjectionQueryScopeSQL, roomID, target); err != nil {
+		if _, err := tx.ExecContext(ctx, clearProjectionQueryScopeSQL, roomID, target); err != nil {
 			return fmt.Errorf("clear projection query scope: %w", err)
 		}
 	}
 
 	userIDs := projectionMatchUserIDs(matches)
 	if len(userIDs) > 0 {
-		if _, err := pgxdb.Exec(ctx, tx, clearProjectionUserScopeSQL, roomID, userIDs); err != nil {
+		encoded, err := jsonv2.Marshal(userIDs)
+		if err != nil {
+			return fmt.Errorf("encode projection user scope: %w", err)
+		}
+
+		if _, err := tx.ExecContext(ctx, clearProjectionUserScopeSQL, roomID, string(encoded)); err != nil {
 			return fmt.Errorf("clear projection user scope: %w", err)
 		}
 	}
@@ -83,7 +91,7 @@ func (s *PostgresNicknameProjectionStore) clearProjectionScope(ctx context.Conte
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Context, tx pgx.Tx, roomID, query string, matches []NicknameLookupResult) error {
+func (s *StateNicknameProjectionStore) rewriteProjectionEvents(ctx context.Context, tx *statedb.Tx, roomID, query string, matches []NicknameLookupResult) error {
 	if err := s.clearProjectionScope(ctx, tx, roomID, query, matches); err != nil {
 		return fmt.Errorf("clear projection scope: %w", err)
 	}
@@ -93,11 +101,12 @@ func (s *PostgresNicknameProjectionStore) rewriteProjectionEvents(ctx context.Co
 		return nil
 	}
 
-	if _, err := pgxdb.Exec(ctx, tx,
-		insertProjectionEventsSQL,
-		rows.roomIDs, rows.sourceLogIDs, rows.userIDs, rows.previousNames, rows.currentNames, rows.createdAtMS,
-	); err != nil {
-		return fmt.Errorf("insert projection events: %w", err)
+	for i := range rows.roomIDs {
+		if _, err := tx.ExecContext(ctx, insertProjectionEventSQL,
+			rows.roomIDs[i], rows.sourceLogIDs[i], rows.userIDs[i], rows.previousNames[i], rows.currentNames[i], rows.createdAtMS[i],
+		); err != nil {
+			return fmt.Errorf("insert projection events: %w", err)
+		}
 	}
 
 	return nil
@@ -193,13 +202,14 @@ func projectionMatchUserIDs(matches []NicknameLookupResult) []string {
 	return out
 }
 
-func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.Context, tx pgx.Tx, roomID string, durableHeadSourceLogID int64) error {
-	if _, err := pgxdb.Exec(ctx, tx,
+func (s *StateNicknameProjectionStore) upsertProjectionSyncState(ctx context.Context, tx *statedb.Tx, roomID string, durableHeadSourceLogID int64) error {
+	if _, err := tx.ExecContext(ctx,
 		upsertProjectionSyncStateSQL,
 		roomID,
 		durableHeadSourceLogID,
-		nicknameProjectionTTL.String(),
+		nicknameProjectionTTL.Milliseconds(),
 		nicknameProjectionStatusFresh,
+		tx.NowMS(),
 	); err != nil {
 		return fmt.Errorf("upsert projection sync state: %w", err)
 	}
@@ -207,14 +217,14 @@ func (s *PostgresNicknameProjectionStore) upsertProjectionSyncState(ctx context.
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.Context, tx pgx.Tx, roomID, query string, observedHead int64, matchCount int) error {
+func (s *StateNicknameProjectionStore) applyNegativeQueryMarker(ctx context.Context, tx *statedb.Tx, roomID, query string, observedHead int64, matchCount int) error {
 	target := strings.TrimSpace(query)
 	if target == "" {
 		return nil
 	}
 
 	if matchCount > 0 {
-		if _, err := pgxdb.Exec(ctx, tx, deleteNegativeQuerySQL, roomID, target); err != nil {
+		if _, err := tx.ExecContext(ctx, deleteNegativeQuerySQL, roomID, target); err != nil {
 			return fmt.Errorf("clear negative query marker: %w", err)
 		}
 
@@ -225,7 +235,7 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 		return nil
 	}
 
-	if _, err := pgxdb.Exec(ctx, tx, upsertNegativeQuerySQL, roomID, target, observedHead, nicknameProjectionTTL.String()); err != nil {
+	if _, err := tx.ExecContext(ctx, upsertNegativeQuerySQL, roomID, target, observedHead, nicknameProjectionTTL.Milliseconds(), tx.NowMS()); err != nil {
 		return fmt.Errorf("write negative query marker: %w", err)
 	}
 
@@ -236,19 +246,19 @@ func (s *PostgresNicknameProjectionStore) applyNegativeQueryMarker(ctx context.C
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) boundNegativeQueries(ctx context.Context, tx pgx.Tx, roomID string) error {
-	if _, err := pgxdb.Exec(ctx, tx, purgeExpiredNegativeQueriesSQL, roomID); err != nil {
+func (s *StateNicknameProjectionStore) boundNegativeQueries(ctx context.Context, tx *statedb.Tx, roomID string) error {
+	if _, err := tx.ExecContext(ctx, purgeExpiredNegativeQueriesSQL, roomID, tx.NowMS()); err != nil {
 		return fmt.Errorf("purge expired negative markers: %w", err)
 	}
 
-	if _, err := pgxdb.Exec(ctx, tx, capNegativeQueriesSQL, roomID, nicknameNegativeQueryRoomCap); err != nil {
+	if _, err := tx.ExecContext(ctx, capNegativeQueriesSQL, roomID, nicknameNegativeQueryRoomCap); err != nil {
 		return fmt.Errorf("cap negative markers per room: %w", err)
 	}
 
 	return nil
 }
 
-func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) (err error) {
+func (s *StateNicknameProjectionStore) AdvanceHead(ctx context.Context, roomID string, sourceLogID int64) error {
 	if s == nil || s.db == nil {
 		return nil
 	}
@@ -258,23 +268,19 @@ func (s *PostgresNicknameProjectionStore) AdvanceHead(ctx context.Context, roomI
 		return nil
 	}
 
-	tx, err := s.db.Begin(ctx)
+	err := statedb.Write(ctx, s.db, func(tx *statedb.Tx) error {
+		if _, err := tx.ExecContext(ctx, advanceProjectionHeadSQL, roomID, sourceLogID, tx.NowMS()); err != nil {
+			return fmt.Errorf("advance projection head: %w", err)
+		}
+
+		if _, err := tx.ExecContext(ctx, deleteNegativeQueriesByRoomSQL, roomID); err != nil {
+			return fmt.Errorf("clear projection negatives on advance: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("begin advance projection head: %w", err)
-	}
-
-	defer pgxdb.RollbackDeferred(ctx, tx, &err)
-
-	if _, err = pgxdb.Exec(ctx, tx, advanceProjectionHeadSQL, roomID, sourceLogID); err != nil {
 		return fmt.Errorf("advance projection head: %w", err)
-	}
-
-	if _, err = pgxdb.Exec(ctx, tx, deleteNegativeQueriesByRoomSQL, roomID); err != nil {
-		return fmt.Errorf("clear projection negatives on advance: %w", err)
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit advance projection head: %w", err)
 	}
 
 	return nil

@@ -56,7 +56,7 @@ func (f *chatbotgoFlowFixture) installFixturePredecessor(t *testing.T, candidate
 	}
 
 	f.installedCommand(t, `set -o pipefail
-git -C "$1" -c tar.umask=0022 archive v12.1.0 deploy/quadlet deploy/postgres scripts/init-db | tar -x
+git -C "$1" -c tar.umask=0022 archive v12.1.0 deploy/postgres scripts/init-db | tar -x
 git init -q
 printf '*\n' >.git/info/exclude
 printf '12.1.0\n' >VERSION
@@ -138,7 +138,7 @@ func (f *chatbotgoFlowFixture) installFixtureRuntime(t *testing.T) {
 		"/run/chatbotgo/certs|" + secrets + "/certs",
 		"/run/chatbotgo/secrets|" + secrets + "/secrets",
 		"/run/chatbotgo/vertex/adc.json|" + secrets + "/vertex/adc.json",
-		"/app/logs|" + f.root + "/logs", "/run/chatbotgo/worker-profile|" + filepath.Dir(profile),
+		"/app/logs|" + f.root + "/logs", "/app/state|" + filepath.Dir(f.stateFile) + "/state", "/run/chatbotgo/worker-profile|" + filepath.Dir(profile),
 	}
 	writeChatbotgoFlowFile(t, filepath.Join(f.fakeState, "mounts"), strings.Join(mounts, "\n")+"\n", 0o600)
 }
@@ -609,38 +609,6 @@ func TestChatbotgoRedeployFlowRuntimeCheckFailureKeepsWriterStoppedAndRecoveryIn
 
 			if readTempTextFile(t, f.stateFile+".rollback") != stateBefore {
 				t.Fatal("writer-stopped failure lost the previous image recovery point")
-			}
-		})
-	}
-}
-
-func TestChatbotgoRedeployFlowRejectsRuntimePoolBudgetBeforeSideEffects(t *testing.T) {
-	t.Parallel()
-
-	for _, mode := range []string{"--app-only", chatbotgoFlowInstalledAppOnly} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
-
-			var f *chatbotgoFlowFixture
-
-			if mode == chatbotgoFlowInstalledAppOnly {
-				f = newChatbotgoInstalledFixture(t)
-			} else {
-				f = newChatbotgoFlowFixture(t)
-				f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
-			}
-
-			stateBefore := readTempTextFile(t, f.stateFile)
-			botEnv := filepath.Join(f.root, "stack-secrets", "bot.env")
-			writeChatbotgoFlowFile(t, botEnv, readTempTextFile(t, botEnv)+"DATABASE_MAX_OPEN_CONNS=26\n", 0o600)
-
-			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, mode}, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
-			events := f.events(t)
-
-			if err == nil || !strings.Contains(output, "exhaust the ordinary PostgreSQL connection budget") ||
-				countChatbotgoFlowEvents(events, "systemctl") != 0 || countChatbotgoFlowEvents(events, "podman secret") != 0 ||
-				!f.exists("bot-active") || readTempTextFile(t, f.stateFile) != stateBefore {
-				t.Fatalf("over-budget runtime pools reached the installation: err=%v\n%s\n%s", err, output, strings.Join(events, "\n"))
 			}
 		})
 	}

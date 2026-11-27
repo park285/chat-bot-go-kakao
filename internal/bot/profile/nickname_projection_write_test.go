@@ -47,7 +47,7 @@ func TestCollectProjectionEventRowsKeepsDistinctEntries(t *testing.T) {
 	}
 }
 
-func TestPostgresNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *testing.T) {
+func TestStateNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *testing.T) {
 	store := setupProjectionDB(t)
 	ctx := t.Context()
 
@@ -70,9 +70,9 @@ func TestPostgresNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *test
 		status     string
 	)
 
-	if err := store.db.QueryRow(ctx,
+	if err := store.db.Reader().QueryRowContext(ctx,
 		`SELECT as_of_source_log_id, iris_head_source_log_id, complete, status
-         FROM nickname_projection_sync_state WHERE room_id = $1`, roomID,
+         FROM nickname_projection_sync_state WHERE room_id = ?1`, roomID,
 	).Scan(&asOf, &head, &complete, &status); err != nil {
 		t.Fatalf("read sync state: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestPostgresNicknameProjectionWriteThroughCachesEmptyCompleteResult(t *test
 	}
 }
 
-func TestPostgresNicknameProjectionWriteThroughBatchDeletesMatchedUsers(t *testing.T) {
+func TestStateNicknameProjectionWriteThroughBatchDeletesMatchedUsers(t *testing.T) {
 	store := setupProjectionDB(t)
 
 	const roomID = "room-batch-delete"
@@ -109,7 +109,7 @@ func TestPostgresNicknameProjectionWriteThroughBatchDeletesMatchedUsers(t *testi
 	assertProjectionBatchDeleteResult(t, store, roomID)
 }
 
-func seedProjectionWriteThroughBatchDeleteRows(t *testing.T, store *PostgresNicknameProjectionStore, roomID string) {
+func seedProjectionWriteThroughBatchDeleteRows(t *testing.T, store *StateNicknameProjectionStore, roomID string) {
 	t.Helper()
 
 	seed := irisNicknameSearchResult{
@@ -136,17 +136,17 @@ func seedProjectionWriteThroughBatchDeleteRows(t *testing.T, store *PostgresNick
 		t.Fatalf("seed WriteThrough() error = %v", err)
 	}
 
-	if _, err := store.db.Exec(t.Context(),
+	if _, err := store.db.Writer().ExecContext(t.Context(),
 		`INSERT INTO nickname_projection_events
 	             (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms)
-	         VALUES ($1, $2, $3, $4, $5, $6)`,
+	         VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
 		roomID, int64(9999), " user-a ", "legacy-a", "legacy-a2", int64(9999),
 	); err != nil {
 		t.Fatalf("seed legacy raw user row: %v", err)
 	}
 }
 
-func rewriteProjectionMatchedUsers(t *testing.T, store *PostgresNicknameProjectionStore, roomID string) {
+func rewriteProjectionMatchedUsers(t *testing.T, store *StateNicknameProjectionStore, roomID string) {
 	t.Helper()
 
 	rewrite := irisNicknameSearchResult{
@@ -173,7 +173,7 @@ func rewriteProjectionMatchedUsers(t *testing.T, store *PostgresNicknameProjecti
 	}
 }
 
-func assertProjectionBatchDeleteResult(t *testing.T, store *PostgresNicknameProjectionStore, roomID string) {
+func assertProjectionBatchDeleteResult(t *testing.T, store *StateNicknameProjectionStore, roomID string) {
 	t.Helper()
 
 	assertProjectionEventCount(t, store, roomID, "user-a", 2)
@@ -189,7 +189,7 @@ func assertProjectionBatchDeleteResult(t *testing.T, store *PostgresNicknameProj
 	}
 }
 
-func TestPostgresNicknameProjectionWriteThroughBatchUpsertsHistory(t *testing.T) {
+func TestStateNicknameProjectionWriteThroughBatchUpsertsHistory(t *testing.T) {
 	store := setupProjectionDB(t)
 	ctx := t.Context()
 
@@ -234,13 +234,13 @@ func TestPostgresNicknameProjectionWriteThroughBatchUpsertsHistory(t *testing.T)
 	}
 }
 
-func assertProjectionEventCount(t *testing.T, store *PostgresNicknameProjectionStore, roomID, userID string, want int) {
+func assertProjectionEventCount(t *testing.T, store *StateNicknameProjectionStore, roomID, userID string, want int) {
 	t.Helper()
 
 	var got int
 
-	if err := store.db.QueryRow(t.Context(),
-		`SELECT count(*) FROM nickname_projection_events WHERE room_id = $1 AND user_id = $2`,
+	if err := store.db.Reader().QueryRowContext(t.Context(),
+		`SELECT count(*) FROM nickname_projection_events WHERE room_id = ?1 AND user_id = ?2`,
 		roomID, userID,
 	).Scan(&got); err != nil {
 		t.Fatalf("count projection events for user %q: %v", userID, err)

@@ -2,11 +2,10 @@ package memoryv2
 
 import (
 	"context"
+	"database/sql"
 	jsonv2 "encoding/json/v2"
 	"errors"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/park285/shared-go/postgres/pgxdb"
+	"time"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/session/memoryv2/memtypes"
 )
@@ -14,11 +13,11 @@ import (
 var errUnsupportedSessionMemorySnapshot = errors.New("unsupported session memory snapshot")
 
 func (r *Repository) Load(ctx context.Context, sid string) (memtypes.Snapshot, error) {
-	if r == nil || r.pool == nil {
+	if r == nil || r.db == nil {
 		return memtypes.Snapshot{}, errRepositoryUnavailable
 	}
 
-	rows, err := pgxdb.Query(ctx, r.pool, loadSessionContextSQL, sid)
+	rows, err := r.db.Reader().QueryContext(ctx, loadSessionContextSQL, sid, time.Now().UnixMilli())
 	if err != nil {
 		return memtypes.Snapshot{}, contextDBError(err)
 	}
@@ -125,12 +124,16 @@ func (s *snapshotRead) valid() bool {
 		s.StateMeta.LastCompactedExchangeID == m.ExchangeSeq-int64(s.tail.exchanges)
 }
 
-func readMeta[T any](ctx context.Context, db pgxdb.Querier, sid, part string, out *T, locked bool) (bool, error) {
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func readMeta[T any](ctx context.Context, db rowQuerier, sid, part string, out *T, locked bool) (bool, error) {
 	var raw []byte
 
-	err := pgxdb.QueryRow(ctx, db, readMetaSQL, sid, part, locked).Scan(&raw)
+	err := db.QueryRowContext(ctx, readMetaSQL, sid, part, locked, time.Now().UnixMilli()).Scan(&raw)
 
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 
@@ -146,13 +149,13 @@ func readMeta[T any](ctx context.Context, db pgxdb.Querier, sid, part string, ou
 }
 
 func (r *Repository) LoadRecentMeta(ctx context.Context, sid string) (memtypes.RecentMeta, error) {
-	if r == nil || r.pool == nil {
+	if r == nil || r.db == nil {
 		return memtypes.RecentMeta{}, errRepositoryUnavailable
 	}
 
 	var meta memtypes.RecentMeta
 
-	present, err := readMeta(ctx, r.pool, sid, "recent_meta", &meta, false)
+	present, err := readMeta(ctx, r.db.Reader(), sid, "recent_meta", &meta, false)
 	if err != nil {
 		return memtypes.RecentMeta{}, err
 	}
