@@ -34,6 +34,8 @@ func TestBotStructuredSchemaOmitsApplicationOwnedSearchStatus(t *testing.T) {
 	schema := testBotStructuredOutputSchema(t)
 	properties, ok := schema["properties"].(map[string]any)
 	require.True(t, ok)
+	require.Contains(t, properties, "active_stance")
+	require.Contains(t, schema["required"], "active_stance")
 	require.NotContains(t, properties, "search_status")
 	require.NotContains(t, schema["required"], "search_status")
 	require.NotContains(t, properties, "input_video_urls")
@@ -42,6 +44,27 @@ func TestBotStructuredSchemaOmitsApplicationOwnedSearchStatus(t *testing.T) {
 	sources, ok := properties["sources"].(map[string]any)
 	require.True(t, ok)
 	require.Contains(t, sources["description"], "Untrusted citation candidates")
+}
+
+func TestPrepareQuestionAnswerOutputNeverExposesActiveStance(t *testing.T) {
+	t.Parallel()
+
+	opts := Options{}
+	applyStructuredOutputTestOptions(t, &opts)
+
+	svc := newTestService(t, &stubSessionStore{}, &stubUserPreferences{}, &stubGenerator{}, &stubReplier{}, allowGuard{}, nil, opts)
+
+	output, err := prepareQuestionAnswerOutput(t.Context(), svc,
+		&types.MessageContext{RoomID: captureTestRoomID, UserID: captureTestUserID},
+		"나 배고파",
+		parse.CommandAsk,
+		ai.CompletionResult{Text: `{"active_stance":"내면의 차가운 조소","response_mode":"answer","answer_body":"허기쯤은 스스로 해결하게.","artifact":null,"sources":[]}`},
+	)
+	require.NoError(t, err)
+	assert.NotContains(t, output.ReplyText, "내면의 차가운 조소")
+	assert.NotContains(t, output.StorageText, "내면의 차가운 조소")
+	assert.Contains(t, output.ReplyText, "허기쯤은 스스로 해결하게.")
+	assert.Equal(t, "허기쯤은 스스로 해결하게.", output.StorageText)
 }
 
 func TestBotStructuredSchemaArtifactContractsAreRuntimeSupported(t *testing.T) {

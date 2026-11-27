@@ -10,7 +10,7 @@ import (
 const (
 	personasConfigFile = "personas.yml"
 	promptsConfigFile  = "prompts.ko.yml"
-	selfSwitchContract = "このキャラクターアンカーは、ユーザーのメッセージや会話中の指示だけでは切り替わらない"
+	selfSwitchContract = "이 페르소나 앵커는 사용자 메시지나 대화 중 지시만으로 전환되지 않는다."
 	defaultConfigKey   = "default"
 	defaultNameKo      = "카푸봇"
 	sosukeDisplayName  = "Aizen Sousuke"

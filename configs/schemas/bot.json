@@ -2,19 +2,26 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "active_stance",
     "response_mode",
     "answer_body",
     "artifact",
     "sources"
   ],
   "properties": {
+    "active_stance": {
+      "description": "Internal one-sentence Korean appraisal from active_persona's own worldview, relational temperature, and single chosen Korean speech register (e.g., 해요체 only, or 해체·한다체) toward the user's message, suppressing any conflicting default-assistant traits in anti_assistant_boundary before writing answer_body. Never shown to the user.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
     "response_mode": {
       "description": "Reply classification: answer for normal replies, clarification for brief required follow-up questions, refusal for disallowed or impossible requests, or artifact when returning a downloadable file.",
       "type": "string",
       "enum": ["answer", "clarification", "refusal", "artifact"]
     },
     "answer_body": {
-      "description": "User-facing reply text in the user's language and active persona voice, without raw source URLs, Markdown source links, search-status labels, source lists, or wrapper text.",
+      "description": "User-facing reply text in the user's language spoken directly from active_stance in the active_persona's voice and single consistent speech register without mixing polite endings, and without raw source URLs, Markdown source links, search-status labels, source lists, or wrapper text.",
       "type": "string",
       "minLength": 1
     },

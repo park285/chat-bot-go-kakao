@@ -58,6 +58,19 @@ func TestParseIgnoresLegacyRelatedConceptsKey(t *testing.T) {
 	}
 }
 
+func TestParseDropsInternalActiveStanceField(t *testing.T) {
+	t.Parallel()
+
+	got, err := Parse(`{"active_stance":"비공개 내면 판단","response_mode":"answer","answer_body":"사용자에게만 보이는 본문","artifact":null,"sources":[]}`)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	if got.ResponseMode != ModeAnswer || got.AnswerBody != "사용자에게만 보이는 본문" {
+		t.Fatalf("Parse() = %#v", got)
+	}
+}
+
 func TestParseResponseRejectsProseAroundJSONObject(t *testing.T) {
 	t.Parallel()
 
