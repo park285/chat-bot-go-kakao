@@ -1,5 +1,65 @@
 package scripts
 
+import (
+	"fmt"
+	"os"
+	"testing"
+	"text/template"
+	"time"
+)
+
+type fakePodmanInspectState struct {
+	StartedAt time.Time
+}
+
+type fakePodmanInspectContainer struct {
+	State fakePodmanInspectState
+}
+
+func TestMain(m *testing.M) {
+	if rawTemplate := os.Getenv("FAKE_PODMAN_INSPECT_TEMPLATE"); rawTemplate != "" {
+		os.Exit(runFakePodmanInspectTemplate(rawTemplate, os.Getenv("FAKE_PODMAN_STARTED_AT")))
+	}
+
+	os.Exit(m.Run())
+}
+
+func runFakePodmanInspectTemplate(rawTemplate, rawStartedAt string) int {
+	startedAt := time.Now().UTC()
+
+	if rawStartedAt != "" {
+		parsed, err := time.Parse(time.RFC3339Nano, rawStartedAt)
+		if err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "invalid FAKE_PODMAN_STARTED_AT %q: %v\n", rawStartedAt, err)
+
+			return 2
+		}
+
+		startedAt = parsed
+	}
+
+	tmpl, err := template.New("podman-inspect").Parse(rawTemplate) //nolint:gosec // 격리된 테스트 fixture의 가짜 podman --format 템플릿을 평가한다.
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "invalid podman inspect template %q: %v\n", rawTemplate, err)
+
+		return 2
+	}
+
+	if err := tmpl.Execute(os.Stdout, fakePodmanInspectContainer{
+		State: fakePodmanInspectState{StartedAt: startedAt},
+	}); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "execute podman inspect template %q: %v\n", rawTemplate, err)
+
+		return 2
+	}
+
+	if _, err := fmt.Fprintln(os.Stdout); err != nil {
+		return 2
+	}
+
+	return 0
+}
+
 const chatbotgoFlowFakePython = `#!/usr/bin/env bash
 set -euo pipefail
 s="$FAKE_STATE"
@@ -161,7 +221,7 @@ case "$1" in
       '{{.Image}}|chatbotgo-postgres') sed 's/^sha256://' "$s/postgres-image" ;;
       '{{.Image}}|chatbotgo-bot') sed 's/^sha256://' "$s/bot-image" ;;
       "{{.Image}}|$FAKE_BOT_ID") cut -c8- "$s/bot-image" ;;
-      '{{.State.StartedAt}}|chatbotgo-bot') date -u --iso-8601=ns ;;
+      *'.State.StartedAt'*'|chatbotgo-bot') FAKE_PODMAN_INSPECT_TEMPLATE="$3" FAKE_PODMAN_STARTED_AT="${FAKE_BOT_STARTED_AT:-}" "$FAKE_PODMAN_TEMPLATE_BIN" ;;
       '{{.State.Status}}|'*) printf 'running\n' ;;
       *.State.Health*'|chatbotgo-bot') printf '%s\n' "${FAKE_BOT_HEALTH:-healthy}" ;;
       *.State.Health*'|chatbotgo-postgres') printf '%s\n' "${FAKE_POSTGRES_HEALTH:-healthy}" ;;

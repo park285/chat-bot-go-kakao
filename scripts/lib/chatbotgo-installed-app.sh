@@ -342,17 +342,24 @@ deploy_chatbotgo_installed_app() (
   while IFS= read -r source; do protected_credentials+=("$source"); done < <(
     sed -n 's|^Volume=\(/[^:]*\):[^:]*:ro,idmap$|\1|p' "$CHATBOTGO_QUADLET_DIR"/chatbotgo-{runtime,migrator}.conf | LC_ALL=C sort -u
   )
-  started_at=$(podman inspect --format '{{.State.StartedAt}}' chatbotgo-bot)
+  started_at=$(podman inspect --format '{{.State.StartedAt.UTC.Format "2006-01-02T15:04:05.000000000Z"}}' chatbotgo-bot)
   read_chatbotgo_valkey_receipt
   receipt=$CUTOVER_RECEIPT
   chatbotgo_cutover_receipt_matches "$receipt" || {
     echo '[chatbotgo-redeploy] 설치 전환에는 일치하는 완료 영수증이 필요합니다.' >&2
     return 1
   }
-  [[ -n $started_at && ${#protected_credentials[@]} -gt 0 ]]
+  if [[ ! $started_at =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{9}Z$ || $started_at == 0001-01-01T00:00:00.000000000Z ]]; then
+    echo '[chatbotgo-redeploy] installed-app requires a valid UTC container start timestamp' >&2
+    return 1
+  fi
+  [[ ${#protected_credentials[@]} -gt 0 ]]
   changed=$(find "${protected_credentials[@]}" "$CHATBOTGO_COMMON_ENV_FILE" "$CHATBOTGO_BOT_ENV_FILE" "$CHATBOTGO_BOT_INTERPOLATED_ENV_FILE" "$CHATBOTGO_MIGRATOR_ENV_FILE" \
     \( -type l -o -newerct "$started_at" \) -print -quit)
-  [[ -z $changed ]]
+  if [[ -n $changed ]]; then
+    echo '[chatbotgo-redeploy] installed-app refuses credentials or env files modified after bot start' >&2
+    return 1
+  fi
   profile="$(sed -n 's|^Volume=\([^:]*\):/run/chatbotgo/worker-profile:ro,idmap$|\1|p' "$CHATBOTGO_QUADLET_DIR/chatbotgo-runtime.conf")/stack-worker-profile.json"
   [[ $profile != /stack-worker-profile.json && -f $profile && ! -L $profile ]]
   cp -- "$profile" "$attempt/incumbent-profile.json"
