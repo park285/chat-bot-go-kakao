@@ -41,7 +41,7 @@ evidence=$(mktemp -d /tmp/c1-chatbotgo-evidence.XXXXXXXX)
 work=$(mktemp -d /tmp/c1-chatbotgo-work.XXXXXXXX)
 prefix="c1-chatbotgo-$(openssl rand -hex 10)"
 network=''
-vk_image='docker.io/valkey/valkey:9.1.3-alpine3.24@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b'
+vk_image='docker.io/valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742'
 cleanup() {
   local rc=$? cleanup_rc=0 id kind file
   trap - EXIT INT TERM

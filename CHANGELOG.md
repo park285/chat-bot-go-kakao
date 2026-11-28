@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **Valkey 9.2.1 시험 이미지:** pre-push gate와 verify 드라이버가 쓰는 Valkey 이미지를 `valkey:9.2.1-alpine3.24`(`3ad5a213…`)로 올렸습니다. 운영 ChatBotGo는 hololive `valkey-cache`에 접속하므로 자체 Valkey 배포는 없습니다.
+
 ## r1.0.17 - 2026-11-29
 
 - **세션 삭제의 outbox 검색:** 세션 삭제 확정은 쓰기 transaction 안에서 `question_reply_outbox`를 `active_session_id`로 찾는데, 이 열에 index가 없어 보존 중인 답변 전체를 훑었습니다. `0002_question_reply_outbox_active_session.sql`이 세션이 있는 행만 담는 partial index를 만들고, `cancel_session_replies.sql`은 index 조건 `active_session_id <> ''`를 함께 적어 index로 검색합니다. 빈 세션 ID는 호출 전에 거절되므로 결과는 같습니다. 이 index를 쓰는지 확인하는 계획 시험을 더했습니다. 마이그레이션은 bot 기동 때 적용되며, 기존 행 수에 비례하는 index 생성 시간이 한 번 듭니다. 적용 뒤에는 `0002`를 모르는 이전 binary가 `database has migrations this binary does not know`로 기동을 거절하므로, 이전 release로 되돌리려면 적용 전 상태 파일을 함께 되돌리거나 검증된 새 revision으로 forward-fix합니다. Fallback delta: none.
