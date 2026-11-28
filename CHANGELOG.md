@@ -5,7 +5,14 @@
 이 문서는 `미출시`와 최근 세 버전 구간(그 사이의 tag 없는 준비 구간은 세지 않음)만 유지하며, 이전 기록은 이 파일의 Git 이력과 tag에서 확인합니다.
 
 ## 미출시
+
 - **Valkey 9.2.1 시험 이미지:** pre-push gate와 verify 드라이버가 쓰는 Valkey 이미지를 `valkey:9.2.1-alpine3.24`(`3ad5a213…`)로 올렸습니다. 운영 ChatBotGo는 hololive `valkey-cache`에 접속하므로 자체 Valkey 배포는 없습니다.
+
+## r1.0.17 - 2026-11-29
+
+- **세션 삭제의 outbox 검색:** 세션 삭제 확정은 쓰기 transaction 안에서 `question_reply_outbox`를 `active_session_id`로 찾는데, 이 열에 index가 없어 보존 중인 답변 전체를 훑었습니다. `0002_question_reply_outbox_active_session.sql`이 세션이 있는 행만 담는 partial index를 만들고, `cancel_session_replies.sql`은 index 조건 `active_session_id <> ''`를 함께 적어 index로 검색합니다. 빈 세션 ID는 호출 전에 거절되므로 결과는 같습니다. 이 index를 쓰는지 확인하는 계획 시험을 더했습니다. 마이그레이션은 bot 기동 때 적용되며, 기존 행 수에 비례하는 index 생성 시간이 한 번 듭니다. 적용 뒤에는 `0002`를 모르는 이전 binary가 `database has migrations this binary does not know`로 기동을 거절하므로, 이전 release로 되돌리려면 적용 전 상태 파일을 함께 되돌리거나 검증된 새 revision으로 forward-fix합니다. Fallback delta: none.
+- **답변 outbox 정리의 writer 점유 상한:** `prune_replies_before.sql`은 만료된 진행 중 답변과 종료 답변을 모두 모은 뒤 정렬하고 batch만큼 지웠습니다. 쓰기 transaction 안의 정렬 비용이 만료 backlog에 비례했고, 통계상 종료 답변 대부분이 만료되면 planner가 종료 retention index 대신 표 전체 SCAN을 골랐습니다. 이제 두 상태를 각자의 retention index 순서로 읽으면서 처리 중인 inbox에 묶인 답변을 건너뛰고 batch만큼만 모아 합치므로, 정렬 입력이 batch의 두 배를 넘지 않습니다. 지우는 행과 순서는 같고, 처리 중인 inbox에 묶인 오래된 답변이 batch를 차지해 다른 만료 답변의 정리를 막지 않습니다. 만료 답변이 대부분인 경우의 계획 시험과 두 상태에 걸친 정리 순서 시험을 더했습니다. Fallback delta: none.
+- **적체 중 inbox claim 계획 고정:** `shared-go/sqlite`를 v1.0.3(`8839a27`)으로 올렸습니다. v1.0.2의 통계를 pending 행이 없을 때 만들면 `claim_candidates.sql`과 `inbox_ready_snapshot.sql`이 head마다 `idx_iris_webhook_inbox_pending_age`를 다시 훑는 계획을 골랐습니다. 운영 통계를 옮긴 fixture에서 pending 5,000건(ordering key 300개)의 claim 후보 조회가 5.6초 걸렸고, 이 조회는 writer transaction 안에서 실행되어 그동안 다른 쓰기가 멈춥니다. 운영 r1.0.16의 통계도 같은 계획을 골랐으며 배포 시점의 pending은 0건이었습니다. v1.0.3은 두 쿼리가 head마다 rowid로 찾도록 조인 순서와 접근 경로를 고정해 같은 조건에서 1.6ms입니다. 결과 행과 순서는 같습니다. Fallback delta: none.
 
 ## r1.0.16 - 2026-11-28
 
@@ -20,6 +27,3 @@
 - **정산 쓰기 우선순위 복원:** `shared-go/sqlite`를 v1.0.1(`78b8d8a`)로 올리고, PostgreSQL 시절 우선 획득을 쓰던 정산 쓰기 9곳(웹훅 inbox 정산, 멘션 claim 완료·전송 실패·실패 확정, 질문 답장 전달·해제·차단, 그림 정산, 답변 세션 metadata 갱신)에 `sqlitedb.WithWritePriority`를 적용했습니다. 이 쓰기는 대기 중인 일반 쓰기보다 먼저 커밋합니다.
 - **작업자 지표 label:** 웹훅 inbox의 `queue_backend` label이 `postgres`에서 `sqlite`로 바뀝니다.
 
-## r1.0.14 - 2026-11-28
-
-- **상태 저장소 PostgreSQL → SQLite 전환:** bot의 영속 상태 전체(웹훅 inbox·nonce, 세션·thread binding, 답변 outbox·사용량 원장, 이미지 quota·draw 원장, 멘션 inbox, 감사·제재, 분석, 사용자 설정)를 `STATE_DB_PATH`의 SQLite 파일 하나(운영 `/var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`)로 옮겼습니다. 상태 파일의 flock이 PostgreSQL writer lease를 대신하고, bot runtime은 PostgreSQL에 연결하지 않습니다. 기동하려면 SQLite `chatbot_state_origin` 영수증이 필요합니다. 첫 전환은 `chatbotgo-redeploy.sh --import-postgres`(`chat-bot import-postgres -target-id`), 새 호스트는 `--fresh-install`입니다. `import-postgres -rehearse`는 bot을 멈추지 않고 임시 SQLite에서 같은 이관을 실행한 뒤 롤백합니다. 이관은 PostgreSQL `chatbot_writer_lease`를 `sqlite-handoff`로 영구 점유해 구 image writer를 막고, 시각은 µs에서 ms로 절단합니다. 복사하는 동안에는 SQLite 트리거를 내렸다가 같은 transaction에서 원문 그대로 다시 만들어, 트리거가 생기기 전에 쌓인 행(같은 thread를 가리키는 2026-07 이전 세션 등)도 그대로 옮깁니다. runtime `DATABASE_*` 풀 설정과 배포 풀 예산 검사, `chat_bot_db_pool_*` 지표, `resolve-webhook-inbox-dead.sql`을 제거했고 dead 해소는 `chat-bot resolve-webhook-inbox-dead`가 맡습니다. readiness 의존성 필드는 `valkey`·`stateDB`·`iris`입니다. 전환 뒤 구 image로 되돌리면 이관 이후 SQLite 쓰기를 잃습니다.
