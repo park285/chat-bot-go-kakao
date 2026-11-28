@@ -2,9 +2,9 @@
 
 **결과:** 같은 실행 파티션의 두 메시지에 대해 네 불변식이 모두 통과했다. 네 불변식은 영속 수락, 메타데이터, HTTP 응답, 처리권 단일성이다. DB 수락 시각이 역행해도, 먼저 수락한 행이 `processing`이면 후속 행은 처리권을 얻지 못한다.
 
-동기화 커밋: d8c73392b0c15c2caf82b0a126f646d6fe162a66
+동기화 커밋: abbf0cec5ab5a11b420948a258d2272133ee805e
 
-검사 대상은 두 가지다. 하나는 `shared-go/sqlite` `v1.0.0`의 `sqlitedb` 단일 writer와 `sqlitestore` inbox SQL이고, 다른 하나는 `iris-client-go/v6` `v6.1.0`이다. 실행 파티션은 `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 정의한다.
+검사 대상은 두 가지다. 하나는 `shared-go/sqlite` `v1.0.1`의 `sqlitedb` 단일 writer와 `sqlitestore` inbox SQL이고, 다른 하나는 `iris-client-go/v6` `v6.1.0`이다. 실행 파티션은 `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 정의한다.
 
 상태 DB는 `internal/storage/statedb/migrations/0001_baseline.sql`의 `iris_webhook_inbox`(`id INTEGER PRIMARY KEY AUTOINCREMENT`, `UNIQUE (scope, message_id)`)와 `chatbot_webhook_inbox_metadata`를 쓴다. 쓰기는 모두 `sqlitedb`의 단일 writer 연결에서 `BEGIN IMMEDIATE` 트랜잭션으로 실행된다. 그래서 수락 트랜잭션이 열려 있는 동안에는 다른 수락, claim, 성공 정산이 실행되지 않는다. 모델은 이를 `HoldingWriter = {}` 가드로 나타낸다. 마이그레이션 러너와 nonce 구현은 이 모델로 검증하지 않았다.
 
@@ -46,7 +46,7 @@ HTTP 상태는 서버의 `WriteHeader` 호출이지, 발신자가 응답을 읽�
 | `Redelivery` | 같은 canonical ID의 유효한 새 요청이 admission 경계에 도착한다. 발신자가 200을 못 읽었거나 503을 받았어도 다시 도착할 수 있다. |
 | `ProcessLoss` / `StartProcess` | 각각 프로세스 소실과 새 프로세스 기동이다. 소실 자체가 DB를 지우지는 않는다. 소실 순간 진행 중이던 COMMIT은 WAL 복구에서 확정되거나 버려진다. 모델은 이를 기동 전의 `Commit` 또는 `Rollback`으로 나타낸다. 기동할 때 이전 HTTP 결과는 쓰지 않는다. 기존 `processing`의 토큰은 새 프로세스의 소유가 아니다. |
 | `ClaimBatch` | `runtime.go:Runtime.poll` → `inbox_store.go:Repository.Claim` → `Store.ClaimBatch`가 writer 트랜잭션 하나에서 `claim_candidates.sql`과 후보별 `claim_inbox.sql`을 실행해 `processing`을 확정한다. 후보는 같은 `(scope, ordering_key)`의 `pending`·`processing` 중 `min(id)`인 선두가 `pending`이고 `available_at <= now`일 때만 허용된다. 만료된 lease는 자동으로 회수하지 않는다. 여러 키의 적격 선두 사이에서만 `(available_at, created_at, id)` 순서로 한도를 적용한다. 이 모델은 키 하나만 다룬다. 한 행이라도 실패하면 배치 전체가 rollback된다. |
-| `MarkSucceeded` | `repository_transitions.go:MarkSucceeded`·`transition` → `inbox_store.go:inTransaction`의 `statedb.Write` COMMIT이다. 그 안의 `complete_inbox.sql`이 살아 있는 토큰으로 성공한 정산만 그린다. |
+| `MarkSucceeded` | `repository_transitions.go:MarkSucceeded`·`transition` → `inbox_store.go:inTransaction`의 `statedb.Write` COMMIT이다. 그 안의 `complete_inbox.sql`이 살아 있는 토큰으로 성공한 정산만 그린다. `runtime_finalize.go`는 정산 쓰기에 `sqlitedb.WithWritePriority`를 붙여 대기 중인 일반 쓰기보다 먼저 writer를 얻는다. writer는 여전히 하나이고 대기 순서만 바뀐다. 모델의 `HoldingWriter = {}` 가드는 writer가 빌 때 어느 동작이든 고를 수 있으므로 이 순서도 이미 탐색 범위 안에 있다. |
 
 ## 과거 반례: `shared-go/postgres` v1.0.3 채택으로 닫힘
 
@@ -68,6 +68,6 @@ HTTP 상태는 서버의 `WriteHeader` 호출이지, 발신자가 응답을 읽�
 - 범위는 단일 DB·scope·실행 파티션, 메시지 2개, ID별 동시 HTTP 시도 1개, 순차 소비 루프 1개다. 반복 재전송과 프로세스 소실 횟수에는 제한이 없다. 메시지 수나 파티션 수를 일반화한 증명이 아니며, 진행성 검사도 아니다.
 - writer가 하나뿐이라 삽입·메타데이터·커밋은 다른 쓰기와 교차하지 않는다. 응답과 재전송은 어느 시점에나 끼어들 수 있다. `rowID`는 writer 안에서 발급된 삽입 순번의 상대값이다. `AUTOINCREMENT`가 번호를 재사용하지 않고 실행 중에 ID를 직접 넣지 않는다는 계약을 전제로 한다. rollback이나 중복으로 생기는 번호 구멍은 비교에 영향이 없다. 두 시각 표본은 증가·동률·역행을 모두 허용한다.
 - claim은 `available_at <= now`가 참이고 빈 슬롯이 있는 시점만 나타낸다. lease가 살아 있는 짧은 구간의 claim과 성공 정산만 포함한다. `processing` 도중 죽은 프로세스의 claim은 이 모델에서 회수하지 않는다. `pending`이 재기동 뒤에도 남는 것은 보지만, 모든 행이 끝내 처리된다는 것까지 보장하지 않는다.
-- reader 연결의 스냅샷 시점, writer 대기 시간 초과, 오류별 지연, SQLite 파일·WAL 손상과 백업 범위는 다루지 않는다.
+- reader 연결의 스냅샷 시점, writer 대기 시간 초과, 우선 쓰기에 밀린 일반 쓰기의 대기 시간, 오류별 지연, SQLite 파일·WAL 손상과 백업 범위는 다루지 않는다.
 - HMAC 계산·정규화·nonce·위조 방지, 파티션 키 인코딩과 해시 충돌은 검증하지 않았다. recorder 부수 효과와 after-commit hook, 만료·회수·재시도·수동 검토·삭제·dead 해소, 실제 사용자 응답 순서도 마찬가지다. finalizer 개수, 종료 예산, 공유 클라이언트 close, writer guard 역시 범위 밖이다. `repository_admission_order_test.go`가 writer 대기와 커밋·취소를, `admission_http_contract_test.go`가 SDK 상태 매핑을 따로 검사한다. 이 모델은 그 테스트를 대신하지 않는다.
 - 위 파일이나 두 의존성 버전이 바뀌면 각 동작이 언제 보이는지 다시 확인한다. 같은 시계 범위에서 기본 설정의 통과와 관련 변이의 불변식 위반을 확인한 뒤에만 동기화 커밋을 옮긴다.
