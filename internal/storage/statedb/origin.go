@@ -19,14 +19,6 @@ func RecordFreshOrigin(ctx context.Context, db *DB) error {
 	})
 }
 
-func RecordImportedOrigin(ctx context.Context, tx *Tx, sourceTargetID, counts string) error {
-	if _, err := tx.ExecContext(ctx, recordImportedOriginSQL, sourceTargetID, tx.NowMS(), counts); err != nil {
-		return fmt.Errorf("record imported origin: %w", err)
-	}
-
-	return nil
-}
-
 type Origin struct {
 	Disposition    string
 	SourceTargetID sql.NullString

@@ -7,15 +7,13 @@ require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.13.0
 	github.com/go-analyze/charts v0.6.4
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0
-	github.com/jackc/pgx/v5 v5.13.0
 	github.com/ncruces/go-sqlite3 v0.38.1
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/openai/openai-go/v3 v3.105.0
 	github.com/park285/iris-client-go/v6 v6.1.0
 	github.com/park285/shared-go/core v1.0.0
 	github.com/park285/shared-go/openai v1.0.1
-	github.com/park285/shared-go/postgres v1.0.4
-	github.com/park285/shared-go/sqlite v1.0.0
+	github.com/park285/shared-go/sqlite v1.0.1
 	github.com/park285/shared-go/transport v1.0.1
 	github.com/park285/shared-go/v2 v2.26.1
 	github.com/quic-go/quic-go v0.65.0
@@ -45,9 +43,6 @@ require (
 	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
-	github.com/jackc/pgpassfile v1.0.0 // indirect
-	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/ncruces/go-sqlite3-wasm/v6 v6.7.35401 // indirect
 	github.com/ncruces/julianday v1.0.0 // indirect
 	github.com/pb33f/go-yaml v0.2.0 // indirect
@@ -58,7 +53,6 @@ require (
 	github.com/tidwall/match v1.2.0 // indirect
 	github.com/tidwall/pretty v1.3.0 // indirect
 	github.com/tidwall/sjson v1.2.11 // indirect
-	github.com/xdg-go/stringprep v1.0.5 // indirect
 	github.com/ymw0407/jamo v1.0.0 // indirect
 	github.com/yuin/goldmark/v2 v2.1.16 // indirect
 	github.com/yuin/gopher-lua v1.1.2 // indirect

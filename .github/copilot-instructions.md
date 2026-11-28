@@ -33,4 +33,4 @@ Before changing webhook admission, worker dispatch, paid-work admission, timeout
 
 ## Required verification
 
-For concurrency or timeout changes, add or retain deterministic tests for the execution matrix, same-lane ordering, paid-work alignment, timeout boundaries, independent cleanup, and exactly-once finalization. Use real PostgreSQL tests for claim SQL, including retry barriers, identity-less legacy barriers, and competing claim workers. Run repository formatting/linting, `go test ./...`, relevant PostgreSQL integration tests, and `go test -race` for changed packages or the full repository when CI permits.
+For concurrency or timeout changes, add or retain deterministic tests for the execution matrix, same-lane ordering, paid-work alignment, timeout boundaries, independent cleanup, and exactly-once finalization. Use real SQLite state DB tests for claim SQL, including retry barriers, identity-less legacy barriers, and competing claim workers. Run repository formatting/linting, `go test ./...`, relevant SQLite state DB tests, and `go test -race` for changed packages or the full repository when CI permits.

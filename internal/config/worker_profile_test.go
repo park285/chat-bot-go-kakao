@@ -143,18 +143,6 @@ func TestLoadBotRequiresProcessingLeaseStrictlyAboveCompleteEnvelope(t *testing.
 	}
 }
 
-func TestLoadDatabaseMigrateDoesNotRequireWorkerProfile(t *testing.T) {
-	if err := os.Unsetenv(workercontract.ProfileFileEnv); err != nil {
-		t.Fatalf("Unsetenv(%s) error = %v", workercontract.ProfileFileEnv, err)
-	}
-
-	t.Setenv("DATABASE_URL", testPostgresURL)
-
-	if _, err := LoadDatabaseMigrateContext(t.Context()); err != nil {
-		t.Fatalf("LoadDatabaseMigrateContext() error = %v", err)
-	}
-}
-
 func TestWorkerProfileRejectsDrawCleanupBelowDetachedQuotaRelease(t *testing.T) {
 	setLoadTestEnv(t)
 

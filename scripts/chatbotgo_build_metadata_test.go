@@ -63,7 +63,7 @@ set -euo pipefail
 . "$LIB"
 cd "$ROOT"
 metadata="fixture"
-for module in github.com/park285/shared-go/v2 github.com/park285/shared-go/core github.com/park285/shared-go/postgres github.com/park285/shared-go/transport github.com/park285/shared-go/openai github.com/park285/iris-client-go/v6; do
+for module in github.com/park285/shared-go/v2 github.com/park285/shared-go/core github.com/park285/shared-go/transport github.com/park285/shared-go/openai github.com/park285/iris-client-go/v6; do
   expected="$(GOWORK=off GOFLAGS=-mod=readonly go list -mod=readonly -m -f '{{.Version}} {{.Sum}}' "$module")"
   metadata+=$'\n\tdep\t'"${module}"$'\t'"${expected/ /$'\t'}"
 done
@@ -88,7 +88,7 @@ set -euo pipefail
 . "$LIB"
 cd "$ROOT"
 metadata="fixture"
-for module in github.com/park285/shared-go/v2 github.com/park285/shared-go/core github.com/park285/shared-go/postgres github.com/park285/shared-go/transport github.com/park285/shared-go/openai github.com/park285/iris-client-go/v6; do
+for module in github.com/park285/shared-go/v2 github.com/park285/shared-go/core github.com/park285/shared-go/transport github.com/park285/shared-go/openai github.com/park285/iris-client-go/v6; do
   version="$(awk -v module="$module" '$1 == module { print $2; exit }' go.mod)"
   sum="$(awk -v module="$module" -v version="$version" '$1 == module && $2 == version { print $3; exit }' go.sum)"
   metadata+=$'\n\tdep\t'"${module}"$'\t'"${version}"$'\t'"${sum}"
@@ -278,54 +278,6 @@ configure_chatbotgo_build_metadata "$ROOT"
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("configure_chatbotgo_build_metadata used sibling workspace: %v\n%s", err, out)
-	}
-}
-
-func TestChatbotgoAppOnlyRequiresUnchangedSchema(t *testing.T) {
-	for _, tc := range []struct {
-		name, changedFile, currentRevision string
-		reject                             bool
-	}{
-		{name: "application", changedFile: "tracked.txt"},
-		{name: "migration", changedFile: "scripts/migrations/new.sql", reject: true},
-		{name: "migrator", changedFile: "cmd/db-migrate/main.go", reject: true},
-		{name: "schema loader", changedFile: "internal/storage/dbmigrate/schema.go", reject: true},
-		{name: "unknown source", changedFile: "tracked.txt", currentRevision: strings.Repeat("0", 40), reject: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			root := initBuildMetadataGitRepo(t, "chatbotgo")
-			script := `
-set -euo pipefail
-. "$METADATA_LIB"
-. "$LIB"
-current="$(git rev-parse HEAD)"
-mkdir -p "$(dirname "$CHANGED_FILE")"
-printf 'candidate\n' >>"$CHANGED_FILE"
-git add "$CHANGED_FILE"
-git -c core.hooksPath=/dev/null -c user.name='Test User' -c user.email=test@example.com commit -q -m candidate
-REVISION="$(git rev-parse HEAD)"
-GIT_TEST_ASSUME_DIFFERENT_OWNER=1 verify_chatbotgo_app_only_revision "${CURRENT_REVISION:-$current}"
-`
-			cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
-
-			cmd.Dir = root
-
-			cmd.Env = append(os.Environ(),
-				"LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-image-candidate.sh"),
-				"METADATA_LIB="+filepath.Join(repoRoot(t), "scripts", "lib", "chatbotgo-build-metadata.sh"),
-				"CHANGED_FILE="+tc.changedFile,
-				"CURRENT_REVISION="+tc.currentRevision,
-			)
-
-			out, err := cmd.CombinedOutput()
-			if (err != nil) != tc.reject {
-				t.Fatalf("schema transition rejection = %v, want %v: %s", err, tc.reject, out)
-			}
-
-			if tc.reject && !strings.Contains(string(out), "unchanged migration inputs") {
-				t.Fatalf("transition failed outside the schema guard: %s", out)
-			}
-		})
 	}
 }
 

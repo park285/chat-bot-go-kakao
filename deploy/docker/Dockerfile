@@ -22,28 +22,24 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 COPY --link cmd ./cmd
 COPY --link internal ./internal
-COPY --link scripts/migrations ./scripts/migrations
 # 패키지 단위 이미지 취약점 검증에 필요한 Go 심볼은 보존하고 DWARF만 제거합니다.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/bot ./cmd/bot && \
     go version -m /out/bot > /out/build-modules.txt && \
     grep -q -- '-pgo=' /out/build-modules.txt && \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/db-migrate ./cmd/db-migrate && \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
 
 FROM build-base AS workspace-build
 
 COPY --from=shared_go_workspace go.mod go.sum /workspace/shared-go/
 COPY --from=shared_go_workspace core/go.mod core/go.sum /workspace/shared-go/core/
-COPY --from=shared_go_workspace postgres/go.mod postgres/go.sum /workspace/shared-go/postgres/
 COPY --from=shared_go_workspace transport/go.mod transport/go.sum /workspace/shared-go/transport/
 COPY --from=shared_go_workspace openai/go.mod openai/go.sum /workspace/shared-go/openai/
 COPY --from=iris_client_go_workspace go.mod go.sum /workspace/iris-client-go/
 RUN go mod edit \
     -replace=github.com/park285/shared-go/v2=/workspace/shared-go \
     -replace=github.com/park285/shared-go/core=/workspace/shared-go/core \
-    -replace=github.com/park285/shared-go/postgres=/workspace/shared-go/postgres \
     -replace=github.com/park285/shared-go/transport=/workspace/shared-go/transport \
     -replace=github.com/park285/shared-go/openai=/workspace/shared-go/openai \
     -replace=github.com/park285/iris-client-go/v6=/workspace/iris-client-go
@@ -52,7 +48,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 COPY --from=shared_go_workspace pkg /workspace/shared-go/pkg
 COPY --from=shared_go_workspace core /workspace/shared-go/core
-COPY --from=shared_go_workspace postgres /workspace/shared-go/postgres
 COPY --from=shared_go_workspace transport /workspace/shared-go/transport
 COPY --from=shared_go_workspace openai /workspace/shared-go/openai
 COPY --from=iris_client_go_workspace iris /workspace/iris-client-go/iris
@@ -61,13 +56,11 @@ COPY --from=iris_client_go_workspace webhook /workspace/iris-client-go/webhook
 COPY --from=iris_client_go_workspace webhooksign /workspace/iris-client-go/webhooksign
 COPY --link cmd ./cmd
 COPY --link internal ./internal
-COPY --link scripts/migrations ./scripts/migrations
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/bot ./cmd/bot && \
     go version -m /out/bot > /out/build-modules.txt && \
     grep -q -- '-pgo=' /out/build-modules.txt && \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/db-migrate ./cmd/db-migrate && \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
 
 FROM build-base AS config-assets
@@ -100,7 +93,6 @@ FROM runtime-base AS bot
 COPY --from=production-build --link /tmp/passwd /etc/passwd
 COPY --from=production-build --link /tmp/group /etc/group
 COPY --from=production-build --chown=1000:1000 --link /out/bot /app/chat-bot
-COPY --from=production-build --chown=1000:1000 --link /out/db-migrate /app/db-migrate
 COPY --from=production-build --chown=1000:1000 --link /out/healthcheck /app/healthcheck
 COPY --from=production-build --chown=1000:1000 --link /out/build-modules.txt /app/build-modules.txt
 ENTRYPOINT ["/app/chat-bot"]
@@ -110,7 +102,6 @@ FROM runtime-base AS bot-workspace
 COPY --from=workspace-build --link /tmp/passwd /etc/passwd
 COPY --from=workspace-build --link /tmp/group /etc/group
 COPY --from=workspace-build --chown=1000:1000 --link /out/bot /app/chat-bot
-COPY --from=workspace-build --chown=1000:1000 --link /out/db-migrate /app/db-migrate
 COPY --from=workspace-build --chown=1000:1000 --link /out/healthcheck /app/healthcheck
 COPY --from=workspace-build --chown=1000:1000 --link /out/build-modules.txt /app/build-modules.txt
 ENTRYPOINT ["/app/chat-bot"]

@@ -49,34 +49,18 @@ func TestLoadRejectsInvalidOptionalEnvValues(t *testing.T) {
 	}
 }
 
-func TestLoadDatabaseMigrateSkipsFullRuntimeValidation(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("LOG_LEVEL", "info")
-	t.Setenv("DATABASE_MIGRATION_URL", testPostgresURL)
+func TestLoadBotIgnoresRetiredPostgresEnv(t *testing.T) {
+	setLoadTestEnv(t)
+	t.Setenv("DATABASE_URL", "postgres://chatbot_runtime@postgres:5432/chatbot")
+	t.Setenv("DATABASE_MIGRATION_URL", "postgres://chatbot_migrator@postgres:5432/chatbot")
+	t.Setenv("DATABASE_MIGRATION_URL_FILE", "/run/chatbotgo/migrator/database-migration-url")
 
-	cfg, err := LoadDatabaseMigrateContext(t.Context())
+	cfg, err := LoadBot()
 	if err != nil {
-		t.Fatalf("LoadDatabaseMigrateContext() error = %v", err)
+		t.Fatalf("LoadBot() error = %v", err)
 	}
 
-	if cfg.DatabaseURL != testPostgresURL {
-		t.Fatalf("DatabaseURL = %q, want %q", cfg.DatabaseURL, testPostgresURL)
-	}
-}
-
-func TestLoadDatabaseMigrateRejectsInvalidSharedACLValues(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("LOG_LEVEL", "info")
-	t.Setenv("DATABASE_MIGRATION_URL", testPostgresURL)
-	t.Setenv("NICKNAME_HISTORY_DISPLAY_LIMITS", "room/user:zero")
-
-	_, err := LoadDatabaseMigrateContext(t.Context())
-	assertErrorContainsAll(t, err,
-		"load database migrate config",
-		"apply shared runtime env config",
-		"load NICKNAME_HISTORY_DISPLAY_LIMITS",
-		"entry #1 of 1: value is not a positive integer",
-	)
+	assertConfigLoad(t, cfg)
 }
 
 func TestLoadDefaultsLogRotation(t *testing.T) {

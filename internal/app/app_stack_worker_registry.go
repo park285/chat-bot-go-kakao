@@ -67,7 +67,7 @@ func buildStackWorkerRegistry(
 	if err := registry.Register(workercontract.Registration{
 		WorkerID:          config.WorkerWebhookInbox,
 		Runtime:           workercontract.RuntimeGo,
-		QueueBackend:      workercontract.QueuePostgres,
+		QueueBackend:      workercontract.QueueSQLite,
 		QueueScope:        workercontract.QueueScopeShared,
 		SettingsValidated: true,
 		ExecutorSnapshot:  inboxSource.WorkerExecutorSnapshot,

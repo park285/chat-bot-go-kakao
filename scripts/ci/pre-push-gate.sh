@@ -10,7 +10,6 @@ unset CDPATH
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-DEFAULT_DB_TEST_IMAGE="docker.io/library/postgres:19.0-alpine@sha256:8b0ff4cdf221f0c53d7fcda681d3b461be725c492cd881c5ec9c0ad25023f188"
 DEFAULT_VALKEY_TEST_IMAGE="docker.io/valkey/valkey:9.1.3-alpine3.24@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b"
 cd "${ROOT_DIR}"
 export GOWORK=off
@@ -38,36 +37,10 @@ fi
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
 
 source scripts/ci/lib/nilaway.sh
-source scripts/ci/lib/ephemeral-postgres.sh
 source scripts/ci/lib/ephemeral-valkey.sh
-# shellcheck disable=SC2034 # ephemeral-postgres.sh의 cleanup_ephemeral_postgres가 읽는다.
-EPHEMERAL_POSTGRES_EXTRA_CLEANUP=cleanup_ephemeral_valkey
 
-RUN_DB_TESTS="${RUN_DB_TESTS:-true}"
-DB_TEST_IMAGE="${DB_TEST_IMAGE:-${DEFAULT_DB_TEST_IMAGE}}"
-DB_TEST_READY_TIMEOUT="${DB_TEST_READY_TIMEOUT:-60}"
 VALKEY_TEST_IMAGE="${VALKEY_TEST_IMAGE:-${DEFAULT_VALKEY_TEST_IMAGE}}"
-
-provision_db_for_tests() {
-  if [[ "${RUN_DB_TESTS}" != "true" ]]; then
-    if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
-      echo "[pre-push] RUN_DB_TESTS=false with TEST_DATABASE_URL set; unset the URL before using the emergency opt-out" >&2
-      exit 1
-    fi
-    echo "[pre-push] RUN_DB_TESTS=${RUN_DB_TESTS}; skipping ephemeral postgres — DB-backed integration tests will self-skip (emergency opt-out)" >&2
-    return 0
-  fi
-  if [[ -n "${TEST_DATABASE_URL:-}" ]]; then
-    if [[ "${ALLOW_EXTERNAL_TEST_DB:-}" != "true" ]]; then
-      echo "[pre-push] inherited TEST_DATABASE_URL rejected; set ALLOW_EXTERNAL_TEST_DB=true only for a dedicated disposable server" >&2
-      exit 1
-    fi
-    echo "[pre-push] ALLOW_EXTERNAL_TEST_DB=true; using external database (no ephemeral container)"
-    return 0
-  fi
-  start_ephemeral_postgres "${DB_TEST_IMAGE}" "chatbotgo-dbtest" "chatbot" "${DB_TEST_READY_TIMEOUT}"
-  export CHATBOTGO_DB_TEST_CONTAINER="${DB_TEST_CONTAINER}"
-}
+VALKEY_TEST_READY_TIMEOUT="${VALKEY_TEST_READY_TIMEOUT:-60}"
 
 provision_valkey_for_tests() {
   if [[ -n "${TEST_VALKEY_ADDR:-}" ]]; then
@@ -78,20 +51,11 @@ provision_valkey_for_tests() {
     echo "[pre-push] ALLOW_EXTERNAL_TEST_VALKEY=true; using external valkey (no ephemeral container)"
     return 0
   fi
-  trap ephemeral_postgres_trap_exit EXIT
-  trap ephemeral_postgres_trap_int INT
-  trap ephemeral_postgres_trap_term TERM
-  start_ephemeral_valkey "${VALKEY_TEST_IMAGE}" "chatbotgo-valkeytest" "${DB_TEST_READY_TIMEOUT}"
+  trap ephemeral_valkey_trap_exit EXIT
+  trap ephemeral_valkey_trap_int INT
+  trap ephemeral_valkey_trap_term TERM
+  start_ephemeral_valkey "${VALKEY_TEST_IMAGE}" "chatbotgo-valkeytest" "${VALKEY_TEST_READY_TIMEOUT}"
 }
-
-if [[ "${DB_TESTS_ONLY:-false}" == "true" ]]; then
-  provision_db_for_tests
-  read -r -a db_test_pkgs <<< "${DB_TEST_PKGS:-./...}"
-  echo "[pre-push] DB_TESTS_ONLY: go test -count=1 ${db_test_pkgs[*]}"
-  go test -count=1 "${db_test_pkgs[@]}"
-  cleanup_ephemeral_postgres
-  exit 0
-fi
 
 if [[ "${FULL_PRE_PUSH:-false}" != "true" && -n "${BASE_SHA:-}" && -n "${HEAD_SHA:-}" ]]; then
   if git diff --quiet --no-ext-diff "${BASE_SHA}" "${HEAD_SHA}" -- . \
@@ -142,14 +106,13 @@ run_nilaway
 
 compute_test_partition
 
-provision_db_for_tests
 provision_valkey_for_tests
 
 echo "[pre-push] go test -count=1 (${#TEST_PARTITION[@]} pkgs)"
 go test -count=1 "${TEST_PARTITION[@]}"
 echo "[pre-push] go test -race -count=1 (${#RACE_TEST_PARTITION[@]} pkgs)"
 go test -race -count=1 "${RACE_TEST_PARTITION[@]}"
-cleanup_ephemeral_postgres
+cleanup_ephemeral_valkey
 
 run_govulncheck
 

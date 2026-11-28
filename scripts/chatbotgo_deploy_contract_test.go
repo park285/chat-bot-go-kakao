@@ -10,10 +10,9 @@ import (
 )
 
 const (
-	chatbotgoDatabaseURLEnvKey = "DATABASE_URL"
-	valkeyURLEnvKey            = "VALKEY_URL"
-	wrongValkeyFilePath        = "/run/chatbotgo/secrets/valkey-other-password"
-	valkeyDataFilePath         = "/run/chatbotgo/secrets/valkey-cache-password"
+	valkeyURLEnvKey     = "VALKEY_URL"
+	wrongValkeyFilePath = "/run/chatbotgo/secrets/valkey-other-password"
+	valkeyDataFilePath  = "/run/chatbotgo/secrets/valkey-cache-password"
 )
 
 const (
@@ -23,18 +22,17 @@ const (
 
 func TestChatbotgoRuntimeEnvLibAcceptsValidFixtures(t *testing.T) {
 	valid := writeChatbotgoEnvFixture(t, map[string]string{
-		chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot",
-		"IRIS_BASE_URL":            "https://iris.example.test",
-		"IRIS_BOT_TOKEN":           "botfixture",
-		"IRIS_WEBHOOK_TOKEN":       "webhookfixture",
-		"SERVER_PORT":              "31001",
-		"VALKEY_USERNAME":          valkeyCacheAccount,
-		"VALKEY_PASSWORD_FILE":     valkeyDataFilePath,
-		"VALKEY_TLS_CA_FILE":       "/run/chatbotgo/certs/iris-ca.pem",
-		valkeyURLEnvKey:            "rediss://100.100.1.8:16380/0",
+		"IRIS_BASE_URL":        "https://iris.example.test",
+		"IRIS_BOT_TOKEN":       "botfixture",
+		"IRIS_WEBHOOK_TOKEN":   "webhookfixture",
+		"SERVER_PORT":          "31001",
+		"VALKEY_USERNAME":      valkeyCacheAccount,
+		"VALKEY_PASSWORD_FILE": valkeyDataFilePath,
+		"VALKEY_TLS_CA_FILE":   "/run/chatbotgo/certs/iris-ca.pem",
+		valkeyURLEnvKey:        "rediss://100.100.1.8:16380/0",
 	})
 
-	runChatbotgoRuntimeEnvLib(t, "validate_rendered_env_file "+shellQuote(valid)+" DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL")
+	runChatbotgoRuntimeEnvLib(t, "validate_rendered_env_file "+shellQuote(valid)+" IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN SERVER_PORT VALKEY_URL")
 	runChatbotgoRuntimeEnvLib(t, "require_runtime_infra_endpoints "+shellQuote(valid))
 }
 
@@ -47,39 +45,25 @@ func TestChatbotgoRuntimeEnvLibRejectsInvalidFixtures(t *testing.T) {
 		{
 			name: "missing required key",
 			content: strings.Join([]string{
-				"DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo",
 				"IRIS_BASE_URL=https://iris.example.test",
 				"IRIS_BOT_TOKEN=botfixture",
 				"VALKEY_URL=redis://valkey:6379/0",
 			}, "\n") + "\n",
-			script: "validate_rendered_env_file %s DATABASE_URL IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN VALKEY_URL",
+			script: "validate_rendered_env_file %s IRIS_BASE_URL IRIS_BOT_TOKEN IRIS_WEBHOOK_TOKEN VALKEY_URL",
 		},
 		{
 			name: "invalid env format",
 			content: strings.Join([]string{
-				"DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo",
+				"IRIS_BASE_URL=https://iris.example.test",
 				"bad key=value",
 				"VALKEY_URL=redis://valkey:6379/0",
 			}, "\n") + "\n",
-			script: "validate_rendered_env_file %s DATABASE_URL VALKEY_URL",
+			script: "validate_rendered_env_file %s IRIS_BASE_URL VALKEY_URL",
 		},
 		{
-			name: "host docker internal valkey",
-			content: "DATABASE_URL=postgres://chatbot_runtime@postgres:5432/chatbot\n" +
-				"VALKEY_URL=rediss://host.docker.internal:16380/0\nVALKEY_USERNAME=" + valkeyCacheAccount + "\nVALKEY_PASSWORD_FILE=" + valkeyDataFilePath + "\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n",
-			script: "require_runtime_infra_endpoints %s",
-		},
-		{
-			name: "host docker internal postgres",
-			content: "DATABASE_URL=postgres://chatbotgo@host.docker.internal:5432/chatbotgo\n" +
-				"VALKEY_URL=redis://valkey:6379/0\n",
-			script: "require_runtime_infra_endpoints %s",
-		},
-		{
-			name: "postgres query authority override",
-			content: "DATABASE_URL=postgres://chatbotgo@postgres:5432/chatbotgo?host=evil.example&port=15432\n" +
-				"VALKEY_URL=redis://valkey:6379/0\n",
-			script: "require_runtime_infra_endpoints %s",
+			name:    "host docker internal valkey",
+			content: "VALKEY_URL=rediss://host.docker.internal:16380/0\nVALKEY_USERNAME=" + valkeyCacheAccount + "\nVALKEY_PASSWORD_FILE=" + valkeyDataFilePath + "\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n",
+			script:  "require_runtime_infra_endpoints %s",
 		},
 	}
 
@@ -169,133 +153,6 @@ func TestChatbotgoRuntimeEnvLibLaterFileOverridesEarlierValue(t *testing.T) {
 	}
 }
 
-func TestChatbotgoMigrationEndpointRequiresDirectPostgresService(t *testing.T) {
-	dir := t.TempDir()
-
-	const containerMigratorDir = "/run/chatbotgo-test/migrator"
-
-	assertMigrationEndpointAcceptsInlineURL(t, dir)
-	assertMigrationEndpointAcceptsFileURL(t, dir, containerMigratorDir)
-	assertMigrationEndpointRejectsInvalidURLs(t)
-	assertMigrationEndpointRejectsAmbiguousSources(t, dir, containerMigratorDir)
-	assertMigrationEndpointRejectsUnmountedFile(t, dir)
-}
-
-func assertMigrationEndpointAcceptsInlineURL(t *testing.T, dir string) {
-	t.Helper()
-
-	valid := filepath.Join(dir, "migrator.env")
-	if err := os.WriteFile(valid, []byte("DATABASE_MIGRATION_URL=postgres://migrator@postgres:5432/chatbotgo\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile migrator.env error = %v", err)
-	}
-
-	runChatbotgoRuntimeEnvLib(t, "require_migration_database_endpoint "+shellQuote(valid))
-}
-
-func assertMigrationEndpointAcceptsFileURL(t *testing.T, dir, containerMigratorDir string) {
-	t.Helper()
-
-	hostCertsDir := filepath.Join(dir, "host-certs")
-	if err := os.Mkdir(hostCertsDir, 0o700); err != nil {
-		t.Fatalf("Mkdir host certs error = %v", err)
-	}
-
-	secretPath := filepath.Join(hostCertsDir, "database-migration-url")
-	if err := os.WriteFile(secretPath, []byte("postgresql://migrator@postgres:5432/chatbotgo\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile migration URL secret error = %v", err)
-	}
-
-	fileBacked := filepath.Join(dir, "migrator-file.env")
-	if err := os.WriteFile(fileBacked, []byte("DATABASE_MIGRATION_URL_FILE="+containerMigratorDir+"/database-migration-url\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile file-backed migrator.env error = %v", err)
-	}
-
-	runChatbotgoRuntimeEnvLib(t,
-		"CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR="+shellQuote(containerMigratorDir)+
-			" CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR="+shellQuote(hostCertsDir)+
-			" require_migration_database_endpoint "+shellQuote(fileBacked))
-}
-
-func assertMigrationEndpointRejectsInvalidURLs(t *testing.T) {
-	t.Helper()
-
-	invalidURLs := map[string]string{
-		"host docker internal":   "postgres://migrator@host.docker.internal:5432/chatbotgo",
-		"query substring":        "postgres://migrator@evil.example:5432/chatbotgo?note=@postgres:5432",
-		"userinfo substring":     "postgres://migrator@evil.example:5432@postgres:5432/chatbotgo",
-		"query host override":    "postgres://migrator@postgres:5432/chatbotgo?host=evil.example&port=15432",
-		"encoded query override": "postgres://migrator@postgres:5432/chatbotgo?%68ost=evil.example",
-		"query service override": "postgres://migrator@postgres:5432/chatbotgo?service=external",
-		"fragment":               "postgres://migrator@postgres:5432/chatbotgo#ignored",
-		"wrong port":             "postgres://migrator@postgres:15432/chatbotgo",
-		"wrong scheme":           "https://migrator@postgres:5432/chatbotgo",
-	}
-	for name, migrationURL := range invalidURLs {
-		t.Run(name, func(t *testing.T) {
-			invalid := filepath.Join(t.TempDir(), "migrator.env")
-			if err := os.WriteFile(invalid, []byte("DATABASE_MIGRATION_URL="+migrationURL+"\n"), 0o600); err != nil {
-				t.Fatalf("WriteFile invalid migrator.env error = %v", err)
-			}
-
-			output, err := runChatbotgoRuntimeEnvLibOutput(t, "require_migration_database_endpoint "+shellQuote(invalid))
-			if err == nil {
-				t.Fatalf("invalid migration endpoint result error=%v output=%q", err, output)
-			}
-		})
-	}
-}
-
-func assertMigrationEndpointRejectsAmbiguousSources(t *testing.T, dir, containerMigratorDir string) {
-	t.Helper()
-
-	both := filepath.Join(dir, "migrator-both.env")
-	if err := os.WriteFile(both, []byte(
-		"DATABASE_MIGRATION_URL=postgres://migrator@postgres:5432/chatbotgo\n"+
-			"DATABASE_MIGRATION_URL_FILE="+containerMigratorDir+"/database-migration-url\n",
-	), 0o600); err != nil {
-		t.Fatalf("WriteFile ambiguous migrator.env error = %v", err)
-	}
-
-	output, err := runChatbotgoRuntimeEnvLibOutput(t, "require_migration_database_endpoint "+shellQuote(both))
-	if err == nil {
-		t.Fatalf("ambiguous migration endpoint result error=%v output=%q", err, output)
-	}
-}
-
-func assertMigrationEndpointRejectsUnmountedFile(t *testing.T, dir string) {
-	t.Helper()
-
-	unmounted := filepath.Join(dir, "migrator-unmounted.env")
-	if err := os.WriteFile(unmounted, []byte("DATABASE_MIGRATION_URL_FILE=/run/secrets/database-migration-url\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile unmounted migrator.env error = %v", err)
-	}
-
-	output, err := runChatbotgoRuntimeEnvLibOutput(t, "require_migration_database_endpoint "+shellQuote(unmounted))
-	if err == nil {
-		t.Fatalf("unmounted migration secret result error=%v output=%q", err, output)
-	}
-}
-
-func TestChatbotgoMigrationEndpointCapturesValidatedFileValue(t *testing.T) {
-	dir := t.TempDir()
-	secretPath := filepath.Join(dir, "database-migration-url")
-
-	if err := os.WriteFile(secretPath, []byte("postgres://migrator@postgres:5432/chatbotgo\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile migration URL secret error = %v", err)
-	}
-
-	envPath := filepath.Join(dir, "migrator.env")
-	if err := os.WriteFile(envPath, []byte("DATABASE_MIGRATION_URL_FILE=/run/chatbotgo-test/migrator/database-migration-url\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile migrator.env error = %v", err)
-	}
-
-	script := "CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR=/run/chatbotgo-test/migrator" +
-		" CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR=" + shellQuote(dir) +
-		" require_migration_database_endpoint " + shellQuote(envPath) +
-		"; service_url_targets \"$CHATBOTGO_VALIDATED_MIGRATION_URL\" postgres 5432 true postgres postgresql"
-	runChatbotgoRuntimeEnvLib(t, script)
-}
-
 func runChatbotgoRuntimeEnvLib(t *testing.T, script string) {
 	t.Helper()
 
@@ -322,10 +179,7 @@ func TestChatbotgoRuntimeEnvLibRequiresCentralEndpoints(t *testing.T) {
 		wantError bool
 	}{
 		{name: "authenticated direct TLS endpoint"},
-		{name: "runtime port override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:6432/chatbot"}, wantError: true},
-		{name: "runtime host query override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot?host=evil.example"}, wantError: true},
-		{name: "runtime encoded query override", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot?%68ost=evil.example"}, wantError: true},
-		{name: "runtime multi host rejected", override: map[string]string{chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432,evil.example:5432/chatbot"}, wantError: true},
+		{name: "retired PostgreSQL endpoint ignored", override: map[string]string{"DATABASE_URL": "postgres://chatbot_runtime@evil.example:6432/chatbot"}},
 		{name: "plaintext", override: map[string]string{valkeyURLEnvKey: "redis://100.100.1.8:16380/0"}, wantError: true},
 		{name: "foreign node", override: map[string]string{valkeyURLEnvKey: "rediss://100.100.1.5:16380/0"}, wantError: true},
 		{name: "wrong database", override: map[string]string{valkeyURLEnvKey: "rediss://100.100.1.8:16380/1"}, wantError: true},
@@ -337,11 +191,10 @@ func TestChatbotgoRuntimeEnvLibRequiresCentralEndpoints(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			values := map[string]string{
-				chatbotgoDatabaseURLEnvKey: "postgres://chatbot_runtime@postgres:5432/chatbot",
-				"VALKEY_USERNAME":          valkeyCacheAccount,
-				"VALKEY_PASSWORD_FILE":     valkeyDataFilePath,
-				"VALKEY_TLS_CA_FILE":       "/run/chatbotgo/certs/iris-ca.pem",
-				valkeyURLEnvKey:            "rediss://100.100.1.8:16380",
+				"VALKEY_USERNAME":      valkeyCacheAccount,
+				"VALKEY_PASSWORD_FILE": valkeyDataFilePath,
+				"VALKEY_TLS_CA_FILE":   "/run/chatbotgo/certs/iris-ca.pem",
+				valkeyURLEnvKey:        "rediss://100.100.1.8:16380",
 			}
 			maps.Copy(values, tc.override)
 

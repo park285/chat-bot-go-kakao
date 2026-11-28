@@ -9,6 +9,7 @@ import (
 	"time"
 
 	iris "github.com/park285/iris-client-go/v6/iris"
+	"github.com/park285/shared-go/sqlite/sqlitedb"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/irisreply"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
@@ -147,7 +148,7 @@ func (delivery *Controller) deliverClaim(ctx context.Context, claim mentioninbox
 		return delivery.handleSendFailure(ctx, claim, sendErr)
 	}
 
-	completeErr := delivery.Deps.Repository.CompleteClaim(ctx, claim.ID, time.Now().UTC())
+	completeErr := delivery.Deps.Repository.CompleteClaim(sqlitedb.WithWritePriority(ctx), claim.ID, time.Now().UTC())
 	if completeErr != nil {
 		return delivery.failDigest(ctx, claim, completeErr, "mention_digest_complete_failed")
 	}
@@ -176,7 +177,7 @@ func (delivery *Controller) handleSendFailure(
 		return delivery.failDigest(ctx, claim, err, "mention_digest_send_failed")
 	}
 
-	result, recordErr := delivery.Deps.Failures.RecordSendFailure(ctx, claim.ID, time.Now().UTC())
+	result, recordErr := delivery.Deps.Failures.RecordSendFailure(sqlitedb.WithWritePriority(ctx), claim.ID, time.Now().UTC())
 	if recordErr != nil {
 		delivery.observeFailure("mention_digest_send_failed", claim, mentioninbox.SendResultRetryable)
 
@@ -327,7 +328,7 @@ func (delivery *Controller) failDigest(
 			return false
 		}
 
-		failErr := delivery.Deps.Failures.FailClaim(ctx, claimID, time.Now().UTC())
+		failErr := delivery.Deps.Failures.FailClaim(sqlitedb.WithWritePriority(ctx), claimID, time.Now().UTC())
 		if failErr != nil && !errors.Is(failErr, mentioninbox.ErrClaimNotFound) {
 			delivery.observeFailure("mention_digest_failure_resolution_failed", claim, mentioninbox.SendResultRetryable)
 			webhookinbox.ReportProcessingFailure(ctx)

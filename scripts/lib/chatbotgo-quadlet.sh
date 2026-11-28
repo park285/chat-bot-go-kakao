@@ -9,22 +9,10 @@ CHATBOTGO_BOT_INTERPOLATED_ENV_FILE="${CHATBOTGO_STATE_DIR}/bot-interpolated.env
 CHATBOTGO_QUADLET_GENERATOR="${CHATBOTGO_QUADLET_GENERATOR:-/usr/libexec/podman/quadlet}"
 CHATBOTGO_INSTALL_PENDING=0
 CHATBOTGO_QUADLET_UNITS=(
-  chatbotgo-postgres.service
-  chatbotgo-db-transport-preflight.service
-  chatbotgo-db-migrate-preflight.service
   chatbotgo-bot-preflight.service
-  chatbotgo-db-runtime-check.service
-  chatbotgo-db-migrate.service
   chatbotgo-bot.service
 )
-CHATBOTGO_POSTGRES_SECRETS=(
-  "chatbotgo-postgres-password:POSTGRES_PASSWORD"
-  "chatbotgo-db-password:CHATBOT_DB_PASSWORD"
-  "chatbotgo-db-migrator-password:CHATBOT_DB_MIGRATOR_PASSWORD"
-  "chatbotgo-postgres-exporter-password:POSTGRES_EXPORTER_PASSWORD"
-)
-# shellcheck disable=SC2034 # scripts/chatbotgo-redeploy.sh가 migration URL secret 이름으로 읽는다.
-CHATBOTGO_MIGRATION_URL_SECRET=chatbotgo-migration-url
+CHATBOTGO_MCS_UNITS=(chatbotgo-bot chatbotgo-bot-preflight)
 CHATBOTGO_BOT_INTERPOLATED_KEYS=(
   "LOG_MAX_SIZE_MB|LOG_MAX_SIZE_MB|5|"
   "LOG_MAX_BACKUPS|LOG_MAX_BACKUPS|5|"
@@ -69,6 +57,27 @@ CHATBOTGO_BOT_INTERPOLATED_KEYS=(
   "WEB_SEARCH_MODE|WEB_SEARCH_MODE|native|"
   "GOOGLE_CLOUD_PROJECT|GOOGLE_CLOUD_PROJECT||"
 )
+
+installed_mcs_policy() {
+  local dir="${CHATBOTGO_QUADLET_DIR%/*}/$1.container.d" level=s0:c902,c903 file extra
+  file="$dir/50-mcs-level.conf"
+  [[ $(realpath -e -- "$file") == "$file" && -f $file ]] || return 1
+  [[ $(stat -c '%u:%a' "$dir") == "$EUID:755" ]] || return 1
+  case $(stat -c '%u:%a' "$file") in "$EUID":600|"$EUID":640|"$EUID":644) ;; *) return 1 ;; esac
+  extra=$(find "$dir" -mindepth 1 -maxdepth 1 ! -name 50-mcs-level.conf -print -quit) || return 1
+  [[ -z $extra ]] || return 1
+  cmp -s -- "$file" <(printf '[Container]\nSecurityLabelLevel=%s\n' "$level") || return 1
+  printf '%s\n' "$level"
+}
+
+require_chatbotgo_mcs_policies() {
+  local unit
+  for unit in "${CHATBOTGO_MCS_UNITS[@]}"; do
+    installed_mcs_policy "$unit" >/dev/null && continue
+    echo "[chatbotgo-redeploy] ${unit} has no host MCS policy; run deploy/rhel-host-security/install.sh on this host before redeploying" >&2
+    return 1
+  done
+}
 
 chatbotgo_host_platform() {
   podman info --format '{{.Host.OS}}/{{.Host.Arch}}'
@@ -141,24 +150,6 @@ write_chatbotgo_state_file() {
   printf '%s\n' '# scripts/chatbotgo-redeploy.sh가 관리한다. 직접 고치지 않는다.' "$@" >"$tmp"
   chmod 0600 -- "$tmp"
   mv -f -- "$tmp" "$CHATBOTGO_STATE_FILE"
-}
-
-chatbotgo_postgres_config_digest() {
-  local file
-  {
-    for file in chatbotgo-postgres.container chatbotgo.network chatbotgo-pgdata19.volume; do
-      printf '%s\0' "$file"
-      cat -- "${CHATBOTGO_QUADLET_SOURCE_DIR}/${file}"
-    done
-    while IFS= read -r -d '' file; do
-      printf '%s\0' "${file#"$ROOT_DIR/"}"
-      cat -- "$file"
-    done < <(find "$ROOT_DIR/deploy/postgres" "$ROOT_DIR/scripts/init-db" -type f -print0 | sort -z)
-    printf '%s\0' \
-      "POSTGRES_IMAGE=${POSTGRES_IMAGE_ID}" \
-      "TAILSCALE_BIND_IP=${TAILSCALE_BIND_IP}" \
-      "CHATBOTGO_ROOT=${ROOT_DIR}"
-  } | sha256sum | awk '{ print $1 }'
 }
 
 chatbotgo_previous_quadlet_dir() {
@@ -279,39 +270,6 @@ reload_chatbotgo_quadlet_units() {
   done
 }
 
-store_chatbotgo_podman_secret() {
-  local name="$1" value="$2"
-  printf '%s' "$value" | podman secret create --replace "$name" - >/dev/null
-}
-
-check_chatbotgo_postgres_secrets() {
-  local spec key value
-
-  for spec in "${CHATBOTGO_POSTGRES_SECRETS[@]}"; do
-    key="${spec#*:}"
-    value="$(chatbotgo_common_env_value "$key")" || return 1
-    if [[ -z "$value" ]]; then
-      echo "[chatbotgo-redeploy] ${key} must be set in common.env" >&2
-      return 1
-    fi
-  done
-}
-
-store_chatbotgo_postgres_secrets() {
-  local spec name key value
-
-  for spec in "${CHATBOTGO_POSTGRES_SECRETS[@]}"; do
-    name="${spec%%:*}"
-    key="${spec#*:}"
-    value="$(chatbotgo_common_env_value "$key")" || return 1
-    if [[ -z "$value" ]]; then
-      echo "[chatbotgo-redeploy] ${key} must be set in common.env" >&2
-      return 1
-    fi
-    store_chatbotgo_podman_secret "$name" "$value"
-  done
-}
-
 run_chatbotgo_oneshot() {
   local unit="$1" since status=0
 
@@ -339,24 +297,6 @@ start_chatbotgo_service_healthy() {
     return 1
   fi
   echo "[chatbotgo-redeploy] ${container} healthy"
-}
-
-chatbotgo_running_postgres_config_digest() {
-  podman inspect --format '{{index .Config.Labels "io.iris.config-digest"}}' chatbotgo-postgres 2>/dev/null || true
-}
-
-ensure_chatbotgo_postgres() {
-  local current=""
-
-  if systemctl is-active --quiet chatbotgo-postgres.service; then
-    current="$(chatbotgo_running_postgres_config_digest)"
-    if [[ "$current" != "$CHATBOTGO_POSTGRES_CONFIG_DIGEST" ]]; then
-      echo "[chatbotgo-redeploy] PostgreSQL configuration changed; restarting chatbotgo-postgres"
-      start_chatbotgo_service_healthy chatbotgo-postgres.service chatbotgo-postgres restart
-      return
-    fi
-  fi
-  start_chatbotgo_service_healthy chatbotgo-postgres.service chatbotgo-postgres start
 }
 
 require_chatbotgo_container_stopped() {

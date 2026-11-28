@@ -10,7 +10,6 @@ import (
 )
 
 const (
-	testPostgresURL                            = "postgres://localhost/chatbot?sslmode=disable"
 	testStateDBPath                            = "/var/lib/chatbotgo/state/chatbot.db"
 	testOpenAIAPIKey                           = "proxy-key"
 	testOpenAIKeySetting                       = "OPENAI_API_KEY"

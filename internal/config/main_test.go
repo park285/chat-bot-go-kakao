@@ -18,7 +18,6 @@ func failClosedEnvKeys() []struct {
 		{key: "CHATBOTGO_METRICS_AUTH_TOKEN", inlineRejected: true},
 		{key: "VALKEY_URL"},
 		{key: "VALKEY_PASSWORD", inlineRejected: true},
-		{key: "DATABASE_MIGRATION_URL"},
 		{key: testOpenAIKeySetting},
 		{key: "WEB_SEARCH_ANTHROPIC_API_KEY"},
 		{key: "TOSSINVEST_CLIENT_ID"},

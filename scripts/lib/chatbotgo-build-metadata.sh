@@ -152,7 +152,6 @@ verify_production_module_metadata() {
   for module in \
     github.com/park285/shared-go/v2 \
     github.com/park285/shared-go/core \
-    github.com/park285/shared-go/postgres \
     github.com/park285/shared-go/transport \
     github.com/park285/shared-go/openai \
     github.com/park285/iris-client-go/v6; do

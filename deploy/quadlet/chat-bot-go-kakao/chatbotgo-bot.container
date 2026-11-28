@@ -24,7 +24,7 @@ PublishPort=127.0.0.1:31061:31061
 # 진행 중 대화 응답을 끝까지 보내도록 compose stop_grace_period 2h를 유지한다.
 StopTimeout=7200
 # h3-only라 호스트 TCP로 검사할 수 없어 컨테이너 내부 H3 healthcheck를 쓴다.
-# /health는 H3 서버 응답만 보는 정적 생존 확인이라 DB·Valkey 장애로는 실패하지 않는다(DB 장애 중에도 bot은 계속 돈다).
+# /health는 H3 서버 응답만 보는 정적 생존 확인이라 Valkey 장애로는 실패하지 않는다.
 # /ready는 외부 Iris /ready까지 보므로 기동 판정(HealthStartupCmd)에 쓰지 않는다.
 HealthCmd=["/app/healthcheck","https://127.0.0.1:31001/health"]
 HealthInterval=30s

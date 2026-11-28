@@ -180,7 +180,7 @@ func testStackWorkerRegistry(t *testing.T, cfg *config.Config, unavailableWorker
 		}
 
 		if workerID == "webhook_inbox" {
-			registration.QueueBackend = workercontract.QueuePostgres
+			registration.QueueBackend = workercontract.QueueSQLite
 			registration.QueueScope = workercontract.QueueScopeShared
 		}
 

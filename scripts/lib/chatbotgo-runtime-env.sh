@@ -120,64 +120,12 @@ validate_effective_env_keys() {
   done
 }
 
-service_url_query_preserves_authority() {
-  local url="$1" query pair key
-
-  [[ "$url" != *"#"* ]] || return 1
-  [[ "$url" == *"?"* ]] || return 0
-  query="${url#*\?}"
-  while true; do
-    pair="${query%%&*}"
-    key="${pair%%=*}"
-    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
-    case "${key,,}" in
-      host|hostaddr|port|user|username|password|passfile|service|servicefile|database|dbname)
-        return 1
-        ;;
-    esac
-    [[ "$query" == *"&"* ]] || break
-    query="${query#*&}"
-  done
-}
-
-service_url_targets() {
-  local url="$1" expected_host="$2" expected_port="$3" require_userinfo="$4" scheme candidate allowed=0 rest authority userinfo hostport
-  shift 4
-
-  [[ "$url" == *"://"* && ! "$url" =~ [[:space:]] ]] || return 1
-  scheme="${url%%://*}"
-  for candidate in "$@"; do
-    if [[ "$scheme" == "$candidate" ]]; then
-      allowed=1
-      break
-    fi
-  done
-  (( allowed == 1 )) || return 1
-
-  rest="${url#*://}"
-  authority="${rest%%[/?#]*}"
-  [[ -n "$authority" ]] || return 1
-  if [[ "$authority" == *"@"* ]]; then
-    userinfo="${authority%@*}"
-    [[ -n "$userinfo" && "$userinfo" != *"@"* ]] || return 1
-  elif [[ "$require_userinfo" == "true" ]]; then
-    return 1
-  fi
-
-  hostport="${authority##*@}"
-  [[ "$hostport" == "${expected_host}:${expected_port}" ]] || return 1
-  service_url_query_preserves_authority "$url"
-}
-
 require_runtime_infra_endpoints() {
-  local valkey_url database_url username password_file ca_file key
+  local valkey_url username password_file ca_file key
   valkey_url="$(read_env_assignment_from_files VALKEY_URL "$@" || true)"
-  database_url="$(read_env_assignment_from_files DATABASE_URL "$@" || true)"
   username="$(read_env_assignment_from_files VALKEY_USERNAME "$@" || true)"
   password_file="$(read_env_assignment_from_files VALKEY_PASSWORD_FILE "$@" || true)"
   ca_file="$(read_env_assignment_from_files VALKEY_TLS_CA_FILE "$@" || true)"
-  [[ -n "$database_url" ]] || { echo "[chatbotgo-redeploy] effective env DATABASE_URL is required" >&2; exit 1; }
-  service_url_targets "$database_url" postgres 5432 true postgres postgresql || { echo "[chatbotgo-redeploy] effective env DATABASE_URL must target postgres:5432 without routing overrides" >&2; exit 1; }
   [[ $username == chatbotgo-cache && $password_file == /run/chatbotgo/secrets/valkey-cache-password && $ca_file == /run/chatbotgo/certs/iris-ca.pem ]] || {
     echo '[chatbotgo-redeploy] 안내 캐시 전용 principal, 암호 파일, CA가 필요합니다.' >&2; exit 1;
   }
@@ -190,58 +138,13 @@ require_runtime_infra_endpoints() {
   done
 }
 
-require_migration_database_endpoint() {
-  local migration_url migration_file relative_path host_path
-  migration_url="$(read_env_assignment_from_files DATABASE_MIGRATION_URL "$@" || true)"
-  migration_file="$(read_env_assignment_from_files DATABASE_MIGRATION_URL_FILE "$@" || true)"
-  migration_url="$(trim_env_whitespace "$migration_url")"
-  migration_file="$(trim_env_whitespace "$migration_file")"
-
-  if [[ -n "$migration_url" && -n "$migration_file" ]]; then
-    echo "[chatbotgo-redeploy] migrator env must set exactly one of DATABASE_MIGRATION_URL or DATABASE_MIGRATION_URL_FILE" >&2
-    exit 1
-  fi
-  if [[ -z "$migration_url" && -z "$migration_file" ]]; then
-    echo "[chatbotgo-redeploy] migrator env DATABASE_MIGRATION_URL or DATABASE_MIGRATION_URL_FILE is required" >&2
-    exit 1
-  fi
-
-  if [[ -n "$migration_file" ]]; then
-    case "$migration_file" in
-      "$CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR"/*) ;;
-      *)
-        echo "[chatbotgo-redeploy] DATABASE_MIGRATION_URL_FILE must be inside the migrator-only ${CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR}/ directory" >&2
-        exit 1
-        ;;
-    esac
-    relative_path="${migration_file#"$CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR"/}"
-    if [[ -z "$relative_path" || "$relative_path" == */* || "$relative_path" == "." || "$relative_path" == ".." ]]; then
-      echo "[chatbotgo-redeploy] DATABASE_MIGRATION_URL_FILE must name one file in ${CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR}/" >&2
-      exit 1
-    fi
-    host_path="$(resolve_host_migrator_secret_file_path "$migration_file")"
-    if ! migration_url="$(read_validated_secret_file DATABASE_MIGRATION_URL "$host_path")"; then
-      exit 1
-    fi
-  fi
-
-  service_url_targets "$migration_url" postgres 5432 true postgres postgresql || { echo "[chatbotgo-redeploy] migrator env must use postgres/postgresql and target the postgres service directly on port 5432" >&2; exit 1; }
-  CHATBOTGO_VALIDATED_MIGRATION_URL="$migration_url"
-}
-
 CHATBOTGO_METRICS_AUTH_TOKEN_FILE_DEFAULT="/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
 CHATBOTGO_CONTAINER_CERTS_DIR="/run/chatbotgo/certs"
 CHATBOTGO_HOST_CERTS_DIR="/etc/stack-secrets/chatbotgo/certs"
 CHATBOTGO_CONTAINER_SECRETS_DIR="/run/chatbotgo/secrets"
 CHATBOTGO_HOST_SECRETS_DIR="/etc/stack-secrets/chatbotgo/secrets"
-CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR="/run/chatbotgo/migrator"
-CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR="/etc/stack-secrets/chatbotgo/migrator"
 # shellcheck disable=SC2034
 CHATBOTGO_BOT_ENV_FILE="/etc/stack-secrets/chatbotgo/bot.env"
-# shellcheck disable=SC2034
-CHATBOTGO_MIGRATOR_ENV_FILE="/etc/stack-secrets/chatbotgo/migrator.env"
-# shellcheck disable=SC2034
-CHATBOTGO_VALIDATED_MIGRATION_URL=""
 CHATBOTGO_OPTIONAL_SECRET_FILE_KEYS=(
   ADMIN_TOKEN
   ADMIN_ROOM_IDS
@@ -357,62 +260,8 @@ resolve_host_secret_file_path() {
   esac
 }
 
-resolve_host_migrator_secret_file_path() {
-  local path="$1"
-
-  case "$path" in
-    "$CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR"/*)
-      printf '%s/%s\n' "$CHATBOTGO_HOST_MIGRATOR_SECRETS_DIR" "${path#"$CHATBOTGO_CONTAINER_MIGRATOR_SECRETS_DIR"/}"
-      ;;
-    *)
-      printf '%s\n' "$path"
-      ;;
-  esac
-}
-
-trim_env_whitespace() {
-  local value="$1"
-
-  value="${value#"${value%%[![:space:]]*}"}"
-  value="${value%"${value##*[![:space:]]}"}"
-  printf '%s\n' "$value"
-}
-
-read_validated_secret_file() {
-  local key="$1" path="$2" file_identity fd opened_identity value
-
-  require_secret_file_ready "$key" "$path" || return 1
-  file_identity="$(find "$path" -maxdepth 0 -type f -printf '%D:%i' 2>/dev/null)"
-  if [[ -z "$file_identity" ]]; then
-    echo "[chatbotgo-redeploy] ${key}_FILE identity is unavailable: ${path}" >&2
-    return 1
-  fi
-  if ! exec {fd}<"$path"; then
-    echo "[chatbotgo-redeploy] ${key}_FILE cannot be opened: ${path}" >&2
-    return 1
-  fi
-  opened_identity="$(stat -Lc '%d:%i' "/proc/self/fd/${fd}" 2>/dev/null || true)"
-  if [[ "$opened_identity" != "$file_identity" ]]; then
-    exec {fd}<&-
-    echo "[chatbotgo-redeploy] ${key}_FILE changed while opening: ${path}" >&2
-    return 1
-  fi
-
-  value="$(cat <&"$fd")"
-  exec {fd}<&-
-  value="$(trim_env_whitespace "$value")"
-  [[ -n "$value" ]] || return 1
-  printf '%s\n' "$value"
-}
-
 require_runtime_secret_files() {
-  local common_env_file="$1" key path spec filename bot_visible_migration_path failures=0
-
-  bot_visible_migration_path="${CHATBOTGO_HOST_CERTS_DIR}/database-migration-url"
-  if [[ -e "$bot_visible_migration_path" || -L "$bot_visible_migration_path" ]]; then
-    echo "[chatbotgo-redeploy] migration credential must not be present in the bot-visible cert directory: ${bot_visible_migration_path}" >&2
-    failures=$((failures + 1))
-  fi
+  local common_env_file="$1" key path spec filename failures=0
 
   path="$(resolve_metrics_auth_token_file "$common_env_file")"
   path="$(resolve_host_secret_file_path "$path")"

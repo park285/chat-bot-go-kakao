@@ -1,9 +1,11 @@
 package scripts
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -29,7 +31,11 @@ func runChatbotgoDeployLibsOutput(t *testing.T, script string) (string, error) {
 func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 	execStart := installChatbotgoQuadletFixture(t)
 
-	for _, unit := range []string{"postgres", "bot", "bot-preflight", "db-transport-preflight", "db-runtime-check", "db-migrate", "db-migrate-preflight"} {
+	if got := slices.Sorted(maps.Keys(execStart)); !slices.Equal(got, []string{"chatbotgo-bot-preflight.service", "chatbotgo-bot.service", "chatbotgo-network.service"}) {
+		t.Fatalf("generated services = %v, want only the bot, its preflight and the network", got)
+	}
+
+	for _, unit := range []string{"bot", "bot-preflight"} {
 		assertGeneratedArgs(t, execStart, "chatbotgo-"+unit+".service", []string{"--security-opt label=level:s0:c902,c903 "}, nil)
 	}
 
@@ -37,29 +43,12 @@ func TestChatbotgoQuadletInstallSeparatesCredentials(t *testing.T) {
 		"--env-file /etc/stack-secrets/chatbotgo/bot.env",
 		"--env-file /var/lib/chat-bot-go-kakao/bot-interpolated.env",
 		"--user ${CHATBOTGO_UID}:${CHATBOTGO_GID}",
-	}, []string{"/etc/stack-secrets/chatbotgo/migrator", "common.env", "chatbotgo-migration-url"})
+	}, []string{"/etc/stack-secrets/chatbotgo/migrator", "common.env", "PGAPPNAME"})
 
-	for _, unit := range []string{"chatbotgo-bot-preflight.service", "chatbotgo-db-transport-preflight.service"} {
-		assertGeneratedArgs(t, execStart, unit, []string{
-			"--env-file /etc/stack-secrets/chatbotgo/bot.env",
-			"--env-file /var/lib/chat-bot-go-kakao/bot-interpolated.env.candidate",
-		},
-			[]string{"/etc/stack-secrets/chatbotgo/migrator", "common.env", "chatbotgo-migration-url", "--publish"})
-	}
-
-	assertGeneratedArgs(t, execStart, "chatbotgo-db-runtime-check.service", []string{
+	assertGeneratedArgs(t, execStart, "chatbotgo-bot-preflight.service", []string{
 		"--env-file /etc/stack-secrets/chatbotgo/bot.env",
-		"--env-file /var/lib/chat-bot-go-kakao/bot-interpolated.env ",
-		"--verify-installed-runtime",
-	}, []string{"/etc/stack-secrets/chatbotgo/migrator", "common.env", "chatbotgo-migration-url", "--publish", "bot-interpolated.env.candidate"})
-
-	assertGeneratedArgs(t, execStart, "chatbotgo-db-migrate.service", []string{
-		"--env-file /etc/stack-secrets/chatbotgo/migrator.env",
-		"--secret chatbotgo-migration-url,type=env,target=DATABASE_MIGRATION_URL",
-	}, []string{"/etc/stack-secrets/chatbotgo/secrets", "bot.env", "common.env", "chatbotgo-db-password"})
-
-	assertGeneratedArgs(t, execStart, "chatbotgo-postgres.service",
-		[]string{"--secret chatbotgo-postgres-password,type=env,target=POSTGRES_PASSWORD"}, []string{"--env-file"})
+		"--env-file /var/lib/chat-bot-go-kakao/bot-interpolated.env.candidate",
+	}, []string{"/etc/stack-secrets/chatbotgo/migrator", "common.env", "--publish"})
 }
 
 func installChatbotgoQuadletFixture(t *testing.T) map[string]string {
@@ -84,24 +73,16 @@ func installChatbotgoQuadletFixture(t *testing.T) map[string]string {
 	output, err := runChatbotgoDeployLibsOutput(t, "CHATBOTGO_QUADLET_DIR="+shellQuote(target)+"\n"+
 		"attempt="+shellQuote(t.TempDir())+"\n"+`
 install_chatbotgo_quadlet_units
-source "$ROOT_DIR/scripts/lib/chatbotgo-installed-probe.sh"
-for unit in chatbotgo-{postgres,bot,bot-preflight,db-transport-preflight,db-runtime-check,db-migrate,db-migrate-preflight}; do
+for unit in chatbotgo-{bot,bot-preflight}; do
   dir="${CHATBOTGO_QUADLET_DIR%/*}/$unit.container.d"
   install -d -m 0755 "$dir"
   printf '[Container]\nSecurityLabelLevel=s0:c902,c903\n' | install -m 0644 /dev/stdin "$dir/50-mcs-level.conf"
 done
-mkdir "$attempt/generated" "$attempt/live"
+mkdir "$attempt/live"
 QUADLET_UNIT_DIRS="${CHATBOTGO_QUADLET_DIR%/*}" "$CHATBOTGO_QUADLET_GENERATOR" -no-kmsg-log "$attempt/live"
-installed_generate_units "$attempt"
 for unit in "$attempt/live/"*.service; do
-  installed_fragments_match "$unit" "$attempt/generated/${unit##*/}"
   printf -- '---%s---\n' "${unit##*/}"
   grep '^ExecStart=' "$unit"
-done
-unit=chatbotgo-bot-preflight.service
-for change in 's/--memory 512m/--memory 1024m/' 's/(--env-file [^ ]+) (--env-file [^ ]+)/\2 \1/' 's/(--add-host [^ ]+) (--add-host [^ ]+)/\2 \1/'; do
-  sed -E "/^ExecStart=/$change" "$attempt/live/$unit" >"$attempt/foreign"
-  if installed_fragments_match "$attempt/foreign" "$attempt/generated/$unit"; then exit 1; fi
 done
 `)
 	if err != nil {
@@ -264,18 +245,14 @@ func assertRenderedBotEnv(t *testing.T, out string, want []string) {
 }
 
 const chatbotgoFakePodman = `
-fixture_pg='085329dbeb20e68f3eb57a46c47b3b38f9bf912163897e64d1a6dd6fab9c31d0'
 fixture_bot='cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
-fixture_running="$fixture_pg"
+fixture_running='085329dbeb20e68f3eb57a46c47b3b38f9bf912163897e64d1a6dd6fab9c31d0'
 podman() {
   case "$1 ${2:-}" in
-    "container exists") [[ -n "${FIXTURE_CONTAINER:-}" ]] ;;
-    "volume exists") [[ -n "${FIXTURE_VOLUME:-}" ]] ;;
     "inspect --format") printf '%s\n' "$fixture_running" ;;
     "image inspect")
       case "$4|$5" in
         '{{.Id}}|localhost/chat-bot-go-kakao-chatbotgo-bot:local') printf '%s\n' "$fixture_bot" ;;
-        '{{.Id}}|docker.io/library/postgres:19.0-alpine') printf '%s\n' "${FIXTURE_PG_TAG_ID:-$fixture_pg}" ;;
         '{{.Id}}|'*) return 125 ;;
         '{{.Os}}/{{.Architecture}}|'*) printf '%s\n' "${FIXTURE_PLATFORM:-linux/arm64}" ;;
         *) return 98 ;;
@@ -288,7 +265,7 @@ CHATBOTGO_TARGET_PLATFORM=linux/arm64
 CHATBOTGO_IMAGE_REF=localhost/chat-bot-go-kakao-chatbotgo-bot:local
 `
 
-func TestChatbotgoImageBindingAndPostgresTransitionGuard(t *testing.T) {
+func TestChatbotgoImageBinding(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		script    string
@@ -296,15 +273,6 @@ func TestChatbotgoImageBindingAndPostgresTransitionGuard(t *testing.T) {
 	}{
 		{name: "candidate bound with prefix", script: "resolve_and_bind_chatbotgo_candidate_image\n[[ $CHATBOTGO_CANDIDATE_IMAGE_ID == sha256:$fixture_bot ]]\n"},
 		{name: "candidate wrong platform", script: "FIXTURE_PLATFORM=linux/amd64\nresolve_and_bind_chatbotgo_candidate_image\n", wantError: "does not match target linux/arm64"},
-		{name: "reviewed postgres bound", script: "bind_verified_postgres_candidate\n[[ $POSTGRES_IMAGE_ID == sha256:$fixture_pg ]]\n"},
-		{name: "postgres mutable override", script: "POSTGRES_IMAGE=postgres:19.0-alpine\nbind_verified_postgres_candidate\n", wantError: "pinned official tag or one name@sha256 digest"},
-		{name: "postgres tag moved", script: "FIXTURE_PG_TAG_ID=$fixture_bot\nbind_verified_postgres_candidate\n", wantError: "not the pinned 19.0-alpine image for linux/arm64"},
-		{name: "postgres wrong platform", script: "FIXTURE_PLATFORM=linux/amd64\nbind_verified_postgres_candidate\n", wantError: "does not match target linux/arm64"},
-		{name: "fresh host", script: "POSTGRES_IMAGE_ID=sha256:$fixture_bot\nguard_postgres_image_transition\n"},
-		{name: "same running image", script: "FIXTURE_CONTAINER=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_pg\nguard_postgres_image_transition\n"},
-		{name: "different running image", script: "FIXTURE_CONTAINER=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_bot\nguard_postgres_image_transition\n", wantError: "image transition pending"},
-		{name: "approved swap", script: "FIXTURE_CONTAINER=1\nALLOW_PG_IMAGE_SWAP=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_bot\nguard_postgres_image_transition\n"},
-		{name: "volume without container", script: "FIXTURE_VOLUME=1\nPOSTGRES_IMAGE_ID=sha256:$fixture_pg\nguard_postgres_image_transition\n", wantError: "absent-container-with-chat-bot-go-kakao_pgdata19"},
 		{name: "running bot image check", script: "fixture_running=$fixture_bot\nCHATBOTGO_CANDIDATE_IMAGE_ID=sha256:$fixture_bot\nverify_running_chatbotgo_candidate_image chatbotgo-bot\n"},
 		{name: "running bot other image", script: "CHATBOTGO_CANDIDATE_IMAGE_ID=sha256:$fixture_bot\nverify_running_chatbotgo_candidate_image chatbotgo-bot\n", wantError: "differs from the bound candidate"},
 	} {
@@ -337,7 +305,7 @@ func TestChatbotgoQuadletStateFileRejectsUnsafeValues(t *testing.T) {
 		t.Fatalf("state file mode = %v, err = %v; want 0600", info, err)
 	}
 
-	for _, value := range []string{"CHATBOTGO_ROOT=/opt/with space", "CHATBOTGO_ROOT=$HOME", "POSTGRES_IMAGE="} {
+	for _, value := range []string{"CHATBOTGO_ROOT=/opt/with space", "CHATBOTGO_ROOT=$HOME", "CHATBOTGO_IMAGE="} {
 		if output, err := runChatbotgoDeployLibsOutput(t, prefix+"write_chatbotgo_state_file "+shellQuote(value)+"\n"); err == nil {
 			t.Fatalf("unsafe state %q was accepted: %s", value, output)
 		}
@@ -364,14 +332,14 @@ func TestChatbotgoWriterStopDistinguishesContainerPresence(t *testing.T) {
 	}
 }
 
-func TestChatbotgoQuadletAppOnlyKeepsRecoveryGeneration(t *testing.T) {
+func TestChatbotgoQuadletKeepsRecoveryGeneration(t *testing.T) {
 	t.Parallel()
 
 	state := t.TempDir()
 
 	for path, contents := range map[string]string{
 		"quadlet.env": "GENERATION=second\n",
-		"bot.env":     "DATABASE_MAX_OPEN_CONNS=12\n",
+		"bot.env":     "IMAGE_QUOTA_DAILY=12\n",
 	} {
 		target := filepath.Join(state, path)
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
@@ -392,12 +360,12 @@ printf 'GENERATION=third\n' >"$CHATBOTGO_STATE_FILE"
 preserve_previous_chatbotgo_install
 `
 	if output, err := runChatbotgoDeployLibsOutput(t, script); err != nil {
-		t.Fatalf("retain app-only recovery inputs: %v\n%s", err, output)
+		t.Fatalf("retain recovery inputs: %v\n%s", err, output)
 	}
 
 	for path, want := range map[string]string{
 		"quadlet.env.rollback": "GENERATION=second\n",
-		"bot.env.rollback":     "DATABASE_MAX_OPEN_CONNS=12\n",
+		"bot.env.rollback":     "IMAGE_QUOTA_DAILY=12\n",
 	} {
 		if got := readTempTextFile(t, filepath.Join(state, path)); got != want {
 			t.Fatalf("recovery input %s belongs to another generation: got %q want %q", path, got, want)

@@ -88,7 +88,7 @@ func TestGeneratedDrawImageRejectedBeforeStateEncoding(t *testing.T) {
 	}
 }
 
-func TestPostgresDrawStateRejectsTTLAbovePolicyMaximum(t *testing.T) {
+func TestDrawStateRejectsTTLAbovePolicyMaximum(t *testing.T) {
 	t.Parallel()
 
 	store := NewDrawStateStore(nil, drawStateTTL+time.Second, nil)
