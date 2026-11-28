@@ -34,7 +34,7 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
 5. tag를 만들기 전에 그 commit의 깨끗한 checkout에서 `scripts/chatbotgo-redeploy.sh`의 `build_chatbotgo_candidate_image`와
    같은 인자(`podman build --platform <대상 호스트 플랫폼> -f deploy/docker/Dockerfile --target bot`과 `VERSION`, 전체 commit SHA인
    `REVISION`, `git show -s --format=%ct`를 UTC `%Y-%m-%dT%H:%M:%SZ`로 바꾼 `CREATED` build-arg)로 운영 이미지를 빌드합니다.
-   `podman create`로 만든 컨테이너에서 `/app/chat-bot`을 꺼내 `go version -m`으로 읽고 `deploy/README.md`의 일곱 게시 모듈
+   `podman create`로 만든 컨테이너에서 `/app/chat-bot`을 꺼내 `go version -m`으로 읽고 `go.mod`·`go.sum`의 `github.com/park285/` 게시 모듈
    버전·checksum과 일치하는지 확인합니다. 실패하면 같은 `VERSION`에서 고친 뒤 2단계부터 다시 진행합니다.
 6. tag 생성·push 승인을 받고 같은 이름의 tag가 로컬과 원격에 없는지 확인한 뒤, 4단계에서 기록한 `main`
    commit에 annotated tag `r<version>`을 만들어 승인된 publish 절차로 push합니다. 배포는 `r<VERSION>` tag가 가리키는 commit의 깨끗한 checkout에서만 합니다. 릴리즈 사이의 `main`은 직전 릴리즈의 `VERSION`을 그대로 가지므로 tag 없는 commit을 그 이름으로 배포하지 않습니다.
