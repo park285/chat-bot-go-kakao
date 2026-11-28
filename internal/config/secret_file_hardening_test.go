@@ -306,7 +306,7 @@ func TestLoadConfigFromEnvFailsClosedOnInsecureSecretFile(t *testing.T) {
 	t.Setenv("ADMIN_TOKEN", "")
 	t.Setenv("ADMIN_TOKEN_FILE", path)
 
-	cfg, err := loadWithContext(t.Context(), "database")
+	cfg, err := loadWithContext(t.Context())
 	if err == nil {
 		t.Fatal("loadWithContext() succeeded with insecure ADMIN_TOKEN_FILE, want fail-closed startup error")
 	}

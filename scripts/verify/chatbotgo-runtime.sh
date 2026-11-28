@@ -4,22 +4,14 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage: scripts/verify/chatbotgo-runtime.sh preference|cold-start
-       scripts/verify/chatbotgo-runtime.sh --installed-app sha256:IMAGE missing-db-default|trust-migrator|trust-runtime
        scripts/verify/chatbotgo-runtime.sh message 'CHAT COMMAND' 'EXPECTED REPLY SUBSTRING'
        scripts/verify/chatbotgo-runtime.sh scenario < synthetic-events.jsonl
        scripts/verify/chatbotgo-runtime.sh api GET|POST /local-route 'BODY' STATUS 'EXPECTED SUBSTRING'
        scripts/verify/chatbotgo-runtime.sh --help
 
---installed-app uses a local r1.0.0 incumbent and the named candidate OCI; both
-must match their source revisions. It retains the actual v12.0.1 ledger.
-missing-db-default first checks that the candidate refuses a mismatched migration
-credential and a wrong password or CA, then injects the missing 0046 default only
-in the owned disposable DB and checks that refusal leaves the incumbent ready
-without repairing the database.
-The trust modes isolate HBA trust on one role and require the candidate to reject it.
-Every mode starts a new DB. cold-start pins a real conversation, replaces the
+Every mode starts a new SQLite state DB. cold-start pins a real conversation, replaces the
 writer and its Valkey with an empty authenticated instance, and resends an event.
-Build bot and migrator, launch owned PostgreSQL/Valkey on an internal bridge,
+Build the bot, launch an owned Valkey and a sandbox container on an internal bridge,
 check admin status, drive a signed H3 webhook, compare reply and inbox read-back,
 remove the containers and print the private evidence directory. preference also
 checks that thread replies were disabled for user 42, not merely acknowledged.
@@ -33,21 +25,13 @@ images, Podman, Go, openssl and jq. Run from a checkout with dependencies cached
 USAGE
 }
 
-installed_image=''
-if [[ ${1:-} == --installed-app ]]; then
-  [[ ${2:-} =~ ^sha256:[0-9a-f]{64}$ ]] || { usage >&2; exit 2; }
-  installed_image=$2
-  export GOWORK=off GOTOOLCHAIN=local
-  shift 2
-fi
 case ${1:-} in
   --help|-h) usage; exit 0 ;;
-  missing-db-default|trust-migrator|trust-runtime) [[ $# == 1 && -n $installed_image ]] || { usage >&2; exit 2; } ;;
-  cold-start) [[ $# == 1 && -z $installed_image ]] || { usage >&2; exit 2; } ;;
-  preference) [[ $# == 1 && -z $installed_image ]] || { usage >&2; exit 2; }; text='!질문 쓰레드 끄기'; expected='질문 답장을 이제 채팅방 루트로 보냅니다.' ;;
-  message) [[ $# == 3 && -n $2 && -n $3 && -z $installed_image ]] || { usage >&2; exit 2; }; text=$2; expected=$3 ;;
-  scenario) [[ $# == 1 && -z $installed_image ]] || { usage >&2; exit 2; } ;;
-  api) [[ $# == 6 && -z $installed_image && ( $2 == GET || $2 == POST ) && $3 == /* && $5 =~ ^[1-5][0-9][0-9]$ && -n $6 ]] || { usage >&2; exit 2; } ;;
+  cold-start) [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
+  preference) [[ $# == 1 ]] || { usage >&2; exit 2; }; text='!질문 쓰레드 끄기'; expected='질문 답장을 이제 채팅방 루트로 보냅니다.' ;;
+  message) [[ $# == 3 && -n $2 && -n $3 ]] || { usage >&2; exit 2; }; text=$2; expected=$3 ;;
+  scenario) [[ $# == 1 ]] || { usage >&2; exit 2; } ;;
+  api) [[ $# == 6 && ( $2 == GET || $2 == POST ) && $3 == /* && $5 =~ ^[1-5][0-9][0-9]$ && -n $6 ]] || { usage >&2; exit 2; } ;;
   *) usage >&2; exit 2 ;;
 esac
 mode=$1
@@ -57,16 +41,15 @@ evidence=$(mktemp -d /tmp/c1-chatbotgo-evidence.XXXXXXXX)
 work=$(mktemp -d /tmp/c1-chatbotgo-work.XXXXXXXX)
 prefix="c1-chatbotgo-$(openssl rand -hex 10)"
 network=''
-pg_image='docker.io/library/postgres:19.0-alpine@sha256:8b0ff4cdf221f0c53d7fcda681d3b461be725c492cd881c5ec9c0ad25023f188'
 vk_image='docker.io/valkey/valkey:9.1.3-alpine3.24@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b'
 cleanup() {
   local rc=$? cleanup_rc=0 id kind file
   trap - EXIT INT TERM
   set +e
-  for file in bot.log incumbent.log iris.log replies.jsonl provider.log; do
+  for file in bot.log iris.log replies.jsonl provider.log; do
     if [[ -f $work/$file ]]; then cp "$work/$file" "$evidence/" || cleanup_rc=1; fi
   done
-  for kind in candidate incumbent legacy-seed vk pg; do
+  for kind in vk sandbox; do
     if [[ -s $work/$kind.cid ]]; then
       id=$(cat "$work/$kind.cid")
       podman rm -f -v "$id" >>"$evidence/cleanup.log" 2>&1 || cleanup_rc=1
@@ -128,65 +111,25 @@ writer_identity_files() {
     if [[ $flags == *P* ]]; then printf '%s\0' "/work/$binary" >>"$work/$name.argv"; fi
   fi
 }
-if [[ -n $installed_image ]]; then
-  [[ -z ${CONTAINER_HOST:-}${CONTAINER_CONNECTION:-} && $(podman --remote=false info --format '{{.Host.Security.Rootless}}') == true ]]
-  released_revision=939fd2b7d534a8829df6a09de931e6dde653d6d5
-  released_image=$(podman image inspect --format '{{.Id}}' "localhost/chat-bot-go-kakao-chatbotgo-bot:r1.0.0-${released_revision:0:12}")
-  [[ $released_image =~ ^[0-9a-f]{64}$ ]] || { echo 'Pinned local r1.0.0 incumbent image is required' >&2; exit 1; }
-  released_image="sha256:${released_image#sha256:}"
-  extract_app() {
-    local kind=$1 image=$2 rev=$3 version=$4
-    [[ $(podman image inspect --format '{{.Id}} {{index .Labels "org.opencontainers.image.revision"}} {{index .Labels "org.opencontainers.image.version"}}' "$image") == "${image#sha256:} $rev $version" ]]
-    podman create --pull=never --network none --cidfile "$work/$kind.cid" "$image" >"$evidence/$kind.container"
-    for binary in chat-bot db-migrate; do podman cp "$(<"$work/$kind.cid"):/app/$binary" "$work/$kind-$binary"; done
-    printf '%s %s %s\n' "$image" "$rev" "$version" >"$evidence/$kind.identity"
-  }
-  extract_app incumbent "$released_image" "$released_revision" 1.0.0
-  writer_identity_files incumbent incumbent-chat-bot "$(podman image inspect --format '{{.Architecture}}' "$released_image")"
-  . scripts/lib/chatbotgo-build-metadata.sh
-  configure_chatbotgo_build_metadata "$PWD"
-  extract_app candidate "$installed_image" "$REVISION" "$VERSION"
-  mv "$work/candidate-chat-bot" "$work/bot"
-  mv "$work/candidate-db-migrate" "$work/migrate"
-else
-  build bot ./cmd/bot
-  build migrate ./cmd/db-migrate
-fi
+build bot ./cmd/bot
 if [[ $mode == cold-start ]]; then writer_identity_files bot bot "$(go env GOARCH)"; fi
 build wire ./scripts/verify/wire
 build webhook scripts/http3-webhook-smoke.go
-sha256sum "$work/bot" "$work/migrate" >"$evidence/binaries.sha256"
+sha256sum "$work/bot" >"$evidence/binaries.sha256"
 go version -m "$work/bot" >"$evidence/build.txt"
 cp -R configs "$work/"
 cp internal/config/testdata/stack-worker-profile.json "$work/profile.json"
-cp scripts/init-db/01-init-chatbot-roles.sh "$work/init-roles.sh"
-pg_command=(postgres -c listen_addresses=127.0.0.1)
-if [[ -n $installed_image ]]; then
-  git show "$released_revision:scripts/init-db/01-init-chatbot-roles.sh" >"$work/init-roles.sh"
-  migrate_auth=scram-sha-256 backend_auth=scram-sha-256
-  if [[ $mode == trust-migrator ]]; then migrate_auth=trust; fi
-  if [[ $mode == trust-runtime ]]; then backend_auth=trust; fi
-  printf 'local all all trust\nhostssl chatbot chatbot_migrator 127.0.0.1/32 %s\nhostssl chatbot chatbot_runtime 127.0.0.1/32 %s\nhost all all all reject\n' "$migrate_auth" "$backend_auth" >"$work/pg_hba.conf"
-  pg_command=(sh -ec 'install -m 0600 -o postgres /work/key.pem /tmp/server.key; install -m 0644 /work/cert.pem /tmp/server.crt; install -m 0644 /work/pg_hba.conf /tmp/fixture-hba.conf; exec docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 -c hba_file=/tmp/fixture-hba.conf -c ssl=on -c ssl_cert_file=/tmp/server.crt -c ssl_key_file=/tmp/server.key')
-fi
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=c1-fixture -addext 'subjectAltName=IP:127.0.0.1,DNS:api.openai.com,DNS:postgres' -keyout "$work/key.pem" -out "$work/cert.pem" >"$evidence/cert.log" 2>&1
-if [[ -n $installed_image ]]; then
-  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=c1-untrusted -keyout "$work/untrusted.key" -out "$work/untrusted.pem" >/dev/null 2>&1
-fi
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=c1-fixture -addext 'subjectAltName=IP:127.0.0.1,DNS:api.openai.com' -keyout "$work/key.pem" -out "$work/cert.pem" >"$evidence/cert.log" 2>&1
 admin=$(openssl rand -hex 32)
 printf %s "$admin" >"$work/admin.token"
-password=$(openssl rand -hex 18)
-migrator_password=$(openssl rand -hex 18)
 sign=$(openssl rand -hex 32)
 network=$(podman network create --internal --disable-dns --driver bridge "$prefix")
 network_id=$(podman network inspect --format '{{.ID}}' "$network")
 [[ $network_id =~ ^[0-9a-f]{64}$ ]]
 network=$network_id
-podman run --pull=never --http-proxy=false -d --name "$prefix-pg" --cidfile "$work/pg.cid" --network "$network" --add-host api.openai.com:127.0.0.1 --add-host postgres:127.0.0.1 --dns 127.0.0.1 --dns-search . --tmpfs /var/lib/postgresql \
-  -v "$work:/work:Z" -e PGDATA=/var/lib/postgresql/pgdata -e POSTGRES_USER=postgres -e POSTGRES_DB=chatbot -e "POSTGRES_PASSWORD=$(openssl rand -hex 20)" \
-  -e 'POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --data-checksums --locale-provider=builtin --builtin-locale=C.UTF-8 --encoding=UTF8' \
-  "$pg_image" "${pg_command[@]}" >"$evidence/pg.id"
-pg=$(cat "$work/pg.cid")
+podman run --pull=never --http-proxy=false -d --stop-signal=KILL --name "$prefix-sandbox" --cidfile "$work/sandbox.cid" --network "$network" --add-host api.openai.com:127.0.0.1 --dns 127.0.0.1 --dns-search . \
+  -v "$work:/work:Z" --entrypoint tail "$vk_image" -f /dev/null >"$evidence/sandbox.id"
+sandbox=$(cat "$work/sandbox.cid")
 vk_password=$(openssl rand -hex 24)
 printf %s "$vk_password" >"$work/valkey-password"
 vk_user=default vk_auth=$vk_password
@@ -195,7 +138,7 @@ cp "$work"/{cert,key}.pem "$work/valkey-tls/"
 chmod 0444 "$work/valkey-tls"/{cert,key}.pem
 start_valkey() {
   local aof=$1
-  podman run --pull=never --http-proxy=false -d --name "$prefix-vk" --cidfile "$work/vk.cid" --network "container:$pg" \
+  podman run --pull=never --http-proxy=false -d --name "$prefix-vk" --cidfile "$work/vk.cid" --network "container:$sandbox" \
     -v "$work/valkey-tls:/fixture:ro,Z" "$vk_image" valkey-server --bind 127.0.0.1 --port 0 --tls-port 6379 \
     --tls-cert-file /fixture/cert.pem --tls-key-file /fixture/key.pem --tls-ca-cert-file /fixture/cert.pem \
     --tls-auth-clients no --appendonly "$aof" --save '' --requirepass "$vk_password" >>"$evidence/vk.id"
@@ -209,60 +152,22 @@ configure_cache_acl() {
   vcli acl setuser chatbotgo-cache on "#${digest%% *}" '~chatbot:question-help-cards:*' '~chatbot:queue-full-notice:*' \
     +auth +hello +ping +select +role '+client|setinfo' '+client|tracking' +set +delifeq +info >/dev/null
 }
-if [[ -n $installed_image ]]; then start_valkey yes; else start_valkey no; fi
+start_valkey no
 deadline=$((SECONDS+60))
-until podman exec "$pg" pg_isready -q -h 127.0.0.1 && vcli ping | grep -qx PONG; do
-  if (( SECONDS >= deadline )); then dependency_refusal pg vk; echo 'Disposable dependencies not ready' >&2; exit 1; fi
+until vcli ping | grep -qx PONG; do
+  if (( SECONDS >= deadline )); then dependency_refusal sandbox vk; echo 'Disposable dependencies not ready' >&2; exit 1; fi
   sleep 0.25
 done
 openssl rand -hex 24 | tr -d '\n' >"$work/valkey-cache-password"
 configure_cache_acl
-sql() { podman exec "$pg" psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d chatbot -c "$1"; }
-owner=$(openssl rand -hex 12)
-sql "ALTER DATABASE chatbot SET c1.owner = '$owner'"
-CHATBOT_DB_PASSWORD=$password CHATBOT_DB_MIGRATOR_PASSWORD=$migrator_password POSTGRES_EXPORTER_PASSWORD=$(openssl rand -hex 18) \
-  podman exec -e CHATBOT_DB_PASSWORD -e CHATBOT_DB_MIGRATOR_PASSWORD -e POSTGRES_EXPORTER_PASSWORD "$pg" sh /work/init-roles.sh >"$evidence/roles.log" 2>&1
-migration_url="postgres://chatbot_migrator:$migrator_password@127.0.0.1:5432/chatbot?sslmode=disable"
-runtime_url="postgres://chatbot_runtime:$password@127.0.0.1:5432/chatbot?sslmode=disable"
-ledger() { sql 'SELECT filename, applied_at FROM public.schema_migrations ORDER BY filename COLLATE "C"'; }
-migrate() {
-  podman exec --workdir /work -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/migrate "$@"
-}
-if [[ -n $installed_image ]]; then
-  migration_url="postgres://chatbot_migrator:$migrator_password@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=/work/cert.pem"
-  legacy_seed_image=3e1128c3538d5fc6d136e3e926aba3cfcb867245fef99b1e51d90567928bbce2
-  podman create --pull=never --network none --cidfile "$work/legacy-seed.cid" "$legacy_seed_image" >"$evidence/legacy-seed.id"
-  podman cp "$(<"$work/legacy-seed.cid"):/app/db-migrate" "$work/legacy-db-migrate"
-  podman exec --workdir /work -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/legacy-db-migrate >"$evidence/released-migration.log" 2>&1
-  ledger >"$evidence/ledger.before"
-  [[ $(wc -l <"$evidence/ledger.before") == 52 ]]
-  git show 3ece00ad477541918829de72899e2c4027f21c8d:scripts/migrations/manifest.txt | awk '$1~/^[0-9]{4}$/{print $2}' >"$work/released.names"
-  cut -d'|' -f1 "$evidence/ledger.before" | cmp "$work/released.names" -
-else
-  [[ $(sql "SELECT to_regclass('public.schema_migrations') IS NULL") == t ]]
-  if migrate --verify >"$evidence/fresh-empty-verify.log" 2>&1; then exit 1; fi
-  grep -Fq 'empty database; run cmd/db-migrate' "$evidence/fresh-empty-verify.log"
-fi
-if [[ -n $installed_image ]]; then
-  podman exec --workdir /work -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e "DATABASE_MIGRATION_URL=$migration_url" "$pg" /work/incumbent-db-migrate >"$evidence/incumbent-migration.log" 2>&1
-  ledger >"$evidence/incumbent.ledger"
-  cmp "$evidence/ledger.before" "$evidence/incumbent.ledger"
-fi
-if [[ -n $installed_image ]]; then
-  runtime_url="postgres://chatbot_runtime:$password@postgres:5432/chatbot?sslmode=verify-full&sslrootcert=/work/cert.pem"
-else
-  migrate >"$evidence/migration.log" 2>&1
-  migrate --verify >"$evidence/schema-verify.log" 2>&1
-fi
-podman exec -d "$pg" sh -c 'exec /work/wire iris >/work/replies.jsonl 2>/work/iris.log' >"$evidence/iris-exec.id"
-podman exec -d "$pg" sh -c 'exec /work/wire provider >/work/provider.log 2>&1' >"$evidence/provider-exec.id"
-printf 'DATABASE_URL=%s\n' "$runtime_url" >"$work/runtime.env"
+podman exec -d "$sandbox" sh -c 'exec /work/wire iris >/work/replies.jsonl 2>/work/iris.log' >"$evidence/iris-exec.id"
+podman exec -d "$sandbox" sh -c 'exec /work/wire provider >/work/provider.log 2>&1' >"$evidence/provider-exec.id"
 mkdir -m 0700 "$work/state"
 state_db=/work/state/chatbotgo-state.db
-state_sql() { podman exec "$pg" /work/wire state-sql "$state_db" "$1"; }
+state_sql() { podman exec "$sandbox" /work/wire state-sql "$state_db" "$1"; }
 bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e "STATE_DB_PATH=$state_db" -e LOG_DIR=/tmp/bot-logs -e VALKEY_URL=rediss://127.0.0.1:6379/0 -e VALKEY_TLS_CA_FILE=/work/cert.pem
   -e VALKEY_USERNAME=chatbotgo-cache -e VALKEY_PASSWORD_FILE=/work/valkey-cache-password
-  --env-file "$work/runtime.env" -e CHAT_PROVIDER=openai -e CHAT_MODEL=gpt-5.6-terra
+  -e CHAT_PROVIDER=openai -e CHAT_MODEL=gpt-5.6-terra
   -e "OPENAI_API_KEY=$(openssl rand -hex 20)" -e SSL_CERT_FILE=/work/cert.pem -e WEB_SEARCH_MODE=disabled -e IRIS_BASE_URL=https://127.0.0.1:3001
   -e IRIS_TRANSPORT=h3 -e IRIS_H3_CA_FILE=/work/cert.pem -e "IRIS_WEBHOOK_TOKEN=$sign" -e "IRIS_BOT_TOKEN=$(openssl rand -hex 32)"
   -e CHATBOTGO_H3_ADDR=127.0.0.1:31001 -e CHATBOTGO_H3_CERT_FILE=/work/cert.pem -e CHATBOTGO_H3_KEY_FILE=/work/key.pem
@@ -270,81 +175,15 @@ bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e "STA
   -e MENTION_INBOX_RECENT_WINDOW=1ms
   -e ADMIN_ENABLED=true -e ADMIN_TOKEN_FILE=/work/admin.token -e ADMIN_USER_IDS=42 -e ADMIN_ROOM_IDS=81 -e GOMAXPROCS=2)
 deadline=$((SECONDS+10))
-until podman exec "$pg" awk '$2=="0100007F:01BB" && $4=="0A" {ready=1} END {exit !ready}' /proc/net/tcp; do
+until podman exec "$sandbox" awk '$2=="0100007F:01BB" && $4=="0A" {ready=1} END {exit !ready}' /proc/net/tcp; do
   if (( SECONDS >= deadline )); then echo 'TLS provider fixture did not bind' >&2; exit 1; fi
   sleep 0.1
 done
-if [[ -n $installed_image ]]; then
-  head_probe() {
-    printf %s "$1" | DATABASE_MIGRATION_URL=${2:-$migration_url} podman exec -i --workdir /work \
-      -e DB_MIGRATE_VERIFY_INSTALLED=1 -e DB_MIGRATE_RUNTIME_ROLE=chatbot_runtime -e DATABASE_MIGRATION_URL "$pg" "${3:-/work/migrate}" --verify
-  }
-  runtime_probe() {
-    DATABASE_URL=$1 podman exec --workdir /work -e DATABASE_URL "$pg" /work/migrate --verify-installed-runtime
-  }
-  witness() {
-    PGPASSWORD=$2 podman exec -e PGPASSWORD -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/work/cert.pem "$pg" \
-      psql -XqAtw -h "$3" -p "$4" -U "$1" -d chatbot -c "SELECT current_user || '|' || COALESCE(SYSTEM_USER, 'trust')"
-  }
-  writer_password=$(openssl rand -hex 24)
-  printf %s "$writer_password" >"$work/writer-password"
-  writer_digest=$(sha256sum "$work/writer-password")
-  vcli acl setuser chatbotgo on "#${writer_digest%% *}" '~*' '&*' '+@all' >/dev/null
-  incumbent_env=("${bot_env[@]}" -e VALKEY_USERNAME=chatbotgo -e VALKEY_PASSWORD_FILE=/work/writer-password)
-  podman exec -d "${incumbent_env[@]}" "$pg" sh -ec 'read -r stat </proc/$$/stat; set -- ${stat##*) }; printf "%s %s\n" "$$" "${20}" >/work/incumbent.process; exec /work/incumbent-chat-bot >/work/incumbent.log 2>&1'
-  deadline=$((SECONDS+60))
-  until podman exec -e "ADMIN_TOKEN=$admin" "$pg" /work/wire http GET /admin/status '' >"$evidence/incumbent.ready" 2>/dev/null && jq -e '.status=="ready" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/incumbent.ready" >/dev/null; do
-    (( SECONDS < deadline )) || exit 1
-    sleep 0.25
-  done
-  podman exec "$pg" /work/wire incumbent-identity >"$evidence/incumbent.process-before"
-  case $mode in
-    missing-db-default)
-      if head_probe wrong >"$evidence/credential-mismatch.log" 2>&1; then exit 1; fi
-      grep -Fq 'installed migration credential differs' "$evidence/credential-mismatch.log"
-      for fault in password tls; do
-        if [[ $fault == password ]]; then
-          bad_direct=${migration_url/$migrator_password/wrong} bad_runtime=${runtime_url/$password/wrong}
-        else
-          bad_direct=${migration_url/cert.pem/untrusted.pem} bad_runtime=${runtime_url/cert.pem/untrusted.pem}
-        fi
-        if head_probe "$bad_direct" "$bad_direct" >"$evidence/direct-$fault-refusal.log" 2>&1; then exit 1; fi
-        grep -Fq 'installed migration TLS/SCRAM connection rejected' "$evidence/direct-$fault-refusal.log"
-        if runtime_probe "$bad_runtime" >"$evidence/runtime-$fault-refusal.log" 2>&1; then exit 1; fi
-        grep -Fq 'installed runtime TLS/SCRAM connection rejected' "$evidence/runtime-$fault-refusal.log"
-      done
-      [[ $(witness chatbot_runtime "$password" postgres 5432) == 'chatbot_runtime|scram-sha-256:chatbot_runtime' ]]
-      runtime_probe "$runtime_url" >"$evidence/runtime-verified.log" 2>&1
-      [[ $(sql 'SHOW c1.owner') == "$owner" ]]
-      sql 'ALTER DATABASE chatbot RESET idle_in_transaction_session_timeout'
-      if head_probe "$migration_url" >"$evidence/schema-refusal.log" 2>&1; then exit 1; fi
-      grep -Fq 'database idle_in_transaction_session_timeout' "$evidence/schema-refusal.log" ;;
-    trust-migrator)
-      [[ $(witness chatbot_migrator wrong postgres 5432) == 'chatbot_migrator|trust' ]]
-      if head_probe "$migration_url" >"$evidence/schema-refusal.log" 2>&1; then exit 1; fi
-      grep -Fq 'installed migration TLS/SCRAM connection rejected' "$evidence/schema-refusal.log" ;;
-    trust-runtime)
-      [[ $(witness chatbot_runtime wrong postgres 5432) == 'chatbot_runtime|trust' ]]
-      if runtime_probe "$runtime_url" >"$evidence/schema-refusal.log" 2>&1; then exit 1; fi
-      grep -Fq 'installed runtime TLS/SCRAM connection rejected' "$evidence/schema-refusal.log" ;;
-  esac
-  podman exec -e "ADMIN_TOKEN=$admin" "$pg" /work/wire http GET /admin/status '' >"$evidence/incumbent.after-refusal" 2>"$evidence/refusal-http.status"
-  grep -qx 'HTTP 200' "$evidence/refusal-http.status"
-  jq -e '.status=="ready" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/incumbent.after-refusal" >/dev/null
-  podman exec "$pg" /work/wire incumbent-identity >"$evidence/incumbent.process-after-refusal"
-  cmp "$evidence/incumbent.process-before" "$evidence/incumbent.process-after-refusal"
-  ledger >"$evidence/ledger.after"
-  cmp "$evidence/ledger.before" "$evidence/ledger.after"
-  if [[ $mode == missing-db-default ]]; then
-    [[ $(sql "SELECT setting || '|' || unit FROM pg_settings WHERE name='idle_in_transaction_session_timeout'") == '0|ms' ]]
-  fi
-  exit 0
-fi
-podman exec "${bot_env[@]}" "$pg" /work/bot --check-ai-providers >"$evidence/provider-check.json" 2>"$evidence/preflight.log"
+podman exec "${bot_env[@]}" "$sandbox" /work/bot --check-ai-providers >"$evidence/provider-check.json" 2>"$evidence/preflight.log"
 . scripts/verify/chatbotgo-cold-start.sh
 step=0
 post_webhook() {
-  podman exec -i -e "IRIS_WEBHOOK_TOKEN=$sign" "$pg" /work/webhook -url https://127.0.0.1:31001/webhook/iris -ca /work/cert.pem <"$1"
+  podman exec -i -e "IRIS_WEBHOOK_TOKEN=$sign" "$sandbox" /work/webhook -url https://127.0.0.1:31001/webhook/iris -ca /work/cert.pem <"$1"
 }
 drive_step() {
   local spec=$1 dir id lines deadline
@@ -376,14 +215,13 @@ drive_step() {
 }
 initialize_state
 start_bot() {
-  podman exec -d "${bot_env[@]}" "$pg" sh -ec 'read -r stat </proc/$$/stat; set -- ${stat##*) }; printf "%s %s\n" "$$" "${20}" >/work/bot.process; exec /work/bot >>/work/bot.log 2>&1' >>"$evidence/bot-exec.id"
+  podman exec -d "${bot_env[@]}" "$sandbox" sh -ec 'read -r stat </proc/$$/stat; set -- ${stat##*) }; printf "%s %s\n" "$$" "${20}" >/work/bot.process; exec /work/bot >>/work/bot.log 2>&1' >>"$evidence/bot-exec.id"
   local deadline=$((SECONDS+35))
   printf 'GET /admin/status\nX-Admin-User-Id: 42\n' >"$evidence/doctor-request.txt"
-  until podman exec -e "ADMIN_TOKEN=$admin" "$pg" /work/wire http GET /admin/status '' >"$evidence/doctor.json" 2>"$evidence/doctor.err" && grep -qx 'HTTP 200' "$evidence/doctor.err" && jq -e '.status=="ready" and .adminUserId=="42" and .adminRole=="admin" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/doctor.json" >/dev/null; do
+  until podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/wire http GET /admin/status '' >"$evidence/doctor.json" 2>"$evidence/doctor.err" && grep -qx 'HTTP 200' "$evidence/doctor.err" && jq -e '.status=="ready" and .adminUserId=="42" and .adminRole=="admin" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/doctor.json" >/dev/null; do
     if (( SECONDS >= deadline )); then echo 'Authenticated admin/status did not become ready' >&2; exit 1; fi
     sleep 0.25
   done
-  [[ $(sql 'SHOW c1.owner') == "$owner" ]]
 }
 start_bot
 if [[ $mode == cold-start ]]; then
@@ -394,12 +232,12 @@ if [[ $mode == cold-start ]]; then
   start_bot
   continue_conversation
 fi
-printf 'network=%s\npg=%s\nvalkey=%s\nsentinel=%s\n' "$network" "$pg" "$vk" "$owner" >"$evidence/identity.txt"
+printf 'network=%s\nsandbox=%s\nvalkey=%s\n' "$network" "$sandbox" "$vk" >"$evidence/identity.txt"
 if [[ $mode == cold-start ]]; then exit 0; fi
 if [[ $mode == api ]]; then
   printf '%s %s\n%s\n' "$2" "$3" "$4" >"$evidence/api-request.txt"
   printf '%s\n%s\n' "$5" "$6" >"$evidence/api-expected.txt"
-  podman exec -e "ADMIN_TOKEN=$admin" "$pg" /work/wire http "$2" "$3" "$4" >"$evidence/api-response.txt" 2>"$evidence/api-status.txt"
+  podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/wire http "$2" "$3" "$4" >"$evidence/api-response.txt" 2>"$evidence/api-status.txt"
   grep -qx "HTTP $5" "$evidence/api-status.txt"
   grep -Fq -- "$6" "$evidence/api-response.txt"
   exit 0

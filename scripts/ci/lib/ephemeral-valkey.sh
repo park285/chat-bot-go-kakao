@@ -12,6 +12,24 @@ cleanup_ephemeral_valkey() {
   unset TEST_VALKEY_ADDR TEST_VALKEY_OWNER_TOKEN
 }
 
+ephemeral_valkey_trap_exit() {
+  if (( ${BASH_SUBSHELL:-0} > 0 )); then
+    return
+  fi
+
+  cleanup_ephemeral_valkey
+}
+
+ephemeral_valkey_trap_int() {
+  cleanup_ephemeral_valkey
+  exit 130
+}
+
+ephemeral_valkey_trap_term() {
+  cleanup_ephemeral_valkey
+  exit 143
+}
+
 start_ephemeral_valkey() {
   local image="$1"
   local container_prefix="$2"

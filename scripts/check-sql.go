@@ -24,7 +24,7 @@ var (
 
 	ddlOperatorKeywords = []string{"create", "alter", "drop", "truncate", "grant", "revoke", "comment", "do"}
 	skippedDirs         = []string{
-		"artifacts", "dist", "build", "node_modules", "target", "vendor", "docs", "fixtures", "testdata", "dbtest",
+		"artifacts", "dist", "build", "node_modules", "target", "vendor", "docs", "fixtures", "testdata",
 	}
 )
 
@@ -208,10 +208,8 @@ func (c *checker) sql(path, source string, line int, migration, inline bool) {
 		return
 	}
 
-	migrator := path == "internal/storage/dbmigrate/queries/migration_step.sql.tpl"
-
 	for i, tok := range tokens {
-		if !inline && !migrator && !tok.quoted && (i == 0 || matches(tokens, i-1, ";")) &&
+		if !inline && !tok.quoted && (i == 0 || matches(tokens, i-1, ";")) &&
 			slices.Contains(ddlOperatorKeywords, tok.text) {
 			c.report(path, tok.line, "runtime query contains DDL/operator SQL")
 		}
@@ -226,7 +224,7 @@ func (c *checker) sql(path, source string, line int, migration, inline bool) {
 		}
 
 		if target == "iris_webhook_inbox" {
-			c.report(path, tok.line, "runtime query writes a shared-go pgstore-owned table")
+			c.report(path, tok.line, "runtime query writes a shared-go inbox-owned table")
 		}
 	}
 }
@@ -340,9 +338,9 @@ func (c *checker) scan(root string) (result error) {
 
 func (c *checker) scanFile(files fs.FS, rel string, entry fs.DirEntry) error {
 	goFile := strings.HasSuffix(rel, ".go") && !strings.HasSuffix(rel, "_test.go")
-	sqlFile := strings.HasSuffix(rel, ".sql") || strings.HasSuffix(rel, ".sql.tpl")
+	sqlFile := strings.HasSuffix(rel, ".sql")
 
-	if (!goFile && !sqlFile) || strings.HasPrefix(rel, "scripts/init-db/") || strings.HasPrefix(rel, "scripts/db/maintenance/") {
+	if !goFile && !sqlFile {
 		return nil
 	}
 
@@ -359,7 +357,7 @@ func (c *checker) scanFile(files fs.FS, rel string, entry fs.DirEntry) error {
 		return c.goFile(rel, source)
 	}
 
-	migration := strings.HasPrefix(rel, "scripts/migrations/") || strings.HasPrefix(rel, "internal/storage/statedb/migrations/")
+	migration := strings.HasPrefix(rel, "internal/storage/statedb/migrations/")
 	if migration {
 		c.checkMigrationName(rel, entry.Name())
 	}

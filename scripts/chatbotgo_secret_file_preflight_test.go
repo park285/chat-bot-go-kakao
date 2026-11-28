@@ -292,22 +292,6 @@ func TestChatbotgoRuntimeSecretFilePreflightChecksH3FilesWithBootEquivalentRules
 	}
 }
 
-func TestChatbotgoRuntimeSecretFilePreflightRejectsBotVisibleMigrationCredential(t *testing.T) {
-	dir := t.TempDir()
-	tokenPath := writeSecretFileFixture(t, dir, "metrics-auth-token", "metrics-token-fixture", 0o600)
-	commonPath := writeRuntimeEnvFile(t, dir, "common.env", "CHATBOTGO_METRICS_AUTH_TOKEN_FILE="+tokenPath+"\n")
-	botPath := writeRuntimeEnvFile(t, dir, "bot.env", "SERVER_PORT=31001\n")
-	certDir := composeCertDirFixture(t, dir)
-	writeSecretFileFixture(t, certDir, "database-migration-url", "fixture", 0o600)
-
-	output, err := runChatbotgoRuntimeEnvLibOutput(t,
-		"CHATBOTGO_HOST_CERTS_DIR="+shellQuote(certDir)+
-			" CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files "+shellQuote(commonPath)+" "+shellQuote(botPath))
-	if err == nil || !strings.Contains(output, "must not be present in the bot-visible cert directory") {
-		t.Fatalf("bot-visible migration credential result error=%v output=%q", err, output)
-	}
-}
-
 func TestChatbotgoRuntimeSecretFilePreflightChecksHealthcheckCAFileWhenConfigured(t *testing.T) {
 	dir := t.TempDir()
 	tokenPath := writeSecretFileFixture(t, dir, "metrics-auth-token", "metrics-token-fixture", 0o600)

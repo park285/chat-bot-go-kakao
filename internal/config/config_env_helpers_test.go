@@ -24,6 +24,7 @@ func TestParseLogLevel(t *testing.T) {
 }
 
 func TestLoadWithContextLoadsSharedDotEnvParser(t *testing.T) {
+	setLoadTestEnv(t)
 	t.Setenv("EXISTING_KEY", "keep")
 	clearTestEnvKeys(t, "LOG_LEVEL", "FROM_DOT_ENV", "QUOTED_DOUBLE", "QUOTED_SINGLE", "EXPORTED_KEY")
 
@@ -47,7 +48,7 @@ func TestLoadWithContextLoadsSharedDotEnvParser(t *testing.T) {
 	t.Setenv("CHATBOTGO_LOAD_DOTENV", "true")
 	t.Setenv("CHATBOTGO_DOTENV_PATH", path)
 
-	cfg, err := loadWithContext(t.Context(), "database")
+	cfg, err := loadWithContext(t.Context())
 	if err != nil {
 		t.Fatalf("loadWithContext() error = %v", err)
 	}
@@ -94,19 +95,17 @@ func clearTestEnvKeys(t *testing.T, keys ...string) {
 }
 
 func TestLoadWithContextDoesNotLoadDotEnvByDefault(t *testing.T) {
-	t.Setenv("CHATBOTGO_LOAD_DOTENV", "")
+	setLoadTestEnv(t)
+	clearTestEnvKeys(t, "LOG_LEVEL", "CHATBOTGO_LOAD_DOTENV")
 
-	if err := os.Unsetenv("CHATBOTGO_LOAD_DOTENV"); err != nil {
-		t.Fatalf("Unsetenv(CHATBOTGO_LOAD_DOTENV) error = %v", err)
-	}
-
-	t.Chdir(t.TempDir())
-
-	if err := os.WriteFile(".env", []byte("LOG_LEVEL=debug\n"), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("LOG_LEVEL=debug\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile(.env) error = %v", err)
 	}
 
-	cfg, err := loadWithContext(t.Context(), "database")
+	t.Setenv("CHATBOTGO_DOTENV_PATH", path)
+
+	cfg, err := loadWithContext(t.Context())
 	if err != nil {
 		t.Fatalf("loadWithContext() error = %v", err)
 	}
@@ -116,46 +115,19 @@ func TestLoadWithContextDoesNotLoadDotEnvByDefault(t *testing.T) {
 	}
 }
 
-func TestLoadWithContextFailsClosedOnInsecureSecretFile(t *testing.T) {
-	t.Chdir(t.TempDir())
-
-	secretPath := filepath.Join(t.TempDir(), "database_url")
-	if err := os.WriteFile(secretPath, []byte("postgres://chatbot@localhost:5432/chatbot\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile(secret) error = %v", err)
-	}
-
-	if err := os.Chmod(secretPath, 0o644); err != nil { //nolint:gosec // 회귀 테스트가 의도적으로 안전하지 않은 secret 파일 모드를 만든다.
-		t.Fatalf("Chmod(secret) error = %v", err)
-	}
-
-	t.Setenv("DATABASE_MIGRATION_URL", "")
-
-	if err := os.Unsetenv("DATABASE_MIGRATION_URL"); err != nil {
-		t.Fatalf("Unsetenv(DATABASE_MIGRATION_URL) error = %v", err)
-	}
-
-	t.Setenv("DATABASE_MIGRATION_URL_FILE", secretPath)
-
-	_, err := loadWithContext(t.Context(), "database")
-	if err == nil {
-		t.Fatal("loadWithContext() error = nil, want fail-closed error for insecure DATABASE_MIGRATION_URL_FILE")
-	}
-
-	if !strings.Contains(err.Error(), "insecure permissions") {
-		t.Fatalf("loadWithContext() error = %q, want substring %q", err.Error(), "insecure permissions")
-	}
-}
-
 func TestLoadWithContextLoadsDotEnvWithExplicitOptIn(t *testing.T) {
-	t.Setenv("CHATBOTGO_LOAD_DOTENV", "true")
-	t.Setenv("CHATBOTGO_DOTENV_PATH", "local.env")
-	t.Chdir(t.TempDir())
+	setLoadTestEnv(t)
+	clearTestEnvKeys(t, "LOG_LEVEL")
 
-	if err := os.WriteFile("local.env", []byte("LOG_LEVEL=debug\n"), 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), "local.env")
+	if err := os.WriteFile(path, []byte("LOG_LEVEL=debug\n"), 0o600); err != nil {
 		t.Fatalf("WriteFile(local.env) error = %v", err)
 	}
 
-	cfg, err := loadWithContext(t.Context(), "database")
+	t.Setenv("CHATBOTGO_LOAD_DOTENV", "true")
+	t.Setenv("CHATBOTGO_DOTENV_PATH", path)
+
+	cfg, err := loadWithContext(t.Context())
 	if err != nil {
 		t.Fatalf("loadWithContext() error = %v", err)
 	}

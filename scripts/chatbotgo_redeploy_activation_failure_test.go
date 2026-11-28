@@ -2,7 +2,9 @@ package scripts
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -40,15 +42,38 @@ func TestChatbotgoRedeployFlowHoldsCandidateAfterActivationFailure(t *testing.T)
 				t.Fatalf("failed activation left an active or rebootable writer\n%s", output)
 			}
 
-			if f.stateValue(t, "CHATBOTGO_IMAGE") != "sha256:"+chatbotgoFlowNewImage ||
+			if f.stateImage(t) != "sha256:"+chatbotgoFlowNewImage ||
 				readTempTextFile(t, f.stateFile+".rollback") != stateBefore {
 				t.Fatal("activation failure rolled back the deployed candidate or lost its previous recovery state")
 			}
-
-			if got := countChatbotgoFlowEvents(f.events(t), chatbotgoFlowMigrateStart); got != 1 {
-				t.Fatalf("activation failure ran migration %d times, want exactly once", got)
-			}
 		})
+	}
+}
+
+func TestChatbotgoRedeployFlowRerunAfterActivationFailureKeepsRollbackGeneration(t *testing.T) {
+	t.Parallel()
+
+	f := newChatbotgoFlowFixture(t)
+	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+
+	stateBefore := readTempTextFile(t, f.stateFile)
+
+	if output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_FAIL_UNIT="+chatbotgoFlowBotService); err == nil || f.exists("bot-active") {
+		t.Fatalf("activation failure did not hold the writer: %v\n%s", err, output)
+	}
+
+	events := f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
+
+	if !f.exists("bot-active") || f.exists("bot-masked") || f.stateImage(t) != "sha256:"+chatbotgoFlowNewImage {
+		t.Fatalf("default rerun did not activate the held candidate:\n%s", strings.Join(events, "\n"))
+	}
+
+	if got := readTempTextFile(t, f.stateFile+".rollback"); got != stateBefore {
+		t.Fatalf("rerun replaced the rollback generation with the held candidate:\n%s\nwant:\n%s", got, stateBefore)
+	}
+
+	if _, err := os.Stat(filepath.Join(filepath.Dir(f.stateFile), ".activation.pending")); !os.IsNotExist(err) {
+		t.Fatalf("completed activation kept its pending marker: %v", err)
 	}
 }
 
@@ -56,7 +81,7 @@ func TestChatbotgoRedeployFlowReportsUnconfirmedActivationHold(t *testing.T) {
 	t.Parallel()
 
 	f := newChatbotgoFlowFixture(t)
-	output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, "--fresh-install"}, "FAKE_BOT_ID="+chatbotgoFlowNewImage,
+	output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowFreshInstall}, "FAKE_BOT_ID="+chatbotgoFlowNewImage,
 		"FAKE_FAIL_UNIT="+chatbotgoFlowBotService, "FAKE_FAIL_ACTIVE_BOT_STOP=1")
 	f.assertNoSecretExposure(t, output)
 

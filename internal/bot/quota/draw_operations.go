@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/park285/shared-go/sqlite/sqlitedb"
+
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/workerbudget"
 	"github.com/kapu/chat-bot-go-kakao/internal/storage/statedb"
@@ -195,7 +197,7 @@ func (e *Enforcer) FinishDraw(ctx context.Context, op DrawOperation, state DrawS
 
 	defer cancel()
 
-	return e.transitionDraw(settleCtx, op, state)
+	return e.transitionDraw(sqlitedb.WithWritePriority(settleCtx), op, state)
 }
 
 func (e *Enforcer) transitionDraw(ctx context.Context, op DrawOperation, state DrawState) error {

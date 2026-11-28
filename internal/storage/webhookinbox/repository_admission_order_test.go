@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/park285/iris-client-go/v6/webhook"
@@ -43,7 +44,7 @@ func TestRepositoryAdmissionCommitSerializesScope(t *testing.T) {
 		}
 
 		t.Run(name, func(t *testing.T) {
-			checkAdmissionCommitOrder(t, rollback)
+			synctest.Test(t, func(t *testing.T) { checkAdmissionCommitOrder(t, rollback) })
 		})
 	}
 }
@@ -74,12 +75,11 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 		t.Fatal("first admission did not reach recorder")
 	}
 
-	waits := db.Writer().Stats().WaitCount
 	secondDone := make(chan error, 1)
 
 	go func() { secondDone <- admitTestMessage(ctx, t, repo, second) }()
 
-	waitWriterQueued(ctx, t, db, waits, secondDone)
+	requireWriterQueued(t, secondDone)
 
 	var visible int
 
@@ -120,75 +120,70 @@ func checkAdmissionCommitOrder(t *testing.T, rollback bool) {
 func TestRepositoryAdmissionWriterWaitCancellation(t *testing.T) {
 	t.Parallel()
 
-	barrier := &admissionCommitBarrier{entered: make(chan struct{}), release: make(chan struct{})}
-	repo, db := newTestRepository(t, WithAdmissionRecorder(barrier))
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	synctest.Test(t, func(t *testing.T) {
+		barrier := &admissionCommitBarrier{entered: make(chan struct{}), release: make(chan struct{})}
+		repo, db := newTestRepository(t, WithAdmissionRecorder(barrier))
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 
-	defer cancel()
+		defer cancel()
 
-	firstDone := make(chan error, 1)
+		firstDone := make(chan error, 1)
 
-	go func() { firstDone <- admitTestMessage(ctx, t, repo, admissionMessage("first")) }()
+		go func() { firstDone <- admitTestMessage(ctx, t, repo, admissionMessage("first")) }()
 
-	select {
-	case <-barrier.entered:
-	case <-ctx.Done():
-		t.Fatal("first admission did not reach recorder")
-	}
+		select {
+		case <-barrier.entered:
+		case <-ctx.Done():
+			t.Fatal("first admission did not reach recorder")
+		}
 
-	waitCtx, cancelWait := context.WithCancel(ctx)
+		waitCtx, cancelWait := context.WithCancel(ctx)
 
-	defer cancelWait()
+		defer cancelWait()
 
-	waits := db.Writer().Stats().WaitCount
-	secondDone := make(chan error, 1)
+		secondDone := make(chan error, 1)
 
-	var result workercontract.AdmissionResult
+		var result workercontract.AdmissionResult
 
-	go func() {
-		var err error
+		go func() {
+			var err error
 
-		second := admissionMessage("second")
+			second := admissionMessage("second")
 
-		result, err = repo.AdmitResult(waitCtx, second, testIrisBody(t, second))
+			result, err = repo.AdmitResult(waitCtx, second, testIrisBody(t, second))
 
-		secondDone <- err
-	}()
+			secondDone <- err
+		}()
 
-	waitWriterQueued(ctx, t, db, waits, secondDone)
-	cancelWait()
+		requireWriterQueued(t, secondDone)
+		cancelWait()
 
-	if err := <-secondDone; !errors.Is(err, context.Canceled) || result != workercontract.AdmissionFailed {
-		t.Fatalf("canceled lock wait = %s, %v", result, err)
-	}
+		if err := <-secondDone; !errors.Is(err, context.Canceled) || result != workercontract.AdmissionFailed {
+			t.Fatalf("canceled lock wait = %s, %v", result, err)
+		}
 
-	close(barrier.release)
+		close(barrier.release)
 
-	if err := <-firstDone; err != nil {
-		t.Fatal(err)
-	}
+		if err := <-firstDone; err != nil {
+			t.Fatal(err)
+		}
 
-	assertInboxStatusCount(t, db, testInboxStatusPending, 1)
+		assertInboxStatusCount(t, db, testInboxStatusPending, 1)
+	})
 }
 
 func admissionMessage(id string) *webhook.Message {
 	return &webhook.Message{Room: "room", JSON: &webhook.MessageJSON{MessageID: id}}
 }
 
-func waitWriterQueued(ctx context.Context, t *testing.T, db *statedb.DB, baseline int64, done <-chan error) {
+func requireWriterQueued(t *testing.T, done <-chan error) {
 	t.Helper()
 
-	ticker := time.NewTicker(5 * time.Millisecond)
+	synctest.Wait()
 
-	defer ticker.Stop()
-
-	for db.Writer().Stats().WaitCount <= baseline {
-		select {
-		case err := <-done:
-			t.Fatalf("admission completed before prior transaction released: %v", err)
-		case <-ctx.Done():
-			t.Fatal("admission did not wait for the state writer")
-		case <-ticker.C:
-		}
+	select {
+	case err := <-done:
+		t.Fatalf("admission completed before prior transaction released: %v", err)
+	default:
 	}
 }

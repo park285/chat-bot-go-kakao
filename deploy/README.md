@@ -6,10 +6,9 @@
 
 ## Quadlet
 
-- `quadlet/chat-bot-go-kakao/`: rootful Podman Quadlet units installed to `/etc/containers/systemd/chat-bot-go-kakao/` by `scripts/chatbotgo-redeploy.sh` only. PostgreSQL and the bot start at boot; preflight and migration one-shots run only from the helper. PostgreSQL still requires hololive-bot's `admin-dashboard-ingress-firewall.service` for its existing published admin/exporter port.
-- `chatbotgo-runtime.conf` and `chatbotgo-migrator.conf` are shared drop-ins (symlinked per unit, dereferenced on install) so that preflights run with exactly the bot or migrator configuration.
-- `postgres/`: `pg_hba.conf`, liveness and runtime-role check scripts mounted read-only into PostgreSQL. The helper executes the existing runtime check after role reconciliation, using the PostgreSQL container's existing runtime secret in place to authenticate as `chatbot_runtime` through `postgres:5432` with verify-full. PostgreSQL and the bot use `HealthOnFailure=stop`.
-- The bot keeps its state in `/var/lib/chat-bot-go-kakao/state`, outside every release checkout, created by the helper as `0700` and owned by the runtime UID/GID. On SELinux hosts the stack host-security profile must label it `container_file_t` (`deploy/rhel-host-security/hololive-seoul.conf` `CONTAINER_RW_PATHS`) before the first `--import-postgres` or `--fresh-install`; otherwise the bot cannot write it. `chatbotgo-runtime.conf` mounts it at `/app/state` with `idmap` and sets `STATE_DB_PATH=/app/state/chatbotgo-state.db`, so the bot and every runtime one-shot see the same file. The bot no longer orders itself after PostgreSQL.
+- `quadlet/chat-bot-go-kakao/`: rootful Podman Quadlet units installed to `/etc/containers/systemd/chat-bot-go-kakao/` by `scripts/chatbotgo-redeploy.sh` only: `chatbotgo-bot.container`, `chatbotgo-bot-preflight.container` and `chatbotgo.network`. The bot starts at boot and uses `HealthOnFailure=stop`; the preflight one-shot runs only from the helper. The install replaces the whole directory, so units that a release no longer ships disappear from the installed set.
+- `chatbotgo-runtime.conf` is the shared drop-in (symlinked per unit, dereferenced on install) so that the preflight runs with exactly the bot configuration.
+- The bot keeps its state in `/var/lib/chat-bot-go-kakao/state`, outside every release checkout, created by the helper as `0700` and owned by the runtime UID/GID. On SELinux hosts the stack host-security profile must label it `container_file_t` (`deploy/rhel-host-security/hololive-seoul.conf` `CONTAINER_RW_PATHS`) before the first `--fresh-install`; otherwise the bot cannot write it. `chatbotgo-runtime.conf` mounts it at `/app/state` with `idmap` and sets `STATE_DB_PATH=/app/state/chatbotgo-state.db`, so the bot and every runtime one-shot see the same file.
 - The bot joins only `chatbotgo.network` (`chat-bot-go-kakao_default`, `172.24.0.0/16`, interface `pm-cbgk`).
 - Every read-only unit sets `ReadOnlyTmpfs=false`; the only writable paths are the explicit `Tmpfs=` mounts (`noexec,nosuid,nodev`) and bind mounts.
 
@@ -19,30 +18,13 @@ ChatBotGo는 자체 Valkey를 띄우지 않습니다. 후보 앱 입력은 `VALK
 
 ### SQLite 상태 DB
 
-bot은 SQLite 상태 DB(`/var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`, 컨테이너 `/app/state/chatbotgo-state.db`)의 origin 영수증이 `fresh` 또는 `imported`일 때만 기동합니다. bot runtime은 PostgreSQL에 연결하지 않습니다. PostgreSQL의 `chatbot_valkey_cutover` 영수증은 이관 원본이 완료 상태인지 판정할 때만 씁니다. 상태 DB 파일이 없으면 helper는 아래 두 옵션 중 하나가 없는 한 writer를 멈추기 전에 거절하고 기존 writer를 그대로 둡니다.
+bot은 SQLite 상태 DB(`/var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`, 컨테이너 `/app/state/chatbotgo-state.db`)의 origin 영수증이 `fresh` 또는 `imported`일 때만 기동합니다. `imported`는 PostgreSQL에서 한 번 이관한 운영 상태의 영수증입니다. PostgreSQL은 퇴역했으며 bot과 helper 모두 연결하지 않습니다.
 
-1. **첫 전환**은 `sudo ./scripts/chatbotgo-redeploy.sh --no-build --import-postgres`입니다. helper는 writer를 멈추고 PostgreSQL migration·검증을 마친 뒤, 후보 이미지의 `/app/chat-bot import-postgres -target-id=<PG 영수증 UUID>`를 bot과 같은 runtime 자격·마운트로 한 번 실행합니다. PG 영수증은 `fresh` 또는 `imported`로 확정돼 있어야 합니다. 이관기는 PostgreSQL `chatbot_writer_lease`를 소유자 `sqlite-handoff`, 만료 `infinity`로 점유해 구 이미지 writer가 다시 쓰지 못하게 합니다. 다른 소유자의 살아 있는 lease가 있거나 상태 DB에 이미 origin이 있으면 거절합니다. 모든 표를 SQLite transaction 하나로 옮기고, 표별 행 수와 밀리초 절단으로 겹친 시각 수를 출력합니다. 복사하는 동안에는 SQLite 트리거를 내렸다가 같은 transaction에서 원문 그대로 다시 만들고 목록이 같은지 확인하므로, PostgreSQL 트리거가 생기기 전에 저장된 행도 거절되지 않고 그대로 옮겨집니다. PostgreSQL의 µs 시각은 ms로 절단됩니다. 전환 창 전에 같은 후보 이미지로 `/app/chat-bot import-postgres -rehearse -target-id=<PG 영수증 UUID>`를 실행하면 bot을 멈추지 않고 실제 데이터로 같은 이관을 검증할 수 있습니다. 이 모드는 writer lease와 `STATE_DB_PATH`를 건드리지 않고 `TMPDIR` 아래 임시 SQLite에 옮긴 뒤 롤백하고 지우며, 마지막 줄은 `rehearsed source_target_id=<UUID>`입니다. 임시 디렉터리에는 상태 크기만큼 여유가 있어야 합니다.
-2. **새 호스트**는 PostgreSQL에 선행 앱·상태가 없을 때만 `--fresh-install`을 사용합니다. 최초 migration이 만든 PG 영수증 `pending_fresh`를 요구하며, 빈 상태 DB에 `fresh` 영수증을 기록합니다. 기존 설치·빈 Valkey·미해결 시도의 재시작은 신규 초기화 근거가 아닙니다.
-3. 두 옵션은 `--app-only`, `--installed-app-only`, `--infra-only`, `--resume-activation`과 함께 쓸 수 없습니다. 일반 재배포와 `--app-only`·`--installed-app-only`·`--resume-activation`은 상태 DB 파일만 확인하며 초기화를 대신하지 않습니다. origin 영수증은 bot이 기동할 때 검사합니다. 영수증 없는 빈 상태 DB가 남았다면 bot이 기동을 거절하므로 `--import-postgres` 또는 `--fresh-install`로 다시 초기화합니다. `--infra-only`는 봇과 초기화를 실행하지 않습니다.
-4. 초기화 전에 helper는 `/var/lib/chat-bot-go-kakao/state-cutover.pending`에 후보 이미지·대상 UUID·초기화 선택만 기록합니다. 초기화가 실패하거나 결과를 확인하지 못하면 이 파일을 남기고 writer를 기동하지 않습니다. 이 파일이나 `installed-app.pending/transition`이 있으면 helper는 자동 재실행하지 않습니다. 상태 DB의 `chatbot_state_origin`, PG 영수증과 handoff lease를 독립 대조한 뒤 운영자가 정리합니다. 이관 출력의 오류 원인은 비밀 노출을 막기 위해 표시하지 않으므로 같은 후보로 수동 재현해 확인합니다.
-5. handoff lease는 이관이 성공한 뒤에도 남습니다. 구 PostgreSQL writer로 되돌리려면 운영자가 이 lease 행을 지워야 하며, 이관 이후 SQLite에 쓴 상태는 잃습니다. PostgreSQL 컨테이너·테이블·원장은 이번 전환에서 지우지 않습니다. 퇴역은 전환을 확인한 뒤 별도 승인으로 진행합니다.
+1. **일반 재배포**는 상태 DB 파일이 있어야 합니다. 파일이 없으면 helper는 writer를 멈추기 전에 거절하고 기존 writer를 그대로 둡니다. origin 영수증은 bot이 기동할 때 검사합니다.
+2. **새 호스트**는 `--fresh-install`을 사용합니다. 상태 DB 파일이 이미 있으면 writer를 멈추기 전에 거절합니다. helper는 writer를 정지한 뒤 후보 이미지의 `/app/chat-bot --fresh-install`을 bot과 같은 runtime 자격·마운트·MCS level로 한 번 실행해 빈 상태 DB에 `fresh` 영수증을 기록합니다. 기존 설치·빈 Valkey·미해결 시도의 재시작은 신규 초기화 근거가 아닙니다.
+3. 초기화 전에 helper는 `/var/lib/chat-bot-go-kakao/state-cutover.pending`에 후보 이미지 ID와 초기화 선택(`fresh`)을 기록합니다. 초기화가 실패하거나 결과를 확인하지 못하면 이 파일을 남기고 writer를 기동하지 않습니다. 이 파일이 있으면 helper는 실행을 거절합니다. 상태 DB의 `chatbot_state_origin`과 writer 차단 상태를 독립 확인한 뒤 운영자가 정리합니다.
 
-`--no-build --installed-app-only`는 기존의 보호된 direct 설정·자격·환경 파일·인프라가 이미 후보와 **동일한** 경우에만 사용할 수 있습니다. 보호 입력을 바꾼 뒤 installed-app-only 검사를 통과시키려 하지 마십시오.
-
-`sudo ./scripts/chatbotgo-redeploy.sh --no-build --app-only`는 bot만 교체합니다. 기존 revision과 후보 사이의 migration SQL·실행 코드가 같고 PostgreSQL이 healthy여야 합니다. PostgreSQL 원본·host 값, unit·HBA 설정이 실행 중 설정 identity와 다르거나 SQLite 상태 DB 파일이 없으면 설치·writer 정지 전에 거절합니다. role 재설정·infra 재기동·migration 없이 transport/provider preflight → writer drain → 현재 runtime 인증 → bot 재생성을 수행합니다. `--infra-only`는 배포된 writer가 없는 새 호스트 또는 mask된 restore 준비 상태에서만 허용하며, transport preflight → writer mask/정지 확인 → PostgreSQL·role 정합 → runtime 인증까지만 수행합니다. migration과 bot 기동은 하지 않습니다. 기존 배포에 새 볼륨이 없으면 일반 재배포는 `ALLOW_PG_IMAGE_SWAP=1`이어도 writer 정지 전에 거부합니다.
-
-**이전 기준선 전환 기록:** v12.1.0 → v13.0.1에서는 별도로 준비한 깨끗한 후보 릴리스 checkout의 `--no-build --installed-app-only`로 원장을 변경하지 않고 교체했습니다. 아래 설치 보호·작업 소유권 검사는 현재도 적용됩니다.
-
-운영자는 `sudo` 전에 후보 coordinator의 게시 출처를 확인합니다. 후보는 신뢰할 수 있는 위치에 준비한 root 소유·타 사용자 쓰기 불가의 독립 clone이며, 외부 worktree·object alternates·config include 없이 공식 annotated tag의 detached HEAD여야 합니다. 기존 서비스 사용자 소유 checkout의 `.git`을 후보에 복사하거나 그 위치에서 root로 Git·hook·filter·스크립트를 실행하지 않습니다. 선행 SHA는 기존 `.git/HEAD`의 고정된 바이트와 실행 OCI에서 읽고, ancestry·VERSION·UTC·보호 blob은 **후보의 신뢰된 object store**에서 검증합니다. 설치 Quadlet은 원본 drop-in symlink를 역참조한 root 소유 0644 일반 파일이 정상입니다. 링크로 되돌리지 않고 원본 target 바이트와 비교합니다. runtime 인증 검사도 검증한 선행 blob을 기존 PostgreSQL 컨테이너에 stdin으로 전달합니다.
-
-1. 후보의 VERSION·SHA·UTC·플랫폼을 OCI에, 보호 blob·unit·상위 MCS 정책·실행 중 mount와 서비스 세대를 기존 설치에 대조합니다. Podman bridge ID뿐 아니라 호스트 인터페이스·gateway/subnet·`chatbotgo-network.service` invocation, PostgreSQL·writer의 실제 연결 ID와 host veth가 같은 bridge의 포트인지 확인합니다. 권한이 분리된 후보 검사는 설치된 MCS level·네트워크 ID에 고정합니다.
-2. `/app/db-migrate --verify`는 승인된 입력과 동일한 기존 secret으로 직접 `chatbot_migrator@postgres:5432/chatbot`에 연결해 정확한 head와 실제 스키마·권한을 검사합니다. v12.1.0의 기대값은 `legacy` 52행입니다. 빈 DB, 부분·혼합·손상 원장, 미적용 suffix는 writer 정지 전에 거절합니다. 후보 runtime 자격의 실제 인증·TLS, provider·프로필까지 통과해야 합니다. 정지 뒤 같은 후보와 자격으로 다시 검사해 계보·행수·적용 시각을 포함한 원장 지문이 그대로인지 확인합니다. role·비밀·기존 Quadlet·보간 env는 교체하지 않습니다.
-3. 정지 전 writer에만 영구 service drop-in을 추가하고 manager를 reload합니다. `Restart=no`, 빈 `RestartForceExitStatus`, 현재 부팅에서 배포자의 살아 있는 flock과 일회용 허가가 필요한 `ExecCondition` 때문에 수용 전에는 재부팅이나 실패가 새 writer를 자동으로 띄우지 않습니다. stop 확인 후 앱 이미지만 원자적으로 게시하며, 별도로 준비한 후보 상태는 보존합니다. 실제 start job·permit invocation·OCI·CID·Go 1.27.4/PGO/모듈·`/health`·`/ready`·인증된 loaded profile·worker 집합·`NRestarts=0`·보호 인프라가 모두 일치해야 수용 증거를 기록합니다. 그 뒤에만 자기 drop-in을 제거하고 manager를 reload해 원래 `Restart=always`와 같은 실행 세대를 확인합니다. PostgreSQL·방화벽의 재기동은 없습니다.
-4. `installed-app-<후보 SHA>/`에 직전 state·이미지·checkout·프로필과 단계별 증거가 남습니다. `installed-app.pending` 또는 `installed-app.transition`은 미해결 전환입니다. 같은 시도를 다시 내거나 다른 모드로 우회하지 않습니다. 실패 시 원래 종료 코드·job·invocation·CID·실제 unit 상태를 읽습니다. **systemd는 여러 start를 같은 job에 병합할 수 있습니다.** job·image·CID가 일치해도 단독 소유를 뜻하지 않으므로 기동 요청 이후에는 보상 mask/stop·자동 재시도·롤백을 하지 않습니다. 실행 여부가 불명하면 `outcome_unknown`으로 보존합니다. 이 경로는 migration invocation을 만들지 않으므로 resume 대상도 아닙니다.
-
-직접 migration은 성공했지만 그다음 bot 기동이 실패해 컨테이너가 없는 경우에는 `--app-only`를 사용하지 않습니다. 같은 부팅에서 성공한 마지막 `chatbotgo-db-migrate.service`의 systemd invocation ID와 그때 사용한 불변 이미지, 현재 DB의 정확한 계보(기존 52개 또는 신규 baseline 한 개)·필수 스키마·함수·권한·DB timeout을 같은 읽기 전용 snapshot에서 확인합니다. 복구 전 PostgreSQL의 실행 세대와 설정, 기존 worker profile과 마운트, 이전 복구 입력이 그대로인지 확인합니다. 패키징만 수정한 경우에는 kapu에서 실제 운영 UID/GID로 이미지 속 공개 설정 파일을 읽고 성공한 migration 후보와 세 바이너리의 바이트를 비교합니다.
-
-승인 후 `sudo ./scripts/chatbotgo-redeploy.sh --no-build --resume-activation <invocation-id>`로 봇 기동만 재개합니다. 직접 migration·role 정합·비밀 교체·인프라 재기동은 하지 않습니다. 조건을 증명하지 못하면 차단 상태를 유지하고, 기동 시도 뒤 실패하면 기존 절차로 봇을 다시 차단합니다. 정상 종료 뒤에도 `/health`·`/ready`·인증된 loaded profile·실행 이미지·`NRestarts`를 확인한 후에만 서비스 복구로 판정합니다.
+운영자는 `sudo` 전에 후보 checkout의 게시 출처를 확인합니다. 후보는 신뢰할 수 있는 위치에 준비한 root 소유·타 사용자 쓰기 불가의 독립 clone이며, 외부 worktree·object alternates·config include 없이 공식 annotated tag의 detached HEAD여야 합니다. 기존 서비스 사용자 소유 checkout의 `.git`을 후보에 복사하거나 그 위치에서 root로 Git·hook·filter·스크립트를 실행하지 않습니다.
 
 `quadlet.env`가 없으면 helper는 systemd 조회 성공과 bot 컨테이너 부재를 먼저 확인합니다. 기존 unit이나 컨테이너가 남았거나 조회 결과가 불명이면 첫 설치로 판단하지 않습니다. 최초 mask 직전에는 보호된 `.fresh-install.pending`에 후보 이미지 ID를 기록하고 상태 파일 게시 후 제거합니다. 그 사이 중단된 설치는 같은 후보의 기록과 컨테이너 부재를 재확인한 경우에만 재개하므로, 기존 설치의 상태 유실을 신규 설치로 바꾸지 않습니다.
 
@@ -81,21 +63,18 @@ sudo ./scripts/chatbotgo-redeploy.sh
 For read-only status, use the unit and container names:
 
 ```bash
-systemctl status chatbotgo-postgres.service chatbotgo-bot.service
+systemctl status chatbotgo-bot.service
 sudo podman ps --filter name=chatbotgo
 ```
 
-## Prepared database and cache policy (not deployed)
+## Prepared cache policy (not deployed)
 
-These source changes do **not** authorize production migration, sync, recreation, HBA reload or policy activation. The normal redeploy command will activate the prepared infrastructure flags and run new migrations; do not run it against production until the prerequisites below are approved. Keep the previous image, Quadlet units and compatible profile as one rollback unit.
+These source changes do **not** authorize production sync, recreation or policy activation. Keep the previous image, Quadlet units and compatible profile as one rollback unit.
 
-### Runtime database connection
+### Writer stop and rollback
 
-- bot runtime은 PostgreSQL에 연결하지 않습니다. `bot.env`의 `DATABASE_URL`은 runtime 인증 검사와 `--import-postgres` 이관에서만 씁니다. 운영 `DATABASE_URL`과 `DATABASE_MIGRATION_URL`은 모두 `postgres:5432`에 직접 연결하며 role로 구분합니다(`chatbot_runtime`, `chatbot_migrator`). routing override·multi-host·keyword DSN은 배포 정책상 거절합니다. 두 경로 모두 `sslmode=verify-full`과 `/run/chatbotgo/certs/iris-ca.pem`을 사용합니다. runtime URL의 실제 소유 파일은 `bot.env`이며 common.env 또는 호스트 shell 값은 그 값을 덮지 않습니다.
-- PostgreSQL HBA는 runtime SCRAM을 `chatbotgo.network`(`172.24.0.0/16`)에서만 허용합니다. 이관기는 연결 최대 2개, 시작 Ping 5초의 짧은 pool만 엽니다.
-- 전체 배포·최초 설치 모두 transport/provider preflight → writer drain/정지 확인 → PostgreSQL 준비·기존 init script의 role 정합 → 실제 runtime 인증 → 직접 migration → (선택) SQLite 상태 초기화 → 상태 DB 확인 → 봇 재생성 순서입니다. 같은 비밀번호 bootstrap도 SCRAM salt를 바꾸므로 role을 재설정하기 전에 `chatbot_runtime`을 `NOLOGIN`으로 막고 남은 세션이 없는지 `pg_stat_activity`로 확인합니다. 세션이 남아 있으면 자격 변경과 migration 전에 멈추며, role은 다음 재배포의 init script가 `LOGIN`으로 되돌릴 때까지 로그인할 수 없습니다. init script는 멤버십·CREATE 권한 검사와 GRANT가 모두 끝난 뒤에만 `LOGIN`을 주므로, 검사에서 거절된 role도 `NOLOGIN`으로 남습니다.
-- writer 정지 뒤 실패하면 자동 rollback·migration 재시도를 하지 않습니다. bot unmask·기동·최종 health/image 검증 실패에도 writer를 다시 mask·정지합니다. Podman 조회 오류는 컨테이너 부재로 취급하지 않으며, mask·정지를 확인하지 못하면 원래 실패 코드를 유지하고 `writer hold is unconfirmed`를 보고합니다. 이때 실제 unit·container 상태를 확인하기 전에는 복구를 진행하지 마십시오. 직전 unit·state/image·보간 env는 `.rollback`으로 보존합니다. writer를 정지한 배포는 활성화를 마칠 때까지 `/var/lib/chat-bot-go-kakao/.activation.pending`을 남기고, 이 표식이 있는 재시도만 기존 `.rollback`을 유지합니다. 운영자가 미리 mask한 경우처럼 표식이 없으면 지금 설치된 세대가 새 `.rollback`이 됩니다. 외부 worker profile, 인증서와 비밀, 이전 PostgreSQL HBA/checkout은 승인된 운영 복구점으로 별도 보존해야 합니다. endpoint/HBA와 호환 image/profile을 함께 되돌리는 운영 결정 없이 구 bot만 재시작하면 안 됩니다. 검증 완료 뒤의 로그 추적 중단은 writer를 정지하지 않습니다.
-- 퇴역한 내부 PgBouncer가 남긴 `/var/lib/chat-bot-go-kakao/pgbouncer*`, 데이터베이스 `chatbot_auth`, role `chatbot_pgbouncer_auth`는 helper가 지우지 않습니다. 정리는 별도 승인 후 운영자가 수행합니다.
+- writer 정지 뒤 실패하면 자동 rollback·재시도를 하지 않습니다. bot unmask·기동·최종 health/image 검증 실패에도 writer를 다시 mask·정지합니다. Podman 조회 오류는 컨테이너 부재로 취급하지 않으며, mask·정지를 확인하지 못하면 원래 실패 코드를 유지하고 `writer hold is unconfirmed`를 보고합니다. 이때 실제 unit·container 상태를 확인하기 전에는 복구를 진행하지 마십시오. 직전 unit·state/image·보간 env는 `.rollback`으로 보존합니다. writer를 정지한 배포는 활성화를 마칠 때까지 `/var/lib/chat-bot-go-kakao/.activation.pending`을 남기고, 이 표식이 있는 재시도만 기존 `.rollback`을 유지합니다. 운영자가 미리 mask한 경우처럼 표식이 없으면 지금 설치된 세대가 새 `.rollback`이 됩니다. 외부 worker profile, 인증서와 비밀은 승인된 운영 복구점으로 별도 보존해야 합니다. 호환 image/profile을 함께 되돌리는 운영 결정 없이 구 bot만 재시작하면 안 됩니다. 검증 완료 뒤의 로그 추적 중단은 writer를 정지하지 않습니다.
+- PostgreSQL을 쓰던 설치에서 넘어오면 Quadlet 디렉터리 교체로 `chatbotgo-postgres`·migration unit이 설치 목록에서 빠집니다. helper는 이미 실행 중인 `chatbotgo-postgres.service`를 멈추지 않고, 메타 저장소 `install.sh`가 소유한 `/etc/containers/systemd/<unit>.container.d/50-mcs-level.conf`도 지우지 않습니다. 서비스 정지·볼륨 삭제·MCS drop-in 정리는 운영 퇴역 절차가 맡습니다. 볼륨을 지운 뒤에는 PostgreSQL을 쓰던 이전 릴리스로 되돌릴 수 없습니다.
 
 ### Worker-profile path migration (W-17)
 
@@ -106,21 +85,6 @@ Before using this unit layout, the secrets owner must prepare the following appr
 - In `/home/kapu/work/stack-secrets/hosts/hololive-seoul/manifest`, replace the old file row with the new relative file path and add the `chatbotgo/worker-profile` directory row. Prepared metadata is directory `0750 root:chatbotgo-runtime`, file `0640 root:chatbotgo-runtime`; encode the verified numeric runtime group GID in the manifest's `<mode> <uid> <gid> <relative-path>` format. Do not guess a GID or change existing credential rows. The wrapper already resolves this runtime group.
 - This directory contains only the profile, not env files, credentials, symlinks to credentials, or private keys. Preserve the directory inode when atomically replacing its profile file. Separately approve master/manifest edits and scoped sync; none were performed here.
 - Validate the selected image with the new path and a compatible profile, and rehearse atomic file replacement in a disposable bind mount. Rollback must select the prior compatible image/profile/layout together; an old image alone is insufficient. Remove the obsolete source/manifest path only as part of the approved paired cutover.
-
-### PostgreSQL transport and session policy (D-03/D-06/D-07/D-14)
-
-- Redeploy invokes `/app/db-migrate --check-database-transport runtime` with bot mounts and `--check-database-transport migration` with migrator mounts before stopping the writer or starting infrastructure, including first installation. These parse actual credentials and TLS/CA without connecting. Both require `postgres:5432`, database `chatbot` and the role of the selected credential (`chatbot_runtime` or `chatbot_migrator`); routing overrides are rejected without printing DSNs. After PostgreSQL configuration and role reconciliation, and before migration, the one-shot `chatbotgo-db-runtime-check` runs `/app/db-migrate --verify-installed-runtime` with the bot's `bot.env`, rendered env, CA mount and `chatbotgo.network`, so a stale password or wrong database in `DATABASE_URL` stops the deployment with the writer still stopped.
-- Both credentials explicitly select `sslmode=verify-full` and the approved CA. Real SAN validation for `postgres` and exporter TLS remain activation prerequisites.
-- PostgreSQL HBA preserves admin/nightly sockets and direct migrator/exporter policy. Runtime SCRAM is accepted only from `chatbotgo.network` (`172.24.0.0/16`). Existing `01-init-chatbot-roles.sh` owns role setup, not application migrations. Preserve an authorized admin socket recovery session during cutover.
-- Migration **0046_database_idle_transaction_timeout.sql** sets the dynamically quoted current database's `idle_in_transaction_session_timeout=5min` as owner. This is a backstop for **new sessions**; refresh pools after approved migration. Runtime statement timeout and migrator command/advisory/session budgets remain independent; no new global lock timeout is introduced.
-- Server command flags prepare TCP keepalive **60s/10s/6**. No `tcp_user_timeout`, WAL, logging or work_mem change is included. Recreation affects all clients and requires separate approval.
-- The Quadlet units provide `PGAPPNAME=chatbotgo-bot` and `chatbotgo-migrator`. DSN application-name overrides must not erase those identities. The bot runtime opens no PostgreSQL pool, so `chatbotgo-bot` now identifies only the runtime check and the SQLite import. Exporter/nightly identities remain with their existing external owners. `application_name` does not split pg_stat_statements query identities.
-
-### Connection budget (D-08)
-
-`max_connections=40`, superuser reserve 3, ordinary slots 37을 유지합니다. bot runtime은 PostgreSQL 연결을 쓰지 않습니다. 남은 사용처는 runtime check **1**, writer 정지 중 한 번 실행하는 `--import-postgres` 이관 최대 **2**, migrator **1**, exporter **2**, nightly **2**, transient health **1**입니다. 앱 pool 예산 검사(`DATABASE_MAX_OPEN_CONNS`·`DATABASE_QUOTA_MAX_OPEN_CONNS`, 합계 29 이하)는 제거했으며, `bot.env`에 남은 두 값과 `DATABASE_CONN_MAX_*`는 읽지 않습니다. 원격 관측치나 운영 적용 결과가 아닌 소스 용량 정책입니다.
-
-Container memory is 512m with shared_buffers 128MB: the database was 48MiB and the working set peaked at 128MiB. The memory limit counts shared buffers, backends and page cache together. Do not treat work_mem as a per-connection cap; review per-operation sort/hash/parallel-worker memory plus backend and maintenance overhead before raising work_mem or connections.
 
 ### Valkey 메모리 정책과 과거 HA 관측
 
@@ -137,11 +101,3 @@ Local preparation now includes the bounded in-process numeric sampler and existi
 ### Historical pricing and index retirement (D-24)
 
 Analytics SQL bounds each model's price at the next `since` (inclusive start, exclusive end); the Go estimator selects the latest effective price without sorting/copying the table per observation. Persisted cost/version remain immutable; only eligible unpriced historical rows are estimated. Tests cover version boundaries, reversed price order, other models, unchanged saved receipts, overflow/search-partial cases and equal observation counts across summary/series/groups.
-
-Migration **0047_drop_mention_digest_active_return.sql** is a standalone `DROP INDEX CONCURRENTLY IF EXISTS public.idx_mention_digest_claims_active_return`; applied migration history remains unchanged. Guarded audit evidence supplied to this work identifies it as nonunique, valid and zero-scan over a long statistics window. The new migration is local preparation only, not a live drop authorization. Reconfirm dependencies/workload window and retain a reviewed recreation definition before any later approved operational drop.
-
-Historical spill evidence uses `$1::jsonb`; current owner SQL uses `$4::jsonb`. Their source/build attribution remains unresolved. Measure corrected current SQL with synthetic representative binds using EXPLAIN (ANALYZE, BUFFERS, SETTINGS) before considering transaction-local work_mem; no speculative memory setting is included.
-
-### Verification handoff
-
-Local integration exercised the affected and full Go race suites with owned PostgreSQL, real runtime/migrator/exporter verify-full authentication, rejected plaintext/other-role/replication connections, admin/nightly socket access, and owner-applied migration 0046 with a fresh runtime session reporting 5min. Actual runtime pools exposed distinct application names and acquired/released transitions over HTTP. Synthetic Compose/deploy fixtures, current profile CLI, capped Valkey recovery and alert-expression timelines also passed. These results do not authorize production cutover or replace the production memory, alert-delivery and release/pin prerequisites above.

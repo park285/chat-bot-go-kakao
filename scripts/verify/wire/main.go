@@ -232,16 +232,12 @@ func run() error {
 			return serveIris()
 		case "provider":
 			return serveProvider()
-		case "incumbent-identity":
-			return guardWriter("incumbent", false)
-		case "incumbent-stop":
-			return guardWriter("incumbent", true)
 		case "bot-stop":
 			return guardWriter("bot", true)
 		}
 	}
 
-	return errors.New("expected iris, provider, incumbent-identity, incumbent-stop, bot-stop, state-sql PATH QUERY or http METHOD PATH BODY")
+	return errors.New("expected iris, provider, bot-stop, state-sql PATH QUERY or http METHOD PATH BODY")
 }
 
 func main() {

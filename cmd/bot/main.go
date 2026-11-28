@@ -81,8 +81,6 @@ func subcommand(name string) func(context.Context, []string, io.Writer, io.Write
 	switch name {
 	case resolveDeadCommand:
 		return runResolveDead
-	case importPostgresCommand:
-		return runImportPostgres
 	default:
 		return nil
 	}

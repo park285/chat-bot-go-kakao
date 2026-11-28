@@ -51,45 +51,9 @@ Terminal identity rows are retained for the worker profile `webhook_inbox.termin
 
 ## Startup prerequisite
 
-신규 설치는 `0055_chatbotgo_baseline.sql`로 현재 inbox를 직접 만듭니다. 기존 full head에는 이관 SQL을 실행하지 않습니다. 아래 0041/0043/0054 작업은 [정상 부분 설치로 확인된 구 릴리스](schema-snapshot.md#전환복구)에만 해당합니다. 운영은 별도 승인과 `chatbotgo-ops`의 배포 절차를 따릅니다. 구 `0041_irisdurable_inbox.sql`은
-종단 receipt만 일회성 이관하며 active 행을 복사·폐기하지 않습니다.
+bot은 기동할 때 SQLite 상태 DB의 migration을 적용하고 `chatbot_state_origin` 영수증을 확인한 뒤 inbox를 엽니다. 별도 migration 단계나 schema 검증 명령은 없습니다. PostgreSQL 시절의 0041/0043/0054 이관 절차는 PostgreSQL 퇴역으로 끝났으며 Git 기록에 남아 있습니다.
 
-1. 승인된 점검 창에서 상위 전달/admission을 중지하고 기존 worker를 drain합니다. 상위 Iris의
-   재시도·보존 한계도 소유 runbook에서 확인해야 하며 중단 시간이 무제한이라고 가정하지 않습니다.
-2. 구 `webhook_inbox`의 `pending`/`processing`/`retry`가 0인지 본문 없이 확인한 뒤 old writer를
-   정상 종료합니다. 종료 중 남은 retry가 있으면 전환을 진행하지 않습니다.
-3. 고정한 구 릴리스의 `cmd/db-migrate`가 구 테이블을 잠그고 active=0, 종단 본문 삭제와 종단 시각을 재검사합니다.
-   ID·message ID·원래 생성/종단 시각·사유·해결 정보는 새 core/metadata로 원자적으로 복사됩니다.
-   schema_migrations receipt도 같은 transaction에 기록하므로 중복 실행은 이관을 반복하지 않습니다.
-4. 구 테이블은 보존하고 write guard로 old binary의 쓰기를 거부합니다. 새 runtime은 core 하나를
-   사용합니다. schema 검증·health/readiness를 확인한 뒤 승인된 상위 전달을 재개합니다.
-
-Schema verification rejects missing or divergent common inbox/metadata objects before startup.
-The repository constructor also rejects retention shorter than the shared replay horizon. The committed
-worker profile retains terminal identities for eight days (691200000ms); configuration validation is not evidence that
-an operating database has already been migrated.
-
-### 0054: 수락 순번 조회용 인덱스
-
-`0054_webhook_inbox_head_by_id.sql`은 `pending`·`processing` 행에 `(scope, ordering_key, id)`
-부분 인덱스 `idx_iris_webhook_inbox_head_by_id`를 추가합니다. 기존 수락 시각 기준 인덱스
-`idx_iris_webhook_inbox_head`는 유지합니다. 이 변경만으로 기존 worker의 처리 순서는 바뀌지 않습니다.
-
-아직 0054가 미적용인 정상 구 설치에만 승인된 점검 창에서 구 migrator로 적용합니다. 일반 `CREATE INDEX`가 테이블에 `SHARE` 잠금을
-잡는 동안 조회는 가능하지만 신규 웹훅 저장과 worker의 claim·완료 기록은 대기합니다.
-잠금 대기 기본값은 10초, 문장 제한은 4분입니다. 실패하면 시간 제한을 늘리거나 부하 중에
-반복 실행하지 말고 차단 중인 트랜잭션과 테이블 크기를 확인해 점검 창을 다시 정합니다.
-
-`shared-go/postgres v1.0.3`은 같은 `(scope, ordering_key)`의 미종단 행 중 가장 작은 `id`를
-선두로 삼습니다. DB 수락 시각이 역행해도 처리 중인 선두를 추월하지 않습니다. 0054와 스키마
-검증을 먼저 마친 뒤 전환합니다. 전환과 롤백 모두 다음 순서를 지킵니다.
-
-1. 새 수락·claim·만료 복구를 멈추고 진행 중인 트랜잭션이 끝날 때까지 기다립니다.
-2. [pgstore 전환·롤백 확인 SQL](https://github.com/park285/shared-go/blob/postgres/v1.0.3/README.md#inbox-수락-순서)을 실행합니다.
-   결과가 있으면 수락은 닫아 두고 현재 구현으로 해당 파티션을 정산합니다. claim과 만료 복구를
-   다시 멈추고 진행 중인 트랜잭션이 끝난 뒤 재검사합니다.
-3. 정지 상태에서 조회 결과가 **0행일 때만** 구현을 교체합니다. 구·신 worker를 동시에 실행하지
-   않습니다. 교체 뒤 수락·claim·만료 복구를 재개합니다. 롤백하면 시각 역행에 대한 보호도 사라집니다.
+The repository constructor rejects retention shorter than the shared replay horizon. The committed worker profile retains terminal identities for eight days (691200000ms).
 
 ## SDK v3 and referenced media cutover
 
@@ -109,37 +73,6 @@ an operating database has already been migrated.
 3. 승인된 `v6.0.0` 배포 후 schema 검증과 readiness, 새 수신의 정본 ID·중복 방지 및 type 2
    이미지 사용 가능/불가 결과를 확인한 다음 상위 전달을 재개합니다. 이전 inbox가 남았다면
    배포를 중단하고 old consumer로 drain한 뒤 다시 검증합니다.
-
-Migration이 실패하면 전체 transaction이 rollback되어 구 테이블에 retire guard나 새 receipt가
-부분 적용되지 않습니다. 실패 원인을 확인한 뒤 기존 승인 범위에서 복구합니다. 성공 후에는
-old binary를 그대로 다시 시작할 수 없습니다. 새 admission 전의 복구도 사전에 검증한
-pre-cutover DB snapshot과 old artifact의 일치가 필요합니다. 새 admission 이후에는 새 receipt를
-보존하는 별도 복구 검증 없이 과거 DB/구 버전으로 되돌리지 않습니다. guard 삭제·구 테이블
-drop·활성 행 초기화는 이 절차의 자동 rollback 경로가 아닙니다.
-
-구 테이블과 retire guard 제거의 owner는 ChatBotGo DB migration 담당입니다. 운영 cutover와
-새 revision 채택, 원래 종단 보존 기간 종료를 증명하고 구 테이블 삭제를 별도로 승인받은 후
-같은 후속 migration에서 함께 제거합니다. 그 전에는 guard만 해제하지 않습니다.
-
-- 도입 리비전: f4fd90c9b(`0041_irisdurable_inbox.sql`의 `webhook_inbox_retired_write_guard`).
-  적용된 migration이므로 guard 해제는 0041을 고치지 않고 후속 migration으로만 합니다.
-- 제거 조건: 운영 DB `schema_migrations`의 0041 적용 시각과 구 `webhook_inbox` 최신 종단 시각이 모두
-  기존 7일 보존 기간을 넘었고, 구 테이블의 모든 행이 `succeeded`/`dead`/`stale`이며 본문이 비워져
-  있어야 합니다. 새 설치처럼 구 행이 0건이면 기다릴 종단 receipt가 없습니다. T18(2026-09-26)에서
-  0041 적용 2026-09-18, 구 행 17,581건 모두 종단, 최종 종단 2026-09-18로 확인했으나 적용 직전
-  운영 수치로 다시 확인합니다.
-- 배포 경계: 구 릴리스 migrator만 그 릴리스 manifest의 미적용 migration을 실행합니다. 현재 migrator는 부분 원장을 거절합니다. `v5.0.0`의 `0043_drop_retired_webhook_inbox.sql`은 구 테이블과 전용
-  `reject_retired_webhook_inbox_write()` 함수를 같은 transaction에서 삭제하고 receipt를 남깁니다.
-  기존 `0042_revoke_public_session_binding_execute.sql`은 유지합니다. `DROP CASCADE`는 사용하지 않아
-  외부 DB 객체가 구 테이블이나 guard 함수에 의존하면 삭제가 실패합니다. 이 drop 전용 릴리스의
-  배포 승인이 운영 테이블 삭제 승인입니다.
-- 적용 직전: 승인된 운영 DB의 구 테이블 행 수·status별 건수·최신 `completed_at`, 0041 `applied_at`을
-  본문 없이 조회하고, 0041 때 이관한 종단 receipt와 대조합니다. 백업의 구 테이블 행 수와 현재 행 수가
-  정확히 같은지 CAS로 재확인한 뒤, 백업 복원 검증과 대상·시각·행 수를 배포 기록에 남깁니다.
-  값이 다르거나 의존 객체가 발견되면 적용하지 않습니다. migration도 잠금 아래 종단 상태·본문 삭제와
-  보존 기간을 재검사합니다. 새 설치의 빈 구 테이블은 행 수 0을 확인하고 같은 migration을 적용합니다.
-  삭제 뒤 복구에는 삭제 전 백업에서 구 테이블과 guard를 복원하고 이후 생성된 데이터와 충돌이 없는지
-  검증해야 합니다. 단순 바이너리 rollback으로 구 테이블은 돌아오지 않습니다.
 
 ## SDK v4 raw-body inbox cutover
 
@@ -264,6 +197,6 @@ sudo podman exec chatbotgo-bot /app/chat-bot resolve-webhook-inbox-dead -ids=101
 
 ## Shutdown and recovery
 
-Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey resources. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before PostgreSQL closes. Signal cancellation뿐 아니라 listener failure와 writer-guard loss도 동일한 staged shutdown을 실행합니다.
+Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey resources. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before the state DB closes. Signal cancellation뿐 아니라 listener failure도 동일한 staged shutdown을 실행합니다.
 
 Do not manually change `processing` rows during an ordinary restart. Lease recovery applies the draw-aware classification above before requeueing safe abandoned claims. Manual row mutation, deployment, restart, and static-secret changes require their normal separate approval and owning ops-skill route.

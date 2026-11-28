@@ -6,12 +6,10 @@ origin_row() { state_sql "SELECT json_object('disposition', disposition, 'source
 
 initialize_state() {
   local rc=0
-  ledger >"$evidence/ledger.after"
-  timeout 35 podman exec "${bot_env[@]}" "$pg" /work/bot >"$evidence/missing-origin-refusal.log" 2>&1 || rc=$?
+  timeout 35 podman exec "${bot_env[@]}" "$sandbox" /work/bot >"$evidence/missing-origin-refusal.log" 2>&1 || rc=$?
   [[ $rc == 1 ]]
   grep -Fq 'state database has no origin receipt' "$evidence/missing-origin-refusal.log"
-  cut -d'|' -f1 "$evidence/ledger.after" | cmp <(awk '{print $2}' scripts/migrations/manifest.txt) -
-  podman exec "${bot_env[@]}" "$pg" /work/bot --fresh-install >"$evidence/fresh-install.log" 2>&1
+  podman exec "${bot_env[@]}" "$sandbox" /work/bot --fresh-install >"$evidence/fresh-install.log" 2>&1
   origin_row >"$evidence/origin.after.json"
   jq -e '.disposition=="fresh" and .source_target_id==null and .recorded_at>0 and .counts=={}' "$evidence/origin.after.json" >/dev/null
 }
@@ -42,9 +40,9 @@ replace_valkey() {
 
 stop_writer() {
   local kind=$1 deadline
-  podman exec "$pg" /work/wire "$kind-stop" >"$evidence/$kind.stop"
+  podman exec "$sandbox" /work/wire "$kind-stop" >"$evidence/$kind.stop"
   deadline=$((SECONDS+60))
-  until podman exec "$pg" sh -ec 'read -r pid ticks <"/work/$1.process"; test -d "/proc/$pid" || exit 0; read -r stat <"/proc/$pid/stat"; set -- ${stat##*) }; test "${20}" != "$ticks"' sh "$kind"; do
+  until podman exec "$sandbox" sh -ec 'read -r pid ticks <"/work/$1.process"; test -d "/proc/$pid" || exit 0; read -r stat <"/proc/$pid/stat"; set -- ${stat##*) }; test "${20}" != "$ticks"' sh "$kind"; do
     (( SECONDS < deadline )) || return 1
     sleep .25
   done
@@ -55,7 +53,7 @@ cold_event() {
 }
 
 session_readback() {
-  podman exec -e "ADMIN_TOKEN=$admin" "$pg" /work/wire http GET '/admin/sessions?roomId=81&userId=42&threadId=701' '' >"$evidence/session.$1.json" 2>"$evidence/session.$1.status"
+  podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/wire http GET '/admin/sessions?roomId=81&userId=42&threadId=701' '' >"$evidence/session.$1.json" 2>"$evidence/session.$1.status"
   grep -qx 'HTTP 200' "$evidence/session.$1.status"
 }
 
@@ -87,7 +85,7 @@ continue_conversation() {
   replies=$(wc -l <"$work/replies.jsonl")
   post_webhook "$evidence/step-1/webhook.json" >"$evidence/replay.admission" 2>&1
   grep -Fq 'status=200 message_id=c1-journey-1' "$evidence/replay.admission"
-  if podman exec "${bot_env[@]}" "$pg" /work/bot resolve-webhook-inbox-dead -ids=999999 -operator=c1 >"$evidence/dead-resolution-refusal.log" 2>&1; then return 1; fi
+  if podman exec "${bot_env[@]}" "$sandbox" /work/bot resolve-webhook-inbox-dead -ids=999999 -operator=c1 >"$evidence/dead-resolution-refusal.log" 2>&1; then return 1; fi
   grep -Fq 'dead resolution requires every inbox row to exist' "$evidence/dead-resolution-refusal.log"
   cold_event '!질문 C1-FOLLOW-83 이어서 답해 주세요' 'C1 고정 답변'
   inbox_row | tee "$evidence/replay.after.json" | cmp "$evidence/replay.before.json" -

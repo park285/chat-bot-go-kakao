@@ -58,52 +58,6 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 	}
 }
 
-func TestLoadDatabaseMigrateRejectsUnparsableSharedTypedEnvValues(t *testing.T) {
-	invalidByKind := []struct {
-		kind  string
-		value string
-		keys  []string
-	}{
-		{kind: "int", value: "12abc", keys: []string{
-			"LOG_MAX_SIZE_MB", "LOG_MAX_BACKUPS", "LOG_MAX_AGE_DAYS",
-			"ADMIN_RATE_LIMIT", "ADMIN_AUDIT_MAX_ENTRIES", "GUARD_CACHE_SIZE", "GUARD_ESCALATION_THRESHOLD",
-		}},
-		{kind: "bool", value: "maybe", keys: []string{
-			"LOG_COMPRESS", "METRICS_ENABLED", "METRICS_PUBLIC_ENABLED",
-			"CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", "CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK", "READY_RUNTIME_PUBLIC",
-			"ADMIN_ENABLED", "VALKEY_DISABLE_CACHE", "GUARD_ENABLED", "GUARD_ESCALATION_ENABLED",
-		}},
-		{kind: "duration", value: "30sec", keys: []string{
-			"READY_CACHE_TTL", "READY_TIMEOUT", "ADMIN_RATE_WINDOW", "ADMIN_AUDIT_RETENTION",
-			"GUARD_CACHE_TTL", "GUARD_ESCALATION_WINDOW", "GUARD_ESCALATION_BASE_MUTE", "GUARD_ESCALATION_MAX_MUTE",
-			"HTTP_READ_HEADER_TIMEOUT", "HTTP_READ_TIMEOUT", "HTTP_WRITE_TIMEOUT", "HTTP_IDLE_TIMEOUT",
-			"HTTP_SHUTDOWN_TIMEOUT",
-		}},
-	}
-
-	for _, group := range invalidByKind {
-		for _, key := range group.keys {
-			t.Run(group.kind+"/"+key, func(t *testing.T) {
-				t.Chdir(t.TempDir())
-				t.Setenv("LOG_LEVEL", "info")
-				t.Setenv("DATABASE_MIGRATION_URL", testPostgresURL)
-				t.Setenv(key, group.value)
-
-				_, err := LoadDatabaseMigrateContext(t.Context())
-				assertErrorContainsAll(t, err,
-					"load database migrate config",
-					"apply shared runtime env config",
-					"load "+key+":",
-				)
-
-				if strings.Contains(err.Error(), group.value) {
-					t.Fatalf("LoadDatabaseMigrateContext() error = %v, must not echo the raw env value", err)
-				}
-			})
-		}
-	}
-}
-
 func TestLoadRejectsOutOfRangeOpenAIBreakerCounts(t *testing.T) {
 	for _, key := range []string{"AI_BREAKER_FAILURE_COUNT", "AI_BREAKER_HALF_OPEN_MAX_REQUESTS"} {
 		for _, value := range []string{"-1", "4294967296"} {

@@ -12,14 +12,12 @@ import (
 )
 
 const (
-	chatbotgoFlowOldImage         = "1111111111111111111111111111111111111111111111111111111111111111"
-	chatbotgoFlowNewImage         = "2222222222222222222222222222222222222222222222222222222222222222"
-	chatbotgoFlowPostgresImage    = "085329dbeb20e68f3eb57a46c47b3b38f9bf912163897e64d1a6dd6fab9c31d0"
-	chatbotgoFlowBotService       = "chatbotgo-bot.service"
-	chatbotgoFlowMigrateStart     = "systemctl start chatbotgo-db-migrate.service"
-	chatbotgoFlowNoBuild          = "--no-build"
-	chatbotgoFlowInstalledAppOnly = "--installed-app-only"
-	chatbotgoSourceRunID          = "0123456789abcdef0123456789abcdef01234567"
+	chatbotgoFlowOldImage     = "1111111111111111111111111111111111111111111111111111111111111111"
+	chatbotgoFlowNewImage     = "2222222222222222222222222222222222222222222222222222222222222222"
+	chatbotgoFlowBotService   = "chatbotgo-bot.service"
+	chatbotgoFlowStateInit    = "state-init --fresh-install"
+	chatbotgoFlowNoBuild      = "--no-build"
+	chatbotgoFlowFreshInstall = "--fresh-install"
 )
 
 var chatbotgoFlowSecrets = chatbotgoFlowCanaries(
@@ -30,11 +28,7 @@ var chatbotgoFlowSecrets = chatbotgoFlowCanaries(
 	"OPENAI_API_KEY",
 	"IRIS_BOT_TOKEN",
 	"IRIS_WEBHOOK_TOKEN",
-	"DATABASE_MIGRATION_URL",
 )
-
-var chatbotgoFlowMigrationURL = "postgres://chatbot_migrator:" + chatbotgoFlowSecrets["DATABASE_MIGRATION_URL"] +
-	"@postgres:5432/chatbot?sslmode=verify-full"
 
 func chatbotgoFlowCanaries(keys ...string) map[string]string {
 	values := make(map[string]string, len(keys))
@@ -100,8 +94,6 @@ func newChatbotgoFlowFixture(t *testing.T) *chatbotgoFlowFixture {
 		"FAKE_STATE_FILE=" + f.stateFile,
 		"FAKE_QUADLET_DIR=" + f.quadletDir,
 		"FAKE_PLATFORM=linux/arm64",
-		"FAKE_PG_ID=" + chatbotgoFlowPostgresImage,
-		"FAKE_PODMAN_TEMPLATE_BIN=" + os.Args[0],
 	}
 
 	return f
@@ -113,9 +105,8 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 	repo := repoRoot(t)
 
 	for _, rel := range []string{
-		"deploy", "scripts/chatbotgo-redeploy.sh", "scripts/db", "scripts/init-db", "internal/storage/dbmigrate/queries",
-		"scripts/lib/chatbotgo-image-candidate.sh", "scripts/lib/chatbotgo-quadlet.sh", "scripts/lib/chatbotgo-resume-activation.sh",
-		"scripts/lib/chatbotgo-installed-probe.sh", "scripts/lib/chatbotgo-state-origin.sh",
+		"deploy", "scripts/chatbotgo-redeploy.sh", "scripts/lib/chatbotgo-image-candidate.sh",
+		"scripts/lib/chatbotgo-quadlet.sh", "scripts/lib/chatbotgo-state-origin.sh",
 	} {
 		writeChatbotgoFlowSymlink(t, filepath.Join(repo, rel), filepath.Join(root, rel))
 	}
@@ -123,7 +114,6 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 	writeChatbotgoFlowFile(t, filepath.Join(root, "scripts", "lib", "chatbotgo-runtime-env.sh"), strings.Join([]string{
 		". " + shellQuote(filepath.Join(repo, "scripts", "lib", "chatbotgo-runtime-env.sh")),
 		"CHATBOTGO_BOT_ENV_FILE=" + shellQuote(filepath.Join(secrets, "bot.env")),
-		"CHATBOTGO_MIGRATOR_ENV_FILE=" + shellQuote(filepath.Join(secrets, "migrator.env")),
 		"require_runtime_secret_files() { :; }",
 	}, "\n")+"\n", 0o600)
 	writeChatbotgoFlowFile(t, filepath.Join(root, "scripts", "lib", "chatbotgo-build-metadata.sh"), chatbotgoFlowBuildMetadataStub, 0o600)
@@ -132,7 +122,7 @@ func writeChatbotgoFlowProgram(t *testing.T, root, secrets string) string {
 
 	for name, content := range map[string]string{
 		"podman": chatbotgoFlowFakePodman, "systemctl": chatbotgoFlowFakeSystemctl, "journalctl": chatbotgoFlowFakeJournalctl,
-		"quadlet": chatbotgoFlowFakeQuadlet, "id": chatbotgoFlowFakeID, "go": chatbotgoFlowFakeGo, "python3": chatbotgoFlowFakePython,
+		"quadlet": chatbotgoFlowFakeQuadlet, "id": chatbotgoFlowFakeID, "go": chatbotgoFlowFakeGo,
 	} {
 		writeChatbotgoFlowFile(t, filepath.Join(fake, name), content, 0o700)
 	}
@@ -154,7 +144,6 @@ func writeChatbotgoFlowInputs(t *testing.T, root, secrets string) {
 		"VALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem",
 		"VALKEY_URL=rediss://100.100.1.8:16380",
 	}, "\n")+"\n", 0o600)
-	writeChatbotgoFlowFile(t, filepath.Join(secrets, "migrator.env"), "DATABASE_MIGRATION_URL="+chatbotgoFlowMigrationURL+"\n", 0o600)
 	writeChatbotgoFlowFile(t, filepath.Join(root, "logs", "bot-chatbotgo.log"), "", 0o600)
 
 	if err := os.MkdirAll(filepath.Join(root, "tmp"), 0o700); err != nil {
@@ -196,7 +185,7 @@ func (f *chatbotgoFlowFixture) mcsPolicyDir(unit string) string {
 func (f *chatbotgoFlowFixture) writeMCSPolicies(t *testing.T) {
 	t.Helper()
 
-	for _, unit := range []string{"postgres", "bot", "bot-preflight", "db-transport-preflight", "db-runtime-check", "db-migrate", "db-migrate-preflight"} {
+	for _, unit := range []string{"bot", "bot-preflight"} {
 		dir := f.mcsPolicyDir("chatbotgo-" + unit)
 		writeChatbotgoFlowFile(t, filepath.Join(dir, "50-mcs-level.conf"), "[Container]\nSecurityLabelLevel=s0:c902,c903\n", 0o644)
 
@@ -247,7 +236,7 @@ func (f *chatbotgoFlowFixture) mustDeploy(t *testing.T, env ...string) []string 
 	args := []string{chatbotgoFlowNoBuild}
 
 	if !f.stateDBExists() {
-		args = append(args, "--fresh-install")
+		args = append(args, chatbotgoFlowFreshInstall)
 	}
 
 	return f.mustDeployWith(t, args, env...)
@@ -272,11 +261,11 @@ func (f *chatbotgoFlowFixture) events(t *testing.T) []string {
 	return strings.Split(strings.TrimSpace(readTempTextFile(t, filepath.Join(f.fakeState, "events"))), "\n")
 }
 
-func (f *chatbotgoFlowFixture) stateValue(t *testing.T, key string) string {
+func (f *chatbotgoFlowFixture) stateImage(t *testing.T) string {
 	t.Helper()
 
 	for line := range strings.SplitSeq(readTempTextFile(t, f.stateFile), "\n") {
-		if value, ok := strings.CutPrefix(line, key+"="); ok {
+		if value, ok := strings.CutPrefix(line, "CHATBOTGO_IMAGE="); ok {
 			return value
 		}
 	}
@@ -298,21 +287,6 @@ func (f *chatbotgoFlowFixture) exists(name string) bool {
 	_, err := os.Stat(filepath.Join(f.fakeState, name))
 
 	return err == nil
-}
-
-func (f *chatbotgoFlowFixture) copyDeploySources(t *testing.T) string {
-	t.Helper()
-
-	target := filepath.Join(f.root, "deploy")
-	if err := os.Remove(target); err != nil {
-		t.Fatal(err)
-	}
-
-	if output, err := exec.CommandContext(t.Context(), "cp", "-a", filepath.Join(repoRoot(t), "deploy"), target).CombinedOutput(); err != nil { //nolint:gosec // 저장소 deploy를 테스트 임시 디렉터리로만 복사한다.
-		t.Fatalf("copy deploy sources: %v\n%s", err, output)
-	}
-
-	return filepath.Join(target, "quadlet", "chat-bot-go-kakao")
 }
 
 func (f *chatbotgoFlowFixture) assertNoSecretExposure(t *testing.T, output string) {
@@ -359,7 +333,7 @@ func countChatbotgoFlowEvents(events []string, prefix string) int {
 	return count
 }
 
-func TestChatbotgoRedeployFlowPreflightsBeforeInfrastructureOnFreshHost(t *testing.T) {
+func TestChatbotgoRedeployFlowInitializesStateBeforeFirstWriterStart(t *testing.T) {
 	t.Parallel()
 
 	f := newChatbotgoFlowFixture(t)
@@ -370,38 +344,23 @@ func TestChatbotgoRedeployFlowPreflightsBeforeInfrastructureOnFreshHost(t *testi
 		"quadlet -dryrun",
 		"systemctl mask "+chatbotgoFlowBotService+" deployed=",
 		"systemctl daemon-reload",
-		"systemctl start chatbotgo-db-transport-preflight.service candidate="+image+" deployed="+image,
+		"systemctl start chatbotgo-bot-preflight.service candidate="+image+" deployed="+image,
 		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+image,
-		"podman secret create --replace chatbotgo-postgres-password -",
-		"systemctl start chatbotgo-postgres.service",
-		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
-		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
-		chatbotgoFlowMigrateStart+" candidate="+image+" deployed="+image,
-		"import --fresh-install",
+		chatbotgoFlowStateInit,
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+image,
 	)
 
-	if got := countChatbotgoFlowEvents(events, "systemctl start "+chatbotgoFlowBotService); got != 1 || f.exists("bot-masked") {
-		t.Fatalf("bot started %d times (masked=%v), want once after migration and unmasked:\n%s", got, f.exists("bot-masked"), strings.Join(events, "\n"))
+	if got := countChatbotgoFlowEvents(events, "systemctl start "+chatbotgoFlowBotService); got != 1 || f.exists("bot-masked") || !f.stateDBExists() {
+		t.Fatalf("bot started %d times (masked=%v, state=%v), want once after state initialization:\n%s", got, f.exists("bot-masked"), f.stateDBExists(), strings.Join(events, "\n"))
 	}
 
-	for _, spec := range []string{
-		"chatbotgo-postgres-password:POSTGRES_PASSWORD", "chatbotgo-db-password:CHATBOT_DB_PASSWORD",
-		"chatbotgo-db-migrator-password:CHATBOT_DB_MIGRATOR_PASSWORD", "chatbotgo-postgres-exporter-password:POSTGRES_EXPORTER_PASSWORD",
-	} {
-		name, key, _ := strings.Cut(spec, ":")
-		if got := readTempTextFile(t, filepath.Join(f.fakeState, "secret-"+name)); got != chatbotgoFlowSecrets[key] {
-			t.Fatalf("podman secret %s stdin = %q, want common.env %s", name, got, key)
-		}
-	}
-
-	if got := readTempTextFile(t, filepath.Join(f.fakeState, "secret-chatbotgo-migration-url")); got != chatbotgoFlowMigrationURL {
-		t.Fatalf("migration URL secret stdin = %q, want the validated migrator.env value", got)
+	if _, err := os.Stat(filepath.Join(filepath.Dir(f.stateFile), "state-cutover.pending")); !os.IsNotExist(err) {
+		t.Fatalf("accepted state initialization kept its pending marker: %v", err)
 	}
 }
 
-func TestChatbotgoRedeployFlowStopsWriterBeforeMigrationAndSwitchesImageLast(t *testing.T) {
+func TestChatbotgoRedeployFlowStopsWriterBeforeImageSwitch(t *testing.T) {
 	t.Parallel()
 
 	f := newChatbotgoFlowFixture(t)
@@ -412,35 +371,22 @@ func TestChatbotgoRedeployFlowStopsWriterBeforeMigrationAndSwitchesImageLast(t *
 
 	assertChatbotgoFlowOrder(t, events,
 		"quadlet -dryrun",
-		"podman secret create --replace chatbotgo-migration-url -",
 		"systemctl daemon-reload",
-		"systemctl start chatbotgo-db-transport-preflight.service candidate="+newImage+" deployed="+oldImage,
-		"systemctl start chatbotgo-db-migrate-preflight.service candidate="+newImage+" deployed="+oldImage,
 		"systemctl start chatbotgo-bot-preflight.service candidate="+newImage+" deployed="+oldImage,
 		"systemctl mask --now "+chatbotgoFlowBotService+" deployed="+oldImage,
-		"systemctl start chatbotgo-postgres.service (already active)",
-		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
-		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
-		"systemctl start chatbotgo-db-runtime-check.service candidate="+newImage+" deployed="+oldImage,
-		chatbotgoFlowMigrateStart+" candidate="+newImage+" deployed="+oldImage,
 		"systemctl unmask "+chatbotgoFlowBotService,
 		"systemctl start "+chatbotgoFlowBotService+" image="+newImage,
 	)
 
-	if countChatbotgoFlowEvents(events, "import ") != 0 || countChatbotgoFlowEvents(events, "podman secret inspect --format {{.ID}} chatbotgo-valkey-import-password") != 0 {
-		t.Fatal("완료된 DB를 재배포하면서 이미 이관한 원본 또는 자격에 접근함")
+	if countChatbotgoFlowEvents(events, chatbotgoFlowStateInit) != 0 || countChatbotgoFlowEvents(events, "podman run") != 0 {
+		t.Fatalf("redeploy over an existing state DB initialized state again:\n%s", strings.Join(events, "\n"))
 	}
 
-	if got := countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart); got != 1 {
-		t.Fatalf("migration ran %d times, want exactly once:\n%s", got, strings.Join(events, "\n"))
+	if got := countChatbotgoFlowEvents(events, "systemctl start "+chatbotgoFlowBotService); got != 1 {
+		t.Fatalf("bot started %d times, want once after the writer stop:\n%s", got, strings.Join(events, "\n"))
 	}
 
-	if got := countChatbotgoFlowEvents(events, "systemctl start "+chatbotgoFlowBotService) +
-		countChatbotgoFlowEvents(events, "systemctl restart "+chatbotgoFlowBotService); got != 1 {
-		t.Fatalf("bot started %d times, want once after migration:\n%s", got, strings.Join(events, "\n"))
-	}
-
-	if f.stateValue(t, "CHATBOTGO_IMAGE") != newImage || f.exists("bot-masked") {
+	if f.stateImage(t) != newImage || f.exists("bot-masked") {
 		t.Fatal("successful redeploy must leave the candidate deployed and the bot unmasked")
 	}
 }
@@ -463,66 +409,6 @@ func TestChatbotgoRedeployFlowOwnsCheckedOutLogDirectory(t *testing.T) {
 	}
 }
 
-func TestChatbotgoRedeployFlowRestartsPostgresOnlyWhenConfigDigestChanges(t *testing.T) {
-	t.Parallel()
-
-	f := newChatbotgoFlowFixture(t)
-	image := "FAKE_BOT_ID=" + chatbotgoFlowOldImage
-
-	f.mustDeploy(t, image)
-
-	if events := f.mustDeploy(t, image); !slices.Contains(events, "systemctl start chatbotgo-postgres.service (already active)") ||
-		countChatbotgoFlowEvents(events, "systemctl restart") != 0 {
-		t.Fatalf("unchanged configuration must keep postgres running:\n%s", strings.Join(events, "\n"))
-	}
-
-	f.writeCommonEnv(t, "192.0.2.11")
-	assertChatbotgoFlowOrder(t, f.mustDeploy(t, image),
-		"systemctl mask --now "+chatbotgoFlowBotService+" deployed=sha256:"+chatbotgoFlowOldImage,
-		"systemctl restart chatbotgo-postgres.service",
-		chatbotgoFlowMigrateStart+" candidate=sha256:"+chatbotgoFlowOldImage+" deployed=sha256:"+chatbotgoFlowOldImage,
-	)
-}
-
-func TestChatbotgoRedeployFlowKeepsBotStoppedAfterUnknownMigrationOutcome(t *testing.T) {
-	t.Parallel()
-
-	f := newChatbotgoFlowFixture(t)
-	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
-
-	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_FAIL_UNIT=chatbotgo-db-migrate.service")
-	events := f.events(t)
-
-	if err == nil || !strings.Contains(output, "do not rerun blindly") {
-		t.Fatalf("error = %v, want unknown migration outcome\n%s", err, output)
-	}
-
-	f.assertNoSecretExposure(t, output)
-
-	if countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 1 ||
-		countChatbotgoFlowEvents(events, "systemctl unmask") != 0 ||
-		countChatbotgoFlowEvents(events, "systemctl start "+chatbotgoFlowBotService) != 0 {
-		t.Fatalf("unknown migration outcome must run migration once and leave the bot masked:\n%s", strings.Join(events, "\n"))
-	}
-
-	if !f.exists("bot-masked") || f.stateValue(t, "CHATBOTGO_IMAGE") != "sha256:"+chatbotgoFlowOldImage {
-		t.Fatal("bot must stay masked with the previous deployed image after an unknown migration outcome")
-	}
-
-	events = f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
-
-	assertChatbotgoFlowOrder(t, events,
-		"systemctl daemon-reload",
-		chatbotgoFlowMigrateStart+" candidate=sha256:"+chatbotgoFlowNewImage+" deployed=sha256:"+chatbotgoFlowOldImage,
-		"systemctl unmask "+chatbotgoFlowBotService,
-		"systemctl start "+chatbotgoFlowBotService+" image=sha256:"+chatbotgoFlowNewImage,
-	)
-
-	if f.exists("bot-masked") || f.stateValue(t, "CHATBOTGO_IMAGE") != "sha256:"+chatbotgoFlowNewImage {
-		t.Fatal("recovery redeploy must unmask the bot and deploy the candidate")
-	}
-}
-
 func TestChatbotgoRedeployFlowRestoresPreviousInstallWhenPreflightFails(t *testing.T) {
 	t.Parallel()
 
@@ -539,7 +425,7 @@ func TestChatbotgoRedeployFlowRestoresPreviousInstallWhenPreflightFails(t *testi
 	_, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_FAIL_UNIT=chatbotgo-bot-preflight.service", "IMAGE_QUOTA_DAILY=25")
 	events := f.events(t)
 
-	if err == nil || countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 ||
+	if err == nil || countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, "systemctl unmask") != 0 ||
 		!f.exists("bot-active") {
 		t.Fatalf("preflight failure must fail without stopping the writer (err=%v):\n%s", err, strings.Join(events, "\n"))
 	}
@@ -567,30 +453,6 @@ func TestChatbotgoRedeployFlowRestoresPreviousInstallWhenPreflightFails(t *testi
 	leftovers, err := filepath.Glob(filepath.Join(filepath.Dir(f.stateFile), "*.previous"))
 	if err != nil || len(leftovers) != 0 {
 		t.Fatalf("successful redeploy left previous host files: %v (err=%v)", leftovers, err)
-	}
-}
-
-func TestChatbotgoRedeployFlowStopsBeforeMigrationWhenRuntimeRoleCheckFails(t *testing.T) {
-	t.Parallel()
-
-	f := newChatbotgoFlowFixture(t)
-	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
-
-	output, err := f.deploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_FAIL_EXEC=chatbotgo-postgres-runtime-check.sh")
-	events := f.events(t)
-
-	if err == nil || !strings.Contains(output, "runtime role check failed") {
-		t.Fatalf("error = %v, want runtime role check failure\n%s", err, output)
-	}
-
-	assertChatbotgoFlowOrder(t, events,
-		"podman exec chatbotgo-postgres /docker-entrypoint-initdb.d/01-init-chatbot-roles.sh",
-		"podman exec chatbotgo-postgres /bin/sh /opt/chatbotgo-postgres/chatbotgo-postgres-runtime-check.sh",
-	)
-
-	if countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 || countChatbotgoFlowEvents(events, "systemctl unmask") != 0 ||
-		f.stateValue(t, "CHATBOTGO_IMAGE") != "sha256:"+chatbotgoFlowOldImage {
-		t.Fatalf("runtime role check failure must stop before migration with the previous image deployed:\n%s", strings.Join(events, "\n"))
 	}
 }
 
@@ -627,8 +489,8 @@ func TestChatbotgoRedeployFlowInstallsNothingWhenDryRunFails(t *testing.T) {
 		t.Fatal("running bot's env file changed after a rejected dry-run")
 	}
 
-	if countChatbotgoFlowEvents(events, "systemctl") != 0 || countChatbotgoFlowEvents(events, "podman secret") != 0 {
-		t.Fatalf("rejected dry-run must not touch systemd or podman secrets:\n%s", strings.Join(events, "\n"))
+	if countChatbotgoFlowEvents(events, "systemctl") != 0 {
+		t.Fatalf("rejected dry-run must not touch systemd:\n%s", strings.Join(events, "\n"))
 	}
 
 	f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowNewImage, changedQuota)
@@ -676,29 +538,15 @@ func TestChatbotgoRedeployRejectsConcurrentStateOwner(t *testing.T) {
 func TestChatbotgoRedeployStateCutoverDisposition(t *testing.T) {
 	t.Parallel()
 
-	const (
-		freshInstall   = "--fresh-install"
-		importPostgres = "--import-postgres"
-		pendingFresh   = "pending_fresh"
-		freshReceipt   = "fresh"
-	)
-
-	imported := "imported:" + chatbotgoSourceRunID
-
 	for _, tc := range []stateCutoverCase{
-		{"no-state-without-selection", pendingFresh, "", "ok", false, false, false},
-		{"legacy-as-fresh", "pending_legacy", freshInstall, "ok", false, false, false},
-		{"imported-receipt-with-state", imported, "", "ok", true, true, false},
-		{"fresh-receipt-with-state", freshReceipt, "", "ok", true, true, false},
-		{"completed-as-fresh", freshReceipt, freshInstall, "ok", false, false, false},
-		{"fresh-install", pendingFresh, freshInstall, "ok", false, true, true},
-		{"import-imported-receipt", imported, importPostgres, "ok", false, true, true},
-		{"import-fresh-receipt", freshReceipt, importPostgres, "ok", false, true, true},
-		{"import-before-receipt", pendingFresh, importPostgres, "ok", false, false, false},
-		{"command-without-state", pendingFresh, freshInstall, "missing-receipt", false, false, true},
-		{"failed-import", imported, importPostgres, "failed", false, false, true},
-		{"unknown-commit", pendingFresh, freshInstall, "unknown", false, false, true},
-		{"writer-returned-after-import", imported, importPostgres, "writer-returned", false, false, true},
+		{name: "no-state-without-selection", masked: true},
+		{name: "existing-state-without-selection", state: true, start: true},
+		{name: "fresh-install", fresh: true, start: true, attempted: true},
+		{name: "fresh-install-over-existing-state", fresh: true, state: true},
+		{name: "command-without-state", fresh: true, result: "missing-db", attempted: true, masked: true},
+		{name: "failed-init", fresh: true, result: "failed", attempted: true, masked: true},
+		{name: "unknown-commit", fresh: true, result: "unknown", attempted: true, masked: true},
+		{name: "writer-returned-after-init", fresh: true, result: "writer-returned", attempted: true, masked: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -708,8 +556,8 @@ func TestChatbotgoRedeployStateCutoverDisposition(t *testing.T) {
 }
 
 type stateCutoverCase struct {
-	name, receipt, arg, result string
-	state, start, attempted    bool
+	name, result                           string
+	fresh, state, start, attempted, masked bool
 }
 
 func runStateCutoverCase(t *testing.T, tc stateCutoverCase) {
@@ -718,27 +566,27 @@ func runStateCutoverCase(t *testing.T, tc stateCutoverCase) {
 	f := newChatbotgoFlowFixture(t)
 	args := []string{chatbotgoFlowNoBuild}
 
-	if tc.arg != "" {
-		args = append(args, tc.arg)
+	if tc.fresh {
+		args = append(args, chatbotgoFlowFreshInstall)
 	}
 
 	if tc.state {
 		writeChatbotgoFlowFile(t, f.stateDBPath(), "", 0o600)
 	}
 
-	env := []string{"FAKE_BOT_ID=" + chatbotgoFlowNewImage, "FAKE_INITIAL_RECEIPT=" + tc.receipt, "FAKE_IMPORT_RESULT=" + tc.result}
+	env := []string{"FAKE_BOT_ID=" + chatbotgoFlowNewImage, "FAKE_INIT_RESULT=" + tc.result}
 	out, err := f.deployWith(t, args, env...)
 	f.assertNoSecretExposure(t, out)
 
 	events := f.events(t)
-	if (err == nil) != tc.start || f.exists("bot-active") != tc.start || f.exists("bot-masked") == tc.start ||
-		(countChatbotgoFlowEvents(events, "import ") == 1) != tc.attempted {
+	if (err == nil) != tc.start || f.exists("bot-active") != tc.start || f.exists("bot-masked") != tc.masked ||
+		(countChatbotgoFlowEvents(events, chatbotgoFlowStateInit) == 1) != tc.attempted {
 		t.Fatalf("상태 초기화 또는 writer 기동 결과 불일치: %v\n%s\n%s", err, out, strings.Join(events, "\n"))
 	}
 
 	if !tc.start && tc.attempted {
-		if _, retryErr := f.deployWith(t, args, env...); retryErr == nil || countChatbotgoFlowEvents(f.events(t), chatbotgoFlowMigrateStart) != 0 {
-			t.Fatal("미해결 상태 초기화 뒤 migration을 재시도함")
+		if _, retryErr := f.deployWith(t, args, env...); retryErr == nil || countChatbotgoFlowEvents(f.events(t), "systemctl") != 0 {
+			t.Fatal("미해결 상태 초기화 뒤 배포를 다시 진행함")
 		}
 	}
 
@@ -746,6 +594,32 @@ func runStateCutoverCase(t *testing.T, tc stateCutoverCase) {
 		if _, statErr := os.Stat(filepath.Join(filepath.Dir(f.stateFile), "state-cutover.pending")); !os.IsNotExist(statErr) {
 			t.Fatalf("초기화를 시작하지 않은 실패가 미해결 표식을 남김: %v", statErr)
 		}
+	}
+}
+
+func TestChatbotgoRedeployRefusesFreshInstallOverDeployedState(t *testing.T) {
+	t.Parallel()
+
+	for _, image := range []string{chatbotgoFlowOldImage, chatbotgoFlowNewImage} {
+		t.Run(image[:4], func(t *testing.T) {
+			t.Parallel()
+
+			f := newChatbotgoFlowFixture(t)
+			f.mustDeploy(t, "FAKE_BOT_ID="+chatbotgoFlowOldImage)
+
+			stateBefore := readTempTextFile(t, f.stateFile)
+			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowFreshInstall}, "FAKE_BOT_ID="+image)
+			events := f.events(t)
+
+			if err == nil || !strings.Contains(output, "기존 설치에는 신규 상태를 승인할 수 없습니다") || !f.exists("bot-active") ||
+				countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, chatbotgoFlowStateInit) != 0 {
+				t.Fatalf("fresh install over a deployed state was not refused before the writer stop: %v\n%s\n%s", err, output, strings.Join(events, "\n"))
+			}
+
+			if readTempTextFile(t, f.stateFile) != stateBefore {
+				t.Fatal("refused fresh install changed the deployed state")
+			}
+		})
 	}
 }
 
@@ -766,7 +640,7 @@ func TestChatbotgoRedeployWithoutStateDBKeepsRunningWriter(t *testing.T) {
 	events := f.events(t)
 
 	if err == nil || !strings.Contains(output, "SQLite 상태 DB") || !f.exists("bot-active") || f.exists("bot-masked") ||
-		countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, chatbotgoFlowMigrateStart) != 0 {
+		countChatbotgoFlowEvents(events, "systemctl mask") != 0 || countChatbotgoFlowEvents(events, "systemctl unmask") != 0 {
 		t.Fatalf("missing state DB stopped or replaced the running writer: %v\n%s\n%s", err, output, strings.Join(events, "\n"))
 	}
 

@@ -94,7 +94,6 @@ main() {
   fi
 
   build_binary "bot" "./cmd/bot" "require-pgo"
-  build_binary "db-migrate" "./cmd/db-migrate"
   build_binary "healthcheck" "./cmd/healthcheck"
 
   log_step "build completed successfully"

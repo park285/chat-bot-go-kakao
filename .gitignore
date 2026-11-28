@@ -67,6 +67,3 @@ docs/hololive-admin-dashboard-go-migration.tar.gz
 .agents/
 .worktrees/
 vendor/
-
-# db-migrate build artifact (루트 빌드 산출물)
-/db-migrate

@@ -40,12 +40,11 @@ type noopMessageAdmitter struct{}
 func (noopMessageAdmitter) AdmitMessage(context.Context, *webhook.Message, []byte) error { return nil }
 
 const (
-	testRoomID                 = "room-1"
-	testMemorySummary          = "summary"
-	testMemoryBody             = "body"
-	testSafeTitle              = "safe"
-	testViewerUserID           = "viewer-1"
-	testUnavailablePostgresURL = "postgres://127.0.0.1:1/stub?sslmode=disable"
+	testRoomID        = "room-1"
+	testMemorySummary = "summary"
+	testMemoryBody    = "body"
+	testSafeTitle     = "safe"
+	testViewerUserID  = "viewer-1"
 )
 
 const testMessagesYAML = `

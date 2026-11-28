@@ -84,7 +84,7 @@ Claim ID는 `room_id`, target user ID, return message ID의 canonical 조합을 
 
 마이그레이션 `0037_mention_inbox_source_context.sql`은 `mention_inbox_items`에 원문 `source_thread_scope`와 `source_thread_id`를 추가합니다. scope `0`은 unknown, `1`은 일반 메시지, `2` 이상은 thread이며, thread scope만 canonical positive `source_thread_id`를 가질 수 있습니다. 기존 row는 scope `0`으로 남고 자동 backfill하거나 일반 메시지로 추정하지 않습니다.
 
-서비스 시작 전 `cmd/db-migrate`로 migration을 적용해야 하며, schema verifier는 두 테이블의 필수 컬럼·제약·partial index, source-context 조합과 `failed/permanent_failure` terminal 계약을 검사합니다.
+SQLite 상태 DB의 migration은 bot이 기동할 때 적용됩니다. 두 테이블의 필수 컬럼·제약·partial index, source-context 조합과 `failed/permanent_failure` terminal 계약은 상태 DB 스키마가 정합니다.
 
 운영 rollout에서는 disabled room/user 목록을 먼저 검토하고, `/k/` provider를 먼저 게시·검증한 뒤 migration과 schema-aware ChatBotGo consumer를 배포합니다. 그 후 승인된 실기기 smoke에서 일반 메시지는 main chat 위치로, thread root와 child는 각각 의도한 thread 위치로 이동하는지 확인합니다. global, room 또는 user를 끄면 해당 범위의 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.
 

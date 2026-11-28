@@ -134,7 +134,6 @@ type AIUsageConfig struct {
 
 type DatabaseConfig struct {
 	StateDBPath string
-	DatabaseURL string
 }
 
 type ValkeyConfig struct {

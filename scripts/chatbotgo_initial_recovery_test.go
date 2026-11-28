@@ -45,7 +45,7 @@ func TestChatbotgoInitialInstallationRequiresConfirmedAbsence(t *testing.T) {
 				writeChatbotgoFlowFile(t, filepath.Join(f.root, "fake-bin", "systemctl"), systemctl, 0o700)
 			}
 
-			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowInfraOnly}, append([]string{"FAKE_BOT_ID=" + chatbotgoFlowNewImage}, extras...)...)
+			output, err := f.deployWith(t, []string{chatbotgoFlowNoBuild, chatbotgoFlowFreshInstall}, append([]string{"FAKE_BOT_ID=" + chatbotgoFlowNewImage}, extras...)...)
 			if err == nil {
 				t.Fatalf("unconfirmed absence was classified as an initial installation:\n%s", output)
 			}
@@ -82,13 +82,13 @@ func TestChatbotgoInitialInstallationResumesRecordedPreparation(t *testing.T) {
 	}
 }
 
-func TestChatbotgoInitialInstallationResumesAfterRuntimeCheckFailure(t *testing.T) {
+func TestChatbotgoInitialInstallationResumesAfterPreflightFailure(t *testing.T) {
 	f := newChatbotgoFlowFixture(t)
-	args := []string{chatbotgoFlowNoBuild, "--fresh-install"}
+	args := []string{chatbotgoFlowNoBuild, chatbotgoFlowFreshInstall}
 
-	output, err := f.deployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_FAIL_UNIT=chatbotgo-db-runtime-check.service")
-	if err == nil || f.exists("bot-active") {
-		t.Fatalf("runtime check failure continued the first installation: %v\n%s", err, output)
+	output, err := f.deployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage, "FAKE_FAIL_UNIT=chatbotgo-bot-preflight.service")
+	if err == nil || f.exists("bot-active") || f.stateDBExists() || countChatbotgoFlowEvents(f.events(t), chatbotgoFlowStateInit) != 0 {
+		t.Fatalf("preflight failure continued the first installation: %v\n%s", err, output)
 	}
 
 	f.mustDeployWith(t, args, "FAKE_BOT_ID="+chatbotgoFlowNewImage)
