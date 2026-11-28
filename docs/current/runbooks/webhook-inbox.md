@@ -156,7 +156,7 @@ Use application metrics rather than dumping payloads:
 
 Counter limitation: the decode-failure dead transition commits in the state database before the result reaches the consumer. If the commit outcome is unknown (`sqlitedb.ErrCommit`), the row is dead in the database while `chat_bot_worker_inbox_dead_total{reason="decode_failure"}` misses that increment. Reconcile against `SELECT count(*) FROM iris_webhook_inbox WHERE scope = 'chatbotgo' AND status = 'manual_review'` when the counter and `chat_bot_worker_inbox_dead_rows` disagree.
 
-For database diagnosis, inspect only identifiers, status, timestamps, and attempt counts. Do not print the `payload` column into shared logs. Open the state database read-only on the host with `sudo sqlite3 -readonly /var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`; this needs the `sqlite3` CLI on the host and never takes the writer. Time columns are Unix milliseconds.
+For database diagnosis, inspect only identifiers, status, timestamps, and attempt counts. Do not print the `payload` column into shared logs. Open the state database read-only on the host with `sudo sqlite3 -readonly /var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`; the read-only connection never takes the writer. Check `sqlite3 --version` first: the CLI must contain the WAL-reset fix, which means 3.51.3 or later or the 3.50.7 and 3.44.6 backports. Without the fix, two connections that write or checkpoint the same WAL database at the same instant can corrupt it ([WAL-reset bug](https://sqlite.org/wal.html)), so never open the live file with an older CLI. Installing or upgrading a CLI on the host is a host change that needs approval. Time columns are Unix milliseconds.
 
 ```sql
 SELECT status, COUNT(*)
