@@ -2,7 +2,7 @@
 
 **결과:** 같은 실행 파티션의 두 메시지에 대해 네 불변식이 모두 통과했다. 네 불변식은 영속 수락, 메타데이터, HTTP 응답, 처리권 단일성이다. DB 수락 시각이 역행해도, 먼저 수락한 행이 `processing`이면 후속 행은 처리권을 얻지 못한다.
 
-동기화 커밋: c7d6393b55bba5239ec3d80a8a1d8a3b922c029a
+동기화 커밋: 42a807fe6586121c42ab60b8387d2a0ac64d7840
 
 검사 대상은 두 가지다. 하나는 `shared-go/sqlite` `v1.0.3`의 `sqlitedb` 단일 writer와 `sqlitestore` inbox SQL이고, 다른 하나는 `iris-client-go/v6` `v6.1.0`이다. 실행 파티션은 `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 정의한다.
 
