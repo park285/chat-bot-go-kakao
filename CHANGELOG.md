@@ -5,6 +5,7 @@
 이 문서는 `미출시`와 최근 세 버전 구간(그 사이의 tag 없는 준비 구간은 세지 않음)만 유지하며, 이전 기록은 이 파일의 Git 이력과 tag에서 확인합니다.
 
 ## 미출시
+- **Valkey 9.2.1 시험 이미지:** pre-push gate와 verify 드라이버가 쓰는 Valkey 이미지를 `valkey:9.2.1-alpine3.24`(`3ad5a213…`)로 올렸습니다. 운영 ChatBotGo는 hololive `valkey-cache`에 접속하므로 자체 Valkey 배포는 없습니다.
 
 ## r1.0.16 - 2026-11-28
 
