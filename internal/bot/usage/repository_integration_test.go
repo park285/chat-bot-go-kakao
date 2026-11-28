@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -268,15 +269,33 @@ func TestRepositoryThreadBindingConflictRollsBackOutboxAndUsageIntegration(t *te
 }
 
 func TestDailyUsageQueryCanUseCoveringIndexIntegration(t *testing.T) {
-	db := newUsageTestDB(t)
+	plan := explainUsageQuery(t, newUsageTestDB(t), getSQL, "user-1", "2026-07-18")
 
-	rows, err := db.Reader().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+getSQL, "user-1", "2026-07-18")
+	if !slices.ContainsFunc(plan, func(detail string) bool {
+		return strings.Contains(detail, "COVERING INDEX idx_ai_usage_ledger_user_date")
+	}) {
+		t.Fatalf("daily usage plan = %q, want covering index", plan)
+	}
+}
+
+func TestCancelSessionRepliesSearchesActiveSessionIndexIntegration(t *testing.T) {
+	plan := explainUsageQuery(t, newUsageTestDB(t), cancelSessionRepliesSQL, "session-1", int64(0))
+
+	if !slices.Contains(plan, "SEARCH question_reply_outbox USING INDEX idx_question_reply_outbox_active_session (active_session_id=?)") {
+		t.Fatalf("cancel session replies plan = %q, want active session index search", plan)
+	}
+}
+
+func explainUsageQuery(t *testing.T, db *statedb.DB, query string, args ...any) []string {
+	t.Helper()
+
+	rows, err := db.Reader().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
 	if err != nil {
-		t.Fatalf("EXPLAIN daily usage: %v", err)
+		t.Fatalf("EXPLAIN usage query: %v", err)
 	}
 	defer rows.Close()
 
-	var plan strings.Builder
+	var plan []string
 
 	for rows.Next() {
 		var (
@@ -288,16 +307,14 @@ func TestDailyUsageQueryCanUseCoveringIndexIntegration(t *testing.T) {
 			t.Fatalf("scan EXPLAIN: %v", err)
 		}
 
-		plan.WriteString(detail)
+		plan = append(plan, detail)
 	}
 
 	if err := rows.Err(); err != nil {
 		t.Fatalf("read EXPLAIN: %v", err)
 	}
 
-	if !strings.Contains(plan.String(), "COVERING INDEX idx_ai_usage_ledger_user_date") {
-		t.Fatalf("daily usage plan = %q, want covering index", plan.String())
-	}
+	return plan
 }
 
 func TestRepositoryPreservesReplyFormatAcrossRestaging(t *testing.T) {

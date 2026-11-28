@@ -18,4 +18,5 @@ SET state = 'canceled',
     delivered_at = NULL,
     terminal_at = coalesce(terminal_at, ?2)
 WHERE active_session_id = ?1
+  AND active_session_id <> ''
   AND state IN ('staged', 'delivered', 'blocked', 'canceled')
