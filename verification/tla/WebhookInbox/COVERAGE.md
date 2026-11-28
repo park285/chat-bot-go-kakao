@@ -4,7 +4,7 @@
 
 동기화 커밋: c7d6393b55bba5239ec3d80a8a1d8a3b922c029a
 
-검사 대상은 두 가지다. 하나는 `shared-go/sqlite` `v1.0.2`의 `sqlitedb` 단일 writer와 `sqlitestore` inbox SQL이고, 다른 하나는 `iris-client-go/v6` `v6.1.0`이다. 실행 파티션은 `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 정의한다.
+검사 대상은 두 가지다. 하나는 `shared-go/sqlite` `v1.0.3`의 `sqlitedb` 단일 writer와 `sqlitestore` inbox SQL이고, 다른 하나는 `iris-client-go/v6` `v6.1.0`이다. 실행 파티션은 `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 정의한다.
 
 상태 DB는 `internal/storage/statedb/migrations/0001_baseline.sql`의 `iris_webhook_inbox`(`id INTEGER PRIMARY KEY AUTOINCREMENT`, `UNIQUE (scope, message_id)`)와 `chatbot_webhook_inbox_metadata`를 쓴다. 쓰기는 모두 `sqlitedb`의 단일 writer 연결에서 `BEGIN IMMEDIATE` 트랜잭션으로 실행된다. 그래서 수락 트랜잭션이 열려 있는 동안에는 다른 수락, claim, 성공 정산이 실행되지 않는다. 모델은 이를 `HoldingWriter = {}` 가드로 나타낸다. 마이그레이션 러너와 nonce 구현은 이 모델로 검증하지 않았다.
 
