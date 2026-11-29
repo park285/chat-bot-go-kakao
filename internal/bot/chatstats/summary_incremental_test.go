@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,30 +15,51 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
 )
 
-type incrementalSummaryAnalytics struct {
+type irisOrderedSummaryAnalytics struct {
 	orderingSummaryAnalytics
 
+	messages []iris.RecentMessage
 	requests []iris.QueryRecentMessagesRequest
 }
 
-func (a *incrementalSummaryAnalytics) QueryRecentMessages(_ context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error) {
-	a.requests = append(a.requests, req)
+func newIrisOrderedSummaryAnalytics(lastID int64, trigger string) *irisOrderedSummaryAnalytics {
+	now := time.Now().Unix()
+	messages := make([]iris.RecentMessage, 0, lastID+1)
 
-	start := int64(511)
-
-	if req.AfterID != nil {
-		start = *req.AfterID + 1
+	for id := int64(1); id <= lastID; id++ {
+		messages = append(messages, iris.RecentMessage{SequenceID: id, UserID: 7, Message: "대화", CreatedAt: now})
 	}
 
-	messages := make([]iris.RecentMessage, 0, req.Limit)
-	for id := start; id <= 1510 && len(messages) < req.Limit; id++ {
-		messages = append(messages, iris.RecentMessage{SequenceID: id, UserID: 7, Message: "대화", CreatedAt: time.Now().Unix()})
-	}
+	messages = append(messages, iris.RecentMessage{SequenceID: lastID + 1, UserID: 7, Message: trigger, CreatedAt: now})
 
-	return &iris.RecentMessagesResponse{Messages: messages}, nil
+	return &irisOrderedSummaryAnalytics{messages: messages}
 }
 
-func TestIncrementalSummaryKeepsFirstFullPageAndContinuesWithoutGaps(t *testing.T) {
+func (a *irisOrderedSummaryAnalytics) QueryRecentMessages(_ context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error) {
+	a.requests = append(a.requests, req)
+
+	page := make([]iris.RecentMessage, 0, req.Limit)
+
+	if req.AfterID != nil {
+		for _, msg := range a.messages {
+			if msg.SequenceID > *req.AfterID && len(page) < req.Limit {
+				page = append(page, msg)
+			}
+		}
+
+		return &iris.RecentMessagesResponse{Messages: page}, nil
+	}
+
+	for _, msg := range slices.Backward(a.messages) {
+		if len(page) < req.Limit {
+			page = append(page, msg)
+		}
+	}
+
+	return &iris.RecentMessagesResponse{Messages: page}, nil
+}
+
+func TestSummaryAfterCursorUsesNewestMessagesWhenBacklogExceedsPage(t *testing.T) {
 	t.Parallel()
 
 	meta := &types.MessageContext{RoomID: "1", UserID: "7"}
@@ -45,25 +67,44 @@ func TestIncrementalSummaryKeepsFirstFullPageAndContinuesWithoutGaps(t *testing.
 	cursors := newFakeCursorStore()
 	require.NoError(t, cursors.Store(t.Context(), scope, 10))
 
-	analytics := &incrementalSummaryAnalytics{}
+	analytics := newIrisOrderedSummaryAnalytics(1510, "!요약")
 	controller := Controller{Deps: Deps{Logger: slog.New(slog.DiscardHandler), Analytics: analytics, Cursors: cursors}}
 
 	first, rebase, err := controller.loadChatSummaryMessages(t.Context(), meta, 1, scope)
 	require.NoError(t, err)
 	require.False(t, rebase)
-	require.Len(t, first, 1000)
-	require.Equal(t, int64(11), first[0].SequenceID)
-	require.Equal(t, int64(1010), first[len(first)-1].SequenceID)
-	require.Len(t, analytics.requests, 1, "full incremental page must not be replaced by latest page")
+	require.Len(t, first, 999)
+	require.Equal(t, int64(512), first[0].SequenceID)
+	require.Equal(t, int64(1510), first[len(first)-1].SequenceID)
 
 	require.NoError(t, cursors.Store(t.Context(), scope, maxChatSummaryMessageID(first)))
 
 	second, rebase, err := controller.loadChatSummaryMessages(t.Context(), meta, 1, scope)
 	require.NoError(t, err)
 	require.False(t, rebase)
-	require.Len(t, second, 500)
-	require.Equal(t, int64(1011), second[0].SequenceID)
-	require.Equal(t, int64(1510), second[len(second)-1].SequenceID)
+	require.Empty(t, second)
+}
+
+func TestSummaryAfterCursorKeepsOnlyMessagesNewerThanCursor(t *testing.T) {
+	t.Parallel()
+
+	meta := &types.MessageContext{RoomID: "1", UserID: "7"}
+	scope := ScopeFromMeta(meta)
+	cursors := newFakeCursorStore()
+	require.NoError(t, cursors.Store(t.Context(), scope, 1400))
+
+	controller := Controller{Deps: Deps{
+		Logger:    slog.New(slog.DiscardHandler),
+		Analytics: newIrisOrderedSummaryAnalytics(1510, "!요약"),
+		Cursors:   cursors,
+	}}
+
+	messages, rebase, err := controller.loadChatSummaryMessages(t.Context(), meta, 1, scope)
+	require.NoError(t, err)
+	require.False(t, rebase)
+	require.Len(t, messages, 110)
+	require.Equal(t, int64(1401), messages[0].SequenceID)
+	require.Equal(t, int64(1510), messages[len(messages)-1].SequenceID)
 }
 
 type fixedSummaryAnalytics struct {

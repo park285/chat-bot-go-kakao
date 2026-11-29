@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **`!요약` 최신 대화 우선:** 이전 요약 이후 새 메시지가 1,000건을 넘으면 cursor 바로 뒤의 오래된 1,000건을 요약했습니다. Iris `/query/recent-messages`는 `afterId`를 주면 오래된 순으로 반환하기 때문입니다. 이제 `afterId` 없이 최신 1,000건을 한 번 조회하고 cursor 이후 메시지만 남기므로, 항상 가장 최근 대화를 요약합니다. 그보다 오래된 미요약 메시지는 건너뜁니다. 소스 DB가 재생성되어 최신 메시지 ID가 cursor보다 작으면 같은 조회 결과로 cursor를 다시 맞추며, 이를 위한 추가 조회는 없어졌습니다.
 - **Valkey 9.2.1 시험 이미지:** pre-push gate와 verify 드라이버가 쓰는 Valkey 이미지를 `valkey:9.2.1-alpine3.24`(`3ad5a213…`)로 올렸습니다. 운영 ChatBotGo는 hololive-seoul의 플랫폼 Valkey `valkey-ha-chatbotgo`(`100.100.1.8:16380`)에 접속하며, 이 저장소의 Valkey 배포는 없습니다. 그 컨테이너는 2026-11-29에 같은 9.2.1 image로 교체했습니다.
 
 ## r1.0.17 - 2026-11-29
