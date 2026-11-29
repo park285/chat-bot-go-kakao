@@ -9,7 +9,7 @@ func TestChatSummaryRecentMessagesRequestBoundsHistoryWindow(t *testing.T) {
 	t.Parallel()
 
 	before := time.Now().Unix()
-	req := buildChatSummaryRecentMessagesRequest(1, Scope{}, chatSummaryPageCursor{}, 10)
+	req := buildChatSummaryRecentMessagesRequest(1, Scope{}, 10)
 	after := time.Now().Unix()
 
 	if req.SinceCreatedAt == nil || req.UntilCreatedAt == nil {

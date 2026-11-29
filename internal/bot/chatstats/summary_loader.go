@@ -18,45 +18,40 @@ import (
 
 const chatSummaryMaxLookback = 7 * 24 * time.Hour
 
-type chatSummaryPageMode int
-
-const (
-	chatSummaryPageModeLatest chatSummaryPageMode = iota
-	chatSummaryPageModeAfter
-)
-
-type chatSummaryPageCursor struct {
-	mode chatSummaryPageMode
-	id   int64
-}
-
 type chatSummaryMessageCollector struct {
 	messages        []iris.RecentMessage
+	afterID         int64
 	triggerID       int64
 	progressMessage string
 }
 
 func (c Controller) loadChatSummaryMessages(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope) ([]iris.RecentMessage, bool, error) {
-	pageCursor := c.initialChatSummaryPageCursor(ctx, scope)
-	rebaseCursor := false
+	afterID := c.loadChatSummaryCursor(ctx, scope)
 
-	if pageCursor.mode == chatSummaryPageModeAfter {
-		messages, done, rebase, err := c.tryIncrementalFetch(ctx, meta, roomID, scope, pageCursor)
-		if err != nil {
-			return nil, false, fmt.Errorf("try incremental fetch: %w", err)
-		} else if done {
-			return messages, false, nil
-		}
-
-		rebaseCursor = rebase
-	}
-
-	messages, err := c.fetchSinglePage(ctx, meta, roomID, scope, chatSummaryPageCursor{})
+	resp, err := c.Deps.Analytics.QueryRecentMessages(ctx, buildChatSummaryRecentMessagesRequest(roomID, scope, chatSummaryPageLimit))
 	if err != nil {
 		return nil, false, fmt.Errorf("load latest chat summary messages: %w", err)
 	}
 
-	return filterChatSummaryRecency(messages, time.Now().Add(-chatSummaryMaxLookback).Unix()), rebaseCursor, nil
+	if !hasChatSummaryMessages(resp) {
+		return nil, false, nil
+	}
+
+	rebaseCursor := afterID > 0 && maxChatSummaryMessageID(resp.Messages) < afterID
+	if rebaseCursor {
+		afterID = 0
+	}
+
+	collector := &chatSummaryMessageCollector{
+		afterID:         afterID,
+		triggerID:       parseOptionalSummaryInt64(meta.ChatLogID),
+		progressMessage: c.Deps.Messages.Get(chatSummaryProgressMessageKey),
+	}
+	collector.add(resp.Messages)
+
+	sortChatSummaryMessages(collector.messages)
+
+	return filterChatSummaryRecency(collector.messages, time.Now().Add(-chatSummaryMaxLookback).Unix()), rebaseCursor, nil
 }
 
 func filterChatSummaryRecency(messages []iris.RecentMessage, minCreatedAt int64) []iris.RecentMessage {
@@ -71,45 +66,7 @@ func filterChatSummaryRecency(messages []iris.RecentMessage, minCreatedAt int64)
 	return kept
 }
 
-func (c Controller) tryIncrementalFetch(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, bool, bool, error) {
-	messages, err := c.fetchSinglePage(ctx, meta, roomID, scope, pageCursor)
-	if err != nil {
-		return nil, false, false, fmt.Errorf("load chat summary messages after cursor: %w", err)
-	}
-
-	if len(messages) > 0 {
-		return messages, true, false, nil
-	}
-
-	fallback, err := c.shouldFallbackChatSummaryCursorToLatest(ctx, roomID, scope, pageCursor.id)
-	if err != nil {
-		return nil, false, false, fmt.Errorf("check chat summary cursor fallback: %w", err)
-	}
-
-	return nil, !fallback, fallback, nil
-}
-
-func (c Controller) fetchSinglePage(ctx context.Context, meta *types.MessageContext, roomID int64, scope Scope, pageCursor chatSummaryPageCursor) ([]iris.RecentMessage, error) {
-	recentReq := buildChatSummaryRecentMessagesRequest(roomID, scope, pageCursor, chatSummaryPageLimit)
-
-	resp, err := c.Deps.Analytics.QueryRecentMessages(ctx, recentReq)
-	if err != nil {
-		return nil, fmt.Errorf("query recent messages: %w", err)
-	}
-
-	if !hasChatSummaryMessages(resp) {
-		return nil, nil
-	}
-
-	collector := newChatSummaryMessageCollector(parseOptionalSummaryInt64(meta.ChatLogID), c.Deps.Messages.Get(chatSummaryProgressMessageKey))
-	collector.add(resp.Messages)
-
-	sortChatSummaryMessages(collector.messages)
-
-	return collector.messages, nil
-}
-
-func (c Controller) initialChatSummaryPageCursor(ctx context.Context, scope Scope) chatSummaryPageCursor {
+func (c Controller) loadChatSummaryCursor(ctx context.Context, scope Scope) int64 {
 	storedCursor, ok, err := c.Deps.Cursors.Load(ctx, scope)
 	if err != nil {
 		c.Deps.Logger.Warn(
@@ -120,48 +77,23 @@ func (c Controller) initialChatSummaryPageCursor(ctx context.Context, scope Scop
 			slog.String("thread_id", scope.ThreadID),
 		)
 
-		return chatSummaryPageCursor{}
+		return 0
 	}
 
 	if !ok || storedCursor <= 0 {
-		return chatSummaryPageCursor{}
+		return 0
 	}
 
-	return chatSummaryPageCursor{mode: chatSummaryPageModeAfter, id: storedCursor}
-}
-
-func (c Controller) shouldFallbackChatSummaryCursorToLatest(ctx context.Context, roomID int64, scope Scope, storedCursor int64) (bool, error) {
-	if storedCursor <= 0 {
-		return false, nil
-	}
-
-	recentReq := buildChatSummaryRecentMessagesRequest(roomID, scope, chatSummaryPageCursor{}, 1)
-
-	resp, err := c.Deps.Analytics.QueryRecentMessages(ctx, recentReq)
-	if err != nil {
-		return false, fmt.Errorf("query latest chat summary message: %w", err)
-	}
-
-	if !hasChatSummaryMessages(resp) {
-		return false, nil
-	}
-
-	latestID := maxChatSummaryMessageID(resp.Messages)
-
-	return latestID > 0 && latestID < storedCursor, nil
+	return storedCursor
 }
 
 func hasChatSummaryMessages(resp *iris.RecentMessagesResponse) bool {
 	return resp != nil && len(resp.Messages) > 0
 }
 
-func newChatSummaryMessageCollector(triggerID int64, progressMessage string) *chatSummaryMessageCollector {
-	return &chatSummaryMessageCollector{triggerID: triggerID, progressMessage: progressMessage}
-}
-
 func (col *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 	for _, msg := range messages {
-		if col.triggerID > 0 && msg.SequenceID == col.triggerID {
+		if msg.SequenceID <= col.afterID || (col.triggerID > 0 && msg.SequenceID == col.triggerID) {
 			continue
 		}
 
@@ -173,7 +105,7 @@ func (col *chatSummaryMessageCollector) add(messages []iris.RecentMessage) {
 	}
 }
 
-func buildChatSummaryRecentMessagesRequest(roomID int64, scope Scope, cursor chatSummaryPageCursor, limit int) iris.QueryRecentMessagesRequest {
+func buildChatSummaryRecentMessagesRequest(roomID int64, scope Scope, limit int) iris.QueryRecentMessagesRequest {
 	untilCreatedAt := time.Now().Unix()
 	sinceCreatedAt := time.Unix(untilCreatedAt, 0).Add(-chatSummaryMaxLookback).Unix()
 	req := iris.QueryRecentMessagesRequest{
@@ -181,12 +113,6 @@ func buildChatSummaryRecentMessagesRequest(roomID int64, scope Scope, cursor cha
 		Limit:          limit,
 		SinceCreatedAt: &sinceCreatedAt,
 		UntilCreatedAt: &untilCreatedAt,
-	}
-
-	if cursor.mode == chatSummaryPageModeAfter {
-		afterID := cursor.id
-
-		req.AfterID = &afterID
 	}
 
 	if scope.ThreadID == "" {

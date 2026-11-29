@@ -19,21 +19,16 @@ type regressedSummaryAnalytics struct {
 func (a *regressedSummaryAnalytics) QueryRecentMessages(_ context.Context, req iris.QueryRecentMessagesRequest) (*iris.RecentMessagesResponse, error) {
 	a.requests = append(a.requests, req)
 
-	switch len(a.requests) {
-	case 1:
-		return &iris.RecentMessagesResponse{}, nil
-	case 2, 3:
-		return &iris.RecentMessagesResponse{Messages: []iris.RecentMessage{{
-			SequenceID: 90,
-			UserID:     7,
-			Message:    "새 소스 세대의 대화",
-			CreatedAt:  time.Now().Unix(),
-		}}}, nil
-	default:
+	if len(a.requests) > 1 {
 		a.t.Fatalf("unexpected recent messages request %d", len(a.requests))
-
-		return &iris.RecentMessagesResponse{}, nil
 	}
+
+	return &iris.RecentMessagesResponse{Messages: []iris.RecentMessage{{
+		SequenceID: 90,
+		UserID:     7,
+		Message:    "새 소스 세대의 대화",
+		CreatedAt:  time.Now().Unix(),
+	}}}, nil
 }
 
 func (*regressedSummaryAnalytics) QueryMemberStats(context.Context, iris.QueryMemberStatsRequest) (*iris.StatsResponse, error) {
@@ -82,15 +77,11 @@ func TestRunChatSummaryRebasesRegressedSourceCursorAfterFinalReply(t *testing.T)
 		t.Fatalf("load rebased cursor got=%d ok=%v err=%v, want 90/true/nil", got, ok, err)
 	}
 
-	if len(analytics.requests) != 3 {
-		t.Fatalf("recent messages requests = %d, want 3", len(analytics.requests))
+	if len(analytics.requests) != 1 {
+		t.Fatalf("recent messages requests = %d, want 1", len(analytics.requests))
 	}
 
-	if afterID := analytics.requests[0].AfterID; afterID == nil || *afterID != 100 {
-		t.Fatalf("first request AfterID = %v, want 100", afterID)
-	}
-
-	if analytics.requests[2].AfterID != nil {
-		t.Fatalf("latest fallback AfterID = %v, want nil", analytics.requests[2].AfterID)
+	if analytics.requests[0].AfterID != nil {
+		t.Fatalf("latest request AfterID = %v, want nil", analytics.requests[0].AfterID)
 	}
 }
