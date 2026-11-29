@@ -6,7 +6,7 @@
 
 ## 미출시
 
-- **Valkey 9.2.1 시험 이미지:** pre-push gate와 verify 드라이버가 쓰는 Valkey 이미지를 `valkey:9.2.1-alpine3.24`(`3ad5a213…`)로 올렸습니다. 운영 ChatBotGo는 hololive `valkey-cache`에 접속하므로 자체 Valkey 배포는 없습니다.
+- **Valkey 9.2.1 시험 이미지:** pre-push gate와 verify 드라이버가 쓰는 Valkey 이미지를 `valkey:9.2.1-alpine3.24`(`3ad5a213…`)로 올렸습니다. 운영 ChatBotGo는 hololive-seoul의 플랫폼 Valkey `valkey-ha-chatbotgo`(`100.100.1.8:16380`)에 접속하며, 이 저장소의 Valkey 배포는 없습니다. 그 컨테이너는 2026-11-29에 같은 9.2.1 image로 교체했습니다.
 
 ## r1.0.17 - 2026-11-29
 
