@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.18 - 2026-11-29
+
 - **`!요약` 최신 대화 우선:** 이전 요약 이후 새 메시지가 1,000건을 넘으면 cursor 바로 뒤의 오래된 1,000건을 요약했습니다. Iris `/query/recent-messages`는 `afterId`를 주면 오래된 순으로 반환하기 때문입니다. 이제 `afterId` 없이 최신 1,000건을 한 번 조회하고 cursor 이후 메시지만 남기므로, 항상 가장 최근 대화를 요약합니다. 그보다 오래된 미요약 메시지는 건너뜁니다. 소스 DB가 재생성되어 최신 메시지 ID가 cursor보다 작으면 같은 조회 결과로 cursor를 다시 맞추며, 이를 위한 추가 조회는 없어졌습니다.
 - **Valkey 9.2.1 시험 이미지:** pre-push gate와 verify 드라이버가 쓰는 Valkey 이미지를 `valkey:9.2.1-alpine3.24`(`3ad5a213…`)로 올렸습니다. 운영 ChatBotGo는 hololive-seoul의 플랫폼 Valkey `valkey-ha-chatbotgo`(`100.100.1.8:16380`)에 접속하며, 이 저장소의 Valkey 배포는 없습니다. 그 컨테이너는 2026-11-29에 같은 9.2.1 image로 교체했습니다.
 
@@ -21,10 +23,3 @@
 - **상태 DB 쿼리 최신 문법:** 쿼리 10개의 검색형 `CASE WHEN`을 SQLite 3.49의 N-인자 `iif`로 바꾸고, `count_pending.sql`의 `LIMIT 10000`을 3.46 자릿수 구분자로 `10_000`이라고 적었습니다. 고정 엔진 3.54.1에서 9개 파일은 `EXPLAIN` 바이트코드가 같습니다. 바인딩 값만 쓰는 식인 `refresh_pinned_context_expiry.sql`과 `transition_draw.sql`의 `terminal_at`은 계산이 문장당 한 번 실행되는 `Once` 블록으로 옮겨진 점만 다릅니다. 결과와 저장 데이터는 같습니다. 단순형 `CASE ?3 WHEN`과 적용된 마이그레이션은 바꾸지 않았습니다.
 - **inbox 점검 CLI 조건:** webhook inbox runbook의 읽기 전용 점검 명령을 `sudo /usr/local/bin/sqlite3 -readonly`로 고치고 버전 조건을 붙였습니다. sudo의 `secure_path`에는 `/usr/local/bin`이 없고 배포판 `sqlite3`에는 수정이 없을 수 있어 절대 경로를 씁니다. WAL-reset 수정이 든 CLI(3.51.3 이상, 또는 3.50.7·3.44.6 백포트)만 쓰고, 그보다 오래된 CLI로는 운영 파일을 열지 않습니다.
 - **의존성 최신화:** `anthropic-sdk-go/v2` v2.15.0, `openai-go/v3` v3.108.0, `quic-go` v0.66.0, `miniredis/v2` v2.41.0, `cloud.google.com/go/auth` v0.24.5, `google.golang.org/api` v0.317.0과 간접 의존성을 올렸습니다. Dockerfile의 `golang:1.27.4-trixie`와 `distroless/static-debian13` digest는 같은 태그의 현재 index로 바꿨습니다.
-
-## r1.0.15 - 2026-11-28
-
-- **PostgreSQL 퇴역:** `import-postgres` 하위 명령, `cmd/db-migrate`, PostgreSQL migration·init·HBA 자산, `chatbotgo-postgres`·`chatbotgo-pgdata19`·migration Quadlet unit과 `chatbotgo-migrator.conf`, pgx·`shared-go/postgres` 의존성을 지웠습니다. `chatbotgo-redeploy.sh`의 `--import-postgres`·`--app-only`·`--installed-app-only`·`--infra-only`·`--resume-activation`과 그 전용 lib, `chatbotgo-lineage.sh`·`chatbotgo-installed-writer.sh`도 지웠습니다. 일반 재배포는 상태 DB 파일을 요구하고, `--fresh-install`은 상태 DB가 이미 있으면 writer를 멈추기 전에 거절합니다. `DATABASE_URL` 등 퇴역 env 키는 읽지 않고 필수 키에서도 뺐습니다. Quadlet 설치는 퇴역 unit을 설치 목록에서 빼지만 실행 중인 `chatbotgo-postgres.service`와 볼륨은 건드리지 않습니다. pre-push·CI는 PostgreSQL을 띄우지 않으며, verify 드라이버는 PostgreSQL 컨테이너 대신 Valkey 이미지 sandbox를 네트워크 네임스페이스로 씁니다. PostgreSQL 볼륨을 지운 뒤에는 r1.0.14 이하로 되돌릴 수 없습니다.
-- **정산 쓰기 우선순위 복원:** `shared-go/sqlite`를 v1.0.1(`78b8d8a`)로 올리고, PostgreSQL 시절 우선 획득을 쓰던 정산 쓰기 9곳(웹훅 inbox 정산, 멘션 claim 완료·전송 실패·실패 확정, 질문 답장 전달·해제·차단, 그림 정산, 답변 세션 metadata 갱신)에 `sqlitedb.WithWritePriority`를 적용했습니다. 이 쓰기는 대기 중인 일반 쓰기보다 먼저 커밋합니다.
-- **작업자 지표 label:** 웹훅 inbox의 `queue_backend` label이 `postgres`에서 `sqlite`로 바뀝니다.
-
