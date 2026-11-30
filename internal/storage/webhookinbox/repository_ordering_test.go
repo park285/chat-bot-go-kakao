@@ -282,13 +282,15 @@ func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
 		t.Fatalf("Claim() items=%d error=%v, want only the partition head", len(head.Items), headErr)
 	}
 
+	crashedAt := time.Now().Add(-time.Hour)
+	staleCutoff := crashedAt.Add(time.Millisecond)
 	statedbtest.Exec(t, db, `
 		UPDATE iris_webhook_inbox
 		SET created_at = ?1,
 		    lease_until = ?1
-		WHERE id = ?2`, msAgo(2*time.Second), head.Items[0].ID)
+		WHERE id = ?2`, crashedAt.UnixMilli(), head.Items[0].ID)
 
-	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second), 1000); sweepErr != nil {
+	if _, sweepErr := repo.MarkStaleBefore(t.Context(), staleCutoff, 1000); sweepErr != nil {
 		t.Fatalf("MarkStaleBefore() error = %v", sweepErr)
 	}
 
@@ -306,7 +308,7 @@ func TestLeaseRecoveryIsRequiredToUnblockCrashedPartitionHead(t *testing.T) {
 		t.Fatalf("RecoverExpiredClaims() = %+v, %v, want one retried row", recovery, recoverErr)
 	}
 
-	if _, sweepErr := repo.MarkStaleBefore(t.Context(), time.Now().Add(-time.Second), 1000); sweepErr != nil {
+	if _, sweepErr := repo.MarkStaleBefore(t.Context(), staleCutoff, 1000); sweepErr != nil {
 		t.Fatalf("second MarkStaleBefore() error = %v", sweepErr)
 	}
 
