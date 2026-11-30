@@ -54,7 +54,7 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
   모듈 정합성은 Valkey 기동·전체 분석 전에, 빌드 lint는 session race 전에 실행해 실패를 일찍
   드러냅니다. 빌드 검증 시작 전 기존 바이너리를 제거하는 계약은 유지합니다.
 - 공용 lint 매트릭스는 빌드 구성별로 `GOCACHE` 아래에 Go 빌드 캐시와 golangci-lint 분석 캐시를 분리합니다.
-- GitHub Actions의 `ci`는 `main` 대상 PR과 수동 실행에서 돌며, 그 `fast-gate`가 `main` ruleset의 required check입니다.
+- GitHub Actions의 `ci`는 수동 실행에서만 돌며, 그 `fast-gate`는 `main` ruleset의 required check가 아닙니다.
   `security`는 수동 실행 전용입니다. `ci`는 shell 구문·gofmt만 검사하므로 Go 의존성
   캐시를 복원·저장하지 않습니다. shell 구문을 먼저 검사해 오류가 있으면 Go 준비 전에
   중단합니다. `security`는 Go와 Python을 준비하고 로컬 pre-push와 같은 경로로 govulncheck를 실행합니다.
