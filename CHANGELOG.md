@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.19 - 2026-11-30
+
 - **CI 수동 실행 전용:** `ci`의 `fast-gate`를 `main` 대상 PR에서 실행하지 않고 `workflow_dispatch`에서만 실행합니다. `main` ruleset의 required check도 없앴습니다. 병합 전 검증은 로컬 pre-push가 맡습니다.
 
 - **의존성 갱신:** 간접 의존성 `gorilla/websocket`을 v1.5.3의 GO-2026-6278(WebSocket mask key를 약한 난수로 만듦)이 고쳐진 커밋 `v1.5.4-0.20240701034025-d67f41855da4`로 고정했습니다. 정식 수정 tag는 아직 없고, `google.golang.org/genai`를 거쳐 들어오며 코드가 취약 함수를 호출하지는 않습니다. Fallback delta: none.
@@ -20,10 +22,3 @@
 - **세션 삭제의 outbox 검색:** 세션 삭제 확정은 쓰기 transaction 안에서 `question_reply_outbox`를 `active_session_id`로 찾는데, 이 열에 index가 없어 보존 중인 답변 전체를 훑었습니다. `0002_question_reply_outbox_active_session.sql`이 세션이 있는 행만 담는 partial index를 만들고, `cancel_session_replies.sql`은 index 조건 `active_session_id <> ''`를 함께 적어 index로 검색합니다. 빈 세션 ID는 호출 전에 거절되므로 결과는 같습니다. 이 index를 쓰는지 확인하는 계획 시험을 더했습니다. 마이그레이션은 bot 기동 때 적용되며, 기존 행 수에 비례하는 index 생성 시간이 한 번 듭니다. 적용 뒤에는 `0002`를 모르는 이전 binary가 `database has migrations this binary does not know`로 기동을 거절하므로, 이전 release로 되돌리려면 적용 전 상태 파일을 함께 되돌리거나 검증된 새 revision으로 forward-fix합니다. Fallback delta: none.
 - **답변 outbox 정리의 writer 점유 상한:** `prune_replies_before.sql`은 만료된 진행 중 답변과 종료 답변을 모두 모은 뒤 정렬하고 batch만큼 지웠습니다. 쓰기 transaction 안의 정렬 비용이 만료 backlog에 비례했고, 통계상 종료 답변 대부분이 만료되면 planner가 종료 retention index 대신 표 전체 SCAN을 골랐습니다. 이제 두 상태를 각자의 retention index 순서로 읽으면서 처리 중인 inbox에 묶인 답변을 건너뛰고 batch만큼만 모아 합치므로, 정렬 입력이 batch의 두 배를 넘지 않습니다. 지우는 행과 순서는 같고, 처리 중인 inbox에 묶인 오래된 답변이 batch를 차지해 다른 만료 답변의 정리를 막지 않습니다. 만료 답변이 대부분인 경우의 계획 시험과 두 상태에 걸친 정리 순서 시험을 더했습니다. Fallback delta: none.
 - **적체 중 inbox claim 계획 고정:** `shared-go/sqlite`를 v1.0.3(`8839a27`)으로 올렸습니다. v1.0.2의 통계를 pending 행이 없을 때 만들면 `claim_candidates.sql`과 `inbox_ready_snapshot.sql`이 head마다 `idx_iris_webhook_inbox_pending_age`를 다시 훑는 계획을 골랐습니다. 운영 통계를 옮긴 fixture에서 pending 5,000건(ordering key 300개)의 claim 후보 조회가 5.6초 걸렸고, 이 조회는 writer transaction 안에서 실행되어 그동안 다른 쓰기가 멈춥니다. 운영 r1.0.16의 통계도 같은 계획을 골랐으며 배포 시점의 pending은 0건이었습니다. v1.0.3은 두 쿼리가 head마다 rowid로 찾도록 조인 순서와 접근 경로를 고정해 같은 조건에서 1.6ms입니다. 결과 행과 순서는 같습니다. Fallback delta: none.
-
-## r1.0.16 - 2026-11-28
-
-- **상태 DB 통계 갱신:** `shared-go/sqlite`를 v1.0.2(`36a1225`)로 올렸습니다. 상태 DB를 열 때, 마이그레이션 뒤, 그리고 한 시간마다 `PRAGMA optimize`가 통계를 만들고 갱신하므로 planner가 실제 행 수와 분포를 보고 계획을 고릅니다. 대표 행을 넣은 시험 DB에서 `classify_inbox.sql`은 inbox 전체를 훑던 계획에서 id별 rowid 검색으로 바뀌었습니다. 통계가 없는 운영 파일을 처음 열 때는 인덱스 크기에 비례하는 분석 시간이 한 번 듭니다. Fallback delta: none.
-- **상태 DB 쿼리 최신 문법:** 쿼리 10개의 검색형 `CASE WHEN`을 SQLite 3.49의 N-인자 `iif`로 바꾸고, `count_pending.sql`의 `LIMIT 10000`을 3.46 자릿수 구분자로 `10_000`이라고 적었습니다. 고정 엔진 3.54.1에서 9개 파일은 `EXPLAIN` 바이트코드가 같습니다. 바인딩 값만 쓰는 식인 `refresh_pinned_context_expiry.sql`과 `transition_draw.sql`의 `terminal_at`은 계산이 문장당 한 번 실행되는 `Once` 블록으로 옮겨진 점만 다릅니다. 결과와 저장 데이터는 같습니다. 단순형 `CASE ?3 WHEN`과 적용된 마이그레이션은 바꾸지 않았습니다.
-- **inbox 점검 CLI 조건:** webhook inbox runbook의 읽기 전용 점검 명령을 `sudo /usr/local/bin/sqlite3 -readonly`로 고치고 버전 조건을 붙였습니다. sudo의 `secure_path`에는 `/usr/local/bin`이 없고 배포판 `sqlite3`에는 수정이 없을 수 있어 절대 경로를 씁니다. WAL-reset 수정이 든 CLI(3.51.3 이상, 또는 3.50.7·3.44.6 백포트)만 쓰고, 그보다 오래된 CLI로는 운영 파일을 열지 않습니다.
-- **의존성 최신화:** `anthropic-sdk-go/v2` v2.15.0, `openai-go/v3` v3.108.0, `quic-go` v0.66.0, `miniredis/v2` v2.41.0, `cloud.google.com/go/auth` v0.24.5, `google.golang.org/api` v0.317.0과 간접 의존성을 올렸습니다. Dockerfile의 `golang:1.27.4-trixie`와 `distroless/static-debian13` digest는 같은 태그의 현재 index로 바꿨습니다.
