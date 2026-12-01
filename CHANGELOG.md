@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.21 - 2026-12-01
+
 - **`/ready/runtime` 확인 명령:** 운영 호스트의 curl은 HTTP/3를 지원하지 않고 컨테이너의 healthcheck는 관리자 header를 보낼 수 없어, 런북의 인증된 `/ready/runtime` 확인을 실행할 수 없었습니다. `chat-bot probe-ready-runtime`이 컨테이너 안에서 봇 설정으로 이 요청을 보내고 HTTP 상태·의존성·worker profile만 출력합니다. 관리자 ID와 토큰은 출력하지 않습니다. 시험용 localhost 인증서 helper는 `internal/testsupport/testutil`로 옮겨 `internal/app` 시험과 함께 씁니다. Fallback delta: none.
 
 ## r1.0.20 - 2026-12-01
@@ -19,8 +21,3 @@
 - **CI 수동 실행 전용:** `ci`의 `fast-gate`를 `main` 대상 PR에서 실행하지 않고 `workflow_dispatch`에서만 실행합니다. `main` ruleset의 required check도 없앴습니다. 병합 전 검증은 로컬 pre-push가 맡습니다.
 
 - **의존성 갱신:** 간접 의존성 `gorilla/websocket`을 v1.5.3의 GO-2026-6278(WebSocket mask key를 약한 난수로 만듦)이 고쳐진 커밋 `v1.5.4-0.20240701034025-d67f41855da4`로 고정했습니다. 정식 수정 tag는 아직 없고, `google.golang.org/genai`를 거쳐 들어오며 코드가 취약 함수를 호출하지는 않습니다. Fallback delta: none.
-
-## r1.0.18 - 2026-11-29
-
-- **`!요약` 최신 대화 우선:** 이전 요약 이후 새 메시지가 1,000건을 넘으면 cursor 바로 뒤의 오래된 1,000건을 요약했습니다. Iris `/query/recent-messages`는 `afterId`를 주면 오래된 순으로 반환하기 때문입니다. 이제 `afterId` 없이 최신 1,000건을 한 번 조회하고 cursor 이후 메시지만 남기므로, 항상 가장 최근 대화를 요약합니다. 그보다 오래된 미요약 메시지는 건너뜁니다. 소스 DB가 재생성되어 최신 메시지 ID가 cursor보다 작으면 같은 조회 결과로 cursor를 다시 맞추며, 이를 위한 추가 조회는 없어졌습니다.
-- **Valkey 9.2.1 시험 이미지:** pre-push gate와 verify 드라이버가 쓰는 Valkey 이미지를 `valkey:9.2.1-alpine3.24`(`3ad5a213…`)로 올렸습니다. 운영 ChatBotGo는 hololive-seoul의 플랫폼 Valkey `valkey-ha-chatbotgo`(`100.100.1.8:16380`)에 접속하며, 이 저장소의 Valkey 배포는 없습니다. 그 컨테이너는 2026-11-29에 같은 9.2.1 image로 교체했습니다.
