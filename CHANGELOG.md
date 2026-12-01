@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **주석 금지 검사와 formal 게이트 정본 동기화:** ast-grep에 `no-hidden-comments-kotlin` 규칙을 더했습니다. Kotlin 파서가 구문 노드로 만들지 않는 블록 주석과 KDoc(꾸밈자 없는 `enum class`·`annotation class` 바로 앞 등)도 이제 검사에 걸립니다. `scripts/ci/verify-tools.sh formal`은 `verification/tla/<Model>/`의 `<Model>.cfg`만이 아니라 그 폴더의 모든 `.cfg`로 TLC를 실행합니다. `AGENTS.md`와 `README.md`에 `fast-gate`가 PR이 아니라 수동 실행으로 돈다는 점을 반영하고, 추적하지 않는 `CLAUDE.md`가 `@AGENTS.md`를 import해야 하는 이유를 적었습니다.
+
 ## r1.0.21 - 2026-12-01
 
 - **`/ready/runtime` 확인 명령:** 운영 호스트의 curl은 HTTP/3를 지원하지 않고 컨테이너의 healthcheck는 관리자 header를 보낼 수 없어, 런북의 인증된 `/ready/runtime` 확인을 실행할 수 없었습니다. `chat-bot probe-ready-runtime`이 컨테이너 안에서 봇 설정으로 이 요청을 보내고 HTTP 상태·의존성·worker profile만 출력합니다. 관리자 ID와 토큰은 출력하지 않습니다. 시험용 localhost 인증서 helper는 `internal/testsupport/testutil`로 옮겨 `internal/app` 시험과 함께 씁니다. Fallback delta: none.
