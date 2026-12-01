@@ -15,7 +15,7 @@ func TestLoadDefaultsImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "")
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
@@ -55,7 +55,7 @@ func TestLoadCustomImageGenerationSettings(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "7m")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "4m")
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatalf("LoadBot() error = %v", err)
 	}

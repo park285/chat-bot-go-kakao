@@ -16,7 +16,7 @@ func TestLoadBotRequiresStrictLocalWorkerProfile(t *testing.T) {
 
 	t.Setenv(workercontract.ProfileFileEnv, "")
 
-	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "STACK_WORKER_PROFILE_FILE is required") {
+	if _, err := LoadBot(t.Context()); err == nil || !strings.Contains(err.Error(), "STACK_WORKER_PROFILE_FILE is required") {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
 }
@@ -24,7 +24,7 @@ func TestLoadBotRequiresStrictLocalWorkerProfile(t *testing.T) {
 func TestLoadBotAppliesExactWorkerProfile(t *testing.T) {
 	setLoadTestEnv(t)
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestLoadBotRejectsRemovedFinalizerCapacity(t *testing.T) {
 
 	t.Setenv(workercontract.ProfileFileEnv, path)
 
-	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "finalize_capacity") {
+	if _, err := LoadBot(t.Context()); err == nil || !strings.Contains(err.Error(), "finalize_capacity") {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
 }
@@ -91,7 +91,7 @@ func TestLoadBotRejectsStockTimeoutBelowRequestBudget(t *testing.T) {
 
 	t.Setenv(workercontract.ProfileFileEnv, path)
 
-	if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), "must cover the 240000ms") {
+	if _, err := LoadBot(t.Context()); err == nil || !strings.Contains(err.Error(), "must cover the 240000ms") {
 		t.Fatalf("LoadBot() error = %v, want stock timeout budget failure", err)
 	}
 }
@@ -126,7 +126,7 @@ func TestLoadBotRequiresProcessingLeaseStrictlyAboveCompleteEnvelope(t *testing.
 
 			t.Setenv(workercontract.ProfileFileEnv, path)
 
-			_, loadErr := LoadBot()
+			_, loadErr := LoadBot(t.Context())
 
 			if test.wantError {
 				if loadErr == nil || !strings.Contains(loadErr.Error(), "must exceed the longest queue plus attempt plus cleanup envelope") {
@@ -182,7 +182,7 @@ func TestLoadBotRejectsUnsupportedDisabledWorkers(t *testing.T) {
 			setLoadTestEnv(t)
 			setWorkerEnabledForTest(t, workerID, false)
 
-			if _, err := LoadBot(); err == nil || !strings.Contains(err.Error(), workerID+".executor.enabled must be true") {
+			if _, err := LoadBot(t.Context()); err == nil || !strings.Contains(err.Error(), workerID+".executor.enabled must be true") {
 				t.Fatalf("LoadBot() error=%v, want disabled worker rejection", err)
 			}
 		})
@@ -202,7 +202,7 @@ func TestLoadBotAllowsDisabledDrawWithDeepSeek(t *testing.T) {
 	t.Setenv("IMAGE_GENERATION_GROUNDING_TIMEOUT", "0s")
 	t.Setenv("IMAGE_GENERATION_GROUNDING_RESPONSE_HEADER_TIMEOUT", "0s")
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatalf("LoadBot() error=%v", err)
 	}

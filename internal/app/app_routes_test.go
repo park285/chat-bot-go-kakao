@@ -29,7 +29,7 @@ func TestRunReturnsNilOnCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	certFile, keyFile := writeH3ServerCertificate(t)
+	certFile, keyFile, _ := testutil.WriteLocalhostTestCert(t)
 	app := &App{
 		readyCache: newReadyStatusCache(),
 		cfg: &config.Config{

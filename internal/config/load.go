@@ -7,8 +7,8 @@ import (
 	"github.com/park285/shared-go/core/envutil"
 )
 
-func LoadBot() (*Config, error) {
-	cfg, err := loadWithContext(context.Background())
+func LoadBot(ctx context.Context) (*Config, error) {
+	cfg, err := loadWithContext(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load bot config: %w", err)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/park285/iris-client-go/v6/webhooksign"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 type bodyTimeoutWebhookEffects struct {
@@ -39,7 +40,7 @@ func (s *bodyTimeoutWebhookEffects) AdmitMessage(context.Context, *webhook.Messa
 }
 
 func TestBotHTTP3SlowWebhookBodyExitsBeforeAuthentication(t *testing.T) {
-	certFile, keyFile, _ := writeLocalhostTestCert(t)
+	certFile, keyFile, _ := testutil.WriteLocalhostTestCert(t)
 	cfg := &config.Config{
 		H3Addr: testLocalhostAddr, H3CertFile: certFile, H3KeyFile: keyFile,
 		HTTPReadTimeout: 50 * time.Millisecond,

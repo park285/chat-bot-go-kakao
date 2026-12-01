@@ -15,10 +15,11 @@ import (
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestBotHTTP3LoopbackSlowBodyReturns408(t *testing.T) {
-	certFile, keyFile, roots := writeLocalhostTestCert(t)
+	certFile, keyFile, roots := testutil.WriteLocalhostTestCert(t)
 	cfg := &config.Config{
 		H3Addr: testLocalhostAddr, H3CertFile: certFile, H3KeyFile: keyFile,
 		HTTPReadTimeout: 50 * time.Millisecond,

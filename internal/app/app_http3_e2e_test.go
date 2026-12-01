@@ -28,7 +28,7 @@ type h3TestEnv struct {
 func newH3TestEnv(t *testing.T) h3TestEnv {
 	t.Helper()
 
-	certFile, keyFile, caPool := writeLocalhostTestCert(t)
+	certFile, keyFile, caPool := testutil.WriteLocalhostTestCert(t)
 	cfg := &config.Config{
 		H3Addr:     testLocalhostAddr,
 		H3CertFile: certFile,

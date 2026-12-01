@@ -57,7 +57,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 
-	cfg, err := config.LoadBot()
+	cfg, err := config.LoadBot(ctx)
 	if err != nil {
 		if *freshInstall {
 			err = errors.New("fresh install configuration rejected")
@@ -81,6 +81,8 @@ func subcommand(name string) func(context.Context, []string, io.Writer, io.Write
 	switch name {
 	case resolveDeadCommand:
 		return runResolveDead
+	case readyRuntimeCommand:
+		return runReadyRuntime
 	default:
 		return nil
 	}

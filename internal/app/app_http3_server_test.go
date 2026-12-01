@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
+	"github.com/kapu/chat-bot-go-kakao/internal/testsupport/testutil"
 )
 
 func TestNewBotHTTP3ServerLoadsTLS13Config(t *testing.T) {
 	t.Parallel()
 
-	certFile, keyFile := writeH3ServerCertificate(t)
+	certFile, keyFile, _ := testutil.WriteLocalhostTestCert(t)
 	cfg := &config.Config{
 		H3Addr:     testLocalhostAddr,
 		H3CertFile: certFile,

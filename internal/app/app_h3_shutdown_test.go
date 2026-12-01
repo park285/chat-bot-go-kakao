@@ -20,7 +20,7 @@ import (
 func TestShutdownHTTP3ServerForcesCloseAfterGraceDeadline(t *testing.T) {
 	t.Parallel()
 
-	certFile, keyFile, caPool := writeLocalhostTestCert(t)
+	certFile, keyFile, caPool := testutil.WriteLocalhostTestCert(t)
 	requestStarted := make(chan struct{})
 	handler := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		close(requestStarted)
