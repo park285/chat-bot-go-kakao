@@ -10,7 +10,7 @@ Statuses == {"pending", "processing", "completed", "manual_review"}
 EvidenceValues == {"none", "live", "started", "done"}
 Outcomes == {"", "success", "failed", "permanent", "unknown", "unattempted", "stale"}
 Phases == {"free", "run", "settle", "done"}
-NoExec == [msg |-> "none", phase |-> "free", outcome |-> ""]
+NoExec == [msg |-> "none", phase |-> "free", outcome |-> "", att |-> 0]
 
 VARIABLES st, tok, att, live, ev, nextTok, exec, staleEffect, evidenceIgnored
 
@@ -39,7 +39,7 @@ Claim(m) ==
     /\ tok' = [tok EXCEPT ![m] = nextTok]
     /\ att' = [att EXCEPT ![m] = @ + 1]
     /\ live' = [live EXCEPT ![m] = TRUE]
-    /\ exec' = [exec EXCEPT ![nextTok] = [msg |-> m, phase |-> "run", outcome |-> ""]]
+    /\ exec' = [exec EXCEPT ![nextTok] = [msg |-> m, phase |-> "run", outcome |-> "", att |-> att[m] + 1]]
     /\ nextTok' = nextTok + 1
     /\ UNCHANGED <<ev, ghostVars>>
 
@@ -95,7 +95,7 @@ Settle(t) ==
     LET m == exec[t].msg
         o == exec[t].outcome
         owned == st[m] = "processing" /\ tok[m] = t
-        dead == o \in {"permanent", "unknown"} \/ (o = "failed" /\ att[m] >= MaxAttempts)
+        dead == o \in {"permanent", "unknown"} \/ (o = "failed" /\ exec[t].att >= MaxAttempts)
         fence == staleEffect' = (staleEffect \/ tok[m] # t)
     IN
     /\ exec[t].phase = "settle"
@@ -159,6 +159,7 @@ TypeOK ==
           /\ exec[t].msg \in Msgs \cup {"none"}
           /\ exec[t].phase \in Phases
           /\ exec[t].outcome \in Outcomes
+          /\ exec[t].att \in 0..4
     /\ staleEffect \in BOOLEAN
     /\ evidenceIgnored \in BOOLEAN
 
