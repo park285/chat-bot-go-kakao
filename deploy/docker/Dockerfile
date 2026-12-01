@@ -25,10 +25,9 @@ COPY --link internal ./internal
 # 패키지 단위 이미지 취약점 검증에 필요한 Go 심볼은 보존하고 DWARF만 제거합니다.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/bot ./cmd/bot && \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -pgo=off -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/bot ./cmd/bot && \
     go version -m /out/bot > /out/build-modules.txt && \
-    grep -q -- '-pgo=' /out/build-modules.txt && \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -pgo=off -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
 
 FROM build-base AS workspace-build
 
@@ -58,10 +57,9 @@ COPY --link cmd ./cmd
 COPY --link internal ./internal
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/bot ./cmd/bot && \
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -pgo=off -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/bot ./cmd/bot && \
     go version -m /out/bot > /out/build-modules.txt && \
-    grep -q -- '-pgo=' /out/build-modules.txt && \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
+    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -pgo=off -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
 
 FROM build-base AS config-assets
 

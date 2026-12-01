@@ -111,32 +111,7 @@ func TestRepositoryBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 		{name: "terminal", query: readTerminalBacklogSnapshotSQL},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			rows, err := db.Reader().QueryContext(t.Context(), `EXPLAIN QUERY PLAN `+test.query, time.Now().UnixMilli())
-			if err != nil {
-				t.Fatalf("explain %s snapshot: %v", test.name, err)
-			}
-
-			defer rows.Close()
-
-			var plan strings.Builder
-
-			for rows.Next() {
-				var (
-					id, parent, unused int
-					line               string
-				)
-
-				if scanErr := rows.Scan(&id, &parent, &unused, &line); scanErr != nil {
-					t.Fatalf("scan %s explain plan: %v", test.name, scanErr)
-				}
-
-				plan.WriteString(line)
-				plan.WriteByte('\n')
-			}
-
-			if rows.Err() != nil {
-				t.Fatalf("iterate %s explain plan: %v", test.name, rows.Err())
-			}
+			plan := strings.Join(statedbtest.QueryPlan(t, db, test.query, time.Now().UnixMilli()), "\n")
 
 			indexes := []string{"idx_chatbot_inbox_backlog", "idx_iris_webhook_inbox_pending_age"}
 
@@ -145,12 +120,12 @@ func TestRepositoryBacklogSnapshotQueriesUsePartialCoveringIndex(t *testing.T) {
 			}
 
 			if !slices.ContainsFunc(indexes, func(index string) bool {
-				return strings.Contains(plan.String(), "USING COVERING INDEX "+index+" ")
+				return strings.Contains(plan, "USING COVERING INDEX "+index+" ")
 			}) {
-				t.Fatalf("%s snapshot plan did not use a partial covering index %v:\n%s", test.name, indexes, plan.String())
+				t.Fatalf("%s snapshot plan did not use a partial covering index %v:\n%s", test.name, indexes, plan)
 			}
 
-			t.Logf("%s snapshot plan:\n%s", test.name, plan.String())
+			t.Logf("%s snapshot plan:\n%s", test.name, plan)
 		})
 	}
 }

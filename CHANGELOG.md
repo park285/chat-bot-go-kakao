@@ -6,6 +6,10 @@
 
 ## 미출시
 
+- **관찰 이미지 저장의 writer 점유:** 관찰 이미지를 저장할 때마다 같은 쓰기 transaction에서 `trim_observed_sources.sql`이 살아 있는 행을 모두 훑어 상한(10,000개)을 넘은 행을 찾았습니다. 살아 있는 행이 상한에 이르면 저장 1건마다 이 정리가 writer를 약 7.3ms 점유했습니다. 이제 만료 index로 살아 있는 행을 센 뒤 넘친 개수만큼만 `observed_image_context_age`를 오래된 순으로 읽어 지우므로, 같은 조건에서 약 0.66ms입니다. 운영(2026-12-01) 규모인 살아 있는 행 297개에서는 약 0.28ms에서 0.10ms로 줄었습니다. 같은 시각에 저장된 행은 이전처럼 key가 작은 행부터 지우고, 만료된 행은 상한 계산에 넣지 않습니다. 두 동작을 확인하는 시험을 더했습니다. Fallback delta: none.
+- **세션 문맥의 ordinal 조회:** `read_append_window.sql`·`trim_segments.sql`·`verify_compaction_prefix.sql`은 `recent`·`segments` 항목의 처음과 끝 `ordinal`을 찾을 때 `ordinal IS NOT NULL` 조건이 없어 부분 index `session_context_item_order`를 쓰지 못하고 세션의 항목을 모두 읽어 정렬했습니다. 두 part의 `ordinal`은 CHECK 제약으로 항상 값이 있으므로 조건을 더해도 결과는 같고, 이제 index에서 바로 찾습니다. 세션당 항목이 300개(`recent` 비상 상한 400)일 때 대화 반영 창 조회는 1회 약 320µs에서 167µs로, 압축 확인 조회는 약 281µs에서 108µs로, segment 자르기는 약 475µs에서 318µs로 줄었습니다. 운영(2026-12-01) 세션은 `recent` 항목이 최대 6개인데, 이 규모에서는 대화 반영 창 조회가 약 143µs에서 154µs로 오히려 11µs가량 느려지고 나머지 두 쿼리는 측정 오차 안입니다. 세션이 길어질 때 세션 항목 전체를 정렬하던 비용을 없애기 위한 변경입니다. 세 쿼리가 이 index를 쓰는지 확인하는 계획 시험을 더했습니다. Fallback delta: none.
+- **PGO 끄기:** `bot` 운영 build가 `cmd/bot/default.pgo`를 요구하던 것을 없애고, hololive 운영 build와 같이 `-pgo=off`로 빌드합니다. 그 profile은 2026-06-12에 `parse.test` 벤치마크를 2.5초 돌려 만든 것이라 운영 workload를 대표하지 않았습니다. 운영 r1.0.19에서 600초 동안 받은 CPU profile은 webhook 10건만 처리한 거의 유휴 구간이었고(CPU 0.077%, LLM 요청 0건) PGO의 성능 이득이 측정되지 않았습니다. `default.pgo`와 metadata, `scripts/build-go-binaries.sh`의 `GO_PGO_FILE`·PGO 필수 검사, Dockerfile의 `-pgo=` 검사를 지웠습니다. arm64 `bot` binary는 이전 profile로 빌드할 때보다 65,246 bytes 작아집니다. 다음 release build부터 적용됩니다. Fallback delta: none.
+
 ## r1.0.19 - 2026-11-30
 
 - **CI 수동 실행 전용:** `ci`의 `fast-gate`를 `main` 대상 PR에서 실행하지 않고 `workflow_dispatch`에서만 실행합니다. `main` ruleset의 required check도 없앴습니다. 병합 전 검증은 로컬 pre-push가 맡습니다.

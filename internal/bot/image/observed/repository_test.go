@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +114,16 @@ func runObservedStoreContract(t *testing.T, newStore func(t *testing.T) observed
 		t.Parallel()
 		assertObservedCapacity(t, newStore)
 	})
+
+	t.Run("capacity breaks timestamp ties by key", func(t *testing.T) {
+		t.Parallel()
+		assertObservedCapacityTieBreak(t, newStore)
+	})
+
+	t.Run("expired items do not count toward capacity", func(t *testing.T) {
+		t.Parallel()
+		assertObservedCapacityIgnoresExpired(t, newStore)
+	})
 }
 
 func assertObservedCapacity(t *testing.T, newStore func(t *testing.T) observedStoreHarness) {
@@ -145,6 +157,72 @@ func assertObservedCapacity(t *testing.T, newStore func(t *testing.T) observedSt
 
 		if ok != testCase.want {
 			t.Fatalf("Get(%q) ok = %v, want %v", testCase.anchor, ok, testCase.want)
+		}
+	}
+}
+
+func assertObservedCapacityTieBreak(t *testing.T, newStore func(t *testing.T) observedStoreHarness) {
+	t.Helper()
+
+	h := newStore(t)
+	h.setCapacity(2)
+
+	anchors := []string{"tie-b", "tie-c", "tie-a"}
+	keys := make(map[string]string, len(anchors))
+
+	for _, anchor := range anchors {
+		meta := &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: anchor}
+
+		key, err := StoreKey(meta)
+		if err != nil {
+			t.Fatalf("StoreKey(%q) error = %v", anchor, err)
+		}
+
+		keys[anchor] = key
+
+		if err := storeURL(t.Context(), h.store, meta); err != nil {
+			t.Fatalf("Store(%q) error = %v", anchor, err)
+		}
+	}
+
+	evicted := slices.MinFunc(anchors, func(a, b string) int { return strings.Compare(keys[a], keys[b]) })
+
+	for _, anchor := range anchors {
+		_, ok, err := getURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID, ObservedThreadID: anchor})
+		if err != nil {
+			t.Fatalf("Get(%q) error = %v", anchor, err)
+		}
+
+		if want := anchor != evicted; ok != want {
+			t.Fatalf("Get(%q) ok = %v, want %v", anchor, ok, want)
+		}
+	}
+}
+
+func assertObservedCapacityIgnoresExpired(t *testing.T, newStore func(t *testing.T) observedStoreHarness) {
+	t.Helper()
+
+	h := newStore(t)
+	h.setCapacity(2)
+
+	base := time.Date(2026, time.April, 29, 0, 0, 0, 0, time.UTC)
+
+	for i, anchor := range []string{"expired", "older", "newer"} {
+		h.setNow(base.Add(time.Duration(min(i, 1))*TTL + time.Duration(i)*time.Second))
+
+		if err := storeURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID, ChatLogID: anchor}); err != nil {
+			t.Fatalf("Store(%q) error = %v", anchor, err)
+		}
+	}
+
+	for _, anchor := range []string{"older", "newer"} {
+		_, ok, err := getURL(t.Context(), h.store, &types.MessageContext{RoomID: captureTestRoomID, ObservedThreadID: anchor})
+		if err != nil {
+			t.Fatalf("Get(%q) error = %v", anchor, err)
+		}
+
+		if !ok {
+			t.Fatalf("Get(%q) ok = false, want live image kept within capacity", anchor)
 		}
 	}
 }

@@ -136,7 +136,7 @@ exec /usr/bin/id "$@"
 `
 
 const chatbotgoFlowFakeGo = `#!/bin/sh
-printf 'fixture: go1.27.4\n\tbuild\t-pgo=default.pgo\n'
+printf 'fixture: go1.27.4\n'
 `
 
 const chatbotgoFlowBuildMetadataStub = `#!/usr/bin/env bash
