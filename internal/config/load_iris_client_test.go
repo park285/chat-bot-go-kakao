@@ -28,7 +28,7 @@ func TestLoadBotPreservesImageErrorBeforeClientTimeout(t *testing.T) {
 	t.Setenv("IMAGE_QUOTA_DAILY", "invalid")
 	t.Setenv("IRIS_HTTP_TIMEOUT_SECONDS", "invalid")
 
-	_, err := LoadBot()
+	_, err := LoadBot(t.Context())
 	if err == nil || !strings.Contains(err.Error(), "IMAGE_QUOTA_DAILY") || strings.Contains(err.Error(), "IRIS_HTTP_TIMEOUT_SECONDS") {
 		t.Fatalf("unexpected first invalid setting: %v", err)
 	}

@@ -1,4 +1,4 @@
-package app
+package testutil
 
 import (
 	"crypto/rand"
@@ -14,49 +14,41 @@ import (
 	"time"
 )
 
-func writeLocalhostTestCert(t *testing.T) (string, string, *x509.CertPool) {
-	t.Helper()
+func WriteLocalhostTestCert(tb testing.TB) (string, string, *x509.CertPool) {
+	tb.Helper()
 
-	certPEM, keyPEM := generateLocalhostTestCertificate(t)
-	dir := t.TempDir()
+	certPEM, keyPEM := generateLocalhostTestCertificate(tb)
+	dir := tb.TempDir()
 	certFile := filepath.Join(dir, "localhost.crt")
 	keyFile := filepath.Join(dir, "localhost.key")
 
 	if err := os.WriteFile(certFile, certPEM, 0o600); err != nil {
-		t.Fatalf("write cert: %v", err)
+		tb.Fatalf("write cert: %v", err)
 	}
 
 	if err := os.WriteFile(keyFile, keyPEM, 0o600); err != nil {
-		t.Fatalf("write key: %v", err)
+		tb.Fatalf("write key: %v", err)
 	}
 
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(certPEM) {
-		t.Fatal("append cert to CA pool failed")
+		tb.Fatal("append cert to CA pool failed")
 	}
 
 	return certFile, keyFile, pool
 }
 
-func writeH3ServerCertificate(t *testing.T) (string, string) {
-	t.Helper()
-
-	certFile, keyFile, _ := writeLocalhostTestCert(t)
-
-	return certFile, keyFile
-}
-
-func generateLocalhostTestCertificate(t *testing.T) ([]byte, []byte) {
-	t.Helper()
+func generateLocalhostTestCertificate(tb testing.TB) ([]byte, []byte) {
+	tb.Helper()
 
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		t.Fatalf("generate key: %v", err)
+		tb.Fatalf("generate key: %v", err)
 	}
 
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
-		t.Fatalf("generate serial: %v", err)
+		tb.Fatalf("generate serial: %v", err)
 	}
 
 	template := x509.Certificate{
@@ -73,7 +65,7 @@ func generateLocalhostTestCertificate(t *testing.T) ([]byte, []byte) {
 
 	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
 	if err != nil {
-		t.Fatalf("create cert: %v", err)
+		tb.Fatalf("create cert: %v", err)
 	}
 
 	keyDER := x509.MarshalPKCS1PrivateKey(key)

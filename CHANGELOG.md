@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **`/ready/runtime` 확인 명령:** 운영 호스트의 curl은 HTTP/3를 지원하지 않고 컨테이너의 healthcheck는 관리자 header를 보낼 수 없어, 런북의 인증된 `/ready/runtime` 확인을 실행할 수 없었습니다. `chat-bot probe-ready-runtime`이 컨테이너 안에서 봇 설정으로 이 요청을 보내고 HTTP 상태·의존성·worker profile만 출력합니다. 관리자 ID와 토큰은 출력하지 않습니다. 시험용 localhost 인증서 helper는 `internal/testsupport/testutil`로 옮겨 `internal/app` 시험과 함께 씁니다. Fallback delta: none.
+
 ## r1.0.20 - 2026-12-01
 
 - **관찰 이미지 저장의 writer 점유:** 관찰 이미지를 저장할 때마다 같은 쓰기 transaction에서 `trim_observed_sources.sql`이 살아 있는 행을 모두 훑어 상한(10,000개)을 넘은 행을 찾았습니다. 살아 있는 행이 상한에 이르면 저장 1건마다 이 정리가 writer를 약 7.3ms 점유했습니다. 이제 만료 index로 살아 있는 행을 센 뒤 넘친 개수만큼만 `observed_image_context_age`를 오래된 순으로 읽어 지우므로, 같은 조건에서 약 0.66ms입니다. 운영(2026-12-01) 규모인 살아 있는 행 297개에서는 약 0.28ms에서 0.10ms로 줄었습니다. 같은 시각에 저장된 행은 이전처럼 key가 작은 행부터 지우고, 만료된 행은 상한 계산에 넣지 않습니다. 두 동작을 확인하는 시험을 더했습니다. Fallback delta: none.

@@ -3,6 +3,7 @@ package admin
 import (
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -123,6 +124,26 @@ func (a *Authorizer) authorizeUserID(userID string, minimum Role, missingStatus 
 	}
 
 	return principal, 0, true
+}
+
+func (a *Authorizer) ViewerUserID() (string, bool) {
+	if a == nil {
+		return "", false
+	}
+
+	ids := make([]string, 0, len(a.users))
+
+	for id, role := range a.users {
+		if role.Allows(RoleViewer) {
+			ids = append(ids, id)
+		}
+	}
+
+	if len(ids) == 0 {
+		return "", false
+	}
+
+	return slices.Min(ids), true
 }
 
 func (a *Authorizer) Wrap(minimum Role, next http.Handler) http.Handler {

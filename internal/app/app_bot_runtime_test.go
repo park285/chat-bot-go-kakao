@@ -40,7 +40,7 @@ func TestOpenAIRequestTimeoutCoversLongestGenerationBudget(t *testing.T) {
 
 func TestIrisTransportH3PassesTransportToSDK(t *testing.T) {
 	setup := newBuildBotRuntimeTestSetup(t)
-	certFile, _, _ := writeLocalhostTestCert(t)
+	certFile, _, _ := testutil.WriteLocalhostTestCert(t)
 
 	setup.cfg.IrisBaseURL = "https://127.0.0.1:31001"
 	setup.cfg.IrisTransport = "h3"

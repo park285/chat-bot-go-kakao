@@ -47,7 +47,7 @@ func TestLoadRejectsUnparsableTypedEnvValues(t *testing.T) {
 				setLoadTestEnv(t)
 				t.Setenv(key, group.value)
 
-				_, err := LoadBot()
+				_, err := LoadBot(t.Context())
 				assertErrorContainsAll(t, err, "load bot config", "load "+key+":")
 
 				if strings.Contains(err.Error(), group.value) {
@@ -66,7 +66,7 @@ func TestLoadRejectsOutOfRangeOpenAIBreakerCounts(t *testing.T) {
 				t.Setenv("AI_BREAKER_ENABLED", "false")
 				t.Setenv(key, value)
 
-				_, err := LoadBot()
+				_, err := LoadBot(t.Context())
 				assertErrorContainsAll(t, err, "load "+key+":")
 			})
 		}
@@ -77,7 +77,7 @@ func TestLoadRejectsOutOfRangeOpenAIBreakerCounts(t *testing.T) {
 		t.Setenv("AI_BREAKER_FAILURE_COUNT", "4294967295")
 		t.Setenv("AI_BREAKER_HALF_OPEN_MAX_REQUESTS", "4294967295")
 
-		cfg, err := LoadBot()
+		cfg, err := LoadBot(t.Context())
 		if err != nil {
 			t.Fatalf("LoadBot() error = %v", err)
 		}

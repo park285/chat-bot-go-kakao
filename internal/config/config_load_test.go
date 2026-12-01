@@ -7,7 +7,7 @@ import (
 func TestLoad(t *testing.T) {
 	setLoadTestEnv(t)
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
@@ -18,7 +18,7 @@ func TestLoad(t *testing.T) {
 func TestLoadHangangAPIURLDefaults(t *testing.T) {
 	setLoadTestEnv(t)
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
@@ -43,7 +43,7 @@ func TestLoadRejectsInvalidOptionalEnvValues(t *testing.T) {
 			setLoadTestEnv(t)
 			t.Setenv(tc.key, tc.value)
 
-			_, err := LoadBot()
+			_, err := LoadBot(t.Context())
 			assertErrorContainsAll(t, err, tc.wants...)
 		})
 	}
@@ -55,7 +55,7 @@ func TestLoadBotIgnoresRetiredPostgresEnv(t *testing.T) {
 	t.Setenv("DATABASE_MIGRATION_URL", "postgres://chatbot_migrator@postgres:5432/chatbot")
 	t.Setenv("DATABASE_MIGRATION_URL_FILE", "/run/chatbotgo/migrator/database-migration-url")
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
@@ -66,7 +66,7 @@ func TestLoadBotIgnoresRetiredPostgresEnv(t *testing.T) {
 func TestLoadDefaultsLogRotation(t *testing.T) {
 	setLoadTestEnv(t)
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatalf("LoadBot() error = %v", err)
 	}
@@ -86,7 +86,7 @@ func TestLoadCustomLogRotation(t *testing.T) {
 	t.Setenv("LOG_MAX_AGE_DAYS", "14")
 	t.Setenv("LOG_COMPRESS", "false")
 
-	cfg, err := LoadBot()
+	cfg, err := LoadBot(t.Context())
 	if err != nil {
 		t.Fatalf("LoadBot() error = %v", err)
 	}

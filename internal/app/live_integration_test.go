@@ -274,7 +274,7 @@ func liveIrisHandler(t *testing.T, replyCh chan<- testutil.IrisReplyWire) http.H
 func startLiveIrisH3Stub(t *testing.T, handler http.Handler) (string, string) {
 	t.Helper()
 
-	certFile, keyFile, _ := writeLocalhostTestCert(t)
+	certFile, keyFile, _ := testutil.WriteLocalhostTestCert(t)
 
 	certificate, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {

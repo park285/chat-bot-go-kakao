@@ -90,3 +90,16 @@ func TestAuthorizerAuthorizeUser(t *testing.T) {
 		t.Fatalf("AuthorizeUser(missing) status=%d ok=%t", status, ok)
 	}
 }
+
+func TestAuthorizerViewerUserIDPicksSmallestReadableUser(t *testing.T) {
+	t.Parallel()
+
+	authorizer := NewAuthorizer("secret", []string{"user-b", " "}, map[string]string{"user-a": roleNameViewer, "user-0": "unknown"}, nil)
+	if id, ok := authorizer.ViewerUserID(); !ok || id != "user-a" {
+		t.Fatalf("ViewerUserID() = %q, %v; want user-a", id, ok)
+	}
+
+	if id, ok := NewAuthorizer("secret", nil, map[string]string{"user-0": "unknown"}, nil).ViewerUserID(); ok {
+		t.Fatalf("ViewerUserID() without readable users = %q, want none", id)
+	}
+}
