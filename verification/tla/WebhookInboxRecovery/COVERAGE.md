@@ -1,6 +1,6 @@
 # 웹훅 inbox의 lease 회수·재시도·수동 검토와 정산 펜싱
 
-**결과:** 같은 실행 파티션의 메시지 2개(A가 먼저 수락), claim 4번, 최대 시도 2에서 네 불변식이 모두 통과했다. lease 만료와 복구, 재시도, 미실행 반납, 큐 대기 만료, 수동 검토, draw 증거 분류가 섞여도 파티션 순서가 지켜진다. 이전 claim 토큰의 늦은 정산은 행을 바꾸지 못하고, 복구는 draw 증거를 무시하지 않는다.
+**결과:** 같은 실행 파티션의 메시지 2개(A가 먼저 수락), claim 4번, 최대 시도 2에서 세 불변식이 모두 통과했다. lease 만료와 복구, 재시도, 미실행 반납, 큐 대기 만료, 수동 검토, draw 증거 분류가 섞여도 파티션 순서가 지켜진다. lease가 살아 있는 claim의 행은 이전 claim의 늦은 정산이나 복구가 바꾸지 못한다.
 
 동기화 커밋: 9eaa6114aa536cb8f62a12ca8b41b9bec6b505d9
 
@@ -22,8 +22,7 @@ TLC_WORKERS=2 bash scripts/ci/verify-tools.sh tlc verification/tla/WebhookInboxR
 |---|---|---|
 | `TypeOK` | 변수 범위. | 통과 |
 | `ClaimFollowsPartitionOrder` | `processing`인 행은 같은 파티션의 앞선 행이 모두 `completed`나 `manual_review`일 때만 있다. 아니면 앞 명령이 끝나기 전이나 재시도를 기다리는 동안 뒤 명령이 실행돼 답장 순서가 뒤바뀐다. `manual_review` 행은 운영 보류라 뒤 행을 막지 않는다. | 통과 |
-| `SettlementFenced` | 정산은 행의 현재 claim 토큰을 가진 실행만 적용한다. 아니면 lease 만료로 회수된 뒤 늦게 끝난 이전 실행이 새 소유자가 처리 중인 행을 `pending`이나 `manual_review`로 바꿔, 같은 메시지가 겹쳐 실행되거나 진행 중인 처리가 보류된다. 정산이 적용될 때 행의 토큰과 실행의 토큰이 다르면 관찰 변수 `staleEffect`가 참이 된다. | 통과 |
-| `RecoveryHonorsDrawEvidence` | 만료 복구와 큐 대기 만료 정리는 draw claim이 살아 있는 행을 건드리지 않는다. 공급자 시작 증거(`provider_started`, `outcome_unknown`)가 있는 행은 `manual_review`로만 보낸다. 아니면 결과 불명 생성을 자동 재시도하거나 완료로 덮어 운영자가 보지 못한다. 위반 판정은 복구 전이 시점의 관찰 변수 `evidenceIgnored`로 한다. | 통과 |
+| `LiveClaimKeepsRow` | claim을 받은 실행은 lease가 만료되거나 자기 정산을 마칠 때까지 행을 쥔다. 그동안 행은 `processing`이고 토큰은 그 실행의 것이다. 아니면 lease 만료로 회수된 뒤 늦게 끝난 이전 실행이 새 소유자가 처리 중인 행을 `completed`, `pending`, `manual_review`로 바꾸거나, 복구가 lease가 살아 있는 행을 회수해 같은 메시지가 겹쳐 실행되거나 진행 중인 처리가 보류된다. 관찰 변수 `held`는 선점 때 참이 되고, 그 행의 lease 만료와 그 실행의 정산 때 거짓이 된다. 정산 조건을 옮긴 값이 아니라 행 상태와 비교하므로, 토큰 조건이 빠진 정산이나 lease를 보지 않는 복구가 있으면 위반이 된다. | 통과 |
 
 ## 코드와 모델의 대응
 
@@ -47,15 +46,16 @@ TLC_WORKERS=2 bash scripts/ci/verify-tools.sh tlc verification/tla/WebhookInboxR
 | 규칙 | 망가뜨린 경계 | 관찰한 결과 |
 |---|---|---|
 | `ClaimFollowsPartitionOrder` | `claim_candidates.sql`의 선두 집합을 `pending` 행만으로 계산한다. | A 선점 → B 선점. 깊이 3, 종료 12. |
-| `SettlementFenced` | `manual_review_inbox.sql`에서 `claim_token = ?3`을 뺀다. | A 선점(t1) → lease 만료 → 복구로 `pending` → A 선점(t2) → t1 결과 `unknown` → t1 정산이 t2의 행을 `manual_review`로. 깊이 7, 종료 12. |
-| `SettlementFenced` | `release_inbox_at.sql`에서 `claim_token = ?3`을 뺀다. | A 선점(t1) → lease 만료 → 복구로 `pending` → A 선점(t2) → t1 결과 `failed` → t1이 가진 시도 수 1은 한도 2 미만이라 재시도 정산이 t2의 행을 `pending`으로 돌림. 깊이 7, 종료 12. |
-| `RecoveryHonorsDrawEvidence` | `classify_inbox.sql`의 첫 분기(`provider_started`·`outcome_unknown` → `manual_review`)를 뺀다. | draw 예약 → 시작 증거 → 큐 대기 만료 정리가 `completed`로. 깊이 4, 종료 12. |
-| `RecoveryHonorsDrawEvidence` | 복구가 `ReconcileInboxDraws`의 blocked 목록을 무시한다. | A 선점 → draw 예약 → lease 만료 → 복구가 살아 있는 draw의 행을 `pending`으로. 깊이 5, 종료 12. |
+| `LiveClaimKeepsRow` | `release_inbox_at.sql`에서 `claim_token = ?3`을 뺀다. | A 선점(t1) → lease 만료 → 복구로 `pending` → A 선점(t2) → t1 결과 `failed` → t1 정산이 t2가 쥔 행을 `pending`으로. 깊이 7, 종료 12. |
+| `LiveClaimKeepsRow` | `manual_review_inbox.sql`에서 `claim_token = ?3`을 뺀다. | 같은 순서에서 t1의 `unknown` 정산이 t2가 쥔 행을 `manual_review`로. 깊이 7, 종료 12. |
+| `LiveClaimKeepsRow` | `complete_inbox.sql`에서 `claim_token = ?3`을 뺀다. | 같은 순서에서 t1의 `success` 정산이 t2가 쥔 행을 `completed`로. 깊이 7, 종료 12. |
+| `LiveClaimKeepsRow` | `select_expired_inbox.sql`에서 `lease_until < ?2`를 뺀다. | A 선점 → 복구가 lease가 살아 있는 행을 회수. 깊이 3, 종료 12. |
 
 ## 범위와 한계
 
 - 파티션 하나, 메시지 2개, 선점 4번, 시도 한도 2다(시험용 프로필 값은 6, `internal/config/testdata/stack-worker-profile.json:10`). 진행성(모든 행이 끝남)은 검사하지 않는다.
-- 첫 실행에서 "공급자 시작 뒤 같은 메시지를 다시 선점하지 않는다"를 규칙으로 두었더니 반례가 나왔다(깊이 7). 실행 t1이 lease를 넘겨 계속 도는 동안 복구가 행을 `pending`으로 돌린다. 그 뒤 t1이 draw를 예약하고 공급자를 시작하고, 행이 t2로 다시 선점된다. 코드를 읽어 이 순서가 가능함을 확인했다. draw 예약과 전송 직전 확인은 inbox 토큰이나 lease를 보지 않고 `draw_operations`의 자체 토큰만 쓴다(`internal/bot/quota/queries/insert_draw.sql`, `reclaim_draw.sql`, `check_draw.sql:3`). t2는 `ReserveDraw`에서 `New=false`를 받고, `internal/bot/draw/commands.go:129-134`가 `ReportProcessingUnknown`을 불러 행을 `manual_review`로 보낸다. 공급자 중복 호출은 DrawQuota의 `SingleProviderStart`가 막는다. 남는 피해는 두 가지로 추론한다. t1이 이미지를 보내도 행은 `manual_review`로 남아 운영자에게 거짓 보류가 보인다. 그 사이 같은 파티션의 B가 처리되면 A의 이미지가 B의 답장보다 늦게 갈 수 있다. 처리기가 lease를 넘겨 도는 것은 lease가 벽시계로 비교되므로 프로세스 정지나 벽시계가 앞으로 뛸 때다. 설정 검증이 lease를 실행 envelope보다 길게 강제한다. inbox 토큰은 정산만 막고 실행 중인 처리기의 부수 효과는 막지 않는다는 lease 방식의 한계라서, 규칙을 위 복구 판정 규칙으로 바꾸고 이 순서는 한계로 남긴다. 실제 실행으로 재현하지는 않았다.
+- 첫 실행에서 "공급자 시작 뒤 같은 메시지를 다시 선점하지 않는다"를 규칙으로 두었더니 반례가 나왔다(깊이 7). 실행 t1이 lease를 넘겨 계속 도는 동안 복구가 행을 `pending`으로 돌린다. 그 뒤 t1이 draw를 예약하고 공급자를 시작하고, 행이 t2로 다시 선점된다. 코드를 읽어 이 순서가 가능함을 확인했다. draw 예약과 전송 직전 확인은 inbox 토큰이나 lease를 보지 않고 `draw_operations`의 자체 토큰만 쓴다(`internal/bot/quota/queries/insert_draw.sql`, `reclaim_draw.sql`, `check_draw.sql:3`). t2는 `ReserveDraw`에서 `New=false`를 받고, `internal/bot/draw/commands.go:129-134`가 `ReportProcessingUnknown`을 불러 행을 `manual_review`로 보낸다. 공급자 중복 호출은 DrawQuota의 `SingleProviderStart`가 막는다. 남는 피해는 두 가지로 추론한다. t1이 이미지를 보내도 행은 `manual_review`로 남아 운영자에게 거짓 보류가 보인다. 그 사이 같은 파티션의 B가 처리되면 A의 이미지가 B의 답장보다 늦게 갈 수 있다. 처리기가 lease를 넘겨 도는 것은 lease가 벽시계로 비교되므로 프로세스 정지나 벽시계가 앞으로 뛸 때다. 설정 검증이 lease를 실행 envelope보다 길게 강제한다. inbox 토큰은 정산만 막고 실행 중인 처리기의 부수 효과는 막지 않는다는 lease 방식의 한계라서, 그 규칙은 두지 않고 이 순서는 한계로 남긴다. 실제 실행으로 재현하지는 않았다.
+- 복구 판정이 공급자 시작 증거(`provider_started`, `outcome_unknown`)를 `manual_review`로 보내고 draw claim이 살아 있는 행을 건너뛰는 것은 한 트랜잭션 안의 대응이라, 순서를 탐색해서 얻을 것이 없다. 모델은 이 대응을 `EvidenceVerdict`와 `Reconcile`의 `live` 제외로 옮겨 쓰기만 하고, 검사는 `internal/storage/webhookinbox/repository_draw_recovery_test.go`의 `TestRuntimeDrawStaleClaimUsesDurableEvidence`, `TestDrawPendingStaleSweepUsesDurableEvidence`, `TestDrawRecoverySkipsLiveClaims`가 맡는다.
 - 디코드 실패(`markDead`), 선점 오류 뒤 `release_claim_token.sql` 반납, 종료 행 정리, `dead_resolution.go:ResolveDead`는 모델에 없다. `ResolveDead`는 메타데이터를 `closed_without_replay`로 표시하고 대기 답장을 막을 뿐 행을 되살리지 않는다. `completed`·`manual_review` 행을 `pending`이나 `processing`으로 되돌리는 SQL이 없다는 것은 코드를 읽어 확인했다.
 - `ApplyInboxRecovery`는 `time.Now()`로 `available_at`·`terminal_at`을 쓴다. 트랜잭션 시각과 다를 수 있지만 상태 판정에는 쓰이지 않는다.
 - 위 파일이나 `shared-go/sqlite` 버전이 바뀌면 각 동작의 트랜잭션 경계와 SQL 조건을 다시 확인한다. 기본 설정의 통과와 위 변이의 위반을 다시 확인한 뒤에만 동기화 커밋을 옮긴다.
