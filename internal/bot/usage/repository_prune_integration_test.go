@@ -72,7 +72,7 @@ func TestPruneRepliesBeforeSearchesRetentionIndexesWhenMostRepliesExpiredIntegra
 		FROM generate_series(1, 20_500)`)
 	statedbtest.Exec(t, db, "ANALYZE")
 
-	plan := explainUsageQuery(t, db, pruneRepliesBeforeSQL, int64(30_000), 100)
+	plan := statedbtest.QueryPlan(t, db, pruneRepliesBeforeSQL, int64(30_000), 100)
 
 	if !slices.Contains(plan, "SEARCH reply USING INDEX idx_question_reply_outbox_active_retention (created_at<?)") ||
 		!slices.Contains(plan, "SEARCH reply USING INDEX idx_question_reply_outbox_terminal_retention (terminal_at<?)") {

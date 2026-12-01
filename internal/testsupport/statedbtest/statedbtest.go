@@ -47,3 +47,34 @@ func Exec(tb testing.TB, db *statedb.DB, statement string, args ...any) int64 {
 
 	return affected
 }
+
+func QueryPlan(tb testing.TB, db *statedb.DB, query string, args ...any) []string {
+	tb.Helper()
+
+	rows, err := db.Reader().QueryContext(tb.Context(), "EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		tb.Fatalf("explain query plan: %v", err)
+	}
+	defer rows.Close()
+
+	var plan []string
+
+	for rows.Next() {
+		var (
+			id, parent, unused int
+			detail             string
+		)
+
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			tb.Fatalf("scan query plan: %v", err)
+		}
+
+		plan = append(plan, detail)
+	}
+
+	if err := rows.Err(); err != nil {
+		tb.Fatalf("read query plan: %v", err)
+	}
+
+	return plan
+}

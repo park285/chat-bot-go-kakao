@@ -12,7 +12,6 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT_DIR="${BUILD_OUTPUT_DIR:-$ROOT_DIR/bin}"
 GOAMD64="${GOAMD64:-v1}"
 UPX_ENABLE="${UPX_ENABLE:-}"
-GO_PGO_FILE="${GO_PGO_FILE:-}"
 
 require_command() {
   local cmd="$1"
@@ -43,20 +42,11 @@ validate_output_ownership() {
 build_binary() {
   local name="$1"
   local pkg="$2"
-  local require_pgo="${3:-}"
   local output="$OUTPUT_DIR/$name"
 
   log_step "building ${pkg} -> ${output}"
-  local pgo_flag=()
-  if [[ -n "$GO_PGO_FILE" ]]; then
-    pgo_flag=("-pgo=$GO_PGO_FILE")
-  fi
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64="$GOAMD64" GOFLAGS=-mod=readonly \
-    go build "${pgo_flag[@]}" -mod=readonly -tags timetzdata -trimpath -ldflags="-s -w" -o "$output" "$pkg"
-  if [[ "$require_pgo" == "require-pgo" ]] && ! go version -m "$output" | grep -q -- '-pgo='; then
-    echo "[build] ${pkg} was built without PGO; expected ${pkg}/default.pgo (or GO_PGO_FILE)" >&2
-    exit 1
-  fi
+    go build -pgo=off -mod=readonly -tags timetzdata -trimpath -ldflags="-s -w" -o "$output" "$pkg"
   if [[ -n "$UPX_ENABLE" ]]; then
     require_command upx
     log_step "compressing ${output} with upx"
@@ -93,7 +83,7 @@ main() {
     go test -race -count=1 ./internal/session/...
   fi
 
-  build_binary "bot" "./cmd/bot" "require-pgo"
+  build_binary "bot" "./cmd/bot"
   build_binary "healthcheck" "./cmd/healthcheck"
 
   log_step "build completed successfully"
