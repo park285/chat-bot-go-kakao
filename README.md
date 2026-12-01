@@ -259,7 +259,7 @@ bash scripts/ci/pre-push-gate.sh --lint
 
 `scripts/build-go-binaries.sh`와 이를 호출하는 전체 pre-push 게이트가 매트릭스를 강제합니다. 매트릭스는 루트 `.golangci.yml`을 사용하며 이 저장소에서는 `GOWORK=off`와 `-mod=readonly`를 설정합니다.
 
-전체 pre-push는 린트와 두 바이너리(`cmd/bot`, `cmd/healthcheck`) 빌드를 먼저 완료한 뒤 일회용 Valkey를 준비하고, 세션을 포함한 race 대상 패키지를 한 번 실행합니다. `scripts/build-go-binaries.sh`를 단독 실행하면 세션 race 검사도 유지하며, pre-push에서 사용하는 `--build-only`는 이후 통합 테스트와 겹치는 세션 검사만 생략합니다. PR의 secret-free `fast-gate`는 기존 shell 구문·gofmt 검사와 세션 race 검사를 10분 제한 안에서 실행합니다. 전체 제품 검사와 보안 검사의 정본은 계속 로컬 pre-push입니다.
+전체 pre-push는 린트와 두 바이너리(`cmd/bot`, `cmd/healthcheck`) 빌드를 먼저 완료한 뒤 일회용 Valkey를 준비하고, 세션을 포함한 race 대상 패키지를 한 번 실행합니다. `scripts/build-go-binaries.sh`를 단독 실행하면 세션 race 검사도 유지하며, pre-push에서 사용하는 `--build-only`는 이후 통합 테스트와 겹치는 세션 검사만 생략합니다. 수동 실행하는 secret-free `fast-gate`는 기존 shell 구문·gofmt 검사와 세션 race 검사를 10분 제한 안에서 실행합니다. 전체 제품 검사와 보안 검사의 정본은 계속 로컬 pre-push입니다.
 
 golangci-lint와 govulncheck의 버전은 `scripts/ci/pre-push-gate.sh`에 고정합니다. 수동 보안 워크플로도 이 게이트의 `--govulncheck`를 실행합니다. 스택 공용 `scripts/ci/resolve-go-tool.py`가 저장소의 Go 도구 체인으로 호스트의 기본 CPU 수준과 `CGO_ENABLED=0`을 적용해 도구를 빌드합니다. 실행 전에 사용자별 캐시의 소유권과 권한, 바이너리의 SHA-256과 Go 빌드 정보를 검증합니다. 고정 모듈과 의존성이 Go 모듈 캐시에 있고 해당 도구 체인을 사용할 수 있으면 `GOPROXY=off`로 두 도구를 오프라인에서 빌드할 수 있습니다.
 
