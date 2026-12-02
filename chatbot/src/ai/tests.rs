@@ -261,6 +261,7 @@ fn status_error_keeps_only_token_metadata() {
         error_type: "invalid_request_error".to_owned(),
         param: "input[0].content".to_owned(),
         request_id: "req_011CS".to_owned(),
+        retry_after: None,
     };
     assert_eq!(
         safe.to_string(),
@@ -276,6 +277,7 @@ fn status_error_keeps_only_token_metadata() {
         error_type: "echo user prompt secret".to_owned(),
         param: "제1원리".to_owned(),
         request_id: "a".repeat(65),
+        retry_after: None,
     };
     assert_eq!(leaky.to_string(), "claude status 429");
     assert_eq!(leaky.provider_code(), None);

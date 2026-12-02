@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fmt;
 use std::iter;
+use std::time::Duration;
 
 const MAX_TOKEN_BYTES: usize = 64;
 
@@ -49,6 +50,7 @@ pub struct StatusError {
     pub error_type: String,
     pub param: String,
     pub request_id: String,
+    pub retry_after: Option<Duration>,
 }
 
 impl StatusError {

@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::num::NonZeroU32;
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use super::reader::Reader;
@@ -7,7 +9,11 @@ use super::runtime::Image;
 use super::{
     DEFAULT_CHAT_MODEL, DEFAULT_VERTEX_CHAT_MODEL, Secret, at_least_one, failed, non_zero,
 };
+use crate::ai::attempt::Policy;
 use crate::ai::{is_claude_family, is_gpt56_family};
+
+const MAX_ATTEMPTS: RangeInclusive<u64> = 1..=5;
+const DEFAULT_HEDGE_AFTER: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatProvider {
@@ -254,6 +260,8 @@ pub struct Ai {
     pub dial_timeout: Duration,
     pub response_header_timeout: Duration,
     pub idle_conn_timeout: Duration,
+    pub max_attempts: u64,
+    pub hedge_after: Duration,
     pub context_windows: BTreeMap<String, u64>,
     pub context_window_fallback: Option<u64>,
 }
@@ -276,6 +284,8 @@ impl Ai {
             response_header_timeout: reader
                 .duration("AI_RESPONSE_HEADER_TIMEOUT", Duration::from_mins(2)),
             idle_conn_timeout: reader.duration("AI_IDLE_CONN_TIMEOUT", Duration::from_secs(90)),
+            max_attempts: reader.count("AI_MAX_ATTEMPTS", 3),
+            hedge_after: read_hedge_after(reader),
         }
     }
 
@@ -302,7 +312,22 @@ impl Ai {
             ("AI_IDLE_CONN_TIMEOUT", self.idle_conn_timeout),
             ("AI_STREAM_TIMEOUT", self.stream_timeout),
         ]));
+        problems.extend(failed(&[(
+            MAX_ATTEMPTS.contains(&self.max_attempts),
+            "AI_MAX_ATTEMPTS must be between 1 and 5",
+        )]));
         problems
+    }
+
+    pub fn attempt_policy(&self) -> Option<Policy> {
+        let max_attempts = u32::try_from(self.max_attempts)
+            .ok()
+            .and_then(NonZeroU32::new)?;
+        Some(Policy {
+            max_attempts,
+            header_timeout: self.response_header_timeout,
+            hedge_after: (!self.hedge_after.is_zero()).then_some(self.hedge_after),
+        })
     }
 }
 
@@ -338,6 +363,19 @@ fn read_breaker(reader: &mut Reader<'_>) -> Option<Breaker> {
         half_open_max_requests: reader.uint32("AI_BREAKER_HALF_OPEN_MAX_REQUESTS", 1),
     };
     enabled.then_some(breaker)
+}
+
+fn read_hedge_after(reader: &mut Reader<'_>) -> Duration {
+    let nanos = reader
+        .signed_duration("AI_HEDGE_AFTER", DEFAULT_HEDGE_AFTER)
+        .unwrap_or(0);
+    u64::try_from(nanos).map_or_else(
+        |_| {
+            reader.fail("AI_HEDGE_AFTER", "AI_HEDGE_AFTER must be >= 0");
+            Duration::ZERO
+        },
+        Duration::from_nanos,
+    )
 }
 
 fn read_timeout(reader: &mut Reader<'_>) -> Duration {

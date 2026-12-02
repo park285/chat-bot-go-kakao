@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::{Fixture, assert_contains, assert_lacks};
 
 #[test]
@@ -333,4 +335,31 @@ fn command_budget_tracks_stream_timeout() {
         "command.image_timeout_ms must be >= cumulative_image_download_budget",
     );
     assert_lacks(&vision, "ask_timeout_ms");
+}
+
+#[test]
+fn llm_attempt_policy_defaults_switches_and_bounds() {
+    let config = Fixture::new().config();
+    let policy = config.ai.attempt_policy().unwrap();
+    assert_eq!(policy.header_timeout, config.ai.response_header_timeout);
+    assert_eq!(policy.max_attempts.get(), 3);
+    assert_eq!(policy.hedge_after, Some(Duration::from_secs(20)));
+    let single = Fixture::new()
+        .set("AI_MAX_ATTEMPTS", "1")
+        .set("AI_HEDGE_AFTER", "0s")
+        .config()
+        .ai
+        .attempt_policy()
+        .unwrap();
+    assert_eq!((single.max_attempts.get(), single.hedge_after), (1, None));
+    for attempts in ["0", "6", "-1"] {
+        assert_contains(
+            &Fixture::new().set("AI_MAX_ATTEMPTS", attempts).problems(),
+            "AI_MAX_ATTEMPTS must be between 1 and 5",
+        );
+    }
+    assert_contains(
+        &Fixture::new().set("AI_HEDGE_AFTER", "-1s").failures(),
+        "AI_HEDGE_AFTER must be >= 0",
+    );
 }

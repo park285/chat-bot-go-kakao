@@ -1,4 +1,6 @@
+pub mod attempt;
 pub mod llm;
+pub mod transport;
 
 mod context_window;
 mod error;
