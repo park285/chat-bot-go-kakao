@@ -1,0 +1,229 @@
+use std::time::Duration;
+
+use iris_client::{
+    ReissueFailure, ReplyAcceptedResponse, ReplyStatusClass, ReplyStatusSnapshot, SendOptions,
+    classify_reply_status, reissued_client_request_id, reply_status_room_not_joined,
+    send_with_reissue,
+};
+use tokio::time::{Instant, MissedTickBehavior};
+
+use super::DeliveryOutcome;
+use super::failure::{DeliveryError, ReplyKind};
+use super::policy::{PollPolicy, RetryPolicy};
+use super::transport::{Payload, ReplyTransport, TransportError};
+use crate::bot::answer::deliverylatency::Tracker;
+use crate::platform::observability::answermetrics::DeliveryPhase;
+
+struct PhaseTimer<'a> {
+    tracker: Option<&'a Tracker>,
+    phase: DeliveryPhase,
+    started_at: Instant,
+}
+
+impl<'a> PhaseTimer<'a> {
+    fn start(tracker: Option<&'a Tracker>, phase: DeliveryPhase) -> Self {
+        Self {
+            tracker,
+            phase,
+            started_at: Instant::now(),
+        }
+    }
+}
+
+impl Drop for PhaseTimer<'_> {
+    fn drop(&mut self) {
+        if let Some(tracker) = self.tracker {
+            tracker.since(self.phase, self.started_at);
+        }
+    }
+}
+
+enum Confirmation<'r> {
+    Immediate(Result<(), DeliveryError>),
+    Rejected(DeliveryError),
+    Poll(&'r str),
+}
+
+pub(super) struct Delivery<'a, T> {
+    pub(super) transport: &'a T,
+    pub(super) room: &'a str,
+    pub(super) payload: Payload<'a>,
+    pub(super) options: &'a SendOptions,
+    pub(super) kind: ReplyKind,
+    pub(super) poll: PollPolicy,
+    pub(super) tracker: Option<&'a Tracker>,
+}
+
+impl<T: ReplyTransport> Delivery<'_, T> {
+    pub(super) async fn run(&self, retry: RetryPolicy) -> Result<DeliveryOutcome, DeliveryError> {
+        let base = self
+            .options
+            .client_request_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .ok_or(DeliveryError::MissingClientRequestId)?;
+        let mut cached = None;
+        let mut attempt = 0;
+        loop {
+            let error = match self.attempt(base, &mut cached).await {
+                Ok(outcome) => return Ok(outcome),
+                Err(error) => error,
+            };
+            let Some(delay) = retry.backoff(attempt, &error) else {
+                return Err(error);
+            };
+            tokio::time::sleep(delay).await;
+            attempt += 1;
+        }
+    }
+
+    async fn attempt(
+        &self,
+        base: &str,
+        cached: &mut Option<ReplyAcceptedResponse>,
+    ) -> Result<DeliveryOutcome, DeliveryError> {
+        let accepted = match cached.take() {
+            Some(accepted) => accepted,
+            None => self.admit(base).await.map_err(|error| {
+                if error.conflict().is_some() {
+                    DeliveryError::Conflict(error)
+                } else {
+                    DeliveryError::Admission(error)
+                }
+            })?,
+        };
+        let outcome = DeliveryOutcome::of(&accepted);
+        let confirmed = self.confirm(&accepted).await;
+        if !accepted.request_id.trim().is_empty() {
+            *cached = Some(accepted);
+        }
+        confirmed.map(|()| outcome)
+    }
+
+    async fn admit(&self, base: &str) -> Result<ReplyAcceptedResponse, TransportError> {
+        let _timer = PhaseTimer::start(self.tracker, DeliveryPhase::IrisAdmission);
+        send_with_reissue(
+            base,
+            reissued_client_request_id,
+            TransportError::is_pre_handoff_conflict,
+            |client_request_id, _generation| {
+                let options = SendOptions {
+                    client_request_id: Some(client_request_id),
+                    ..self.options.clone()
+                };
+                async move { self.transport.send(self.room, self.payload, &options).await }
+            },
+        )
+        .await
+        .map_err(|failure| match failure {
+            ReissueFailure::Rejected { error, .. } | ReissueFailure::Exhausted { error } => error,
+            ReissueFailure::Underivable { conflict, .. } => conflict,
+        })
+    }
+
+    async fn confirm(&self, accepted: &ReplyAcceptedResponse) -> Result<(), DeliveryError> {
+        match self.confirmation(accepted) {
+            Confirmation::Poll(request_id) => {
+                let _timer = PhaseTimer::start(self.tracker, DeliveryPhase::IrisConfirmation);
+                tokio::time::timeout(self.poll.timeout(), self.poll_until_settled(request_id))
+                    .await
+                    .unwrap_or(Err(DeliveryError::StatusTimeout(self.kind)))
+            }
+            Confirmation::Immediate(settled) => {
+                if let Some(tracker) = self.tracker {
+                    tracker.add(DeliveryPhase::IrisConfirmation, Duration::ZERO);
+                }
+                settled
+            }
+            Confirmation::Rejected(error) => Err(error),
+        }
+    }
+
+    fn confirmation<'r>(&self, accepted: &'r ReplyAcceptedResponse) -> Confirmation<'r> {
+        let kind = self.kind;
+        if !accepted.success {
+            return Confirmation::Immediate(Err(DeliveryError::NotAccepted {
+                kind,
+                delivery: accepted.delivery.clone(),
+                request_id: accepted.request_id.clone(),
+            }));
+        }
+        let state = || accepted.delivery.clone();
+        match classify_reply_status(&accepted.delivery) {
+            ReplyStatusClass::HandoffCompleted => Confirmation::Immediate(Ok(())),
+            ReplyStatusClass::Failed => Confirmation::Rejected(DeliveryError::Failed {
+                kind,
+                state: state(),
+                detail: String::new(),
+            }),
+            ReplyStatusClass::Unknown => Confirmation::Rejected(DeliveryError::OutcomeUnknown {
+                kind,
+                state: state(),
+                detail: String::new(),
+            }),
+            ReplyStatusClass::Pending => match accepted.request_id.trim() {
+                "" => {
+                    if kind == ReplyKind::Image {
+                        tracing::warn!(
+                            reason = "missing_request_id",
+                            "draw_image_status_unavailable"
+                        );
+                    }
+                    Confirmation::Immediate(Err(DeliveryError::MissingRequestId {
+                        kind,
+                        delivery: accepted.delivery.trim().to_owned(),
+                    }))
+                }
+                request_id => Confirmation::Poll(request_id),
+            },
+        }
+    }
+
+    async fn poll_until_settled(&self, request_id: &str) -> Result<(), DeliveryError> {
+        let mut ticker = tokio::time::interval(self.poll.interval());
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            let status = self
+                .transport
+                .reply_status(request_id)
+                .await
+                .map_err(DeliveryError::Status)?;
+            if status.request_id != request_id {
+                return Err(DeliveryError::StatusIdentityMismatch);
+            }
+            if let Some(settled) = settle(self.kind, status) {
+                return settled;
+            }
+        }
+    }
+}
+
+fn settle(kind: ReplyKind, status: ReplyStatusSnapshot) -> Option<Result<(), DeliveryError>> {
+    let detail = || {
+        status
+            .detail
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    };
+    match classify_reply_status(&status.state) {
+        ReplyStatusClass::Pending => None,
+        ReplyStatusClass::HandoffCompleted => Some(Ok(())),
+        ReplyStatusClass::Failed if reply_status_room_not_joined(&status) => {
+            Some(Err(DeliveryError::RoomNotJoined(kind)))
+        }
+        ReplyStatusClass::Failed => Some(Err(DeliveryError::Failed {
+            kind,
+            detail: detail(),
+            state: status.state,
+        })),
+        ReplyStatusClass::Unknown => Some(Err(DeliveryError::OutcomeUnknown {
+            kind,
+            detail: detail(),
+            state: status.state,
+        })),
+    }
+}

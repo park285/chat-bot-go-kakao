@@ -1,0 +1,218 @@
+mod delivery;
+mod golden;
+mod images;
+mod reply;
+mod retry;
+
+use std::collections::VecDeque;
+use std::future::{Future, ready};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use iris_client::{ReplyAcceptedResponse, ReplyStatusSnapshot, SendOptions};
+
+use super::{ConflictCode, FailureClass, Payload, ReplyTransport, TransportError};
+use crate::bot::answer::deliverylatency::{Observer, Tracker};
+use crate::platform::observability::answermetrics::DeliveryPhase;
+
+const BASE_ID: &str = "chatbotgo:v1:42:answer:0";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Sent {
+    room: String,
+    kind: &'static str,
+    body: String,
+    images: usize,
+    options: SendOptions,
+}
+
+#[derive(Default)]
+struct Script {
+    sends: VecDeque<Result<ReplyAcceptedResponse, TransportError>>,
+    statuses: VecDeque<Result<ReplyStatusSnapshot, TransportError>>,
+    sent: Vec<Sent>,
+    polled: Vec<String>,
+}
+
+#[derive(Default)]
+struct FakeTransport {
+    script: Mutex<Script>,
+}
+
+impl FakeTransport {
+    fn with(
+        sends: impl IntoIterator<Item = Result<ReplyAcceptedResponse, TransportError>>,
+        statuses: impl IntoIterator<Item = Result<ReplyStatusSnapshot, TransportError>>,
+    ) -> Self {
+        Self {
+            script: Mutex::new(Script {
+                sends: sends.into_iter().collect(),
+                statuses: statuses.into_iter().collect(),
+                ..Script::default()
+            }),
+        }
+    }
+
+    fn script(&self) -> std::sync::MutexGuard<'_, Script> {
+        self.script.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn sent(&self) -> Vec<Sent> {
+        self.script().sent.clone()
+    }
+
+    fn sent_ids(&self) -> Vec<String> {
+        self.sent()
+            .into_iter()
+            .map(|sent| sent.options.client_request_id.unwrap_or_default())
+            .collect()
+    }
+
+    fn polled(&self) -> usize {
+        self.script().polled.len()
+    }
+}
+
+fn describe(payload: Payload<'_>) -> (String, usize) {
+    match payload {
+        Payload::Text(text) | Payload::RichText(text) => (text.to_owned(), 0),
+        Payload::Image(image) => (String::from_utf8_lossy(image).into_owned(), 1),
+        Payload::Images(images) => (String::new(), images.len()),
+        Payload::File(_) => (String::new(), 0),
+    }
+}
+
+impl ReplyTransport for FakeTransport {
+    fn send(
+        &self,
+        room: &str,
+        payload: Payload<'_>,
+        options: &SendOptions,
+    ) -> impl Future<Output = Result<ReplyAcceptedResponse, TransportError>> + Send {
+        let (body, images) = describe(payload);
+        let kind = match payload {
+            Payload::RichText(_) => "richtext",
+            other => other.kind(),
+        };
+        let mut script = self.script();
+        script.sent.push(Sent {
+            room: room.to_owned(),
+            kind,
+            body,
+            images,
+            options: options.clone(),
+        });
+        ready(
+            script
+                .sends
+                .pop_front()
+                .unwrap_or_else(|| Err(failure(FailureClass::default(), "unscripted send"))),
+        )
+    }
+
+    fn reply_status(
+        &self,
+        request_id: &str,
+    ) -> impl Future<Output = Result<ReplyStatusSnapshot, TransportError>> + Send {
+        let mut script = self.script();
+        script.polled.push(request_id.to_owned());
+        ready(match script.statuses.len() {
+            0 => Err(failure(FailureClass::default(), "unscripted status")),
+            1 => script.statuses[0].clone(),
+            _ => script.statuses.pop_front().expect("scripted status"),
+        })
+    }
+}
+
+fn failure(class: FailureClass, message: &str) -> TransportError {
+    TransportError::new(class, message)
+}
+
+fn retryable(retry_after: Duration) -> TransportError {
+    failure(
+        FailureClass {
+            retryable: true,
+            retry_after,
+            ..FailureClass::default()
+        },
+        "503 service unavailable",
+    )
+}
+
+fn permanent() -> TransportError {
+    failure(
+        FailureClass {
+            permanent: true,
+            ..FailureClass::default()
+        },
+        "409 conflict without code",
+    )
+}
+
+fn conflict(code: ConflictCode) -> TransportError {
+    failure(
+        FailureClass {
+            permanent: true,
+            conflict: Some(code),
+            ..FailureClass::default()
+        },
+        code.as_str(),
+    )
+}
+
+fn accepted(delivery: &str, request_id: &str) -> ReplyAcceptedResponse {
+    ReplyAcceptedResponse {
+        success: true,
+        delivery: delivery.to_owned(),
+        request_id: request_id.to_owned(),
+        room: "100".to_owned(),
+        kind: "message".to_owned(),
+        duplicate: None,
+    }
+}
+
+fn status(request_id: &str, state: &str) -> ReplyStatusSnapshot {
+    ReplyStatusSnapshot {
+        request_id: request_id.to_owned(),
+        state: state.to_owned(),
+        updated_at_epoch_ms: 0,
+        detail: None,
+        reason: None,
+    }
+}
+
+type Observation = (Option<DeliveryPhase>, Duration);
+
+#[derive(Default)]
+struct Phases {
+    observed: Mutex<Vec<Observation>>,
+}
+
+impl Phases {
+    fn tracker(self: &Arc<Self>) -> Tracker {
+        Tracker::start(Arc::clone(self) as Arc<dyn Observer>)
+    }
+
+    fn observed(&self) -> Vec<Observation> {
+        self.observed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Observer for Phases {
+    fn observe_answer_post_generation(&self, duration: Duration) {
+        self.observed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((None, duration));
+    }
+
+    fn observe_answer_delivery_phase(&self, phase: DeliveryPhase, duration: Duration) {
+        self.observed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((Some(phase), duration));
+    }
+}
