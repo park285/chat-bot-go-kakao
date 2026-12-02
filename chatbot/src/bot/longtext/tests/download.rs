@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::bot::longtext::download::{attachment_url, fetch_text};
 use crate::bot::longtext::payload::Attachment;
 use crate::bot::longtext::{LongTextError, MAX_BYTES, longtext_http_client};
-use crate::bot::media::tests::support::{Reply, serve};
+use crate::bot::media::tests::support::{Reply, serve, serve_recording};
 
 const LONG_TEXT_MIME: &str = "longtext/plain";
 
@@ -199,6 +199,26 @@ async fn declared_size_must_match_the_body() {
 async fn full_text_is_returned_for_parameterized_long_text() {
     let full = format!("{PREVIEW}{}마지막 질문", " 나머지 수식과 조건".repeat(4000));
     let reply = Reply::ok("longtext/plain; charset=utf-8", full.as_bytes());
-    let got = fetch(reply, declared_size(full.as_bytes())).await;
+    let (base, heads) = serve_recording(reply).await;
+    let client = longtext_http_client().expect("client");
+    let metadata = attachment("/private/capability.txt", declared_size(full.as_bytes()));
+    let got = fetch_text(
+        &client,
+        &format!("{base}/private/capability.txt"),
+        &metadata,
+        PREVIEW,
+    )
+    .await;
     assert_eq!(got, Ok(full));
+    let heads = heads.lock().expect("request heads").clone();
+    let [head] = heads.as_slice() else {
+        panic!("expected one download request, got {heads:?}");
+    };
+    assert!(
+        head.starts_with("GET /private/capability.txt HTTP/1.1\r\n"),
+        "{head}"
+    );
+    let lowered = head.to_ascii_lowercase();
+    assert!(!lowered.contains("\r\nauthorization:"), "{head}");
+    assert!(!lowered.contains("\r\ncookie:"), "{head}");
 }

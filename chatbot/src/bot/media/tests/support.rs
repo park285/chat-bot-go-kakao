@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::future::Future;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64ct::{Base64, Encoding};
@@ -153,30 +153,40 @@ impl Reply {
     }
 }
 
-async fn read_request_head(stream: &mut TcpStream) {
+pub type RequestHeads = Arc<Mutex<Vec<String>>>;
+
+async fn read_request_head(stream: &mut TcpStream) -> String {
     let mut buffer = vec![0; 4096];
     let mut received = Vec::new();
     while !received.windows(4).any(|window| window == b"\r\n\r\n") {
         match stream.read(&mut buffer).await {
             Ok(read) if read > 0 => received.extend_from_slice(&buffer[..read]),
-            _ => return,
+            _ => break,
         }
     }
+    String::from_utf8_lossy(&received).into_owned()
 }
 
-pub async fn serve(reply: Reply) -> String {
+pub async fn serve_recording(reply: Reply) -> (String, RequestHeads) {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind responder");
     let address = listener.local_addr().expect("responder address");
     let encoded = reply.encode();
+    let heads = RequestHeads::default();
+    let recorded = Arc::clone(&heads);
     tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
-            read_request_head(&mut stream).await;
+            let head = read_request_head(&mut stream).await;
+            recorded.lock().expect("request heads").push(head);
             tokio::time::sleep(reply.delay).await;
             let _ = stream.write_all(&encoded).await;
             let _ = stream.shutdown().await;
         }
     });
-    format!("http://{address}")
+    (format!("http://{address}"), heads)
+}
+
+pub async fn serve(reply: Reply) -> String {
+    serve_recording(reply).await.0
 }

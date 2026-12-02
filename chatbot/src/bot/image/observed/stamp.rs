@@ -33,10 +33,10 @@ fn fraction(rest: &[u8]) -> Option<Fraction<'_>> {
 }
 
 fn zone_seconds(zone: &[u8]) -> Option<i128> {
-    let [sign @ (b'+' | b'-'), hour @ .., b':', m1, m2] = zone else {
+    let [sign @ (b'+' | b'-'), h1, h2, b':', m1, m2] = zone else {
         return (zone == b"Z").then_some(0);
     };
-    let hours = digits(hour).filter(|hours| hour.len() == 2 && *hours < 24)?;
+    let hours = digits(&[*h1, *h2]).filter(|hours| *hours < 24)?;
     let minutes = digits(&[*m1, *m2]).filter(|minutes| *minutes < 60)?;
     let seconds = i128::from(hours * 3600 + minutes * 60);
     Some(if *sign == b'-' { -seconds } else { seconds })
