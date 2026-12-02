@@ -103,6 +103,32 @@ async fn missing_request_id_readmits_within_the_retry_budget() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn image_admission_requires_a_canonical_receipt() {
+    let states = [
+        "",
+        "sent",
+        "delivered",
+        "success",
+        "accepted",
+        "pending",
+        " handoff_completed ",
+        "HANDOFF_COMPLETED",
+        "outcome_unknown",
+        "failed",
+    ];
+    for state in states {
+        let sender = Sender::new(FakeTransport::with([Ok(accepted(state, "req"))], []));
+        let error = sender
+            .send_image(&image("chatbotgo:img:0001", "a"), None)
+            .await
+            .expect_err(state);
+        assert!(!error.is_retryable(), "{state}");
+        let calls = (sender.transport().sent().len(), sender.transport().polled());
+        assert_eq!(calls, (1, 0), "{state}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn image_conflicts_remain_errors() {
     let sender = Sender::new(FakeTransport::with(
         [Err(conflict(ConflictCode::PayloadMismatch))],
