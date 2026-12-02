@@ -305,6 +305,13 @@ pub fn policy(max_attempts: u32, hedge_after: Option<Duration>) -> Policy {
     }
 }
 
+pub fn impatient(max_attempts: u32) -> Policy {
+    Policy {
+        header_timeout: Duration::from_millis(100),
+        ..policy(max_attempts, None)
+    }
+}
+
 pub fn deadline() -> Instant {
     Instant::now() + Duration::from_secs(30)
 }

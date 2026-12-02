@@ -515,8 +515,11 @@ fn api_failure(mut error: crate::ai::StatusError, api: Option<&ApiError>) -> Pro
     let Some(api) = api else {
         return ProviderError::Status(Box::new(error));
     };
-    if api.code != 0 {
-        error.status = u16::try_from(api.code).unwrap_or_default();
+    if let Some(code) = u16::try_from(api.code)
+        .ok()
+        .filter(|code| (100..=599).contains(code))
+    {
+        error.status = code;
     }
     error.error_type = canonical_status(&api.status);
     if api.code == 400

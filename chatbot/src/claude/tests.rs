@@ -11,6 +11,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::{Client, Settings};
+use crate::ai::attempt::Policy;
 use crate::ai::{CompletionRequest, InputImage, Message, ResponseFormat, Role, WebSearch};
 use crate::claude::exchange::SharedRecorder;
 use crate::claude::exchange::tests::support::{Recorded, http, policy};
@@ -51,9 +52,13 @@ fn recorded(
     attempts: u32,
     hedge_after: Option<Duration>,
 ) -> (Client, Arc<Recorded>) {
+    with_policy(base_url, policy(attempts, hedge_after))
+}
+
+fn with_policy(base_url: &str, policy: Policy) -> (Client, Arc<Recorded>) {
     let recorded = Arc::new(Recorded::default());
     let sink: SharedRecorder = recorded.clone();
-    let client = Client::new(settings(base_url), http(), policy(attempts, hedge_after))
+    let client = Client::new(settings(base_url), http(), policy)
         .expect("client")
         .with_recorder(sink);
     (client, recorded)

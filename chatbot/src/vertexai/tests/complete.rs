@@ -3,11 +3,12 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::{GEMINI_KEY, MODEL, OK_CHUNK, Setup, ask, events, gemini, token_reply, tokens, vertex};
-use crate::ai::{Failure, Message, Role, Video, VideoProcessing, WebSearch};
+use crate::ai::{Failure, Message, Role, Video, VideoProcessing, WebSearch, provider_status};
 use crate::claude::exchange::tests::support::{Reply, Stub, deadline, http, policy};
 use crate::platform::analytics::Provider;
 use crate::vertexai::{
-    Client, CompleteFailure, GeminiSettings, Invalid, ProviderError, RequestFailure, VertexSettings,
+    ChunkFailure, Client, CompleteFailure, GeminiSettings, Invalid, ProviderError, RequestFailure,
+    VertexSettings,
 };
 
 fn grounded_question() -> crate::ai::CompletionRequest {
@@ -409,4 +410,93 @@ async fn long_crlf_framed_streams_are_split_in_order() {
         .expect("complete");
     let expected = format!("{}ok", "0123456789".repeat(2_000));
     assert_eq!(result.text, expected);
+}
+
+fn counted_chunk(prompt_tokens: &str) -> String {
+    format!(
+        r#"{{"candidates":[{{"content":{{"parts":[{{"text":"ok"}}]}},"finishReason":"STOP"}}],"usageMetadata":{{"promptTokenCount":{prompt_tokens},"candidatesTokenCount":1e1,"totalTokenCount":-0,"thoughtsTokenCount":2E0,"promptTokensDetails":[{{"modality":"VIDEO","tokenCount":3e1}}]}}}}"#
+    )
+}
+
+#[tokio::test]
+async fn integral_token_counts_are_accepted_in_any_json_number_form() {
+    for (prompt_tokens, expected) in [("3.0", 3), ("-0", 0), ("2.147483647e9", 2_147_483_647)] {
+        let stub = Stub::start(vec![events(&[&counted_chunk(prompt_tokens)])]).await;
+        let (client, _) = gemini(&stub.url);
+        let result = client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect("integral counts");
+        let usage = result.usage;
+        assert_eq!(
+            (
+                usage.input,
+                usage.output,
+                usage.total,
+                usage.reasoning_output
+            ),
+            (expected, 10, 0, 2),
+            "{prompt_tokens}"
+        );
+    }
+    let stub = Stub::start(vec![Reply::json(200, r#"{"totalTokens":1.2e1}"#)]).await;
+    let (client, _) = gemini(&stub.url);
+    let counted = client
+        .count_input_tokens(&ask("q"), deadline())
+        .await
+        .expect("integral count");
+    assert_eq!(counted, 12);
+}
+
+#[tokio::test]
+async fn fractional_or_out_of_range_token_counts_are_rejected() {
+    for prompt_tokens in ["1.5", "2147483648", "-2147483649", "1e-3", "\"5\"", "1e300"] {
+        let stub = Stub::start(vec![events(&[&counted_chunk(prompt_tokens)])]).await;
+        let (client, _) = gemini(&stub.url);
+        let error = client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect_err("not an int32");
+        assert!(
+            matches!(
+                error.failure,
+                CompleteFailure::Stream(ProviderError::Request(RequestFailure::Chunk(
+                    ChunkFailure::Shape(_)
+                )))
+            ),
+            "{prompt_tokens}: {error:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn error_codes_outside_the_http_range_keep_the_response_status() {
+    for (code, expected) in [("-5", 503), ("70000", 503), ("0", 503), ("429", 429)] {
+        let body = format!(r#"{{"error":{{"code":{code},"status":"UNAVAILABLE"}}}}"#);
+        let stub = Stub::start(vec![Reply::json(503, &body)]).await;
+        let (client, _) = gemini(&stub.url);
+        let error = client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect_err("status");
+        assert_eq!(
+            provider_status(&error).map(|status| status.status),
+            Some(expected),
+            "{code}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn mixed_separators_split_at_the_earliest_blank_line() {
+    let first = r#"{"candidates":[{"content":{"parts":[{"text":"x"}]}}]}"#;
+    let last = r#"{"candidates":[{"content":{"parts":[{"text":"y"}]},"finishReason":"STOP"}]}"#;
+    let body = format!("data: {first}\r\n\r\ndata: {first}\r\n\r\ndata: {last}\n\n");
+    let stub = Stub::start(vec![Reply::events(body)]).await;
+    let (client, _) = gemini(&stub.url);
+    let result = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect("three events");
+    assert_eq!(result.text, "xxy");
 }

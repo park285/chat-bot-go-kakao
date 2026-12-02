@@ -1,8 +1,9 @@
 use std::fmt;
 
 use reqwest::Response;
-use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
+use serde_json::{Map, Number, Value};
 
 use crate::claude::exchange::nullable;
 
@@ -101,17 +102,17 @@ pub struct PromptFeedback {
 #[derive(Deserialize, Default, Debug)]
 #[serde(default, rename_all = "camelCase")]
 pub struct UsageMetadata {
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "int32")]
     pub prompt_token_count: i32,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "int32")]
     pub candidates_token_count: i32,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "int32")]
     pub total_token_count: i32,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "int32")]
     pub cached_content_token_count: i32,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "int32")]
     pub thoughts_token_count: i32,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "int32")]
     pub tool_use_prompt_token_count: i32,
     #[serde(deserialize_with = "nullable")]
     pub prompt_tokens_details: Vec<Option<ModalityCount>>,
@@ -126,7 +127,7 @@ pub struct UsageMetadata {
 pub struct ModalityCount {
     #[serde(deserialize_with = "nullable")]
     pub modality: String,
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "int32")]
     pub token_count: i32,
 }
 
@@ -152,8 +153,21 @@ struct ErrorEnvelope {
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CountBody {
-    #[serde(deserialize_with = "nullable")]
+    #[serde(deserialize_with = "int32")]
     pub total_tokens: i32,
+}
+
+fn int32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
+    let Some(number) = Option::<Number>::deserialize(deserializer)? else {
+        return Ok(0);
+    };
+    let whole = match number.as_i64() {
+        Some(integer) => i32::try_from(integer).ok(),
+        None => number
+            .as_f64()
+            .and_then(|float| float.to_string().parse().ok()),
+    };
+    whole.ok_or_else(|| D::Error::custom(format_args!("{number} is not an int32 token count")))
 }
 
 pub fn api_error(raw: &[u8]) -> Option<ApiError> {
@@ -293,15 +307,15 @@ impl Scanner {
     }
 
     fn separator(&mut self) -> Option<(usize, usize)> {
-        if let Some(at) = self.find(LF_LF, self.lf_from) {
-            return Some((at, LF_LF.len()));
+        let lf = self.find(LF_LF, self.lf_from);
+        self.lf_from = lf.unwrap_or_else(|| self.searched_until(LF_LF));
+        let crlf = self.find(CRLF_CRLF, self.crlf_from);
+        self.crlf_from = crlf.unwrap_or_else(|| self.searched_until(CRLF_CRLF));
+        match (lf, crlf) {
+            (Some(lf), Some(crlf)) if crlf < lf => Some((crlf, CRLF_CRLF.len())),
+            (Some(lf), _) => Some((lf, LF_LF.len())),
+            (None, crlf) => crlf.map(|at| (at, CRLF_CRLF.len())),
         }
-        self.lf_from = self.searched_until(LF_LF);
-        let found = self.find(CRLF_CRLF, self.crlf_from);
-        if found.is_none() {
-            self.crlf_from = self.searched_until(CRLF_CRLF);
-        }
-        found.map(|at| (at, CRLF_CRLF.len()))
     }
 
     fn split(&mut self) -> Option<Vec<u8>> {

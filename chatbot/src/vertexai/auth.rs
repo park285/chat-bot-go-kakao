@@ -20,6 +20,7 @@ const DEFAULT_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
 const GRANT_TYPE: &str = "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer";
 const ASSERTION_LIFETIME_SECS: u64 = 3600;
 const REFRESH_MARGIN: Duration = Duration::from_secs(225);
+const MAX_TOKEN_LIFETIME: Duration = Duration::from_hours(12);
 const TOKEN_OPERATION: &str = "vertex ai token";
 const MAX_TOKEN_BYTES: usize = 64 << 10;
 
@@ -258,7 +259,8 @@ impl Granted {
         let mut authorization = HeaderValue::from_str(&format!("{scheme} {}", self.access_token))
             .map_err(|_| TokenError::Missing)?;
         authorization.set_sensitive(true);
-        let lifetime = Duration::from_secs(u64::try_from(self.expires_in).unwrap_or_default());
+        let lifetime = Duration::from_secs(u64::try_from(self.expires_in).unwrap_or_default())
+            .min(MAX_TOKEN_LIFETIME);
         Ok(Cached {
             authorization,
             refresh_at: requested + lifetime.saturating_sub(REFRESH_MARGIN),

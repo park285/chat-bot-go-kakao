@@ -1,10 +1,14 @@
 use base64ct::{Base64UrlUnpadded, Encoding};
 use serde_json::Value;
 
-use super::{ACCESS, ACCOUNT, OK_CHUNK, Setup, ask, events, token_reply, vertex};
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline};
+use super::{
+    ACCESS, ACCOUNT, OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy,
+};
+use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
 use crate::platform::analytics::Outcome;
-use crate::vertexai::{CredentialsError, RsaSigner, ServiceAccount};
+use crate::vertexai::{
+    CompleteFailure, CredentialsError, ProviderError, RsaSigner, ServiceAccount,
+};
 
 async fn complete_twice(expires_in: u64) -> (Stub, Stub) {
     let token = Stub::start(vec![token_reply(expires_in)]).await;
@@ -126,4 +130,110 @@ fn credentials_must_name_a_service_account_with_a_usable_key() {
         Some(CredentialsError::PrivateKey)
     );
     assert!(RsaSigner::from_pem("not pem").is_err());
+}
+
+#[tokio::test]
+async fn huge_token_lifetimes_are_capped_instead_of_overflowing() {
+    let (token, _) = complete_twice(9_223_372_036_854_775_807).await;
+    assert_eq!(token.captured().len(), 1);
+}
+
+#[tokio::test]
+async fn concurrent_attempts_share_one_token_fetch() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, _) = vertex(&setup, "");
+    let request = ask("q");
+    let results = <[_; 3]>::from(tokio::join!(
+        client.complete(&request, deadline(), None),
+        client.complete(&request, deadline(), None),
+        client.complete(&request, deadline(), None),
+    ));
+    for result in results {
+        assert_eq!(result.expect("complete").text, "ok");
+    }
+    assert_eq!(token.captured().len(), 1);
+    assert_eq!(stub.captured().len(), 3);
+}
+
+#[tokio::test]
+async fn a_hanging_token_fetch_times_out_and_leaves_the_cache_usable() {
+    let token = Stub::start(vec![Reply::Hang, token_reply(3599)]).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 2,
+        hedge: None,
+    };
+    let (client, recorded) = vertex_with_policy(&setup, "", impatient(2));
+    for _ in 0..2 {
+        client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect("complete");
+    }
+    assert_eq!(token.captured().len(), 2);
+    assert_eq!(stub.captured().len(), 2);
+    assert_eq!(
+        recorded.outcomes(),
+        [Outcome::Canceled, Outcome::Succeeded, Outcome::Succeeded]
+    );
+}
+
+#[tokio::test]
+async fn unusable_token_responses_fail_without_echoing_the_body() {
+    let oversized = format!(r#"{{"access_token":"{}"}}"#, "a".repeat(70_000));
+    for (reply, shown) in [
+        (
+            Reply::json(200, "not json"),
+            "decode vertex ai access token",
+        ),
+        (
+            Reply::json(200, r#"{"access_token":"","expires_in":3599}"#),
+            "vertex ai access token is missing",
+        ),
+        (Reply::json(200, &oversized), "read vertex ai access token"),
+        (
+            Reply::json(
+                401,
+                r#"{"error":"invalid_grant","error_description":"private detail"}"#,
+            ),
+            "vertex ai token status 401",
+        ),
+    ] {
+        let token = Stub::start(vec![reply]).await;
+        let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+        let setup = Setup {
+            base: &stub.url,
+            token_url: &token.url,
+            attempts: 1,
+            hedge: None,
+        };
+        let (client, _) = vertex(&setup, "");
+        let error = client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect_err("token failure");
+        assert!(
+            matches!(
+                error.failure,
+                CompleteFailure::Stream(ProviderError::Token(_))
+            ),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "consume vertex ai stream: stream vertex ai content: {shown}: vertex ai provider request failed"
+            )
+        );
+        assert_eq!(stub.captured().len(), 0);
+    }
 }

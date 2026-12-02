@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::{MODEL, SEARCHED, ask, event, message_sse, recorded, structured_request};
-use crate::ai::provider_status;
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline};
+use super::{MODEL, SEARCHED, ask, event, message_sse, recorded, structured_request, with_policy};
+use crate::ai::{TransportError, provider_status, provider_transport};
+use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
 use crate::claude::{CountError, ProviderError};
 use crate::platform::analytics::Outcome;
 
@@ -126,5 +126,41 @@ async fn canceled_attempts_keep_the_usage_streamed_so_far() {
             usage.cached_input
         ),
         (true, 14, 1, 3)
+    );
+}
+
+#[tokio::test]
+async fn missing_headers_time_out_and_are_retried() {
+    let stub = Stub::start(vec![Reply::Hang, Reply::events(message_sse(SEARCHED))]).await;
+    let (client, recorded) = with_policy(&stub.url, impatient(2));
+    let result = client
+        .complete(&structured_request(), deadline(), None)
+        .await
+        .expect("complete");
+    assert_eq!(result.text, r#"{"answer":"ok"}"#);
+    assert_eq!(stub.captured().len(), 2);
+    assert_eq!(recorded.outcomes(), [Outcome::Canceled, Outcome::Succeeded]);
+}
+
+#[tokio::test]
+async fn exhausted_header_timeouts_are_timed_out_transport_errors() {
+    let stub = Stub::start(vec![Reply::Hang]).await;
+    let (client, _) = with_policy(&stub.url, impatient(1));
+    let error = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect_err("header timeout");
+    assert!(
+        provider_transport(&error).is_some_and(TransportError::is_timeout),
+        "{error:?}"
+    );
+    assert_eq!(error.result.model, MODEL);
+    let error = client
+        .count_input_tokens(&ask("q"), deadline())
+        .await
+        .expect_err("header timeout");
+    assert!(
+        matches!(&error, CountError::Provider(ProviderError::Transport(transport)) if transport.is_timeout()),
+        "{error:?}"
     );
 }

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::{Client, GeminiSettings, ServiceAccount, SignError, Signer, Tokens, VertexSettings};
+use crate::ai::attempt::Policy;
 use crate::ai::{CompletionRequest, Message, Role};
 use crate::claude::exchange::SharedRecorder;
 use crate::claude::exchange::tests::support::{Recorded, Reply, http, policy};
@@ -53,6 +54,10 @@ struct Setup<'a> {
 }
 
 fn vertex(setup: &Setup<'_>, tier: &str) -> (Client, Arc<Recorded>) {
+    vertex_with_policy(setup, tier, policy(setup.attempts, setup.hedge))
+}
+
+fn vertex_with_policy(setup: &Setup<'_>, tier: &str, policy: Policy) -> (Client, Arc<Recorded>) {
     let recorded = Arc::new(Recorded::default());
     let sink: SharedRecorder = recorded.clone();
     let settings = VertexSettings {
@@ -63,14 +68,9 @@ fn vertex(setup: &Setup<'_>, tier: &str) -> (Client, Arc<Recorded>) {
         thinking_level: "low",
         service_tier: tier,
     };
-    let client = Client::vertex(
-        settings,
-        http(),
-        policy(setup.attempts, setup.hedge),
-        tokens(setup.token_url),
-    )
-    .expect("vertex client")
-    .with_recorder(sink);
+    let client = Client::vertex(settings, http(), policy, tokens(setup.token_url))
+        .expect("vertex client")
+        .with_recorder(sink);
     (client, recorded)
 }
 

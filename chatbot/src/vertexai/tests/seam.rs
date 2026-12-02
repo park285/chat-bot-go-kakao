@@ -1,8 +1,8 @@
 use std::time::Duration;
 
-use super::{OK_CHUNK, Setup, ask, events, token_reply, vertex};
-use crate::ai::provider_status;
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline};
+use super::{OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy};
+use crate::ai::{TransportError, provider_status, provider_transport};
+use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
 use crate::platform::analytics::Outcome;
 use crate::vertexai::{CompleteFailure, CountError, ProviderError};
 
@@ -196,5 +196,54 @@ async fn canceled_attempts_keep_partial_usage_and_the_requested_model() {
             observation.additional_cost_unknown
         ),
         (2, true)
+    );
+}
+
+#[tokio::test]
+async fn missing_headers_time_out_and_reuse_the_cached_token() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![Reply::Hang]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 2,
+        hedge: None,
+    };
+    let (client, recorded) = vertex_with_policy(&setup, "", impatient(2));
+    let error = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect_err("header timeout");
+    assert!(
+        provider_transport(&error).is_some_and(TransportError::is_timeout),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "consume vertex ai stream: stream vertex ai content: vertex ai transport failed: vertex ai provider request failed"
+    );
+    assert_eq!(stub.captured().len(), 2);
+    assert_eq!(token.captured().len(), 1);
+    assert_eq!(recorded.outcomes(), [Outcome::Canceled, Outcome::Canceled]);
+}
+
+#[tokio::test]
+async fn token_counting_times_out_without_headers() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![Reply::Hang]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, _) = vertex_with_policy(&setup, "", impatient(1));
+    let error = client
+        .count_input_tokens(&ask("q"), deadline())
+        .await
+        .expect_err("header timeout");
+    assert!(
+        matches!(&error, CountError::Provider(ProviderError::Transport(transport)) if transport.is_timeout()),
+        "{error:?}"
     );
 }
