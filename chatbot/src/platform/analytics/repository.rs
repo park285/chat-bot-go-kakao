@@ -25,6 +25,8 @@ const RETENTION: Duration = Duration::from_hours(30 * 24);
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_GROUPS: usize = 64;
 const MAX_POINTS: usize = 289;
+const URN_PREFIX: &str = "urn:uuid:";
+const HYPHENATED_ID_LEN: usize = 36;
 
 pub struct Repository {
     db: Arc<StateDb>,
@@ -233,7 +235,7 @@ struct InsertRow {
 
 impl InsertRow {
     fn new(observation: Observation) -> Result<Self, RecordError> {
-        if Uuid::parse_str(&observation.id).is_err() || !observation.is_valid() {
+        if !is_observation_id(&observation.id) || !observation.is_valid() {
             return Err(RecordError::Invalid);
         }
         let estimate = observation.estimate();
@@ -275,6 +277,11 @@ impl InsertRow {
         )
         .map(drop)
     }
+}
+
+fn is_observation_id(id: &str) -> bool {
+    let urn = id.len() == URN_PREFIX.len() + HYPHENATED_ID_LEN;
+    Uuid::parse_str(id).is_ok() && (!urn || id.starts_with(URN_PREFIX))
 }
 
 #[derive(Debug)]

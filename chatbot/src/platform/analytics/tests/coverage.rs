@@ -1,13 +1,17 @@
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, SystemTime};
 
 use sqlitedb::rusqlite::types::Value;
+use tokio::task::JoinHandle;
 
 use super::{DAY_MS, GLOBAL, HOUR_MS, MINUTE_MS, deadline, insert_raw, persist, reported, scalar};
 use crate::platform::analytics::observation::{Observation, Outcome, Provider, Usage};
 use crate::platform::analytics::repository::{ReadError, RecordError, Repository};
 use crate::platform::analytics::snapshot::{Aggregate, Millis, Window};
-use crate::storage::statedb::unix_ms;
+use crate::storage::statedb::{StateDb, options, unix_ms};
 use crate::tests::support::{TempState, text};
 
 const COUNT_SQL: &str = "SELECT count(*) FROM admin_ai_observations";
@@ -179,22 +183,30 @@ async fn rejected_and_failed_records_are_counted() {
         observation.outcome = Some(Outcome::Succeeded);
         observation
     };
+    let with_id = |id: String| {
+        let mut observation = valid();
+        observation.id = id;
+        observation
+    };
     let mut unfinished = valid();
     unfinished.outcome = None;
-    let mut malformed = valid();
-    malformed.id = "not-a-uuid".to_owned();
-    for observation in [unfinished, malformed] {
+    let id = valid().id;
+    let malformed = [
+        "not-a-uuid".to_owned(),
+        format!("URN:UUID:{id}"),
+        format!("Urn:uuid:{id}"),
+    ];
+    for observation in std::iter::once(unfinished).chain(malformed.map(with_id)) {
         let rejected = repo.persist(observation, deadline()).await;
         assert!(
             matches!(rejected, Err(RecordError::Invalid)),
             "{rejected:?}"
         );
     }
-    let braced = valid();
-    let mut braced_form = braced.clone();
-    braced_form.id = format!("{{{}}}", braced.id);
-    let written = repo.persist(braced_form, deadline()).await;
-    assert!(matches!(written, Err(RecordError::Write(_))), "{written:?}");
+    for unstorable in [format!("{{{id}}}"), format!("urn:uuid:{id}")] {
+        let written = repo.persist(with_id(unstorable), deadline()).await;
+        assert!(matches!(written, Err(RecordError::Write(_))), "{written:?}");
+    }
     let mut upper = valid();
     upper.id = upper.id.to_uppercase();
     let stored_id = upper.id.clone();
@@ -207,9 +219,55 @@ async fn rejected_and_failed_records_are_counted() {
     .await;
     assert_eq!(stored, stored_id);
     let snapshot = repo.read(Window::Day).await.expect("read");
-    assert_eq!((repo.recording_errors(), snapshot.recording_errors), (3, 3));
+    assert_eq!((repo.recording_errors(), snapshot.recording_errors), (6, 6));
     repo.count_recording_error();
-    assert_eq!(repo.recording_errors(), 4);
+    assert_eq!(repo.recording_errors(), 7);
+    state.close().await;
+}
+
+type HeldReader = (mpsc::Sender<()>, JoinHandle<Result<(), sqlitedb::Error>>);
+
+fn hold_reader(db: &Arc<StateDb>, entered: &Arc<AtomicUsize>) -> HeldReader {
+    let (release, held) = mpsc::channel::<()>();
+    let (db, entered) = (Arc::clone(db), Arc::clone(entered));
+    let reader = tokio::spawn(async move {
+        db.read(move |_| {
+            entered.fetch_add(1, Ordering::AcqRel);
+            assert!(held.recv().is_err());
+            Ok(())
+        })
+        .await
+    });
+    (release, reader)
+}
+
+#[tokio::test]
+async fn reads_waiting_past_the_deadline_expire() {
+    let state = TempState::open().await;
+    let repo = Repository::new(Arc::clone(&state.db));
+    let readers = options(PathBuf::new()).read_connections;
+    let entered = Arc::new(AtomicUsize::new(0));
+    let (releases, held): (Vec<_>, Vec<_>) = (0..readers)
+        .map(|_| hold_reader(&state.db, &entered))
+        .unzip();
+    while entered.load(Ordering::Acquire) < readers {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    tokio::time::pause();
+    let past_deadline = Duration::from_secs(6);
+    let (expired, ()) = tokio::join!(
+        tokio::time::timeout(past_deadline, repo.read(Window::Day)),
+        tokio::time::advance(past_deadline * 2)
+    );
+    assert!(
+        matches!(expired, Ok(Err(ReadError::Expired))),
+        "{expired:?}"
+    );
+    tokio::time::resume();
+    drop(releases);
+    for reader in held {
+        reader.await.expect("join reader").expect("held reader");
+    }
     state.close().await;
 }
 
