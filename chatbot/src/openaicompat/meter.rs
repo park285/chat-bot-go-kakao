@@ -1,0 +1,109 @@
+use crate::ai::TokenUsage;
+use crate::platform::analytics::{Billing, Observation, Outcome, Provider, Recorder, Usage};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Receipt {
+    pub usage: TokenUsage,
+    pub usage_reported: bool,
+    pub billing: Billing,
+    pub additional_cost_unknown: bool,
+    pub model: String,
+    pub search_requests: i64,
+}
+
+impl Receipt {
+    pub fn new(model: &str) -> Self {
+        Self {
+            model: model.trim().to_owned(),
+            ..Self::default()
+        }
+    }
+
+    pub fn adopt_model(&mut self, model: &str) {
+        let model = model.trim();
+        if !model.is_empty() {
+            model.clone_into(&mut self.model);
+        }
+    }
+
+    fn usage(&self) -> Usage {
+        let usage = self.usage;
+        Usage {
+            reported: self.usage_reported || usage != TokenUsage::default(),
+            input: usage.input,
+            output: usage.output,
+            cached_input: usage.cached_input,
+            cache_write: usage.cache_write,
+            reasoning_output: usage.reasoning_output,
+        }
+    }
+}
+
+pub struct Meter<'a> {
+    recorder: Option<&'a dyn Recorder>,
+    observation: Option<Observation>,
+    pub receipt: Receipt,
+}
+
+impl<'a> Meter<'a> {
+    pub fn start(
+        recorder: Option<&'a dyn Recorder>,
+        provider: Provider,
+        operation: &str,
+        receipt: Receipt,
+    ) -> Self {
+        Self {
+            recorder,
+            observation: Some(Observation::start(
+                provider,
+                receipt.model.clone(),
+                "",
+                operation,
+            )),
+            receipt,
+        }
+    }
+
+    pub fn finish(mut self, succeeded: bool) {
+        self.record(if succeeded {
+            Outcome::Succeeded
+        } else {
+            Outcome::Failed
+        });
+    }
+
+    fn record(&mut self, outcome: Outcome) {
+        let Some(mut observation) = self.observation.take() else {
+            return;
+        };
+        let receipt = &self.receipt;
+        if !receipt.model.is_empty() {
+            observation.model.clone_from(&receipt.model);
+        }
+        observation.billing = receipt.billing.clone();
+        observation.additional_cost_unknown = receipt.additional_cost_unknown;
+        observation.search_requests = receipt.search_requests;
+        let observation = observation.finish(receipt.usage(), outcome);
+        tracing::info!(
+            provider = observation.provider.as_str(),
+            operation = observation.operation.as_str(),
+            model = observation.model.as_str(),
+            outcome = outcome.as_str(),
+            input_tokens = observation.usage.input,
+            output_tokens = observation.usage.output,
+            cached_input_tokens = observation.usage.cached_input,
+            reasoning_tokens = observation.usage.reasoning_output,
+            elapsed_ms = u64::try_from(observation.duration.as_millis()).unwrap_or(u64::MAX),
+            "llm_usage"
+        );
+        if let Some(recorder) = self.recorder {
+            recorder.record(observation);
+        }
+    }
+}
+
+impl Drop for Meter<'_> {
+    fn drop(&mut self) {
+        self.record(Outcome::Canceled);
+    }
+}
