@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use serde::Deserialize;
 
 use super::citations::{extract, strip_tracking_params};

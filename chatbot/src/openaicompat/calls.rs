@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use reqwest::Response;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use serde::Deserialize;

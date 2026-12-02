@@ -409,3 +409,132 @@ async fn image_generation_returns_final_image() {
     assert_eq!(body["tool_choice"]["type"], "image_generation");
     assert!(fixture.observed.taken()[0].additional_cost_unknown);
 }
+
+const HELLO_B64: &str = "aGVsbG8=";
+
+fn image_completed(message: &str) -> String {
+    format!(
+        r#"{{"type":"response.completed","response":{{"id":"response","status":"completed","output":[{{"type":"image_generation_call","status":"completed","result":"{HELLO_B64}"}}{message}]}}}}"#
+    )
+}
+
+async fn image_text(events_list: &[(&str, &str)]) -> (String, Vec<u8>) {
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        policy(1, None),
+        vec![Reply::Full(stream(&events(events_list)))],
+    )
+    .await;
+    let image = ImageGenerationRequest {
+        prompt: "cat".to_owned(),
+        ..ImageGenerationRequest::default()
+    };
+    let result = fixture
+        .client
+        .generate_image(&image, deadline())
+        .await
+        .expect("image");
+    (result.text, result.image_data)
+}
+
+#[tokio::test]
+async fn image_terminal_keeps_only_eligible_text() {
+    let delta = r#"{"type":"response.output_text.delta","delta":"delta"}"#;
+    for (message, expected) in [
+        ("", "delta"),
+        (
+            r#",{"type":"message","status":"completed","phase":"final_answer","content":[{"type":"output_text","text":"canonical"}]}"#,
+            "canonical",
+        ),
+        (
+            r#",{"type":"message","status":"incomplete","content":[{"type":"output_text","text":"partial"}]}"#,
+            "",
+        ),
+        (
+            r#",{"type":"message","status":"completed","content":[{"type":"output_text","text":"{\"tool_calls\":[]}"}]}"#,
+            "",
+        ),
+    ] {
+        let completed = image_completed(message);
+        let observed = image_text(&[
+            ("response.output_text.delta", delta),
+            ("response.completed", &completed),
+        ])
+        .await;
+        assert_eq!(
+            observed,
+            (expected.to_owned(), b"hello".to_vec()),
+            "{message}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn image_item_suppression_survives_text_omitting_terminal() {
+    let completed = image_completed("");
+    let observed = image_text(&[
+        (
+            "response.output_text.delta",
+            r#"{"type":"response.output_text.delta","delta":"stale"}"#,
+        ),
+        (
+            "response.output_item.done",
+            r#"{"type":"response.output_item.done","item":{"type":"message","status":"completed","content":[{"type":"output_text","text":"{\"tool_calls\":[]}"}]}}"#,
+        ),
+        (
+            "response.output_text.delta",
+            r#"{"type":"response.output_text.delta","delta":"later"}"#,
+        ),
+        ("response.completed", &completed),
+    ])
+    .await;
+    assert_eq!(observed, (String::new(), b"hello".to_vec()));
+}
+
+#[tokio::test]
+async fn malformed_stream_opens_breaker() {
+    let broken = stream(&events(&[(
+        "response.created",
+        r#"{"type":"response.completed"}"#,
+    )]));
+    let fixture = Fixture::with_breaker(
+        Provider::OpenAiResponses,
+        policy(1, None),
+        Some(breaker()),
+        vec![Reply::Full(broken), Reply::Full(answer())],
+    )
+    .await;
+    let first = fixture
+        .client
+        .complete(&request(), deadline())
+        .await
+        .expect_err("malformed");
+    let second = fixture
+        .client
+        .complete(&request(), deadline())
+        .await
+        .expect_err("open");
+    assert!(matches!(first, Error::Malformed(Malformed::Event)));
+    assert!(matches!(second, Error::BreakerOpen));
+}
+
+#[tokio::test]
+async fn image_edit_honors_parent_deadline() {
+    let mut short = policy(1, None);
+    short.header_timeout = Duration::from_millis(10);
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        short,
+        vec![Reply::Stall(Vec::new())],
+    )
+    .await;
+    let started = tokio::time::Instant::now();
+    let error = fixture
+        .client
+        .generate_image_edit(&edit_request(), started + Duration::from_millis(150))
+        .await
+        .expect_err("deadline");
+    assert!(matches!(error, Error::Deadline));
+    assert!(started.elapsed() >= Duration::from_millis(150));
+    assert_eq!(fixture.server.requests().len(), 1);
+}

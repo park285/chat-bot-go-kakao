@@ -1,5 +1,6 @@
 use super::{extract, strip_tracking_params};
 use crate::openaicompat::wire::OutputItem;
+use crate::websearch::{MAX_SOURCE_TITLE_BYTES, MAX_SOURCE_URL_BYTES, MAX_SOURCES};
 
 #[test]
 fn tracking_parameters_are_removed_from_https_links() {
@@ -45,4 +46,114 @@ fn url_citations_become_sources() {
     let citations = extract(&refs, "answer");
     assert_eq!(citations.len(), 1);
     assert_eq!(citations[0].url, "https://example.com/a");
+}
+
+fn message(phase: &str, text: &str, annotations: &[String]) -> String {
+    format!(
+        r#"{{"type":"message","status":"completed","phase":"{phase}","content":[{{"type":"output_text","text":"{text}","annotations":[{}]}}]}}"#,
+        annotations.join(",")
+    )
+}
+
+fn citation(title: &str, url: &str) -> String {
+    format!(r#"{{"type":"url_citation","title":"{title}","url":"{url}"}}"#)
+}
+
+fn sources(items: &[String], selected: &str) -> Vec<(String, String)> {
+    let output: Vec<OutputItem> =
+        serde_json::from_str(&format!("[{}]", items.join(","))).expect("output");
+    let refs: Vec<&OutputItem> = output.iter().collect();
+    extract(&refs, selected)
+        .into_iter()
+        .map(|citation| (citation.title, citation.url))
+        .collect()
+}
+
+#[test]
+fn citations_apply_shared_source_rules() {
+    let mut annotations = vec![
+        citation("", "https://10.0.0.1/private"),
+        citation("", "https://192.0.2.1/documentation"),
+        citation("", "https://user@example.com/credential"),
+        citation(
+            "",
+            &format!("https://example.com/{}", "x".repeat(MAX_SOURCE_URL_BYTES)),
+        ),
+        r#"{"type":"file_citation","url":"https://example.com/file"}"#.to_owned(),
+    ];
+    annotations.extend((0..MAX_SOURCES + 2).map(|index| {
+        citation(
+            &format!("Source {index}"),
+            &format!("https://example.com/{index}"),
+        )
+    }));
+    let urls: Vec<String> = sources(&[message("final_answer", "final", &annotations)], "final")
+        .into_iter()
+        .map(|(_, url)| url)
+        .collect();
+    let expected: Vec<String> = (0..MAX_SOURCES)
+        .map(|index| format!("https://example.com/{index}"))
+        .collect();
+    assert_eq!(urls, expected);
+}
+
+#[test]
+fn citation_titles_use_shared_limit() {
+    let within = "a".repeat(MAX_SOURCE_TITLE_BYTES);
+    let over = format!("{within}a");
+    let annotations = [
+        citation(&within, "https://example.com/within"),
+        citation(&over, "https://www.example.org/over"),
+    ];
+    let titles: Vec<String> = sources(&[message("final_answer", "final", &annotations)], "final")
+        .into_iter()
+        .map(|(title, _)| title)
+        .collect();
+    assert_eq!(titles, [within, "example.org".to_owned()]);
+}
+
+#[test]
+fn citations_come_only_from_selected_final_message() {
+    let items = [
+        message(
+            "commentary",
+            "commentary",
+            &[citation("Commentary", "https://example.com/commentary")],
+        ),
+        message(
+            "final_answer",
+            "final",
+            &[citation(
+                "Official documentation",
+                "https://example.com/doc?utm_source=openai&topic=go",
+            )],
+        ),
+    ];
+    assert_eq!(
+        sources(&items, "final"),
+        [(
+            "Official documentation".to_owned(),
+            "https://example.com/doc?topic=go".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn tracking_strip_preserves_other_url_state() {
+    for (text, expected) in [
+        (
+            "source ([doc](https://example.com/path?utm_source=openai&topic=go#section)) and https://example.org/?utm_source=partner",
+            "source ([doc](https://example.com/path?topic=go#section)) and https://example.org/?utm_source=partner",
+        ),
+        (
+            "https://example.com/?utm_source=OpenAI&utm_source=partner",
+            "https://example.com/?utm_source=partner",
+        ),
+        (
+            "https://example.com/?z=%2F&utm_source=openai&a=hello+world&z=two",
+            "https://example.com/?z=%2F&a=hello+world&z=two",
+        ),
+    ] {
+        assert_eq!(strip_tracking_params(text), expected);
+    }
 }
