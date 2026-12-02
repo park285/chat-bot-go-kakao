@@ -7,7 +7,8 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::Notify;
 
 use super::super::{Controller, DigestSender, Disposition, MAX_CONCURRENT_RENDERS, Store};
-use super::{FakeIris, Fixture, Names, guard, retryable, returning};
+use super::{FakeIris, Fixture, Names, guard, permanent, retryable, returning};
+use crate::bot::irisreply::TransportError;
 use crate::bot::irisreply::{DeliveryError, DeliveryOutcome, Sender, TextReply};
 use crate::bot::mentioninbox::{
     Claim, Digest, Error, Item, SendFailure, SendResult, StateRepository,
@@ -258,6 +259,47 @@ async fn cancellation_at_every_await_point_delivers_exactly_once() {
     }
 }
 
+async fn settled_state(fixture: &Fixture, claim: &str) -> String {
+    let state = fixture.claim_row(claim).await.expect("claim").state;
+    let visible = fixture.iris.visible().len();
+    assert_eq!(visible, usize::from(state == "delivered"), "{state}");
+    if state == "delivered" {
+        fixture.assert_delivered_once(claim).await;
+    }
+    state
+}
+
+async fn cancel_failure_path(failure: fn() -> TransportError, cut: Cut) -> String {
+    let fixture = Fixture::open().await;
+    let claim = fixture.claim_with(&["10", "11"]).await;
+    fixture.iris.fail_next((0..7).map(|_| failure()));
+    let gate = Gate::new(AWAIT_POINTS.len(), cut);
+    assert!(interrupted(&gated(&fixture, &gate), &gate).await);
+    let label = gate.calls()[AWAIT_POINTS.len() - 1];
+    let resumed = gated(&fixture, &Gate::open());
+    resumed.handle_return(&returning(), None).await;
+    let state = settled_state(&fixture, &claim).await;
+    fixture.close().await;
+    format!("{label}:{state}")
+}
+
+type FailureCase = (fn() -> TransportError, Cut, &'static str);
+
+#[tokio::test(start_paused = true)]
+async fn cancellation_on_failure_paths_never_duplicates_or_strands() {
+    let cases: [FailureCase; 6] = [
+        (retryable, Cut::Before, "record_send_failure:delivered"),
+        (retryable, Cut::During, "record_send_failure:delivered"),
+        (retryable, Cut::After, "record_send_failure:delivered"),
+        (permanent, Cut::Before, "fail_claim:failed"),
+        (permanent, Cut::During, "fail_claim:failed"),
+        (permanent, Cut::After, "fail_claim:failed"),
+    ];
+    for (failure, cut, want) in cases {
+        assert_eq!(cancel_failure_path(failure, cut).await, want, "{cut:?}");
+    }
+}
+
 async fn fail_at(stop_at: usize) -> (Disposition, Vec<SendResult>) {
     let fixture = Fixture::open().await;
     let claim = fixture.claim_with(&["10", "11"]).await;
@@ -319,7 +361,7 @@ async fn prepare_failure_after_the_prepare_window_fails_permanently() {
 async fn unresolved_permanent_failure_asks_for_redelivery() {
     let fixture = Fixture::open().await;
     let claim = fixture.claim_with(&["10"]).await;
-    fixture.iris.fail_next([super::permanent()]);
+    fixture.iris.fail_next([permanent()]);
     let gate = Gate::new(8, Cut::Fail);
     let controller = gated(&fixture, &gate);
     assert_eq!(

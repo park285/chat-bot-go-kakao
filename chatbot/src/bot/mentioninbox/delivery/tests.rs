@@ -1,10 +1,14 @@
 mod cancel;
 mod flow;
+mod golden;
 mod lock;
+mod privacy;
+mod reload;
 mod retry;
 mod validation;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
+use std::fmt;
 use std::future::{Future, ready};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -28,6 +32,10 @@ use crate::bot::profile::{HistoryEntry, Lookup, LookupError, Member, NicknameMat
 use crate::bot::types::IncomingMessage;
 use crate::storage::statedb::from_unix_ms;
 use crate::tests::support::TempState;
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::subscriber::DefaultGuard;
+use tracing::{Event, Metadata, Subscriber};
 
 const ROOM: &str = "100";
 const TARGET: &str = "20";
@@ -543,4 +551,92 @@ fn sample_item(claim: &Claim, id: i64) -> Item {
         created_at: claim.returned_at,
         updated_at: claim.returned_at,
     }
+}
+
+#[derive(Default)]
+struct Line {
+    message: String,
+    fields: BTreeMap<&'static str, String>,
+}
+
+impl Line {
+    fn put(&mut self, name: &'static str, value: String) {
+        if name == "message" {
+            self.message = value;
+        } else {
+            self.fields.insert(name, value);
+        }
+    }
+}
+
+impl Visit for Line {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.put(field.name(), value.to_owned());
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        self.put(field.name(), format!("{value:?}"));
+    }
+}
+
+#[derive(Clone, Default)]
+struct Logs(Arc<Mutex<Vec<Line>>>);
+
+impl Logs {
+    fn capture() -> (Self, DefaultGuard) {
+        let logs = Self::default();
+        let capture = tracing::subscriber::set_default(logs.clone());
+        (logs, capture)
+    }
+
+    fn messages(&self) -> Vec<String> {
+        guard(&self.0)
+            .iter()
+            .map(|line| line.message.clone())
+            .collect()
+    }
+
+    fn field(&self, message: &str, name: &str) -> String {
+        guard(&self.0)
+            .iter()
+            .find(|line| line.message == message)
+            .and_then(|line| line.fields.get(name).cloned())
+            .unwrap_or_default()
+    }
+
+    fn assert_absent(&self, canaries: &[&str]) {
+        let lines = guard(&self.0);
+        let dump: Vec<String> = lines
+            .iter()
+            .map(|line| format!("{} {:?}", line.message, line.fields))
+            .collect();
+        for canary in canaries {
+            let leaked: Vec<&String> = dump.iter().filter(|line| line.contains(canary)).collect();
+            assert_eq!(leaked, Vec::<&String>::new(), "{canary} leaked into logs");
+        }
+    }
+}
+
+impl Subscriber for Logs {
+    fn enabled(&self, _: &Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn event(&self, event: &Event<'_>) {
+        let mut line = Line::default();
+        event.record(&mut line);
+        guard(&self.0).push(line);
+    }
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
 }

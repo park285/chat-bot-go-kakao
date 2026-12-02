@@ -16,8 +16,7 @@ use super::history::{HistoryEntry, NicknameMatch, sort_matches};
 use crate::bot::profile::display::normalize_event_timestamp;
 use crate::storage::statedb::{StateDb, Tx, unix_ms};
 
-const LOOKUP_PROJECTION: &str =
-    include_str!("../../../../internal/bot/profile/queries/lookup_projection.sql");
+const LOOKUP_PROJECTION: &str = include_str!("projection/lookup_projection.sql");
 const NEGATIVE_LOOKUP: &str =
     include_str!("../../../../internal/bot/profile/queries/negative_lookup.sql");
 const ADVANCE_PROJECTION_HEAD: &str =
