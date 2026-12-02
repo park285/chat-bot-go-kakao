@@ -4,6 +4,7 @@ mod guard;
 mod limits;
 mod patching;
 mod policy;
+mod repository;
 
 use std::sync::{Mutex, PoisonError};
 

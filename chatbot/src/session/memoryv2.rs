@@ -8,6 +8,7 @@ mod merge;
 mod patch_generator;
 mod prune;
 mod rank;
+mod repository;
 mod validate;
 
 #[cfg(test)]
@@ -33,6 +34,10 @@ pub use prune::{DEFAULT_ACTIVE_CAP, DEFAULT_INACTIVE_CAP, PrunePolicy, prune_sta
 pub use rank::{
     OWNER_ASSISTANT, OWNER_SHARED, OWNER_UNKNOWN, OWNER_USER, PRIORITY_HIGH, PRIORITY_NORMAL,
     STATUS_ACTIVE, STATUS_ARCHIVED, STATUS_RESOLVED, STATUS_SUPERSEDED,
+};
+pub use repository::{
+    AppendParams, CATALOG_SESSIONS_PER_OWNER, CatalogTouch, CommitParams, ContextError,
+    DEFAULT_RECENT_EMERGENCY_CEILING, Repository, prune_expired, touch_session_catalog,
 };
 pub use validate::{
     MAX_PATCH_ITEMS_PER_SECTION, MAX_PATCH_SUMMARY_BYTES, MAX_PATCH_TEXT_BYTES, PatchError,

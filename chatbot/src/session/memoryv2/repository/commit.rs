@@ -1,0 +1,166 @@
+use sqlitedb::rusqlite::{OptionalExtension, params};
+
+use super::super::codec::{SegmentRecord, encode_segment};
+use super::super::memtypes::{RecentMeta, StateMeta, Timestamp};
+use super::error::ContextError;
+use super::load::{MetaKey, read_meta};
+use super::queries::{
+    COMMIT_COMPACTION, DELETE_COMPACTED_ITEMS, DELETE_COMPACTED_PARTS, INSERT_SEGMENT,
+    TRIM_SEGMENTS, VERIFY_COMPACTION_PREFIX,
+};
+use super::{refresh_expiry, save_json_part, save_part};
+use crate::storage::statedb::Tx;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommitParams {
+    pub sid: String,
+    pub new_state_json: String,
+    pub state_hash: String,
+    pub next_summary_version: i64,
+    pub next_segment_seq: i64,
+    pub batch_turns: i64,
+    pub batch_exchanges: i64,
+    pub compacted_replay_tokens: i64,
+    pub expected_first_raw_json: String,
+    pub expected_last_raw_json: String,
+    pub from_turn_id: i64,
+    pub to_turn_id: i64,
+    pub from_exchange_id: i64,
+    pub to_exchange_id: i64,
+    pub patch_json: String,
+    pub segment_summary: String,
+    pub ttl_seconds: i64,
+    pub segments_max_len: i64,
+}
+
+impl CommitParams {
+    pub(super) const fn check(&self) -> Result<(), ContextError> {
+        if self.batch_turns <= 0
+            || self.batch_turns % 2 != 0
+            || self.batch_exchanges != self.batch_turns / 2
+            || self.segments_max_len <= 0
+            || self.compacted_replay_tokens < 0
+        {
+            return Err(ContextError::RecentTooShort);
+        }
+        Ok(())
+    }
+}
+
+type PrefixRow = (i64, String, i64, String);
+
+pub(super) fn commit(tx: &Tx<'_>, params: &CommitParams) -> Result<(), ContextError> {
+    let owner: bool = tx
+        .query_row(COMMIT_COMPACTION, params![params.sid], |row| row.get(0))
+        .map_err(|source| ContextError::sql(&source))?;
+    if !owner {
+        return Err(ContextError::Owner);
+    }
+    verify_prefix(tx, params)?;
+    apply(tx, params)
+}
+
+fn verify_prefix(tx: &Tx<'_>, params: &CommitParams) -> Result<(), ContextError> {
+    let args = params![params.sid, params.batch_turns - 1];
+    let row: Option<PrefixRow> = tx
+        .query_row(VERIFY_COMPACTION_PREFIX, args, |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })
+        .optional()
+        .map_err(|source| ContextError::sql(&source))?;
+    let Some((from, first, to, last)) = row else {
+        return Err(ContextError::RecentTooShort);
+    };
+    if first != params.expected_first_raw_json || from != params.from_turn_id {
+        return Err(ContextError::PrefixFirstMismatch);
+    }
+    if last != params.expected_last_raw_json || to != params.to_turn_id {
+        return Err(ContextError::PrefixLastMismatch);
+    }
+    Ok(())
+}
+
+fn locked<'a>(tx: &Tx<'_>, sid: &'a str, part: &'a str) -> MetaKey<'a> {
+    MetaKey {
+        sid,
+        part,
+        locked: true,
+        now_ms: tx.now_ms(),
+    }
+}
+
+fn compacted_recent(tx: &Tx<'_>, params: &CommitParams) -> Result<RecentMeta, ContextError> {
+    let mut recent: RecentMeta =
+        read_meta(tx, locked(tx, &params.sid, "recent_meta"))?.ok_or(ContextError::Unsupported)?;
+    recent.recent_turns_exact = recent.recent_turns_exact.wrapping_sub(params.batch_turns);
+    recent.recent_exchanges_exact = recent
+        .recent_exchanges_exact
+        .wrapping_sub(params.batch_exchanges);
+    recent.recent_replay_tokens_est = recent
+        .recent_replay_tokens_est
+        .wrapping_sub(params.compacted_replay_tokens);
+    recent.overflow_flag = false;
+    if recent.recent_turns_exact < 0
+        || recent.recent_exchanges_exact < 0
+        || recent.recent_replay_tokens_est < 0
+    {
+        return Err(ContextError::Unsupported);
+    }
+    Ok(recent)
+}
+
+fn apply(tx: &Tx<'_>, params: &CommitParams) -> Result<(), ContextError> {
+    let previous: StateMeta = read_meta(tx, locked(tx, &params.sid, "meta"))?.unwrap_or_default();
+    if previous.summary_version.wrapping_add(1) != params.next_summary_version
+        || previous.segment_seq.wrapping_add(1) != params.next_segment_seq
+    {
+        return Err(ContextError::VersionMismatch);
+    }
+    let recent = compacted_recent(tx, params)?;
+    let meta = StateMeta {
+        summary_version: params.next_summary_version,
+        segment_seq: params.next_segment_seq,
+        last_compacted_turn_id: params.to_turn_id,
+        last_compacted_exchange_id: params.to_exchange_id,
+        state_hash: params.state_hash.clone(),
+        updated_at: Timestamp::from(tx.now()).truncate_millis(),
+    };
+    save_part(tx, &params.sid, "state", &params.new_state_json)?;
+    save_json_part(tx, &params.sid, "meta", &meta)?;
+    save_json_part(tx, &params.sid, "recent_meta", &recent)?;
+    save_segment(tx, params)?;
+    tx.execute(
+        DELETE_COMPACTED_ITEMS,
+        params![params.sid, params.to_turn_id],
+    )
+    .map_err(|source| ContextError::sql(&source))?;
+    if recent.recent_turns_exact == 0 {
+        tx.execute(DELETE_COMPACTED_PARTS, params![params.sid])
+            .map_err(|source| ContextError::sql(&source))?;
+    }
+    refresh_expiry(tx, &params.sid, params.ttl_seconds)
+}
+
+fn save_segment(tx: &Tx<'_>, params: &CommitParams) -> Result<(), ContextError> {
+    save_part(tx, &params.sid, "segments", "")?;
+    let record = encode_segment(&SegmentRecord {
+        from_turn_id: params.from_turn_id,
+        to_turn_id: params.to_turn_id,
+        from_exchange_id: params.from_exchange_id,
+        to_exchange_id: params.to_exchange_id,
+        next_summary_version: params.next_summary_version,
+        segment_summary: &params.segment_summary,
+        patch_json: &params.patch_json,
+        state_hash: &params.state_hash,
+    })
+    .map_err(|_| ContextError::Unsupported)?;
+    let version = params.next_summary_version;
+    tx.execute(
+        INSERT_SEGMENT,
+        params![params.sid, format!("v:{version}"), version, record],
+    )
+    .map_err(|source| ContextError::sql(&source))?;
+    tx.execute(TRIM_SEGMENTS, params![params.sid, params.segments_max_len])
+        .map(drop)
+        .map_err(|source| ContextError::sql(&source))
+}
