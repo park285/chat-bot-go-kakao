@@ -16,16 +16,21 @@ name = "healthcheck"
 path = "src/bin/healthcheck.rs"
 
 [dependencies]
+base64ct = { version = "1.8.3", features = ["alloc"] }
 envutil = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
 healthprobe = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
 http = "1.5.0"
 iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+kakaoformat = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+regex = "1.13.2"
 ring = "0.17.14"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sqlitedb = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+time = { version = "0.3.55", features = ["formatting", "parsing"] }
 tokio = { version = "1.54.1", features = ["rt", "time"] }
 tracing = "0.1.44"
+uuid = { version = "1.29.3", default-features = false, features = ["std"] }
 workercontract = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
 
 [dev-dependencies]
