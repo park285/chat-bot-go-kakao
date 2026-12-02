@@ -469,8 +469,9 @@ pub struct MentionInbox {
 impl MentionInbox {
     pub(super) fn read(reader: &mut Reader<'_>) -> Self {
         let enabled = reader.flag("MENTION_INBOX_ENABLED", true);
-        let recent_window =
-            reader.signed_duration("MENTION_INBOX_RECENT_WINDOW", Duration::from_mins(10));
+        let recent_window = reader
+            .signed_duration("MENTION_INBOX_RECENT_WINDOW", Duration::from_mins(10))
+            .unwrap_or(0);
         if enabled && recent_window < 0 {
             reader
                 .problem("MENTION_INBOX_RECENT_WINDOW must be >= 0 when mention inbox is enabled");

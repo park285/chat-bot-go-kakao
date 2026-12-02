@@ -132,7 +132,10 @@ fn durations_reject_invalid_syntax_without_echo() {
     let mut reader = Reader::new(&env);
     assert_eq!(reader.duration("D", Duration::from_secs(1)), Duration::ZERO);
     assert_eq!(reader.duration("N", Duration::from_secs(1)), Duration::ZERO);
-    assert_eq!(reader.signed_duration("N", Duration::ZERO), -1_000_000_000);
+    assert_eq!(
+        reader.signed_duration("N", Duration::ZERO),
+        Some(-1_000_000_000)
+    );
     assert_eq!(
         reader.duration("UNSET", Duration::from_secs(7)),
         Duration::from_secs(7)
@@ -141,6 +144,7 @@ fn durations_reject_invalid_syntax_without_echo() {
         failures(reader),
         ["load D: envutil: invalid duration env D (invalid syntax)"]
     );
+    assert_eq!(Reader::new(&env).signed_duration("D", Duration::ZERO), None);
 }
 
 #[test]

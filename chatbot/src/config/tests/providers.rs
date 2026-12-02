@@ -282,6 +282,15 @@ fn toss_invest_requires_credentials_only_when_enabled() {
 }
 
 #[test]
+fn ai_timeout_syntax_error_is_reported_once() {
+    let failures = Fixture::new().set("AI_TIMEOUT", "1").failures();
+    assert_eq!(
+        failures,
+        ["load AI_TIMEOUT: envutil: invalid duration env AI_TIMEOUT (invalid syntax)"]
+    );
+}
+
+#[test]
 fn ai_timeout_must_be_positive() {
     for value in ["0s", "-1s"] {
         let failures = Fixture::new().set("AI_TIMEOUT", value).failures();

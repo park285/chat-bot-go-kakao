@@ -341,17 +341,16 @@ fn read_breaker(reader: &mut Reader<'_>) -> Option<Breaker> {
 }
 
 fn read_timeout(reader: &mut Reader<'_>) -> Duration {
-    let timeout = reader.signed_duration("AI_TIMEOUT", Duration::from_mins(3));
-    u64::try_from(timeout)
-        .ok()
-        .filter(|nanos| *nanos > 0)
-        .map_or_else(
-            || {
-                reader.fail("AI_TIMEOUT", "AI_TIMEOUT must be > 0");
-                Duration::ZERO
-            },
-            Duration::from_nanos,
-        )
+    let Some(timeout) = reader.signed_duration("AI_TIMEOUT", Duration::from_mins(3)) else {
+        return Duration::ZERO;
+    };
+    match u64::try_from(timeout) {
+        Ok(nanos) if nanos > 0 => Duration::from_nanos(nanos),
+        _ => {
+            reader.fail("AI_TIMEOUT", "AI_TIMEOUT must be > 0");
+            Duration::ZERO
+        }
+    }
 }
 
 fn context_windows(reader: &mut Reader<'_>) -> BTreeMap<String, u64> {

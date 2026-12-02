@@ -82,23 +82,25 @@ impl<'a> Reader<'a> {
         self.checked(key, value, default)
     }
 
-    pub fn signed_duration(&mut self, key: &str, default: Duration) -> i64 {
+    pub fn signed_duration(&mut self, key: &str, default: Duration) -> Option<i64> {
         let raw = self.string(key, "");
         if raw.is_empty() {
-            return i64::try_from(default.as_nanos()).unwrap_or(i64::MAX);
+            return Some(i64::try_from(default.as_nanos()).unwrap_or(i64::MAX));
         }
-        duration::parse(&raw).unwrap_or_else(|| {
+        let parsed = duration::parse(&raw);
+        if parsed.is_none() {
             self.fail(
                 key,
                 format!("envutil: invalid duration env {key} (invalid syntax)"),
             );
-            0
-        })
+        }
+        parsed
     }
 
     pub fn duration(&mut self, key: &str, default: Duration) -> Duration {
-        let nanos = self.signed_duration(key, default);
-        u64::try_from(nanos).map_or(Duration::ZERO, Duration::from_nanos)
+        self.signed_duration(key, default)
+            .and_then(|nanos| u64::try_from(nanos).ok())
+            .map_or(Duration::ZERO, Duration::from_nanos)
     }
 
     pub fn seconds(&mut self, key: &str, default: Duration) -> Duration {
