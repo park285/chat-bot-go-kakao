@@ -1,0 +1,239 @@
+use base64ct::{Base64UrlUnpadded, Encoding};
+use serde_json::Value;
+
+use super::{
+    ACCESS, ACCOUNT, OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy,
+};
+use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::platform::analytics::Outcome;
+use crate::vertexai::{
+    CompleteFailure, CredentialsError, ProviderError, RsaSigner, ServiceAccount,
+};
+
+async fn complete_twice(expires_in: u64) -> (Stub, Stub) {
+    let token = Stub::start(vec![token_reply(expires_in)]).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, _) = vertex(&setup, "");
+    for _ in 0..2 {
+        client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect("complete");
+    }
+    (token, stub)
+}
+
+#[tokio::test]
+async fn tokens_are_cached_until_the_refresh_margin() {
+    let (token, stub) = complete_twice(3599).await;
+    assert_eq!(token.captured().len(), 1);
+    let expected = format!("Bearer {ACCESS}");
+    for request in stub.captured() {
+        assert_eq!(request.header("authorization"), Some(expected.as_str()));
+    }
+}
+
+#[tokio::test]
+async fn short_lived_tokens_are_fetched_again() {
+    let (token, _) = complete_twice(100).await;
+    assert_eq!(token.captured().len(), 2);
+}
+
+#[tokio::test]
+async fn token_endpoint_failures_are_retried_with_the_attempt() {
+    let token = Stub::start(vec![Reply::json(503, "{}"), token_reply(3599)]).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 2,
+        hedge: None,
+    };
+    let (client, recorded) = vertex(&setup, "");
+    client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect("complete");
+    assert_eq!(token.captured().len(), 2);
+    assert_eq!(stub.captured().len(), 1);
+    assert_eq!(recorded.outcomes(), [Outcome::Failed, Outcome::Succeeded]);
+}
+
+fn decoded(segment: &str) -> Value {
+    serde_json::from_slice(&Base64UrlUnpadded::decode_vec(segment).expect("base64url"))
+        .expect("json")
+}
+
+#[tokio::test]
+async fn the_assertion_is_a_signed_service_account_jwt() {
+    let (token, _) = complete_twice(3599).await;
+    let request = token.captured().remove(0);
+    assert_eq!(
+        request.header("content-type"),
+        Some("application/x-www-form-urlencoded")
+    );
+    let body = String::from_utf8(request.body).expect("form body");
+    let assertion = body
+        .strip_prefix("assertion=")
+        .and_then(|rest| {
+            rest.strip_suffix("&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer")
+        })
+        .expect("form fields");
+    let segments: Vec<&str> = assertion.split('.').collect();
+    let [header, claims, signature] = segments[..] else {
+        panic!("three segments: {assertion}");
+    };
+    assert_eq!(
+        String::from_utf8(Base64UrlUnpadded::decode_vec(header).expect("header")).expect("utf-8"),
+        r#"{"alg":"RS256","typ":"JWT","kid":"key-1"}"#
+    );
+    let claims = decoded(claims);
+    assert_eq!(claims.as_object().map(serde_json::Map::len), Some(5));
+    assert_eq!(claims["iss"], ACCOUNT);
+    assert_eq!(
+        claims["scope"],
+        "https://www.googleapis.com/auth/cloud-platform"
+    );
+    assert_eq!(claims["aud"], format!("{}/token", token.url));
+    assert_eq!(
+        claims["exp"]
+            .as_u64()
+            .zip(claims["iat"].as_u64())
+            .map(|(exp, iat)| exp - iat),
+        Some(3600)
+    );
+    assert_eq!(signature, Base64UrlUnpadded::encode_string(b"signed"));
+}
+
+#[test]
+fn credentials_must_name_a_service_account_with_a_usable_key() {
+    let failure = |raw: &str| ServiceAccount::from_json(raw.as_bytes()).err();
+    assert_eq!(failure("nope"), Some(CredentialsError::Json));
+    assert_eq!(
+        failure(r#"{"type":"authorized_user"}"#),
+        Some(CredentialsError::Type)
+    );
+    assert_eq!(
+        failure(r#"{"type":"service_account"}"#),
+        Some(CredentialsError::Email)
+    );
+    assert_eq!(
+        failure(
+            r#"{"type":"service_account","client_email":"a@b.example","private_key":"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"}"#
+        ),
+        Some(CredentialsError::PrivateKey)
+    );
+    assert!(RsaSigner::from_pem("not pem").is_err());
+}
+
+#[tokio::test]
+async fn huge_token_lifetimes_are_capped_instead_of_overflowing() {
+    let (token, _) = complete_twice(9_223_372_036_854_775_807).await;
+    assert_eq!(token.captured().len(), 1);
+}
+
+#[tokio::test]
+async fn concurrent_attempts_share_one_token_fetch() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, _) = vertex(&setup, "");
+    let request = ask("q");
+    let results = <[_; 3]>::from(tokio::join!(
+        client.complete(&request, deadline(), None),
+        client.complete(&request, deadline(), None),
+        client.complete(&request, deadline(), None),
+    ));
+    for result in results {
+        assert_eq!(result.expect("complete").text, "ok");
+    }
+    assert_eq!(token.captured().len(), 1);
+    assert_eq!(stub.captured().len(), 3);
+}
+
+#[tokio::test]
+async fn a_hanging_token_fetch_times_out_and_leaves_the_cache_usable() {
+    let token = Stub::start(vec![Reply::Hang, token_reply(3599)]).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 2,
+        hedge: None,
+    };
+    let (client, recorded) = vertex_with_policy(&setup, "", impatient(2));
+    for _ in 0..2 {
+        client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect("complete");
+    }
+    assert_eq!(token.captured().len(), 2);
+    assert_eq!(stub.captured().len(), 2);
+    assert_eq!(
+        recorded.outcomes(),
+        [Outcome::Canceled, Outcome::Succeeded, Outcome::Succeeded]
+    );
+}
+
+#[tokio::test]
+async fn unusable_token_responses_fail_without_echoing_the_body() {
+    let oversized = format!(r#"{{"access_token":"{}"}}"#, "a".repeat(70_000));
+    for (reply, shown) in [
+        (
+            Reply::json(200, "not json"),
+            "decode vertex ai access token",
+        ),
+        (
+            Reply::json(200, r#"{"access_token":"","expires_in":3599}"#),
+            "vertex ai access token is missing",
+        ),
+        (Reply::json(200, &oversized), "read vertex ai access token"),
+        (
+            Reply::json(
+                401,
+                r#"{"error":"invalid_grant","error_description":"private detail"}"#,
+            ),
+            "vertex ai token status 401",
+        ),
+    ] {
+        let token = Stub::start(vec![reply]).await;
+        let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+        let setup = Setup {
+            base: &stub.url,
+            token_url: &token.url,
+            attempts: 1,
+            hedge: None,
+        };
+        let (client, _) = vertex(&setup, "");
+        let error = client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect_err("token failure");
+        assert!(
+            matches!(
+                error.failure,
+                CompleteFailure::Stream(ProviderError::Token(_))
+            ),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "consume vertex ai stream: stream vertex ai content: {shown}: vertex ai provider request failed"
+            )
+        );
+        assert_eq!(stub.captured().len(), 0);
+    }
+}

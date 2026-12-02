@@ -1,0 +1,249 @@
+use std::time::Duration;
+
+use super::{OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy};
+use crate::ai::{TransportError, provider_status, provider_transport};
+use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::platform::analytics::Outcome;
+use crate::vertexai::{CompleteFailure, CountError, ProviderError};
+
+#[tokio::test]
+async fn retryable_status_is_retried_after_retry_after() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![
+        Reply::json(503, r#"{"error":{"code":503,"status":"UNAVAILABLE"}}"#)
+            .header("Retry-After", "1"),
+        events(&[OK_CHUNK]),
+    ])
+    .await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 3,
+        hedge: None,
+    };
+    let (client, recorded) = vertex(&setup, "");
+    let started = std::time::Instant::now();
+    let result = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect("complete");
+    assert_eq!(result.text, "ok");
+    assert!(started.elapsed() >= Duration::from_secs(1));
+    assert_eq!(stub.captured().len(), 2);
+    assert_eq!(token.captured().len(), 1);
+    assert_eq!(recorded.outcomes(), [Outcome::Failed, Outcome::Succeeded]);
+    let succeeded = recorded.observations().pop().expect("observation");
+    assert_eq!(
+        (succeeded.usage.output, succeeded.usage.reasoning_output),
+        (3, 2)
+    );
+    assert_eq!(succeeded.billing.service_tier, "priority");
+}
+
+#[tokio::test]
+async fn stalled_attempt_is_hedged_and_canceled() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![Reply::stall("text/event-stream"), events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 3,
+        hedge: Some(Duration::from_millis(200)),
+    };
+    let (client, recorded) = vertex(&setup, "");
+    let result = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect("complete");
+    assert_eq!(result.text, "ok");
+    assert_eq!(stub.captured().len(), 2);
+    let mut outcomes = recorded.outcomes();
+    outcomes.sort_by_key(|outcome| outcome.as_str());
+    assert_eq!(outcomes, [Outcome::Canceled, Outcome::Succeeded]);
+}
+
+#[tokio::test]
+async fn client_errors_are_not_retried() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![
+        Reply::json(
+            400,
+            r#"{"error":{"code":400,"message":"bad","status":"INVALID_ARGUMENT"}}"#,
+        ),
+        events(&[OK_CHUNK]),
+    ])
+    .await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 3,
+        hedge: None,
+    };
+    let (client, recorded) = vertex(&setup, "");
+    let error = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect_err("bad request");
+    assert_eq!(
+        provider_status(&error).map(|status| status.status),
+        Some(400)
+    );
+    assert_eq!(
+        error.to_string(),
+        "consume vertex ai stream: stream vertex ai content: vertex ai status 400 type=INVALID_ARGUMENT: vertex ai provider request failed"
+    );
+    assert_eq!(stub.captured().len(), 1);
+    assert_eq!(recorded.outcomes(), [Outcome::Failed]);
+}
+
+#[tokio::test]
+async fn token_counting_is_not_hedged() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![Reply::stall("application/json")]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 3,
+        hedge: Some(Duration::from_millis(50)),
+    };
+    let (client, recorded) = vertex(&setup, "");
+    let error = client
+        .count_input_tokens(
+            &ask("q"),
+            tokio::time::Instant::now() + Duration::from_millis(400),
+        )
+        .await
+        .expect_err("deadline");
+    assert!(
+        matches!(error, CountError::Provider(ProviderError::Deadline(_))),
+        "{error:?}"
+    );
+    assert_eq!(stub.captured().len(), 1);
+    assert!(recorded.observations().is_empty());
+}
+
+#[tokio::test]
+async fn deadline_reports_context_deadline_exceeded() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![Reply::stall("text/event-stream")]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, recorded) = vertex(&setup, "");
+    let error = client
+        .complete(
+            &ask("q"),
+            tokio::time::Instant::now() + Duration::from_millis(300),
+            None,
+        )
+        .await
+        .expect_err("deadline");
+    assert!(matches!(
+        error.failure,
+        CompleteFailure::Stream(ProviderError::Deadline(_))
+    ));
+    assert_eq!(
+        error.to_string(),
+        "consume vertex ai stream: stream vertex ai content: context deadline exceeded"
+    );
+    assert_eq!(error.result.model, super::MODEL);
+    assert_eq!(recorded.outcomes(), [Outcome::Canceled]);
+}
+
+#[tokio::test]
+async fn canceled_attempts_keep_partial_usage_and_the_requested_model() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let usage = r#"{"candidates":[{"content":{"parts":[{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{"queries":["a","b"]}}}]}}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":7,"thoughtsTokenCount":13,"cachedContentTokenCount":3,"trafficType":"ON_DEMAND_PRIORITY"}}"#;
+    let stub = Stub::start(vec![Reply::stall_after(super::framed(&[usage]))]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, recorded) = vertex(&setup, "");
+    let mut request = ask("private prompt");
+    request.model = "gemini-other".to_owned();
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
+    client
+        .complete(&request, deadline, Some("context_memory"))
+        .await
+        .expect_err("deadline");
+    let observation = recorded.observations().pop().expect("observation");
+    assert_eq!(observation.outcome, Some(Outcome::Canceled));
+    assert_eq!(
+        (observation.model.as_str(), observation.operation.as_str()),
+        ("gemini-other", "context_memory")
+    );
+    let usage = observation.usage;
+    assert!(usage.reported);
+    assert_eq!(
+        (
+            usage.input,
+            usage.output,
+            usage.reasoning_output,
+            usage.cached_input
+        ),
+        (11, 20, 13, 3)
+    );
+    assert_eq!(observation.billing.service_tier, "priority");
+    assert_eq!(
+        (
+            observation.search_requests,
+            observation.additional_cost_unknown
+        ),
+        (2, true)
+    );
+}
+
+#[tokio::test]
+async fn missing_headers_time_out_and_reuse_the_cached_token() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![Reply::Hang]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 2,
+        hedge: None,
+    };
+    let (client, recorded) = vertex_with_policy(&setup, "", impatient(2));
+    let error = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect_err("header timeout");
+    assert!(
+        provider_transport(&error).is_some_and(TransportError::is_timeout),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "consume vertex ai stream: stream vertex ai content: vertex ai transport failed: vertex ai provider request failed"
+    );
+    assert_eq!(stub.captured().len(), 2);
+    assert_eq!(token.captured().len(), 1);
+    assert_eq!(recorded.outcomes(), [Outcome::Canceled, Outcome::Canceled]);
+}
+
+#[tokio::test]
+async fn token_counting_times_out_without_headers() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![Reply::Hang]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, _) = vertex_with_policy(&setup, "", impatient(1));
+    let error = client
+        .count_input_tokens(&ask("q"), deadline())
+        .await
+        .expect_err("header timeout");
+    assert!(
+        matches!(&error, CountError::Provider(ProviderError::Transport(transport)) if transport.is_timeout()),
+        "{error:?}"
+    );
+}
