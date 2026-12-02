@@ -1,9 +1,9 @@
 use std::fmt;
 
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 
 use super::MAX_MEDIA_COUNT;
+use super::json;
 use super::media_ref::MediaRef;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,26 @@ impl ImageSource {
             return Err(InvalidImageSource);
         }
         Ok(Self::Url(url.to_owned()))
+    }
+
+    pub fn parse(text: &str) -> Result<Self, InvalidImageSource> {
+        let members = json::object_members(text).map_err(|_| InvalidImageSource)?;
+        if !members
+            .iter()
+            .all(|(name, _)| matches!(name.as_ref(), "url" | "mediaRef"))
+        {
+            return Err(InvalidImageSource);
+        }
+        let url = json::field(&members, "url", json::decode_string).ok_or(InvalidImageSource)?;
+        let media_ref = json::member(&members, "mediaRef")
+            .map(MediaRef::parse)
+            .transpose()
+            .map_err(|_| InvalidImageSource)?;
+        match (url.trim(), media_ref) {
+            (url, None) if !url.is_empty() => Ok(Self::Url(url.to_owned())),
+            ("", Some(media_ref)) => Ok(Self::Capability(media_ref)),
+            _ => Err(InvalidImageSource),
+        }
     }
 
     pub const fn capability(media_ref: MediaRef) -> Self {
@@ -87,34 +107,5 @@ impl Serialize for ImageSource {
             media_ref: self.media_ref(),
         }
         .serialize(serializer)
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SourceIn {
-    #[serde(default, deserialize_with = "nullable_string")]
-    url: String,
-    #[serde(default, rename = "mediaRef", deserialize_with = "present")]
-    media_ref: Option<MediaRef>,
-}
-
-fn nullable_string<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
-}
-
-fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<MediaRef>, D::Error> {
-    MediaRef::deserialize(deserializer).map(Some)
-}
-
-impl<'de> Deserialize<'de> for ImageSource {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = SourceIn::deserialize(deserializer)?;
-        let url = wire.url.trim();
-        match (url.is_empty(), wire.media_ref) {
-            (false, None) => Ok(Self::Url(url.to_owned())),
-            (true, Some(media_ref)) => Ok(Self::Capability(media_ref)),
-            _ => Err(D::Error::custom(InvalidImageSource)),
-        }
     }
 }

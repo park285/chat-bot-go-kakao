@@ -61,12 +61,58 @@ fn generation_zero_round_trips_but_must_be_present() {
         raw,
         r#"{"version":1,"messageId":"message-1","sourceGenerationId":0,"rawSourceLogId":2,"sourceLogId":9,"chatId":"11","chatLogId":"12","type":"2","mediaIndex":0,"mediaCount":1}"#
     );
-    assert_eq!(
-        serde_json::from_str::<MediaRef>(&raw).expect("decode"),
-        legacy
-    );
+    assert_eq!(MediaRef::parse(&raw), Ok(legacy));
     let missing = raw.replace(r#""sourceGenerationId":0,"#, "");
-    assert!(serde_json::from_str::<MediaRef>(&missing).is_err());
+    assert_eq!(
+        MediaRef::parse(&missing),
+        Err(InvalidMediaRef::MissingIdentity)
+    );
+}
+
+#[test]
+fn media_ref_json_follows_go_integer_null_and_member_rules() {
+    let raw = serde_json::to_string(&photo_ref()).expect("encode");
+    let negative_zero = raw.replace(r#""mediaIndex":0"#, r#""mediaIndex":-0"#);
+    assert_eq!(MediaRef::parse(&negative_zero), Ok(photo_ref()));
+    let cases = [
+        (r#""version":1"#, r#""version":1.0"#, InvalidMediaRef::Json),
+        (
+            r#""mediaIndex":0"#,
+            r#""mediaIndex":0e0"#,
+            InvalidMediaRef::Json,
+        ),
+        (
+            r#""mediaIndex":0"#,
+            r#""mediaIndex":-0.0"#,
+            InvalidMediaRef::Json,
+        ),
+        (r#""chatId":"11""#, r#""chatId":11"#, InvalidMediaRef::Json),
+        (
+            r#""type":"2""#,
+            r#""type":"2","extra":1"#,
+            InvalidMediaRef::Json,
+        ),
+        (
+            r#""type":"2""#,
+            r#""type":"2","type":"2""#,
+            InvalidMediaRef::Json,
+        ),
+        (
+            r#""chatId":"11""#,
+            r#""chatId":null"#,
+            InvalidMediaRef::MissingIdentity,
+        ),
+        (
+            r#""mediaCount":1"#,
+            r#""mediaCount":null"#,
+            InvalidMediaRef::MissingIdentity,
+        ),
+    ];
+    for (from, to, want) in cases {
+        let mutated = raw.replace(from, to);
+        assert_eq!(MediaRef::parse(&mutated), Err(want), "{mutated}");
+    }
+    assert_eq!(MediaRef::parse("null"), Err(InvalidMediaRef::Json));
 }
 
 #[test]
@@ -116,13 +162,20 @@ fn image_source_json_requires_exactly_one_variant() {
         format!(r#"{{"url":"https://example.test/image.jpg","mediaRef":{media_ref}}}"#),
         format!(r#"{{"media":{media_ref}}}"#),
         r#"{"url":"  "}"#.to_owned(),
+        r#"{"url":"https://example.test/image.jpg","mediaRef":null}"#.to_owned(),
+        "null".to_owned(),
     ] {
-        assert!(serde_json::from_str::<ImageSource>(&raw).is_err(), "{raw}");
+        assert_eq!(ImageSource::parse(&raw), Err(InvalidImageSource), "{raw}");
     }
     let blank_url = format!(r#"{{"url":" ","mediaRef":{media_ref}}}"#);
     assert_eq!(
-        serde_json::from_str::<ImageSource>(&blank_url).expect("capability"),
-        ImageSource::Capability(photo_ref())
+        ImageSource::parse(&blank_url),
+        Ok(ImageSource::Capability(photo_ref()))
+    );
+    let null_url = format!(r#"{{"url":null,"mediaRef":{media_ref}}}"#);
+    assert_eq!(
+        ImageSource::parse(&null_url),
+        Ok(ImageSource::Capability(photo_ref()))
     );
     let url = ImageSource::url(" https://example.com/a.png ").expect("url");
     assert_eq!(

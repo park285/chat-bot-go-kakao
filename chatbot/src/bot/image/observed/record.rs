@@ -35,7 +35,7 @@ fn decode_sources(raw: &str) -> Option<Vec<ImageSource>> {
     array_elements(raw)
         .ok()?
         .into_iter()
-        .map(|element| serde_json::from_str(element).ok())
+        .map(|element| ImageSource::parse(element).ok())
         .collect()
 }
 
