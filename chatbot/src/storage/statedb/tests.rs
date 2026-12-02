@@ -1,7 +1,11 @@
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
 use sqlitedb::rusqlite::types::Value;
+use tokio::sync::oneshot;
+use tokio::time::Instant;
 
 use super::{OriginError, is_constraint, is_trigger_rejection, is_unique, migrations};
 use crate::tests::support::{TempState, text};
@@ -183,4 +187,46 @@ async fn inbox_resolution_requires_manual_review() {
         .expect_err("reopening a resolved row");
     assert!(is_constraint(&error), "{error}");
     state.close().await;
+}
+
+#[tokio::test]
+async fn close_waits_for_reads_whose_callers_stopped_waiting() {
+    const HELD: Duration = Duration::from_millis(300);
+    let state = TempState::open().await;
+    state
+        .exec("CREATE TABLE close_probe (v INTEGER) STRICT", vec![])
+        .await
+        .expect("create probe table");
+    state
+        .exec("INSERT INTO close_probe VALUES (1)", vec![])
+        .await
+        .expect("seed probe table");
+    let (entered, started) = oneshot::channel();
+    let db = Arc::clone(&state.db);
+    let reader = tokio::spawn(async move {
+        db.read(move |connection| {
+            let mut statement = connection
+                .prepare("SELECT v FROM close_probe")
+                .expect("prepare probe read");
+            let mut rows = statement.query([]).expect("query probe table");
+            rows.next().expect("step probe read");
+            entered.send(()).expect("signal the open snapshot");
+            std::thread::sleep(HELD);
+            Ok::<_, OriginError>(())
+        })
+        .await
+    });
+    started.await.expect("read holds a snapshot");
+    state
+        .exec("INSERT INTO close_probe VALUES (2)", vec![])
+        .await
+        .expect("write past the snapshot");
+    reader.abort();
+    let closing = Instant::now();
+    let closed = state.db.close().await;
+    let waited = closing.elapsed();
+    assert!(
+        closed.is_ok() && waited >= HELD / 3,
+        "{closed:?} after {waited:?}"
+    );
 }

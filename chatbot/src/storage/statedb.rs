@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqlitedb::rusqlite::{self, ErrorCode, OptionalExtension, Transaction, ffi};
 use sqlitedb::{Db, Migration, Options, WriteError, WriteOptions};
+use tokio_util::task::TaskTracker;
 
 #[cfg(test)]
 mod tests;
@@ -53,6 +54,7 @@ pub fn migrations() -> Vec<Migration> {
 
 pub struct StateDb {
     db: Db,
+    reads: TaskTracker,
 }
 
 impl StateDb {
@@ -64,13 +66,18 @@ impl StateDb {
                 Err(closing) => sqlitedb::Error::Joined(vec![error, closing]),
             });
         }
-        Ok(Self { db })
+        Ok(Self::tracking(db))
     }
 
     pub async fn attach(path: PathBuf) -> Result<Self, sqlitedb::Error> {
-        Ok(Self {
-            db: Db::attach(options(path)).await?,
-        })
+        Ok(Self::tracking(Db::attach(options(path)).await?))
+    }
+
+    fn tracking(db: Db) -> Self {
+        Self {
+            db,
+            reads: TaskTracker::new(),
+        }
     }
 
     pub async fn write<T, E, F>(&self, options: WriteOptions, apply: F) -> Result<T, WriteError<E>>
@@ -95,10 +102,22 @@ impl StateDb {
         T: Send + 'static,
         E: From<sqlitedb::Error> + Send + 'static,
     {
-        self.db.read(read).await
+        let running = self.reads.token();
+        if self.reads.is_closed() {
+            return Err(sqlitedb::Error::Closed.into());
+        }
+        self.db
+            .read(move |connection| {
+                let result = read(connection);
+                drop(running);
+                result
+            })
+            .await
     }
 
     pub async fn close(&self) -> Result<(), sqlitedb::Error> {
+        self.reads.close();
+        self.reads.wait().await;
         self.db.close().await
     }
 
