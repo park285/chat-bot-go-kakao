@@ -24,6 +24,7 @@ logs/archive/
 !logs/.gitkeep
 /bot
 bin/
+!/chatbot/src/bin/
 dist/
 tmp/
 coverage.out
