@@ -1,7 +1,7 @@
 use super::MAX_SOURCE_URL_BYTES;
-use super::address::parse_address;
+use super::address::is_unsafe_source;
 use crate::platform::gotext;
-use crate::platform::gourl::{Encoding, Url, unescape};
+use crate::platform::gourl::{Encoding, IpAddress, Url, unescape};
 
 const MAX_HOSTNAME_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
@@ -20,8 +20,8 @@ pub(super) fn public_hostname(url: &str) -> Option<String> {
     if local_name(lowered) {
         return None;
     }
-    let public = match parse_address(lowered) {
-        Some(address) => !address.is_unsafe_source(),
+    let public = match IpAddress::parse(lowered) {
+        Some(address) => !is_unsafe_source(address),
         None => valid_hostname(lowered),
     };
     public.then_some(hostname)

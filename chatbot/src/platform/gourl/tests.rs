@@ -8,7 +8,7 @@ type RequestCase = (&'static str, Result<&'static str, ParseError>);
 type UnescapeCase = (&'static str, Encoding, Result<&'static [u8], ParseError>);
 type Grouped = BTreeMap<Vec<u8>, Vec<Vec<u8>>>;
 
-const ROUND_TRIPS: [(&str, &str); 50] = [
+const ROUND_TRIPS: [(&str, &str); 53] = [
     ("http://www.google.com", "http://www.google.com"),
     ("http://www.google.com/", "http://www.google.com/"),
     (
@@ -131,6 +131,9 @@ const ROUND_TRIPS: [(&str, &str); 50] = [
     ),
     ("https://[::1]:65536/", "https://[::1]:65536/"),
     ("https://xn--zz.kakao.com/", "https://xn--zz.kakao.com/"),
+    ("https://user:a@b@x.test/", "https://user:a%40b@x.test/"),
+    ("https://user:a:b@x.test/", "https://user:a%3Ab@x.test/"),
+    ("https://user:a%3Fb@x.test/", "https://user:a%3Fb@x.test/"),
 ];
 
 struct Components {

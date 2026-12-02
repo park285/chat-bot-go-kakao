@@ -1,9 +1,9 @@
 use std::borrow::Cow;
 use std::fmt::{self, Write as _};
-use std::net::{Ipv4Addr, Ipv6Addr};
 
 use super::ParseError;
 use super::escape::{Encoding, escaped, unescape};
+use super::ip::IpAddress;
 
 const ESCAPED_ZONE_SEPARATOR: &str = "%25";
 
@@ -125,20 +125,11 @@ fn parse_ip_literal(host: &str) -> Result<Vec<u8>, ParseError> {
 
 fn check_ipv6_literal(address: &[u8]) -> Result<(), ParseError> {
     let text = std::str::from_utf8(address).map_err(|_| ParseError::InvalidIpAddress)?;
-    match text.bytes().find(|byte| matches!(byte, b'.' | b':' | b'%')) {
-        Some(b'.') if text.parse::<Ipv4Addr>().is_ok() => Err(ParseError::InvalidIpLiteral),
-        Some(b':') if ipv6_with_zone(text) => Ok(()),
-        _ => Err(ParseError::InvalidIpAddress),
+    match IpAddress::parse(text) {
+        Some(IpAddress::V6 { .. }) => Ok(()),
+        Some(IpAddress::V4(_)) => Err(ParseError::InvalidIpLiteral),
+        None => Err(ParseError::InvalidIpAddress),
     }
-}
-
-fn ipv6_with_zone(text: &str) -> bool {
-    let address = match text.split_once('%') {
-        Some((_, "")) => return false,
-        Some((address, _)) => address,
-        None => text,
-    };
-    address.parse::<Ipv6Addr>().is_ok()
 }
 
 pub(super) fn split_host_port(host: &[u8]) -> (&[u8], &[u8]) {

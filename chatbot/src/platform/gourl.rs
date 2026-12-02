@@ -1,6 +1,7 @@
 mod authority;
 mod display;
 mod escape;
+mod ip;
 mod query;
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,7 @@ use std::fmt;
 
 pub use authority::Userinfo;
 pub use escape::{Encoding, unescape};
+pub use ip::IpAddress;
 pub use query::QueryPair;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
