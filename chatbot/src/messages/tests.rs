@@ -186,6 +186,76 @@ fn tags_apply_across_lines_but_not_from_comments() {
 }
 
 #[test]
+fn tag_like_text_in_earlier_scalars_does_not_tag_later_nodes() {
+    let catalog = catalog(concat!(
+        "base: &base\n  greet: hi\n",
+        "quoted:\n  a: \"축하해요 !!\"\n  <<: *base\n",
+        "plain:\n  a: hello !!wow\n  01: octal\n",
+        "single:\n  a: '축하 !!'\n  ~: nil\n",
+        "empty:\n  a: !!str\n  <<: {z: q}\n",
+        "flow: {a: \"x !!\", <<: {m: n}}\n",
+        "keys:\n  \"wow !!\": hello\n  yay !!: there\n  \"x #y\": !!str 5\n  \"k: !!\": v\n",
+    ));
+    let lookups = [
+        "quoted.greet",
+        "plain.1",
+        "single.<nil>",
+        "empty.z",
+        "empty.a",
+        "flow.m",
+        "keys.wow !!",
+        "keys.yay !!",
+        "keys.x #y",
+        "keys.k: !!",
+    ]
+    .map(|key| catalog.lookup(key));
+    let want = [
+        Some("hi"),
+        Some("octal"),
+        Some("nil"),
+        Some("q"),
+        Some(""),
+        Some("n"),
+        Some("hello"),
+        Some("there"),
+        Some("5"),
+        Some("v"),
+    ];
+    assert_eq!(lookups, want);
+    assert_eq!(catalog.child_keys("quoted"), Some(vec!["a", "greet"]));
+}
+
+#[test]
+fn explicit_tags_beat_quoting_and_only_converting_tags_drop_text() {
+    let catalog = catalog(concat!(
+        "w:\n  time: !!timestamp \"2024-01-02\"\n",
+        "  verbatim: !<tag:yaml.org,2002:timestamp> \"2024-01-02\"\n",
+        "  str: !!str \"5\"\n  unknown: !!foo 007\n  quoted_unknown: !!foo \"x\"\n",
+        "  uri: !<tag:example.com,2000:x> 007\n",
+    ));
+    let got = [
+        "time",
+        "verbatim",
+        "str",
+        "unknown",
+        "quoted_unknown",
+        "uri",
+    ]
+    .map(|key| catalog.lookup(&format!("w.{key}")));
+    assert_eq!(
+        got,
+        [None, None, Some("5"), Some("007"), Some("x"), Some("007")]
+    );
+    let keys = Catalog::from_yaml(concat!(
+        "foreign:\n  !!foo 5: x\n  <<: {01: o}\n",
+        "string:\n  !!str 5: x\n  <<: {01: o}\n",
+    ))
+    .unwrap();
+    assert_eq!(keys.child_keys("foreign"), Some(vec!["1", "5"]));
+    assert_eq!(keys.child_keys("string"), Some(vec!["01", "5"]));
+}
+
+#[test]
 fn non_string_keys_render_like_fmt_sprint() {
     let catalog = catalog(concat!(
         "w:\n  1: int\n  0x1F: hex\n  017: octal\n  1_000: underscored\n  1.50: float\n",

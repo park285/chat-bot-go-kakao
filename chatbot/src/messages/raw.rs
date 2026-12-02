@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::iter;
 
 use serde::de::{self, DeserializeSeed, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor};
 
@@ -59,8 +60,15 @@ pub(super) struct RawSeed<'de> {
 enum Style {
     Quoted,
     Plain,
-    StrTagged,
-    OtherTagged,
+    StrTag,
+    ForeignTag,
+    ConvertingTag,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    OwnLine,
+    PrecedingLines,
 }
 
 impl<'de> DeserializeSeed<'de> for RawSeed<'de> {
@@ -119,9 +127,9 @@ impl<'de> Visitor<'de> for RawSeed<'de> {
     }
 
     fn visit_borrowed_str<E: de::Error>(self, text: &'de str) -> Result<Raw, E> {
-        Ok(match style(self.input, text) {
-            Style::Quoted | Style::StrTagged => Raw::Text(text.to_owned()),
-            Style::OtherTagged => Raw::Other("tagged scalar"),
+        Ok(match style(self.input, text, Scope::PrecedingLines) {
+            Style::Quoted | Style::StrTag | Style::ForeignTag => Raw::Text(text.to_owned()),
+            Style::ConvertingTag => Raw::Other("tagged scalar"),
             Style::Plain => match resolve_plain(text) {
                 Scalar::Str => Raw::Text(text.to_owned()),
                 Scalar::Merge => Raw::Skip,
@@ -198,9 +206,9 @@ impl<'de> Visitor<'de> for KeySeed<'de> {
     }
 
     fn visit_borrowed_str<E: de::Error>(self, text: &'de str) -> Result<Key, E> {
-        let kind = match style(self.input, text) {
-            Style::Quoted | Style::StrTagged => KeyKind::Text,
-            Style::OtherTagged => KeyKind::Typed(text.to_owned()),
+        let kind = match style(self.input, text, Scope::OwnLine) {
+            Style::Quoted | Style::StrTag => KeyKind::Text,
+            Style::ForeignTag | Style::ConvertingTag => KeyKind::Typed(text.to_owned()),
             Style::Plain => match resolve_plain(text) {
                 Scalar::Str => KeyKind::Text,
                 Scalar::Merge => KeyKind::Merge,
@@ -215,28 +223,69 @@ impl<'de> Visitor<'de> for KeySeed<'de> {
     }
 }
 
-fn style(input: &str, text: &str) -> Style {
+fn style(input: &str, text: &str, scope: Scope) -> Style {
     let start = text.as_ptr().addr().wrapping_sub(input.as_ptr().addr());
     let Some(before) = input.as_bytes().get(..start) else {
         return Style::Plain;
     };
-    if matches!(before.last(), Some(b'"' | b'\'')) {
-        return Style::Quoted;
-    }
-    match preceding_tag(before) {
-        Some(b"!!str" | b"!<tag:yaml.org,2002:str>") => Style::StrTagged,
-        Some(_) => Style::OtherTagged,
-        None => Style::Plain,
+    let (quoted, before) = match before.split_last() {
+        Some((b'"' | b'\'', rest)) => (true, rest),
+        _ => (false, before),
+    };
+    match (preceding_tag(before, scope), quoted) {
+        (Some(tag), _) => tag_style(tag),
+        (None, true) => Style::Quoted,
+        (None, false) => Style::Plain,
     }
 }
 
-fn preceding_tag(before: &[u8]) -> Option<&[u8]> {
-    before
-        .rsplit(|byte| *byte == b'\n')
-        .flat_map(|line| strip_comment(line).split(u8::is_ascii_whitespace).rev())
-        .filter(|token| !token.is_empty())
-        .find(|token| token.first() != Some(&b'&'))
-        .filter(|token| token.len() > 1 && token[0] == b'!' && matches!(token[1], b'!' | b'<'))
+fn preceding_tag(before: &[u8], scope: Scope) -> Option<&[u8]> {
+    let (earlier, own) = match before.iter().rposition(|byte| *byte == b'\n') {
+        Some(newline) if scope == Scope::PrecedingLines => {
+            (&before[..newline], &before[newline + 1..])
+        }
+        Some(newline) => (&[][..], &before[newline + 1..]),
+        None => (&[][..], before),
+    };
+    let tokens = iter::once(own)
+        .chain(earlier.rsplit(|byte| *byte == b'\n').map(strip_comment))
+        .map(node_tokens)
+        .find(|tokens| !tokens.is_empty())?;
+    let (candidate, preceding) = tokens.split_last()?;
+    let at_node_start = preceding.last().is_none_or(|token| opens_node(token));
+    (at_node_start && is_tag(candidate)).then_some(*candidate)
+}
+
+fn node_tokens(line: &[u8]) -> Vec<&[u8]> {
+    line.split(u8::is_ascii_whitespace)
+        .filter(|token| !token.is_empty() && token.first() != Some(&b'&'))
+        .collect()
+}
+
+const fn opens_node(token: &[u8]) -> bool {
+    matches!(token, b"-" | b"?" | b"---") || matches!(token.last(), Some(b':' | b',' | b'[' | b'{'))
+}
+
+fn is_tag(token: &[u8]) -> bool {
+    match token {
+        [b'!', b'<', .., b'>'] => true,
+        [b'!', b'!', suffix @ ..] => {
+            !suffix.is_empty() && !suffix.iter().any(|byte| b"\"',[]{}".contains(byte))
+        }
+        _ => false,
+    }
+}
+
+fn tag_style(tag: &[u8]) -> Style {
+    let name = tag.strip_prefix(b"!!").or_else(|| {
+        tag.strip_prefix(b"!<tag:yaml.org,2002:")
+            .and_then(|rest| rest.strip_suffix(b">"))
+    });
+    match name {
+        Some(b"str") => Style::StrTag,
+        Some(b"timestamp" | b"binary" | b"merge") => Style::ConvertingTag,
+        _ => Style::ForeignTag,
+    }
 }
 
 fn strip_comment(line: &[u8]) -> &[u8] {
