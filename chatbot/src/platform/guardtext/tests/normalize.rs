@@ -1,7 +1,7 @@
 use super::super::base64::{is_readable_bytes, is_readable_str};
 use super::super::confusables::unicode17_nfd;
 use super::super::decode::decode_candidates;
-use super::super::gonorm::{nfd_unbounded, nfkc};
+use super::super::gonorm::{nfd, nfd_unbounded, nfkc, nfkc_boundary_before, nfkc_quick_check};
 use super::super::normalize::{
     ASCII_FAST_PATH, post_process, preserve_korean, strip_control_chars,
 };
@@ -149,6 +149,55 @@ fn canonical_reordering_is_stable() {
         nfd_unbounded("a\u{301}\u{300}\u{323}"),
         "a\u{323}\u{301}\u{300}"
     );
+}
+
+#[test]
+fn stream_safe_normalization_matches_go_cgj_insertion() {
+    let (acute, grave, cgj) = ("\u{301}", "\u{300}", "\u{34f}");
+    let pair = "\u{308}\u{301}";
+    let cases = [
+        (
+            format!("a{}", acute.repeat(30)),
+            format!("\u{e1}{}", acute.repeat(29)),
+            format!("a{}", acute.repeat(30)),
+        ),
+        (
+            format!("a{}", acute.repeat(31)),
+            format!("\u{e1}{}{cgj}{acute}", acute.repeat(29)),
+            format!("a{}{cgj}{acute}", acute.repeat(30)),
+        ),
+        (
+            format!("\u{e1}{}", grave.repeat(30)),
+            format!("\u{e1}{}{cgj}{grave}", grave.repeat(29)),
+            format!("a{acute}{}{cgj}{grave}", grave.repeat(29)),
+        ),
+        (
+            format!("a{}", "\u{344}".repeat(16)),
+            format!("\u{e4}{acute}{}{cgj}{pair}", pair.repeat(14)),
+            format!("a{}{cgj}{pair}", pair.repeat(15)),
+        ),
+        (
+            format!("a{}\u{ff9e}\u{ff9e}", acute.repeat(29)),
+            format!("\u{e1}\u{3099}{}{cgj}\u{3099}", acute.repeat(28)),
+            format!("a{}\u{ff9e}{cgj}\u{ff9e}", acute.repeat(29)),
+        ),
+        (
+            format!("{}b", acute.repeat(31)),
+            format!("{}{cgj}{acute}b", acute.repeat(30)),
+            format!("{}{cgj}{acute}b", acute.repeat(30)),
+        ),
+    ];
+    for (input, want_nfkc, want_nfd) in cases {
+        assert_eq!(nfkc(&input), want_nfkc, "{input:?}");
+        assert_eq!(nfd(&input), want_nfd, "{input:?}");
+        assert_eq!(unicode17_nfd(&input), want_nfd, "{input:?}");
+        assert!(!nfkc_quick_check(&input), "{input:?}");
+        assert_eq!(
+            nfkc_boundary_before(&input),
+            !input.starts_with(acute),
+            "{input:?}"
+        );
+    }
 }
 
 #[test]
