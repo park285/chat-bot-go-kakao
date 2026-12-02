@@ -130,15 +130,13 @@ fn every_family_has_one_header_pair_and_contiguous_samples() {
         "chat_bot_worker_inbox_dead_total",
         "process_resident_memory_bytes",
         "chat_bot_llm_attempts_total",
+        "iris_stack_logging_stdout_dropped_total",
+        "iris_stack_logging_stdout_truncated_total",
+        "iris_stack_logging_file_write_failed_total",
     ] {
         assert!(families.contains_key(name), "{name} missing");
     }
     assert!(!families.keys().any(|name| name.starts_with("go_")));
-    assert!(
-        !families
-            .keys()
-            .any(|name| name.starts_with("iris_stack_logging"))
-    );
 }
 
 #[test]

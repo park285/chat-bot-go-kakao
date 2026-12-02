@@ -18,6 +18,7 @@ path = "src/bin/healthcheck.rs"
 [dependencies]
 base64ct = { version = "1.8.3", features = ["alloc"] }
 envutil = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
+flate2 = "1.1.11"
 healthprobe = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 html5ever = "0.40.1"
 http = "1.5.0"
@@ -43,6 +44,7 @@ tiny-skia = { version = "0.12.0", default-features = false, features = ["png-for
 tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
 workercontract = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 yaml_serde = "0.10.7"

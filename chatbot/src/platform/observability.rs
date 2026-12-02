@@ -9,6 +9,7 @@ mod family;
 mod guard;
 mod inbox;
 mod llm;
+mod logging;
 mod mention;
 mod process;
 #[cfg(test)]
@@ -191,9 +192,10 @@ impl Metrics {
             write_prometheus(&mut bytes, &registry.metrics(scrape.at.wall))
                 .expect("writing to a Vec cannot fail");
         }
-        let mut process = String::new();
-        process::write(&mut process);
-        bytes.extend_from_slice(process.as_bytes());
+        let mut tail = String::new();
+        logging::write(&mut tail);
+        process::write(&mut tail);
+        bytes.extend_from_slice(tail.as_bytes());
         bytes
     }
 }
