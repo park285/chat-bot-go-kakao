@@ -102,7 +102,7 @@ async fn header_timeout_maps_to_a_timed_out_transport_error() {
 }
 
 #[tokio::test]
-async fn canceled_attempts_keep_the_final_usage() {
+async fn timed_out_attempts_keep_the_final_usage() {
     let partial: String = [
         json!({"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant",
             "model": "m", "content": [], "usage": {"input_tokens": 3, "output_tokens": 1}}}),
@@ -120,7 +120,7 @@ async fn canceled_attempts_keep_the_final_usage() {
         .await
         .expect_err("deadline");
     let observation = recorded.observations().pop().expect("observation");
-    assert_eq!(observation.outcome, Some(Outcome::Canceled));
+    assert_eq!(observation.outcome, Some(Outcome::Failed));
     assert_eq!(observation.search_requests, 2);
     let usage = observation.usage;
     assert_eq!((usage.reported, usage.input, usage.output), (true, 3, 5));

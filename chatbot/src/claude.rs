@@ -167,9 +167,12 @@ impl Client {
                 last: continuation == MAX_PAUSE_CONTINUATIONS,
                 operation,
             };
-            let step = attempt::run(self.policy, deadline, label, |probe| {
-                self.attempt(&call, probe)
-            })
+            let step = attempt::run(
+                request.attempt_policy(self.policy),
+                deadline,
+                label,
+                |probe| self.attempt(&call, probe),
+            )
             .await
             .map_err(|failed| unfinished(failed, call.turn, &params.model))?;
             match step {
@@ -212,6 +215,7 @@ impl Client {
             meter: Meter::start(
                 self.recorder.as_ref(),
                 Observation::start(Provider::Anthropic, model, "", call.operation),
+                probe.abandonment(),
             ),
             message: Message::default(),
         };

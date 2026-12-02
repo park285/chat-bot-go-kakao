@@ -194,7 +194,7 @@ async fn silent_headers_become_timeout_transport_error() {
         .expect_err("header timeout");
     assert!(matches!(error, Error::Transport(_)));
     assert!(provider_transport(&error).is_some_and(crate::ai::TransportError::is_timeout));
-    assert_eq!(fixture.observed.outcomes(), [Outcome::Canceled]);
+    assert_eq!(fixture.observed.outcomes(), [Outcome::Failed]);
 }
 
 #[tokio::test]
@@ -212,7 +212,7 @@ async fn deadline_ends_streaming_attempt() {
         .expect_err("deadline");
     assert!(matches!(error, Error::Deadline));
     assert!(error.is_deadline());
-    assert_eq!(fixture.observed.outcomes(), [Outcome::Canceled]);
+    assert_eq!(fixture.observed.outcomes(), [Outcome::Failed]);
 }
 
 #[tokio::test]
@@ -233,5 +233,61 @@ async fn image_generation_is_not_hedged() {
         .await
         .expect_err("deadline");
     assert!(matches!(error, Error::Deadline));
+    assert_eq!(fixture.server.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn requests_that_disable_retries_get_one_attempt() {
+    let unavailable = response(
+        503,
+        &[("Content-Type", "application/json"), ("Retry-After", "1")],
+        UNAVAILABLE.as_bytes(),
+    );
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        policy(3, Some(HEDGE_AFTER)),
+        vec![
+            Reply::Full(unavailable),
+            Reply::Full(success(Provider::OpenAiResponses)),
+        ],
+    )
+    .await;
+    let single = CompletionRequest {
+        disable_retries: true,
+        ..request()
+    };
+    let error = fixture
+        .client
+        .complete(&single, super::support::deadline())
+        .await
+        .expect_err("unavailable");
+    assert_eq!(
+        provider_status(&error).map(|status| status.status),
+        Some(503)
+    );
+    assert_eq!(fixture.server.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn requests_that_disable_retries_are_not_hedged() {
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        policy(3, Some(HEDGE_AFTER)),
+        vec![
+            Reply::Stall(stream_headers()),
+            Reply::Full(success(Provider::OpenAiResponses)),
+        ],
+    )
+    .await;
+    let single = CompletionRequest {
+        disable_retries: true,
+        ..request()
+    };
+    let error = fixture
+        .client
+        .complete(&single, Instant::now() + Duration::from_millis(400))
+        .await
+        .expect_err("deadline");
+    assert!(error.is_deadline());
     assert_eq!(fixture.server.requests().len(), 1);
 }

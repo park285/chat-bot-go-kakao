@@ -8,6 +8,7 @@ use super::{
     BodyError, EventStream, Meter, SharedRecorder, StreamError, StreamLimits, read_limited,
     status_error, strict_json,
 };
+use crate::ai::attempt::Abandonment;
 use crate::platform::analytics::{Observation, Outcome, Provider};
 use support::{Recorded, Reply, Stub, http};
 
@@ -93,9 +94,9 @@ fn meter_records_once_and_marks_dropped_attempts_canceled() {
     let recorded = Arc::new(Recorded::default());
     let sink: SharedRecorder = recorded.clone();
     let start = || Observation::start(Provider::Anthropic, "m", "", "op");
-    Meter::start(Some(&sink), start()).finish(Outcome::Failed);
-    drop(Meter::start(Some(&sink), start()));
-    Meter::start(None, start()).finish(Outcome::Succeeded);
+    Meter::start(Some(&sink), start(), Abandonment::default()).finish(Outcome::Failed);
+    drop(Meter::start(Some(&sink), start(), Abandonment::default()));
+    Meter::start(None, start(), Abandonment::default()).finish(Outcome::Succeeded);
     assert_eq!(recorded.outcomes(), [Outcome::Failed, Outcome::Canceled]);
 }
 

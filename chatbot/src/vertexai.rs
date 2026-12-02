@@ -236,7 +236,8 @@ impl Client {
             deadline,
             operation: analytics::operation(operation, GENERATION),
         };
-        attempt::run(self.policy, deadline, self.label(GENERATION), |probe| {
+        let policy = request.attempt_policy(self.policy);
+        attempt::run(policy, deadline, self.label(GENERATION), |probe| {
             self.attempt(&call, probe)
         })
         .await
@@ -297,6 +298,7 @@ impl Client {
                     &self.region,
                     call.operation,
                 ),
+                probe.abandonment(),
             ),
             streamed: Streamed::new(&call.built.model),
         };

@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use reqwest::Response;
 use serde::{Deserialize, Deserializer};
 
-use crate::ai::attempt::{Probe, retry_after};
+use crate::ai::attempt::{Abandonment, Probe, retry_after};
 use crate::ai::{StatusError, TransportError};
 use crate::platform::analytics::{Observation, Outcome, Recorder, Usage};
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
@@ -214,14 +214,20 @@ pub struct Meter {
     recorder: Option<SharedRecorder>,
     observation: Option<Observation>,
     usage: Usage,
+    abandonment: Abandonment,
 }
 
 impl Meter {
-    pub fn start(recorder: Option<&SharedRecorder>, observation: Observation) -> Self {
+    pub fn start(
+        recorder: Option<&SharedRecorder>,
+        observation: Observation,
+        abandonment: Abandonment,
+    ) -> Self {
         Self {
             recorder: recorder.cloned(),
             observation: Some(observation),
             usage: Usage::default(),
+            abandonment,
         }
     }
 
@@ -248,6 +254,7 @@ impl Meter {
 
 impl Drop for Meter {
     fn drop(&mut self) {
-        self.record(Outcome::Canceled);
+        let outcome = self.abandonment.outcome();
+        self.record(outcome);
     }
 }

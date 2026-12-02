@@ -17,8 +17,9 @@ use super::image::ImageStream;
 use super::meter::{Meter, Receipt};
 use super::stream::{self, Handler, Order};
 use super::text::TextStream;
-use crate::ai::attempt::Probe;
+use crate::ai::attempt::{Abandonment, Probe};
 use crate::ai::{CompletionResult, ImageGenerationResult};
+use crate::platform::analytics::Observation;
 
 pub const JSON: &str = "application/json";
 const EVENT_STREAM: &str = "text/event-stream";
@@ -135,18 +136,29 @@ impl Client {
     async fn metered<T>(
         &self,
         exchange: &Exchange<'_>,
+        probe: &Probe,
         run: impl AsyncFnOnce(&mut Receipt) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let mut receipt = Receipt::new(exchange.model);
         receipt.additional_cost_unknown = exchange.cost_unknown();
+        let observation = Observation::start(
+            self.preset.provider.analytics(),
+            receipt.model.clone(),
+            "",
+            exchange.operation,
+        );
         let mut meter = Meter::start(
             self.recorder.as_deref(),
-            self.preset.provider.analytics(),
-            exchange.operation,
+            observation,
             receipt,
+            probe.abandonment(),
         );
         let result = self
-            .guarded(run(&mut meter.receipt), exchange.exempt_bad_request)
+            .guarded(
+                run(&mut meter.receipt),
+                exchange.exempt_bad_request,
+                probe.abandonment(),
+            )
             .await
             .and_then(|value| exchange.observed(&meter.receipt).map(|()| value));
         meter.finish(result.is_ok());
@@ -157,9 +169,10 @@ impl Client {
         &self,
         exchange: impl Future<Output = Result<T, Error>>,
         exempt_bad_request: bool,
+        abandonment: Abandonment,
     ) -> Result<T, Error> {
         let permit = match &self.breaker {
-            Some(breaker) => Some(breaker.admit().map_err(|_| Error::BreakerOpen)?),
+            Some(breaker) => Some(breaker.admit(abandonment).map_err(|_| Error::BreakerOpen)?),
             None => None,
         };
         let result = exchange.await;
@@ -174,7 +187,7 @@ impl Client {
         exchange: &Exchange<'_>,
         probe: &Probe,
     ) -> Result<CompletionResult, Error> {
-        self.metered(exchange, async |receipt: &mut Receipt| {
+        self.metered(exchange, probe, async |receipt: &mut Receipt| {
             let mut events = Events::new(
                 self.open(exchange, probe).await?,
                 exchange.route.transport(),
@@ -198,7 +211,7 @@ impl Client {
         exchange: &Exchange<'_>,
         probe: &Probe,
     ) -> Result<ImageGenerationResult, Error> {
-        self.metered(exchange, async |receipt: &mut Receipt| {
+        self.metered(exchange, probe, async |receipt: &mut Receipt| {
             let response = self.open(exchange, probe).await?;
             if exchange.route == Route::Edit && !is_event_stream(&response) {
                 return Err(Error::Malformed(Malformed::MediaType));

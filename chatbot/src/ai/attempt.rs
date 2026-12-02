@@ -6,6 +6,8 @@ use std::fmt;
 use std::future::{Future, pending};
 use std::num::NonZeroU32;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, SystemTime};
 
 use http::HeaderMap;
@@ -16,11 +18,14 @@ use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 
 use super::{provider_status, provider_transport};
-use crate::platform::analytics::Provider;
+use crate::platform::analytics::{Outcome, Provider};
 
 const RETRYABLE_STATUSES: [u16; 6] = [408, 429, 500, 502, 503, 504];
 const FIRST_BACKOFF: Duration = Duration::from_millis(250);
 const MAX_BACKOFF: Duration = Duration::from_secs(2);
+const LIVE: u8 = 0;
+const CUT_AT_HEADERS: u8 = 1;
+const CUT_AT_DEADLINE: u8 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Policy {
@@ -33,6 +38,15 @@ impl Policy {
     #[must_use]
     pub const fn without_hedge(self) -> Self {
         Self {
+            hedge_after: None,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub const fn single(self) -> Self {
+        Self {
+            max_attempts: NonZeroU32::MIN,
             hedge_after: None,
             ..self
         }
@@ -82,11 +96,14 @@ struct Progress {
     first_event: Option<Instant>,
 }
 
-pub struct Probe(watch::Sender<Progress>);
+pub struct Probe {
+    progress: watch::Sender<Progress>,
+    cutoff: Arc<AtomicU8>,
+}
 
 impl Probe {
     pub fn headers(&self, status: u16) {
-        self.0.send_if_modified(|progress| {
+        self.progress.send_if_modified(|progress| {
             let unset = progress.headers.is_none();
             if unset {
                 progress.headers = Some((Instant::now(), status));
@@ -96,13 +113,37 @@ impl Probe {
     }
 
     pub fn first_event(&self) {
-        self.0.send_if_modified(|progress| {
+        self.progress.send_if_modified(|progress| {
             let unset = progress.first_event.is_none();
             if unset {
                 progress.first_event = Some(Instant::now());
             }
             unset
         });
+    }
+
+    #[must_use]
+    pub fn abandonment(&self) -> Abandonment {
+        Abandonment(Arc::clone(&self.cutoff))
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Abandonment(Arc<AtomicU8>);
+
+impl Abandonment {
+    #[must_use]
+    pub fn outcome(&self) -> Outcome {
+        if self.0.load(Ordering::Acquire) == LIVE {
+            Outcome::Canceled
+        } else {
+            Outcome::Failed
+        }
+    }
+
+    #[must_use]
+    pub fn header_timed_out(&self) -> bool {
+        self.0.load(Ordering::Acquire) == CUT_AT_HEADERS
     }
 }
 
@@ -136,11 +177,15 @@ where
         hedged: false,
     };
     runner.launch(false);
-    tokio::select! {
+    let result = tokio::select! {
         biased;
         () = sleep_until(deadline) => Err(Failed::Deadline),
         result = runner.drive(deadline) => result,
+    };
+    if matches!(result, Err(Failed::Deadline)) {
+        runner.expire();
     }
+    result
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,6 +193,7 @@ enum Ended {
     Succeeded,
     Failed,
     HeaderTimeout,
+    Deadline,
     Canceled,
 }
 
@@ -157,7 +203,16 @@ impl Ended {
             Self::Succeeded => "succeeded",
             Self::Failed => "failed",
             Self::HeaderTimeout => "header_timeout",
+            Self::Deadline => "deadline",
             Self::Canceled => "canceled",
+        }
+    }
+
+    const fn cutoff(self) -> u8 {
+        match self {
+            Self::HeaderTimeout => CUT_AT_HEADERS,
+            Self::Deadline => CUT_AT_DEADLINE,
+            Self::Succeeded | Self::Failed | Self::Canceled => LIVE,
         }
     }
 }
@@ -175,6 +230,7 @@ struct Running<Fut> {
     started: Instant,
     future: Pin<Box<Fut>>,
     progress: watch::Receiver<Progress>,
+    cutoff: Arc<AtomicU8>,
     probe_dropped: bool,
     ended: Ended,
 }
@@ -204,6 +260,11 @@ impl<Fut> Running<Fut> {
 
 impl<Fut> Drop for Running<Fut> {
     fn drop(&mut self) {
+        let cutoff = self.ended.cutoff();
+        let timed_out = cutoff != LIVE;
+        if timed_out {
+            self.cutoff.store(cutoff, Ordering::Release);
+        }
         let progress = *self.progress.borrow();
         let since = |at: Instant| millis(at.saturating_duration_since(self.started));
         let status = progress.headers.map(|(_, status)| status);
@@ -212,7 +273,7 @@ impl<Fut> Drop for Running<Fut> {
         let elapsed_ms = millis(self.started.elapsed());
         let outcome = self.ended.as_str();
         let (provider, operation) = (self.label.provider.as_str(), self.label.operation);
-        if matches!(self.ended, Ended::Failed | Ended::HeaderTimeout) {
+        if timed_out || self.ended == Ended::Failed {
             tracing::warn!(
                 provider,
                 operation,
@@ -334,6 +395,7 @@ where
 
     fn launch(&mut self, hedge: bool) {
         let (sender, progress) = watch::channel(Progress::default());
+        let cutoff = Arc::new(AtomicU8::new(LIVE));
         self.launched += 1;
         self.hedged |= hedge;
         let running = Running {
@@ -341,8 +403,12 @@ where
             number: self.launched,
             hedge,
             started: Instant::now(),
-            future: Box::pin((self.start)(Probe(sender))),
+            future: Box::pin((self.start)(Probe {
+                progress: sender,
+                cutoff: Arc::clone(&cutoff),
+            })),
             progress,
+            cutoff,
             probe_dropped: false,
             ended: Ended::Canceled,
         };
@@ -365,6 +431,12 @@ impl<F, Fut> Runner<F, Fut> {
     fn commit(&mut self, slot: usize) {
         if self.slots[slot].as_ref().is_some_and(Running::first_event) {
             self.slots[1 - slot] = None;
+        }
+    }
+
+    fn expire(&mut self) {
+        for running in self.slots.iter_mut().flatten() {
+            running.ended = Ended::Deadline;
         }
     }
 

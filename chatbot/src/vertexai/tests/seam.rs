@@ -150,11 +150,11 @@ async fn deadline_reports_context_deadline_exceeded() {
         "consume vertex ai stream: stream vertex ai content: context deadline exceeded"
     );
     assert_eq!(error.result.model, super::MODEL);
-    assert_eq!(recorded.outcomes(), [Outcome::Canceled]);
+    assert_eq!(recorded.outcomes(), [Outcome::Failed]);
 }
 
 #[tokio::test]
-async fn canceled_attempts_keep_partial_usage_and_the_requested_model() {
+async fn timed_out_attempts_keep_partial_usage_and_the_requested_model() {
     let token = Stub::start(vec![token_reply(3599)]).await;
     let usage = r#"{"candidates":[{"content":{"parts":[{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{"queries":["a","b"]}}}]}}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":7,"thoughtsTokenCount":13,"cachedContentTokenCount":3,"trafficType":"ON_DEMAND_PRIORITY"}}"#;
     let stub = Stub::start(vec![Reply::stall_after(super::framed(&[usage]))]).await;
@@ -173,7 +173,7 @@ async fn canceled_attempts_keep_partial_usage_and_the_requested_model() {
         .await
         .expect_err("deadline");
     let observation = recorded.observations().pop().expect("observation");
-    assert_eq!(observation.outcome, Some(Outcome::Canceled));
+    assert_eq!(observation.outcome, Some(Outcome::Failed));
     assert_eq!(
         (observation.model.as_str(), observation.operation.as_str()),
         ("gemini-other", "context_memory")
@@ -224,7 +224,7 @@ async fn missing_headers_time_out_and_reuse_the_cached_token() {
     );
     assert_eq!(stub.captured().len(), 2);
     assert_eq!(token.captured().len(), 1);
-    assert_eq!(recorded.outcomes(), [Outcome::Canceled, Outcome::Canceled]);
+    assert_eq!(recorded.outcomes(), [Outcome::Failed, Outcome::Failed]);
 }
 
 #[tokio::test]
@@ -246,4 +246,25 @@ async fn token_counting_times_out_without_headers() {
         matches!(&error, CountError::Provider(ProviderError::Transport(transport)) if transport.is_timeout()),
         "{error:?}"
     );
+}
+
+#[tokio::test]
+async fn requests_that_disable_retries_get_one_attempt() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![Reply::json(503, "{}"), events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 3,
+        hedge: Some(Duration::from_millis(200)),
+    };
+    let (client, recorded) = vertex(&setup, "");
+    let mut request = ask("q");
+    request.disable_retries = true;
+    client
+        .complete(&request, deadline(), None)
+        .await
+        .expect_err("unavailable");
+    assert_eq!(stub.captured().len(), 1);
+    assert_eq!(recorded.outcomes(), [Outcome::Failed]);
 }

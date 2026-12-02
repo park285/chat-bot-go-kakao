@@ -1,6 +1,7 @@
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64ct::{Base64, Base64UrlUnpadded, Encoding};
@@ -9,7 +10,7 @@ use ring::rand::SystemRandom;
 use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
 use serde::Deserialize;
 use tokio::sync::Mutex;
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout};
 
 use crate::ai::{StatusError, TransportError};
 use crate::claude::exchange::{BodyError, nullable, read_limited, status_error, transport_error};
@@ -20,6 +21,8 @@ const DEFAULT_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
 const GRANT_TYPE: &str = "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer";
 const ASSERTION_LIFETIME_SECS: u64 = 3600;
 const REFRESH_MARGIN: Duration = Duration::from_secs(225);
+const EXPIRY_SKEW: Duration = Duration::from_secs(10);
+const REFRESH_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_TOKEN_LIFETIME: Duration = Duration::from_hours(12);
 const TOKEN_OPERATION: &str = "vertex ai token";
 const MAX_TOKEN_BYTES: usize = 64 << 10;
@@ -264,6 +267,7 @@ impl Granted {
         Ok(Cached {
             authorization,
             refresh_at: requested + lifetime.saturating_sub(REFRESH_MARGIN),
+            expires_at: requested + lifetime.saturating_sub(EXPIRY_SKEW),
         })
     }
 }
@@ -271,11 +275,13 @@ impl Granted {
 struct Cached {
     authorization: HeaderValue,
     refresh_at: Instant,
+    expires_at: Instant,
 }
 
 pub struct Tokens {
     account: ServiceAccount,
     cached: Mutex<Option<Cached>>,
+    refreshing: AtomicBool,
 }
 
 impl Tokens {
@@ -283,21 +289,42 @@ impl Tokens {
         Self {
             account,
             cached: Mutex::new(None),
+            refreshing: AtomicBool::new(false),
         }
     }
 
-    pub async fn authorization(&self, http: &reqwest::Client) -> Result<HeaderValue, TokenError> {
+    pub async fn authorization(
+        self: &Arc<Self>,
+        http: &reqwest::Client,
+    ) -> Result<HeaderValue, TokenError> {
         let mut cached = self.cached.lock().await;
-        if let Some(current) = cached
-            .as_ref()
-            .filter(|current| Instant::now() < current.refresh_at)
-        {
+        let now = Instant::now();
+        if let Some(current) = cached.as_ref().filter(|current| now < current.expires_at) {
+            if now >= current.refresh_at {
+                self.refresh_in_background(http);
+            }
             return Ok(current.authorization.clone());
         }
         let fresh = self.fetch(http).await?;
         let authorization = fresh.authorization.clone();
         *cached = Some(fresh);
         Ok(authorization)
+    }
+
+    fn refresh_in_background(self: &Arc<Self>, http: &reqwest::Client) {
+        if self.refreshing.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let tokens = Arc::clone(self);
+        let http = http.clone();
+        tokio::spawn(async move {
+            match timeout(REFRESH_TIMEOUT, tokens.fetch(&http)).await {
+                Ok(Ok(fresh)) => *tokens.cached.lock().await = Some(fresh),
+                Ok(Err(error)) => tracing::warn!(%error, "vertex_token_refresh_failed"),
+                Err(_) => tracing::warn!("vertex_token_refresh_timed_out"),
+            }
+            tokens.refreshing.store(false, Ordering::Release);
+        });
     }
 
     async fn fetch(&self, http: &reqwest::Client) -> Result<Cached, TokenError> {

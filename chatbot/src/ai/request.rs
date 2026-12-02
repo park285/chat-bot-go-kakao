@@ -5,6 +5,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 use super::Message;
+use super::attempt::Policy;
 use crate::platform::gotext;
 
 pub const REASONING_EFFORT_LOWEST: &str = "lowest";
@@ -28,6 +29,15 @@ pub struct CompletionRequest {
 }
 
 impl CompletionRequest {
+    #[must_use]
+    pub const fn attempt_policy(&self, policy: Policy) -> Policy {
+        if self.disable_retries {
+            policy.single()
+        } else {
+            policy
+        }
+    }
+
     pub fn has_agentic_video(&self) -> bool {
         self.videos
             .iter()

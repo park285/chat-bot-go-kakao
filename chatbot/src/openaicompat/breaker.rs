@@ -6,6 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tokio::time::Instant;
 
+use crate::ai::attempt::Abandonment;
 use crate::config::Breaker as Settings;
 
 const RETAINED_PROBE_CYCLES: usize = 16;
@@ -69,6 +70,7 @@ pub struct Permit<'a> {
     breaker: &'a Breaker,
     token: Token,
     settled: bool,
+    abandonment: Abandonment,
 }
 
 impl Breaker {
@@ -92,12 +94,13 @@ impl Breaker {
         }
     }
 
-    pub fn admit(&self) -> Result<Permit<'_>, Rejected> {
+    pub fn admit(&self, abandonment: Abandonment) -> Result<Permit<'_>, Rejected> {
         let token = self.lock().admit(self, Instant::now())?;
         Ok(Permit {
             breaker: self,
             token,
             settled: false,
+            abandonment,
         })
     }
 
@@ -130,7 +133,12 @@ impl Permit<'_> {
 impl Drop for Permit<'_> {
     fn drop(&mut self) {
         if !self.settled {
-            self.breaker.settle(self.token, Verdict::Excluded);
+            let verdict = if self.abandonment.header_timed_out() {
+                Verdict::Failure
+            } else {
+                Verdict::Excluded
+            };
+            self.breaker.settle(self.token, verdict);
         }
     }
 }

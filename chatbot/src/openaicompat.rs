@@ -208,9 +208,12 @@ impl Client {
         }
         let required_search = request.web_search.required();
         let (operation, policy) = if required_search {
-            ("grounding", self.policy.without_hedge())
+            (
+                "grounding",
+                request.attempt_policy(self.policy).without_hedge(),
+            )
         } else {
-            ("generation", self.policy)
+            ("generation", request.attempt_policy(self.policy))
         };
         let (route, body) = match self.preset.provider {
             Provider::DeepSeekChatCompletions => (Route::Chat, chat::body(&self.preset, request)?),

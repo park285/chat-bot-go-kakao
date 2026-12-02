@@ -40,9 +40,53 @@ async fn tokens_are_cached_until_the_refresh_margin() {
 }
 
 #[tokio::test]
-async fn short_lived_tokens_are_fetched_again() {
-    let (token, _) = complete_twice(100).await;
+async fn expired_tokens_are_fetched_before_the_attempt() {
+    let (token, _) = complete_twice(5).await;
     assert_eq!(token.captured().len(), 2);
+}
+
+async fn complete_thrice_with(token_replies: Vec<Reply>) -> (Stub, Stub) {
+    let token = Stub::start(token_replies).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, _) = vertex_with_policy(&setup, "", impatient(1));
+    for _ in 0..3 {
+        client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect("complete");
+    }
+    (token, stub)
+}
+
+#[tokio::test]
+async fn stale_tokens_are_served_while_a_refresh_hangs() {
+    let (token, stub) = complete_thrice_with(vec![token_reply(100), Reply::Hang]).await;
+    assert_eq!(stub.captured().len(), 3);
+    for _ in 0..200 {
+        if token.captured().len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(token.captured().len(), 2);
+}
+
+#[tokio::test]
+async fn a_failed_refresh_keeps_the_valid_token() {
+    let (_, stub) = complete_thrice_with(vec![token_reply(100), Reply::json(503, "{}")]).await;
+    let expected = format!("Bearer {ACCESS}");
+    let sent: Vec<_> = stub
+        .captured()
+        .iter()
+        .map(|request| request.header("authorization").map(str::to_owned))
+        .collect();
+    assert_eq!(sent, vec![Some(expected); 3]);
 }
 
 #[tokio::test]
@@ -183,7 +227,7 @@ async fn a_hanging_token_fetch_times_out_and_leaves_the_cache_usable() {
     assert_eq!(stub.captured().len(), 2);
     assert_eq!(
         recorded.outcomes(),
-        [Outcome::Canceled, Outcome::Succeeded, Outcome::Succeeded]
+        [Outcome::Failed, Outcome::Succeeded, Outcome::Succeeded]
     );
 }
 

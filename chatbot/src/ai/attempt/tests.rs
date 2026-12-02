@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fmt;
 use std::future::{Ready, pending, ready};
 use std::num::NonZeroU32;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -9,9 +10,9 @@ use http::HeaderMap;
 use http::header::{HeaderValue, RETRY_AFTER};
 use tokio::time::{Instant, sleep};
 
-use super::{Failed, Label, Policy, Probe, retry_after, run};
+use super::{Abandonment, Failed, Label, Policy, Probe, retry_after, run};
 use crate::ai::{StatusError, TransportError};
-use crate::platform::analytics::Provider;
+use crate::platform::analytics::{Outcome, Provider};
 
 const LABEL: Label = Label {
     provider: Provider::Vertex,
@@ -253,4 +254,59 @@ fn retry_after_reads_delta_seconds_and_http_dates() {
     assert_eq!(at(date, 784_111_900), Some(Duration::ZERO));
     assert_eq!(at("soon", 0), None);
     assert_eq!(retry_after(&HeaderMap::new(), SystemTime::UNIX_EPOCH), None);
+}
+
+type Cuts = Mutex<Vec<(Outcome, bool)>>;
+
+struct Abandoned<'a>(Abandonment, &'a Cuts);
+
+impl Drop for Abandoned<'_> {
+    fn drop(&mut self) {
+        let cut = (self.0.outcome(), self.0.header_timed_out());
+        self.1.lock().unwrap().push(cut);
+    }
+}
+
+async fn linger(probe: Probe, headers: bool, outcomes: &Cuts) -> Result<u32, Rejected> {
+    let _guard = Abandoned(probe.abandonment(), outcomes);
+    if headers {
+        probe.headers(200);
+    }
+    pending().await
+}
+
+#[tokio::test(start_paused = true)]
+async fn timed_out_attempts_are_failures_and_hedge_losers_are_canceled() {
+    let outcomes = Mutex::new(Vec::new());
+    let outcomes = &outcomes;
+    let calls = AtomicU32::new(0);
+    let hedged = run(policy(2, Some(20)), deadline(180), LABEL, |probe| {
+        let number = next(&calls);
+        async move {
+            match number {
+                1 => linger(probe, true, outcomes).await,
+                _ => respond(probe, number, 0, 1).await,
+            }
+        }
+    })
+    .await;
+    assert_eq!(hedged.unwrap(), 2);
+    let silent = run(policy(1, None), deadline(180), LABEL, |probe| {
+        linger(probe, false, outcomes)
+    })
+    .await;
+    assert!(matches!(silent, Err(Failed::HeaderTimeout(_))));
+    let late = run(policy(1, None), deadline(10), LABEL, |probe| {
+        linger(probe, true, outcomes)
+    })
+    .await;
+    assert!(matches!(late, Err(Failed::Deadline)));
+    assert_eq!(
+        *outcomes.lock().unwrap(),
+        [
+            (Outcome::Canceled, false),
+            (Outcome::Failed, true),
+            (Outcome::Failed, false)
+        ]
+    );
 }

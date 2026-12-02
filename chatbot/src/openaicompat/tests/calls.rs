@@ -586,3 +586,55 @@ async fn image_edit_honors_parent_deadline() {
     assert!(started.elapsed() >= Duration::from_millis(150));
     assert_eq!(fixture.server.requests().len(), 1);
 }
+
+#[tokio::test]
+async fn header_timeouts_count_against_breaker() {
+    let mut silent = policy(1, None);
+    silent.header_timeout = Duration::from_millis(50);
+    let fixture = Fixture::with_breaker(
+        Provider::OpenAiResponses,
+        silent,
+        Some(breaker()),
+        vec![Reply::Stall(Vec::new())],
+    )
+    .await;
+    let first = fixture
+        .client
+        .complete(&request(), deadline())
+        .await
+        .expect_err("header timeout");
+    assert!(matches!(first, Error::Transport(_)), "{first:?}");
+    let second = fixture
+        .client
+        .complete(&request(), deadline())
+        .await
+        .expect_err("breaker open");
+    assert!(matches!(second, Error::BreakerOpen), "{second:?}");
+    assert_eq!(fixture.server.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn deadlines_do_not_count_against_breaker() {
+    let fixture = Fixture::with_breaker(
+        Provider::OpenAiResponses,
+        policy(1, None),
+        Some(breaker()),
+        vec![
+            Reply::Stall(stream_headers()),
+            Reply::Stall(stream_headers()),
+        ],
+    )
+    .await;
+    for _ in 0..2 {
+        let error = fixture
+            .client
+            .complete(
+                &request(),
+                tokio::time::Instant::now() + Duration::from_millis(100),
+            )
+            .await
+            .expect_err("deadline");
+        assert!(error.is_deadline(), "{error:?}");
+    }
+    assert_eq!(fixture.server.requests().len(), 2);
+}

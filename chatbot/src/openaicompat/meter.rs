@@ -1,5 +1,6 @@
 use crate::ai::TokenUsage;
-use crate::platform::analytics::{Billing, Observation, Outcome, Provider, Recorder, Usage};
+use crate::ai::attempt::Abandonment;
+use crate::platform::analytics::{Billing, Observation, Outcome, Recorder, Usage};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Receipt {
@@ -42,24 +43,21 @@ impl Receipt {
 pub struct Meter<'a> {
     recorder: Option<&'a dyn Recorder>,
     observation: Option<Observation>,
+    abandonment: Abandonment,
     pub receipt: Receipt,
 }
 
 impl<'a> Meter<'a> {
-    pub fn start(
+    pub const fn start(
         recorder: Option<&'a dyn Recorder>,
-        provider: Provider,
-        operation: &str,
+        observation: Observation,
         receipt: Receipt,
+        abandonment: Abandonment,
     ) -> Self {
         Self {
             recorder,
-            observation: Some(Observation::start(
-                provider,
-                receipt.model.clone(),
-                "",
-                operation,
-            )),
+            observation: Some(observation),
+            abandonment,
             receipt,
         }
     }
@@ -104,6 +102,7 @@ impl<'a> Meter<'a> {
 
 impl Drop for Meter<'_> {
     fn drop(&mut self) {
-        self.record(Outcome::Canceled);
+        let outcome = self.abandonment.outcome();
+        self.record(outcome);
     }
 }

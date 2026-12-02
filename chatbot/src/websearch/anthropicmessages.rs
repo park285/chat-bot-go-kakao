@@ -196,6 +196,7 @@ impl Client {
             meter: Meter::start(
                 self.recorder.as_ref(),
                 Observation::start(self.provider, &self.model, "", ANALYTICS_OPERATION),
+                probe.abandonment(),
             ),
             decoded: stream::Decoded::default(),
         };

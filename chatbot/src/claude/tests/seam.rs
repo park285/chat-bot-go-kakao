@@ -102,7 +102,7 @@ async fn token_counting_is_not_hedged() {
 }
 
 #[tokio::test]
-async fn canceled_attempts_keep_the_usage_streamed_so_far() {
+async fn timed_out_attempts_keep_the_usage_streamed_so_far() {
     let started = event(
         &json!({"type": "message_start", "message": {"id": "msg_1", "type": "message",
         "role": "assistant", "model": MODEL, "content": [],
@@ -116,7 +116,7 @@ async fn canceled_attempts_keep_the_usage_streamed_so_far() {
         .await
         .expect_err("deadline");
     let observation = recorded.observations().pop().expect("observation");
-    assert_eq!(observation.outcome, Some(Outcome::Canceled));
+    assert_eq!(observation.outcome, Some(Outcome::Failed));
     let usage = observation.usage;
     assert_eq!(
         (
@@ -139,7 +139,7 @@ async fn missing_headers_time_out_and_are_retried() {
         .expect("complete");
     assert_eq!(result.text, r#"{"answer":"ok"}"#);
     assert_eq!(stub.captured().len(), 2);
-    assert_eq!(recorded.outcomes(), [Outcome::Canceled, Outcome::Succeeded]);
+    assert_eq!(recorded.outcomes(), [Outcome::Failed, Outcome::Succeeded]);
 }
 
 #[tokio::test]
@@ -163,4 +163,22 @@ async fn exhausted_header_timeouts_are_timed_out_transport_errors() {
         matches!(&error, CountError::Provider(ProviderError::Transport(transport)) if transport.is_timeout()),
         "{error:?}"
     );
+}
+
+#[tokio::test]
+async fn requests_that_disable_retries_get_one_attempt() {
+    let stub = Stub::start(vec![
+        Reply::json(503, "{}"),
+        Reply::events(message_sse(SEARCHED)),
+    ])
+    .await;
+    let (client, recorded) = recorded(&stub.url, 3, Some(Duration::from_millis(200)));
+    let mut request = structured_request();
+    request.disable_retries = true;
+    client
+        .complete(&request, deadline(), None)
+        .await
+        .expect_err("unavailable");
+    assert_eq!(stub.captured().len(), 1);
+    assert_eq!(recorded.outcomes(), [Outcome::Failed]);
 }

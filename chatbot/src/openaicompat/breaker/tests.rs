@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use super::{Breaker, Rejected, State, Verdict};
+use crate::ai::attempt::Abandonment;
 use crate::config::Breaker as Settings;
 
 const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -22,7 +23,10 @@ fn state(breaker: &Breaker) -> State {
 }
 
 fn fail(breaker: &Breaker) {
-    breaker.admit().expect("admit").settle(Verdict::Failure);
+    breaker
+        .admit(Abandonment::default())
+        .expect("admit")
+        .settle(Verdict::Failure);
 }
 
 async fn half_open(breaker: &Breaker) {
@@ -38,14 +42,17 @@ async fn consecutive_failures_open_and_reject() {
     assert_eq!(state(&breaker), State::Closed);
     fail(&breaker);
     assert_eq!(state(&breaker), State::Open);
-    assert_eq!(breaker.admit().err(), Some(Rejected));
+    assert_eq!(breaker.admit(Abandonment::default()).err(), Some(Rejected));
 }
 
 #[tokio::test(start_paused = true)]
 async fn success_resets_consecutive_failures() {
     let breaker = breaker(2, 1);
     fail(&breaker);
-    breaker.admit().expect("admit").settle(Verdict::Success);
+    breaker
+        .admit(Abandonment::default())
+        .expect("admit")
+        .settle(Verdict::Success);
     fail(&breaker);
     assert_eq!(state(&breaker), State::Closed);
 }
@@ -62,8 +69,11 @@ async fn interval_forgets_old_failures() {
 #[tokio::test(start_paused = true)]
 async fn excluded_and_dropped_permits_do_not_count() {
     let breaker = breaker(1, 1);
-    breaker.admit().expect("admit").settle(Verdict::Excluded);
-    drop(breaker.admit().expect("admit"));
+    breaker
+        .admit(Abandonment::default())
+        .expect("admit")
+        .settle(Verdict::Excluded);
+    drop(breaker.admit(Abandonment::default()).expect("admit"));
     assert_eq!(state(&breaker), State::Closed);
     assert_eq!(breaker.lock().consecutive_failures, 0);
 }
@@ -72,9 +82,9 @@ async fn excluded_and_dropped_permits_do_not_count() {
 async fn half_open_success_closes() {
     let breaker = breaker(1, 1);
     half_open(&breaker).await;
-    let probe = breaker.admit().expect("probe");
+    let probe = breaker.admit(Abandonment::default()).expect("probe");
     assert_eq!(state(&breaker), State::HalfOpen);
-    assert_eq!(breaker.admit().err(), Some(Rejected));
+    assert_eq!(breaker.admit(Abandonment::default()).err(), Some(Rejected));
     probe.settle(Verdict::Success);
     assert_eq!(state(&breaker), State::Closed);
 }
@@ -83,19 +93,22 @@ async fn half_open_success_closes() {
 async fn half_open_failure_reopens() {
     let breaker = breaker(1, 1);
     half_open(&breaker).await;
-    breaker.admit().expect("probe").settle(Verdict::Failure);
+    breaker
+        .admit(Abandonment::default())
+        .expect("probe")
+        .settle(Verdict::Failure);
     assert_eq!(state(&breaker), State::Open);
-    assert_eq!(breaker.admit().err(), Some(Rejected));
+    assert_eq!(breaker.admit(Abandonment::default()).err(), Some(Rejected));
 }
 
 #[tokio::test(start_paused = true)]
 async fn dropped_probe_releases_half_open_slot() {
     let breaker = breaker(1, 1);
     half_open(&breaker).await;
-    drop(breaker.admit().expect("probe"));
+    drop(breaker.admit(Abandonment::default()).expect("probe"));
     assert_eq!(state(&breaker), State::HalfOpen);
     breaker
-        .admit()
+        .admit(Abandonment::default())
         .expect("second probe")
         .settle(Verdict::Success);
     assert_eq!(state(&breaker), State::Closed);
@@ -105,9 +118,9 @@ async fn dropped_probe_releases_half_open_slot() {
 async fn stalled_probe_forces_reopen_after_open_timeout() {
     let breaker = breaker(1, 1);
     half_open(&breaker).await;
-    let slow = breaker.admit().expect("probe");
+    let slow = breaker.admit(Abandonment::default()).expect("probe");
     tokio::time::advance(OPEN_TIMEOUT).await;
-    assert_eq!(breaker.admit().err(), Some(Rejected));
+    assert_eq!(breaker.admit(Abandonment::default()).err(), Some(Rejected));
     assert_eq!(state(&breaker), State::Open);
     slow.settle(Verdict::Success);
     assert_eq!(state(&breaker), State::Closed);
@@ -117,12 +130,12 @@ async fn stalled_probe_forces_reopen_after_open_timeout() {
 async fn stale_probe_success_yields_to_fresher_failure() {
     let breaker = breaker(1, 1);
     half_open(&breaker).await;
-    let stale = breaker.admit().expect("first probe");
+    let stale = breaker.admit(Abandonment::default()).expect("first probe");
     tokio::time::advance(OPEN_TIMEOUT).await;
-    assert!(breaker.admit().is_err());
+    assert!(breaker.admit(Abandonment::default()).is_err());
     tokio::time::advance(OPEN_TIMEOUT).await;
     breaker
-        .admit()
+        .admit(Abandonment::default())
         .expect("fresh probe")
         .settle(Verdict::Failure);
     stale.settle(Verdict::Success);
@@ -132,12 +145,12 @@ async fn stale_probe_success_yields_to_fresher_failure() {
 #[tokio::test(start_paused = true)]
 async fn old_generation_permit_cannot_settle_current_state() {
     let breaker = breaker(2, 1);
-    let old = breaker.admit().expect("old");
+    let old = breaker.admit(Abandonment::default()).expect("old");
     fail(&breaker);
     fail(&breaker);
     assert_eq!(state(&breaker), State::Open);
     tokio::time::advance(OPEN_TIMEOUT).await;
-    let probe = breaker.admit().expect("probe");
+    let probe = breaker.admit(Abandonment::default()).expect("probe");
     old.settle(Verdict::Failure);
     assert_eq!(state(&breaker), State::HalfOpen);
     probe.settle(Verdict::Success);
@@ -150,9 +163,9 @@ async fn retained_probes_are_bounded() {
     half_open(&breaker).await;
     let mut held = Vec::new();
     for _ in 0..40 {
-        held.push(breaker.admit().expect("probe"));
+        held.push(breaker.admit(Abandonment::default()).expect("probe"));
         tokio::time::advance(OPEN_TIMEOUT).await;
-        assert!(breaker.admit().is_err());
+        assert!(breaker.admit(Abandonment::default()).is_err());
         tokio::time::advance(OPEN_TIMEOUT).await;
     }
     assert_eq!(breaker.lock().retained.len(), breaker.retained_capacity());
