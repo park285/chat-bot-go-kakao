@@ -263,8 +263,11 @@ impl Paths {
         } else {
             &config.file
         };
+        let mut file = dir.clone().into_os_string();
+        file.push("/");
+        file.push(name);
         Self {
-            file: clean(&dir.join(name)),
+            file: clean(Path::new(&file)),
             dir: clean(&dir),
         }
     }

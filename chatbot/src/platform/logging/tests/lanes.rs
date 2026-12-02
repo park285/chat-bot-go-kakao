@@ -40,6 +40,15 @@ fn startup_line_names_the_lanes_and_respects_the_level() {
     assert!(lines[0].contains("\"level\":\"WARN\",\"source\""));
 }
 
+#[test]
+fn rooted_file_names_stay_under_the_log_dir_like_go_filepath_join() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut rooted = config(dir.path());
+    rooted.file = "/./nested/../bot.log".to_owned();
+    let (_subscriber, guard) = start(&rooted, &Sink::default());
+    assert_eq!(guard.path(), dir.path().join("bot.log"));
+}
+
 struct Exploding;
 
 impl fmt::Debug for Exploding {
