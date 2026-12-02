@@ -1,0 +1,191 @@
+use std::mem;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, SystemTime};
+
+use tokio::sync::SemaphorePermit;
+use tokio::task::JoinError;
+use workercontract::{AttemptId, ExecutorTracker};
+
+use super::outcome::Outcome;
+use super::processing::{Dispatcher, Finish, Job, Processing, ProcessingTiming};
+use super::shared::{Shared, WORKER_KIND};
+use super::supervise::panic_message;
+use crate::storage::webhook_inbox::Item;
+
+pub(super) struct Slot {
+    shared: Arc<Shared>,
+    id: i64,
+    queued: bool,
+    reserved: bool,
+}
+
+impl Slot {
+    pub(super) fn claim(shared: &Arc<Shared>, item: &Item) -> Self {
+        shared.capacity.queued.fetch_add(1, Ordering::AcqRel);
+        shared.capacity.reserved.fetch_add(1, Ordering::AcqRel);
+        shared.ledger().buffered.insert(item.id, item.eligible_at);
+        Self {
+            shared: Arc::clone(shared),
+            id: item.id,
+            queued: true,
+            reserved: true,
+        }
+    }
+
+    pub(super) fn dequeue(&mut self) {
+        if mem::take(&mut self.queued) {
+            self.shared.capacity.queued.fetch_sub(1, Ordering::AcqRel);
+            self.shared.ledger().buffered.remove(&self.id);
+        }
+    }
+
+    pub(super) fn release(&mut self) {
+        if mem::take(&mut self.reserved) {
+            self.shared.capacity.reserved.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.dequeue();
+        self.release();
+    }
+}
+
+struct Running<'a> {
+    executor: &'a ExecutorTracker,
+    attempt: AttemptId,
+}
+
+impl<'a> Running<'a> {
+    fn begin(executor: &'a ExecutorTracker) -> Self {
+        Self {
+            executor,
+            attempt: executor.begin_attempt(std::time::Instant::now()),
+        }
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.executor.end_attempt(self.attempt);
+    }
+}
+
+pub(super) async fn run<D: Dispatcher>(
+    shared: Arc<Shared>,
+    dispatcher: Arc<D>,
+    item: Item,
+    mut slot: Slot,
+) {
+    let now = SystemTime::now();
+    let Some(remaining) = remaining_queue_age(shared.settings.max_queue_age, item.created_at, now)
+    else {
+        slot.dequeue();
+        shared.discard_stale(&item).await;
+        return;
+    };
+    let permit = match shared.wait_for_worker(remaining).await {
+        Ok(permit) => permit,
+        Err(outcome) => {
+            slot.dequeue();
+            shared.finalize(&item, outcome, false).await;
+            return;
+        }
+    };
+    slot.dequeue();
+    let processing = Processing::default();
+    let job = job(&item, processing.clone());
+    let outcome = shared.attempt(dispatcher, job, permit).await;
+    let outcome = match processing.finish_parent(outcome) {
+        Finish::Done(outcome) => outcome,
+        Finish::Join(children) => {
+            slot.release();
+            processing.join(children).await
+        }
+    };
+    shared.finalize(&item, outcome, true).await;
+}
+
+pub(super) fn remaining_queue_age(
+    max_age: Duration,
+    created_at: SystemTime,
+    now: SystemTime,
+) -> Option<Duration> {
+    match now.duration_since(created_at) {
+        Ok(elapsed) => max_age
+            .checked_sub(elapsed)
+            .filter(|remaining| !remaining.is_zero()),
+        Err(ahead) => Some(max_age.saturating_add(ahead.duration())),
+    }
+}
+
+fn job(item: &Item, processing: Processing) -> Job {
+    Job {
+        message: item.message.clone(),
+        message_id: item.message_id.trim().to_owned(),
+        timing: ProcessingTiming {
+            admitted_at: item.created_at,
+            started_at: SystemTime::now(),
+        },
+        processing,
+    }
+}
+
+impl Shared {
+    async fn wait_for_worker(&self, remaining: Duration) -> Result<SemaphorePermit<'_>, Outcome> {
+        let acquired = tokio::select! {
+            biased;
+            () = self.jobs.cancelled() => return Err(Outcome::Shutdown),
+            acquired = tokio::time::timeout(remaining, self.workers.acquire()) => acquired,
+        };
+        match acquired {
+            Ok(Ok(permit)) if !self.jobs.is_cancelled() => Ok(permit),
+            Ok(_) => Err(Outcome::Shutdown),
+            Err(_) => Err(Outcome::Stale),
+        }
+    }
+
+    async fn attempt<D: Dispatcher>(
+        &self,
+        dispatcher: Arc<D>,
+        job: Job,
+        permit: SemaphorePermit<'_>,
+    ) -> Outcome {
+        let running = Running::begin(&self.executor);
+        let mut handler = tokio::spawn(async move { dispatcher.dispatch(job).await });
+        let stopped = tokio::select! {
+            biased;
+            joined = &mut handler => Err(joined),
+            () = tokio::time::sleep(self.settings.job_timeout) => Ok(Outcome::Timeout),
+            () = self.jobs.cancelled() => Ok(Outcome::Shutdown),
+        };
+        let outcome = match stopped {
+            Err(joined) => handler_outcome(joined, Outcome::Success),
+            Ok(stopped) => {
+                handler.abort();
+                handler_outcome(handler.await, stopped)
+            }
+        };
+        drop(permit);
+        drop(running);
+        outcome
+    }
+}
+
+fn handler_outcome(joined: Result<(), JoinError>, otherwise: Outcome) -> Outcome {
+    match joined {
+        Err(error) if error.is_panic() => {
+            tracing::error!(
+                kind = WORKER_KIND,
+                panic = %panic_message(error.into_panic()),
+                "managed_worker_job_panicked"
+            );
+            Outcome::Panic
+        }
+        Err(_) if otherwise == Outcome::Success => Outcome::Shutdown,
+        Ok(()) | Err(_) => otherwise,
+    }
+}

@@ -16,7 +16,7 @@ const MINUTE: Duration = Duration::from_mins(1);
 async fn prune(fixture: &Fixture, before: SystemTime, limit: usize) -> usize {
     fixture
         .repo
-        .prune_terminal_before(before, limit)
+        .prune_terminal_before(before, limit, None)
         .await
         .expect("prune terminal rows")
 }

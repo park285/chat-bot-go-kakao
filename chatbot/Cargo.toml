@@ -28,7 +28,8 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sqlitedb = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
-tokio = { version = "1.54.1", features = ["rt", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "rt", "sync", "time"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.44"
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
 workercontract = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }

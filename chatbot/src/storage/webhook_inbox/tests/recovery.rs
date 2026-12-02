@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 use sqlitedb::rusqlite::types::Value;
 
 use super::{Fixture, Row, message_id, now_ms};
-use crate::storage::webhook_inbox::RecoveryResult;
+use crate::storage::webhook_inbox::{ExpiredClaims, RecoveryResult};
 
 const LEASE_EXPIRED: &str = "processing lease expired";
 const EXHAUSTED: &str = "processing lease expired; max attempts exhausted";
@@ -19,10 +19,18 @@ async fn expire(fixture: &Fixture, id: &str) {
         .await;
 }
 
+fn expired(max_attempts: i64, limit: usize) -> ExpiredClaims {
+    ExpiredClaims {
+        now: SystemTime::now(),
+        max_attempts,
+        limit,
+    }
+}
+
 async fn recover(fixture: &Fixture, max_attempts: i64, limit: usize) -> RecoveryResult {
     fixture
         .repo
-        .recover_expired_claims(SystemTime::now(), max_attempts, limit)
+        .recover_expired_claims(expired(max_attempts, limit), None)
         .await
         .expect("recover expired claims")
 }
@@ -151,7 +159,7 @@ async fn reconciler_failure_rolls_back_recovery() {
     fixture.draws.unavailable.store(true, Ordering::SeqCst);
     let failed = fixture
         .repo
-        .recover_expired_claims(SystemTime::now(), 5, 10)
+        .recover_expired_claims(expired(5, 10), None)
         .await
         .expect_err("draw ledger unavailable");
     assert_eq!(
@@ -170,7 +178,7 @@ async fn stale_sweep_completes_only_old_pending_rows() {
     fixture.admit_in("old", "old").await;
     let swept = fixture
         .repo
-        .mark_stale_before(SystemTime::now() + Duration::from_secs(1), 10)
+        .mark_stale_before(SystemTime::now() + Duration::from_secs(1), 10, None)
         .await
         .expect("mark stale");
     let stale = RecoveryResult {

@@ -233,7 +233,7 @@ async fn resolved_rows_keep_terminal_retention() {
         .expect("resolve dead rows");
     let pruned = fixture
         .repo
-        .prune_terminal_before(SystemTime::now() - Duration::from_hours(168), 100)
+        .prune_terminal_before(SystemTime::now() - Duration::from_hours(168), 100, None)
         .await
         .expect("prune terminal rows");
     assert_eq!(pruned, 2);
