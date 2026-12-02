@@ -12,5 +12,6 @@ pub mod promptguard;
 pub mod sse;
 pub mod tls;
 pub mod ttlwindow;
+pub mod valkey;
 pub mod workerbudget;
 pub mod yamldoc;
