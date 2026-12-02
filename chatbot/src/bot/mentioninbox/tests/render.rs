@@ -99,6 +99,16 @@ fn worst_case_digest_stays_within_the_body_limit() {
 }
 
 #[test]
+fn blank_canonical_prefix_falls_back_to_the_snapshot() {
+    let padded = format!("{}late", " ".repeat(1 << 20));
+    let names = HashMap::from([("10".to_owned(), padded)]);
+    let items = [item("10", "snap", (1, ""), 0)];
+    let body = render_digest(&claim(0), &items, &names).expect("render");
+    assert!(body.contains("snap"), "{body}");
+    assert!(!body.contains("late"), "{body}");
+}
+
+#[test]
 fn display_names_are_cleaned_and_bounded() {
     assert_eq!(
         sanitize_display_name(" a\t\n b\u{200f}c\u{0007}d "),

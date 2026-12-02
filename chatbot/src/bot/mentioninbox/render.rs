@@ -95,7 +95,7 @@ fn sender_name<S: BuildHasher>(
 ) -> String {
     let canonical = canonical_names
         .get(&item.sender_user_id)
-        .map_or("", |name| name.trim());
+        .map_or("", |name| scanned_prefix(name).trim());
     let chosen = if canonical.is_empty() {
         item.sender_name_snapshot.as_str()
     } else {
@@ -109,9 +109,12 @@ fn sender_name<S: BuildHasher>(
     }
 }
 
+fn scanned_prefix(name: &str) -> &str {
+    &name[..name.floor_char_boundary(MAX_DISPLAY_NAME_SCAN_BYTES)]
+}
+
 pub(super) fn sanitize_display_name(name: &str) -> String {
-    let scanned = &name[..name.floor_char_boundary(MAX_DISPLAY_NAME_SCAN_BYTES)];
-    let stripped = strip_bidi_controls(scanned);
+    let stripped = strip_bidi_controls(scanned_prefix(name));
     let mut cleaned = String::new();
     let mut last_space = false;
     for character in stripped.trim().chars() {
