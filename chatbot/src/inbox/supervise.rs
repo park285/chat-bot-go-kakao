@@ -54,7 +54,7 @@ impl Shared {
     }
 }
 
-pub(super) fn panic_message(payload: Box<dyn Any + Send>) -> String {
+pub fn panic_message(payload: Box<dyn Any + Send>) -> String {
     match payload.downcast::<String>() {
         Ok(message) => *message,
         Err(payload) => payload.downcast_ref::<&'static str>().map_or_else(
