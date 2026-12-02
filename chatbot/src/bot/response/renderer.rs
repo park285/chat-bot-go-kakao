@@ -5,9 +5,10 @@ use serde::Deserialize;
 use time::OffsetDateTime;
 
 use super::citations::{compact_citation_links, compact_sources};
-use super::yaml::{first_document, text};
+use super::text;
 use super::{AssistantResponse, Error, LabelCatalog, Labels, SearchStatus, Source};
 use crate::platform::gotext;
+use crate::platform::yamldoc::first_document;
 use crate::youtube;
 
 const DEFAULT_SECTION_ORDER: [&str; 3] = ["answer_body", "sources", "search_status"];

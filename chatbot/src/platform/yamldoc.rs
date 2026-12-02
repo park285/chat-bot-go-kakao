@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 
 use serde::de::{Deserialize, DeserializeOwned, Deserializer, Error as _, MapAccess, Visitor};
 
-pub(super) struct UniqueMap<V>(pub(super) HashMap<String, V>);
+pub struct UniqueMap<V>(pub HashMap<String, V>);
 
 impl<'de, V: Deserialize<'de>> Deserialize<'de> for UniqueMap<V> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -38,10 +38,6 @@ impl<'de, V: Deserialize<'de>> Visitor<'de> for UniqueMapVisitor<V> {
         }
         Ok(UniqueMap(entries))
     }
-}
-
-pub(super) fn text(value: Option<String>) -> String {
-    value.unwrap_or_default()
 }
 
 pub fn first_document<T: DeserializeOwned>(raw: &str) -> Result<Option<T>, yaml_serde::Error> {

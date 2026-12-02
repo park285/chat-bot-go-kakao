@@ -4,7 +4,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::CommentsError;
-use crate::bot::response::first_document;
+use crate::platform::yamldoc::first_document;
 
 #[derive(Default, Deserialize)]
 struct RawConfig {

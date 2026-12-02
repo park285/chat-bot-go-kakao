@@ -5,7 +5,8 @@ use serde::Deserialize;
 
 use super::Error;
 use super::renderer::locale_candidates;
-use super::yaml::{UniqueMap, first_document, text};
+use super::text;
+use crate::platform::yamldoc::{UniqueMap, first_document};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Labels {
