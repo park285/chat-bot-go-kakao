@@ -5,10 +5,10 @@ use reqwest::{RequestBuilder, Response};
 use serde::Deserialize;
 
 use super::error::{Error, Malformed};
+use super::stream::parse;
 use super::wire::{Object, Text};
 use crate::ai::attempt::{Probe, retry_after};
 use crate::ai::{StatusError, TransportError};
-use crate::platform::jsonstrict::reject_duplicate_names;
 use crate::platform::sse::{Decoder, Event, Limits};
 
 pub const ERROR_BODY_LIMIT: usize = 64 << 10;
@@ -96,8 +96,7 @@ async fn reject(mut response: Response, operation: &'static str, limit: usize) -
 }
 
 pub fn error_fields(body: &[u8]) -> Option<ErrorFields> {
-    reject_duplicate_names(body).ok()?;
-    serde_json::from_slice::<ErrorEnvelope>(body).ok()?.error.0
+    parse::<ErrorEnvelope>(body)?.error.0
 }
 
 pub fn log_refusal(event: &'static str, code: &str, detail: Option<&ErrorFields>) {

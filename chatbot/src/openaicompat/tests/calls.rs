@@ -374,6 +374,54 @@ async fn image_edit_rejections() {
 }
 
 #[tokio::test]
+async fn array_containers_in_image_events_are_malformed() {
+    let replies = [
+        (
+            "response.output_item.done",
+            r#"{"type":"response.output_item.done","item":[1]}"#,
+        ),
+        (
+            "response.completed",
+            r#"{"type":"response.completed","response":["r","completed"]}"#,
+        ),
+        (
+            "image_edit.completed",
+            r#"{"type":"image_edit.completed","b64_json":"aGVsbG8=","usage":[1,2,3]}"#,
+        ),
+    ];
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        policy(1, None),
+        replies
+            .iter()
+            .map(|event| Reply::Full(stream(&events(&[*event]))))
+            .collect(),
+    )
+    .await;
+    let image = ImageGenerationRequest {
+        prompt: "cat".to_owned(),
+        ..ImageGenerationRequest::default()
+    };
+    for _ in 0..2 {
+        let error = fixture
+            .client
+            .generate_image(&image, deadline())
+            .await
+            .expect_err("array image event");
+        assert!(matches!(error, Error::Malformed(_)), "{error:?}");
+    }
+    let error = fixture
+        .client
+        .generate_image_edit(&edit_request(), deadline())
+        .await
+        .expect_err("array edit usage");
+    assert!(
+        matches!(error, Error::Malformed(Malformed::Image)),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
 async fn image_generation_returns_final_image() {
     let item = format!(
         r#"{{"type":"response.output_item.done","item":{{"type":"image_generation_call","status":"completed","result":"{PNG_B64}"}}}}"#

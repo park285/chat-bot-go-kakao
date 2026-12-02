@@ -5,7 +5,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::error::{Error, Malformed};
-use crate::platform::jsonstrict::reject_duplicate_names;
+use super::wire::Exact;
+use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
 use crate::platform::sse::Event;
 
 pub const MAX_TEXT_BYTES: usize = 1 << 20;
@@ -101,7 +102,9 @@ fn process(
 
 pub fn parse<'a, T: Deserialize<'a>>(payload: &'a [u8]) -> Option<T> {
     reject_duplicate_names(payload).ok()?;
-    serde_json::from_slice(payload).ok()
+    serde_json::from_slice::<JsonObject<T>>(payload)
+        .ok()
+        .map(|JsonObject(value)| value)
 }
 
 fn fail(handler: &mut impl Handler, kind: &str, payload: &[u8]) -> Error {
@@ -124,9 +127,9 @@ struct FailureEnvelope {
     #[serde(default, rename = "message")]
     _message: Option<String>,
     #[serde(default)]
-    error: Option<Described>,
+    error: Exact<Described>,
     #[serde(default)]
-    response: Option<FailureResponse>,
+    response: Exact<FailureResponse>,
 }
 
 #[derive(Default, Deserialize)]
@@ -146,9 +149,9 @@ struct Coded {
 #[derive(Default, Deserialize)]
 struct FailureResponse {
     #[serde(default)]
-    error: Option<Coded>,
+    error: Exact<Coded>,
     #[serde(default)]
-    incomplete_details: Option<Incomplete>,
+    incomplete_details: Exact<Incomplete>,
 }
 
 #[derive(Default, Deserialize)]
@@ -159,13 +162,14 @@ struct Incomplete {
 
 fn failure_code(payload: &[u8]) -> Option<String> {
     let envelope = parse::<FailureEnvelope>(payload)?;
-    let response = envelope.response.unwrap_or_default();
+    let response = envelope.response.0.unwrap_or_default();
     [
         envelope.code,
-        envelope.error.and_then(|error| error.code),
-        response.error.and_then(|error| error.code),
+        envelope.error.0.and_then(|error| error.code),
+        response.error.0.and_then(|error| error.code),
         response
             .incomplete_details
+            .0
             .and_then(|details| details.reason),
     ]
     .into_iter()

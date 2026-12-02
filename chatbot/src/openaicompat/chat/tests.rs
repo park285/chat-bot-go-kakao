@@ -139,7 +139,7 @@ fn delta(id: &str, index: u32, text: &str) -> String {
 
 #[test]
 fn chat_stream_rejects_protocol_violations() {
-    let cases: [Case<'_>; 7] = [
+    let cases: [Case<'_>; 10] = [
         (&[&delta("c1", 1, "a")], "malformed Chunk"),
         (
             &[r#"{"choices":[{"index":0,"delta":{}},{"index":1,"delta":{}}]}"#],
@@ -158,6 +158,18 @@ fn chat_stream_rejects_protocol_violations() {
             "malformed Chunk",
         ),
         (&["{"], "malformed Chunk"),
+        (
+            &[r#"["c1","model",[{"index":0,"delta":{"content":"a"},"finish_reason":"stop"}]]"#],
+            "malformed Chunk",
+        ),
+        (
+            &[r#"{"id":"c1","id":"c1","choices":[]}"#, FINISH],
+            "malformed Chunk",
+        ),
+        (
+            &[r#"{"id":"c1","choices":[null]}"#, FINISH],
+            "malformed Chunk",
+        ),
         (
             &[r#"{"error":{"code":"rate_limit"}}"#],
             "failed error (rate_limit)",

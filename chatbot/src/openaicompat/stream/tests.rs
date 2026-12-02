@@ -166,6 +166,47 @@ fn refusal_codes_are_recognized() {
 }
 
 #[test]
+fn array_payloads_are_malformed() {
+    check(&[
+        (
+            &[(
+                "response.output_text.delta",
+                r#"["response.output_text.delta","a"]"#,
+            )],
+            "malformed Event",
+        ),
+        (
+            &[("", r#"["response.output_text.delta","a"]"#)],
+            "malformed Event",
+        ),
+        (
+            &[("response.completed", r#"["response.completed"]"#)],
+            "malformed Event",
+        ),
+    ]);
+}
+
+#[test]
+fn failure_codes_ignore_array_containers() {
+    assert_eq!(
+        refusal_code(br#"{"type":"error","error":["moderation_blocked"]}"#),
+        None
+    );
+    assert_eq!(refusal_code(br#"["moderation_blocked"]"#), None);
+    assert_eq!(
+        refusal_code(br#"{"response":[{"code":"moderation_blocked"}]}"#),
+        None
+    );
+    check(&[(
+        &[(
+            "error",
+            r#"{"type":"error","error":["rate_limit_exceeded"]}"#,
+        )],
+        "failed error after 1",
+    )]);
+}
+
+#[test]
 fn bounded_text_rejects_overflow() {
     let mut text = Bounded::default();
     text.push(&"a".repeat(MAX_TEXT_BYTES)).expect("fits");

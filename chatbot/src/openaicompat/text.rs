@@ -23,7 +23,7 @@ pub struct CompletedEvent {
     #[serde(rename = "type", default)]
     pub kind: Option<String>,
     #[serde(default)]
-    pub response: Option<CompletedResponse>,
+    pub response: Exact<CompletedResponse>,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +91,7 @@ impl<'r> TextStream<'r> {
             parse::<CompletedEvent>(payload).ok_or(Error::Malformed(Malformed::Completed))?;
         let response = event
             .response
+            .0
             .filter(|_| event.kind.as_deref() == Some(RESPONSE_COMPLETED))
             .ok_or(Error::Malformed(Malformed::Completed))?;
         response.capture(self.receipt);
@@ -173,7 +174,7 @@ impl Handler for TextStream<'_> {
     }
 
     fn failure(&mut self, payload: &[u8]) {
-        let Some(response) = parse::<CompletedEvent>(payload).and_then(|event| event.response)
+        let Some(response) = parse::<CompletedEvent>(payload).and_then(|event| event.response.0)
         else {
             return;
         };

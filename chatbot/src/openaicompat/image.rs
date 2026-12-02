@@ -10,7 +10,7 @@ use super::stream::{
     Bounded, Envelope, Handler, OUTPUT_TEXT_DELTA, RESPONSE_COMPLETED, delta_text, parse,
     refusal_code,
 };
-use super::wire::{Object, OutputItem, Parts, ResponseUsage, Text};
+use super::wire::{Exact, Object, OutputItem, Parts, ResponseUsage, Text};
 use crate::ai::{ImageGenerationRequest, ImageGenerationResult};
 
 const ITEM_DONE: &str = "response.output_item.done";
@@ -96,7 +96,7 @@ struct ItemDone {
     #[serde(rename = "type", default)]
     kind: Option<String>,
     #[serde(default)]
-    item: Object<OutputItem>,
+    item: Exact<OutputItem>,
 }
 
 #[derive(Deserialize)]
@@ -104,7 +104,7 @@ struct Completed {
     #[serde(rename = "type", default)]
     kind: Option<String>,
     #[serde(default)]
-    response: Option<CompletedResponse>,
+    response: Exact<CompletedResponse>,
 }
 
 #[derive(Deserialize)]
@@ -178,7 +178,7 @@ impl<'r> ImageStream<'r> {
     fn completed(&mut self, payload: &[u8]) -> Result<bool, Error> {
         let response = parse::<Completed>(payload)
             .filter(|event| event.kind.as_deref() == Some(RESPONSE_COMPLETED))
-            .and_then(|event| event.response)
+            .and_then(|event| event.response.0)
             .filter(|response| {
                 !response.id.as_str().trim().is_empty()
                     && response.status.as_str() == COMPLETED

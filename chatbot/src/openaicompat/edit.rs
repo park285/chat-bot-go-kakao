@@ -9,6 +9,7 @@ use super::image::{decode_base64, mime_type, or_default, output_format};
 use super::meter::Receipt;
 use super::payload::sniff_image;
 use super::stream::{Envelope, Handler, parse, refusal_code};
+use super::wire::Exact;
 use crate::ai::{ImageGenerationRequest, ImageGenerationResult, InputImage, TokenUsage};
 use crate::platform::analytics::{Billing, ImageUsage};
 
@@ -98,7 +99,7 @@ struct EditCompleted {
     #[serde(default)]
     b64_json: Option<String>,
     #[serde(default)]
-    usage: Option<EditUsage>,
+    usage: Exact<EditUsage>,
 }
 
 #[derive(Deserialize)]
@@ -180,7 +181,7 @@ impl Handler for EditStream<'_> {
 
     fn handle(&mut self, _: &str, _: &Envelope, payload: &[u8]) -> Result<bool, Error> {
         let event = parse::<EditCompleted>(payload).ok_or(Error::Malformed(Malformed::Image))?;
-        if let Some(usage) = event.usage {
+        if let Some(usage) = event.usage.0 {
             self.receipt.usage = TokenUsage {
                 input: usage.input_tokens.unwrap_or_default(),
                 output: usage.output_tokens.unwrap_or_default(),
