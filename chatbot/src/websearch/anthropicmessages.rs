@@ -1,4 +1,3 @@
-mod media;
 mod response;
 mod stream;
 #[cfg(test)]

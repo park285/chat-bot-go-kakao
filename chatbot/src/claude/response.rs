@@ -1,0 +1,195 @@
+use std::fmt::{self, Write as _};
+
+use serde_json::Value;
+
+use super::stream::{Message, Usage, text_of};
+use crate::ai::{Citation, CompletionRequest, CompletionResult, TokenUsage};
+use crate::platform::analytics;
+use crate::websearch::normalize_sources;
+
+const PAUSE_TURN: &str = "pause_turn";
+
+pub fn paused(message: &Message) -> bool {
+    message.stop_reason == PAUSE_TURN
+}
+
+pub fn merge(turn: Option<&Message>, message: &Message) -> Message {
+    let Some(turn) = turn else {
+        return message.clone();
+    };
+    let mut merged = turn.clone();
+    merged.content.extend(message.content.iter().cloned());
+    merged.stop_reason.clone_from(&message.stop_reason);
+    merged.stop_details.clone_from(&message.stop_details);
+    let (total, next) = (&mut merged.usage, &message.usage);
+    total.input = total.input.saturating_add(next.input);
+    total.output = total.output.saturating_add(next.output);
+    total.cache_read = total.cache_read.saturating_add(next.cache_read);
+    total.cache_creation = total.cache_creation.saturating_add(next.cache_creation);
+    total.web_search_requests = total
+        .web_search_requests
+        .saturating_add(next.web_search_requests);
+    total.thinking = total.thinking.saturating_add(next.thinking);
+    if !message.model.is_empty() {
+        merged.model.clone_from(&message.model);
+    }
+    merged
+}
+
+pub fn partial(message: &Message, fallback_model: &str) -> CompletionResult {
+    let model = if message.model.is_empty() {
+        fallback_model
+    } else {
+        &message.model
+    };
+    let usage = &message.usage;
+    let input = total_input(usage);
+    CompletionResult {
+        text: visible_text(message).trim().to_owned(),
+        usage: TokenUsage {
+            input,
+            output: usage.output,
+            total: input.saturating_add(usage.output),
+            cached_input: usage.cache_read,
+            cache_write: usage.cache_creation,
+            reasoning_output: usage.thinking,
+            ..TokenUsage::default()
+        },
+        usage_reported: usage.input_reported,
+        model: model.to_owned(),
+        web_search_calls: usage.web_search_requests,
+        additional_cost_unknown: usage.web_search_requests > 0,
+        ..CompletionResult::default()
+    }
+}
+
+const fn total_input(usage: &Usage) -> i64 {
+    usage
+        .input
+        .saturating_add(usage.cache_read)
+        .saturating_add(usage.cache_creation)
+}
+
+pub const fn analytics_usage(usage: &Usage) -> analytics::Usage {
+    analytics::Usage {
+        reported: usage.input_reported,
+        input: total_input(usage),
+        output: usage.output,
+        cached_input: usage.cache_read,
+        cache_write: usage.cache_creation,
+        reasoning_output: usage.thinking,
+    }
+}
+
+fn visible_text(message: &Message) -> String {
+    message
+        .content
+        .iter()
+        .filter(|block| block.kind == "text")
+        .map(|block| text_of(&block.raw, "text"))
+        .collect()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Invalid {
+    Refused(String),
+    StopReason(String),
+    EmptyText,
+    SearchMissing,
+}
+
+impl fmt::Display for Invalid {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const INVALID: &str = "claude response is invalid";
+        match self {
+            Self::Refused(category) => write!(
+                formatter,
+                "refusal category {}: claude declined the request",
+                go_quote(category)
+            ),
+            Self::StopReason(reason) => {
+                write!(
+                    formatter,
+                    "terminal stop reason {}: {INVALID}",
+                    go_quote(reason)
+                )
+            }
+            Self::EmptyText => write!(formatter, "empty visible text: {INVALID}"),
+            Self::SearchMissing => {
+                write!(formatter, "required web search was not observed: {INVALID}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for Invalid {}
+
+pub fn go_quote(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for letter in text.chars() {
+        match letter {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\u{7}' => quoted.push_str("\\a"),
+            '\u{8}' => quoted.push_str("\\b"),
+            '\u{c}' => quoted.push_str("\\f"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            '\u{b}' => quoted.push_str("\\v"),
+            '\0'..='\u{1f}' | '\u{7f}' => {
+                write!(quoted, "\\x{:02x}", u32::from(letter)).expect("write to string");
+            }
+            letter => quoted.push(letter),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+pub fn complete(
+    request: &CompletionRequest,
+    message: &Message,
+    fallback_model: &str,
+) -> (CompletionResult, Option<Invalid>) {
+    let mut result = partial(message, fallback_model);
+    let invalid = match message.stop_reason.as_str() {
+        "refusal" => Some(Invalid::Refused(refusal_category(message).to_owned())),
+        "end_turn" if result.text.is_empty() => Some(Invalid::EmptyText),
+        "end_turn" => None,
+        other => Some(Invalid::StopReason(other.to_owned())),
+    };
+    let invalid = invalid.or_else(|| {
+        (request.web_search.required() && result.web_search_calls == 0)
+            .then_some(Invalid::SearchMissing)
+    });
+    if invalid.is_none() && request.web_search.allowed() && result.web_search_calls > 0 {
+        result.citations = citations(message);
+    }
+    (result, invalid)
+}
+
+fn refusal_category(message: &Message) -> &str {
+    message
+        .stop_details
+        .get("category")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+fn citations(message: &Message) -> Vec<Citation> {
+    let sources: Vec<Citation> = message
+        .content
+        .iter()
+        .filter(|block| block.kind == "web_search_tool_result")
+        .filter_map(|block| block.raw.get("content").and_then(Value::as_array))
+        .flatten()
+        .filter_map(Value::as_object)
+        .map(|item| Citation {
+            title: text_of(item, "title").trim().to_owned(),
+            url: text_of(item, "url").trim().to_owned(),
+        })
+        .collect();
+    normalize_sources(&sources)
+}

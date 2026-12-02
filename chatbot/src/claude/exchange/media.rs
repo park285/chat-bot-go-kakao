@@ -1,6 +1,26 @@
 const EVENT_STREAM: &str = "text/event-stream";
 const TSPECIALS: &[u8] = b"()<>@,;:\\\"/[]?=";
 
+pub fn media_type(value: &str) -> Option<String> {
+    let base = value.split(';').next().unwrap_or_default().trim();
+    let (kind, rest) = token(base);
+    if kind.is_empty() {
+        return None;
+    }
+    if !rest.is_empty() {
+        let (subtype, rest) = token(rest.strip_prefix('/')?);
+        if subtype.is_empty() || !rest.is_empty() {
+            return None;
+        }
+    }
+    Some(base.to_ascii_lowercase())
+}
+
+pub fn is_json(value: &str) -> bool {
+    media_type(value)
+        .is_some_and(|kind| kind.contains("application/json") || kind.ends_with("+json"))
+}
+
 pub fn is_event_stream(value: &str) -> bool {
     let (base, params) = value.split_at(value.find(';').unwrap_or(value.len()));
     base.trim().eq_ignore_ascii_case(EVENT_STREAM) && params_parse(params)

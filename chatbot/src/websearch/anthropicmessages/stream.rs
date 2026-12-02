@@ -4,9 +4,10 @@ use std::fmt;
 use reqwest::header::{CONTENT_TYPE, HeaderMap};
 use serde::Deserialize;
 
-use super::{OPERATION, media};
+use super::OPERATION;
 use crate::ai::attempt::Probe;
 use crate::ai::{Failure, TransportError};
+use crate::claude::exchange::media;
 use crate::claude::exchange::{self, EventStream, nullable, strict_json, transport_error};
 use crate::platform::analytics::Usage;
 use crate::platform::jsonstrict::JsonObject;

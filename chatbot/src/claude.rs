@@ -1,1 +1,432 @@
+mod echo;
+mod error;
 pub(crate) mod exchange;
+mod gojson;
+mod request;
+mod response;
+mod schema;
+mod stream;
+#[cfg(test)]
+mod tests;
+
+use std::num::NonZeroUsize;
+
+use hyper::body::Bytes;
+use reqwest::Response;
+use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue};
+use serde_json::Value;
+use tokio::time::Instant;
+
+use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
+use crate::ai::{CompletionRequest, CompletionResult, StatusError, TransportError};
+use crate::config::Anthropic;
+use crate::platform::analytics::{self, Observation, Provider};
+use crate::platform::gourl::Url;
+use exchange::{
+    BodyError, DeadlineExceeded, EventStream, Meter, SharedRecorder, StreamError, StreamLimits,
+    media, outcome, read_limited, status_error, transport_error,
+};
+use stream::{Message, StreamFailure};
+
+pub use error::{
+    ClientError, CompleteError, CompleteFailure, CountError, ProviderError, RequestFailure,
+};
+pub use request::{BuildError, Effort, EffortError};
+pub use response::Invalid;
+pub use schema::SchemaError;
+pub use stream::AccumulateError;
+
+const OPERATION: &str = "claude";
+const ANTHROPIC_VERSION: &str = "2026-10-21";
+const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
+const GENERATION: &str = "generation";
+const COUNT_TOKENS: &str = "count_tokens";
+const MAX_PAUSE_CONTINUATIONS: usize = 5;
+const MAX_BODY_BYTES: usize = 1 << 20;
+const STREAM_LIMITS: StreamLimits = StreamLimits {
+    total_bytes: 64 << 20,
+    event_bytes: NonZeroUsize::new(8 << 20).expect("non-zero"),
+};
+
+#[derive(Clone, Copy)]
+pub struct Settings<'a> {
+    pub base_url: &'a str,
+    pub api_key: &'a str,
+    pub workspace_id: &'a str,
+    pub model: &'a str,
+    pub effort: &'a str,
+}
+
+impl<'a> Settings<'a> {
+    pub fn new(config: &'a Anthropic, model: &'a str) -> Self {
+        Self {
+            base_url: "",
+            api_key: config.api_key.expose(),
+            workspace_id: &config.workspace_id,
+            model,
+            effort: &config.effort,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Client {
+    http: reqwest::Client,
+    policy: Policy,
+    recorder: Option<SharedRecorder>,
+    messages_url: String,
+    count_url: String,
+    authorization: HeaderValue,
+    workspace_id: Option<HeaderValue>,
+    model: String,
+    effort: Effort,
+}
+
+struct Call<'a> {
+    request: &'a CompletionRequest,
+    params: &'a request::Params,
+    body: Bytes,
+    turn: Option<&'a Message>,
+    last: bool,
+    operation: &'a str,
+}
+
+enum Step {
+    Done(Box<CompletionResult>),
+    Paused(Message),
+}
+
+impl Client {
+    pub fn new(
+        settings: Settings<'_>,
+        http: reqwest::Client,
+        policy: Policy,
+    ) -> Result<Self, ClientError> {
+        let api_key = settings.api_key.trim();
+        if api_key.is_empty() {
+            return Err(ClientError::EmptyApiKey);
+        }
+        let model = settings.model.trim();
+        if model.is_empty() {
+            return Err(ClientError::EmptyModel);
+        }
+        let effort = Effort::parse(settings.effort).map_err(ClientError::Effort)?;
+        let mut authorization = HeaderValue::from_str(&format!("Bearer {api_key}"))
+            .map_err(|_| ClientError::InvalidApiKey)?;
+        authorization.set_sensitive(true);
+        let workspace_id = match settings.workspace_id.trim() {
+            "" => None,
+            id => Some(HeaderValue::from_str(id).map_err(|_| ClientError::InvalidWorkspaceId)?),
+        };
+        let base = base_url(settings.base_url)?;
+        Ok(Self {
+            http,
+            policy,
+            recorder: None,
+            messages_url: format!("{base}/v1/messages"),
+            count_url: format!("{base}/v1/messages/count_tokens"),
+            authorization,
+            workspace_id,
+            model: model.to_owned(),
+            effort,
+        })
+    }
+
+    #[must_use]
+    pub fn with_recorder(mut self, recorder: SharedRecorder) -> Self {
+        self.recorder = Some(recorder);
+        self
+    }
+
+    pub const fn supports_video_input(&self) -> bool {
+        false
+    }
+
+    pub async fn complete(
+        &self,
+        request: &CompletionRequest,
+        deadline: Instant,
+        operation: Option<&str>,
+    ) -> Result<CompletionResult, CompleteError> {
+        let mut params = request::build(request, &self.model, self.effort).map_err(|source| {
+            CompleteError::new(CompletionResult::default(), CompleteFailure::Build(source))
+        })?;
+        let operation = analytics::operation(operation, GENERATION);
+        let label = Label {
+            provider: Provider::Anthropic,
+            operation: GENERATION,
+        };
+        let mut turn: Option<Message> = None;
+        let mut continuation = 0;
+        loop {
+            let call = Call {
+                request,
+                params: &params,
+                body: Bytes::from(request::generation_body(&params)),
+                turn: turn.as_ref(),
+                last: continuation == MAX_PAUSE_CONTINUATIONS,
+                operation,
+            };
+            let step = attempt::run(self.policy, deadline, label, |probe| {
+                self.attempt(&call, probe)
+            })
+            .await
+            .map_err(|failed| unfinished(failed, call.turn, &params.model))?;
+            match step {
+                Step::Done(result) => return Ok(*result),
+                Step::Paused(message) => {
+                    params.messages.push(echo::message(&message));
+                    turn = Some(response::merge(turn.as_ref(), &message));
+                    continuation += 1;
+                }
+            }
+        }
+    }
+
+    pub async fn count_input_tokens(
+        &self,
+        request: &CompletionRequest,
+        deadline: Instant,
+    ) -> Result<u64, CountError> {
+        let params =
+            request::build(request, &self.model, self.effort).map_err(CountError::Build)?;
+        let body = Bytes::from(request::count_body(&params));
+        let label = Label {
+            provider: Provider::Anthropic,
+            operation: COUNT_TOKENS,
+        };
+        attempt::run(self.policy.without_hedge(), deadline, label, |probe| {
+            self.count(body.clone(), probe)
+        })
+        .await
+        .map_err(|failed| match failed {
+            Failed::Provider(error) => error,
+            Failed::HeaderTimeout(_) => CountError::Provider(timed_out()),
+            Failed::Deadline => CountError::Provider(ProviderError::Deadline(DeadlineExceeded)),
+        })
+    }
+
+    async fn attempt(&self, call: &Call<'_>, probe: Probe) -> Result<Step, CompleteError> {
+        let model = call.params.model.as_str();
+        let mut meter = Meter::start(
+            self.recorder.as_ref(),
+            Observation::start(Provider::Anthropic, model, "", call.operation),
+        );
+        let mut message = Message::default();
+        let streamed = self.stream(call.body.clone(), &probe, &mut message).await;
+        let searches = message.usage.web_search_requests;
+        meter.observe(|observation| {
+            observation.search_requests = searches;
+            observation.additional_cost_unknown = searches > 0;
+        });
+        meter.set_usage(response::analytics_usage(&message.usage));
+        trace_attempt(model, &message);
+        let step = settle(call, message, streamed);
+        meter.finish(outcome(&step));
+        step
+    }
+
+    async fn stream(
+        &self,
+        body: Bytes,
+        probe: &Probe,
+        message: &mut Message,
+    ) -> Result<(), CompleteFailure> {
+        let response = self
+            .send(&self.messages_url, body)
+            .await
+            .map_err(CompleteFailure::Stream)?;
+        let status = response.status().as_u16();
+        probe.headers(status);
+        if !response.status().is_success() {
+            return Err(CompleteFailure::Stream(status_failure(response).await));
+        }
+        let request_id = header_text(&response, "request-id");
+        let mut events = EventStream::new(response, STREAM_LIMITS).dropping_tail();
+        stream::read(&mut events, message, probe)
+            .await
+            .map_err(|failure| stream_failure(failure, status, request_id))
+    }
+
+    async fn count(&self, body: Bytes, probe: Probe) -> Result<u64, CountError> {
+        let mut response = self
+            .send(&self.count_url, body)
+            .await
+            .map_err(CountError::Provider)?;
+        probe.headers(response.status().as_u16());
+        if !response.status().is_success() {
+            return Err(CountError::Provider(status_failure(response).await));
+        }
+        if !media::is_json(&header_text(&response, "content-type")) {
+            return Err(CountError::Provider(ProviderError::Request(
+                RequestFailure::NotJson,
+            )));
+        }
+        let raw = read_limited(&mut response, MAX_BODY_BYTES, Some(&probe))
+            .await
+            .map_err(|error| CountError::Provider(body_failure(error)))?;
+        let counted: Value = serde_json::from_slice(&raw).map_err(|error| {
+            CountError::Provider(ProviderError::Request(RequestFailure::CountBody(error)))
+        })?;
+        if counted.is_null() {
+            return Err(CountError::InvalidCount);
+        }
+        let tokens = counted
+            .get("input_tokens")
+            .and_then(stream::lenient_integer)
+            .unwrap_or_default();
+        u64::try_from(tokens).map_err(|_| CountError::InvalidCount)
+    }
+
+    async fn send(&self, url: &str, body: Bytes) -> Result<Response, ProviderError> {
+        let mut builder = self
+            .http
+            .post(url)
+            .header(ACCEPT, "application/json")
+            .header("anthropic-version", ANTHROPIC_VERSION)
+            .header(AUTHORIZATION, self.authorization.clone())
+            .header(CONTENT_TYPE, "application/json");
+        if let Some(workspace_id) = &self.workspace_id {
+            builder = builder.header("anthropic-workspace-id", workspace_id.clone());
+        }
+        builder
+            .body(body)
+            .send()
+            .await
+            .map_err(|error| ProviderError::Transport(transport_error(OPERATION, &error)))
+    }
+}
+
+fn base_url(raw: &str) -> Result<String, ClientError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(DEFAULT_BASE_URL.to_owned());
+    }
+    match Url::parse(trimmed) {
+        Ok(parsed) if matches!(parsed.scheme(), "http" | "https") && !parsed.host().is_empty() => {
+            Ok(trimmed.trim_end_matches('/').to_owned())
+        }
+        _ => Err(ClientError::BaseUrl(trimmed.to_owned())),
+    }
+}
+
+fn settle(
+    call: &Call<'_>,
+    message: Message,
+    streamed: Result<(), CompleteFailure>,
+) -> Result<Step, CompleteError> {
+    let model = call.params.model.as_str();
+    if let Err(failure) = streamed {
+        let merged = response::merge(call.turn, &message);
+        return Err(CompleteError::new(
+            response::partial(&merged, model),
+            failure,
+        ));
+    }
+    if response::paused(&message) && !call.last {
+        return Ok(Step::Paused(message));
+    }
+    let merged = response::merge(call.turn, &message);
+    match response::complete(call.request, &merged, model) {
+        (result, None) => Ok(Step::Done(Box::new(result))),
+        (result, Some(invalid)) => Err(CompleteError::new(
+            result,
+            CompleteFailure::Validate(invalid),
+        )),
+    }
+}
+
+fn trace_attempt(model: &str, message: &Message) {
+    let usage = &message.usage;
+    tracing::info!(
+        provider = Provider::Anthropic.as_str(),
+        model,
+        stop_reason = message.stop_reason.as_str(),
+        input_tokens = usage.input,
+        output_tokens = usage.output,
+        thinking_tokens = usage.thinking,
+        cache_read_tokens = usage.cache_read,
+        cache_write_tokens = usage.cache_creation,
+        web_search_requests = usage.web_search_requests,
+        "llm_attempt_usage"
+    );
+}
+
+fn timed_out() -> ProviderError {
+    ProviderError::Transport(TransportError::new(OPERATION, true))
+}
+
+fn unfinished(failed: Failed<CompleteError>, turn: Option<&Message>, model: &str) -> CompleteError {
+    let failure = match failed {
+        Failed::Provider(error) => return error,
+        Failed::HeaderTimeout(_) => timed_out(),
+        Failed::Deadline => ProviderError::Deadline(DeadlineExceeded),
+    };
+    let partial = turn.map_or_else(
+        || CompletionResult {
+            model: model.to_owned(),
+            ..CompletionResult::default()
+        },
+        |turn| response::partial(turn, model),
+    );
+    CompleteError::new(partial, CompleteFailure::Stream(failure))
+}
+
+fn header_text(response: &Response, name: &str) -> String {
+    response
+        .headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn error_type(value: &Value) -> String {
+    value
+        .get("error")
+        .and_then(|error| error.get("type"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+async fn status_failure(mut response: Response) -> ProviderError {
+    let mut error = status_error(OPERATION, &response);
+    error.request_id = header_text(&response, "request-id");
+    if let Ok(raw) = read_limited(&mut response, MAX_BODY_BYTES, None).await
+        && let Ok(body) = serde_json::from_slice::<Value>(&raw)
+    {
+        error.error_type = error_type(&body);
+    }
+    ProviderError::Status(Box::new(error))
+}
+
+fn body_failure(error: BodyError) -> ProviderError {
+    match error {
+        BodyError::Transport(error) => ProviderError::Transport(transport_error(OPERATION, &error)),
+        BodyError::TooLarge => ProviderError::Request(RequestFailure::Body(BodyError::TooLarge)),
+    }
+}
+
+fn stream_failure(failure: StreamFailure, status: u16, request_id: String) -> CompleteFailure {
+    let provider = match failure {
+        StreamFailure::Accumulate(error) => return CompleteFailure::Accumulate(error),
+        StreamFailure::Stream(StreamError::Transport(error)) => {
+            ProviderError::Transport(transport_error(OPERATION, &error))
+        }
+        StreamFailure::Stream(error) => ProviderError::Request(RequestFailure::Stream(error)),
+        StreamFailure::Event(error) => ProviderError::Request(RequestFailure::Event(error)),
+        StreamFailure::ErrorEvent(data) => error_event(&data, status, request_id),
+    };
+    CompleteFailure::Stream(provider)
+}
+
+fn error_event(data: &[u8], status: u16, request_id: String) -> ProviderError {
+    let error_type = serde_json::from_slice::<Value>(data)
+        .map_or_else(|_| String::new(), |body| error_type(&body));
+    ProviderError::Status(Box::new(StatusError {
+        error_type,
+        request_id,
+        ..StatusError::new(OPERATION, status)
+    }))
+}

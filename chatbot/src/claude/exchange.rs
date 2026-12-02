@@ -1,3 +1,4 @@
+pub mod media;
 #[cfg(test)]
 pub mod tests;
 
@@ -148,6 +149,7 @@ pub struct EventStream {
     remaining: usize,
     overflow: bool,
     ended: bool,
+    flush_tail: bool,
 }
 
 impl EventStream {
@@ -162,7 +164,14 @@ impl EventStream {
             remaining: limits.total_bytes,
             overflow: false,
             ended: false,
+            flush_tail: true,
         }
+    }
+
+    #[must_use]
+    pub const fn dropping_tail(mut self) -> Self {
+        self.flush_tail = false;
+        self
     }
 
     pub async fn next(&mut self) -> Result<Option<Event>, StreamError> {
@@ -188,7 +197,9 @@ impl EventStream {
             .map_err(StreamError::Transport)?
         else {
             self.ended = true;
-            self.decoder.finish();
+            if self.flush_tail {
+                self.decoder.finish();
+            }
             return Ok(());
         };
         let taken = chunk.len().min(self.remaining);
