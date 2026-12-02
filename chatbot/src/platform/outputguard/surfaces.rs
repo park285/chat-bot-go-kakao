@@ -3,71 +3,137 @@ use std::collections::HashSet;
 
 use crate::platform::guardtext::{self, Views};
 
+use super::work::{self, Work};
+
 const VIEWS_PER_TEXT: usize = 4;
 
-pub(super) fn of(text: &str, protected_projection: bool) -> Vec<String> {
-    of_all(std::iter::once(text), 1, protected_projection)
+pub(super) struct TextSurfaces {
+    normalized: Option<String>,
+    surfaces: Vec<String>,
 }
 
-pub(super) fn with_candidates(
-    text: &str,
-    protected_projection: bool,
-    candidates: &[String],
-) -> Vec<String> {
-    let values = std::iter::once(text).chain(candidates.iter().map(String::as_str));
-    of_all(values, 1 + candidates.len(), protected_projection)
+impl TextSurfaces {
+    pub(super) fn of(text: &str, protected: bool, work: &Work) -> Self {
+        let forms = Forms::new(text, protected, work);
+        let normalized = protected.then(|| forms.normalized_text(work));
+        let mut surfaces = Vec::with_capacity(VIEWS_PER_TEXT + usize::from(protected));
+        forms.push_into(&mut surfaces, work);
+        Self {
+            normalized,
+            surfaces: compact(surfaces),
+        }
+    }
+
+    pub(super) fn normalized(&self) -> Option<&str> {
+        self.normalized.as_deref()
+    }
+
+    pub(super) fn surfaces(&self) -> &[String] {
+        &self.surfaces
+    }
+
+    pub(super) fn with_candidates(
+        self,
+        candidates: &[String],
+        protected: bool,
+        work: &Work,
+    ) -> Vec<String> {
+        let mut surfaces = self.surfaces;
+        for candidate in candidates {
+            Forms::new(candidate, protected, work).push_into(&mut surfaces, work);
+        }
+        compact(surfaces)
+    }
 }
 
-pub(super) fn of_each(values: &[String], protected_projection: bool) -> Vec<String> {
-    of_all(
-        values.iter().map(String::as_str),
-        values.len(),
-        protected_projection,
-    )
+struct Forms<'t> {
+    text: &'t str,
+    protected: bool,
+    stripped: Cow<'t, str>,
+    views: Views,
+    stripped_views: Option<Views>,
 }
 
-fn of_all<'a>(
-    values: impl Iterator<Item = &'a str>,
-    count: usize,
-    protected_projection: bool,
-) -> Vec<String> {
-    let per_text = VIEWS_PER_TEXT + usize::from(protected_projection);
-    let mut surfaces = Vec::with_capacity(per_text * count);
+impl<'t> Forms<'t> {
+    fn new(text: &'t str, protected: bool, work: &Work) -> Self {
+        let views = views_of(text, work);
+        let stripped = guardtext::strip_format_and_combining(text);
+        let stripped_views = (stripped != text).then(|| views_of(&stripped, work));
+        Self {
+            text,
+            protected,
+            stripped,
+            views,
+            stripped_views,
+        }
+    }
+
+    fn normalized_text(&self, work: &Work) -> String {
+        if self.views.raw == self.text {
+            self.views.norm.clone()
+        } else {
+            normalize(self.text, work)
+        }
+    }
+
+    fn stripped_norm(&self, work: &Work) -> Option<String> {
+        match &self.stripped_views {
+            None if self.views.raw == self.text => None,
+            Some(views) if views.raw == *self.stripped => Some(views.norm.clone()),
+            _ => Some(normalize(&self.stripped, work)),
+        }
+    }
+
+    fn push_into(self, surfaces: &mut Vec<String>, work: &Work) {
+        let stripped_norm = self.stripped_norm(work);
+        let projection = self.protected.then(|| {
+            projection_from_views(self.stripped_views.as_ref().unwrap_or(&self.views), work)
+        });
+        let Views { raw, norm, joined } = self.views;
+        surfaces.extend([raw, norm, joined]);
+        surfaces.extend(stripped_norm);
+        surfaces.extend(projection);
+    }
+}
+
+pub(super) fn of(text: &str, protected: bool, work: &Work) -> Vec<String> {
+    let mut surfaces = Vec::with_capacity(VIEWS_PER_TEXT + usize::from(protected));
+    Forms::new(text, protected, work).push_into(&mut surfaces, work);
+    compact(surfaces)
+}
+
+pub(super) fn of_each(values: &[String], protected: bool, work: &Work) -> Vec<String> {
+    let mut surfaces = Vec::with_capacity((VIEWS_PER_TEXT + usize::from(protected)) * values.len());
     for value in values {
-        push_views(&mut surfaces, value, protected_projection);
+        Forms::new(value, protected, work).push_into(&mut surfaces, work);
     }
     compact(surfaces)
 }
 
-fn push_views(surfaces: &mut Vec<String>, text: &str, protected_projection: bool) {
-    let views = guardtext::normalize_views(text);
-    let stripped = guardtext::strip_format_and_combining(text);
-    let stripped_norm = guardtext::normalize(&stripped);
-    let projection = protected_projection.then(|| output_projection(text, &stripped, &views));
-    let Views { raw, norm, joined } = views;
-    surfaces.extend([raw, norm, joined, stripped_norm]);
-    surfaces.extend(projection);
-}
-
 pub(super) fn exact_projection(text: &str) -> String {
     let stripped = guardtext::strip_format_and_combining(text);
-    projection_from_views(&guardtext::normalize_views(&stripped))
+    projection_from_views(
+        &guardtext::normalize_views(&stripped),
+        &Work::new(usize::MAX),
+    )
 }
 
-fn output_projection(text: &str, stripped: &str, views: &Views) -> String {
-    if stripped == text {
-        projection_from_views(views)
-    } else {
-        projection_from_views(&guardtext::normalize_views(stripped))
-    }
+fn views_of(text: &str, work: &Work) -> Views {
+    work.spend(work::normalize_units(text));
+    guardtext::normalize_views(text)
 }
 
-fn projection_from_views(views: &Views) -> String {
+fn normalize(text: &str, work: &Work) -> String {
+    work.spend(work::normalize_units(text));
+    guardtext::normalize(text)
+}
+
+fn projection_from_views(views: &Views, work: &Work) -> String {
     let joined = guardtext::join_short_separators(&views.raw, views.raw.len());
     let normalized = if joined == views.raw {
         Cow::Borrowed(views.norm.as_str())
     } else {
-        Cow::Owned(guardtext::normalize(&joined))
+        Cow::Owned(normalize(&joined, work))
     };
     guardtext::join_short_separators(&normalized, normalized.len())
 }

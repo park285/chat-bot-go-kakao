@@ -36,6 +36,14 @@ impl Work {
         Ok(())
     }
 
+    pub(super) fn spend(&self, units: usize) {
+        let spent = self.spent.get().saturating_add(units);
+        self.spent.set(spent);
+        if spent > self.limit {
+            self.exhausted.set(true);
+        }
+    }
+
     pub(super) fn contains(&self, haystack: &str, needle: &str) -> Result<bool, Exhausted> {
         let position = haystack.find(needle);
         let scanned = position.map_or(haystack.len(), |start| start + needle.len());

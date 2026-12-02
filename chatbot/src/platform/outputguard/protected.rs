@@ -100,7 +100,11 @@ impl ProtectedIndex {
         self.entries.push(chars);
     }
 
-    pub(super) fn overlaps_any(&self, surfaces: &[String], work: &Work) -> Overlap {
+    pub(super) fn overlaps_any<'s>(
+        &self,
+        surfaces: impl IntoIterator<Item = &'s str>,
+        work: &Work,
+    ) -> Overlap {
         for surface in surfaces {
             if self.overlaps_text(surface, work)? {
                 return Ok(true);
@@ -109,9 +113,12 @@ impl ProtectedIndex {
         Ok(false)
     }
 
-    pub(super) fn overlaps_text(&self, text: &str, work: &Work) -> Overlap {
+    fn overlaps_text(&self, text: &str, work: &Work) -> Overlap {
         work.charge(work::normalize_units(text))?;
-        let normalized = guardtext::normalize(text);
+        self.overlaps_normalized(&guardtext::normalize(text), work)
+    }
+
+    pub(super) fn overlaps_normalized(&self, normalized: &str, work: &Work) -> Overlap {
         if normalized.is_empty() {
             return Ok(false);
         }
@@ -120,7 +127,7 @@ impl ProtectedIndex {
             .iter()
             .filter(|pattern| pattern.len() <= normalized.len())
         {
-            if work.contains(&normalized, pattern)? {
+            if work.contains(normalized, pattern)? {
                 return Ok(true);
             }
         }

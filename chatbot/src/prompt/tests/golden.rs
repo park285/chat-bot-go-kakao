@@ -1,7 +1,12 @@
+use std::fs;
+
 use serde::Deserialize;
+use serde_json::{Map, Value};
 
 use crate::ai::Role;
-use crate::prompt::{ContextTitle, Template, sanitize_context, untrusted_context_message};
+use crate::prompt::{
+    ContextTitle, SchemaError, SchemaStore, Template, sanitize_context, untrusted_context_message,
+};
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 const GOLDEN_MAX_BYTES: usize = 44 << 10;
@@ -40,6 +45,11 @@ enum Input {
         title: String,
         text: String,
     },
+    Schema {
+        head: String,
+        body: String,
+        tail: String,
+    },
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +85,20 @@ impl Outcome {
             ok,
         )
     }
+}
+
+fn load_schema(document: &str) -> Result<Map<String, Value>, SchemaError> {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    fs::write(directory.path().join("s.json"), document).expect("write schema");
+    SchemaStore::from_dir(directory.path())?.load("s")
+}
+
+fn schema_outcome(head: &str, body: &str, tail: &str, repeat: usize) -> Outcome {
+    let document = format!("{head}{}{tail}", body.repeat(repeat));
+    Outcome::of(load_schema(&document), |schema| Outcome {
+        list: Some(schema.keys().cloned().collect()),
+        ..Outcome::default()
+    })
 }
 
 fn variant(error: &impl std::fmt::Debug) -> String {
@@ -121,6 +145,7 @@ impl Input {
                     Outcome::text(message.content)
                 })
             }
+            Self::Schema { head, body, tail } => schema_outcome(head, body, tail, repeat),
         }
     }
 }

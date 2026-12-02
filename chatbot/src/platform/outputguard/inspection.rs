@@ -4,14 +4,14 @@ use std::collections::HashSet;
 use crate::platform::guardtext::{self, EMBEDDED_CONTEXT_RADIUS_BYTES};
 
 use super::protected::ProtectedIndex;
+use super::surfaces::{self, TextSurfaces};
 use super::work::{self, Exhausted, Work};
-use super::{Evaluation, ReasonCode, rules, surfaces};
+use super::{Evaluation, ReasonCode, rules};
 
 const BASE_INSPECTION_UNITS: usize = 1 << 29;
 const OUTPUT_NORMALIZE_PASSES: usize = 16;
 const CANDIDATE_CALL_UNITS: usize = 1024;
 const SURFACE_UNITS_PER_BYTE: usize = 32;
-const SURFACE_NORMALIZE_PASSES: usize = 4;
 const RULE_SCAN_UNITS_PER_BYTE: usize = 4;
 const MAX_CONTEXT_SEPARATOR_BYTES: usize = 16;
 const CONTEXT_SEPARATOR_PUNCTUATION: &str = "-_:;,.|/\\()[]{}<>'\"`~!@#$%^&*+=?";
@@ -43,10 +43,15 @@ impl<'i> Inspection<'i> {
     }
 
     pub(super) fn run(&self, text: &str, evaluation: &mut Evaluation) {
+        let own = TextSurfaces::of(text, self.index.is_some(), &self.work);
         if let Some(index) = self.index
-            && index.overlaps_text(text, &self.work).unwrap_or(false)
+            && own.normalized().is_some_and(|normalized| {
+                index
+                    .overlaps_normalized(normalized, &self.work)
+                    .unwrap_or(false)
+            })
         {
-            rules::collect(&surfaces::of(text, true), evaluation);
+            self.collect(own.surfaces(), evaluation);
             evaluation.add_reason(ReasonCode::ProtectedTextOverlap);
             return;
         }
@@ -54,8 +59,8 @@ impl<'i> Inspection<'i> {
             text,
             Some(&|candidate: &str| self.rule_candidate(candidate)),
         );
-        let restricted = surfaces::with_candidates(text, self.index.is_some(), &decoded.candidates);
-        rules::collect(&restricted, evaluation);
+        let restricted = own.with_candidates(&decoded.candidates, self.index.is_some(), &self.work);
+        self.collect(&restricted, evaluation);
         let mut complete = decoded.is_complete();
         if let Some(index) = self.index {
             complete &= self.inspect_protected(text, &restricted, index);
@@ -68,13 +73,17 @@ impl<'i> Inspection<'i> {
         }
     }
 
+    fn collect(&self, surfaces: &[String], evaluation: &mut Evaluation) {
+        let scanned: usize = surfaces.iter().map(String::len).sum();
+        self.work.spend(scanned * RULE_SCAN_UNITS_PER_BYTE);
+        rules::collect(surfaces, evaluation);
+    }
+
     fn candidate_surfaces(&self, candidate: &str, projection: bool) -> Option<Vec<String>> {
-        let units = SURFACE_UNITS_PER_BYTE * candidate.len()
-            + SURFACE_NORMALIZE_PASSES * work::normalize_units(candidate);
         self.work
-            .charge(CANDIDATE_CALL_UNITS + units)
+            .charge(CANDIDATE_CALL_UNITS + SURFACE_UNITS_PER_BYTE * candidate.len())
             .ok()
-            .map(|()| surfaces::of(candidate, projection))
+            .map(|()| surfaces::of(candidate, projection, &self.work))
     }
 
     fn rule_candidate(&self, candidate: &str) -> bool {
@@ -89,7 +98,11 @@ impl<'i> Inspection<'i> {
     }
 
     fn inspect_protected(&self, text: &str, restricted: &[String], index: &ProtectedIndex) -> bool {
-        if index.overlaps_any(restricted, &self.work).unwrap_or(false) {
+        let unseen = restricted
+            .iter()
+            .map(String::as_str)
+            .filter(|surface| *surface != text);
+        if index.overlaps_any(unseen, &self.work).unwrap_or(false) {
             self.protected_matched.set(true);
             return true;
         }
@@ -103,11 +116,12 @@ impl<'i> Inspection<'i> {
             Some(&embedded),
         );
         let checked: HashSet<&str> = restricted.iter().map(String::as_str).collect();
-        let unchecked: Vec<String> = surfaces::of_each(&decoded.candidates, true)
-            .into_iter()
-            .filter(|surface| !checked.contains(surface.as_str()))
-            .collect();
-        if index.overlaps_any(&unchecked, &self.work).unwrap_or(false) {
+        let candidate_surfaces = surfaces::of_each(&decoded.candidates, true, &self.work);
+        let unchecked = candidate_surfaces
+            .iter()
+            .map(String::as_str)
+            .filter(|surface| !checked.contains(surface));
+        if index.overlaps_any(unchecked, &self.work).unwrap_or(false) {
             self.protected_matched.set(true);
         }
         decoded.is_complete()
@@ -120,7 +134,7 @@ impl<'i> Inspection<'i> {
         let Some(candidate_surfaces) = self.candidate_surfaces(candidate, true) else {
             return true;
         };
-        match index.overlaps_any(&candidate_surfaces, &self.work) {
+        match index.overlaps_any(candidate_surfaces.iter().map(String::as_str), &self.work) {
             Ok(true) => {
                 self.protected_matched.set(true);
                 true

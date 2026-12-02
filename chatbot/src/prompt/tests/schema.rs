@@ -75,6 +75,16 @@ fn rejects_duplicate_empty_and_non_object_documents() {
 }
 
 #[test]
+fn bounds_schema_nesting_depth() {
+    let nested = |depth: usize| format!("{}1{}", r#"{"a":"#.repeat(depth), "}".repeat(depth));
+    assert!(load(&[("s.json", &nested(127))], "s").is_ok());
+    assert!(matches!(
+        load(&[("s.json", &nested(128))], "s"),
+        Err(SchemaError::Json { .. })
+    ));
+}
+
+#[test]
 fn caps_schema_reads_at_one_mebibyte() {
     let limit = 1 << 20;
     let fitting = format!(r#"{{"k":"{}"}}"#, "x".repeat(limit - 8));
