@@ -1,1 +1,386 @@
+mod breaker;
+mod calls;
+mod chat;
+mod citations;
+mod edit;
+mod error;
+mod exchange;
+mod image;
+mod meter;
+mod payload;
+mod preset;
+mod stream;
+#[cfg(test)]
+mod tests;
+mod text;
+mod wire;
 
+use std::future::Future;
+use std::sync::Arc;
+
+use reqwest::header::HeaderValue;
+use tokio::time::Instant;
+
+use self::breaker::Breaker;
+use self::calls::{Exchange, JSON, Route};
+use self::payload::Mode;
+use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
+use crate::ai::llm::{
+    InstructionProfile, adapt_instruction_messages, instruction_profile_for_model,
+};
+use crate::ai::{
+    CompletionRequest, CompletionResult, ImageGenerationRequest, ImageGenerationResult, Message,
+    REASONING_EFFORT_LOWEST, TransportError,
+};
+use crate::config::Breaker as BreakerSettings;
+use crate::platform::analytics::{self, Recorder};
+
+pub use self::error::{Error, InvalidRequest, Malformed, Unsupported};
+
+pub const OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+pub const DEEPSEEK_BASE_URL: &str = "https://api.deepseek.com/v1";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provider {
+    OpenAiResponses,
+    DeepSeekChatCompletions,
+}
+
+impl Provider {
+    const fn analytics(self) -> analytics::Provider {
+        match self {
+            Self::OpenAiResponses => analytics::Provider::OpenAi,
+            Self::DeepSeekChatCompletions => analytics::Provider::DeepSeek,
+        }
+    }
+
+    const fn breaker_name(self) -> &'static str {
+        match self {
+            Self::OpenAiResponses => "openaicompat.openai_responses",
+            Self::DeepSeekChatCompletions => "openaicompat.deepseek_chat_completions",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Settings<'a> {
+    pub provider: Provider,
+    pub base_url: &'a str,
+    pub api_key: &'a str,
+    pub model: &'a str,
+    pub reasoning_effort: &'a str,
+    pub policy: Policy,
+    pub breaker: Option<BreakerSettings>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsError {
+    EmptyModel,
+    EmptyApiKey,
+    InvalidApiKey,
+}
+
+impl std::fmt::Display for SettingsError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::EmptyModel => "responses model is empty",
+            Self::EmptyApiKey => "responses api key is empty",
+            Self::InvalidApiKey => "api key is not a valid header value",
+        })
+    }
+}
+
+impl std::error::Error for SettingsError {}
+
+#[derive(Debug)]
+struct Preset {
+    provider: Provider,
+    model: String,
+    reasoning_effort: String,
+}
+
+impl Preset {
+    fn model<'a>(&'a self, request: &'a CompletionRequest) -> &'a str {
+        let requested = request.model.trim();
+        if requested.is_empty() {
+            &self.model
+        } else {
+            requested
+        }
+    }
+
+    fn reasoning_effort<'a>(&'a self, request: &'a CompletionRequest) -> Option<&'a str> {
+        let requested = request.reasoning_effort.trim();
+        let effort = match requested {
+            REASONING_EFFORT_LOWEST if self.model(request) == "gpt-6.1-sol" => "low",
+            REASONING_EFFORT_LOWEST => "none",
+            "" => &self.reasoning_effort,
+            requested => requested,
+        };
+        (!effort.is_empty()).then_some(effort)
+    }
+
+    fn adapt(&self, request: &CompletionRequest) -> Result<Vec<Message>, Error> {
+        let profile = match self.provider {
+            Provider::DeepSeekChatCompletions => InstructionProfile::SingleSystem,
+            Provider::OpenAiResponses => instruction_profile_for_model(self.model(request)),
+        };
+        adapt_instruction_messages(&request.messages, profile).map_err(Error::Instructions)
+    }
+}
+
+pub struct Client {
+    preset: Preset,
+    base_url: String,
+    authorization: Option<HeaderValue>,
+    policy: Policy,
+    breaker: Option<Breaker>,
+    http: reqwest::Client,
+    recorder: Option<Arc<dyn Recorder>>,
+}
+
+#[derive(Clone, Copy)]
+struct Call {
+    policy: Policy,
+    deadline: Instant,
+    operation: &'static str,
+    route: Route,
+}
+
+impl Client {
+    pub fn new(
+        settings: &Settings<'_>,
+        http: reqwest::Client,
+        recorder: Option<Arc<dyn Recorder>>,
+    ) -> Result<Self, SettingsError> {
+        let model = settings.model.trim();
+        let api_key = settings.api_key.trim();
+        if settings.provider == Provider::OpenAiResponses {
+            if model.is_empty() {
+                return Err(SettingsError::EmptyModel);
+            }
+            if api_key.is_empty() {
+                return Err(SettingsError::EmptyApiKey);
+            }
+        }
+        let authorization = bearer(api_key)?;
+        Ok(Self {
+            preset: Preset {
+                provider: settings.provider,
+                model: model.to_owned(),
+                reasoning_effort: settings.reasoning_effort.trim().to_owned(),
+            },
+            base_url: settings.base_url.trim().trim_end_matches('/').to_owned(),
+            authorization,
+            policy: settings.policy,
+            breaker: settings
+                .breaker
+                .map(|breaker| Breaker::new(settings.provider.breaker_name(), breaker)),
+            http,
+            recorder,
+        })
+    }
+
+    pub const fn supports_image_generation(&self) -> bool {
+        matches!(self.preset.provider, Provider::OpenAiResponses)
+    }
+
+    pub const fn supports_native_web_search(&self) -> bool {
+        matches!(self.preset.provider, Provider::OpenAiResponses)
+    }
+
+    pub async fn complete(
+        &self,
+        request: &CompletionRequest,
+        deadline: Instant,
+    ) -> Result<CompletionResult, Error> {
+        self.complete_labeled(None, request, deadline).await
+    }
+
+    pub async fn complete_labeled(
+        &self,
+        label: Option<&str>,
+        request: &CompletionRequest,
+        deadline: Instant,
+    ) -> Result<CompletionResult, Error> {
+        if !request.videos.is_empty() {
+            return Err(Error::Unsupported(Unsupported::VideoInput));
+        }
+        let required_search = request.web_search.required();
+        let (operation, policy) = if required_search {
+            ("grounding", self.policy.without_hedge())
+        } else {
+            ("generation", self.policy)
+        };
+        let (route, body) = match self.preset.provider {
+            Provider::DeepSeekChatCompletions => (Route::Chat, chat::body(&self.preset, request)?),
+            Provider::OpenAiResponses => (
+                Route::Responses,
+                payload::responses_body(&self.preset, request, Mode::Stream)?,
+            ),
+        };
+        let exchange = Exchange {
+            route,
+            body: encode(&body)?,
+            content_type: JSON,
+            model: self.preset.model(request),
+            operation: analytics::operation(label, operation),
+            format: "",
+            required_search,
+            exempt_bad_request: false,
+        };
+        let call = Call {
+            policy,
+            deadline,
+            operation,
+            route,
+        };
+        let exchange = &exchange;
+        self.run(call, |probe| async move {
+            self.completion(exchange, &probe).await
+        })
+        .await
+    }
+
+    pub async fn generate_image(
+        &self,
+        request: &ImageGenerationRequest,
+        deadline: Instant,
+    ) -> Result<ImageGenerationResult, Error> {
+        if !self.supports_image_generation() {
+            return Err(Error::Unsupported(Unsupported::ImageGeneration));
+        }
+        if request.prompt.trim().is_empty() {
+            return Err(Error::InvalidRequest(InvalidRequest::EmptyPrompt));
+        }
+        let model = image::or_default(&request.model, &self.preset.model);
+        let exchange = Exchange {
+            route: Route::Image,
+            body: encode(&image::body(request, model))?,
+            content_type: JSON,
+            model,
+            operation: "image_generation",
+            format: image::output_format(request),
+            required_search: false,
+            exempt_bad_request: !request.input_fidelity.trim().is_empty(),
+        };
+        let call = Call {
+            policy: self.policy.without_hedge(),
+            deadline,
+            operation: "image_generation",
+            route: Route::Image,
+        };
+        let exchange = &exchange;
+        self.run(
+            call,
+            |probe| async move { self.image(exchange, &probe).await },
+        )
+        .await
+    }
+
+    pub async fn generate_image_edit(
+        &self,
+        request: &ImageGenerationRequest,
+        deadline: Instant,
+    ) -> Result<ImageGenerationResult, Error> {
+        if !self.supports_image_generation() {
+            return Err(Error::Unsupported(Unsupported::ImageEdit));
+        }
+        let multipart = edit::multipart(request, edit::validate(request)?)?;
+        let exchange = Exchange {
+            route: Route::Edit,
+            body: multipart.body,
+            content_type: &multipart.content_type,
+            model: request.model.trim(),
+            operation: "image_edit",
+            format: image::output_format(request),
+            required_search: false,
+            exempt_bad_request: false,
+        };
+        let policy = Policy {
+            header_timeout: deadline.saturating_duration_since(Instant::now()),
+            ..self.policy.without_hedge()
+        };
+        let call = Call {
+            policy,
+            deadline,
+            operation: "image_edit",
+            route: Route::Edit,
+        };
+        let exchange = &exchange;
+        self.run(
+            call,
+            |probe| async move { self.image(exchange, &probe).await },
+        )
+        .await
+    }
+
+    pub async fn count_input_tokens(
+        &self,
+        request: &CompletionRequest,
+        deadline: Instant,
+    ) -> Result<u64, Error> {
+        if !request.videos.is_empty() {
+            return Err(Error::Unsupported(Unsupported::VideoInput));
+        }
+        if self.preset.provider == Provider::DeepSeekChatCompletions {
+            return chat::estimate_input_tokens(&self.preset, request);
+        }
+        let body = payload::responses_body(&self.preset, request, Mode::InputTokens)?;
+        let exchange = Exchange {
+            route: Route::InputTokens,
+            body: encode(&body)?,
+            content_type: JSON,
+            model: self.preset.model(request),
+            operation: "input_tokens",
+            format: "",
+            required_search: false,
+            exempt_bad_request: false,
+        };
+        let call = Call {
+            policy: self.policy.without_hedge(),
+            deadline,
+            operation: "input_tokens",
+            route: Route::InputTokens,
+        };
+        let exchange = &exchange;
+        self.run(call, |probe| async move {
+            self.input_tokens(exchange, &probe).await
+        })
+        .await
+    }
+
+    async fn run<T, F, Fut>(&self, call: Call, start: F) -> Result<T, Error>
+    where
+        F: FnMut(Probe) -> Fut,
+        Fut: Future<Output = Result<T, Error>>,
+    {
+        let label = Label {
+            provider: self.preset.provider.analytics(),
+            operation: call.operation,
+        };
+        attempt::run(call.policy, call.deadline, label, start)
+            .await
+            .map_err(|failed| match failed {
+                Failed::Provider(error) => error,
+                Failed::HeaderTimeout(_) => {
+                    Error::Transport(TransportError::new(call.route.transport(), true))
+                }
+                Failed::Deadline => Error::Deadline,
+            })
+    }
+}
+
+fn bearer(api_key: &str) -> Result<Option<HeaderValue>, SettingsError> {
+    if api_key.is_empty() {
+        return Ok(None);
+    }
+    let mut value = HeaderValue::from_str(&format!("Bearer {api_key}"))
+        .map_err(|_| SettingsError::InvalidApiKey)?;
+    value.set_sensitive(true);
+    Ok(Some(value))
+}
+
+fn encode(body: &serde_json::Value) -> Result<Vec<u8>, Error> {
+    serde_json::to_vec(body).map_err(|_| Error::InvalidRequest(InvalidRequest::Body))
+}
