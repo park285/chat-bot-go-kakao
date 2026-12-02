@@ -236,12 +236,28 @@ async fn ground_applies_the_configured_timeout() {
     let mut configured = settings(&stub.url);
     configured.timeout = Duration::from_millis(50);
     let client = Client::new(configured, http(), policy(1, None)).expect("client");
-    let error = client.ground(QUERY).await.expect_err("timeout");
+    let error = client.ground(QUERY, deadline()).await.expect_err("timeout");
     assert_eq!(error.search_requests, 0);
     assert_eq!(
         error.to_string(),
         "do anthropic messages request: context deadline exceeded"
     );
+}
+
+#[tokio::test]
+async fn ground_stops_at_the_callers_deadline() {
+    let stub = Stub::start(vec![Reply::Hang]).await;
+    let client = Client::new(settings(&stub.url), http(), policy(1, None)).expect("client");
+    let started = Instant::now();
+    let error = client
+        .ground(QUERY, Instant::now() + Duration::from_millis(50))
+        .await
+        .expect_err("deadline");
+    assert_eq!(
+        error.to_string(),
+        "do anthropic messages request: context deadline exceeded"
+    );
+    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 #[test]

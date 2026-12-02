@@ -317,7 +317,7 @@ fn transport_error_keeps_only_operation_and_timeout() {
 fn failures_keep_provider_sentinel_text() {
     assert_eq!(
         Failure::MalformedProviderEnvelope.to_string(),
-        "provider provider response envelope is malformed"
+        "provider response envelope is malformed"
     );
     assert_eq!(
         Failure::AgenticVideoUnsupported.to_string(),

@@ -10,6 +10,8 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 
+use tokio::time::Instant;
+
 use crate::ai::Citation;
 use crate::platform::gotext;
 
@@ -83,7 +85,7 @@ pub type GroundingFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Grounding, GroundingError>> + Send + 'a>>;
 
 pub trait Grounder: Send + Sync {
-    fn ground<'a>(&'a self, query: &'a str) -> GroundingFuture<'a>;
+    fn ground<'a>(&'a self, query: &'a str, deadline: Instant) -> GroundingFuture<'a>;
 }
 
 pub fn normalize_sources(sources: &[Citation]) -> Vec<Citation> {

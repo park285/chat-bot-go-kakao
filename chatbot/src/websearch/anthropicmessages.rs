@@ -273,9 +273,9 @@ impl Progress {
 }
 
 impl Grounder for Client {
-    fn ground<'a>(&'a self, query: &'a str) -> GroundingFuture<'a> {
+    fn ground<'a>(&'a self, query: &'a str, deadline: Instant) -> GroundingFuture<'a> {
         Box::pin(async move {
-            self.ground_until(query, Instant::now() + self.timeout)
+            self.ground_until(query, deadline)
                 .await
                 .map_err(|error| GroundingError {
                     search_requests: 0,

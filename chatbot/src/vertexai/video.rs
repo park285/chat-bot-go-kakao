@@ -90,17 +90,19 @@ async fn collect(
 ) -> Result<Vec<u64>, DurationError> {
     let mut slots: Vec<Option<Counted>> = (0..expected).map(|_| None).collect();
     while let Some(joined) = tasks.join_next().await {
-        if let Ok((index, counted)) = joined {
-            slots[index] = Some(counted);
-        }
+        let (index, counted) =
+            joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+        slots[index] = Some(counted);
     }
     let mut tokens = Vec::with_capacity(expected);
     let mut errors = Vec::new();
-    for slot in slots {
-        match slot {
-            Some(Ok(total)) => tokens.push(total),
-            Some(Err(error)) => errors.push(error),
-            None => errors.push(VideoCountError::Invalid),
+    for counted in slots
+        .into_iter()
+        .map(|slot| slot.expect("every spawned count reports once"))
+    {
+        match counted {
+            Ok(total) => tokens.push(total),
+            Err(error) => errors.push(error),
         }
     }
     if errors.is_empty() {

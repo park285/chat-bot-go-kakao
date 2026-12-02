@@ -187,6 +187,18 @@ async fn requests_that_disable_retries_get_one_attempt() {
 }
 
 #[tokio::test]
+async fn non_string_error_types_are_dropped() {
+    let stub = Stub::start(vec![Reply::json(400, r#"{"error":{"type":5}}"#)]).await;
+    let (client, _) = recorded(&stub.url, 1, None);
+    let error = client
+        .complete(&structured_request(), deadline(), None)
+        .await
+        .expect_err("bad request");
+    let status = provider_status(&error).expect("status");
+    assert_eq!((status.status, status.error_type.as_str()), (400, ""));
+}
+
+#[tokio::test]
 async fn generator_counts_input_tokens_but_estimates_no_videos() {
     let stub = Stub::start(vec![Reply::json(200, r#"{"input_tokens": 7}"#)]).await;
     let (client, _) = recorded(&stub.url, 1, None);

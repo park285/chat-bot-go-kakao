@@ -28,7 +28,7 @@ impl fmt::Display for Failure {
             Self::IncompleteImageStream => "provider image generation stream did not complete",
             Self::StreamIncomplete => "provider response stream did not complete",
             Self::StreamFailed => "provider response stream reported failure",
-            Self::MalformedProviderEnvelope => "provider provider response envelope is malformed",
+            Self::MalformedProviderEnvelope => "provider response envelope is malformed",
             Self::ResponseOutputTooLarge => "provider response output exceeds configured limit",
             Self::MalformedModelOutput => "provider model output is malformed",
             Self::InputTokenCountUnsupported => "provider input token count unavailable",
