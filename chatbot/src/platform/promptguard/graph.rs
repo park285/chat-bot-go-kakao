@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::platform::guardtext::{
-    compose_jamo_sequences, is_letter, is_mark, is_number, is_space_separator_punct_or_symbol,
-    normalize_fragment, sanitize_utf8,
+    SHARE_UNITS_PER_BYTE, compose_jamo_sequences, is_letter, is_mark, is_number,
+    is_space_separator_punct_or_symbol, normalize_fragment, sanitize_utf8,
 };
 
 use super::policy::View;
@@ -66,12 +66,18 @@ impl SourcePart {
 
 pub type Readings = Rc<[Rc<str>]>;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct DecodedRegion {
     pub start: usize,
     pub end: usize,
     pub readings: Readings,
     pub bytes: usize,
+}
+
+impl DecodedRegion {
+    pub const fn within_share(&self) -> bool {
+        self.bytes <= SHARE_UNITS_PER_BYTE.saturating_mul(self.end - self.start)
+    }
 }
 
 pub fn decode_source_parts(input: &str, regions: &[DecodedRegion]) -> Vec<SourcePart> {

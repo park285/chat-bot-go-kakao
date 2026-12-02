@@ -142,12 +142,61 @@ struct RegionMemo {
     kept: HashMap<Vec<usize>, KeptReadings>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum GraphExtent {
+    Full,
+    WithinShares,
+}
+
 struct RootInput<'r> {
     root: &'r str,
     regions: Vec<DecodedRegion>,
     graph_bytes: usize,
+    within_share_bytes: Option<usize>,
     parts: OnceCell<Vec<SourcePart>>,
-    graphs: HashMap<View, ViewGraph>,
+    within_share_parts: OnceCell<Vec<SourcePart>>,
+    graphs: HashMap<(View, GraphExtent), ViewGraph>,
+}
+
+impl<'r> RootInput<'r> {
+    fn new(root: &'r str, regions: Vec<DecodedRegion>) -> Self {
+        let within_share_bytes = regions
+            .iter()
+            .any(|region| !region.within_share())
+            .then(|| {
+                let kept = regions.iter().filter(|region| region.within_share());
+                root.len() + kept.map(|region| region.bytes).sum::<usize>()
+            });
+        Self {
+            root,
+            graph_bytes: root.len() + regions.iter().map(|region| region.bytes).sum::<usize>(),
+            within_share_bytes,
+            regions,
+            parts: OnceCell::new(),
+            within_share_parts: OnceCell::new(),
+            graphs: HashMap::new(),
+        }
+    }
+
+    fn graph(&mut self, view: View, extent: GraphExtent) -> &ViewGraph {
+        let (root, regions) = (self.root, &self.regions);
+        let parts = match extent {
+            GraphExtent::Full => self
+                .parts
+                .get_or_init(|| decode_source_parts(root, regions)),
+            GraphExtent::WithinShares => self.within_share_parts.get_or_init(|| {
+                let kept: Vec<DecodedRegion> = regions
+                    .iter()
+                    .filter(|region| region.within_share())
+                    .cloned()
+                    .collect();
+                decode_source_parts(root, &kept)
+            }),
+        };
+        self.graphs
+            .entry((view, extent))
+            .or_insert_with(|| build_view_graph(parts, view))
+    }
 }
 
 struct DecodedRegions<'s, 'e> {
@@ -226,13 +275,7 @@ impl<'e> DecodedRegions<'_, 'e> {
         let match_graph = !regions.is_empty();
         let proof =
             (match_graph && self.scan.engine.proof.is_active()).then(|| self.prove(root, &regions));
-        let mut input = RootInput {
-            root,
-            graph_bytes: root.len() + regions.iter().map(|region| region.bytes).sum::<usize>(),
-            regions,
-            parts: OnceCell::new(),
-            graphs: HashMap::new(),
-        };
+        let mut input = RootInput::new(root, regions);
         for rule in 0..self.rules.len() {
             let max = self.max(rule);
             let may_contribute = proof
@@ -498,23 +541,28 @@ impl<'e> DecodedRegions<'_, 'e> {
         } else {
             &[compiled.view]
         };
+        let root = input.root;
         for &view in views {
-            let status = self.decoder.reserve_context(input.graph_bytes);
-            self.status |= status;
-            if !status.is_complete() {
+            let Some(extent) = self.graph_extent(input) else {
                 return;
-            }
-            let parts = input
-                .parts
-                .get_or_init(|| decode_source_parts(input.root, &input.regions));
-            let graph = input
-                .graphs
-                .entry(view)
-                .or_insert_with(|| build_view_graph(parts, view));
-            if self.match_programs(input.root, graph, rule) {
+            };
+            if self.match_programs(root, input.graph(view, extent), rule) {
                 return;
             }
         }
+    }
+
+    fn graph_extent(&mut self, input: &RootInput<'_>) -> Option<GraphExtent> {
+        let status = self.decoder.reserve_context(input.graph_bytes);
+        self.status |= status;
+        if status.is_complete() {
+            return Some(GraphExtent::Full);
+        }
+        let bytes = input.within_share_bytes?;
+        self.decoder
+            .reserve_context(bytes)
+            .is_complete()
+            .then_some(GraphExtent::WithinShares)
     }
 
     fn match_programs(&mut self, root: &str, graph: &ViewGraph, rule: usize) -> bool {
