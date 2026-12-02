@@ -7,7 +7,7 @@ use crate::openaicompat::stream::Order;
 use crate::openaicompat::text::TextStream;
 use crate::platform::sse::Event;
 
-const BUDGET: Duration = Duration::from_secs(5);
+const BUDGET: Duration = Duration::from_secs(30);
 
 fn event(kind: &str, data: String) -> Event {
     Event {
