@@ -59,8 +59,27 @@ impl Timestamp {
             .map_or(self, Self)
     }
 
+    #[must_use]
+    pub fn truncate_seconds(self) -> Self {
+        self.0.replace_nanosecond(0).map_or(self, Self)
+    }
+
     pub const fn unix_seconds(self) -> i64 {
         self.0.unix_timestamp()
+    }
+
+    pub const fn unix_millis(self) -> i64 {
+        self.0.unix_timestamp() * 1000 + (self.0.nanosecond() / NANOS_PER_MILLI) as i64
+    }
+
+    pub fn from_unix_millis(millis: i64) -> Option<Self> {
+        OffsetDateTime::from_unix_timestamp_nanos(i128::from(millis) * i128::from(NANOS_PER_MILLI))
+            .ok()
+            .map(Self)
+    }
+
+    pub fn from_unix_seconds(seconds: i64) -> Option<Self> {
+        OffsetDateTime::from_unix_timestamp(seconds).ok().map(Self)
     }
 
     pub fn format(self) -> Result<String, TimestampError> {

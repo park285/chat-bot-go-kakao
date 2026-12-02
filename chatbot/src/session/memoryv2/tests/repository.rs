@@ -5,11 +5,11 @@ use std::time::{Duration, SystemTime};
 use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::params;
 use sqlitedb::rusqlite::types::Value;
-use tokio::sync::oneshot;
 use tokio::time::Instant;
 
 use super::super::memtypes::{CanonicalState, GoalField, RecentMeta, RequestUsage, Snapshot};
 use super::super::{AppendParams, CommitParams, ContextError, Repository, encode, prune_expired};
+use crate::session::tests::hold_writer;
 use crate::storage::statedb::{StateDb, unix_ms};
 use crate::tests::support::{TempState, text};
 
@@ -472,28 +472,6 @@ async fn removing_a_marker_allows_only_that_exchange_again() {
     fixture.close().await;
 }
 
-struct HeldWriter {
-    release: std::sync::mpsc::Sender<()>,
-    done: tokio::task::JoinHandle<()>,
-}
-
-async fn hold_writer(db: &Arc<StateDb>) -> HeldWriter {
-    let (release, wait) = std::sync::mpsc::channel::<()>();
-    let (entered, held) = oneshot::channel::<()>();
-    let db = Arc::clone(db);
-    let done = tokio::spawn(async move {
-        db.write(WriteOptions::default(), move |_| {
-            entered.send(()).ok();
-            wait.recv().ok();
-            Ok::<(), ContextError>(())
-        })
-        .await
-        .expect("hold writer");
-    });
-    held.await.expect("writer held");
-    HeldWriter { release, done }
-}
-
 #[tokio::test]
 async fn reset_waits_for_a_held_writer_and_keeps_the_pin() {
     let fixture = Fixture::open().await;
@@ -513,8 +491,7 @@ async fn reset_waits_for_a_held_writer_and_keeps_the_pin() {
         (reset, removed),
         (Err(ContextError::Expired), Err(ContextError::Expired))
     );
-    held.release.send(()).expect("release writer");
-    held.done.await.expect("writer finished");
+    held.release().await;
     assert_eq!(fixture.repo.delete_session_bundle(SID, None).await, Ok(()));
     assert_eq!(fixture.snapshot().await.recent.len(), 0);
     assert_eq!(

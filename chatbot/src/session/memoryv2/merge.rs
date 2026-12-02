@@ -65,16 +65,22 @@ fn upsert<T: Mergeable>(prefix: &str, items: &mut Vec<T>, patches: &[T::Patch]) 
         .iter()
         .map(|entry| parse_id_sequence(&entry.item().id))
         .fold(0_i64, i64::max);
+    let mut keys: Vec<String> = items.iter().map(T::entry_key).collect();
     for patch in patches {
         let base = T::base(patch);
-        if let Some(index) = locate(items, base.target_id.as_deref(), &T::patch_key(patch)) {
+        let target = base.target_id.as_deref();
+        let index = if let Some(index) = locate(items, &keys, target, &T::patch_key(patch)) {
             let entry = &mut items[index];
             entry.assign_extra(patch);
             touch(entry.item_mut(), base);
+            index
         } else {
             sequence = sequence.wrapping_add(1);
             items.push(T::build(new_item(next_id(prefix, sequence), base), patch));
-        }
+            keys.push(String::new());
+            items.len() - 1
+        };
+        keys[index] = items[index].entry_key();
     }
 }
 
@@ -99,12 +105,18 @@ fn new_item(id: String, patch: &PatchItem) -> Item {
     }
 }
 
-fn locate<T: Mergeable>(items: &[T], target_id: Option<&str>, key: &str) -> Option<usize> {
+fn locate<T: Mergeable>(
+    items: &[T],
+    keys: &[String],
+    target_id: Option<&str>,
+    key: &str,
+) -> Option<usize> {
     let target = target_id.map_or("", str::trim);
     if target.is_empty() {
         items
             .iter()
-            .position(|entry| entry.item().status == STATUS_ACTIVE && entry.entry_key() == key)
+            .zip(keys)
+            .position(|(entry, entry_key)| entry.item().status == STATUS_ACTIVE && entry_key == key)
     } else {
         items.iter().position(|entry| entry.item().id == target)
     }
