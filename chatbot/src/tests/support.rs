@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::{self, params_from_iter, types::Value};
 use tempfile::TempDir;
@@ -5,7 +7,7 @@ use tempfile::TempDir;
 use crate::storage::statedb::StateDb;
 
 pub struct TempState {
-    pub db: StateDb,
+    pub db: Arc<StateDb>,
     _directory: TempDir,
 }
 
@@ -13,7 +15,7 @@ impl TempState {
     pub async fn open() -> Self {
         let directory = tempfile::tempdir().expect("create temporary directory");
         let path = directory.path().join("state").join("chatbot.db");
-        let db = StateDb::open(path).await.expect("open state database");
+        let db = Arc::new(StateDb::open(path).await.expect("open state database"));
         Self {
             db,
             _directory: directory,
