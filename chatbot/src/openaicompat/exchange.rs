@@ -7,8 +7,9 @@ use serde::Deserialize;
 use super::error::{Error, Malformed};
 use super::stream::parse;
 use super::wire::{Object, Text};
+use crate::ai::StatusError;
 use crate::ai::attempt::{Probe, retry_after};
-use crate::ai::{StatusError, TransportError};
+use crate::ai::exchange::{read_limited, transport_error};
 use crate::platform::sse::{Decoder, Event, Limits};
 
 pub const ERROR_BODY_LIMIT: usize = 64 << 10;
@@ -52,7 +53,7 @@ struct ErrorEnvelope {
 }
 
 pub fn transport(operation: &'static str, error: &reqwest::Error) -> Error {
-    Error::Transport(TransportError::new(operation, error.is_timeout()))
+    Error::Transport(transport_error(operation, error))
 }
 
 pub async fn send(
@@ -83,11 +84,10 @@ async fn reject(mut response: Response, operation: &'static str, limit: usize) -
     {
         id.clone_into(&mut status.request_id);
     }
-    let body = tokio::time::timeout(ERROR_BODY_TIMEOUT, read_bounded(&mut response, limit, None))
+    let body = tokio::time::timeout(ERROR_BODY_TIMEOUT, read_limited(&mut response, limit, None))
         .await
         .ok()
-        .and_then(Result::ok)
-        .flatten();
+        .and_then(Result::ok);
     let detail = body.as_deref().and_then(error_fields).unwrap_or_default();
     detail.code.as_str().clone_into(&mut status.code);
     detail.kind.as_str().clone_into(&mut status.error_type);
@@ -110,24 +110,6 @@ pub fn log_refusal(event: &'static str, code: &str, detail: Option<&ErrorFields>
         .collect::<Vec<_>>()
         .join(",");
     tracing::warn!(code, moderation_stage = stage, categories, "{event}");
-}
-
-pub async fn read_bounded(
-    response: &mut Response,
-    limit: usize,
-    probe: Option<&Probe>,
-) -> Result<Option<Vec<u8>>, reqwest::Error> {
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if let Some(probe) = probe {
-            probe.first_event();
-        }
-        if chunk.len() > limit - body.len() {
-            return Ok(None);
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(Some(body))
 }
 
 pub struct Events<'a> {

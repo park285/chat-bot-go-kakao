@@ -4,7 +4,7 @@ use serde_json::Value;
 use super::{
     ACCESS, ACCOUNT, OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy,
 };
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient};
 use crate::platform::analytics::Outcome;
 use crate::vertexai::{
     CompleteFailure, CredentialsError, ProviderError, RsaSigner, ServiceAccount,

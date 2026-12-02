@@ -5,7 +5,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Number, Value};
 
-use crate::claude::exchange::nullable;
+use crate::ai::exchange::nullable;
 
 const EVENT_BYTES: usize = 8 << 20;
 const TOTAL_BYTES: usize = 64 << 20;

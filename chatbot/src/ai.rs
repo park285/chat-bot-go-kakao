@@ -1,4 +1,5 @@
 pub mod attempt;
+pub mod exchange;
 pub mod llm;
 pub mod transport;
 
@@ -12,7 +13,10 @@ mod response;
 mod tests;
 
 pub use context_window::{ContextWindow, ContextWindowResolver, ContextWindowSource};
-pub use error::{Failure, StatusError, TransportError, provider_status, provider_transport};
+pub use error::{
+    DeadlineExceeded, Failure, StatusError, TransportError, is_deadline_exceeded, provider_status,
+    provider_transport,
+};
 pub use generator::{Generation, GenerationError, Generator};
 pub use message::{Conversation, ConversationError, Message, Role, single_system_conversation};
 pub use request::{

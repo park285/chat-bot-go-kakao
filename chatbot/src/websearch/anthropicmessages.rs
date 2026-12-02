@@ -12,12 +12,13 @@ use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderValue};
 use serde::Serialize;
 use tokio::time::Instant;
 
+use crate::ai::DeadlineExceeded;
 use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
-use crate::ai::{Failure, StatusError, TransportError};
-use crate::claude::exchange::{
-    DeadlineExceeded, EventStream, Meter, SharedRecorder, StreamLimits, outcome, read_limited,
-    status_error, transport_error,
+use crate::ai::exchange::{
+    EventStream, Meter, SharedRecorder, StreamLimits, outcome, read_limited, status_error,
+    transport_error,
 };
+use crate::ai::{Failure, StatusError, TransportError};
 use crate::config::AnthropicSearch;
 use crate::platform::analytics::{Observation, Provider};
 use crate::platform::gourl::{ParseError, Url};

@@ -2,7 +2,7 @@ use serde_json::{Map, Value};
 
 use super::field::{self, Field, Kind};
 use super::{Entry, Fields, Node, Slot, StringLists, SubMap};
-use crate::claude::gojson;
+use crate::platform::gojson;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;

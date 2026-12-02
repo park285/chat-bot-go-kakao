@@ -9,12 +9,12 @@ use super::super::{
     Settings,
 };
 use super::{API_KEY, WORKSPACE};
+use crate::ai::exchange::SharedRecorder;
+use crate::ai::exchange::tests::support::{Recorded, Reply, Stub, deadline, http, policy};
 use crate::ai::{
     CompletionRequest, CompletionResult, InputImage, Message, ResponseFormat, Role, Video,
     WebSearch, provider_status, provider_transport,
 };
-use crate::claude::exchange::SharedRecorder;
-use crate::claude::exchange::tests::support::{Recorded, Reply, Stub, deadline, http, policy};
 use crate::platform::analytics::Observation;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");

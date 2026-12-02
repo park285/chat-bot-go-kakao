@@ -1,4 +1,4 @@
-use super::gojson::go_quote;
+use crate::platform::gojson::go_quote;
 use std::fmt;
 
 use serde_json::Value;

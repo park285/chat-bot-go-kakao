@@ -3,8 +3,10 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::{MODEL, SEARCHED, ask, event, message_sse, recorded, structured_request, with_policy};
-use crate::ai::{Generator, TransportError, provider_status, provider_transport};
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::ai::{
+    Generator, TransportError, is_deadline_exceeded, provider_status, provider_transport,
+};
 use crate::claude::{CountError, ProviderError};
 use crate::platform::analytics::Outcome;
 
@@ -111,10 +113,11 @@ async fn timed_out_attempts_keep_the_usage_streamed_so_far() {
     let stub = Stub::start(vec![Reply::stall_after(started)]).await;
     let (client, recorded) = recorded(&stub.url, 1, None);
     let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
-    client
+    let error = client
         .complete(&ask("q"), deadline, None)
         .await
         .expect_err("deadline");
+    assert!(is_deadline_exceeded(&error));
     let observation = recorded.observations().pop().expect("observation");
     assert_eq!(observation.outcome, Some(Outcome::Failed));
     let usage = observation.usage;

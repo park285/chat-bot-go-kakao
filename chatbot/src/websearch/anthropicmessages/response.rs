@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::stream::{Decoded, provider_token};
 use crate::ai::Citation;
-use crate::claude::exchange::nullable;
+use crate::ai::exchange::nullable;
 use crate::platform::jsonstrict::JsonObject;
 use crate::websearch::Grounding;
 

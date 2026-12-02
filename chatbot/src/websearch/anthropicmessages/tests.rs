@@ -9,8 +9,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Client, Settings};
-use crate::claude::exchange::SharedRecorder;
-use crate::claude::exchange::tests::support::{Recorded, http, policy};
+use crate::ai::exchange::SharedRecorder;
+use crate::ai::exchange::tests::support::{Recorded, http, policy};
 
 const API_KEY: &str = "probe-key-value";
 const MODEL: &str = "deepseek-v4-flash";

@@ -3,8 +3,8 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::{GEMINI_KEY, MODEL, OK_CHUNK, Setup, ask, events, gemini, token_reply, tokens, vertex};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline, http, policy};
 use crate::ai::{Failure, Message, Role, Video, VideoProcessing, WebSearch, provider_status};
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline, http, policy};
 use crate::platform::analytics::Provider;
 use crate::vertexai::{
     ChunkFailure, Client, CompleteFailure, GeminiSettings, Invalid, ProviderError, RequestFailure,

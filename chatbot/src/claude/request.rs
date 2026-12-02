@@ -3,12 +3,12 @@ use std::fmt;
 use base64ct::{Base64, Encoding};
 use serde_json::{Map, Value};
 
-use super::gojson::{self, Object};
 use super::schema::{self, SchemaError};
 use crate::ai::{
     CompletionRequest, ConversationError, Failure, InlineImageError, Message,
     REASONING_EFFORT_LOWEST, Role, single_system_conversation,
 };
+use crate::platform::gojson::{self, Object};
 use crate::platform::gotext;
 
 const MAX_OUTPUT_TOKENS: u32 = 64_000;

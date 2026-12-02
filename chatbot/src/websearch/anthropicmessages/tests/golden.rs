@@ -4,9 +4,9 @@ use serde::Deserialize;
 
 use super::super::{Client, Error, ResponseError, StreamError};
 use super::{QUERY, settings};
+use crate::ai::exchange::SharedRecorder;
+use crate::ai::exchange::tests::support::{Recorded, Reply, Stub, deadline, http, policy};
 use crate::ai::{Failure, provider_status};
-use crate::claude::exchange::SharedRecorder;
-use crate::claude::exchange::tests::support::{Recorded, Reply, Stub, deadline, http, policy};
 use crate::platform::analytics::Observation;
 use crate::websearch::Grounding;
 

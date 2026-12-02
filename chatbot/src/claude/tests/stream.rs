@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use super::{ask, client, message_sse, recorded};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline};
 use crate::ai::{CompletionRequest, WebSearch, provider_status};
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline};
 use crate::claude::{AccumulateError, CompleteFailure, Invalid, ProviderError};
 
 const START: &str = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"m\",\"content\":[],\"usage\":{\"input_tokens\":4}}}\n\n";

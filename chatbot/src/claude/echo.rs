@@ -1,8 +1,8 @@
 use serde_json::{Map, Value};
 
-use super::gojson::{self, Object};
 use super::request;
 use super::stream::{Block, Message, text_of};
+use crate::platform::gojson::{self, Object};
 
 pub fn message(message: &Message) -> String {
     let blocks: Vec<String> = message.content.iter().map(block).collect();

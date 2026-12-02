@@ -1,5 +1,6 @@
 pub mod analytics;
 pub mod digest;
+pub mod gojson;
 pub mod gotext;
 pub mod gourl;
 pub mod guardtext;

@@ -2,7 +2,7 @@ use std::error::Error as StdError;
 use std::fmt;
 
 use crate::ai::llm::{OutputError, SequenceError};
-use crate::ai::{Failure, StatusError, TransportError};
+use crate::ai::{DeadlineExceeded, Failure, StatusError, TransportError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsupported {
@@ -171,6 +171,7 @@ impl StdError for Error {
             Self::Transport(error) => Some(error),
             Self::Instructions(error) => Some(error),
             Self::Output(error) => Some(error),
+            Self::Deadline => Some(&DeadlineExceeded),
             _ => self.failure().map(sentinel),
         }
     }

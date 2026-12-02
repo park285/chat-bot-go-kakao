@@ -11,9 +11,9 @@ use super::super::{
 };
 use super::{API_KEY, MODEL, QUERY, client, settings, stream_of};
 use crate::ai::Citation;
+use crate::ai::exchange::media;
+use crate::ai::exchange::tests::support::{Captured, Reply, Stub, deadline, http, policy};
 use crate::ai::{Failure, provider_status};
-use crate::claude::exchange::media;
-use crate::claude::exchange::tests::support::{Captured, Reply, Stub, deadline, http, policy};
 use crate::platform::analytics::Provider;
 use crate::websearch::Grounder;
 

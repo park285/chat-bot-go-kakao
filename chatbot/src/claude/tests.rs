@@ -12,9 +12,9 @@ use serde_json::{Map, Value, json};
 
 use super::{Client, Settings};
 use crate::ai::attempt::Policy;
+use crate::ai::exchange::SharedRecorder;
+use crate::ai::exchange::tests::support::{Recorded, http, policy};
 use crate::ai::{CompletionRequest, InputImage, Message, ResponseFormat, Role, WebSearch};
-use crate::claude::exchange::SharedRecorder;
-use crate::claude::exchange::tests::support::{Recorded, http, policy};
 
 const API_KEY: &str = "test-key";
 const WORKSPACE: &str = "wrkspc_test";

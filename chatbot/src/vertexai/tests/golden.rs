@@ -7,12 +7,12 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::{FixedSigner, token_reply};
+use crate::ai::exchange::SharedRecorder;
+use crate::ai::exchange::tests::support::{Recorded, Reply, Stub, deadline, http, policy};
 use crate::ai::{
     CompletionRequest, CompletionResult, Failure, InputImage, Message, ResponseFormat, Role, Video,
     VideoClip, VideoProcessing, WebSearch, provider_status, provider_transport,
 };
-use crate::claude::exchange::SharedRecorder;
-use crate::claude::exchange::tests::support::{Recorded, Reply, Stub, deadline, http, policy};
 use crate::platform::analytics::Observation;
 use crate::vertexai::{
     Client, CountError, DurationError, GeminiSettings, Invalid, ProviderError, ServiceAccount,

@@ -1,7 +1,5 @@
 mod echo;
 mod error;
-pub(crate) mod exchange;
-pub(crate) mod gojson;
 mod request;
 mod response;
 mod schema;
@@ -17,7 +15,12 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use serde_json::Value;
 use tokio::time::Instant;
 
+use crate::ai::DeadlineExceeded;
 use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
+use crate::ai::exchange::{
+    BodyError, EventStream, Meter, SharedRecorder, StreamError, StreamLimits, media, outcome,
+    read_limited, status_error, transport_error,
+};
 use crate::ai::{
     CompletionRequest, CompletionResult, Generation, GenerationError, Generator, StatusError,
     TransportError,
@@ -25,10 +28,6 @@ use crate::ai::{
 use crate::config::Anthropic;
 use crate::platform::analytics::{self, Observation, Provider};
 use crate::platform::gourl::Url;
-use exchange::{
-    BodyError, DeadlineExceeded, EventStream, Meter, SharedRecorder, StreamError, StreamLimits,
-    media, outcome, read_limited, status_error, transport_error,
-};
 use stream::{Message, StreamFailure};
 
 pub use error::{

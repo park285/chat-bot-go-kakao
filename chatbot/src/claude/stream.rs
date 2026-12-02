@@ -3,8 +3,8 @@ use std::fmt;
 use serde_json::{Map, Value};
 
 use super::Progress;
-use super::exchange::{EventStream, StreamError};
 use crate::ai::attempt::Probe;
+use crate::ai::exchange::{EventStream, StreamError};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Message {

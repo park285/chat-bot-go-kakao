@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 use super::{Fields, Node, Slot};
-use crate::claude::gojson::{self, write_string, write_value};
+use crate::platform::gojson::{self, write_string, write_value};
 
 pub fn marshal(node: &Node) -> String {
     let mut out = String::new();

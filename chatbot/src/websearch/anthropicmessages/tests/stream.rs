@@ -1,7 +1,7 @@
 use super::super::{Error, StreamError};
 use super::{QUERY, client, recorded};
 use crate::ai::Failure;
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline};
 use crate::platform::analytics::{Outcome, Provider, Usage};
 
 const START: &str = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[],\"usage\":{\"input_tokens\":10}}}\n\n";

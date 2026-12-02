@@ -4,11 +4,11 @@ use serde_json::{Value, json};
 
 use super::super::{CompleteFailure, Invalid, ProviderError};
 use super::{API_KEY, SEARCHED, WORKSPACE, ask, client, message_sse, recorded, structured_request};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline};
 use crate::ai::{
     Citation, CompletionRequest, Failure, Message, Role, TokenUsage, Video, WebSearch,
     provider_status, provider_transport,
 };
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline};
 
 const STREAM_BODY: &str = concat!(
     "event: message_start\n",

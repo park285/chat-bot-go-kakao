@@ -1,8 +1,10 @@
 use std::time::Duration;
 
 use super::{OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy};
-use crate::ai::{Generator, TransportError, provider_status, provider_transport};
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::ai::{
+    Generator, TransportError, is_deadline_exceeded, provider_status, provider_transport,
+};
 use crate::platform::analytics::Outcome;
 use crate::vertexai::{CompleteFailure, CountError, ProviderError};
 
@@ -145,6 +147,7 @@ async fn deadline_reports_context_deadline_exceeded() {
         error.failure,
         CompleteFailure::Stream(ProviderError::Deadline(_))
     ));
+    assert!(is_deadline_exceeded(&error));
     assert_eq!(
         error.to_string(),
         "consume vertex ai stream: stream vertex ai content: context deadline exceeded"

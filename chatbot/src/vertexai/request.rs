@@ -8,7 +8,7 @@ use crate::ai::{
     CompletionRequest, ConversationError, InlineImageError, InputImage, Role, Video, VideoClip,
     VideoProcessing, single_system_conversation,
 };
-use crate::claude::gojson;
+use crate::platform::gojson;
 use crate::platform::gotext;
 use crate::youtube;
 

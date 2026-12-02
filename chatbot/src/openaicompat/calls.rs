@@ -10,14 +10,13 @@ use super::breaker::Verdict;
 use super::chat::ChatStream;
 use super::edit::EditStream;
 use super::error::{Error, Malformed};
-use super::exchange::{
-    ERROR_BODY_LIMIT, Events, Rejection, log_refusal, read_bounded, send, transport,
-};
+use super::exchange::{ERROR_BODY_LIMIT, Events, Rejection, log_refusal, send, transport};
 use super::image::ImageStream;
 use super::meter::{Meter, Receipt};
 use super::stream::{self, Handler, Order};
 use super::text::TextStream;
 use crate::ai::attempt::{Abandonment, Probe};
+use crate::ai::exchange::{BodyError, read_limited};
 use crate::ai::{CompletionResult, ImageGenerationResult};
 use crate::platform::analytics::Observation;
 
@@ -238,10 +237,12 @@ impl Client {
         probe: &Probe,
     ) -> Result<u64, Error> {
         let mut response = self.open(exchange, probe).await?;
-        let body = read_bounded(&mut response, TOKEN_COUNT_LIMIT, Some(probe))
+        let body = read_limited(&mut response, TOKEN_COUNT_LIMIT, Some(probe))
             .await
-            .map_err(|error| transport(exchange.route.transport(), &error))?
-            .ok_or(Error::OutputTooLarge)?;
+            .map_err(|error| match error {
+                BodyError::TooLarge => Error::OutputTooLarge,
+                BodyError::Transport(error) => transport(exchange.route.transport(), &error),
+            })?;
         decode_token_count(&body)
     }
 }

@@ -15,12 +15,13 @@ use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use serde_json::{Map, Value};
 use tokio::time::Instant;
 
+use crate::ai::DeadlineExceeded;
 use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
+use crate::ai::exchange::{
+    Meter, SharedRecorder, outcome, read_limited, status_error, transport_error,
+};
 use crate::ai::{
     CompletionRequest, CompletionResult, Generation, GenerationError, Generator, TransportError,
-};
-use crate::claude::exchange::{
-    DeadlineExceeded, Meter, SharedRecorder, outcome, read_limited, status_error, transport_error,
 };
 use crate::config::{Gemini, Vertex};
 use crate::platform::analytics::{self, Observation, Provider};

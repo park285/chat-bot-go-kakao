@@ -22,17 +22,6 @@ const EVENT_DATA_LINES: NonZeroUsize = NonZeroUsize::new(64).expect("non-zero");
 
 pub type SharedRecorder = Arc<dyn Recorder>;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DeadlineExceeded;
-
-impl fmt::Display for DeadlineExceeded {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("context deadline exceeded")
-    }
-}
-
-impl Error for DeadlineExceeded {}
-
 pub fn status_error(operation: &str, response: &Response) -> StatusError {
     StatusError {
         retry_after: retry_after(response.headers(), SystemTime::now()),

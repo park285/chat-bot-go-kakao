@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use super::{Client, GeminiSettings, ServiceAccount, SignError, Signer, Tokens, VertexSettings};
 use crate::ai::attempt::Policy;
+use crate::ai::exchange::SharedRecorder;
+use crate::ai::exchange::tests::support::{Recorded, Reply, http, policy};
 use crate::ai::{CompletionRequest, Message, Role};
-use crate::claude::exchange::SharedRecorder;
-use crate::claude::exchange::tests::support::{Recorded, Reply, http, policy};
 
 const PROJECT: &str = "test-project";
 const MODEL: &str = "gemini-test-model";

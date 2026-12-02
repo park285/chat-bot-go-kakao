@@ -1,10 +1,11 @@
 use std::error::Error as StdError;
 use std::fmt;
 
-use super::exchange::{BodyError, DeadlineExceeded, StreamError};
 use super::request::{BuildError, EffortError};
 use super::response::Invalid;
 use super::stream::AccumulateError;
+use crate::ai::DeadlineExceeded;
+use crate::ai::exchange::{BodyError, StreamError};
 use crate::ai::{CompletionResult, StatusError, TransportError};
 
 const PROVIDER_REQUEST_FAILED: &str = "claude provider request failed";

@@ -6,8 +6,8 @@ use serde_json::json;
 
 use super::{QUERY, event, recorded, settings, stream_of};
 use crate::ai::attempt::Policy;
-use crate::ai::{provider_status, provider_transport};
-use crate::claude::exchange::tests::support::{Reply, Stub, deadline, http};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline, http};
+use crate::ai::{is_deadline_exceeded, provider_status, provider_transport};
 use crate::platform::analytics::Outcome;
 
 const ANSWER: &str = r#"{"stop_reason":"end_turn","content":[{"type":"text","text":"근거"}],"usage":{"input_tokens":3,"output_tokens":2}}"#;
@@ -115,10 +115,11 @@ async fn timed_out_attempts_keep_the_final_usage() {
     let stub = Stub::start(vec![Reply::stall_after(partial)]).await;
     let (client, recorded) = recorded(&stub.url, 1, None);
     let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
-    client
+    let error = client
         .ground_until(QUERY, deadline)
         .await
         .expect_err("deadline");
+    assert!(is_deadline_exceeded(&error));
     let observation = recorded.observations().pop().expect("observation");
     assert_eq!(observation.outcome, Some(Outcome::Failed));
     assert_eq!(observation.search_requests, 2);

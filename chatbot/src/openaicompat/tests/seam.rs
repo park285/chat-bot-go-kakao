@@ -3,7 +3,10 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::support::{Fixture, Reply, events, json, policy, response, stream, stream_headers};
-use crate::ai::{CompletionRequest, Generator, Message, Role, provider_status, provider_transport};
+use crate::ai::{
+    CompletionRequest, CompletionResult, GenerationError, Generator, Message, Role,
+    is_deadline_exceeded, provider_status, provider_transport,
+};
 use crate::openaicompat::{Error, Provider};
 use crate::platform::analytics::Outcome;
 
@@ -213,6 +216,8 @@ async fn deadline_ends_streaming_attempt() {
     assert!(matches!(error, Error::Deadline));
     assert!(error.is_deadline());
     assert_eq!(fixture.observed.outcomes(), [Outcome::Failed]);
+    let wrapped = GenerationError::new(CompletionResult::default(), error);
+    assert!(is_deadline_exceeded(&wrapped));
 }
 
 #[tokio::test]

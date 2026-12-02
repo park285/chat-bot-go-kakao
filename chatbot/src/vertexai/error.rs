@@ -4,9 +4,10 @@ use std::fmt;
 use super::auth::TokenError;
 use super::request::BuildError;
 use super::stream::ChunkFailure;
+use crate::ai::DeadlineExceeded;
+use crate::ai::exchange::BodyError;
 use crate::ai::{CompletionResult, Failure, StatusError, TransportError};
-use crate::claude::exchange::{BodyError, DeadlineExceeded};
-use crate::claude::gojson::go_quote;
+use crate::platform::gojson::go_quote;
 use crate::youtube;
 
 const PROVIDER_FAILED: &str = "vertex ai provider request failed";

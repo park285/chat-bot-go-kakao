@@ -113,6 +113,21 @@ impl fmt::Display for TransportError {
 
 impl Error for TransportError {}
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeadlineExceeded;
+
+impl fmt::Display for DeadlineExceeded {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("context deadline exceeded")
+    }
+}
+
+impl Error for DeadlineExceeded {}
+
+pub fn is_deadline_exceeded(error: &(dyn Error + 'static)) -> bool {
+    cause::<DeadlineExceeded>(error).is_some()
+}
+
 pub fn provider_status<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a StatusError> {
     cause(error)
 }
