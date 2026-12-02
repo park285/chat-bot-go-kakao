@@ -1,3 +1,4 @@
+pub mod logs;
 pub mod valkey;
 
 use std::sync::Arc;

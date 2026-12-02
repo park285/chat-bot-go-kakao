@@ -9,8 +9,6 @@ mod runtime;
 mod shutdown;
 mod supervise;
 
-use std::collections::BTreeMap;
-use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
@@ -22,10 +20,6 @@ use tokio::sync::{mpsc as channel, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-use tracing::field::{Field, Visit};
-use tracing::span::{Attributes, Id, Record};
-use tracing::subscriber::DefaultGuard;
-use tracing::{Event, Level, Metadata, Subscriber};
 
 use super::shared::Shared;
 use super::{Diagnostics, Dispatcher, Inbox, Job, Parts, Settings};
@@ -35,6 +29,7 @@ use crate::storage::statedb::Tx;
 use crate::storage::webhook_inbox::{
     Admitted, BoxError, DrawEvidence, Error, InboxPolicy, Item, RecoveryReconciler, Repository,
 };
+use crate::tests::support::logs::Logs;
 use crate::tests::support::{TempState, text};
 
 const POLICY: InboxPolicy = InboxPolicy {
@@ -447,83 +442,4 @@ fn body(id: &str, thread: &str) -> Vec<u8> {
 
 fn message(body: &[u8]) -> Message {
     decode_message(body).expect("decode webhook request")
-}
-
-#[derive(Clone, Debug)]
-struct Line {
-    level: Level,
-    message: String,
-    fields: BTreeMap<&'static str, String>,
-}
-
-impl Line {
-    fn field(&self, name: &str) -> &str {
-        self.fields.get(name).map_or("", String::as_str)
-    }
-}
-
-impl Visit for Line {
-    fn record_str(&mut self, field: &Field, value: &str) {
-        self.fields.insert(field.name(), value.to_owned());
-    }
-
-    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
-        let value = format!("{value:?}");
-        if field.name() == "message" {
-            self.message = value;
-        } else {
-            self.fields.insert(field.name(), value);
-        }
-    }
-}
-
-#[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<Line>>>);
-
-impl Logs {
-    fn capture() -> (Self, DefaultGuard) {
-        let logs = Self::default();
-        let guard = tracing::subscriber::set_default(logs.clone());
-        (logs, guard)
-    }
-
-    fn lines(&self, message: &str) -> Vec<Line> {
-        lock(&self.0)
-            .iter()
-            .filter(|line| line.message == message)
-            .cloned()
-            .collect()
-    }
-
-    fn count(&self, message: &str) -> usize {
-        self.lines(message).len()
-    }
-}
-
-impl Subscriber for Logs {
-    fn enabled(&self, _: &Metadata<'_>) -> bool {
-        true
-    }
-
-    fn new_span(&self, _: &Attributes<'_>) -> Id {
-        Id::from_u64(1)
-    }
-
-    fn record(&self, _: &Id, _: &Record<'_>) {}
-
-    fn record_follows_from(&self, _: &Id, _: &Id) {}
-
-    fn event(&self, event: &Event<'_>) {
-        let mut line = Line {
-            level: *event.metadata().level(),
-            message: String::new(),
-            fields: BTreeMap::new(),
-        };
-        event.record(&mut line);
-        lock(&self.0).push(line);
-    }
-
-    fn enter(&self, _: &Id) {}
-
-    fn exit(&self, _: &Id) {}
 }
