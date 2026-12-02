@@ -2,6 +2,7 @@ mod admission;
 mod claim;
 mod maintenance;
 mod recovery;
+mod resolution;
 mod settle;
 
 use std::sync::atomic::{AtomicBool, Ordering};

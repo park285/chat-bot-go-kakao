@@ -13,6 +13,22 @@ pub(super) const PRUNE_INBOX_MANUAL_REVIEW: &str =
 pub(super) const PRUNE_NONCE: &str = include_str!("queries/prune_nonce.sql");
 pub(super) const RELEASE_CLAIM_TOKEN: &str = include_str!("queries/release_claim_token.sql");
 pub(super) const RELEASE_INBOX_AT: &str = include_str!("queries/release_inbox_at.sql");
+pub(super) const BLOCK_DEAD_RESOLUTION_OUTBOX: &str = include_str!(
+    "../../../../internal/storage/webhookinbox/queries/block_dead_resolution_outbox.sql"
+);
+pub(super) const CHECK_DEAD_RESOLUTION: &str =
+    include_str!("../../../../internal/storage/webhookinbox/queries/check_dead_resolution.sql");
+pub(super) const READ_DEAD_RESOLUTION_INBOX: &str = include_str!(
+    "../../../../internal/storage/webhookinbox/queries/read_dead_resolution_inbox.sql"
+);
+pub(super) const READ_DEAD_RESOLUTION_METADATA: &str = include_str!(
+    "../../../../internal/storage/webhookinbox/queries/read_dead_resolution_metadata.sql"
+);
+pub(super) const READ_DEAD_RESOLUTION_OUTBOX: &str = include_str!(
+    "../../../../internal/storage/webhookinbox/queries/read_dead_resolution_outbox.sql"
+);
+pub(super) const RESOLVE_DEAD_METADATA: &str =
+    include_str!("../../../../internal/storage/webhookinbox/queries/resolve_dead_metadata.sql");
 pub(super) const CLASSIFY_INBOX: &str =
     include_str!("../../../../internal/storage/webhookinbox/queries/classify_inbox.sql");
 pub(super) const COUNT_CLAIM_METADATA: &str =

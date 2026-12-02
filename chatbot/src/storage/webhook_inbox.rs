@@ -2,6 +2,7 @@ mod error;
 mod queries;
 mod recovery;
 mod replay;
+mod resolution;
 mod settle;
 mod snapshot;
 mod store;
@@ -26,6 +27,7 @@ use crate::storage::statedb::{StateDb, Tx, duration_ms};
 pub use error::{AdmitError, BoxError, Error};
 pub use recovery::{DrawEvidence, RecoveryReconciler, RecoveryResult};
 pub use replay::{ReplayStore, prune_nonce};
+pub use resolution::{DeadResolution, ResolveDeadError, resolve_dead};
 pub use settle::{DeadReason, OUTCOME_UNKNOWN, PERMANENT_FAILURE, Settlement, Transition};
 pub use snapshot::{ActiveBacklog, ReadySnapshot, TerminalBacklog};
 
