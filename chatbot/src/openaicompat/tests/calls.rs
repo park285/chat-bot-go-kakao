@@ -638,3 +638,47 @@ async fn deadlines_do_not_count_against_breaker() {
     }
     assert_eq!(fixture.server.requests().len(), 2);
 }
+
+#[tokio::test]
+async fn only_openai_responses_generates_images_and_searches_natively() {
+    let openai = Fixture::new(Provider::OpenAiResponses, policy(1, None), Vec::new()).await;
+    assert!(openai.client.supports_image_generation());
+    assert!(openai.client.supports_native_web_search());
+    let deepseek = Fixture::new(
+        Provider::DeepSeekChatCompletions,
+        policy(1, None),
+        Vec::new(),
+    )
+    .await;
+    assert!(!deepseek.client.supports_image_generation());
+    assert!(!deepseek.client.supports_native_web_search());
+}
+
+#[tokio::test]
+async fn a_stalled_error_body_still_reports_the_status() {
+    let partial = b"HTTP/1.1 503 Status\r\nContent-Type: application/json\r\nContent-Length: 4096\r\n\r\n{\"error\":".to_vec();
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        policy(1, None),
+        vec![Reply::Stall(partial)],
+    )
+    .await;
+    let started = std::time::Instant::now();
+    let error = fixture
+        .client
+        .complete(
+            &request(),
+            tokio::time::Instant::now() + Duration::from_secs(60),
+        )
+        .await
+        .expect_err("status");
+    assert_eq!(
+        provider_status(&error).map(|status| status.status),
+        Some(503)
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(15),
+        "{:?}",
+        started.elapsed()
+    );
+}
