@@ -29,8 +29,9 @@ use crate::ai::llm::{
     InstructionProfile, adapt_instruction_messages, instruction_profile_for_model,
 };
 use crate::ai::{
-    CompletionRequest, CompletionResult, ImageGenerationRequest, ImageGenerationResult, Message,
-    REASONING_EFFORT_LOWEST, TransportError,
+    CompletionRequest, CompletionResult, Generation, GenerationError, Generator,
+    ImageGenerationRequest, ImageGenerationResult, Message, REASONING_EFFORT_LOWEST,
+    TransportError,
 };
 use crate::config::Breaker as BreakerSettings;
 use crate::platform::analytics::{self, Recorder};
@@ -386,4 +387,19 @@ fn bearer(api_key: &str) -> Result<Option<HeaderValue>, SettingsError> {
 
 fn encode(body: &serde_json::Value) -> Result<Vec<u8>, Error> {
     serde_json::to_vec(body).map_err(|_| Error::InvalidRequest(InvalidRequest::Body))
+}
+
+impl Generator for Client {
+    fn generate<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+        operation: Option<&'a str>,
+    ) -> Generation<'a> {
+        Box::pin(async move {
+            self.complete_labeled(operation, request, deadline)
+                .await
+                .map_err(|error| GenerationError::new(CompletionResult::default(), error))
+        })
+    }
 }

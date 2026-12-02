@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy};
-use crate::ai::{TransportError, provider_status, provider_transport};
+use crate::ai::{Generator, TransportError, provider_status, provider_transport};
 use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
 use crate::platform::analytics::Outcome;
 use crate::vertexai::{CompleteFailure, CountError, ProviderError};
@@ -267,4 +267,29 @@ async fn requests_that_disable_retries_get_one_attempt() {
         .expect_err("unavailable");
     assert_eq!(stub.captured().len(), 1);
     assert_eq!(recorded.outcomes(), [Outcome::Failed]);
+}
+
+#[tokio::test]
+async fn generator_returns_the_completion_under_the_operation_label() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let setup = Setup {
+        base: &stub.url,
+        token_url: &token.url,
+        attempts: 1,
+        hedge: None,
+    };
+    let (client, recorded) = vertex(&setup, "");
+    let generator: &dyn Generator = &client;
+    let result = generator
+        .generate(&ask("q"), deadline(), Some("context_memory"))
+        .await
+        .expect("generate");
+    assert_eq!(result.text, "ok");
+    let operations: Vec<_> = recorded
+        .observations()
+        .into_iter()
+        .map(|observation| observation.operation)
+        .collect();
+    assert_eq!(operations, ["context_memory"]);
 }

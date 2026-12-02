@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::support::{Fixture, Reply, events, json, policy, response, stream, stream_headers};
-use crate::ai::{CompletionRequest, Message, Role, provider_status, provider_transport};
+use crate::ai::{CompletionRequest, Generator, Message, Role, provider_status, provider_transport};
 use crate::openaicompat::{Error, Provider};
 use crate::platform::analytics::Outcome;
 
@@ -290,4 +290,39 @@ async fn requests_that_disable_retries_are_not_hedged() {
         .expect_err("deadline");
     assert!(error.is_deadline());
     assert_eq!(fixture.server.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn generator_threads_the_operation_and_keeps_the_provider_status() {
+    let rejected = response(
+        400,
+        &[("Content-Type", "application/json")],
+        BAD_REQUEST.as_bytes(),
+    );
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        policy(1, None),
+        vec![Reply::Full(rejected)],
+    )
+    .await;
+    let generator: &dyn Generator = &fixture.client;
+    let error = generator
+        .generate(
+            &request(),
+            super::support::deadline(),
+            Some("context_memory"),
+        )
+        .await
+        .expect_err("bad request");
+    assert_eq!(
+        provider_status(&error).map(|status| status.status),
+        Some(400)
+    );
+    let operations: Vec<_> = fixture
+        .observed
+        .taken()
+        .into_iter()
+        .map(|observation| observation.operation)
+        .collect();
+    assert_eq!(operations, ["context_memory"]);
 }

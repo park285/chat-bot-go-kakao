@@ -3,7 +3,7 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::{MODEL, SEARCHED, ask, event, message_sse, recorded, structured_request, with_policy};
-use crate::ai::{TransportError, provider_status, provider_transport};
+use crate::ai::{Generator, TransportError, provider_status, provider_transport};
 use crate::claude::exchange::tests::support::{Reply, Stub, deadline, impatient};
 use crate::claude::{CountError, ProviderError};
 use crate::platform::analytics::Outcome;
@@ -181,4 +181,29 @@ async fn requests_that_disable_retries_get_one_attempt() {
         .expect_err("unavailable");
     assert_eq!(stub.captured().len(), 1);
     assert_eq!(recorded.outcomes(), [Outcome::Failed]);
+}
+
+#[tokio::test]
+async fn generator_keeps_the_provider_status_and_the_operation_label() {
+    let stub = Stub::start(vec![Reply::json(
+        400,
+        r#"{"error":{"type":"invalid_request_error"}}"#,
+    )])
+    .await;
+    let (client, recorded) = recorded(&stub.url, 1, None);
+    let generator: &dyn Generator = &client;
+    let error = generator
+        .generate(&structured_request(), deadline(), Some("context_memory"))
+        .await
+        .expect_err("bad request");
+    assert_eq!(
+        provider_status(&error).map(|status| status.status),
+        Some(400)
+    );
+    let operations: Vec<_> = recorded
+        .observations()
+        .into_iter()
+        .map(|observation| observation.operation)
+        .collect();
+    assert_eq!(operations, ["context_memory"]);
 }

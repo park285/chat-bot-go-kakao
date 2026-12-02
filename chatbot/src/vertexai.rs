@@ -16,7 +16,9 @@ use serde_json::{Map, Value};
 use tokio::time::Instant;
 
 use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
-use crate::ai::{CompletionRequest, CompletionResult, TransportError};
+use crate::ai::{
+    CompletionRequest, CompletionResult, Generation, GenerationError, Generator, TransportError,
+};
 use crate::claude::exchange::{
     DeadlineExceeded, Meter, SharedRecorder, outcome, read_limited, status_error, transport_error,
 };
@@ -574,4 +576,19 @@ fn trace_attempt(provider: Provider, result: &CompletionResult, usage_reported: 
         web_search_calls = result.web_search_calls,
         "llm_attempt_usage"
     );
+}
+
+impl Generator for Client {
+    fn generate<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+        operation: Option<&'a str>,
+    ) -> Generation<'a> {
+        Box::pin(async move {
+            self.complete(request, deadline, operation)
+                .await
+                .map_err(|error| GenerationError::new((*error.result).clone(), error))
+        })
+    }
 }

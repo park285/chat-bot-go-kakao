@@ -4,6 +4,7 @@ pub mod transport;
 
 mod context_window;
 mod error;
+mod generator;
 mod message;
 mod request;
 mod response;
@@ -12,6 +13,7 @@ mod tests;
 
 pub use context_window::{ContextWindow, ContextWindowResolver, ContextWindowSource};
 pub use error::{Failure, StatusError, TransportError, provider_status, provider_transport};
+pub use generator::{Generation, GenerationError, Generator};
 pub use message::{Conversation, ConversationError, Message, Role, single_system_conversation};
 pub use request::{
     CompletionRequest, ImageGenerationRequest, InlineImageError, InputImage,

@@ -18,7 +18,10 @@ use serde_json::Value;
 use tokio::time::Instant;
 
 use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
-use crate::ai::{CompletionRequest, CompletionResult, StatusError, TransportError};
+use crate::ai::{
+    CompletionRequest, CompletionResult, Generation, GenerationError, Generator, StatusError,
+    TransportError,
+};
 use crate::config::Anthropic;
 use crate::platform::analytics::{self, Observation, Provider};
 use crate::platform::gourl::Url;
@@ -448,4 +451,19 @@ fn error_event(data: &[u8], status: u16, request_id: String) -> ProviderError {
         request_id,
         ..StatusError::new(OPERATION, status)
     }))
+}
+
+impl Generator for Client {
+    fn generate<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+        operation: Option<&'a str>,
+    ) -> Generation<'a> {
+        Box::pin(async move {
+            self.complete(request, deadline, operation)
+                .await
+                .map_err(|error| GenerationError::new((*error.result).clone(), error))
+        })
+    }
 }
