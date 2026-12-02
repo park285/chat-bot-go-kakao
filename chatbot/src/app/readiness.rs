@@ -42,11 +42,16 @@ impl Dependency for iris_client::Client {
 pub(super) struct ProbeReads(pub(super) TaskTracker);
 
 impl ProbeReads {
-    pub(super) async fn drain(&self, deadline: Instant) -> Result<(), String> {
+    pub(super) async fn close_database(
+        &self,
+        db: &StateDb,
+        deadline: Instant,
+    ) -> Result<(), String> {
         self.0.close();
         tokio::time::timeout_at(deadline, self.0.wait())
             .await
-            .map_err(|_| "wait for ready probe reads: context deadline exceeded".to_owned())
+            .map_err(|_| "wait for ready probe reads: context deadline exceeded".to_owned())?;
+        db.close().await.map_err(|error| error.to_string())
     }
 }
 

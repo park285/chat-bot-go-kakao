@@ -293,10 +293,7 @@ fn resource_steps(core: &Core, servers: &Arc<Servers>) -> Vec<Step> {
     let reads = core.reads.clone();
     resources.push(step("state database", &core.db, move |db, deadline| {
         let reads = reads.clone();
-        async move {
-            reads.drain(deadline).await?;
-            db.close().await.map_err(|error| error.to_string())
-        }
+        async move { reads.close_database(&db, deadline).await }
     }));
     resources.push(Servers::listener_step(servers));
     if let Some(valkey) = &core.clients.valkey {

@@ -127,7 +127,7 @@ fn iris_probe_logs_only_on_outage_transitions() {
 }
 
 #[tokio::test]
-async fn abandoned_state_probe_read_drains_before_the_database_closes() {
+async fn abandoned_state_probe_read_finishes_before_the_database_closes() {
     let state = TempState::open().await;
     state.db.record_fresh_origin().await.expect("record origin");
     let reads = ProbeReads::default();
@@ -135,28 +135,34 @@ async fn abandoned_state_probe_read_drains_before_the_database_closes() {
     drop(origin.ping());
     assert_eq!(reads.0.len(), 1);
     reads
-        .drain(Instant::now() + PATIENCE)
+        .close_database(&state.db, Instant::now() + PATIENCE)
         .await
-        .expect("abandoned probe read finishes");
+        .expect("abandoned probe read finishes and the database closes");
     assert!(reads.0.is_empty());
-    state.close().await;
 }
 
 #[tokio::test]
-async fn state_database_stays_open_while_a_probe_read_runs() {
+async fn database_close_waits_for_a_running_probe_read() {
+    let state = TempState::open().await;
+    state.db.record_fresh_origin().await.expect("record origin");
     let reads = ProbeReads::default();
     let release = Arc::new(Notify::new());
     let held = Arc::clone(&release);
     reads.0.spawn(async move { held.notified().await });
     assert_eq!(
         reads
-            .drain(Instant::now() + Duration::from_millis(20))
+            .close_database(&state.db, Instant::now() + Duration::from_millis(20))
             .await,
         Err("wait for ready probe reads: context deadline exceeded".to_owned())
     );
+    state
+        .db
+        .read_origin()
+        .await
+        .expect("database stays open while a probe read runs");
     release.notify_one();
     reads
-        .drain(Instant::now() + PATIENCE)
+        .close_database(&state.db, Instant::now() + PATIENCE)
         .await
-        .expect("released read drains");
+        .expect("database closes once the read ends");
 }
