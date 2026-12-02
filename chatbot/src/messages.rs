@@ -1,6 +1,4 @@
 mod node;
-mod raw;
-mod scalar;
 #[cfg(test)]
 mod tests;
 
@@ -9,15 +7,13 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use serde::de::DeserializeSeed;
+use serde::Deserialize;
 
-pub use node::MergeError;
 use node::{Node, Table};
-use raw::RawSeed;
 
 pub type Param<'a> = (&'a str, &'a dyn fmt::Display);
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Catalog {
     root: Table,
 }
@@ -25,7 +21,6 @@ pub struct Catalog {
 #[derive(Debug)]
 pub enum ParseError {
     Yaml(yaml_serde::Error),
-    Merge(MergeError),
     Root(&'static str),
 }
 
@@ -33,7 +28,6 @@ impl fmt::Display for ParseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Yaml(source) => write!(formatter, "unmarshal yaml failed: {source}"),
-            Self::Merge(source) => write!(formatter, "unmarshal yaml failed: {source}"),
             Self::Root(kind) => write!(formatter, "unexpected yaml root type: {kind}"),
         }
     }
@@ -43,7 +37,6 @@ impl std::error::Error for ParseError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Yaml(source) => Some(source),
-            Self::Merge(source) => Some(source),
             Self::Root(_) => None,
         }
     }
@@ -120,14 +113,10 @@ impl Catalog {
         let Some(document) = yaml_serde::Deserializer::from_str(yaml).next() else {
             return Ok(Self::default());
         };
-        let seed = RawSeed { input: yaml };
-        let raw = seed.deserialize(document).map_err(ParseError::Yaml)?;
-        match node::decode(&raw).map_err(ParseError::Merge)? {
+        match Option::<Node>::deserialize(document).map_err(ParseError::Yaml)? {
             Some(Node::Table(root)) => Ok(Self { root }),
-            None | Some(Node::Null) => Ok(Self::default()),
+            None => Ok(Self::default()),
             Some(Node::Text(_)) => Err(ParseError::Root("string")),
-            Some(Node::List(_)) => Err(ParseError::Root("[]interface {}")),
-            Some(Node::Other(kind)) => Err(ParseError::Root(kind)),
         }
     }
 
@@ -145,14 +134,14 @@ impl Catalog {
     pub fn lookup(&self, key: &str) -> Option<&str> {
         match self.resolve(key)? {
             Node::Text(text) => Some(text),
-            _ => None,
+            Node::Table(_) => None,
         }
     }
 
     pub fn child_keys(&self, key: &str) -> Option<Vec<&str>> {
         match self.resolve(key)? {
             Node::Table(table) => Some(table.keys().map(String::as_str).collect()),
-            _ => None,
+            Node::Text(_) => None,
         }
     }
 
@@ -171,7 +160,7 @@ impl Catalog {
         let first = self.root.get(parts.next()?)?;
         parts.try_fold(first, |node, part| match node {
             Node::Table(table) => table.get(part),
-            _ => None,
+            Node::Text(_) => None,
         })
     }
 }

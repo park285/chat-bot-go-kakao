@@ -123,7 +123,7 @@ fn runtime_catalogs_load() {
 }
 
 #[test]
-fn block_scalars_quotes_anchors_and_documents_match_go_yaml() {
+fn block_scalars_quotes_anchors_and_first_document_load() {
     let keys = [
         "w.literal",
         "w.stripped",
@@ -154,192 +154,82 @@ fn block_scalars_quotes_anchors_and_documents_match_go_yaml() {
 }
 
 #[test]
-fn plain_scalars_resolve_like_go_yaml() {
+fn plain_and_tagged_strings_keep_their_text() {
     let catalog = catalog(concat!(
-        "w:\n  text: hello\n  quoted: \"1\"\n  tagged: !!str 017\n  word: yes\n",
-        "  number: 1_000\n  octal: 017\n  float: .5\n  boolean: True\n  date: 2024-01-02\n",
-        "  nothing: ~\n  quoted_merge: \"<<\"\n  skipped: <<\n",
-    ));
-    for (key, want) in [
-        ("text", "hello"),
-        ("quoted", "1"),
-        ("tagged", "017"),
-        ("word", "yes"),
-        ("quoted_merge", "<<"),
-    ] {
-        assert_eq!(catalog.lookup(&format!("w.{key}")), Some(want), "{key}");
-    }
-    for key in ["number", "octal", "float", "boolean", "date", "nothing"] {
-        assert_eq!(catalog.lookup(&format!("w.{key}")), None, "{key}");
-    }
-    let keys = catalog.child_keys("w").unwrap();
-    assert!(keys.contains(&"nothing") && !keys.contains(&"skipped"));
-}
-
-#[test]
-fn tags_apply_across_lines_but_not_from_comments() {
-    let catalog = catalog(
-        "w:\n  k:\n    # note !!\n    hello\n  t: !!str\n    123\n  u: !!str # c\n    true\n",
-    );
-    let got = ["w.k", "w.t", "w.u"].map(|key| catalog.lookup(key));
-    assert_eq!(got, [Some("hello"), Some("123"), Some("true")]);
-}
-
-#[test]
-fn tag_like_text_in_earlier_scalars_does_not_tag_later_nodes() {
-    let catalog = catalog(concat!(
-        "base: &base\n  greet: hi\n",
-        "quoted:\n  a: \"축하해요 !!\"\n  <<: *base\n",
-        "plain:\n  a: hello !!wow\n  01: octal\n",
-        "single:\n  a: '축하 !!'\n  ~: nil\n",
-        "empty:\n  a: !!str\n  <<: {z: q}\n",
-        "flow: {a: \"x !!\", <<: {m: n}}\n",
-        "keys:\n  \"wow !!\": hello\n  yay !!: there\n  \"x #y\": !!str 5\n  \"k: !!\": v\n",
-    ));
-    let lookups = [
-        "quoted.greet",
-        "plain.1",
-        "single.<nil>",
-        "empty.z",
-        "empty.a",
-        "flow.m",
-        "keys.wow !!",
-        "keys.yay !!",
-        "keys.x #y",
-        "keys.k: !!",
-    ]
-    .map(|key| catalog.lookup(key));
-    let want = [
-        Some("hi"),
-        Some("octal"),
-        Some("nil"),
-        Some("q"),
-        Some(""),
-        Some("n"),
-        Some("hello"),
-        Some("there"),
-        Some("5"),
-        Some("v"),
-    ];
-    assert_eq!(lookups, want);
-    assert_eq!(catalog.child_keys("quoted"), Some(vec!["a", "greet"]));
-}
-
-#[test]
-fn explicit_tags_beat_quoting_and_only_converting_tags_drop_text() {
-    let catalog = catalog(concat!(
-        "w:\n  time: !!timestamp \"2024-01-02\"\n",
-        "  verbatim: !<tag:yaml.org,2002:timestamp> \"2024-01-02\"\n",
-        "  str: !!str \"5\"\n  unknown: !!foo 007\n  quoted_unknown: !!foo \"x\"\n",
-        "  uri: !<tag:example.com,2000:x> 007\n",
+        "w:\n  quoted: \"1\"\n  tagged: !!str 017\n  word: yes\n",
+        "  date: 2024-01-02\n  underscored: 1_000\n  quoted_merge: \"<<\"\n",
     ));
     let got = [
-        "time",
-        "verbatim",
-        "str",
-        "unknown",
-        "quoted_unknown",
-        "uri",
+        "quoted",
+        "tagged",
+        "word",
+        "date",
+        "underscored",
+        "quoted_merge",
     ]
     .map(|key| catalog.lookup(&format!("w.{key}")));
     assert_eq!(
         got,
-        [None, None, Some("5"), Some("007"), Some("x"), Some("007")]
+        [
+            Some("1"),
+            Some("017"),
+            Some("yes"),
+            Some("2024-01-02"),
+            Some("1_000"),
+            Some("<<"),
+        ]
     );
-    let keys = Catalog::from_yaml(concat!(
-        "foreign:\n  !!foo 5: x\n  <<: {01: o}\n",
-        "string:\n  !!str 5: x\n  <<: {01: o}\n",
-    ))
-    .unwrap();
-    assert_eq!(keys.child_keys("foreign"), Some(vec!["1", "5"]));
-    assert_eq!(keys.child_keys("string"), Some(vec!["01", "5"]));
 }
 
 #[test]
-fn non_string_keys_render_like_fmt_sprint() {
-    let catalog = catalog(concat!(
-        "w:\n  1: int\n  0x1F: hex\n  017: octal\n  1_000: underscored\n  1.50: float\n",
-        "  1e6: exponent\n  0.00001: small\n  true: bool\n  ~: nil\n  2024-01-02: date\n",
-        "  2024-01-02T03:04:05.5Z: utc\n  -.inf: negative\n  '007': quoted\n",
-    ));
-    let want = [
-        "-Inf",
-        "007",
-        "1",
-        "1.5",
-        "1000",
-        "15",
-        "1e+06",
-        "1e-05",
-        "2024-01-02 00:00:00 +0000 UTC",
-        "2024-01-02 03:04:05.5 +0000 UTC",
-        "31",
-        "<nil>",
-        "true",
-    ];
-    assert_eq!(catalog.child_keys("w"), Some(want.to_vec()));
-    assert_eq!(catalog.lookup("w.<nil>"), Some("nil"));
-}
-
-#[test]
-fn merge_keys_follow_go_yaml_precedence() {
-    let catalog = catalog(concat!(
-        "base: &base\n  x: base-x\n  y: base-y\n",
-        "other: &other\n  y: other-y\n  z: other-z\n",
-        "explicit:\n  <<: *base\n  y: own\n",
-        "ordered:\n  <<: [*other, *base]\n",
-        "inline:\n  <<: {q: inline}\n  k: v\n",
-    ));
-    assert_eq!(catalog.lookup("explicit.x"), Some("base-x"));
-    assert_eq!(catalog.lookup("explicit.y"), Some("own"));
-    assert_eq!(catalog.lookup("ordered.y"), Some("other-y"));
-    assert_eq!(catalog.lookup("ordered.x"), Some("base-x"));
-    assert_eq!(catalog.child_keys("inline"), Some(vec!["k", "q"]));
-}
-
-#[test]
-fn merged_keys_keep_raw_text_in_string_tables() {
-    let catalog = catalog(concat!(
-        "base: &base\n  01: octal\n  ~: dropped\n",
-        "strings:\n  a: plain\n  <<: *base\n",
-        "general:\n  5: five\n  <<: *base\n",
-    ));
-    assert_eq!(catalog.child_keys("strings"), Some(vec!["01", "a"]));
-    assert_eq!(catalog.child_keys("general"), Some(vec!["1", "5", "<nil>"]));
-}
-
-#[test]
-fn invalid_merges_and_duplicate_keys_fail() {
-    for yaml in [
-        "m:\n  <<: 5\n",
-        "b: &b {x: 1}\nm:\n  <<: [*b, 5]\n",
-        "m:\n  <<: ~\n",
-        "a: 1\na: 2\n",
-        "\"a\": 1\na: 2\n",
-        "1: x\n\"1\": y\n",
-        "b: &b {x: 1}\nm:\n  <<: *b\n  <<: *b\n",
-        "bot: [",
+fn values_that_are_not_text_fail_with_their_location() {
+    for (yaml, want) in [
+        ("w:\n  b: True\n", "w.b: invalid type: boolean `true`"),
+        ("w:\n  f: .5\n", "w.f: invalid type: floating point `0.5`"),
+        ("w:\n  n: 7\n", "w.n: invalid type: integer `7`"),
+        ("w:\n  z: ~\n", "w.z: invalid type: unit value"),
+        ("w:\n  e:\n", "w.e: invalid type: unit value"),
+        ("w:\n  l: [a]\n", "w.l: invalid type: sequence"),
+        ("w:\n  t: !foo x\n", "w.t: invalid type: enum"),
+        ("42", "invalid type: integer `42`"),
+        ("- a\n", "invalid type: sequence"),
     ] {
-        assert!(Catalog::from_yaml(yaml).is_err(), "{yaml:?}");
+        let error = Catalog::from_yaml(yaml).unwrap_err().to_string();
+        assert!(
+            error.starts_with(&format!("unmarshal yaml failed: {want}")),
+            "{yaml:?}: {error}"
+        );
     }
-    assert_eq!(catalog("1: x\n01: y\n").lookup("1"), Some("y"));
+}
+
+#[test]
+fn merge_keys_duplicate_keys_and_non_text_keys_fail() {
+    for (yaml, want) in [
+        (
+            "m:\n  <<: {x: a}\n",
+            "m: merge keys are not supported in message templates",
+        ),
+        ("a: x\na: y\n", "duplicate message template key \"a\""),
+        ("\"a\": x\na: y\n", "duplicate message template key \"a\""),
+        ("1: x\n", "invalid type: integer `1`"),
+        ("true: x\n", "invalid type: boolean `true`"),
+    ] {
+        let error = Catalog::from_yaml(yaml).unwrap_err().to_string();
+        assert!(
+            error.starts_with(&format!("unmarshal yaml failed: {want}")),
+            "{yaml:?}: {error}"
+        );
+    }
+    assert!(Catalog::from_yaml("bot: [").is_err());
 }
 
 #[test]
 fn root_must_be_a_mapping() {
-    for (yaml, kind) in [
-        ("just text", "string"),
-        ("- a\n- b\n", "[]interface {}"),
-        ("42", "int"),
-        ("true", "bool"),
-    ] {
+    for yaml in ["just text", "<<\n"] {
         let error = Catalog::from_yaml(yaml).unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            format!("unexpected yaml root type: {kind}")
-        );
+        assert_eq!(error.to_string(), "unexpected yaml root type: string");
     }
-    for yaml in ["", "~", "# comment\n", "<<\n"] {
+    for yaml in ["", "~", "# comment\n"] {
         assert_eq!(catalog(yaml), Catalog::default(), "{yaml:?}");
     }
 }
