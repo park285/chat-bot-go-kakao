@@ -22,6 +22,8 @@ var (
 	commentEdge   = regexp.MustCompile(`/\*|\*/`)
 	migrationName = regexp.MustCompile(`^(\d{4})_.+\.sql$`)
 
+	inboxOwnerDir = "chatbot/src/storage/webhook_inbox/queries/"
+
 	ddlOperatorKeywords = []string{"create", "alter", "drop", "truncate", "grant", "revoke", "comment", "do"}
 	skippedDirs         = []string{
 		"artifacts", "dist", "build", "node_modules", "target", "vendor", "docs", "fixtures", "testdata",
@@ -223,8 +225,8 @@ func (c *checker) sql(path, source string, line int, migration, inline bool) {
 			target = tableName(tokens, i+2)
 		}
 
-		if target == "iris_webhook_inbox" {
-			c.report(path, tok.line, "runtime query writes a shared-go inbox-owned table")
+		if target == "iris_webhook_inbox" && !strings.HasPrefix(path, inboxOwnerDir) {
+			c.report(path, tok.line, "runtime query writes the webhook inbox table outside its owners")
 		}
 	}
 }
