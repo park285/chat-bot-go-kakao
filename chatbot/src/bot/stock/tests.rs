@@ -1,6 +1,7 @@
 mod aliases;
 mod format;
 mod golden;
+mod indicators;
 mod render;
 mod resolver;
 mod search;
