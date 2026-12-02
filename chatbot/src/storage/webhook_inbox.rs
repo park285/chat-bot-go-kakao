@@ -25,7 +25,7 @@ use workercontract::AdmissionResult;
 use crate::storage::statedb::{StateDb, Tx, duration_ms};
 
 pub use error::{AdmitError, BoxError, Error};
-pub use recovery::{DrawEvidence, RecoveryReconciler, RecoveryResult};
+pub use recovery::{DrawEvidence, ExpiredClaims, RecoveryReconciler, RecoveryResult};
 pub use replay::{ReplayStore, prune_nonce};
 pub use resolution::{DeadResolution, ResolveDeadError, resolve_dead};
 pub use settle::{DeadReason, OUTCOME_UNKNOWN, PERMANENT_FAILURE, Settlement, Transition};
@@ -235,6 +235,7 @@ impl Repository {
         &self,
         before: SystemTime,
         limit: usize,
+        deadline: Option<Instant>,
     ) -> Result<usize, Error> {
         if limit == 0 {
             return Ok(0);
@@ -242,7 +243,7 @@ impl Repository {
         let retention_ms = duration_ms(self.policy.terminal_retention);
         let before_ms = crate::storage::statedb::unix_ms(before);
         self.db
-            .write(WriteOptions::default(), move |tx| {
+            .write(recovery::maintenance(deadline), move |tx| {
                 store::prune_terminal(tx, retention_ms, before_ms, limit)
             })
             .await

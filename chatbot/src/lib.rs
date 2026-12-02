@@ -2,6 +2,7 @@ pub mod admin;
 pub mod ai;
 pub mod bot;
 pub mod config;
+pub mod inbox;
 pub mod integrations;
 pub mod messages;
 pub mod platform;

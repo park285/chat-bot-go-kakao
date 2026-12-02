@@ -5,6 +5,7 @@ use std::time::SystemTime;
 use serde_json::Value;
 use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::{Params, params};
+use tokio::time::Instant;
 
 use super::queries::{
     APPLY_INBOX_RECOVERY, CLASSIFY_INBOX, SELECT_EXPIRED_INBOX, SELECT_STALE_CLAIM,
@@ -39,6 +40,13 @@ pub trait RecoveryReconciler: Send + Sync {
 pub struct DrawEvidence {
     pub states: BTreeMap<String, String>,
     pub blocked: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExpiredClaims {
+    pub now: SystemTime,
+    pub max_attempts: i64,
+    pub limit: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,25 +113,25 @@ impl Candidates {
 impl Repository {
     pub async fn recover_expired_claims(
         &self,
-        now: SystemTime,
-        max_attempts: i64,
-        limit: usize,
+        expired: ExpiredClaims,
+        deadline: Option<Instant>,
     ) -> Result<RecoveryResult, Error> {
-        if limit == 0 {
+        if expired.limit == 0 {
             return Ok(RecoveryResult::default());
         }
         let candidates = Candidates::Expired {
-            now_ms: unix_ms(now),
-            max_attempts,
-            limit,
+            now_ms: unix_ms(expired.now),
+            max_attempts: expired.max_attempts,
+            limit: expired.limit,
         };
-        self.reconcile(candidates, WriteOptions::default()).await
+        self.reconcile(candidates, maintenance(deadline)).await
     }
 
     pub async fn mark_stale_before(
         &self,
         before: SystemTime,
         limit: usize,
+        deadline: Option<Instant>,
     ) -> Result<RecoveryResult, Error> {
         if limit == 0 {
             return Ok(RecoveryResult::default());
@@ -132,7 +140,7 @@ impl Repository {
             before_ms: unix_ms(before),
             limit,
         };
-        self.reconcile(candidates, WriteOptions::default()).await
+        self.reconcile(candidates, maintenance(deadline)).await
     }
 
     pub(super) async fn reconcile(
@@ -147,6 +155,13 @@ impl Repository {
             })
             .await
             .map_err(Error::from_write)
+    }
+}
+
+pub(super) const fn maintenance(deadline: Option<Instant>) -> WriteOptions {
+    WriteOptions {
+        priority: sqlitedb::Priority::Normal,
+        deadline,
     }
 }
 

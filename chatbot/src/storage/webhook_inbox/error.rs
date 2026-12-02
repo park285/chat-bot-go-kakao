@@ -31,6 +31,17 @@ impl Error {
         matches!(self, Self::ClaimLost)
     }
 
+    pub const fn is_interrupted(&self) -> bool {
+        matches!(
+            self,
+            Self::Expired | Self::Unavailable(sqlitedb::Error::Deadline)
+        )
+    }
+
+    pub const fn is_closed(&self) -> bool {
+        matches!(self, Self::Unavailable(sqlitedb::Error::Closed))
+    }
+
     pub(super) fn from_write(error: WriteError<Self>) -> Self {
         match error {
             WriteError::NotStarted(source) => Self::not_started(source),
