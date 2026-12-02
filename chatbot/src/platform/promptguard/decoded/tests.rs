@@ -259,6 +259,7 @@ fn adversarial_inputs_stay_within_the_work_budget() {
         repeated(&fragment, 99, " "),
         spread(192),
         spread(768),
+        spread(8000),
         distinct_korean(),
     ];
     for input in cases {
@@ -272,4 +273,5 @@ fn adversarial_inputs_stay_within_the_work_budget() {
     }
     assert_eq!(adversarial_22k().len(), 22_432);
     assert_eq!(spread(768).len(), 63_800);
+    assert_eq!(spread(8000).len(), 664_056);
 }

@@ -167,9 +167,11 @@ impl<'r> RootInput<'r> {
             .iter()
             .any(|region| !region.within_share())
             .then(|| within_share_regions(&regions));
-        let within_share_bytes = within_share
-            .as_ref()
-            .map(|kept| root.len() + kept.iter().map(|region| region.bytes).sum::<usize>());
+        let within_share_bytes = within_share.as_ref().map(|kept| {
+            kept.iter().fold(root.len(), |bytes, region| {
+                bytes + region.bytes - region.replaced_source_bytes()
+            })
+        });
         Self {
             root,
             graph_bytes: root.len() + regions.iter().map(|region| region.bytes).sum::<usize>(),

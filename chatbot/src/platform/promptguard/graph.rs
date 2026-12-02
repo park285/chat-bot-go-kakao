@@ -82,6 +82,14 @@ impl DecodedRegion {
         self.bytes <= SHARE_UNITS_PER_BYTE.saturating_mul(self.end - self.start)
     }
 
+    pub const fn replaced_source_bytes(&self) -> usize {
+        if self.decoded_only {
+            self.end - self.start
+        } else {
+            0
+        }
+    }
+
     pub fn first_reading(&self) -> Self {
         let readings: Readings = self.readings.iter().take(1).cloned().collect();
         Self {
