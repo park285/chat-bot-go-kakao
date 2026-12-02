@@ -2,11 +2,11 @@ use iris_client::MediaChunkResponse;
 use iris_client::webhook::{MESSAGE_TYPE_FILE, MESSAGE_TYPE_MULTI_PHOTO, MESSAGE_TYPE_PHOTO};
 
 use super::support::{GIF, parts, photo_ref};
-use crate::bot::media::chunk::sha256_hex;
 use crate::bot::media::{
     ImageSource, InvalidImageSource, InvalidMediaRef, Media, MediaError, MediaRef, MediaRefParts,
     validate_image_source_set,
 };
+use crate::platform::digest::sha256_hex;
 
 type Mutation = fn(&mut MediaRefParts);
 

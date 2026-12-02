@@ -9,19 +9,18 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-use std::fmt::Write as _;
 use std::mem;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use iris_client::REPLY_ADMISSION_RETENTION;
 use iris_client::webhook::Message;
-use ring::digest::{SHA256, digest};
 use ring::rand::{SecureRandom, SystemRandom};
 use sqlitedb::{Priority, WriteError, WriteOptions};
 use tokio::time::Instant;
 use workercontract::AdmissionResult;
 
+use crate::platform::digest::{hex, sha256_hex};
 use crate::storage::statedb::{StateDb, Tx, duration_ms};
 
 pub use error::{AdmitError, BoxError, Error};
@@ -260,20 +259,7 @@ pub fn stable_ordering_key(message: &Message) -> String {
 }
 
 fn ordering_digest(value: &str) -> String {
-    format!("sha256:{}", sha256_hex(value))
-}
-
-fn sha256_hex(value: &str) -> String {
-    hex(digest(&SHA256, value.as_bytes()).as_ref())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
-            let _ = write!(text, "{byte:02x}");
-            text
-        })
+    format!("sha256:{}", sha256_hex(value.as_bytes()))
 }
 
 fn claim_token() -> Result<String, Error> {

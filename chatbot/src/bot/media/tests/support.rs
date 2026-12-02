@@ -9,8 +9,8 @@ use iris_client::{MediaChunkRequest, MediaChunkResponse};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::bot::media::chunk::sha256_hex;
 use crate::bot::media::{ChunkFetcher, FetchError, MediaRef, MediaRefParts};
+use crate::platform::digest::sha256_hex;
 
 pub const GIF: &str = "image/gif";
 

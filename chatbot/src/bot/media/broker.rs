@@ -5,12 +5,13 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use iris_client::{MediaChunkRequest, MediaChunkResponse};
 
 use super::chunk::{
-    ChunkMetadata, Limits, normalize_mime, sha256_hex, supported_image_mime, valid_image_magic,
+    ChunkMetadata, Limits, normalize_mime, supported_image_mime, valid_image_magic,
     validate_chunk_response,
 };
 use super::error::{FetchError, MediaError};
 use super::media_ref::{MediaKind, MediaRef};
 use super::{BROKER_TIMEOUT, MAX_CHUNK_BYTES, MAX_IMAGE_BYTES};
+use crate::platform::digest::sha256_hex;
 
 pub trait ChunkFetcher: Sync {
     fn fetch_chunk(

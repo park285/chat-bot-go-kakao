@@ -173,17 +173,3 @@ pub fn valid_image_magic(mime_type: &str, data: &[u8]) -> bool {
         _ => false,
     }
 }
-
-pub fn sha256_hex(data: &[u8]) -> String {
-    let digest = ring::digest::digest(&ring::digest::SHA256, data);
-    digest
-        .as_ref()
-        .iter()
-        .fold(String::with_capacity(SHA256_HEX_LEN), |mut hex, byte| {
-            hex.push(char::from(HEX_DIGITS[usize::from(byte >> 4)]));
-            hex.push(char::from(HEX_DIGITS[usize::from(byte & 0x0f)]));
-            hex
-        })
-}
-
-const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";

@@ -6,11 +6,11 @@ use iris_client::webhook::{MESSAGE_TYPE_FILE, MESSAGE_TYPE_PHOTO};
 use super::support::{
     Blocking, GIF, Scripted, chunk, chunks, gif_data, multi_ref, parts, photo_ref,
 };
-use crate::bot::media::chunk::sha256_hex;
 use crate::bot::media::{
     Assembler, BatchBudget, MAX_CHUNK_BYTES, MAX_IMAGE_BYTES, Media, MediaError, MediaRef,
     MediaRefParts,
 };
+use crate::platform::digest::sha256_hex;
 
 type ResponseMutation = fn(&mut MediaChunkResponse);
 type Expectation = fn(&MediaError) -> bool;

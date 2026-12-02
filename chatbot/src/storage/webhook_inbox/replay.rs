@@ -7,7 +7,8 @@ use sqlitedb::rusqlite::params;
 
 use super::queries::{INSERT_NONCE, PRUNE_NONCE};
 use super::store::sql_count;
-use super::{BoxError, Error, SCOPE, sha256_hex};
+use super::{BoxError, Error, SCOPE};
+use crate::platform::digest::sha256_hex;
 use crate::storage::statedb::{StateDb, Tx, duration_ms};
 
 pub struct ReplayStore {
@@ -28,7 +29,7 @@ impl SetOnceNonceStore for ReplayStore {
         if ttl.is_zero() {
             return Err(Error::Invalid("webhook replay ttl must be positive").into());
         }
-        let digest = sha256_hex(key);
+        let digest = sha256_hex(key.as_bytes());
         let ttl_ms = duration_ms(ttl).max(1);
         let recorded = self
             .db

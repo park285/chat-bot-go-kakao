@@ -1,23 +1,12 @@
-use std::fmt::Write as _;
-
 use iris_client::validate_client_request_id;
 use ring::digest::{Context, Digest, SHA256};
 
 use crate::bot::artifact::Prepared;
 use crate::bot::types::{ImageReplyCommand, MessageContext};
+use crate::platform::digest::{hex, sha256_hex};
 
 const TRUNCATED_HASH_LEN: usize = 32;
 const ARTIFACT_DIGEST_BYTES: usize = 8;
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(
-        String::with_capacity(bytes.len() * 2),
-        |mut encoded, byte| {
-            let _ = write!(encoded, "{byte:02x}");
-            encoded
-        },
-    )
-}
 
 fn digest_of(parts: &[&[u8]]) -> Digest {
     let mut context = Context::new(&SHA256);
@@ -25,10 +14,6 @@ fn digest_of(parts: &[&[u8]]) -> Digest {
         context.update(part);
     }
     context.finish()
-}
-
-pub fn sha256_hex(data: &[u8]) -> String {
-    hex(digest_of(&[data]).as_ref())
 }
 
 pub fn truncated_hash(value: &str) -> String {

@@ -1,8 +1,5 @@
-use std::fmt::Write as _;
-
-use ring::digest::{SHA256, digest};
-
 use super::{CatalogCard, Error};
+use crate::platform::digest::sha256_hex;
 
 pub(super) type Asset = (&'static str, &'static [u8]);
 
@@ -64,14 +61,4 @@ fn approve_card(source: &CatalogCard, assets: &[Asset]) -> Result<Card, Error> {
         sha256: source.sha256.clone(),
         data,
     })
-}
-
-fn sha256_hex(data: &[u8]) -> String {
-    digest(&SHA256, data)
-        .as_ref()
-        .iter()
-        .fold(String::with_capacity(64), |mut text, byte| {
-            let _ = write!(text, "{byte:02x}");
-            text
-        })
 }
