@@ -9,7 +9,6 @@ mod mime;
 mod source;
 #[cfg(test)]
 pub(crate) mod tests;
-mod url_syntax;
 
 use std::time::Duration;
 

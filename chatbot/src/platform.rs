@@ -1,5 +1,6 @@
 pub mod analytics;
 pub mod gotext;
+pub mod gourl;
 pub mod guardtext;
 pub mod irisroute;
 pub mod jsonstrict;

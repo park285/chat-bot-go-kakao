@@ -6,8 +6,8 @@ use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode, Url};
 
 use super::MAX_IMAGE_BYTES;
-use super::url_syntax;
 use crate::bot::types::ImageDownloadResult;
+use crate::platform::gourl;
 use crate::platform::tls::{ProviderError, install_ring_provider};
 use crate::platform::workerbudget::REFERENCED_IMAGE_DOWNLOAD_TIMEOUT;
 
@@ -137,12 +137,12 @@ fn allowed_host_bytes(host: &[u8]) -> bool {
 }
 
 pub fn validate_image_download_url(raw: &str) -> Result<Url, UrlError> {
-    let authority = url_syntax::parse(raw).map_err(|_| UrlError::Invalid)?;
-    if authority.scheme != "https" {
+    let parsed = gourl::Url::parse(raw).map_err(|_| UrlError::Invalid)?;
+    if parsed.scheme() != "https" {
         return Err(UrlError::NotHttps);
     }
-    if !allowed_host_bytes(&authority.hostname) {
-        let host = String::from_utf8_lossy(&authority.hostname).into_owned();
+    if !allowed_host_bytes(parsed.hostname()) {
+        let host = String::from_utf8_lossy(parsed.hostname()).into_owned();
         return Err(UrlError::HostDenied(host));
     }
     let url = Url::parse(raw).map_err(|_| UrlError::Invalid)?;
