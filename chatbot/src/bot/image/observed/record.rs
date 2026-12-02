@@ -8,7 +8,7 @@ use super::snapshot::{MessageSnapshot, store_key};
 use super::{MAX_IMAGE_CLOCK_SKEW, ObservedError};
 use crate::bot::media::json::{array_elements, decode_string, field, member, struct_members};
 use crate::bot::media::{ImageSource, InvalidImageSource, validate_image_source_set};
-use crate::bot::types::{KST, MessageContext};
+use crate::bot::types::{MessageContext, in_kst};
 
 const GO_ZERO_TIME_UNIX: i64 = -62_135_596_800;
 
@@ -62,13 +62,12 @@ impl Record {
     }
 
     pub fn encode(&self) -> Result<String, ObservedError> {
-        let stored_at = match self.stored_at {
-            Some(stored_at) => stored_at
-                .to_offset(KST)
-                .format(&Rfc3339)
-                .map_err(|_| ObservedError::Encode)?,
-            None => return Err(ObservedError::Encode),
-        };
+        let stored_at = self
+            .stored_at
+            .and_then(in_kst)
+            .ok_or(ObservedError::Encode)?
+            .format(&Rfc3339)
+            .map_err(|_| ObservedError::Encode)?;
         serde_json::to_string(&RecordOut {
             sources: &self.sources,
             meta: &self.meta,
@@ -100,7 +99,7 @@ impl Record {
         let canonical = store_key(&self.meta.to_context()).ok();
         let stored_at = self
             .stored_at
-            .filter(|stored_at| !is_go_zero(*stored_at) && *stored_at <= now + MAX_IMAGE_CLOCK_SKEW)
+            .filter(|stored_at| !is_go_zero(*stored_at) && *stored_at - now <= MAX_IMAGE_CLOCK_SKEW)
             .filter(|_| canonical.as_deref() == Some(key))
             .ok_or(InvalidImageSource)?;
         validate_image_source_set(&self.sources)?;

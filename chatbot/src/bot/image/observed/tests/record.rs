@@ -5,7 +5,7 @@ use sqlitedb::rusqlite::OptionalExtension;
 use time::OffsetDateTime;
 
 use crate::bot::image::observed::{
-    MessageSnapshot, Record, StateStore, TTL, escape_key_part, lookup_key, store_key,
+    MessageSnapshot, ObservedError, Record, StateStore, TTL, escape_key_part, lookup_key, store_key,
 };
 use crate::bot::media::{ImageSource, MediaRef, MediaRefParts};
 use crate::bot::types::MessageContext;
@@ -91,6 +91,33 @@ fn records_encode_in_go_field_order_with_kst_timestamps() {
         r#"{"sources":[{"url":"https://example.com/a.png"}],"meta":{"roomId":"room-1","threadId":"","threadScope":2,"observedThreadId":"","chatLogId":"log-1","roomType":"","roomLinkId":"","userId":"","canonicalMessageId":"","threadFromChatLogGraft":false,"threadIdentityKnown":true,"threadRepliesEnabled":true,"threadRepliesKnown":true},"storedAt":"2026-04-29T09:00:00.12+09:00"}"#
     );
     assert_eq!(Record::decode(&encoded), Some(record));
+}
+
+#[test]
+fn records_whose_kst_date_passes_year_9999_fail_to_encode() {
+    let meta = MessageContext {
+        room_id: "room-1".to_owned(),
+        chat_log_id: "log-1".to_owned(),
+        ..MessageContext::default()
+    };
+    let sources = [ImageSource::url("https://example.com/a.png").expect("url")];
+    let kst_year_10000 = OffsetDateTime::from_unix_timestamp(253_402_268_400).expect("stamp");
+    let record = Record::new(&sources, &meta, kst_year_10000).expect("record");
+    assert!(matches!(record.encode(), Err(ObservedError::Encode)));
+}
+
+#[test]
+fn scope_checks_accept_clocks_at_the_end_of_the_supported_range() {
+    let meta = MessageContext {
+        room_id: "room-1".to_owned(),
+        chat_log_id: "log-1".to_owned(),
+        ..MessageContext::default()
+    };
+    let sources = [ImageSource::url("https://example.com/a.png").expect("url")];
+    let last_instant = OffsetDateTime::from_unix_timestamp(253_402_300_799).expect("stamp");
+    let record = Record::new(&sources, &meta, last_instant).expect("record");
+    let key = store_key(&meta).expect("key");
+    assert_eq!(record.validate_scope(&key, last_instant), Ok(last_instant));
 }
 
 #[test]
