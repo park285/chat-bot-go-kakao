@@ -5,7 +5,6 @@ mod error;
 pub mod json;
 mod marker;
 mod media_ref;
-mod mime;
 mod source;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -25,7 +24,6 @@ pub use marker::{
     parse_direct_sources, parse_referenced_sources,
 };
 pub use media_ref::{InvalidMediaRef, MediaKind, MediaRef, MediaRefParts};
-pub use mime::{InvalidMediaType, parse_media_type};
 pub use source::{ImageSource, InvalidImageSource, validate_image_source_set};
 
 pub const MEDIA_REF_VERSION: i64 = 1;

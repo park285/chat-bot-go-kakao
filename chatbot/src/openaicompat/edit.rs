@@ -12,6 +12,7 @@ use super::stream::{Envelope, Handler, parse, refusal_code};
 use super::wire::Exact;
 use crate::ai::{ImageGenerationRequest, ImageGenerationResult, InputImage, TokenUsage};
 use crate::platform::analytics::{Billing, ImageUsage};
+use crate::platform::mediatype::parse_media_type;
 
 pub const EDIT_COMPLETED: &str = "image_edit.completed";
 
@@ -43,8 +44,9 @@ fn file_metadata(image: &InputImage) -> Result<(&'static str, &'static str), Err
     } else {
         declared
     };
-    let media_type = raw.split(';').next().unwrap_or_default().trim();
-    match crate::platform::gotext::lower(media_type).as_str() {
+    let media_type =
+        parse_media_type(raw).map_err(|_| Error::InvalidRequest(InvalidRequest::EditMediaType))?;
+    match media_type.as_str() {
         "image/png" => Ok(("image/png", "input.png")),
         "image/jpeg" | "image/jpg" => Ok(("image/jpeg", "input.jpg")),
         "image/webp" => Ok(("image/webp", "input.webp")),

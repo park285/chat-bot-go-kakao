@@ -115,3 +115,6 @@ fn consume_value(text: &str) -> Option<Consumed<'_>> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests;

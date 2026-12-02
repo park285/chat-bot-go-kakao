@@ -2,7 +2,8 @@ use reqwest::Client;
 
 use super::payload::Attachment;
 use super::{LongTextError, MAX_BYTES};
-use crate::bot::media::{DownloadError, DownloadLimit, download_with_client, parse_media_type};
+use crate::bot::media::{DownloadError, DownloadLimit, download_with_client};
+use crate::platform::mediatype::parse_media_type;
 
 const ORIGIN: &str = "https://dn-m.talk.kakao.com";
 const MAX_PATH_BYTES: usize = 1024;
