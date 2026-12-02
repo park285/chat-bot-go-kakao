@@ -1,0 +1,301 @@
+use std::fmt;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::sync::Mutex;
+use tokio::time::Instant;
+
+use super::aliases::{AliasError, Aliases};
+use super::catalog::Catalog;
+use super::normalize::{
+    MAX_QUERY_CHARS, MAX_SYMBOL_BYTES, is_direct_symbol_query, normalize_name, search_key,
+};
+use crate::integrations::tossinvest::{self, ListFilter, ListedStock, Market, StockStatus};
+
+const CATALOG_TTL: Duration = Duration::from_hours(24);
+const CATALOG_FAILURE_COOLDOWN: Duration = Duration::from_secs(1);
+pub const MAX_CATALOG_ENTRIES: usize = 100_000;
+pub(super) const CATALOG_MARKETS: [Market; 7] = [
+    Market::Kospi,
+    Market::Kosdaq,
+    Market::KrEtc,
+    Market::Nyse,
+    Market::Nasdaq,
+    Market::Amex,
+    Market::UsEtc,
+];
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Resolution {
+    pub symbol: String,
+    pub name: String,
+    pub market: Market,
+}
+
+pub trait CatalogSource: Send + Sync {
+    fn list_stocks(
+        &self,
+        market: Market,
+    ) -> impl Future<Output = Result<Vec<ListedStock>, tossinvest::Error>> + Send;
+}
+
+impl CatalogSource for tossinvest::Client {
+    fn list_stocks(
+        &self,
+        market: Market,
+    ) -> impl Future<Output = Result<Vec<ListedStock>, tossinvest::Error>> + Send {
+        let filter = ListFilter {
+            status: Some(StockStatus::Active),
+            ..ListFilter::default()
+        };
+        Self::list_stocks(self, market, filter)
+    }
+}
+
+impl<T: CatalogSource> CatalogSource for Arc<T> {
+    fn list_stocks(
+        &self,
+        market: Market,
+    ) -> impl Future<Output = Result<Vec<ListedStock>, tossinvest::Error>> + Send {
+        T::list_stocks(self, market)
+    }
+}
+
+pub trait SymbolResolver: Send + Sync {
+    fn resolve(&self, query: &str)
+    -> impl Future<Output = Result<Resolution, ResolveError>> + Send;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QueryError {
+    Empty,
+    TooLong,
+}
+
+impl fmt::Display for QueryError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty => "stock query is empty",
+            Self::TooLong => "stock query is too long",
+        })
+    }
+}
+
+impl std::error::Error for QueryError {}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AmbiguousError {
+    pub query: String,
+    pub candidates: Vec<Resolution>,
+}
+
+impl fmt::Display for AmbiguousError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "stock name is ambiguous: {:?} ({} candidates)",
+            self.query,
+            self.candidates.len()
+        )
+    }
+}
+
+impl std::error::Error for AmbiguousError {}
+
+#[derive(Debug)]
+pub enum CatalogFailure {
+    Provider(tossinvest::Error),
+    TooLarge,
+}
+
+#[derive(Debug)]
+pub struct CatalogError {
+    pub market: Market,
+    pub failure: CatalogFailure,
+}
+
+impl fmt::Display for CatalogError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "resolve from stock catalog: refresh stock catalog: load {} stock catalog: ",
+            self.market
+        )?;
+        match &self.failure {
+            CatalogFailure::Provider(error) => error.fmt(formatter),
+            CatalogFailure::TooLarge => {
+                write!(formatter, "catalog exceeds {MAX_CATALOG_ENTRIES} entries")
+            }
+        }
+    }
+}
+
+impl std::error::Error for CatalogError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match &self.failure {
+            CatalogFailure::Provider(error) => Some(error),
+            CatalogFailure::TooLarge => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum ResolveError {
+    Query(QueryError),
+    NotFound,
+    Ambiguous(AmbiguousError),
+    Catalog(Arc<CatalogError>),
+}
+
+impl fmt::Display for ResolveError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Query(error) => write!(formatter, "validate stock query: {error}"),
+            Self::NotFound => formatter.write_str("stock is not found"),
+            Self::Ambiguous(error) => error.fmt(formatter),
+            Self::Catalog(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for ResolveError {}
+
+pub fn validate_query(query: &str) -> Result<(), QueryError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Err(QueryError::Empty);
+    }
+    if query.chars().nth(MAX_QUERY_CHARS).is_some()
+        || is_direct_symbol_query(query) && normalize_name(query).len() > MAX_SYMBOL_BYTES
+    {
+        return Err(QueryError::TooLong);
+    }
+    Ok(())
+}
+
+struct Expiring<T> {
+    value: Arc<T>,
+    until: Instant,
+}
+
+#[derive(Default)]
+struct CatalogState {
+    current: Option<Expiring<Catalog>>,
+    failure: Option<Expiring<CatalogError>>,
+}
+
+pub struct Resolver<C> {
+    source: C,
+    aliases: Aliases,
+    state: Mutex<CatalogState>,
+}
+
+impl<C> fmt::Debug for Resolver<C> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Resolver").finish_non_exhaustive()
+    }
+}
+
+impl<C: CatalogSource> Resolver<C> {
+    pub fn new(source: C) -> Result<Self, AliasError> {
+        Ok(Self {
+            source,
+            aliases: Aliases::embedded()?,
+            state: Mutex::new(CatalogState::default()),
+        })
+    }
+
+    pub async fn resolve(&self, query: &str) -> Result<Resolution, ResolveError> {
+        let query = query.trim();
+        validate_query(query).map_err(ResolveError::Query)?;
+        if let Some(resolution) = self.aliases.by_symbol(&normalize_name(query)) {
+            return Ok(resolution.clone());
+        }
+        let aliased = self.aliases.by_name(&search_key(query));
+        if !aliased.is_empty() && !is_direct_symbol_query(query) {
+            return choose(query, aliased.to_vec());
+        }
+        let catalog = self.catalog().await?;
+        choose(query, catalog.search(query, &self.aliases))
+    }
+
+    async fn catalog(&self) -> Result<Arc<Catalog>, ResolveError> {
+        let mut state = self.state.lock().await;
+        let now = Instant::now();
+        if let Some(cached) = &state.current
+            && now < cached.until
+        {
+            return Ok(Arc::clone(&cached.value));
+        }
+        if let Some(failure) = &state.failure
+            && now < failure.until
+        {
+            return Err(ResolveError::Catalog(Arc::clone(&failure.value)));
+        }
+        match self.load().await {
+            Ok(catalog) => {
+                let catalog = Arc::new(catalog);
+                state.current = Some(Expiring {
+                    value: Arc::clone(&catalog),
+                    until: Instant::now() + CATALOG_TTL,
+                });
+                state.failure = None;
+                Ok(catalog)
+            }
+            Err(error) => {
+                let error = Arc::new(error);
+                state.failure = Some(Expiring {
+                    value: Arc::clone(&error),
+                    until: Instant::now() + CATALOG_FAILURE_COOLDOWN,
+                });
+                Err(ResolveError::Catalog(error))
+            }
+        }
+    }
+
+    async fn load(&self) -> Result<Catalog, CatalogError> {
+        let mut catalog = Catalog::default();
+        let mut entries = 0_usize;
+        for market in CATALOG_MARKETS {
+            let listed = self
+                .source
+                .list_stocks(market)
+                .await
+                .map_err(|source| CatalogError {
+                    market,
+                    failure: CatalogFailure::Provider(source),
+                })?;
+            entries = entries.saturating_add(listed.len());
+            if entries > MAX_CATALOG_ENTRIES {
+                return Err(CatalogError {
+                    market,
+                    failure: CatalogFailure::TooLarge,
+                });
+            }
+            for item in &listed {
+                catalog.add(item, market, &self.aliases);
+            }
+        }
+        Ok(catalog)
+    }
+}
+
+impl<C: CatalogSource> SymbolResolver for Resolver<C> {
+    fn resolve(
+        &self,
+        query: &str,
+    ) -> impl Future<Output = Result<Resolution, ResolveError>> + Send {
+        Self::resolve(self, query)
+    }
+}
+
+fn choose(query: &str, mut candidates: Vec<Resolution>) -> Result<Resolution, ResolveError> {
+    match candidates.len() {
+        0 => Err(ResolveError::NotFound),
+        1 => Ok(candidates.remove(0)),
+        _ => Err(ResolveError::Ambiguous(AmbiguousError {
+            query: query.to_owned(),
+            candidates,
+        })),
+    }
+}
