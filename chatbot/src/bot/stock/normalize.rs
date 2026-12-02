@@ -126,8 +126,11 @@ impl Key {
     }
 
     pub(super) fn contains_term(&self, term: &Self) -> bool {
+        if !self.text.contains(&term.text) {
+            return false;
+        }
         let Some(first) = term.factors.first() else {
-            return self.text.contains(&term.text);
+            return true;
         };
         self.factors.iter().any(|anchor| {
             anchor.len() == first.len()

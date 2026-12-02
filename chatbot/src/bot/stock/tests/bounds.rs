@@ -7,7 +7,9 @@ use crate::integrations::tossinvest::Market;
 
 const ALPHABET: [&str; 9] = ["1", "2", ".", "x", "배", "+", "-", "a", "2x"];
 const ENTRIES_PER_MARKET: usize = 1_500;
-const SEARCH_BUDGET: Duration = Duration::from_secs(30);
+const QUERY_BUDGET: Duration = Duration::from_secs(1);
+const LONG_NAME_FACTORS: usize = 20_000;
+const TERM_BUDGET: Duration = Duration::from_millis(500);
 
 struct Xorshift(u64);
 
@@ -59,6 +61,21 @@ fn leverage_term_matching_agrees_with_the_occurrence_scan() {
     assert!(matched > 1_000, "only {matched} generated pairs matched");
 }
 
+#[test]
+fn leverage_term_matching_is_linear_in_name_factors() {
+    let name = Key::new("12x".repeat(LONG_NAME_FACTORS));
+    let shifted = Key::new("2x12x1".to_owned());
+    let aligned = Key::new("12x12x1".to_owned());
+    let started = Instant::now();
+    let found = (name.contains_term(&shifted), name.contains_term(&aligned));
+    let elapsed = started.elapsed();
+    assert_eq!(found, (false, true));
+    assert!(
+        elapsed < TERM_BUDGET,
+        "matching against {LONG_NAME_FACTORS} factors took {elapsed:?}"
+    );
+}
+
 fn adversarial_catalog() -> Vec<Listing> {
     let dense: String = "12x".repeat(66);
     let doubled: String = "2x".repeat(100);
@@ -89,6 +106,10 @@ fn adversarial_catalog() -> Vec<Listing> {
 async fn adversarial_catalog_queries_stay_within_budget() {
     let stub = CatalogStub::new(adversarial_catalog());
     let resolver = resolver(&stub);
+    assert!(matches!(
+        resolver.resolve("zz").await,
+        Err(ResolveError::NotFound)
+    ));
     let started = Instant::now();
     for query in ["2x2y", "2x12x1", "가나"] {
         assert!(
@@ -106,7 +127,7 @@ async fn adversarial_catalog_queries_stay_within_budget() {
     }
     let elapsed = started.elapsed();
     assert!(
-        elapsed < SEARCH_BUDGET,
-        "catalog build and five adversarial queries took {elapsed:?}"
+        elapsed < QUERY_BUDGET,
+        "five adversarial queries took {elapsed:?}"
     );
 }
