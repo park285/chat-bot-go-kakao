@@ -1,8 +1,9 @@
 use serde_json::json;
 
-use super::super::memtypes::{CanonicalState, Item, Patch, Turn};
+use super::super::memtypes::{CanonicalState, Item, Patch, StateMeta, Turn};
 use super::super::{
-    PatchError, build_existing_index, decode, merge_patch, render_brief, validate_patch,
+    CommitParams, CompactedBatch, ContextError, PatchError, SEGMENTS_MAX_LEN, build_existing_index,
+    decode, encode, encode_state, merge_patch, render_brief, validate_patch,
 };
 use super::turn;
 
@@ -262,4 +263,67 @@ fn existing_index_uses_normalized_keys() {
     assert_eq!(index.facts[0].key, "go 1.26.1 사용");
     assert_eq!(index.decisions[0].key, "patch generator|structured outputs");
     assert_eq!(index.open_items[0].key, "assistant|smoke test 추가");
+}
+
+static EMPTY_STATE: CanonicalState = CanonicalState {
+    schema_version: 0,
+    session_goal: None,
+    facts: Vec::new(),
+    constraints: Vec::new(),
+    decisions: Vec::new(),
+    open_items: Vec::new(),
+    artifacts: Vec::new(),
+};
+
+fn batch<'a>(prefix: &'a [Turn], patch: &'a Patch, meta: &'a StateMeta) -> CompactedBatch<'a> {
+    CompactedBatch {
+        sid: "sid",
+        state_meta: meta,
+        prefix,
+        replay: 42,
+        patch,
+        next_state: &EMPTY_STATE,
+        ttl_seconds: 120,
+    }
+}
+
+fn expected_params(prefix: &[Turn], summary: &Patch) -> CommitParams {
+    let (new_state_json, state_hash) = encode_state(&EMPTY_STATE).unwrap();
+    CommitParams {
+        sid: "sid".to_owned(),
+        new_state_json,
+        state_hash,
+        next_summary_version: 5,
+        next_segment_seq: 10,
+        batch_turns: 6,
+        batch_exchanges: 3,
+        compacted_replay_tokens: 42,
+        expected_first_raw_json: encode(&prefix[0]).unwrap(),
+        expected_last_raw_json: encode(&prefix[5]).unwrap(),
+        from_turn_id: 3,
+        to_turn_id: 8,
+        from_exchange_id: 2,
+        to_exchange_id: 5,
+        patch_json: encode(summary).unwrap(),
+        segment_summary: "seg".to_owned(),
+        ttl_seconds: 120,
+        segments_max_len: SEGMENTS_MAX_LEN,
+    }
+}
+
+#[test]
+fn commit_params_count_consecutive_exchange_groups_and_carry_the_batch() {
+    let prefix = [(3, 2), (4, 2), (5, 3), (6, 3), (7, 5), (8, 5)]
+        .map(|(id, exchange)| turn(id, exchange, 1));
+    let summary =
+        patch(&json!({"patch_schema_version": 1, "merge_version": 1, "segment_summary": "seg"}));
+    let meta = StateMeta {
+        summary_version: 4,
+        segment_seq: 9,
+        ..StateMeta::default()
+    };
+    let params = CommitParams::compacted(&batch(&prefix, &summary, &meta));
+    assert_eq!(params, Ok(expected_params(&prefix, &summary)));
+    let empty = CommitParams::compacted(&batch(&[], &summary, &meta));
+    assert_eq!(empty, Err(ContextError::RecentTooShort));
 }

@@ -2,23 +2,25 @@ use std::time::{Duration, Instant};
 
 use super::super::memtypes::{CanonicalState, Patch};
 use super::super::{
-    MAX_PATCH_JSON_DEPTH, MAX_PATCH_OUTPUT_BYTES, PatchDecodeError, PrunePolicy, decode,
-    decode_patch, estimate_tokens, merge_patch, normalize_key, prune_state, render_brief,
-    validate_patch,
+    MAX_PATCH_ITEMS_PER_SECTION, MAX_PATCH_JSON_DEPTH, MAX_PATCH_OUTPUT_BYTES, PatchDecodeError,
+    PrunePolicy, decode, decode_patch, estimate_tokens, merge_patch, normalize_key, prune_state,
+    render_brief, validate_patch,
 };
-use super::turn;
+use super::{StubGenerator, turn};
+use crate::session::memoryv2::{PATCH_DEVELOPER_PROMPT, PatchGenerationError, PatchGenerator};
 
 const WORST_CASE_BUDGET: Duration = Duration::from_secs(5);
+const OUTPUT_SCAN_BUDGET: Duration = Duration::from_secs(15);
 
-fn bounded<T>(work: impl FnOnce() -> T) -> T {
+fn within<T>(budget: Duration, work: impl FnOnce() -> T) -> T {
     let started = Instant::now();
     let value = work();
-    assert!(
-        started.elapsed() < WORST_CASE_BUDGET,
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() < budget, "{:?}", started.elapsed());
     value
+}
+
+fn bounded<T>(work: impl FnOnce() -> T) -> T {
+    within(WORST_CASE_BUDGET, work)
 }
 
 #[test]
@@ -100,4 +102,46 @@ fn worst_case_merge_and_render_finish_within_budget() {
     let spaces = " \u{a0}\u{3000}x".repeat(250_000);
     assert_ne!(bounded(|| normalize_key(&spaces)), "");
     assert!(bounded(|| estimate_tokens(&spaces)) > 0);
+}
+
+fn near_misses_of_the_instructions(bytes: usize) -> String {
+    let chars: Vec<char> = PATCH_DEVELOPER_PROMPT.chars().collect();
+    let mut unit = String::new();
+    for start in (0..chars.len().saturating_sub(24)).step_by(9).cycle() {
+        if unit.len() >= bytes {
+            break;
+        }
+        let mut piece = chars[start..start + 24].to_vec();
+        piece[12] = if piece[12] == 'x' { 'y' } else { 'x' };
+        unit.extend(piece);
+        unit.push(' ');
+    }
+    unit
+}
+
+fn instruction_echo_patch() -> String {
+    let fact_bytes = MAX_PATCH_OUTPUT_BYTES / MAX_PATCH_ITEMS_PER_SECTION * 9 / 10;
+    let text = serde_json::to_string(&near_misses_of_the_instructions(fact_bytes)).unwrap();
+    let fact = format!(
+        r#"{{"text":{text},"status":"active","priority":"normal","evidence_turn_ids":[1]}}"#
+    );
+    let facts = vec![fact; MAX_PATCH_ITEMS_PER_SECTION].join(",");
+    format!(r#"{{"patch_schema_version":1,"merge_version":1,"upsert_facts":[{facts}]}}"#)
+}
+
+#[test]
+fn worst_case_patch_output_parse_finishes_within_budget() {
+    let generator = PatchGenerator::new(
+        std::sync::Arc::new(StubGenerator::default()),
+        "m".to_owned(),
+        Duration::from_secs(1),
+    )
+    .unwrap();
+    let output = instruction_echo_patch();
+    assert!(output.len() > MAX_PATCH_OUTPUT_BYTES - (128 << 10));
+    assert!(output.len() <= MAX_PATCH_OUTPUT_BYTES);
+    assert!(matches!(
+        within(OUTPUT_SCAN_BUDGET, || generator.parse(&output)),
+        Err(PatchGenerationError::Restricted)
+    ));
 }

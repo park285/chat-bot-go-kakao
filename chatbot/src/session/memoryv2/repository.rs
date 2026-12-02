@@ -17,7 +17,7 @@ use super::memtypes::{RecentMeta, RequestUsage, Snapshot};
 use crate::storage::statedb::{StateDb, Tx};
 
 pub use catalog::{CATALOG_SESSIONS_PER_OWNER, CatalogTouch, touch_session_catalog};
-pub use commit::CommitParams;
+pub use commit::{CommitParams, CompactedBatch, SEGMENTS_MAX_LEN};
 pub use error::ContextError;
 
 pub const DEFAULT_RECENT_EMERGENCY_CEILING: i64 = 400;

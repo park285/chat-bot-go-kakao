@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use tokio::time::Instant;
 
-use super::codec::{PatchDecodeError, decode_patch, encode};
+use super::codec::{MAX_PATCH_OUTPUT_BYTES, PatchDecodeError, decode_patch, encode};
 use super::memtypes::{CanonicalState, ExistingIndex, Patch, Turn};
 use crate::ai::{
     CompletionRequest, GenerationError, Generator, Message, REASONING_EFFORT_LOWEST,
@@ -156,6 +156,11 @@ impl PatchGenerator {
     }
 
     pub fn parse(&self, text: &str) -> Result<Patch, PatchGenerationError> {
+        if text.len() > MAX_PATCH_OUTPUT_BYTES {
+            return Err(PatchGenerationError::Decode(PatchDecodeError::TooLarge {
+                bytes: text.len(),
+            }));
+        }
         self.protection
             .validate(text)
             .map_err(|_| PatchGenerationError::Restricted)?;

@@ -36,8 +36,9 @@ pub use rank::{
     STATUS_ACTIVE, STATUS_ARCHIVED, STATUS_RESOLVED, STATUS_SUPERSEDED,
 };
 pub use repository::{
-    AppendParams, CATALOG_SESSIONS_PER_OWNER, CatalogTouch, CommitParams, ContextError,
-    DEFAULT_RECENT_EMERGENCY_CEILING, Repository, prune_expired, touch_session_catalog,
+    AppendParams, CATALOG_SESSIONS_PER_OWNER, CatalogTouch, CommitParams, CompactedBatch,
+    ContextError, DEFAULT_RECENT_EMERGENCY_CEILING, Repository, SEGMENTS_MAX_LEN, prune_expired,
+    touch_session_catalog,
 };
 pub use validate::{
     MAX_PATCH_ITEMS_PER_SECTION, MAX_PATCH_SUMMARY_BYTES, MAX_PATCH_TEXT_BYTES, PatchError,

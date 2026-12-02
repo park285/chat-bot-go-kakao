@@ -6,9 +6,9 @@ use tokio::time::Instant;
 
 use super::super::memtypes::{CanonicalState, Role as TurnRole, Turn};
 use super::super::{
-    PATCH_DEVELOPER_PROMPT, PATCH_OPERATION, PATCH_RESPONSE_FORMAT, PATCH_SCHEMA_JSON,
-    PATCH_SYSTEM_PROMPT, PatchGenerationError, PatchGenerator, PatchInput, build_existing_index,
-    decode,
+    MAX_PATCH_OUTPUT_BYTES, PATCH_DEVELOPER_PROMPT, PATCH_OPERATION, PATCH_RESPONSE_FORMAT,
+    PATCH_SCHEMA_JSON, PATCH_SYSTEM_PROMPT, PatchDecodeError, PatchGenerationError, PatchGenerator,
+    PatchInput, build_existing_index, decode,
 };
 use super::{StubGenerator, turn};
 use crate::ai::{REASONING_EFFORT_LOWEST, Role};
@@ -116,5 +116,17 @@ async fn protected_instruction_output_is_rejected() {
     assert!(matches!(
         generator.parse(&reply),
         Err(PatchGenerationError::Restricted)
+    ));
+}
+
+#[test]
+fn oversized_output_is_refused_before_any_scan() {
+    let generator = generator(&Arc::new(StubGenerator::replying("")));
+    let padding = " ".repeat(MAX_PATCH_OUTPUT_BYTES);
+    let oversized = format!("{PATCH_DEVELOPER_PROMPT}{padding}");
+    let refused = generator.parse(&oversized);
+    assert!(matches!(
+        refused,
+        Err(PatchGenerationError::Decode(PatchDecodeError::TooLarge { bytes })) if bytes == oversized.len()
     ));
 }

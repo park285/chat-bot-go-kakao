@@ -4,6 +4,7 @@ mod id;
 pub mod memoryv2;
 mod metadata;
 mod queries;
+mod store;
 mod thread_binding;
 mod turn_messages;
 
@@ -21,6 +22,10 @@ pub use id::{SessionIdError, new_session_id, validate_session_id};
 pub use metadata::{
     MetadataRepo, SessionMetadata, TurnApplication, TurnCountApplyResult,
     prune_turn_applications_before,
+};
+pub use store::{
+    COMPACTION_WORKER, CloseError, CompactError, CompactionSettings, ConfigError, Exchange,
+    MemoryOptions, PreGeneration, Store, StoreError,
 };
 pub use thread_binding::{
     THREAD_BINDINGS_PER_OWNER, ThreadBinding, ThreadResolution, ThreadResolutionSource,

@@ -1,6 +1,10 @@
 mod catalog;
+mod compaction;
+mod fakes;
 mod ids;
 mod metadata;
+mod runtime;
+mod store;
 mod threads;
 
 use std::sync::{Arc, mpsc};
