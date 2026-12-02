@@ -322,6 +322,13 @@ fn captured(request: &Captured) -> Value {
     json!({"method": method, "path": path, "headers": headers, "body": body})
 }
 
+const SINGLE_ATTEMPT: Policy = Policy {
+    max_attempts: NonZeroU32::MIN,
+    header_timeout: Duration::from_secs(30),
+    hedge_after: None,
+    observer: None,
+};
+
 async fn replay(case: &Value) -> Value {
     let server = Server::start(vec![reply(&case["response"]), reply(&case["response"])]).await;
     let observed = Arc::new(Observed::default());
@@ -340,11 +347,7 @@ async fn replay(case: &Value) -> Value {
         api_key: "fixture-key",
         model: &model,
         reasoning_effort: &effort,
-        policy: Policy {
-            max_attempts: NonZeroU32::MIN,
-            header_timeout: Duration::from_secs(30),
-            hedge_after: None,
-        },
+        policy: SINGLE_ATTEMPT,
         breaker: None,
     };
     let http = transport::client(Duration::from_secs(5), Duration::from_secs(90), 4).expect("http");

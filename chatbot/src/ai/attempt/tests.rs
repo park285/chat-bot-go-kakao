@@ -10,7 +10,9 @@ use http::HeaderMap;
 use http::header::{HeaderValue, RETRY_AFTER};
 use tokio::time::{Instant, sleep};
 
-use super::{Abandonment, Failed, Label, Policy, Probe, retry_after, run};
+use super::{
+    Abandonment, Attempt, Ended, Failed, Label, Observer, Policy, Probe, retry_after, run,
+};
 use crate::ai::{StatusError, TransportError};
 use crate::platform::analytics::{Outcome, Provider};
 
@@ -24,6 +26,7 @@ fn policy(max_attempts: u32, hedge_after: Option<u64>) -> Policy {
         max_attempts: NonZeroU32::new(max_attempts).unwrap(),
         header_timeout: Duration::from_secs(30),
         hedge_after: hedge_after.map(Duration::from_secs),
+        observer: None,
     }
 }
 
@@ -307,6 +310,72 @@ async fn timed_out_attempts_are_failures_and_hedge_losers_are_canceled() {
             (Outcome::Canceled, false),
             (Outcome::Failed, true),
             (Outcome::Failed, false)
+        ]
+    );
+}
+
+type Report = (Ended, bool, Option<u16>, Option<Duration>, Duration);
+
+fn report(ended: Ended, hedge: bool, first_event: Option<u64>, total: u64) -> Report {
+    (
+        ended,
+        hedge,
+        Some(200),
+        first_event.map(Duration::from_secs),
+        Duration::from_secs(total),
+    )
+}
+
+#[derive(Default)]
+struct Recorded(Mutex<Vec<Report>>);
+
+impl Observer for Recorded {
+    fn observe(&self, attempt: &Attempt) {
+        self.0.lock().unwrap().push((
+            attempt.ended,
+            attempt.hedge,
+            attempt.status,
+            attempt.first_event,
+            attempt.total,
+        ));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_attempt_is_reported_to_the_observer() {
+    let recorded: &'static Recorded = Box::leak(Box::default());
+    let (calls, drops) = (AtomicU32::new(0), AtomicU32::new(0));
+    let drops = &drops;
+    let hedged = run(
+        policy(3, Some(20)).observed_by(recorded),
+        deadline(180),
+        LABEL,
+        |probe| {
+            let number = next(&calls);
+            async move {
+                match number {
+                    1 => stall(probe, true, drops).await,
+                    _ => respond(probe, number, 3, 4).await,
+                }
+            }
+        },
+    )
+    .await;
+    assert_eq!(hedged.unwrap(), 2);
+    let late = run(
+        policy(1, None).observed_by(recorded),
+        deadline(10),
+        LABEL,
+        |probe| stall(probe, true, drops),
+    )
+    .await;
+    assert!(matches!(late, Err(Failed::Deadline)));
+    assert_eq!(
+        *recorded.0.lock().unwrap(),
+        [
+            report(Ended::Canceled, false, None, 23),
+            report(Ended::Succeeded, true, Some(3), 4),
+            report(Ended::Deadline, false, None, 10),
         ]
     );
 }

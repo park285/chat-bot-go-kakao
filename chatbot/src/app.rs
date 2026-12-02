@@ -30,7 +30,6 @@ use crate::storage::statedb::StateDb;
 use crate::storage::webhook_inbox::RecoveryReconciler;
 
 pub use close::CloseError;
-pub use metrics::{WebhookMetrics, format_float};
 pub use readiness::{Dependency, DependencyFuture, ProbeError};
 pub use settings::{Metrics as MetricsSettings, Settings};
 

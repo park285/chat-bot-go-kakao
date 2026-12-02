@@ -302,6 +302,7 @@ pub fn policy(max_attempts: u32, hedge_after: Option<Duration>) -> Policy {
         max_attempts: NonZeroU32::new(max_attempts).expect("positive attempts"),
         header_timeout: Duration::from_secs(5),
         hedge_after,
+        observer: None,
     }
 }
 

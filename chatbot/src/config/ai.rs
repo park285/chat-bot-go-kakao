@@ -327,6 +327,7 @@ impl Ai {
             max_attempts,
             header_timeout: self.response_header_timeout,
             hedge_after: (!self.hedge_after.is_zero()).then_some(self.hedge_after),
+            observer: None,
         })
     }
 }

@@ -30,11 +30,11 @@ use self::labels::{
     GuardEvaluation, ThreadBindingCode,
 };
 use self::llmmetrics::{FailureReason, InputTokenPreflight};
-use crate::ai::TokenUsage;
+use crate::ai::{TokenUsage, attempt};
 use crate::bot::mentioninbox::SendResult;
 use crate::inbox::Diagnostics;
 
-pub use self::attempts::{LlmAttempt, MAX_OPERATION_BYTES, MAX_OPERATIONS, bounded_operation};
+pub use self::attempts::{MAX_OPERATION_BYTES, MAX_OPERATIONS, bounded_operation};
 pub use self::counters::{DrawCounters, DrawOutcome, Event};
 pub use self::text::format_float;
 pub use self::valkeyinfo::{
@@ -157,10 +157,6 @@ impl Metrics {
         self.llm.preflight(preflight);
     }
 
-    pub fn observe_llm_attempt(&self, attempt: &LlmAttempt) {
-        self.attempts.observe(attempt);
-    }
-
     pub fn observe_valkey_info(
         &self,
         info: &str,
@@ -191,14 +187,19 @@ impl Metrics {
         }
         self.valkey.write(&mut out, scrape.at);
         let mut bytes = out.into_bytes();
-        if let Some(registry) = scrape.workers
-            && let Err(error) = write_prometheus(&mut bytes, &registry.metrics(scrape.at.wall))
-        {
-            tracing::warn!(error = %error, "stack_worker_metrics_write_failed");
+        if let Some(registry) = scrape.workers {
+            write_prometheus(&mut bytes, &registry.metrics(scrape.at.wall))
+                .expect("writing to a Vec cannot fail");
         }
         let mut process = String::new();
         process::write(&mut process);
         bytes.extend_from_slice(process.as_bytes());
         bytes
+    }
+}
+
+impl attempt::Observer for Metrics {
+    fn observe(&self, attempt: &attempt::Attempt) {
+        self.attempts.observe(attempt);
     }
 }

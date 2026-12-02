@@ -5,18 +5,16 @@ use iris_client::webhook::{Metrics as _, SignatureVersionDiagnostics};
 
 use super::{assert_lines, render};
 use crate::ai::TokenUsage;
-use crate::ai::attempt::Label;
+use crate::ai::attempt::{Attempt, Ended, Label, Observer as _};
 use crate::bot::mentioninbox::{AdmissionMetrics, PolicyPhase, PolicyScope};
 use crate::inbox::{Diagnostics, TransitionLabel};
 use crate::platform::analytics::Provider;
 use crate::platform::observability::family::{Key, canonical_key};
 use crate::platform::observability::labels::{
-    ArtifactFormat, ArtifactStatus, AttemptOutcome, CacheHit, GuardDecision, GuardSource,
+    ArtifactFormat, ArtifactStatus, CacheHit, GuardDecision, GuardSource,
 };
 use crate::platform::observability::text;
-use crate::platform::observability::{
-    LlmAttempt, Metrics, Moment, Scrape, WebhookObserver, format_float,
-};
+use crate::platform::observability::{Metrics, Moment, Scrape, WebhookObserver, format_float};
 use crate::storage::webhook_inbox::DeadReason;
 
 const INFO: &str = "# Memory\r\nused_memory:1\r\nused_memory_rss:2\r\nmaxmemory:3\r\nmaxmemory_policy:noeviction\r\n# Stats\r\nevicted_keys:4\r\n# Persistence\r\naof_enabled:0\r\n# Errorstats\r\nerrorstat_OOM:count=5\r\n";
@@ -29,12 +27,13 @@ fn busy() -> std::sync::Arc<Metrics> {
     metrics.observe_llm_generation(Duration::from_secs(1), &TokenUsage::default());
     metrics.observe_mention_inbox_policy_block(PolicyPhase::Delivery, PolicyScope::Room, 1);
     metrics.observe_artifact_delivery(ArtifactFormat::Csv, ArtifactStatus::Conflict);
-    metrics.observe_llm_attempt(&LlmAttempt {
+    metrics.observe(&Attempt {
         label: Label {
             provider: Provider::Vertex,
             operation: "answer",
         },
-        outcome: AttemptOutcome::Succeeded,
+        number: 1,
+        ended: Ended::Succeeded,
         hedge: false,
         status: Some(200),
         headers: Some(Duration::from_millis(80)),
@@ -227,12 +226,13 @@ fn maximal_cardinality_is_fixed_by_closed_labels() {
         }
         for operation in 0..64 {
             let name: &'static str = Box::leak(format!("op_{operation}").into_boxed_str());
-            metrics.observe_llm_attempt(&LlmAttempt {
+            metrics.observe(&Attempt {
                 label: Label {
                     provider: Provider::OpenAi,
                     operation: name,
                 },
-                outcome: AttemptOutcome::Failed,
+                number: 1,
+                ended: Ended::Failed,
                 hedge: true,
                 status: None,
                 headers: None,

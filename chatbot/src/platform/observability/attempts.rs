@@ -1,12 +1,11 @@
 use std::array;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{PoisonError, RwLock};
-use std::time::Duration;
 
 use super::family::{self, Histogram};
 use super::labels::AttemptOutcome;
 use super::text::{self, Family};
-use crate::ai::attempt::Label;
+use crate::ai::attempt::{Attempt, Ended};
 use crate::platform::analytics::Provider;
 
 pub const MAX_OPERATIONS: usize = 16;
@@ -42,15 +41,13 @@ const FIRST_EVENT: Family = Family::histogram(
     "Latency from LLM provider attempt start until its first streamed event, by bounded provider and operation.",
 );
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LlmAttempt {
-    pub label: Label,
-    pub outcome: AttemptOutcome,
-    pub hedge: bool,
-    pub status: Option<u16>,
-    pub headers: Option<Duration>,
-    pub first_event: Option<Duration>,
-    pub total: Duration,
+const fn outcome_of(ended: Ended) -> AttemptOutcome {
+    match ended {
+        Ended::Succeeded => AttemptOutcome::Succeeded,
+        Ended::Failed | Ended::Deadline => AttemptOutcome::Failed,
+        Ended::HeaderTimeout => AttemptOutcome::HeaderTimeout,
+        Ended::Canceled => AttemptOutcome::Canceled,
+    }
 }
 
 const fn provider_index(provider: Provider) -> usize {
@@ -101,9 +98,9 @@ impl Operation {
         }
     }
 
-    fn record(&self, attempt: &LlmAttempt) {
+    fn record(&self, attempt: &Attempt) {
         let provider = provider_index(attempt.label.provider);
-        self.attempts[cell(provider, attempt.outcome, attempt.hedge)]
+        self.attempts[cell(provider, outcome_of(attempt.ended), attempt.hedge)]
             .fetch_add(1, Ordering::Relaxed);
         if let Some(first_event) = attempt.first_event {
             self.first_event[provider].observe(first_event.as_secs_f64());
@@ -119,7 +116,7 @@ pub(super) struct Attempts {
 }
 
 impl Attempts {
-    pub fn observe(&self, attempt: &LlmAttempt) {
+    pub fn observe(&self, attempt: &Attempt) {
         let name = attempt.label.operation;
         {
             let operations = self
@@ -152,7 +149,7 @@ impl Attempts {
         }
     }
 
-    fn drop_attempt(&self, attempt: &LlmAttempt) {
+    fn drop_attempt(&self, attempt: &Attempt) {
         self.dropped.fetch_add(1, Ordering::Relaxed);
         if attempt.first_event.is_some() {
             self.dropped_first_events.fetch_add(1, Ordering::Relaxed);

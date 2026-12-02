@@ -3,11 +3,12 @@ use std::time::{Duration, SystemTime};
 
 use http::header::{AUTHORIZATION, CONTENT_TYPE};
 use http::{HeaderMap, HeaderValue, StatusCode};
-use iris_client::webhook::{Metrics, SignatureVersionDiagnostics};
+use iris_client::webhook::{Metrics as _, SignatureVersionDiagnostics};
 
 use super::super::auth::BearerToken;
-use super::super::metrics::{Exposition, Observer, WebhookMetrics, format_float};
+use super::super::metrics::Exposition;
 use crate::inbox::{Diagnostics, TransitionLabel};
+use crate::platform::observability::{Metrics, WebhookObserver, format_float};
 use crate::storage::webhook_inbox::DeadReason;
 
 #[test]
@@ -103,8 +104,8 @@ chat_bot_worker_inbox_oldest_retry_age_seconds 1.5
 chat_bot_worker_inbox_oldest_dead_age_seconds 1.2096e+06
 ";
 
-fn exposition(inbox: Option<Diagnostics>) -> (Arc<WebhookMetrics>, Exposition) {
-    let metrics = Arc::new(WebhookMetrics::default());
+fn exposition(inbox: Option<Diagnostics>) -> (Arc<Metrics>, Exposition) {
+    let metrics = Arc::new(Metrics::default());
     let exposition = Exposition {
         webhook: Arc::clone(&metrics),
         signatures: Box::new(|| SignatureVersionDiagnostics {
@@ -127,7 +128,12 @@ fn inbox_diagnostics_render_in_go_order() {
     let start = text
         .find("# HELP chat_bot_worker_inbox_transitions_total")
         .expect("inbox families");
-    assert!(text[start..].starts_with(INBOX_TEXT), "{text}");
+    let end = start + INBOX_TEXT.len();
+    assert_eq!(&text[start..end], INBOX_TEXT);
+    assert!(
+        text[end..].starts_with("# HELP chat_bot_valkey_observation_success "),
+        "{text}"
+    );
 }
 
 #[test]
@@ -165,7 +171,7 @@ chat_bot_webhook_handler_duration_seconds_count 6
 #[test]
 fn webhook_histograms_accumulate_like_go() {
     let (metrics, exposition) = exposition(None);
-    let observer = Observer(metrics);
+    let observer = WebhookObserver(metrics);
     observer.observe_request();
     observer.observe_accepted();
     for elapsed in [

@@ -9,11 +9,7 @@ use workercontract::Registry;
 use super::auth::BearerToken;
 use super::response;
 use crate::inbox::Diagnostics;
-use crate::platform::observability::{Moment, Scrape};
-
-pub use crate::platform::observability::Metrics as WebhookMetrics;
-pub(super) use crate::platform::observability::WebhookObserver as Observer;
-pub use crate::platform::observability::format_float;
+use crate::platform::observability::{Metrics, Moment, Scrape};
 
 pub(super) type SignatureSource = Box<dyn Fn() -> SignatureVersionDiagnostics + Send + Sync>;
 pub(super) type InboxSource = Box<dyn Fn() -> Diagnostics + Send + Sync>;
@@ -21,7 +17,7 @@ pub(super) type InboxSource = Box<dyn Fn() -> Diagnostics + Send + Sync>;
 const UNAVAILABLE: &str = r#"{"errorCode":"worker_registry_unavailable"}"#;
 
 pub(super) struct Exposition {
-    pub webhook: Arc<WebhookMetrics>,
+    pub webhook: Arc<Metrics>,
     pub signatures: SignatureSource,
     pub inbox: Option<InboxSource>,
     pub registry: Option<Arc<Registry>>,

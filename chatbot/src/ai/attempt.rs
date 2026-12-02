@@ -27,14 +27,51 @@ const LIVE: u8 = 0;
 const CUT_AT_HEADERS: u8 = 1;
 const CUT_AT_DEADLINE: u8 = 2;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub struct Policy {
     pub max_attempts: NonZeroU32,
     pub header_timeout: Duration,
     pub hedge_after: Option<Duration>,
+    pub observer: Option<&'static dyn Observer>,
+}
+
+impl fmt::Debug for Policy {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Policy")
+            .field("max_attempts", &self.max_attempts)
+            .field("header_timeout", &self.header_timeout)
+            .field("hedge_after", &self.hedge_after)
+            .field("observed", &self.observer.is_some())
+            .finish()
+    }
+}
+
+pub trait Observer: Send + Sync {
+    fn observe(&self, attempt: &Attempt);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Attempt {
+    pub label: Label,
+    pub number: u32,
+    pub hedge: bool,
+    pub ended: Ended,
+    pub status: Option<u16>,
+    pub headers: Option<Duration>,
+    pub first_event: Option<Duration>,
+    pub total: Duration,
 }
 
 impl Policy {
+    #[must_use]
+    pub const fn observed_by(self, observer: &'static dyn Observer) -> Self {
+        Self {
+            observer: Some(observer),
+            ..self
+        }
+    }
+
     #[must_use]
     pub const fn without_hedge(self) -> Self {
         Self {
@@ -189,7 +226,7 @@ where
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Ended {
+pub enum Ended {
     Succeeded,
     Failed,
     HeaderTimeout,
@@ -233,6 +270,7 @@ struct Running<Fut> {
     cutoff: Arc<AtomicU8>,
     probe_dropped: bool,
     ended: Ended,
+    observer: Option<&'static dyn Observer>,
 }
 
 impl<T, E, Fut: Future<Output = Result<T, E>>> Running<Fut> {
@@ -261,45 +299,68 @@ impl<Fut> Running<Fut> {
 impl<Fut> Drop for Running<Fut> {
     fn drop(&mut self) {
         let cutoff = self.ended.cutoff();
-        let timed_out = cutoff != LIVE;
-        if timed_out {
+        if cutoff != LIVE {
             self.cutoff.store(cutoff, Ordering::Release);
         }
-        let progress = *self.progress.borrow();
-        let since = |at: Instant| millis(at.saturating_duration_since(self.started));
-        let status = progress.headers.map(|(_, status)| status);
-        let headers_ms = progress.headers.map(|(at, _)| since(at));
-        let first_event_ms = progress.first_event.map(since);
-        let elapsed_ms = millis(self.started.elapsed());
-        let outcome = self.ended.as_str();
-        let (provider, operation) = (self.label.provider.as_str(), self.label.operation);
-        if timed_out || self.ended == Ended::Failed {
-            tracing::warn!(
-                provider,
-                operation,
-                attempt = self.number,
-                hedge = self.hedge,
-                outcome,
-                status,
-                headers_ms,
-                first_event_ms,
-                elapsed_ms,
-                "llm_attempt"
-            );
-        } else {
-            tracing::info!(
-                provider,
-                operation,
-                attempt = self.number,
-                hedge = self.hedge,
-                outcome,
-                status,
-                headers_ms,
-                first_event_ms,
-                elapsed_ms,
-                "llm_attempt"
-            );
+        let attempt = self.report();
+        log(&attempt);
+        if let Some(observer) = self.observer {
+            observer.observe(&attempt);
         }
+    }
+}
+
+impl<Fut> Running<Fut> {
+    fn report(&self) -> Attempt {
+        let progress = *self.progress.borrow();
+        let since = |at: Instant| at.saturating_duration_since(self.started);
+        Attempt {
+            label: self.label,
+            number: self.number,
+            hedge: self.hedge,
+            ended: self.ended,
+            status: progress.headers.map(|(_, status)| status),
+            headers: progress.headers.map(|(at, _)| since(at)),
+            first_event: progress.first_event.map(since),
+            total: self.started.elapsed(),
+        }
+    }
+}
+
+fn log(attempt: &Attempt) {
+    let provider = attempt.label.provider.as_str();
+    let operation = attempt.label.operation;
+    let outcome = attempt.ended.as_str();
+    let headers_ms = attempt.headers.map(millis);
+    let first_event_ms = attempt.first_event.map(millis);
+    let elapsed_ms = millis(attempt.total);
+    let (number, hedge, status) = (attempt.number, attempt.hedge, attempt.status);
+    if attempt.ended.cutoff() != LIVE || attempt.ended == Ended::Failed {
+        tracing::warn!(
+            provider,
+            operation,
+            attempt = number,
+            hedge,
+            outcome,
+            status,
+            headers_ms,
+            first_event_ms,
+            elapsed_ms,
+            "llm_attempt"
+        );
+    } else {
+        tracing::info!(
+            provider,
+            operation,
+            attempt = number,
+            hedge,
+            outcome,
+            status,
+            headers_ms,
+            first_event_ms,
+            elapsed_ms,
+            "llm_attempt"
+        );
     }
 }
 
@@ -411,6 +472,7 @@ where
             cutoff,
             probe_dropped: false,
             ended: Ended::Canceled,
+            observer: self.policy.observer,
         };
         if let Some(free) = self.slots.iter_mut().find(|slot| slot.is_none()) {
             *free = Some(running);

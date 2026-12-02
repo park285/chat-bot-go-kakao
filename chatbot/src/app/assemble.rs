@@ -12,7 +12,7 @@ use super::close::{Budgets, Plan, Step};
 use super::ingress::{self, Ingress, WebhookHandler};
 use super::listener::Diagnostics;
 use super::loops::{self, EXPIRY_INTERVAL};
-use super::metrics::{Exposition, WebhookMetrics};
+use super::metrics::Exposition;
 use super::readiness::{self, Checks, Dependency, Readiness};
 use super::routes::Table;
 use super::serve::Servers;
@@ -21,6 +21,7 @@ use crate::admin::audit::AuditLog;
 use crate::bot::parse::ordering_partition_key;
 use crate::inbox::{self, Dispatcher, Inbox};
 use crate::platform::analytics::{self, PRUNE_INTERVAL, Recorder};
+use crate::platform::observability::Metrics;
 use crate::storage::statedb::StateDb;
 use crate::storage::webhook_inbox::{InboxPolicy, ReplayStore, Repository};
 
@@ -112,7 +113,7 @@ fn assemble<D>(
         valkey,
         ..
     } = parts;
-    let metrics = Arc::new(WebhookMetrics::default());
+    let metrics = Arc::new(Metrics::default());
     let replay = ReplayStore::new(Arc::clone(&db));
     let handler = ingress::webhook_handler(inbox.clone(), replay, &settings, &metrics)
         .map_err(|error| format!("create iris webhook handler: {error}"))?;
@@ -208,7 +209,7 @@ fn seal(mut registry: RegistryBuilder, inbox: &Inbox) -> Result<Registry, String
 }
 
 fn exposition(
-    metrics: Arc<WebhookMetrics>,
+    metrics: Arc<Metrics>,
     handler: &Arc<WebhookHandler>,
     inbox: &Inbox,
     registry: Arc<Registry>,

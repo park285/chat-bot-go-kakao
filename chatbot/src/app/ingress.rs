@@ -10,12 +10,13 @@ use iris_h3::{DEFAULT_RELOAD_INTERVAL, Kind, RequestBody, Server, ServerOptions}
 use tokio_util::bytes::Bytes;
 
 use super::auth::BearerToken;
-use super::metrics::{Exposition, Observer, WebhookMetrics};
+use super::metrics::Exposition;
 use super::readiness::{self, Readiness};
 use super::routes::{Route, Table, Target};
 use super::settings::Settings;
 use super::{address, response};
 use crate::inbox::Inbox;
+use crate::platform::observability::{Metrics, WebhookObserver};
 use crate::storage::webhook_inbox::ReplayStore;
 
 pub(super) type WebhookHandler = Handler<Inbox, ReplayStore>;
@@ -26,11 +27,11 @@ pub(super) fn webhook_handler(
     inbox: Inbox,
     replay: ReplayStore,
     settings: &Settings,
-    metrics: &Arc<WebhookMetrics>,
+    metrics: &Arc<Metrics>,
 ) -> Result<WebhookHandler, iris_client::Error> {
     Handler::builder(inbox, replay)
         .token(settings.webhook_token.trim())
-        .metrics(Observer(Arc::clone(metrics)))
+        .metrics(WebhookObserver(Arc::clone(metrics)))
         .nonce_timeout(settings.inbox.dedup_timeout)
         .max_body_bytes(usize::try_from(settings.inbox.max_body_bytes).unwrap_or(usize::MAX))
         .admit_timeout(settings.inbox.admit_timeout)

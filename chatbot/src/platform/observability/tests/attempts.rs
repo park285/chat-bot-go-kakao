@@ -1,20 +1,20 @@
 use std::time::Duration;
 
 use super::{assert_lines, render};
-use crate::ai::attempt::Label;
+use crate::ai::attempt::{Attempt, Ended, Label, Observer as _};
 use crate::platform::analytics::Provider;
-use crate::platform::observability::labels::AttemptOutcome;
 use crate::platform::observability::{
-    LlmAttempt, MAX_OPERATION_BYTES, MAX_OPERATIONS, Metrics, bounded_operation,
+    MAX_OPERATION_BYTES, MAX_OPERATIONS, Metrics, bounded_operation,
 };
 
-fn attempt(operation: &'static str, outcome: AttemptOutcome, hedge: bool) -> LlmAttempt {
-    LlmAttempt {
+fn attempt(operation: &'static str, ended: Ended, hedge: bool) -> Attempt {
+    Attempt {
         label: Label {
             provider: Provider::Anthropic,
             operation,
         },
-        outcome,
+        number: 1,
+        ended,
         hedge,
         status: Some(529),
         headers: Some(Duration::from_millis(900)),
@@ -26,13 +26,13 @@ fn attempt(operation: &'static str, outcome: AttemptOutcome, hedge: bool) -> Llm
 #[test]
 fn attempts_count_by_provider_operation_outcome_and_hedge() {
     let metrics = Metrics::default();
-    metrics.observe_llm_attempt(&attempt("answer", AttemptOutcome::HeaderTimeout, true));
-    metrics.observe_llm_attempt(&attempt("answer", AttemptOutcome::HeaderTimeout, true));
-    metrics.observe_llm_attempt(&LlmAttempt {
+    metrics.observe(&attempt("answer", Ended::HeaderTimeout, true));
+    metrics.observe(&attempt("answer", Ended::HeaderTimeout, true));
+    metrics.observe(&Attempt {
         first_event: Some(Duration::from_millis(250)),
-        ..attempt("answer", AttemptOutcome::Succeeded, false)
+        ..attempt("answer", Ended::Succeeded, false)
     });
-    metrics.observe_llm_attempt(&attempt("guard_review", AttemptOutcome::Canceled, false));
+    metrics.observe(&attempt("guard_review", Ended::Canceled, false));
     let text = render(&metrics);
     assert_lines(
         &text,
@@ -60,18 +60,18 @@ fn unbounded_operations_and_overflow_are_counted_as_dropped() {
     let long: &'static str = Box::leak("a".repeat(MAX_OPERATION_BYTES + 1).into_boxed_str());
     for operation in ["", "Answer", "answer-v2", "ánswer", long] {
         assert!(!bounded_operation(operation), "{operation}");
-        metrics.observe_llm_attempt(&LlmAttempt {
+        metrics.observe(&Attempt {
             first_event: Some(Duration::from_secs(1)),
-            ..attempt(operation, AttemptOutcome::Failed, false)
+            ..attempt(operation, Ended::Failed, false)
         });
     }
     let names: Vec<&'static str> = (0..=MAX_OPERATIONS)
         .map(|index| &*Box::leak(format!("op_{index}").into_boxed_str()))
         .collect();
     for name in &names {
-        metrics.observe_llm_attempt(&attempt(name, AttemptOutcome::Failed, false));
+        metrics.observe(&attempt(name, Ended::Failed, false));
     }
-    metrics.observe_llm_attempt(&attempt(names[0], AttemptOutcome::Failed, false));
+    metrics.observe(&attempt(names[0], Ended::Failed, false));
     let text = render(&metrics);
     assert_lines(
         &text,

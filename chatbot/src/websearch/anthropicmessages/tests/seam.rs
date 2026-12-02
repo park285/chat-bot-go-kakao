@@ -87,6 +87,7 @@ async fn header_timeout_maps_to_a_timed_out_transport_error() {
         max_attempts: NonZeroU32::MIN,
         header_timeout: Duration::from_millis(100),
         hedge_after: None,
+        observer: None,
     };
     let error = Client::new(settings(&stub.url), http(), policy)
         .expect("client")
