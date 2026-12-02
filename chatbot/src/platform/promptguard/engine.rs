@@ -1,4 +1,5 @@
 use super::aggregate::AggregatePrefilter;
+use super::decoded::RegionWork;
 use super::evaluation::mark_incomplete;
 use super::matching::MatchContext;
 use super::policy::CompiledPolicy;
@@ -41,10 +42,14 @@ impl Engine {
     }
 
     pub fn evaluate(&self, input: &str) -> Evaluation {
+        self.evaluate_with_work(input).0
+    }
+
+    pub fn evaluate_with_work(&self, input: &str) -> (Evaluation, RegionWork) {
         let scan = Scan::new(self);
         let raw = scan.evaluate_text_segments(input);
-        if let Some(evaluation) = scan.evaluate_decoded_regions(input, raw.clone()) {
-            return evaluation;
+        if let Some(result) = scan.evaluate_decoded_regions(input, raw.clone()) {
+            return result;
         }
         let (decoded, status) = scan.decoded_segments_with_raw(input, &raw, None);
         let mut evaluation = if decoded.is_empty() {
@@ -53,6 +58,6 @@ impl Engine {
             scan.evaluate_segments_with_base(&raw, &decoded)
         };
         mark_incomplete(&mut evaluation, status);
-        evaluation
+        (evaluation, RegionWork::default())
     }
 }

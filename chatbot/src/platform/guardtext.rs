@@ -33,9 +33,11 @@ pub use normalize::{
     sanitize_utf8, strip_format_and_combining,
 };
 pub use regions::{
-    RegionContext, RegionStep, RuleDecodeRegion, RuleRegionDecoder, has_independent_rule_regions,
+    RegionContext, RegionExpansion, RegionStep, RuleDecodeRegion, RuleRegionDecoder,
+    has_independent_rule_regions, reading_needs_region_context, region_end_is_stable,
     rule_decode_inputs, rule_region_context,
 };
+pub use work::{SHARE_UNITS_PER_BYTE, Share, WorkUnits};
 pub fn is_letter(value: char) -> bool {
     unicode17::is_letter(value)
 }

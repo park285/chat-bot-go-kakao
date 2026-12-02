@@ -152,6 +152,15 @@ fn reading_words(text: &str) -> Rc<[String]> {
     words.into()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ProofStates(States);
+
+#[derive(Clone, Copy, Debug)]
+pub struct ProofStep {
+    states: States,
+    matched: States,
+}
+
 pub struct LiteralProof<'f> {
     filter: &'f DecodeLiteralFilter,
     states: States,
@@ -171,6 +180,29 @@ impl LiteralProof<'_> {
         }
         self.states = next;
         !self.may_contribute()
+    }
+
+    pub const fn states(&self) -> ProofStates {
+        ProofStates(self.states)
+    }
+
+    pub fn step(&mut self, readings: &[&str], words: &ProofWords) -> ProofStep {
+        let before = std::mem::replace(&mut self.matched, [0; WORDS]);
+        self.visit(readings, words);
+        let step = ProofStep {
+            states: self.states,
+            matched: self.matched,
+        };
+        self.matched = before;
+        self.apply(&step);
+        step
+    }
+
+    pub fn apply(&mut self, step: &ProofStep) {
+        self.states = step.states;
+        for (matched, added) in self.matched.iter_mut().zip(step.matched) {
+            *matched |= added;
+        }
     }
 
     fn group_matched(&self, group: &[usize]) -> bool {

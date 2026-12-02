@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use super::admission::contextual_admission_details;
 use super::base64::{decode_readable, is_base64_char, is_encoded_value_byte, is_readable_str};
@@ -12,7 +13,8 @@ use super::rules::{
     has_potential_rule_decode_surface, normalize_single_space_base64, short_rule_base64_spans,
 };
 use super::work::{
-    EVERY_READING, Matchers, RegionEvidence, RegionVisitor, Session, SpanContextSeen, Work,
+    EVERY_READING, Matchers, RegionEvidence, RegionVisitor, Session, Share, SpanContextSeen, Work,
+    WorkUnits,
 };
 use super::{gonorm, html};
 
@@ -23,11 +25,11 @@ pub struct RuleDecodeRegion {
     pub readings: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegionStep {
-    pub region: RuleDecodeRegion,
-    pub observed: Vec<String>,
-    pub status: DecodeStatus,
+    pub start: usize,
+    pub end: usize,
+    pub expansion: Rc<RegionExpansion>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,22 +39,34 @@ pub enum RegionContext {
     Unbounded,
 }
 
-#[derive(Clone, Default)]
-struct RegionExpansion {
-    readings: Vec<String>,
-    observed: Vec<String>,
-    status: DecodeStatus,
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct RegionExpansion {
+    pub readings: Vec<Rc<str>>,
+    pub observed: Vec<String>,
+    pub status: DecodeStatus,
 }
 
 #[derive(Default)]
 pub struct RuleRegionDecoder {
     work: Work,
-    regions: HashMap<String, RegionExpansion>,
+    regions: HashMap<String, Rc<RegionExpansion>>,
 }
 
 impl RuleRegionDecoder {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub const fn grant_share(&mut self, bytes: usize) -> Share {
+        self.work.grant(bytes)
+    }
+
+    pub const fn restore_share(&mut self, previous: Share) {
+        self.work.restore(previous);
+    }
+
+    pub const fn charged(&self) -> WorkUnits {
+        self.work.charged()
     }
 
     pub fn reserve_context(&mut self, bytes: usize) -> DecodeStatus {
@@ -75,12 +89,17 @@ impl RuleRegionDecoder {
         let mut status = DecodeStatus::default();
         let mut position = 0;
         while let Some(step) = self.next_region(input, &mut position) {
-            for value in &step.observed {
-                evidence(step.region.start, step.region.end, value);
+            let expansion = &step.expansion;
+            for value in &expansion.observed {
+                evidence(step.start, step.end, value);
             }
-            status |= step.status;
-            if !step.region.readings.is_empty() {
-                visit(step.region);
+            status |= expansion.status;
+            if !expansion.readings.is_empty() {
+                visit(RuleDecodeRegion {
+                    start: step.start,
+                    end: step.end,
+                    readings: expansion.readings.iter().map(ToString::to_string).collect(),
+                });
             }
         }
         status
@@ -98,28 +117,27 @@ impl RuleRegionDecoder {
             *position = end;
             let expansion = self.expand_region(&input[start..end]);
             return Some(RegionStep {
-                region: RuleDecodeRegion {
-                    start,
-                    end,
-                    readings: expansion.readings,
-                },
-                observed: expansion.observed,
-                status: expansion.status,
+                start,
+                end,
+                expansion,
             });
         }
         None
     }
 
-    fn expand_region(&mut self, text: &str) -> RegionExpansion {
+    fn expand_region(&mut self, text: &str) -> Rc<RegionExpansion> {
         if let Some(expansion) = self.regions.get(text) {
-            return expansion.clone();
+            return Rc::clone(expansion);
         }
-        let expansion = if has_potential_rule_decode_surface(text) {
-            self.decode_region(text)
+        let expansion = Rc::new(if has_potential_rule_decode_surface(text) {
+            let previous = self.work.grant(text.len());
+            let expansion = self.decode_region(text);
+            self.work.restore(previous);
+            expansion
         } else {
             RegionExpansion::default()
-        };
-        self.regions.insert(text.to_owned(), expansion.clone());
+        });
+        self.regions.insert(text.to_owned(), Rc::clone(&expansion));
         expansion
     }
 
@@ -138,7 +156,7 @@ impl RuleRegionDecoder {
         region.expand();
         self.work = std::mem::take(&mut region.session.work);
         RegionExpansion {
-            readings: region.readings,
+            readings: region.readings.into_iter().map(Rc::from).collect(),
             observed: region.observed,
             status: region.session.status,
         }
@@ -321,9 +339,17 @@ fn context_crosses_replacement(context: &str, replacement: Span) -> bool {
         .any(|span| span.crosses_boundary_of(replacement))
 }
 
+pub fn region_end_is_stable(input: &str, end: usize) -> bool {
+    end >= input.len() || gonorm::nfkc_boundary_before(&input[end..])
+}
+
+pub fn reading_needs_region_context(reading: &str) -> bool {
+    !gonorm::nfkc_boundary_before(reading) || has_explicit_decode_syntax(reading)
+}
+
 pub fn rule_region_context(input: &str, region: &RuleDecodeRegion, reading: &str) -> RegionContext {
-    let unstable = !gonorm::nfkc_boundary_before(reading)
-        || (region.end < input.len() && !gonorm::nfkc_boundary_before(&input[region.end..]));
+    let unstable =
+        !gonorm::nfkc_boundary_before(reading) || !region_end_is_stable(input, region.end);
     if !unstable && !has_explicit_decode_syntax(reading) {
         return RegionContext::Independent;
     }

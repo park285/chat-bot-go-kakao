@@ -4,7 +4,8 @@ use super::decode::{DecodeStatus, SPAN_CONTEXT_DEDUP_MIN_INPUT_BYTES, Span};
 
 pub(super) const MAX_PROTECTED_DECODE_TRIES: usize = 1 << 18;
 pub(super) const MAX_PROTECTED_DECODE_BYTES: usize = 4 << 20;
-pub(super) const MAX_PROTECTED_CONTEXT_BYTES: usize = 16 << 20;
+pub(super) const MAX_PROTECTED_CONTEXT_BYTES: usize = 1 << 20;
+pub const SHARE_UNITS_PER_BYTE: usize = 8;
 const SPAN_CONTEXT_BYTES: usize = 512;
 
 pub type Contribute<'m> = &'m dyn Fn(&str) -> bool;
@@ -46,11 +47,32 @@ impl<'m> Matchers<'m> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorkUnits {
+    pub tries: usize,
+    pub decode_bytes: usize,
+    pub context_bytes: usize,
+}
+
+impl WorkUnits {
+    const fn share(bytes: usize) -> Self {
+        let units = bytes.saturating_mul(SHARE_UNITS_PER_BYTE);
+        Self {
+            tries: units,
+            decode_bytes: units,
+            context_bytes: units,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Share(WorkUnits);
+
 #[derive(Default)]
 pub(super) struct Work {
-    tries: usize,
-    bytes: usize,
-    context_bytes: usize,
+    pool: WorkUnits,
+    own: WorkUnits,
+    charged: WorkUnits,
     pub base64_memo: Option<HashMap<String, String>>,
     pub prefix_memo: Option<HashSet<String>>,
     pub region_interiors: bool,
@@ -65,24 +87,46 @@ impl Work {
         }
     }
 
+    pub const fn grant(&mut self, bytes: usize) -> Share {
+        Share(std::mem::replace(&mut self.own, WorkUnits::share(bytes)))
+    }
+
+    pub const fn restore(&mut self, previous: Share) {
+        self.own = previous.0;
+    }
+
+    pub const fn charged(&self) -> WorkUnits {
+        self.charged
+    }
+
     pub fn consume_decode(&mut self, status: &mut DecodeStatus, bytes: usize) -> bool {
-        if self.tries >= MAX_PROTECTED_DECODE_TRIES
-            || self.bytes + bytes > MAX_PROTECTED_DECODE_BYTES
+        if self.own.tries > 0 && self.own.decode_bytes >= bytes {
+            self.own.tries -= 1;
+            self.own.decode_bytes -= bytes;
+        } else if self.pool.tries < MAX_PROTECTED_DECODE_TRIES
+            && self.pool.decode_bytes + bytes <= MAX_PROTECTED_DECODE_BYTES
         {
+            self.pool.tries += 1;
+            self.pool.decode_bytes += bytes;
+        } else {
             *status |= DecodeStatus::SCAN_LIMIT;
             return false;
         }
-        self.tries += 1;
-        self.bytes += bytes;
+        self.charged.tries += 1;
+        self.charged.decode_bytes += bytes;
         true
     }
 
     pub fn consume_context(&mut self, status: &mut DecodeStatus, bytes: usize) -> bool {
-        if self.context_bytes + bytes > MAX_PROTECTED_CONTEXT_BYTES {
+        if self.own.context_bytes >= bytes {
+            self.own.context_bytes -= bytes;
+        } else if self.pool.context_bytes + bytes <= MAX_PROTECTED_CONTEXT_BYTES {
+            self.pool.context_bytes += bytes;
+        } else {
             *status |= DecodeStatus::BYTE_LIMIT;
             return false;
         }
-        self.context_bytes += bytes;
+        self.charged.context_bytes += bytes;
         true
     }
 

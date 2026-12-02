@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::platform::guardtext::{
-    RuleDecodeRegion, compose_jamo_sequences, is_letter, is_mark, is_number,
-    is_space_separator_punct_or_symbol, normalize_fragment, sanitize_utf8,
+    compose_jamo_sequences, is_letter, is_mark, is_number, is_space_separator_punct_or_symbol,
+    normalize_fragment, sanitize_utf8,
 };
 
 use super::policy::View;
@@ -64,7 +64,17 @@ impl SourcePart {
     }
 }
 
-pub fn decode_source_parts(input: &str, regions: &[RuleDecodeRegion]) -> Vec<SourcePart> {
+pub type Readings = Rc<[Rc<str>]>;
+
+#[derive(Debug)]
+pub struct DecodedRegion {
+    pub start: usize,
+    pub end: usize,
+    pub readings: Readings,
+    pub bytes: usize,
+}
+
+pub fn decode_source_parts(input: &str, regions: &[DecodedRegion]) -> Vec<SourcePart> {
     let mut parts = Vec::with_capacity(2 * regions.len() + 1);
     let mut position = 0;
     for region in regions {
@@ -77,12 +87,7 @@ pub fn decode_source_parts(input: &str, regions: &[RuleDecodeRegion]) -> Vec<Sou
         }
         let mut values: Vec<Rc<str>> = Vec::with_capacity(region.readings.len() + 1);
         values.push(Rc::from(&input[region.start..region.end]));
-        values.extend(
-            region
-                .readings
-                .iter()
-                .map(|reading| Rc::from(reading.as_str())),
-        );
+        values.extend(region.readings.iter().cloned());
         parts.push(SourcePart::new(region.start, region.end, values));
         position = region.end;
     }

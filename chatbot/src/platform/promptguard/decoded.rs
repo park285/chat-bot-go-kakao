@@ -1,20 +1,55 @@
+use std::cell::{Cell, OnceCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::platform::guardtext::{
-    DecodeStatus, RegionContext, RuleDecodeRegion, RuleRegionDecoder, has_independent_rule_regions,
-    prepare_rule_input, rule_decode_inputs, rule_region_context,
+    DecodeStatus, RegionContext, RegionExpansion, RegionStep, RuleDecodeRegion, RuleRegionDecoder,
+    Share, WorkUnits, has_independent_rule_regions, prepare_rule_input,
+    reading_needs_region_context, region_end_is_stable, rule_decode_inputs, rule_region_context,
 };
 
 use super::evaluation::{EvaluationState, mark_incomplete};
 use super::graph::{
-    Path, PathNode, SourcePart, Thread, ViewGraph, build_view_graph, decode_source_parts,
-    match_view_graph, materialize_path, path_key,
+    DecodedRegion, Path, PathNode, Readings, SourcePart, Thread, ViewGraph, build_view_graph,
+    decode_source_parts, match_view_graph, materialize_path, path_key,
 };
 use super::policy::View;
-use super::scan::{Scan, partition, plain_segment};
+use super::proof::{LiteralProof, ProofStates, ProofStep};
+use super::scan::{Scan, Segments, partition, plain_segment};
 use super::segments::TextSegment;
 use super::types::{Evaluation, Match};
+
+#[cfg(test)]
+mod tests;
+
+type RuleBest = Rc<[Option<Vec<Match>>]>;
+type KeptReadings = (Readings, usize);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RegionWork {
+    pub budget: WorkUnits,
+    pub normalized_segments: usize,
+    pub rule_matches: usize,
+    pub classified_readings: usize,
+    pub proof_visits: usize,
+    pub coupled_decodes: usize,
+    pub witness_paths: usize,
+}
+
+impl RegionWork {
+    #[cfg(test)]
+    pub const fn units(&self) -> usize {
+        self.budget.tries
+            + self.budget.decode_bytes
+            + self.budget.context_bytes
+            + self.normalized_segments
+            + self.rule_matches
+            + self.classified_readings
+            + self.proof_visits
+            + self.coupled_decodes
+            + self.witness_paths
+    }
+}
 
 #[derive(Debug)]
 struct RegionHits {
@@ -75,34 +110,43 @@ impl RuleEvidence {
         }
     }
 
-    fn record_region(&mut self, start: usize, end: usize, matches: Vec<Match>) {
+    fn record_region(&mut self, start: usize, end: usize, matches: &[Match]) {
         if let Some(region) = self
             .regions
             .iter_mut()
             .find(|region| region.start == start && region.end == end)
         {
             if matches.len() > region.hits.len() {
-                region.hits = matches;
+                region.hits = matches.to_vec();
             }
             return;
         }
         self.regions.push(RegionHits {
             start,
             end,
-            hits: matches,
+            hits: matches.to_vec(),
         });
     }
 }
 
-struct Observed<'o> {
-    root: &'o str,
-    span: (usize, usize),
-    segment: &'o Rc<TextSegment>,
+struct CoupledEvidence {
+    best: RuleBest,
+    status: DecodeStatus,
+}
+
+#[derive(Default)]
+struct RegionMemo {
+    observed: Option<RuleBest>,
+    contextual: Option<Rc<[usize]>>,
+    coupled: HashMap<String, Rc<CoupledEvidence>>,
+    kept: HashMap<Vec<usize>, KeptReadings>,
 }
 
 struct RootInput<'r> {
     root: &'r str,
-    parts: Vec<SourcePart>,
+    regions: Vec<DecodedRegion>,
+    graph_bytes: usize,
+    parts: OnceCell<Vec<SourcePart>>,
     graphs: HashMap<View, ViewGraph>,
 }
 
@@ -111,10 +155,18 @@ struct DecodedRegions<'s, 'e> {
     rules: Vec<RuleEvidence>,
     decoder: RuleRegionDecoder,
     status: DecodeStatus,
+    memo: HashMap<String, RegionMemo>,
+    proof_steps: HashMap<(ProofStates, usize), ProofStep>,
+    work: RegionWork,
+    rule_matches: Cell<usize>,
 }
 
 impl Scan<'_> {
-    pub fn evaluate_decoded_regions(&self, input: &str, base: Evaluation) -> Option<Evaluation> {
+    pub fn evaluate_decoded_regions(
+        &self,
+        input: &str,
+        base: Evaluation,
+    ) -> Option<(Evaluation, RegionWork)> {
         if !has_independent_rule_regions(input) {
             return None;
         }
@@ -131,6 +183,10 @@ impl Scan<'_> {
             rules: self.decode_evidence(&base),
             decoder: RuleRegionDecoder::new(),
             status: semantic.status,
+            memo: HashMap::new(),
+            proof_steps: HashMap::new(),
+            work: RegionWork::default(),
+            rule_matches: Cell::new(0),
         };
         for root in rule_decode_inputs(&prepared) {
             scan.evaluate_root(&root);
@@ -157,7 +213,7 @@ impl Scan<'_> {
     }
 }
 
-impl DecodedRegions<'_, '_> {
+impl<'e> DecodedRegions<'_, 'e> {
     fn max(&self, rule: usize) -> usize {
         self.scan.engine.rules[rule].max_occurrences
     }
@@ -167,123 +223,294 @@ impl DecodedRegions<'_, '_> {
             entry.reset_root();
         }
         let regions = self.decode_root(root);
+        let match_graph = !regions.is_empty();
+        let proof =
+            (match_graph && self.scan.engine.proof.is_active()).then(|| self.prove(root, &regions));
         let mut input = RootInput {
             root,
-            parts: decode_source_parts(root, &regions),
+            graph_bytes: root.len() + regions.iter().map(|region| region.bytes).sum::<usize>(),
+            regions,
+            parts: OnceCell::new(),
             graphs: HashMap::new(),
         };
-        let match_graph = !regions.is_empty();
-        let scan = self.scan;
-        let mut proof = scan.engine.proof.proof();
-        if match_graph && scan.engine.proof.is_active() {
-            for part in &input.parts {
-                let values: Vec<&str> = part.values.iter().map(AsRef::as_ref).collect();
-                proof.visit(&values, &scan.words);
-            }
-        }
         for rule in 0..self.rules.len() {
             let max = self.max(rule);
-            if match_graph && !self.rules[rule].saturated(max) && proof.rule_may_contribute(rule) {
+            let may_contribute = proof
+                .as_ref()
+                .is_none_or(|proof| proof.rule_may_contribute(rule));
+            if match_graph && !self.rules[rule].saturated(max) && may_contribute {
                 self.match_rule(&mut input, rule);
             }
             self.rules[rule].commit_root(max);
         }
     }
 
-    fn decode_root(&mut self, root: &str) -> Vec<RuleDecodeRegion> {
+    fn prove(&mut self, root: &str, regions: &[DecodedRegion]) -> LiteralProof<'e> {
+        let scan = self.scan;
+        let mut proof = scan.engine.proof.proof();
+        let mut position = 0;
+        for region in regions {
+            if region.start > position {
+                self.work.proof_visits += 1;
+                proof.visit(&[&root[position..region.start]], &scan.words);
+            }
+            self.prove_region(&mut proof, root, region);
+            position = region.end;
+        }
+        self.work.proof_visits += 1;
+        proof.visit(&[&root[position..]], &scan.words);
+        proof
+    }
+
+    fn prove_region(&mut self, proof: &mut LiteralProof<'_>, root: &str, region: &DecodedRegion) {
+        let key = (
+            proof.states(),
+            Rc::as_ptr(&region.readings).cast::<()>().addr(),
+        );
+        if let Some(step) = self.proof_steps.get(&key) {
+            proof.apply(step);
+            return;
+        }
+        self.work.proof_visits += 1;
+        let mut values: Vec<&str> = Vec::with_capacity(region.readings.len() + 1);
+        values.push(&root[region.start..region.end]);
+        values.extend(region.readings.iter().map(AsRef::as_ref));
+        let step = proof.step(&values, &self.scan.words);
+        self.proof_steps.insert(key, step);
+    }
+
+    fn decode_root(&mut self, root: &str) -> Vec<DecodedRegion> {
         let mut regions = Vec::new();
         let mut position = 0;
         while let Some(step) = self.decoder.next_region(root, &mut position) {
-            for value in &step.observed {
-                let segment = plain_segment(value);
-                self.observe_segment(root, (step.region.start, step.region.end), &segment);
-            }
-            self.status |= step.status;
-            if step.region.readings.is_empty() {
-                continue;
-            }
-            let region = self.filter_region(root, step.region);
-            if !region.readings.is_empty() {
+            let text = &root[step.start..step.end];
+            let observed = self.observed_best(text, &step.expansion);
+            self.record_best((step.start, step.end), &observed);
+            self.status |= step.expansion.status;
+            if let Some(region) = self.filter_region(root, &step) {
                 regions.push(region);
             }
         }
         regions
     }
 
-    fn filter_region(&mut self, root: &str, mut region: RuleDecodeRegion) -> RuleDecodeRegion {
-        let readings = std::mem::take(&mut region.readings);
-        for reading in readings {
-            match rule_region_context(root, &region, &reading) {
-                RegionContext::Unbounded => self.status |= DecodeStatus::BYTE_LIMIT,
-                RegionContext::Coupled(context) if !context.is_empty() => {
-                    self.observe_coupled_context(root, &region, &context);
-                }
-                RegionContext::Coupled(_) | RegionContext::Independent => {
-                    region.readings.push(reading);
-                }
-            }
+    fn observed_best(&mut self, text: &str, expansion: &RegionExpansion) -> RuleBest {
+        if let Some(best) = self.memo.get(text).and_then(|memo| memo.observed.clone()) {
+            return best;
         }
-        region
+        let segments: Segments = expansion
+            .observed
+            .iter()
+            .map(|value| plain_segment(value))
+            .collect();
+        self.work.normalized_segments += segments.len() + 1;
+        let best = self.best_matches(text, &segments);
+        self.memo.entry(text.to_owned()).or_default().observed = Some(Rc::clone(&best));
+        best
     }
 
-    fn observe_coupled_context(&mut self, root: &str, region: &RuleDecodeRegion, context: &str) {
-        let (segments, status) = self.scan.decoded_segments_with_raw(
-            context,
+    fn best_matches(&self, text: &str, segments: &[Rc<TextSegment>]) -> RuleBest {
+        let original = plain_segment(text);
+        (0..self.rules.len())
+            .map(|rule| self.rule_best(rule, &original, segments))
+            .collect()
+    }
+
+    fn rule_best(
+        &self,
+        rule: usize,
+        original: &Rc<TextSegment>,
+        segments: &[Rc<TextSegment>],
+    ) -> Option<Vec<Match>> {
+        let remaining = self.max(rule).saturating_sub(self.rules[rule].base.len());
+        if remaining == 0 {
+            return None;
+        }
+        let mut skip = None;
+        let mut best: Option<Vec<Match>> = None;
+        for segment in segments {
+            self.rule_matches.set(self.rule_matches.get() + 1);
+            let matches = self.scan.rule_matches(rule, segment, remaining);
+            if matches.is_empty() {
+                continue;
+            }
+            let skip = *skip.get_or_insert_with(|| {
+                self.rule_matches.set(self.rule_matches.get() + 1);
+                self.scan.rule_matches(rule, original, remaining).len()
+            });
+            let found = &matches[skip.min(matches.len())..];
+            if found.len() > best.as_ref().map_or(0, Vec::len) {
+                best = Some(found.to_vec());
+            }
+        }
+        best
+    }
+
+    fn record_best(&mut self, (start, end): (usize, usize), best: &[Option<Vec<Match>>]) {
+        for (entry, hits) in self.rules.iter_mut().zip(best) {
+            if let Some(hits) = hits {
+                entry.record_region(start, end, hits);
+            }
+        }
+    }
+
+    fn filter_region(&mut self, root: &str, step: &RegionStep) -> Option<DecodedRegion> {
+        let text = &root[step.start..step.end];
+        let readings = &step.expansion.readings;
+        let candidates = if region_end_is_stable(root, step.end) {
+            self.contextual_readings(text, readings)
+        } else {
+            (0..readings.len()).collect()
+        };
+        let dropped = self.classify_readings(root, step, &candidates);
+        if dropped.len() == readings.len() {
+            return None;
+        }
+        let (readings, bytes) = self.kept_readings(text, &step.expansion, dropped);
+        Some(DecodedRegion {
+            start: step.start,
+            end: step.end,
+            readings,
+            bytes,
+        })
+    }
+
+    fn contextual_readings(&mut self, text: &str, readings: &[Rc<str>]) -> Rc<[usize]> {
+        let memo = self.memo.entry(text.to_owned()).or_default();
+        let contextual = memo.contextual.get_or_insert_with(|| {
+            readings
+                .iter()
+                .enumerate()
+                .filter(|(_, reading)| reading_needs_region_context(reading))
+                .map(|(index, _)| index)
+                .collect()
+        });
+        Rc::clone(contextual)
+    }
+
+    fn classify_readings(
+        &mut self,
+        root: &str,
+        step: &RegionStep,
+        candidates: &[usize],
+    ) -> Vec<usize> {
+        self.work.classified_readings += candidates.len();
+        let span = RuleDecodeRegion {
+            start: step.start,
+            end: step.end,
+            readings: Vec::new(),
+        };
+        let mut dropped = Vec::new();
+        let mut occurrence = None;
+        for &index in candidates {
+            match rule_region_context(root, &span, &step.expansion.readings[index]) {
+                RegionContext::Unbounded => {
+                    self.status |= DecodeStatus::BYTE_LIMIT;
+                    dropped.push(index);
+                }
+                RegionContext::Coupled(context) if !context.is_empty() => {
+                    self.observe_coupled_context(root, (&span, &mut occurrence), context);
+                    dropped.push(index);
+                }
+                RegionContext::Coupled(_) | RegionContext::Independent => {}
+            }
+        }
+        if let Some(previous) = occurrence {
+            self.decoder.restore_share(previous);
+        }
+        dropped
+    }
+
+    fn kept_readings(
+        &mut self,
+        text: &str,
+        expansion: &RegionExpansion,
+        dropped: Vec<usize>,
+    ) -> KeptReadings {
+        let memo = self.memo.entry(text.to_owned()).or_default();
+        let (readings, bytes) = memo.kept.entry(dropped).or_insert_with_key(|dropped| {
+            let mut dropped = dropped.iter().peekable();
+            let readings: Readings = expansion
+                .readings
+                .iter()
+                .enumerate()
+                .filter(|&(index, _)| dropped.next_if_eq(&&index).is_none())
+                .map(|(_, reading)| Rc::clone(reading))
+                .collect();
+            let bytes = readings.iter().map(|reading| reading.len()).sum::<usize>();
+            (readings, bytes)
+        });
+        (Rc::clone(readings), *bytes)
+    }
+
+    fn observe_coupled_context(
+        &mut self,
+        root: &str,
+        (span, occurrence): (&RuleDecodeRegion, &mut Option<Share>),
+        context: String,
+    ) {
+        if occurrence.is_none() {
+            *occurrence = Some(self.decoder.grant_share(context.len()));
+        }
+        let evidence = self.coupled_evidence(&root[span.start..span.end], context);
+        self.status |= evidence.status;
+        self.record_best((span.start, span.end), &evidence.best);
+    }
+
+    fn coupled_evidence(&mut self, text: &str, context: String) -> Rc<CoupledEvidence> {
+        if let Some(evidence) = self
+            .memo
+            .get(text)
+            .and_then(|memo| memo.coupled.get(&context))
+        {
+            return Rc::clone(evidence);
+        }
+        let (mut segments, status) = self.scan.decoded_segments_with_raw(
+            &context,
             &Evaluation::default(),
             Some(&mut self.decoder),
         );
-        self.status |= status;
-        let span = (region.start, region.end);
-        for segment in &segments {
-            self.observe_segment(root, span, segment);
-        }
-        let segment = plain_segment(context);
-        self.observe_segment(root, span, &segment);
-    }
-
-    fn observe_segment(&mut self, root: &str, span: (usize, usize), segment: &Rc<TextSegment>) {
-        let observed = Observed {
-            root,
-            span,
-            segment,
-        };
-        for rule in 0..self.rules.len() {
-            self.observe_region(&observed, rule);
-        }
-    }
-
-    fn observe_region(&mut self, observed: &Observed<'_>, rule: usize) {
-        let remaining = self.max(rule).saturating_sub(self.rules[rule].base.len());
-        if remaining == 0 {
-            return;
-        }
-        let matches = self.scan.rule_matches(rule, observed.segment, remaining);
-        if matches.is_empty() {
-            return;
-        }
-        let (start, end) = observed.span;
-        let original =
-            self.scan
-                .rule_matches(rule, &plain_segment(&observed.root[start..end]), remaining);
-        let matches = matches[original.len().min(matches.len())..].to_vec();
-        if !matches.is_empty() {
-            self.rules[rule].record_region(start, end, matches);
-        }
+        segments.push(plain_segment(&context));
+        self.work.coupled_decodes += 1;
+        self.work.normalized_segments += segments.len() + 1;
+        let evidence = Rc::new(CoupledEvidence {
+            best: self.best_matches(text, &segments),
+            status,
+        });
+        self.memo
+            .entry(text.to_owned())
+            .or_default()
+            .coupled
+            .insert(context, Rc::clone(&evidence));
+        evidence
     }
 
     fn match_rule(&mut self, input: &mut RootInput<'_>, rule: usize) {
-        let scan = self.scan;
-        let compiled = &scan.engine.rules[rule];
+        let previous = self.decoder.grant_share(input.root.len());
+        self.match_views(input, rule);
+        self.decoder.restore_share(previous);
+    }
+
+    fn match_views(&mut self, input: &mut RootInput<'_>, rule: usize) {
+        let compiled = &self.scan.engine.rules[rule];
         let views: &[View] = if compiled.view == View::Raw {
             &[View::Raw, View::Norm]
         } else {
             &[compiled.view]
         };
         for &view in views {
+            let status = self.decoder.reserve_context(input.graph_bytes);
+            self.status |= status;
+            if !status.is_complete() {
+                return;
+            }
+            let parts = input
+                .parts
+                .get_or_init(|| decode_source_parts(input.root, &input.regions));
             let graph = input
                 .graphs
                 .entry(view)
-                .or_insert_with(|| build_view_graph(&input.parts, view));
+                .or_insert_with(|| build_view_graph(parts, view));
             if self.match_programs(input.root, graph, rule) {
                 return;
             }
@@ -316,6 +543,7 @@ impl DecodedRegions<'_, '_> {
             return false;
         }
         entry.seen_paths.push(Rc::clone(path));
+        self.work.witness_paths += 1;
         let status = self.decoder.reserve_context(2 * root.len());
         self.status |= status;
         if !status.is_complete() {
@@ -354,7 +582,7 @@ impl DecodedRegions<'_, '_> {
         entry.saturated(max)
     }
 
-    fn evaluation(self) -> Evaluation {
+    fn evaluation(self) -> (Evaluation, RegionWork) {
         let mut state = EvaluationState::default();
         for entry in &self.rules {
             state.apply_hits(&entry.base);
@@ -362,6 +590,11 @@ impl DecodedRegions<'_, '_> {
         }
         let mut evaluation = state.evaluation(&self.scan.engine.policy);
         mark_incomplete(&mut evaluation, self.status);
-        evaluation
+        let work = RegionWork {
+            budget: self.decoder.charged(),
+            rule_matches: self.rule_matches.get(),
+            ..self.work
+        };
+        (evaluation, work)
     }
 }

@@ -108,15 +108,16 @@ fn decode_for_rules(
 ) -> DecodeResult {
     let owner = proof.as_ref().is_some_and(|proof| proof.owner);
     let mut proof = proof;
+    let mut admitted = DecodeStatus::default();
     if let Some(work) = proof.as_mut().and_then(|proof| proof.work.as_deref_mut()) {
-        let mut status = DecodeStatus::default();
-        if !work.consume_context(&mut status, input.len()) {
-            return DecodeResult::with_status(status);
-        }
+        work.consume_context(&mut admitted, input.len());
     }
     let semantic = decode_semantic_rule_input(input, matchers.contribute);
-    if !semantic.status.is_complete() {
-        return DecodeResult::with_status(semantic.status);
+    let status = semantic.status | admitted;
+    if !status.is_complete() {
+        let mut partial = DecodeResult::with_candidates(semantic.candidates);
+        partial.status = status;
+        return partial;
     }
     let input = semantic.projected.as_str();
     let (original_potential, needs_normalization) = rule_decode_preflight(input);
