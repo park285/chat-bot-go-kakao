@@ -1,1 +1,221 @@
+#[cfg(test)]
+mod tests;
 
+use std::fmt;
+use std::num::NonZeroUsize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    event_bytes: usize,
+    type_bytes: usize,
+    data_lines: usize,
+}
+
+impl Limits {
+    pub const fn new(
+        event_bytes: NonZeroUsize,
+        type_bytes: NonZeroUsize,
+        data_lines: NonZeroUsize,
+    ) -> Self {
+        Self {
+            event_bytes: event_bytes.get(),
+            type_bytes: type_bytes.get(),
+            data_lines: data_lines.get(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Event {
+    pub event_type: Vec<u8>,
+    pub data: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    Line(usize),
+    EventType(usize),
+    Data(usize),
+    DataLines(usize),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Line(limit) => write!(formatter, "sse: line exceeds {limit} bytes"),
+            Self::EventType(limit) => write!(formatter, "sse: event type exceeds {limit} bytes"),
+            Self::Data(limit) => write!(formatter, "sse: event data exceeds {limit} bytes"),
+            Self::DataLines(limit) => write!(formatter, "sse: event exceeds {limit} data lines"),
+        }?;
+        formatter.write_str(": sse: event exceeds limit")
+    }
+}
+
+impl std::error::Error for Error {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    Open,
+    Closed,
+    Done,
+}
+
+#[derive(Debug)]
+pub struct Decoder {
+    limits: Limits,
+    buffer: Vec<u8>,
+    cursor: usize,
+    searched: usize,
+    pending: Event,
+    data_lines: usize,
+    state: State,
+}
+
+impl Decoder {
+    pub const fn new(limits: Limits) -> Self {
+        Self {
+            limits,
+            buffer: Vec::new(),
+            cursor: 0,
+            searched: 0,
+            pending: Event {
+                event_type: Vec::new(),
+                data: Vec::new(),
+            },
+            data_lines: 0,
+            state: State::Open,
+        }
+    }
+
+    pub fn feed(&mut self, chunk: &[u8]) {
+        if self.state == State::Open {
+            self.buffer.extend_from_slice(chunk);
+        }
+    }
+
+    pub fn finish(&mut self) {
+        if self.state == State::Open {
+            self.state = State::Closed;
+        }
+    }
+
+    pub fn next_event(&mut self) -> Result<Option<Event>, Error> {
+        if self.state == State::Done {
+            return Ok(None);
+        }
+        let next = self.scan();
+        if !matches!(next, Ok(Some(_))) {
+            self.compact();
+        }
+        if next.is_err() {
+            self.state = State::Done;
+        }
+        next
+    }
+
+    fn scan(&mut self) -> Result<Option<Event>, Error> {
+        while let Some(end) = self.next_line_end()? {
+            let line = take_line(&self.buffer, self.cursor, end);
+            self.cursor = end + 1;
+            self.searched = self.cursor;
+            if let Some(event) = self.apply(&line)? {
+                return Ok(Some(event));
+            }
+        }
+        if self.state != State::Closed {
+            return Ok(None);
+        }
+        self.state = State::Done;
+        let unterminated = self.cursor < self.buffer.len();
+        let line = take_line(&self.buffer, self.cursor, self.buffer.len());
+        self.cursor = self.buffer.len();
+        if unterminated && let Some(event) = self.apply(&line)? {
+            return Ok(Some(event));
+        }
+        Ok(self.take())
+    }
+
+    fn next_line_end(&mut self) -> Result<Option<usize>, Error> {
+        let limit = self.limits.event_bytes;
+        let window_end = self.buffer.len().min(self.cursor + limit);
+        if let Some(offset) = self.buffer[self.searched..window_end]
+            .iter()
+            .position(|byte| *byte == b'\n')
+        {
+            return Ok(Some(self.searched + offset));
+        }
+        self.searched = window_end;
+        if window_end - self.cursor >= limit {
+            return Err(Error::Line(limit));
+        }
+        Ok(None)
+    }
+
+    fn apply(&mut self, line: &[u8]) -> Result<Option<Event>, Error> {
+        if line.is_empty() {
+            return Ok(self.take());
+        }
+        self.add(line)?;
+        Ok(None)
+    }
+
+    fn add(&mut self, line: &[u8]) -> Result<(), Error> {
+        if line.first() == Some(&b':') {
+            return Ok(());
+        }
+        let (field, value) = match line.iter().position(|byte| *byte == b':') {
+            Some(colon) => (&line[..colon], &line[colon + 1..]),
+            None => (line, &[][..]),
+        };
+        let value = value.strip_prefix(b" ").unwrap_or(value);
+        match field {
+            b"event" => self.set_type(value),
+            b"data" => self.push_data(value),
+            _ => Ok(()),
+        }
+    }
+
+    fn set_type(&mut self, value: &[u8]) -> Result<(), Error> {
+        if value.len() > self.limits.type_bytes {
+            return Err(Error::EventType(self.limits.type_bytes));
+        }
+        value.clone_into(&mut self.pending.event_type);
+        Ok(())
+    }
+
+    fn push_data(&mut self, value: &[u8]) -> Result<(), Error> {
+        if self.data_lines >= self.limits.data_lines {
+            return Err(Error::DataLines(self.limits.data_lines));
+        }
+        let separator = usize::from(self.data_lines > 0);
+        if separator + value.len() > self.limits.event_bytes - self.pending.data.len() {
+            return Err(Error::Data(self.limits.event_bytes));
+        }
+        if separator == 1 {
+            self.pending.data.push(b'\n');
+        }
+        self.pending.data.extend_from_slice(value);
+        self.data_lines += 1;
+        Ok(())
+    }
+
+    fn take(&mut self) -> Option<Event> {
+        let event = std::mem::take(&mut self.pending);
+        let had_data = self.data_lines > 0;
+        self.data_lines = 0;
+        had_data.then_some(event)
+    }
+
+    fn compact(&mut self) {
+        if self.cursor > 0 {
+            self.buffer.drain(..self.cursor);
+            self.searched -= self.cursor;
+            self.cursor = 0;
+        }
+    }
+}
+
+fn take_line(buffer: &[u8], start: usize, end: usize) -> Vec<u8> {
+    let line = &buffer[start..end];
+    line.strip_suffix(b"\r").unwrap_or(line).to_vec()
+}

@@ -1,0 +1,134 @@
+use std::error::Error;
+use std::fmt;
+use std::iter;
+
+const MAX_TOKEN_BYTES: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Failure {
+    NoGeneratedImage,
+    ImageGenerationRefused,
+    IncompleteImageStream,
+    StreamIncomplete,
+    StreamFailed,
+    MalformedProviderEnvelope,
+    ResponseOutputTooLarge,
+    MalformedModelOutput,
+    InputTokenCountUnsupported,
+    VideoInputUnsupported,
+    AgenticVideoUnsupported,
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::NoGeneratedImage => "provider image generation returned no image",
+            Self::ImageGenerationRefused => "provider image generation refused",
+            Self::IncompleteImageStream => "provider image generation stream did not complete",
+            Self::StreamIncomplete => "provider response stream did not complete",
+            Self::StreamFailed => "provider response stream reported failure",
+            Self::MalformedProviderEnvelope => "provider provider response envelope is malformed",
+            Self::ResponseOutputTooLarge => "provider response output exceeds configured limit",
+            Self::MalformedModelOutput => "provider model output is malformed",
+            Self::InputTokenCountUnsupported => "provider input token count unavailable",
+            Self::VideoInputUnsupported => "provider does not support native video input",
+            Self::AgenticVideoUnsupported => {
+                "provider model does not support agentic video processing"
+            }
+        })
+    }
+}
+
+impl Error for Failure {}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatusError {
+    pub operation: String,
+    pub status: u16,
+    pub code: String,
+    pub error_type: String,
+    pub param: String,
+    pub request_id: String,
+}
+
+impl StatusError {
+    pub fn new(operation: impl Into<String>, status: u16) -> Self {
+        Self {
+            operation: operation.into(),
+            status,
+            ..Self::default()
+        }
+    }
+
+    pub fn provider_code(&self) -> Option<&str> {
+        token(&self.code)
+    }
+}
+
+impl fmt::Display for StatusError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} status {}", self.operation, self.status)?;
+        for (name, value) in [
+            ("type", &self.error_type),
+            ("code", &self.code),
+            ("param", &self.param),
+            ("request_id", &self.request_id),
+        ] {
+            if let Some(value) = token(value) {
+                write!(formatter, " {name}={value}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Error for StatusError {}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TransportError {
+    operation: String,
+    timeout: bool,
+}
+
+impl TransportError {
+    pub fn new(operation: impl Into<String>, timeout: bool) -> Self {
+        Self {
+            operation: operation.into(),
+            timeout,
+        }
+    }
+
+    pub const fn is_timeout(&self) -> bool {
+        self.timeout
+    }
+}
+
+impl fmt::Display for TransportError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} transport failed", self.operation)
+    }
+}
+
+impl Error for TransportError {}
+
+pub fn provider_status<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a StatusError> {
+    cause(error)
+}
+
+pub fn provider_transport<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a TransportError> {
+    cause(error)
+}
+
+fn cause<'a, T: Error + 'static>(error: &'a (dyn Error + 'static)) -> Option<&'a T> {
+    iter::successors(Some(error), |&current| current.source())
+        .find_map(|current| current.downcast_ref::<T>())
+}
+
+fn token(value: &str) -> Option<&str> {
+    let valid = !value.is_empty()
+        && value.len() <= MAX_TOKEN_BYTES
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_.-[]".contains(&byte));
+    valid.then_some(value)
+}
