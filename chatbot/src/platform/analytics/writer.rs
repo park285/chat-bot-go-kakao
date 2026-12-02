@@ -1,0 +1,117 @@
+use std::fmt;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+
+use super::observation::{Observation, Recorder};
+use super::repository::Repository;
+
+const QUEUE_SIZE: usize = 256;
+const WRITE_TIMEOUT: Duration = Duration::from_millis(500);
+
+pub struct Writer {
+    repository: Arc<Repository>,
+    running: Mutex<Option<Running>>,
+}
+
+struct Running {
+    queue: mpsc::Sender<Observation>,
+    stop: oneshot::Sender<()>,
+    task: JoinHandle<()>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseError {
+    Expired,
+    Panicked,
+}
+
+impl fmt::Display for CloseError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Expired => "close analytics writer: queued observations outlived the deadline",
+            Self::Panicked => "close analytics writer: writer task panicked",
+        })
+    }
+}
+
+impl std::error::Error for CloseError {}
+
+impl Writer {
+    pub fn start(repository: Arc<Repository>) -> Self {
+        let (queue, observations) = mpsc::channel(QUEUE_SIZE);
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(drain(Arc::clone(&repository), observations, stopped));
+        Self {
+            repository,
+            running: Mutex::new(Some(Running { queue, stop, task })),
+        }
+    }
+
+    pub async fn close(&self, deadline: Instant) -> Result<(), CloseError> {
+        let Some(Running {
+            queue,
+            stop,
+            mut task,
+        }) = self.running().take()
+        else {
+            return Ok(());
+        };
+        drop(queue);
+        let expired = tokio::time::timeout_at(deadline, &mut task).await.is_err();
+        let joined = if expired {
+            stop.send(()).ok();
+            task.await
+        } else {
+            Ok(())
+        };
+        match joined {
+            Err(error) if error.is_panic() => Err(CloseError::Panicked),
+            _ if expired => Err(CloseError::Expired),
+            _ => Ok(()),
+        }
+    }
+
+    fn running(&self) -> MutexGuard<'_, Option<Running>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Recorder for Writer {
+    fn record(&self, observation: Observation) {
+        let queued = self
+            .running()
+            .as_ref()
+            .is_some_and(|running| running.queue.try_send(observation).is_ok());
+        if !queued {
+            self.repository.count_recording_error();
+        }
+    }
+}
+
+async fn drain(
+    repository: Arc<Repository>,
+    mut observations: mpsc::Receiver<Observation>,
+    mut stopped: oneshot::Receiver<()>,
+) {
+    loop {
+        let next = tokio::select! {
+            biased;
+            _ = &mut stopped => break,
+            next = observations.recv() => next,
+        };
+        let Some(observation) = next else {
+            return;
+        };
+        let _ = repository
+            .persist(observation, Instant::now() + WRITE_TIMEOUT)
+            .await;
+    }
+    observations.close();
+    while observations.try_recv().is_ok() {
+        repository.count_recording_error();
+    }
+}

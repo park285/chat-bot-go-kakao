@@ -13,6 +13,7 @@ use workercontract::{Counters, ExecutorTracker, QueueSampler, QueueValues};
 
 use super::diagnostics::Ledger;
 use super::settings::Settings;
+use crate::platform::analytics::Recorder;
 use crate::storage::webhook_inbox::{Error, InboxPolicy, Repository};
 
 pub(super) const WORKER_KIND: &str = "webhook_inbox";
@@ -24,6 +25,7 @@ type ReadySource = Box<dyn Fn() -> ReadyFuture + Send + Sync>;
 
 pub(super) struct Shared {
     pub(super) repo: Arc<Repository>,
+    pub(super) analytics: Arc<dyn Recorder>,
     pub(super) settings: Settings,
     pub(super) policy: InboxPolicy,
     pub(super) loops: CancellationToken,
@@ -63,6 +65,7 @@ impl Capacity {
 impl Shared {
     pub(super) fn new(
         repo: Arc<Repository>,
+        analytics: Arc<dyn Recorder>,
         settings: Settings,
         parent: &CancellationToken,
     ) -> Arc<Self> {
@@ -70,6 +73,7 @@ impl Shared {
             policy: repo.policy(),
             sampler: QueueSampler::new(ready_source(&repo)),
             repo,
+            analytics,
             loops: parent.child_token(),
             jobs: CancellationToken::new(),
             tasks: TaskTracker::new(),

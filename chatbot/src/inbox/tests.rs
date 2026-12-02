@@ -28,7 +28,9 @@ use tracing::subscriber::DefaultGuard;
 use tracing::{Event, Level, Metadata, Subscriber};
 
 use super::shared::Shared;
-use super::{Diagnostics, Dispatcher, Inbox, Job, Settings};
+use super::{Diagnostics, Dispatcher, Inbox, Job, Parts, Settings};
+use crate::bot::parse::ordering_partition_key;
+use crate::platform::analytics::{self, Observation, Recorder};
 use crate::storage::statedb::Tx;
 use crate::storage::webhook_inbox::{
     Admitted, BoxError, DrawEvidence, Error, InboxPolicy, Item, RecoveryReconciler, Repository,
@@ -138,10 +140,36 @@ impl Row {
     }
 }
 
+#[derive(Default)]
+struct Observed(Mutex<Vec<Observation>>);
+
+impl Observed {
+    fn taken(&self) -> Vec<Observation> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn outcomes(&self) -> Vec<Option<analytics::Outcome>> {
+        self.taken()
+            .into_iter()
+            .map(|observation| observation.outcome)
+            .collect()
+    }
+}
+
+impl Recorder for Observed {
+    fn record(&self, observation: Observation) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(observation);
+    }
+}
+
 struct Fixture {
     state: TempState,
     repo: Arc<Repository>,
     draws: Arc<Draws>,
+    observed: Arc<Observed>,
 }
 
 impl Fixture {
@@ -153,12 +181,18 @@ impl Fixture {
         let state = TempState::open().await;
         let draws = Arc::new(Draws::default());
         let reconciler: Arc<dyn RecoveryReconciler> = draws.clone();
-        let repo =
-            Repository::new(Arc::clone(&state.db), policy, reconciler).expect("valid inbox policy");
+        let repo = Repository::new(
+            Arc::clone(&state.db),
+            policy,
+            reconciler,
+            ordering_partition_key,
+        )
+        .expect("valid inbox policy");
         Self {
             state,
             repo: Arc::new(repo),
             draws,
+            observed: Arc::default(),
         }
     }
 
@@ -247,18 +281,22 @@ impl Fixture {
     }
 
     fn shared(&self, settings: Settings) -> Arc<Shared> {
-        Shared::new(Arc::clone(&self.repo), settings, &CancellationToken::new())
+        Shared::new(
+            Arc::clone(&self.repo),
+            self.observed.clone(),
+            settings,
+            &CancellationToken::new(),
+        )
     }
 
     fn start<D: Dispatcher>(&self, dispatcher: D, settings: Settings) -> Running {
         let parent = CancellationToken::new();
-        let inbox = Inbox::start(
-            Arc::clone(&self.repo),
-            Arc::new(dispatcher),
-            settings,
-            &parent,
-        )
-        .expect("start inbox");
+        let parts = Parts {
+            repo: Arc::clone(&self.repo),
+            dispatcher: Arc::new(dispatcher),
+            analytics: self.observed.clone(),
+        };
+        let inbox = Inbox::start(parts, settings, &parent).expect("start inbox");
         Running { inbox, parent }
     }
 

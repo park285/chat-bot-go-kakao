@@ -84,7 +84,7 @@ pub struct Repository {
     policy: InboxPolicy,
     reconciler: Arc<dyn RecoveryReconciler>,
     recorder: Option<Arc<dyn AdmissionRecorder>>,
-    resolver: Option<PartitionResolver>,
+    resolver: PartitionResolver,
 }
 
 impl Repository {
@@ -92,6 +92,7 @@ impl Repository {
         db: Arc<StateDb>,
         policy: InboxPolicy,
         reconciler: Arc<dyn RecoveryReconciler>,
+        resolver: PartitionResolver,
     ) -> Result<Self, Error> {
         if policy.lease.is_zero() || policy.terminal_retention.is_zero() {
             return Err(Error::Invalid(
@@ -108,19 +109,13 @@ impl Repository {
             policy,
             reconciler,
             recorder: None,
-            resolver: None,
+            resolver,
         })
     }
 
     #[must_use]
     pub fn with_admission_recorder(mut self, recorder: Arc<dyn AdmissionRecorder>) -> Self {
         self.recorder = Some(recorder);
-        self
-    }
-
-    #[must_use]
-    pub fn with_partition_resolver(mut self, resolver: PartitionResolver) -> Self {
-        self.resolver = Some(resolver);
         self
     }
 
@@ -188,9 +183,7 @@ impl Repository {
             )
         })?;
         let ordering_key = stable_ordering_key(message);
-        let partition = self
-            .resolver
-            .and_then(|resolve| resolve(message))
+        let partition = (self.resolver)(message)
             .as_deref()
             .map(str::trim)
             .filter(|key| !key.is_empty())

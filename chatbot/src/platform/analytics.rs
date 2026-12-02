@@ -5,6 +5,7 @@ mod repository;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+mod writer;
 
 pub use aggregate::AggregateError;
 pub use observation::{
@@ -13,3 +14,4 @@ pub use observation::{
 pub use pricing::Estimate;
 pub use repository::{PRUNE_INTERVAL, ReadError, RecordError, Repository};
 pub use snapshot::{Aggregate, Group, Metrics, Millis, Point, Snapshot, Window, WindowError};
+pub use writer::{CloseError, Writer};

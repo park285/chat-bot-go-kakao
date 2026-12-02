@@ -5,6 +5,7 @@ use workercontract::{AttemptTotals, WorkerTotals};
 
 use super::{Fixture, Handler, Job, Row, next, settings};
 use crate::inbox::{Dispatcher, Outcome, Settings};
+use crate::platform::analytics::{self, Provider};
 
 type Finish = oneshot::Sender<Outcome>;
 
@@ -49,6 +50,46 @@ async fn success_waits_for_the_tracked_child() {
     fixture.settled("async", &Row::completed()).await;
     running.close().await;
     assert_eq!(running.inbox.totals().attempts.success, 1);
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn analytics_waits_for_the_child_and_keeps_its_failure() {
+    let fixture = Fixture::open().await;
+    fixture.admit("observed", "observed").await;
+    let (handler, mut finishes) = deferring(false);
+    let running = fixture.start(handler, settings());
+    let finish = next(&mut finishes).await;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert_eq!(fixture.observed.taken().len(), 0);
+    finish.send(Outcome::Failed).ok();
+    fixture
+        .settled("observed", &Row::pending(1, Outcome::Failed.as_str()))
+        .await;
+    running.close().await;
+    let observed = fixture.observed.taken();
+    let recorded: Vec<_> = observed
+        .iter()
+        .map(|observation| {
+            (
+                observation.provider,
+                observation.model.as_str(),
+                observation.operation.as_str(),
+                observation.outcome,
+                observation.duration > Duration::ZERO,
+            )
+        })
+        .collect();
+    assert_eq!(
+        recorded,
+        vec![(
+            Provider::Chatbot,
+            "webhook",
+            "request",
+            Some(analytics::Outcome::Failed),
+            true
+        )]
+    );
     fixture.close().await;
 }
 

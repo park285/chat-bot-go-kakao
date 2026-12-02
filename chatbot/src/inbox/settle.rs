@@ -6,7 +6,7 @@ use super::shared::{Shared, WORKER_KIND, deadline_after};
 use crate::storage::webhook_inbox::{Error, Item, Settlement, Transition};
 
 impl Shared {
-    pub(super) async fn finalize(&self, item: &Item, outcome: Outcome, handler_ran: bool) {
+    pub(super) async fn finalize(&self, item: &Item, outcome: Outcome, handler_ran: bool) -> bool {
         let permit = self.finalizers.acquire().await;
         let settlement = self.settlement(item, outcome, handler_ran);
         let deadline = deadline_after(self.settings.cleanup_timeout);
@@ -14,6 +14,7 @@ impl Shared {
         drop(permit);
         self.log_finalize(item, outcome, &result);
         self.record_finalize(outcome, &result);
+        result.is_ok()
     }
 
     pub(super) async fn discard_stale(&self, item: &Item) {

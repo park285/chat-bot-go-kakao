@@ -14,7 +14,7 @@ use sqlitedb::rusqlite::types::Value;
 
 use super::{
     AdmitError, Admitted, BoxError, ClaimResult, DrawEvidence, Error, InboxPolicy, Item,
-    RecoveryReconciler, Repository, Settlement, Transition,
+    PartitionResolver, RecoveryReconciler, Repository, Settlement, Transition,
 };
 use crate::storage::statedb::{Tx, unix_ms};
 use crate::tests::support::{TempState, text};
@@ -98,6 +98,10 @@ impl Row {
     }
 }
 
+fn unpartitioned(_: &Message) -> Option<String> {
+    None
+}
+
 struct Fixture {
     state: TempState,
     repo: Repository,
@@ -106,13 +110,24 @@ struct Fixture {
 
 impl Fixture {
     async fn open() -> Self {
-        Self::configured(|repo| repo).await
+        Self::build(unpartitioned, |repo| repo).await
+    }
+
+    async fn partitioned(resolver: PartitionResolver) -> Self {
+        Self::build(resolver, |repo| repo).await
     }
 
     async fn configured(configure: impl FnOnce(Repository) -> Repository) -> Self {
+        Self::build(unpartitioned, configure).await
+    }
+
+    async fn build(
+        resolver: PartitionResolver,
+        configure: impl FnOnce(Repository) -> Repository,
+    ) -> Self {
         let state = TempState::open().await;
         let draws = Arc::new(Draws::default());
-        let repo = Repository::new(Arc::clone(&state.db), POLICY, draws.clone())
+        let repo = Repository::new(Arc::clone(&state.db), POLICY, draws.clone(), resolver)
             .expect("valid inbox policy");
         Self {
             repo: configure(repo),

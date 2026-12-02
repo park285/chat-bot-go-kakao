@@ -11,6 +11,7 @@ use super::outcome::Outcome;
 use super::processing::{Dispatcher, Finish, Job, Processing, ProcessingTiming};
 use super::shared::{Shared, WORKER_KIND};
 use super::supervise::panic_message;
+use crate::platform::analytics::{self, Observation, Provider, Usage};
 use crate::storage::webhook_inbox::Item;
 
 pub(super) struct Slot {
@@ -87,6 +88,7 @@ pub(super) async fn run<D: Dispatcher>(
         shared.discard_stale(&item).await;
         return;
     };
+    let observation = Observation::start(Provider::Chatbot, "webhook", "", "request");
     let permit = match shared.wait_for_worker(remaining).await {
         Ok(permit) => permit,
         Err(outcome) => {
@@ -106,7 +108,25 @@ pub(super) async fn run<D: Dispatcher>(
             processing.join(children).await
         }
     };
-    shared.finalize(&item, outcome, true).await;
+    let settled = shared.finalize(&item, outcome, true).await;
+    shared
+        .analytics
+        .record(observation.finish(Usage::default(), observed(outcome, settled)));
+}
+
+const fn observed(outcome: Outcome, settled: bool) -> analytics::Outcome {
+    match outcome {
+        _ if !settled => analytics::Outcome::Unknown,
+        Outcome::Success => analytics::Outcome::Succeeded,
+        Outcome::Shutdown | Outcome::Canceled => analytics::Outcome::Canceled,
+        Outcome::Unknown => analytics::Outcome::Unknown,
+        Outcome::Rejected
+        | Outcome::Stale
+        | Outcome::Panic
+        | Outcome::Timeout
+        | Outcome::Failed
+        | Outcome::Permanent => analytics::Outcome::Failed,
+    }
 }
 
 pub(super) fn remaining_queue_age(

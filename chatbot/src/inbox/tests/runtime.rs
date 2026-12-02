@@ -11,6 +11,7 @@ use super::{
 };
 use crate::inbox::shared::sample;
 use crate::inbox::{Settings, TransitionLabel};
+use crate::platform::analytics;
 use crate::storage::webhook_inbox::InboxPolicy;
 
 #[tokio::test]
@@ -267,6 +268,10 @@ async fn queued_item_past_its_queue_age_is_discarded_without_running() {
     drop(release);
     fixture.settled(ran, &Row::completed()).await;
     running.close().await;
+    assert_eq!(
+        fixture.observed.outcomes(),
+        vec![Some(analytics::Outcome::Succeeded)]
+    );
     assert!(
         starts.try_recv().is_err(),
         "the expired item reached the handler"

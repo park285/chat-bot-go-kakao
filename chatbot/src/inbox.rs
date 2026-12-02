@@ -20,6 +20,7 @@ use tokio_util::bytes::Bytes;
 use tokio_util::sync::CancellationToken;
 use workercontract::{ExecutorSnapshot, QueueSnapshot, WorkerTotals};
 
+use crate::platform::analytics::Recorder;
 use crate::storage::webhook_inbox::Repository;
 
 pub use admission::AdmitFailure;
@@ -32,6 +33,12 @@ pub use shared::CloseError;
 use shared::Shared;
 use supervise::Loop;
 
+pub struct Parts<D> {
+    pub repo: Arc<Repository>,
+    pub dispatcher: Arc<D>,
+    pub analytics: Arc<dyn Recorder>,
+}
+
 #[derive(Clone)]
 pub struct Inbox {
     shared: Arc<Shared>,
@@ -39,13 +46,17 @@ pub struct Inbox {
 
 impl Inbox {
     pub fn start<D: Dispatcher>(
-        repo: Arc<Repository>,
-        dispatcher: Arc<D>,
+        parts: Parts<D>,
         settings: Settings,
         parent: &CancellationToken,
     ) -> Result<Self, StartError> {
+        let Parts {
+            repo,
+            dispatcher,
+            analytics,
+        } = parts;
         settings.validate(repo.policy())?;
-        let shared = Shared::new(repo, settings, parent);
+        let shared = Shared::new(repo, analytics, settings, parent);
         shared.start_workers();
         let consumer = consume::run(Arc::clone(&shared), dispatcher);
         supervise::spawn(&shared, Loop::Consumer, consumer);

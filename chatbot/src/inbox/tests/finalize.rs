@@ -265,7 +265,9 @@ async fn discard_once(
             )
             .await;
         }
-        "pool" => shared.finalize(item, Outcome::Stale, false).await,
+        "pool" => {
+            shared.finalize(item, Outcome::Stale, false).await;
+        }
         _ => {
             let budget = Duration::from_secs(1);
             shared

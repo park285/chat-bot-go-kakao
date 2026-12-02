@@ -4,6 +4,7 @@ mod json;
 mod pricing;
 mod repository;
 mod validity;
+mod writer;
 
 use std::sync::Arc;
 

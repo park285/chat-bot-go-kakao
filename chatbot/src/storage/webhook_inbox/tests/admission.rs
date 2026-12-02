@@ -7,7 +7,7 @@ use iris_client::webhook::Message;
 use tokio::time::Instant;
 use workercontract::AdmissionResult;
 
-use super::{Draws, Fixture, POLICY, body, message, request};
+use super::{Draws, Fixture, POLICY, body, message, request, unpartitioned};
 use crate::storage::statedb::{Tx, from_unix_ms};
 use crate::storage::webhook_inbox::{
     AdmissionRecorder, Admitted, AfterCommit, BoxError, InboxPolicy, Repository, stable_message_id,
@@ -157,10 +157,8 @@ async fn expired_admission_deadline_writes_nothing() {
 
 #[tokio::test]
 async fn ordering_key_joins_room_thread_and_partition_digests() {
-    let partitioned =
-        Fixture::configured(|repo| repo.with_partition_resolver(user_partition)).await;
-    let blank =
-        Fixture::configured(|repo| repo.with_partition_resolver(|_| Some(" ".to_owned()))).await;
+    let partitioned = Fixture::partitioned(user_partition).await;
+    let blank = Fixture::partitioned(|_| Some(" ".to_owned())).await;
     partitioned.admit_in("threaded", "thread-root").await;
     blank.admit_in("plain", "").await;
     let threaded: String = partitioned
@@ -232,6 +230,7 @@ async fn policy_requires_a_lease_and_retention_beyond_iris_admission() {
                 terminal_retention,
             },
             draws.clone(),
+            unpartitioned,
         )
         .map(|repo| repo.policy())
     };
