@@ -13,6 +13,10 @@ struct GoldenCase {
     m: Vec<HitTuple>,
     #[serde(default)]
     r: Vec<String>,
+    #[serde(default)]
+    i: bool,
+    #[serde(default)]
+    l: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -86,7 +90,8 @@ fn assert_golden_case(guard: &Guard, index: usize, case: &GoldenCase) {
     assert_eq!(evaluation.decision.as_str(), case.d, "{context}");
     assert!((evaluation.score - case.s).abs() == 0.0, "{context}");
     assert_eq!(hit_tuples(&evaluation), case.m, "{context}");
-    assert!(!evaluation.decode_incomplete, "{context}");
+    assert_eq!(evaluation.decode_incomplete, case.i, "{context}");
+    assert_eq!(evaluation.decode_limits, case.l, "{context}");
     let expected = (!case.r.is_empty()).then(|| case.r.clone());
     let interactive = expected.clone().filter(|_| case.d == "block");
     assert_eq!(

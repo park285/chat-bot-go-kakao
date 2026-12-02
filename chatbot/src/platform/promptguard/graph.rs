@@ -78,6 +78,16 @@ impl DecodedRegion {
     pub const fn within_share(&self) -> bool {
         self.bytes <= SHARE_UNITS_PER_BYTE.saturating_mul(self.end - self.start)
     }
+
+    pub fn first_reading(&self) -> Self {
+        let readings: Readings = self.readings.iter().take(1).cloned().collect();
+        Self {
+            start: self.start,
+            end: self.end,
+            bytes: readings.iter().map(|reading| reading.len()).sum(),
+            readings,
+        }
+    }
 }
 
 pub fn decode_source_parts(input: &str, regions: &[DecodedRegion]) -> Vec<SourcePart> {

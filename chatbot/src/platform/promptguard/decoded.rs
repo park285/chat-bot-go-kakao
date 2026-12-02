@@ -155,6 +155,7 @@ struct RootInput<'r> {
     regions: Vec<DecodedRegion>,
     graph_bytes: usize,
     within_share_bytes: Option<usize>,
+    within_share_regions: Vec<DecodedRegion>,
     parts: OnceCell<Vec<SourcePart>>,
     within_share_parts: OnceCell<Vec<SourcePart>>,
     graphs: HashMap<(View, GraphExtent), ViewGraph>,
@@ -162,17 +163,18 @@ struct RootInput<'r> {
 
 impl<'r> RootInput<'r> {
     fn new(root: &'r str, regions: Vec<DecodedRegion>) -> Self {
-        let within_share_bytes = regions
+        let within_share = regions
             .iter()
             .any(|region| !region.within_share())
-            .then(|| {
-                let kept = regions.iter().filter(|region| region.within_share());
-                root.len() + kept.map(|region| region.bytes).sum::<usize>()
-            });
+            .then(|| within_share_regions(&regions));
+        let within_share_bytes = within_share
+            .as_ref()
+            .map(|kept| root.len() + kept.iter().map(|region| region.bytes).sum::<usize>());
         Self {
             root,
             graph_bytes: root.len() + regions.iter().map(|region| region.bytes).sum::<usize>(),
             within_share_bytes,
+            within_share_regions: within_share.unwrap_or_default(),
             regions,
             parts: OnceCell::new(),
             within_share_parts: OnceCell::new(),
@@ -181,24 +183,34 @@ impl<'r> RootInput<'r> {
     }
 
     fn graph(&mut self, view: View, extent: GraphExtent) -> &ViewGraph {
-        let (root, regions) = (self.root, &self.regions);
+        let (root, regions, within) = (self.root, &self.regions, &self.within_share_regions);
         let parts = match extent {
             GraphExtent::Full => self
                 .parts
                 .get_or_init(|| decode_source_parts(root, regions)),
-            GraphExtent::WithinShares => self.within_share_parts.get_or_init(|| {
-                let kept: Vec<DecodedRegion> = regions
-                    .iter()
-                    .filter(|region| region.within_share())
-                    .cloned()
-                    .collect();
-                decode_source_parts(root, &kept)
-            }),
+            GraphExtent::WithinShares => self
+                .within_share_parts
+                .get_or_init(|| decode_source_parts(root, within)),
         };
         self.graphs
             .entry((view, extent))
             .or_insert_with(|| build_view_graph(parts, view))
     }
+}
+
+fn within_share_regions(regions: &[DecodedRegion]) -> Vec<DecodedRegion> {
+    let mut first = HashSet::new();
+    regions
+        .iter()
+        .filter_map(|region| {
+            if region.within_share() {
+                return Some(region.clone());
+            }
+            first
+                .insert(Rc::as_ptr(&region.readings).cast::<()>().addr())
+                .then(|| region.first_reading())
+        })
+        .collect()
 }
 
 struct DecodedRegions<'s, 'e> {
