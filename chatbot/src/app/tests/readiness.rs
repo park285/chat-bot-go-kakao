@@ -3,12 +3,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use http::StatusCode;
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use super::super::readiness::{
-    Checks, Dependency, IrisState, Readiness, ReadyCache, respond, status_text, warm_interval,
+    Checks, Dependency, IrisState, ProbeReads, Readiness, ReadyCache, respond, status_text,
+    warm_interval,
 };
-use super::support::Probe;
+use super::support::{PATIENCE, Probe};
+use crate::tests::support::TempState;
 
 struct Fixture {
     readiness: Readiness,
@@ -121,4 +124,39 @@ fn iris_probe_logs_only_on_outage_transitions() {
     assert_eq!(state.record_success(), Some(3));
     assert_eq!(state.record_success(), None);
     assert!(state.record_failure(&failure));
+}
+
+#[tokio::test]
+async fn abandoned_state_probe_read_drains_before_the_database_closes() {
+    let state = TempState::open().await;
+    state.db.record_fresh_origin().await.expect("record origin");
+    let reads = ProbeReads::default();
+    let origin = Checks::state(Arc::clone(&state.db), &reads);
+    drop(origin.ping());
+    assert_eq!(reads.0.len(), 1);
+    reads
+        .drain(Instant::now() + PATIENCE)
+        .await
+        .expect("abandoned probe read finishes");
+    assert!(reads.0.is_empty());
+    state.close().await;
+}
+
+#[tokio::test]
+async fn state_database_stays_open_while_a_probe_read_runs() {
+    let reads = ProbeReads::default();
+    let release = Arc::new(Notify::new());
+    let held = Arc::clone(&release);
+    reads.0.spawn(async move { held.notified().await });
+    assert_eq!(
+        reads
+            .drain(Instant::now() + Duration::from_millis(20))
+            .await,
+        Err("wait for ready probe reads: context deadline exceeded".to_owned())
+    );
+    release.notify_one();
+    reads
+        .drain(Instant::now() + PATIENCE)
+        .await
+        .expect("released read drains");
 }

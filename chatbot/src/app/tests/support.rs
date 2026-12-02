@@ -81,6 +81,12 @@ impl RecoveryReconciler for NoDraws {
 }
 
 #[derive(Default)]
+pub struct Clients {
+    pub iris: Arc<Probe>,
+    pub valkey: Arc<Probe>,
+}
+
+#[derive(Default)]
 pub struct Probe {
     pub failing: AtomicBool,
     pub stalled: AtomicBool,
@@ -202,7 +208,7 @@ pub struct Harness {
     pub state: TempState,
     pub app: Arc<App>,
     pub dispatched: Arc<Dispatched>,
-    pub iris: Arc<Probe>,
+    pub clients: Clients,
     pub identity: Identity,
     _directory: TempDir,
 }
@@ -216,14 +222,14 @@ impl Harness {
         let state = TempState::open().await;
         state.db.record_fresh_origin().await.expect("record origin");
         let dispatched = Arc::new(Dispatched::default());
-        let iris = Arc::new(Probe::default());
-        let parts = parts(&state.db, &dispatched, &iris, directory.path());
+        let clients = Clients::default();
+        let parts = parts(&state.db, &dispatched, &clients, directory.path());
         let app = App::start(parts, settings).await.expect("start app");
         Self {
             state,
             app: Arc::new(app),
             dispatched,
-            iris,
+            clients,
             identity,
             _directory: directory,
         }
@@ -232,29 +238,19 @@ impl Harness {
     pub async fn count(&self, sql: &'static str) -> i64 {
         count(&self.state.db, sql).await
     }
-
-    pub async fn settle(&self) {
-        let deadline = tokio::time::Instant::now() + PATIENCE;
-        while !self.app.ingress.readiness.public().is_empty()
-            && tokio::time::Instant::now() < deadline
-        {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
 }
 
 pub fn parts(
     db: &Arc<StateDb>,
     dispatched: &Arc<Dispatched>,
-    iris: &Arc<Probe>,
+    clients: &Clients,
     directory: &Path,
 ) -> Parts<Dispatched> {
     let profile = profile(directory);
     let checker = Arc::new(ProfileFileChecker::new(&profile, SystemTime::now()));
     let analytics = Arc::new(analytics::Repository::new(Arc::clone(db)));
-    let iris: Arc<dyn Dependency> = iris.clone();
-    let valkey: Arc<dyn Dependency> = Arc::new(Probe::default());
+    let iris: Arc<dyn Dependency> = clients.iris.clone();
+    let valkey: Arc<dyn Dependency> = clients.valkey.clone();
     Parts {
         db: Arc::clone(db),
         dispatcher: Arc::clone(dispatched),

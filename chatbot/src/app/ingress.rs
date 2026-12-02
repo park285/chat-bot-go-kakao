@@ -12,7 +12,7 @@ use tokio_util::bytes::Bytes;
 use super::auth::BearerToken;
 use super::metrics::{Exposition, Observer, WebhookMetrics};
 use super::readiness::{self, Readiness};
-use super::routes::{Route, Table};
+use super::routes::{Route, Table, Target};
 use super::settings::Settings;
 use super::{address, response};
 use crate::inbox::Inbox;
@@ -97,13 +97,20 @@ impl Ingress {
         B: Body,
         B::Error: Into<BoxError>,
     {
-        match self.table.find(request.uri().path()) {
-            Some(Route::Webhook) => response::status_only(self.handler.handle(request).await),
-            Some(Route::Health) => response::json(StatusCode::OK, HEALTH),
-            Some(Route::Ready) => readiness::respond(&self.readiness.public()),
-            Some(Route::ReadyRuntime) => readiness::respond(&self.readiness.cached().await),
-            Some(Route::Metrics) => self.exposition.metrics(&self.token, request.headers()),
-            Some(Route::Workers) | None => response::not_found(),
+        match self.table.resolve(request.method(), request.uri()) {
+            Target::Route(Route::Webhook) => {
+                response::status_only(self.handler.handle(request).await)
+            }
+            Target::Route(Route::Health) => response::json(StatusCode::OK, HEALTH),
+            Target::Route(Route::Ready) => readiness::respond(&self.readiness.public()),
+            Target::Route(Route::ReadyRuntime) => {
+                readiness::respond(&self.readiness.cached().await)
+            }
+            Target::Route(Route::Metrics) => {
+                self.exposition.metrics(&self.token, request.headers())
+            }
+            Target::Redirect(location) => response::redirect(request.method(), &location),
+            Target::Route(Route::Workers) | Target::Missing => response::not_found(),
         }
     }
 }

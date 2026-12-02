@@ -6,6 +6,7 @@ use std::time::Duration;
 use http::{Response, StatusCode};
 use tokio::time::Instant;
 use tokio_util::bytes::Bytes;
+use tokio_util::task::TaskTracker;
 
 use super::response;
 use crate::storage::statedb::StateDb;
@@ -37,17 +38,31 @@ impl Dependency for iris_client::Client {
     }
 }
 
-struct Origin(Arc<StateDb>);
+#[derive(Clone, Default)]
+pub(super) struct ProbeReads(pub(super) TaskTracker);
+
+impl ProbeReads {
+    pub(super) async fn drain(&self, deadline: Instant) -> Result<(), String> {
+        self.0.close();
+        tokio::time::timeout_at(deadline, self.0.wait())
+            .await
+            .map_err(|_| "wait for ready probe reads: context deadline exceeded".to_owned())
+    }
+}
+
+struct Origin {
+    db: Arc<StateDb>,
+    reads: ProbeReads,
+}
 
 impl Dependency for Origin {
     fn ping(&self) -> DependencyFuture<'_, Result<(), ProbeError>> {
-        Box::pin(async move {
-            self.0
-                .read_origin()
-                .await
-                .map(drop)
-                .map_err(ProbeError::from)
-        })
+        let db = Arc::clone(&self.db);
+        let read = self
+            .reads
+            .0
+            .spawn(async move { db.read_origin().await.map(drop) });
+        Box::pin(async move { read.await?.map_err(ProbeError::from) })
     }
 
     fn close(&self) -> DependencyFuture<'_, ()> {
@@ -74,8 +89,11 @@ pub(super) struct Checks {
 }
 
 impl Checks {
-    pub(super) fn state(db: Arc<StateDb>) -> Arc<dyn Dependency> {
-        Arc::new(Origin(db))
+    pub(super) fn state(db: Arc<StateDb>, reads: &ProbeReads) -> Arc<dyn Dependency> {
+        Arc::new(Origin {
+            db,
+            reads: reads.clone(),
+        })
     }
 }
 

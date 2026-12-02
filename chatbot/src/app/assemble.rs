@@ -13,7 +13,7 @@ use super::ingress::{self, Ingress, WebhookHandler};
 use super::listener::Diagnostics;
 use super::loops::{self, EXPIRY_INTERVAL};
 use super::metrics::{Exposition, WebhookMetrics};
-use super::readiness::{self, Checks, Dependency, Readiness};
+use super::readiness::{self, Checks, Dependency, ProbeReads, Readiness};
 use super::routes::Table;
 use super::serve::Servers;
 use super::{App, Parts, Settings, StartError};
@@ -29,10 +29,16 @@ struct Core {
     inbox: Inbox,
     handler: Arc<WebhookHandler>,
     readiness: Arc<Readiness>,
+    reads: ProbeReads,
     exposition: Arc<Exposition>,
     writer: Arc<analytics::Writer>,
-    iris: Option<Arc<dyn Dependency>>,
+    clients: Clients,
     runtime: CancellationToken,
+}
+
+struct Clients {
+    iris: Option<Arc<dyn Dependency>>,
+    valkey: Option<Arc<dyn Dependency>>,
 }
 
 struct Maintenance {
@@ -113,22 +119,18 @@ fn assemble<D>(
         .map_err(|error| format!("create iris webhook handler: {error}"))?;
     let handler = Arc::new(handler);
     let registry = Arc::new(seal(registry, &inbox)?);
-    let checks = Checks {
-        valkey,
-        iris: iris.clone(),
-        state: Checks::state(Arc::clone(&db)),
-        runtime_failed: runtime_failure(&inbox),
-    };
-    let readiness = Readiness::new(checks, settings.ready.cache_ttl, settings.ready.timeout);
+    let clients = Clients { iris, valkey };
+    let (readiness, reads) = readiness(&db, &clients, &inbox, &settings);
     let exposition = exposition(metrics, &handler, &inbox, registry);
     let core = Core {
         db,
         inbox,
         handler,
         readiness: Arc::new(readiness),
+        reads,
         exposition: Arc::new(exposition),
         writer,
-        iris,
+        clients,
         runtime,
     };
     let maintenance = Maintenance {
@@ -167,6 +169,23 @@ fn finish(core: &Core, loops: Loops, settings: Settings) -> App {
         plan,
         runtime: core.runtime.clone(),
     }
+}
+
+fn readiness(
+    db: &Arc<StateDb>,
+    clients: &Clients,
+    inbox: &Inbox,
+    settings: &Settings,
+) -> (Readiness, ProbeReads) {
+    let reads = ProbeReads::default();
+    let checks = Checks {
+        valkey: clients.valkey.clone(),
+        iris: clients.iris.clone(),
+        state: Checks::state(Arc::clone(db), &reads),
+        runtime_failed: runtime_failure(inbox),
+    };
+    let readiness = Readiness::new(checks, settings.ready.cache_ttl, settings.ready.timeout);
+    (readiness, reads)
 }
 
 fn runtime_failure(inbox: &Inbox) -> readiness::RuntimeFailure {
@@ -240,17 +259,7 @@ fn start_loops(core: &Core, settings: &Settings, maintenance: Maintenance) -> Lo
 }
 
 fn plan(core: &Core, loops: Loops, servers: &Arc<Servers>, settings: &Settings) -> Plan {
-    let mut resources = Vec::with_capacity(3);
-    if let Some(iris) = &core.iris {
-        resources.push(step("iris client", iris, |iris, _| async move {
-            iris.close().await;
-            Ok(())
-        }));
-    }
-    resources.push(step("state database", &core.db, |db, _| async move {
-        db.close().await.map_err(|error| error.to_string())
-    }));
-    resources.push(Servers::listener_step(servers));
+    let resources = resource_steps(core, servers);
     Plan {
         ingress: vec![Servers::h3_step(servers)],
         admission: vec![step(
@@ -274,6 +283,33 @@ fn plan(core: &Core, loops: Loops, servers: &Arc<Servers>, settings: &Settings) 
         },
         runtime: core.runtime.clone(),
     }
+}
+
+fn resource_steps(core: &Core, servers: &Arc<Servers>) -> Vec<Step> {
+    let mut resources = Vec::with_capacity(4);
+    if let Some(iris) = &core.clients.iris {
+        resources.push(client_step("iris client", iris));
+    }
+    let reads = core.reads.clone();
+    resources.push(step("state database", &core.db, move |db, deadline| {
+        let reads = reads.clone();
+        async move {
+            reads.drain(deadline).await?;
+            db.close().await.map_err(|error| error.to_string())
+        }
+    }));
+    resources.push(Servers::listener_step(servers));
+    if let Some(valkey) = &core.clients.valkey {
+        resources.push(client_step("valkey client", valkey));
+    }
+    resources
+}
+
+fn client_step(name: &'static str, client: &Arc<dyn Dependency>) -> Step {
+    step(name, client, |client, _| async move {
+        client.close().await;
+        Ok(())
+    })
 }
 
 fn worker_steps(core: &Core) -> Vec<Step> {

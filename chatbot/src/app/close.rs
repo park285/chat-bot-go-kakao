@@ -13,7 +13,7 @@ pub(super) type StepFuture = Pin<Box<dyn Future<Output = Result<(), String>> + S
 type CloseFn = Box<dyn Fn(Instant) -> StepFuture + Send + Sync>;
 
 pub(super) struct Step {
-    name: &'static str,
+    pub(super) name: &'static str,
     done: AtomicBool,
     close: CloseFn,
 }

@@ -151,11 +151,14 @@ async fn state_expiry_gives_up_on_a_domain_stuck_behind_the_writer() {
     let cancel = CancellationToken::new();
     let task = tokio::spawn(run_expiry(
         Arc::clone(&state.db),
-        vec![recording("nonce", &journal, false)],
+        vec![
+            recording("nonce", &journal, false),
+            recording("abuse", &journal, false),
+        ],
         Duration::from_millis(200),
         cancel.clone(),
     ));
-    tokio::time::sleep(Duration::from_millis(3200)).await;
+    tokio::time::sleep(Duration::from_millis(3500)).await;
     assert!(!task.is_finished());
     assert_eq!(
         *journal.lock().unwrap_or_else(PoisonError::into_inner),
@@ -180,7 +183,7 @@ async fn state_expiry_gives_up_on_a_domain_stuck_behind_the_writer() {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .first(),
-        Some(&"nonce")
+        Some(&"abuse")
     );
     state.close().await;
 }

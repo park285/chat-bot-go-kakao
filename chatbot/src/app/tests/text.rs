@@ -1,8 +1,11 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use http::header::{AUTHORIZATION, CONTENT_TYPE};
+use http::{HeaderMap, HeaderValue, StatusCode};
 use iris_client::webhook::{Metrics, SignatureVersionDiagnostics};
 
+use super::super::auth::BearerToken;
 use super::super::metrics::{Exposition, Observer, WebhookMetrics, format_float};
 use crate::inbox::{Diagnostics, TransitionLabel};
 use crate::storage::webhook_inbox::DeadReason;
@@ -189,4 +192,24 @@ fn webhook_histograms_accumulate_like_go() {
             "{line} missing from {text}"
         );
     }
+}
+
+#[test]
+fn unavailable_worker_registry_answers_503_json() {
+    let (_, exposition) = exposition(None);
+    let token = BearerToken::new("secret");
+    let mut headers = HeaderMap::new();
+    headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer secret"));
+    let response = exposition.workers(&token, &headers);
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        response.headers().get(CONTENT_TYPE),
+        Some(&HeaderValue::from_static("application/json"))
+    );
+    assert_eq!(
+        response.body().as_ref(),
+        br#"{"errorCode":"worker_registry_unavailable"}"#
+    );
+    let denied = exposition.workers(&token, &HeaderMap::new());
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
 }

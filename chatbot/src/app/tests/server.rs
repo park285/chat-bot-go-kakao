@@ -4,6 +4,7 @@ use std::time::Duration;
 use http::{Method, Request, StatusCode, header};
 use tokio::time::Instant;
 
+use super::super::close::Step;
 use super::support::{Harness, METRICS_TOKEN, PATIENCE, body, get, h3_client, http1, send, signed};
 
 const INBOX_ROWS: &str = "SELECT count(*) FROM iris_webhook_inbox";
@@ -142,6 +143,13 @@ async fn health_ready_and_unknown_routes_answer_like_go() {
         (StatusCode::NOT_FOUND, "404 page not found\n".to_owned())
     );
     assert_eq!(missing.header("x-content-type-options"), Some("nosniff"));
+    let encoded = send(&client, get(addresses.h3, "/%68ealth", &[])).await;
+    assert_eq!(encoded.status, StatusCode::OK);
+    let unclean = send(&client, get(addresses.h3, "//health?a=b", &[])).await;
+    assert_eq!(
+        (unclean.status, unclean.header("location")),
+        (StatusCode::TEMPORARY_REDIRECT, Some("/health?a=b"))
+    );
     let deadline = Instant::now() + PATIENCE;
     let mut ready = send(&client, get(addresses.h3, "/ready", &[])).await;
     while ready.status != StatusCode::OK && Instant::now() < deadline {
@@ -152,7 +160,7 @@ async fn health_ready_and_unknown_routes_answer_like_go() {
         (ready.status, ready.text()),
         (StatusCode::OK, r#"{"status":"ready"}"#.to_owned())
     );
-    harness.iris.failing.store(true, Ordering::SeqCst);
+    harness.clients.iris.failing.store(true, Ordering::SeqCst);
     let runtime = send(&client, get(addresses.h3, "/ready/runtime", &[])).await;
     assert_eq!(runtime.status, StatusCode::OK);
     client.close().await;
@@ -173,8 +181,8 @@ async fn h3_close_forces_a_stuck_request_after_the_grace_period() {
     .await;
     let addresses = harness.app.listen().await.expect("listen");
     let client = h3_client(&harness.identity, addresses.h3);
-    harness.iris.stalled.store(true, Ordering::SeqCst);
-    let before = harness.iris.pings.load(Ordering::SeqCst);
+    harness.clients.iris.stalled.store(true, Ordering::SeqCst);
+    let before = harness.clients.iris.pings.load(Ordering::SeqCst);
     let (parts, _) = get(addresses.h3, "/ready/runtime", &[]).into_parts();
     let head = Request::from_parts(parts, ());
     let pending = tokio::spawn(async move {
@@ -184,7 +192,9 @@ async fn h3_close_forces_a_stuck_request_after_the_grace_period() {
             .map(|response| response.head.status)
     });
     let deadline = Instant::now() + PATIENCE;
-    while harness.iris.pings.load(Ordering::SeqCst) < before + 2 && Instant::now() < deadline {
+    while harness.clients.iris.pings.load(Ordering::SeqCst) < before + 2
+        && Instant::now() < deadline
+    {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     let started = Instant::now();
@@ -199,14 +209,13 @@ async fn h3_close_forces_a_stuck_request_after_the_grace_period() {
         .expect("stuck request ends")
         .expect("request task");
     assert!(outcome.is_err(), "{outcome:?}");
-    assert!(harness.iris.closed.load(Ordering::SeqCst));
+    assert!(harness.clients.iris.closed.load(Ordering::SeqCst));
 }
 
 #[tokio::test]
 async fn inbox_failure_cancels_runtime_work_and_ends_the_run() {
     let harness = Harness::start(|_| {}).await;
     harness.app.listen().await.expect("listen");
-    harness.settle().await;
     let app = std::sync::Arc::clone(&harness.app);
     let running = tokio::spawn(async move { app.wait(std::future::pending::<()>()).await });
     harness.app.inbox.fail("webhook_inbox_consumer");
@@ -221,7 +230,7 @@ async fn inbox_failure_cancels_runtime_work_and_ends_the_run() {
     );
     assert!(error.close().is_none(), "{error}");
     assert!(harness.app.runtime.is_cancelled());
-    assert!(harness.iris.closed.load(Ordering::SeqCst));
+    assert!(harness.clients.iris.closed.load(Ordering::SeqCst));
 }
 
 #[tokio::test]
@@ -301,7 +310,6 @@ async fn listener_failure_closes_workers_and_resources() {
         settings.metrics.listen = Some("127.0.0.1:not-a-port".to_owned());
     })
     .await;
-    harness.settle().await;
     let error = harness.app.listen().await.expect_err("listener must fail");
     assert!(
         error
@@ -309,7 +317,8 @@ async fn listener_failure_closes_workers_and_resources() {
             .is_some_and(|failure| failure.contains("listen metrics server"))
     );
     assert!(error.close().is_none(), "{error}");
-    assert!(harness.iris.closed.load(Ordering::SeqCst));
+    assert!(harness.clients.iris.closed.load(Ordering::SeqCst));
+    assert!(harness.clients.valkey.closed.load(Ordering::SeqCst));
 }
 
 #[tokio::test]
@@ -326,5 +335,30 @@ async fn shutdown_signal_closes_the_running_app() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     stop.send(()).expect("signal shutdown");
     running.await.expect("run task").expect("run");
-    assert!(harness.iris.closed.load(Ordering::SeqCst));
+    assert!(harness.clients.iris.closed.load(Ordering::SeqCst));
+    assert!(harness.clients.valkey.closed.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn assembled_close_plan_follows_go_stage_order() {
+    let harness = Harness::start(|_| {}).await;
+    let names = |steps: &[Step]| steps.iter().map(|step| step.name).collect::<Vec<_>>();
+    let plan = &harness.app.plan;
+    assert_eq!(names(&plan.ingress), ["h3 ingress"]);
+    assert_eq!(names(&plan.admission), ["webhook admission"]);
+    assert_eq!(names(&plan.workers), ["webhook inbox", "analytics writer"]);
+    assert_eq!(
+        names(&plan.resources),
+        [
+            "iris client",
+            "state database",
+            "metrics server",
+            "valkey client"
+        ]
+    );
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("close app");
 }
