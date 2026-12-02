@@ -17,21 +17,21 @@ path = "src/bin/healthcheck.rs"
 
 [dependencies]
 base64ct = { version = "1.8.3", features = ["alloc"] }
-envutil = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
-healthprobe = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+envutil = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
+healthprobe = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 http = "1.5.0"
-iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
-kakaoformat = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
+kakaoformat = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 regex = "1.13.2"
 ring = "0.17.14"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-sqlitedb = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+sqlitedb = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
 tokio = { version = "1.54.1", features = ["rt", "time"] }
 tracing = "0.1.44"
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
-workercontract = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+workercontract = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

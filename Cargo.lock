@@ -191,7 +191,7 @@ dependencies = [
 [[package]]
 name = "envutil"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=4bf4e69fd2a11af594e8d862d98a93fc571b4758#4bf4e69fd2a11af594e8d862d98a93fc571b4758"
+source = "git+https://github.com/park285/iris-client-go.git?rev=d5d49a24cc5e800bce2521c652288d510be79c32#d5d49a24cc5e800bce2521c652288d510be79c32"
 dependencies = [
  "rustix",
 ]
@@ -400,7 +400,7 @@ dependencies = [
 [[package]]
 name = "healthprobe"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=4bf4e69fd2a11af594e8d862d98a93fc571b4758#4bf4e69fd2a11af594e8d862d98a93fc571b4758"
+source = "git+https://github.com/park285/iris-client-go.git?rev=d5d49a24cc5e800bce2521c652288d510be79c32#d5d49a24cc5e800bce2521c652288d510be79c32"
 dependencies = [
  "bytes",
  "http",
@@ -492,7 +492,7 @@ dependencies = [
 [[package]]
 name = "iris-client"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=4bf4e69fd2a11af594e8d862d98a93fc571b4758#4bf4e69fd2a11af594e8d862d98a93fc571b4758"
+source = "git+https://github.com/park285/iris-client-go.git?rev=d5d49a24cc5e800bce2521c652288d510be79c32#d5d49a24cc5e800bce2521c652288d510be79c32"
 dependencies = [
  "base64ct",
  "bytes",
@@ -515,7 +515,7 @@ dependencies = [
 [[package]]
 name = "iris-h3"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=4bf4e69fd2a11af594e8d862d98a93fc571b4758#4bf4e69fd2a11af594e8d862d98a93fc571b4758"
+source = "git+https://github.com/park285/iris-client-go.git?rev=d5d49a24cc5e800bce2521c652288d510be79c32#d5d49a24cc5e800bce2521c652288d510be79c32"
 dependencies = [
  "base64ct",
  "bytes",
@@ -551,12 +551,12 @@ dependencies = [
 [[package]]
 name = "jsonv"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=4bf4e69fd2a11af594e8d862d98a93fc571b4758#4bf4e69fd2a11af594e8d862d98a93fc571b4758"
+source = "git+https://github.com/park285/iris-client-go.git?rev=d5d49a24cc5e800bce2521c652288d510be79c32#d5d49a24cc5e800bce2521c652288d510be79c32"
 
 [[package]]
 name = "kakaoformat"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=4bf4e69fd2a11af594e8d862d98a93fc571b4758#4bf4e69fd2a11af594e8d862d98a93fc571b4758"
+source = "git+https://github.com/park285/iris-client-go.git?rev=d5d49a24cc5e800bce2521c652288d510be79c32#d5d49a24cc5e800bce2521c652288d510be79c32"
 dependencies = [
  "pulldown-cmark",
 ]
@@ -1041,7 +1041,7 @@ dependencies = [
 [[package]]
 name = "sqlitedb"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=4bf4e69fd2a11af594e8d862d98a93fc571b4758#4bf4e69fd2a11af594e8d862d98a93fc571b4758"
+source = "git+https://github.com/park285/iris-client-go.git?rev=d5d49a24cc5e800bce2521c652288d510be79c32#d5d49a24cc5e800bce2521c652288d510be79c32"
 dependencies = [
  "ring",
  "rusqlite",
@@ -1428,7 +1428,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "workercontract"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=4bf4e69fd2a11af594e8d862d98a93fc571b4758#4bf4e69fd2a11af594e8d862d98a93fc571b4758"
+source = "git+https://github.com/park285/iris-client-go.git?rev=d5d49a24cc5e800bce2521c652288d510be79c32#d5d49a24cc5e800bce2521c652288d510be79c32"
 dependencies = [
  "bytes",
  "http",

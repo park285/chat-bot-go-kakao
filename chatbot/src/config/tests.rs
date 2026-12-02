@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use envutil::Env;
 use tempfile::TempDir;
-use workercontract::load_profile_file;
 
-use super::{AdminRole, Config, Error, LogLevel, WebSearch, identity};
+use workercontract::PROFILE_FILE_ENV;
+
+use super::{AdminRole, Config, Error, LogLevel, WebSearch};
 
 const PROFILE: &str = include_str!("../../../internal/config/testdata/stack-worker-profile.json");
 const ADMIN_TOKEN: &str = "0123456789abcdef0123456789abcdef";
@@ -154,8 +155,10 @@ impl Fixture {
 
     pub fn load(&self) -> Result<Config, Error> {
         let path = self.secret_file("profile.json", &self.profile, 0o600);
-        let profile = load_profile_file(path, identity()).unwrap();
-        Config::load(&Env::from_vars(self.vars.clone()), &profile)
+        let mut vars = self.vars.clone();
+        vars.insert(PROFILE_FILE_ENV.to_owned(), path);
+        let env = Env::from_vars(vars);
+        Config::load(&env, &Config::load_profile(&env)?)
     }
 
     pub fn config(&self) -> Config {
@@ -188,6 +191,17 @@ pub fn assert_lacks(messages: &[String], unwanted: &str) {
     assert!(
         !messages.iter().any(|message| message.contains(unwanted)),
         "{messages:#?} contains {unwanted:?}"
+    );
+}
+
+#[test]
+fn worker_profile_path_comes_from_the_env_snapshot() {
+    assert_eq!(
+        Config::load_profile(&Env::from_vars(Vec::<(String, String)>::new())).map(drop),
+        Err(Error::Load(vec![
+            "load stack worker profile: workercontract: STACK_WORKER_PROFILE_FILE is required"
+                .to_owned()
+        ]))
     );
 }
 

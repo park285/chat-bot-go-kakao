@@ -122,6 +122,11 @@ impl Config {
         }
     }
 
+    pub fn load_profile(env: &Env) -> Result<LoadedProfile, Error> {
+        workercontract::load_profile_from(identity(), &|name| env.var_os(name))
+            .map_err(|failure| Error::Load(vec![format!("load stack worker profile: {failure}")]))
+    }
+
     fn read(reader: &mut Reader<'_>, workers: Workers) -> Self {
         let chat = Chat::read(reader);
         let ai = Ai::read(reader, chat.provider);
