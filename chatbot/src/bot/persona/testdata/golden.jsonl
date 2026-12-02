@@ -206,3 +206,5 @@
 {"id":"resolve-02944","kind":"resolve","name":"AIZEN SOUSUKE","want":{"stored":"sosuke"},"origin":"go"}
 {"id":"resolve-02945","kind":"resolve","name":"Aizen  Sousuke","want":{},"origin":"go"}
 {"id":"resolve-02946","kind":"resolve","name":"default\u0000","want":{},"origin":"go"}
+{"id":"rep-pad-fit","kind":"resolve","name":"                                                                                                                                                                                                                                                            miku","want":{"stored":"miku"},"origin":"go"}
+{"id":"rep-pad-over","kind":"resolve","name":"                                                                                                                                                                                                                                                             miku","want":{},"origin":"rust","reason":"names over 256 bytes are rejected before trimming; Go trimmed and lowercased any length","go":{"stored":"miku"}}

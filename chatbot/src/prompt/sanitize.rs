@@ -9,38 +9,40 @@ pub(super) fn sanitize_counted(value: &str, max_chars: usize) -> (String, usize)
     if max_chars == 0 {
         return (String::new(), 0);
     }
-    let mut consumed = 0_usize;
     let mut writer = Writer::new(max_chars);
-    let mut chars = value
-        .trim_matches(|value: char| value.is_whitespace() || value.is_control())
-        .chars()
-        .filter(|value| value.is_whitespace() || !value.is_control())
-        .peekable();
-    while let Some(value) = chars.next() {
-        consumed += 1;
-        if value == '\r' {
-            chars.next_if_eq(&'\n');
-        }
-        let flowing = match value {
-            '\r' | '\n' => writer.newline(),
+    let mut examined = 0_usize;
+    let mut after_carriage_return = false;
+    for value in value.chars() {
+        examined += value.len_utf8();
+        let written = match value {
+            '\n' if after_carriage_return => Some(()),
+            '\r' | '\n' => {
+                writer.newline();
+                Some(())
+            }
             '<' => writer.push('\u{ff1c}'),
             '>' => writer.push('\u{ff1e}'),
             '&' => writer.push('\u{ff06}'),
-            value if value.is_whitespace() => writer.space(),
+            value if value.is_whitespace() => {
+                writer.space();
+                Some(())
+            }
+            value if value.is_control() => continue,
             value => writer.push(value),
         };
-        if !flowing {
+        after_carriage_return = value == '\r';
+        if written.is_none() {
             break;
         }
     }
-    (writer.finish(), consumed)
+    (writer.finish(), examined)
 }
 
 struct Writer {
     text: String,
     written: usize,
     limit: usize,
-    pending_space: bool,
+    gap: Option<usize>,
     truncated: bool,
 }
 
@@ -50,41 +52,40 @@ impl Writer {
             text: String::new(),
             written: 0,
             limit,
-            pending_space: false,
+            gap: None,
             truncated: false,
         }
     }
 
-    const fn space(&mut self) -> bool {
-        self.pending_space = !self.text.is_empty();
-        true
+    fn space(&mut self) {
+        self.gap.get_or_insert(0);
     }
 
-    fn newline(&mut self) -> bool {
-        self.space();
-        let flowing = self.push(NEWLINE_MARK);
-        self.space();
-        flowing
+    fn newline(&mut self) {
+        *self.gap.get_or_insert(0) += 1;
     }
 
-    fn push(&mut self, value: char) -> bool {
-        if self.pending_space {
-            if !self.emit(' ') {
-                return false;
+    fn push(&mut self, value: char) -> Option<()> {
+        if let Some(newlines) = self.gap.take()
+            && !self.text.is_empty()
+        {
+            self.emit(' ')?;
+            for _ in 0..newlines {
+                self.emit(NEWLINE_MARK)?;
+                self.emit(' ')?;
             }
-            self.pending_space = false;
         }
         self.emit(value)
     }
 
-    fn emit(&mut self, value: char) -> bool {
+    fn emit(&mut self, value: char) -> Option<()> {
         if self.written == self.limit {
             self.truncated = true;
-            return false;
+            return None;
         }
         self.text.push(value);
         self.written += 1;
-        true
+        Some(())
     }
 
     fn finish(mut self) -> String {

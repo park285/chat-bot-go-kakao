@@ -11,7 +11,7 @@ pub use registry::{
     DeveloperParts, Registry, RegistryError, SharedDeveloperError, validate_shared_developer,
 };
 
-const MAX_LOWERCASE_SHRINK: usize = 3;
+const MAX_NAME_BYTES: usize = 256;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum PersonaId {
@@ -69,30 +69,22 @@ impl PersonaId {
     }
 }
 
-struct AliasIndex {
-    personas: HashMap<String, PersonaId>,
-    longest: usize,
-}
-
-static ALIASES: LazyLock<AliasIndex> = LazyLock::new(|| {
-    let personas: HashMap<String, PersonaId> = PersonaId::ALL
+static ALIASES: LazyLock<HashMap<String, PersonaId>> = LazyLock::new(|| {
+    PersonaId::ALL
         .into_iter()
         .flat_map(|persona| {
             std::iter::once(persona.display_name())
                 .chain(persona.aliases().iter().copied())
                 .map(move |alias| (normalize(alias), persona))
         })
-        .collect();
-    let longest = personas.keys().map(String::len).max().unwrap_or(0);
-    AliasIndex { personas, longest }
+        .collect()
 });
 
 pub fn resolve(name: &str) -> Option<PersonaId> {
-    let trimmed = name.trim();
-    if trimmed.len() > ALIASES.longest * MAX_LOWERCASE_SHRINK {
+    if name.len() > MAX_NAME_BYTES {
         return None;
     }
-    ALIASES.personas.get(&gotext::lower(trimmed)).copied()
+    ALIASES.get(&normalize(name)).copied()
 }
 
 fn normalize(name: &str) -> String {

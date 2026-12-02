@@ -1,5 +1,7 @@
 use crate::bot::persona::{PersonaId, resolve};
 
+use super::super::MAX_NAME_BYTES;
+
 #[test]
 fn resolves_aliases_ignoring_case_and_padding() {
     for (name, persona) in [
@@ -73,9 +75,10 @@ fn choices_list_default_first() {
 }
 
 #[test]
-fn oversized_names_are_rejected_before_lowercasing() {
+fn names_over_the_byte_limit_are_rejected_before_trimming() {
+    let fitting = format!("{}miku", " ".repeat(MAX_NAME_BYTES - 4));
+    assert_eq!(resolve(&fitting), Some(PersonaId::Miku));
+    let padded = format!(" {fitting}");
+    assert_eq!(resolve(&padded), None);
     assert_eq!(resolve(&"miku".repeat(1 << 18)), None);
-    assert_eq!(resolve(&"\u{212a}".repeat(1 << 18)), None);
-    let padded = format!("{}miku{}", " ".repeat(1 << 20), "\n".repeat(1 << 20));
-    assert_eq!(resolve(&padded), Some(PersonaId::Miku));
 }

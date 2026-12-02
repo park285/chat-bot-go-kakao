@@ -12,6 +12,7 @@ struct Case {
     id: String,
     #[serde(flatten)]
     input: Input,
+    repeat: Option<usize>,
     want: Outcome,
     origin: Origin,
     reason: Option<String>,
@@ -54,6 +55,7 @@ struct Outcome {
     text: Option<String>,
     list: Option<Vec<String>>,
     error: Option<String>,
+    bytes: Option<usize>,
 }
 
 impl Outcome {
@@ -85,12 +87,16 @@ fn variant(error: &impl std::fmt::Debug) -> String {
 }
 
 impl Input {
-    fn observe(&self) -> Outcome {
+    fn observe(&self, repeat: usize) -> Outcome {
         match self {
             Self::Render { template, values } => {
-                let values: Vec<(&str, &str)> = values
+                let repeated: Vec<(&str, String)> = values
                     .iter()
-                    .map(|(name, value)| (name.as_str(), value.as_str()))
+                    .map(|(name, value)| (name.as_str(), value.repeat(repeat)))
+                    .collect();
+                let values: Vec<(&str, &str)> = repeated
+                    .iter()
+                    .map(|(name, value)| (*name, value.as_str()))
                     .collect();
                 let rendered = Template::parse(template).and_then(|parsed| parsed.render(&values));
                 Outcome::of(rendered, Outcome::text)
@@ -105,7 +111,9 @@ impl Input {
                 Template::parse(template).and_then(|parsed| parsed.render_static()),
                 Outcome::text,
             ),
-            Self::Sanitize { text, max } => Outcome::text(sanitize_context(text, *max)),
+            Self::Sanitize { text, max } => {
+                Outcome::text(sanitize_context(&text.repeat(repeat), *max))
+            }
             Self::Untrusted { title, text } => {
                 let title = ContextTitle::new(String::leak(title.clone()));
                 untrusted_context_message(title, text).map_or_else(Outcome::default, |message| {
@@ -128,7 +136,7 @@ impl Case {
     }
 
     fn failure(&self) -> Option<String> {
-        let observed = self.input.observe();
+        let observed = self.input.observe(self.repeat.unwrap_or(1));
         (!self.has_provenance() || observed != self.want).then(|| {
             format!(
                 "{}: expected {:?}, observed {observed:?}",

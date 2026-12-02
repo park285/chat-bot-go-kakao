@@ -58,20 +58,27 @@ fn removes_control_characters_as_if_absent() {
 
 #[test]
 fn stops_reading_at_the_output_limit() {
-    let input = "x".repeat(16 << 20);
-    let (text, consumed) = sanitize_counted(&input, 6000);
-    assert_eq!(consumed, 6001);
+    let input = format!("{}{}", "x".repeat(16 << 20), " ".repeat(16 << 20));
+    let (text, examined) = sanitize_counted(&input, 6000);
+    assert_eq!(examined, 6001);
     assert_eq!(text.chars().count(), 6000 + MARKER.chars().count());
 }
 
 #[test]
-fn whitespace_and_control_runs_cost_one_step_per_char() {
+fn examines_each_input_byte_at_most_once() {
     let gap = 8 << 20;
     let spaced = format!("a{}b", " \u{1}".repeat(gap / 2));
     assert_eq!(
         sanitize_counted(&spaced, 6000),
-        ("a b".to_owned(), gap / 2 + 2)
+        ("a b".to_owned(), spaced.len())
     );
-    let padded = format!("{}x{}", " ".repeat(gap), "\u{0}".repeat(gap));
-    assert_eq!(sanitize_counted(&padded, 6000), ("x".to_owned(), 1));
+    let padded = format!("{}x{}", " \n".repeat(gap), "\u{0}\r".repeat(gap));
+    assert_eq!(
+        sanitize_counted(&padded, 6000),
+        ("x".to_owned(), padded.len())
+    );
+    let newlines = "a\n".repeat(gap);
+    let (text, examined) = sanitize_counted(&newlines, 6000);
+    assert!(examined <= 2 * 6000, "{examined}");
+    assert!(text.ends_with(MARKER));
 }
