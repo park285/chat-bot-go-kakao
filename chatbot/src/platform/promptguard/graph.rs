@@ -182,6 +182,13 @@ struct GraphNode {
 #[derive(Debug)]
 pub struct ViewGraph {
     layers: Vec<Vec<GraphNode>>,
+    bytes: usize,
+}
+
+impl ViewGraph {
+    pub const fn bytes(&self) -> usize {
+        self.bytes
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -267,7 +274,13 @@ pub fn build_view_graph(parts: &[SourcePart], view: View) -> ViewGraph {
         );
         current = next.keys;
     }
-    ViewGraph { layers }
+    let bytes = layers
+        .iter()
+        .flatten()
+        .flat_map(|node| &node.edges)
+        .map(|edge| edge.text.len())
+        .sum();
+    ViewGraph { layers, bytes }
 }
 
 #[derive(Clone, Debug)]

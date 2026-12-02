@@ -34,6 +34,7 @@ pub struct RegionWork {
     pub proof_visits: usize,
     pub coupled_decodes: usize,
     pub witness_paths: usize,
+    pub graph_program_bytes: usize,
 }
 
 impl RegionWork {
@@ -48,6 +49,7 @@ impl RegionWork {
             + self.proof_visits
             + self.coupled_decodes
             + self.witness_paths
+            + self.graph_program_bytes
     }
 }
 
@@ -568,6 +570,7 @@ impl<'e> DecodedRegions<'_, 'e> {
     fn match_programs(&mut self, root: &str, graph: &ViewGraph, rule: usize) -> bool {
         let scan = self.scan;
         for program in &scan.engine.rules[rule].decode_programs {
+            self.work.graph_program_bytes += graph.bytes();
             match_view_graph(graph, program, &mut |thread| {
                 self.observe_graph(root, rule, thread)
             });
