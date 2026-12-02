@@ -21,7 +21,11 @@ envutil = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a
 healthprobe = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 html5ever = "0.40.1"
 http = "1.5.0"
+http-body-util = "0.1.5"
+hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
+iris-h3 = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 kakaoformat = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 markup5ever_rcdom = "0.40.1"
 regex = "1.13.2"

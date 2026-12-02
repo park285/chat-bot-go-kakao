@@ -16,7 +16,7 @@ use super::settings::Settings;
 use crate::platform::analytics::Recorder;
 use crate::storage::webhook_inbox::{Error, InboxPolicy, Repository};
 
-pub(super) const WORKER_KIND: &str = "webhook_inbox";
+pub const WORKER_KIND: &str = "webhook_inbox";
 
 const MAX_MAINTENANCE_INTERVAL: Duration = Duration::from_secs(30);
 

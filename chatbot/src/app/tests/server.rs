@@ -1,0 +1,268 @@
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use http::{Method, StatusCode, header};
+use tokio::time::Instant;
+
+use super::support::{Harness, METRICS_TOKEN, PATIENCE, body, get, h3_client, http1, send, signed};
+
+const INBOX_ROWS: &str = "SELECT count(*) FROM iris_webhook_inbox";
+const NONCE_ROWS: &str = "SELECT count(*) FROM iris_nonce";
+
+fn bearer() -> String {
+    format!("Bearer {METRICS_TOKEN}")
+}
+
+#[tokio::test]
+async fn signed_webhook_reaches_the_dispatcher_once_and_replays_are_rejected() {
+    let harness = Harness::start(|_| {}).await;
+    let addresses = harness.app.listen().await.expect("listen");
+    let client = h3_client(&harness.identity, addresses.h3);
+    let authority = format!("localhost:{}", addresses.h3.port());
+    let first = signed(&authority, "message-1", body("message-1", "hello"));
+    let replay = first.clone();
+    assert_eq!(send(&client, first).await.status, StatusCode::OK);
+    assert_eq!(harness.dispatched.wait_for(1).await, ["message:message-1"]);
+    let duplicate = signed(&authority, "message-1", body("message-1", "hello"));
+    assert_eq!(send(&client, duplicate).await.status, StatusCode::OK);
+    assert_eq!(send(&client, replay).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(harness.count(INBOX_ROWS).await, 1);
+    let metrics = send(
+        &client,
+        get(addresses.h3, "/metrics", &[("authorization", &bearer())]),
+    )
+    .await;
+    let text = metrics.text();
+    for line in [
+        "chat_bot_webhook_requests_total 3",
+        "chat_bot_webhook_accepted_total 1",
+        "chat_bot_webhook_duplicates_total 1",
+        "chat_bot_webhook_unauthorized_total 1",
+        "chat_bot_webhook_signature_v3_validated_total 3",
+    ] {
+        assert!(
+            text.lines().any(|candidate| candidate == line),
+            "{line} missing from {text}"
+        );
+    }
+    client.close().await;
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("close app");
+    assert_eq!(harness.dispatched.ids(), ["message:message-1"]);
+}
+
+#[tokio::test]
+async fn webhook_rejections_have_no_side_effects() {
+    let harness = Harness::start(|_| {}).await;
+    let addresses = harness.app.listen().await.expect("listen");
+    let client = h3_client(&harness.identity, addresses.h3);
+    let authority = format!("localhost:{}", addresses.h3.port());
+    let mismatched = signed(&authority, "header-id", body("body-id", "hello"));
+    assert_eq!(
+        send(&client, mismatched).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    let malformed = signed(&authority, "message-2", b"{not json".to_vec());
+    assert_eq!(
+        send(&client, malformed).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    let mut unsigned = signed(&authority, "message-3", body("message-3", "hello"));
+    unsigned.headers_mut().remove("x-iris-signature");
+    assert_eq!(
+        send(&client, unsigned).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let mut wrong_type = signed(&authority, "message-4", body("message-4", "hello"));
+    wrong_type.headers_mut().insert(
+        header::CONTENT_TYPE,
+        "text/plain".parse().expect("content type"),
+    );
+    assert_eq!(
+        send(&client, wrong_type).await.status,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
+    let mut method = get(addresses.h3, "/webhook/iris", &[]);
+    *method.method_mut() = Method::PUT;
+    assert_eq!(
+        send(&client, method).await.status,
+        StatusCode::METHOD_NOT_ALLOWED
+    );
+    assert_eq!(harness.count(INBOX_ROWS).await, 0);
+    assert_eq!(harness.dispatched.ids(), Vec::<String>::new());
+    client.close().await;
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("close app");
+}
+
+#[tokio::test]
+async fn slow_h3_body_times_out_without_nonce_or_admission() {
+    let harness = Harness::start(|settings| {
+        settings.http.read = Duration::from_millis(1);
+        settings.inbox.max_body_bytes = 64 << 20;
+    })
+    .await;
+    let addresses = harness.app.listen().await.expect("listen");
+    let client = h3_client(&harness.identity, addresses.h3);
+    let authority = format!("localhost:{}", addresses.h3.port());
+    let large = body("message-slow", &"x".repeat(1_100_000));
+    let reply = send(&client, signed(&authority, "message-slow", large)).await;
+    assert_eq!(reply.status, StatusCode::REQUEST_TIMEOUT);
+    assert_eq!(reply.text(), "");
+    assert_eq!(harness.count(NONCE_ROWS).await, 0);
+    assert_eq!(harness.count(INBOX_ROWS).await, 0);
+    client.close().await;
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("close app");
+}
+
+#[tokio::test]
+async fn health_ready_and_unknown_routes_answer_like_go() {
+    let harness = Harness::start(|_| {}).await;
+    let addresses = harness.app.listen().await.expect("listen");
+    let client = h3_client(&harness.identity, addresses.h3);
+    let health = send(&client, get(addresses.h3, "/health", &[])).await;
+    assert_eq!(
+        (health.status, health.text()),
+        (StatusCode::OK, r#"{"status":"ok"}"#.to_owned())
+    );
+    assert_eq!(health.header("content-type"), Some("application/json"));
+    let missing = send(&client, get(addresses.h3, "/health/", &[])).await;
+    assert_eq!(
+        (missing.status, missing.text()),
+        (StatusCode::NOT_FOUND, "404 page not found\n".to_owned())
+    );
+    assert_eq!(missing.header("x-content-type-options"), Some("nosniff"));
+    let deadline = Instant::now() + PATIENCE;
+    let mut ready = send(&client, get(addresses.h3, "/ready", &[])).await;
+    while ready.status != StatusCode::OK && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        ready = send(&client, get(addresses.h3, "/ready", &[])).await;
+    }
+    assert_eq!(
+        (ready.status, ready.text()),
+        (StatusCode::OK, r#"{"status":"ready"}"#.to_owned())
+    );
+    harness.iris.failing.store(true, Ordering::SeqCst);
+    let runtime = send(&client, get(addresses.h3, "/ready/runtime", &[])).await;
+    assert_eq!(runtime.status, StatusCode::OK);
+    client.close().await;
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("close app");
+}
+
+#[tokio::test]
+async fn metrics_require_the_bearer_token_on_both_listeners() {
+    let harness = Harness::start(|_| {}).await;
+    let addresses = harness.app.listen().await.expect("listen");
+    let listener = addresses.metrics.expect("metrics listener");
+    let client = h3_client(&harness.identity, addresses.h3);
+    let denied = send(
+        &client,
+        get(
+            addresses.h3,
+            "/metrics",
+            &[("authorization", "Bearer nope")],
+        ),
+    )
+    .await;
+    assert_eq!(
+        (denied.status, denied.text()),
+        (StatusCode::UNAUTHORIZED, "Unauthorized\n".to_owned())
+    );
+    assert_eq!(denied.header("www-authenticate"), Some("Bearer"));
+    let anonymous = http1(listener, "/metrics", None).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+    let scraped = http1(listener, "/metrics", Some(&bearer())).await;
+    assert_eq!(scraped.status, StatusCode::OK);
+    assert_eq!(
+        scraped.header("content-type"),
+        Some("text/plain; version=0.0.4; charset=utf-8")
+    );
+    assert!(
+        scraped
+            .text()
+            .contains("# TYPE chat_bot_worker_inbox_transitions_total counter")
+    );
+    let workers = http1(listener, "/diagnostics/workers", Some(&bearer())).await;
+    assert_eq!(workers.header("content-type"), Some("application/json"));
+    assert!(
+        workers.text().contains("\"webhook_inbox\""),
+        "{}",
+        workers.text()
+    );
+    assert_eq!(
+        http1(listener, "/health", Some(&bearer())).await.status,
+        StatusCode::NOT_FOUND
+    );
+    client.close().await;
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("close app");
+}
+
+#[tokio::test]
+async fn disabled_public_metrics_are_not_routed_on_h3() {
+    let harness = Harness::start(|settings| settings.metrics.public = false).await;
+    let addresses = harness.app.listen().await.expect("listen");
+    let client = h3_client(&harness.identity, addresses.h3);
+    let reply = send(
+        &client,
+        get(addresses.h3, "/metrics", &[("authorization", &bearer())]),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    client.close().await;
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("close app");
+}
+
+#[tokio::test]
+async fn listener_failure_closes_workers_and_resources() {
+    let harness = Harness::start(|settings| {
+        settings.metrics.listen = Some("127.0.0.1:not-a-port".to_owned());
+    })
+    .await;
+    let error = harness.app.listen().await.expect_err("listener must fail");
+    assert!(
+        error
+            .failure()
+            .is_some_and(|failure| failure.contains("listen metrics server"))
+    );
+    assert!(error.close().is_none(), "{error}");
+    assert!(harness.iris.closed.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn shutdown_signal_closes_the_running_app() {
+    let harness = Harness::start(|_| {}).await;
+    let app = std::sync::Arc::clone(&harness.app);
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let running = tokio::spawn(async move {
+        app.run(async {
+            let _ = stopped.await;
+        })
+        .await
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    stop.send(()).expect("signal shutdown");
+    running.await.expect("run task").expect("run");
+    assert!(harness.iris.closed.load(Ordering::SeqCst));
+}

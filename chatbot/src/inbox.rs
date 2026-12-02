@@ -31,7 +31,9 @@ pub use settings::{Settings, StartError};
 pub use shared::CloseError;
 
 use shared::Shared;
+pub(crate) use shared::WORKER_KIND;
 use supervise::Loop;
+pub(crate) use supervise::panic_message;
 
 pub struct Parts<D> {
     pub repo: Arc<Repository>,

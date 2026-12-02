@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod ai;
+pub mod app;
 pub mod bot;
 pub mod config;
 pub mod inbox;

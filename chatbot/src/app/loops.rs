@@ -1,0 +1,151 @@
+use std::fmt::Display;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sqlitedb::WriteOptions;
+use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at};
+use tokio_util::sync::CancellationToken;
+
+use crate::admin::audit::AuditLog;
+use crate::bot::abuse;
+use crate::storage::statedb::{StateDb, Tx};
+use crate::storage::webhook_inbox::prune_nonce;
+
+pub(super) const EXPIRY_INTERVAL: Duration = Duration::from_mins(1);
+const EXPIRY_BATCH: usize = 512;
+const EXPIRY_DOMAIN_TIMEOUT: Duration = Duration::from_secs(3);
+
+pub(super) type Prune = Arc<dyn Fn(&Tx<'_>, usize) -> Result<usize, String> + Send + Sync>;
+
+pub(super) struct Domain {
+    pub name: &'static str,
+    pub prune: Prune,
+}
+
+pub(super) fn expiry_domains(audit: AuditLog) -> Vec<Domain> {
+    let nonce: Prune = Arc::new(|tx: &Tx<'_>, limit: usize| {
+        prune_nonce(tx, limit).map_err(|error| error.to_string())
+    });
+    let abuse: Prune = Arc::new(|tx: &Tx<'_>, limit: usize| {
+        abuse::prune_expired(tx, limit).map_err(|error| error.to_string())
+    });
+    let audit: Prune = Arc::new(move |tx: &Tx<'_>, limit: usize| {
+        audit
+            .prune_expired(tx, limit)
+            .map_err(|error| error.to_string())
+    });
+    vec![
+        Domain {
+            name: "nonce",
+            prune: nonce,
+        },
+        Domain {
+            name: "abuse",
+            prune: abuse,
+        },
+        Domain {
+            name: "audit",
+            prune: audit,
+        },
+    ]
+}
+
+pub(super) fn ticker(period: Duration) -> Interval {
+    let mut ticks = interval_at(Instant::now() + period, period);
+    ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    ticks
+}
+
+async fn tick(ticks: &mut Interval, cancel: &CancellationToken) -> bool {
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => false,
+        _ = ticks.tick() => true,
+    }
+}
+
+pub(super) async fn run_expiry(
+    db: Arc<StateDb>,
+    domains: Vec<Domain>,
+    interval: Duration,
+    cancel: CancellationToken,
+) {
+    prune_domains(&db, &domains, &cancel).await;
+    let mut ticks = ticker(interval);
+    while tick(&mut ticks, &cancel).await {
+        prune_domains(&db, &domains, &cancel).await;
+    }
+}
+
+async fn prune_domains(db: &StateDb, domains: &[Domain], cancel: &CancellationToken) {
+    for domain in domains {
+        if cancel.is_cancelled() {
+            return;
+        }
+        let pruned = tokio::select! {
+            biased;
+            () = cancel.cancelled() => return,
+            pruned = prune_domain(db, domain) => pruned,
+        };
+        if !pruned {
+            tracing::warn!(domain = domain.name, "state_expiry_failed");
+        }
+    }
+}
+
+async fn prune_domain(db: &StateDb, domain: &Domain) -> bool {
+    let deadline = Instant::now() + EXPIRY_DOMAIN_TIMEOUT;
+    let prune = Arc::clone(&domain.prune);
+    let options = WriteOptions {
+        deadline: Some(deadline),
+        ..WriteOptions::default()
+    };
+    let write = db.write(options, move |tx| prune(tx, EXPIRY_BATCH));
+    matches!(tokio::time::timeout_at(deadline, write).await, Ok(Ok(_)))
+}
+
+pub(super) async fn run_prune<F, R, E>(interval: Duration, prune: F, cancel: CancellationToken)
+where
+    F: Fn() -> R + Send,
+    R: Future<Output = Result<(), E>> + Send,
+    E: Display,
+{
+    let mut ticks = ticker(interval);
+    loop {
+        let pruned = tokio::select! {
+            biased;
+            () = cancel.cancelled() => return,
+            pruned = prune() => pruned,
+        };
+        if let Err(error) = pruned {
+            tracing::warn!(error = %error, "admin_analytics_prune_failed");
+        }
+        if !tick(&mut ticks, &cancel).await {
+            return;
+        }
+    }
+}
+
+pub(super) async fn run_warmer<F, R>(interval: Duration, warm: F, cancel: CancellationToken)
+where
+    F: Fn() -> R + Send + Sync,
+    R: Future<Output = ()> + Send,
+{
+    if !warm_or_cancel(&warm, &cancel).await {
+        return;
+    }
+    let mut ticks = ticker(interval);
+    while tick(&mut ticks, &cancel).await && warm_or_cancel(&warm, &cancel).await {}
+}
+
+async fn warm_or_cancel<F, R>(warm: &F, cancel: &CancellationToken) -> bool
+where
+    F: Fn() -> R + Send + Sync,
+    R: Future<Output = ()> + Send,
+{
+    tokio::select! {
+        biased;
+        () = warm() => true,
+        () = cancel.cancelled() => false,
+    }
+}
