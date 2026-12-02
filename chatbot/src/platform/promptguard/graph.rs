@@ -34,16 +34,18 @@ pub struct SourcePart {
     start: usize,
     end: usize,
     pub values: Vec<Rc<str>>,
+    first_selected: usize,
     raws: OnceCell<Vec<String>>,
     fragments: OnceCell<Vec<String>>,
 }
 
 impl SourcePart {
-    const fn new(start: usize, end: usize, values: Vec<Rc<str>>) -> Self {
+    const fn new(start: usize, end: usize, values: Vec<Rc<str>>, first_selected: usize) -> Self {
         Self {
             start,
             end,
             values,
+            first_selected,
             raws: OnceCell::new(),
             fragments: OnceCell::new(),
         }
@@ -72,6 +74,7 @@ pub struct DecodedRegion {
     pub end: usize,
     pub readings: Readings,
     pub bytes: usize,
+    pub decoded_only: bool,
 }
 
 impl DecodedRegion {
@@ -86,6 +89,7 @@ impl DecodedRegion {
             end: self.end,
             bytes: readings.iter().map(|reading| reading.len()).sum(),
             readings,
+            decoded_only: true,
         }
     }
 }
@@ -99,18 +103,28 @@ pub fn decode_source_parts(input: &str, regions: &[DecodedRegion]) -> Vec<Source
                 position,
                 region.start,
                 vec![Rc::from(&input[position..region.start])],
+                1,
             ));
         }
         let mut values: Vec<Rc<str>> = Vec::with_capacity(region.readings.len() + 1);
-        values.push(Rc::from(&input[region.start..region.end]));
+        if !region.decoded_only {
+            values.push(Rc::from(&input[region.start..region.end]));
+        }
         values.extend(region.readings.iter().cloned());
-        parts.push(SourcePart::new(region.start, region.end, values));
+        let first_selected = usize::from(!region.decoded_only);
+        parts.push(SourcePart::new(
+            region.start,
+            region.end,
+            values,
+            first_selected,
+        ));
         position = region.end;
     }
     parts.push(SourcePart::new(
         position,
         input.len(),
         vec![Rc::from(&input[position..])],
+        1,
     ));
     parts
 }
@@ -243,7 +257,7 @@ fn part_edges(part: &SourcePart, view: View, key: ViewKey, next: &mut LayerKeys)
                 .next_back()
                 .map_or(key.previous, |last| Some(previous_class(last)));
             let to = next.index(ViewKey { state, previous });
-            let selection = (reading > 0).then(|| {
+            let selection = (reading >= part.first_selected).then(|| {
                 Rc::new(Selection {
                     start: part.start,
                     end: part.end,

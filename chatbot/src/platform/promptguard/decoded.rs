@@ -199,16 +199,14 @@ impl<'r> RootInput<'r> {
 }
 
 fn within_share_regions(regions: &[DecodedRegion]) -> Vec<DecodedRegion> {
-    let mut first = HashSet::new();
     regions
         .iter()
-        .filter_map(|region| {
+        .map(|region| {
             if region.within_share() {
-                return Some(region.clone());
+                region.clone()
+            } else {
+                region.first_reading()
             }
-            first
-                .insert(Rc::as_ptr(&region.readings).cast::<()>().addr())
-                .then(|| region.first_reading())
         })
         .collect()
 }
@@ -429,6 +427,7 @@ impl<'e> DecodedRegions<'_, 'e> {
             end: step.end,
             readings,
             bytes,
+            decoded_only: false,
         })
     }
 
