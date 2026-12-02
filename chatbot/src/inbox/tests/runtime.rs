@@ -251,22 +251,18 @@ async fn crashed_claim_past_queue_age_is_redacted_without_running() {
 async fn queued_item_past_its_queue_age_is_discarded_without_running() {
     let fixture = Fixture::open().await;
     fixture.admit("first", "first").await;
-    fixture.admit("second", "second").await;
     let (handler, mut starts) = gated();
     let limits = Settings {
-        max_queue_age: Duration::from_millis(300),
+        max_queue_age: Duration::from_secs(1),
         ..settings()
     };
     let running = fixture.start(handler, limits);
     let (started, release) = next(&mut starts).await;
-    let (ran, waited) = if started.message_id == "message:first" {
-        ("first", "second")
-    } else {
-        ("second", "first")
-    };
-    fixture.settled(waited, &Row::stale(1)).await;
+    assert_eq!(started.message_id, "message:first");
+    fixture.admit("second", "second").await;
+    fixture.settled("second", &Row::stale(1)).await;
     drop(release);
-    fixture.settled(ran, &Row::completed()).await;
+    fixture.settled("first", &Row::completed()).await;
     running.close().await;
     assert_eq!(
         fixture.observed.outcomes(),
