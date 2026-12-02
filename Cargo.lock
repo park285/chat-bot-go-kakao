@@ -169,6 +169,7 @@ dependencies = [
  "healthprobe",
  "html5ever",
  "http",
+ "icu_normalizer",
  "iris-client",
  "kakaoformat",
  "markup5ever_rcdom",
