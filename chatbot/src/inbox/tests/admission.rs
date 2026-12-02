@@ -79,8 +79,34 @@ async fn admission_deadline_is_reported_with_its_result() {
     held.release().await;
     running.close().await;
     let admissions = running.inbox.totals().admissions;
-    assert_eq!(admissions.accepted + admissions.duplicate, 0);
-    let unaccepted = admissions.rejected + admissions.failed + admissions.outcome_unknown;
-    assert_eq!(unaccepted, 1, "{admissions:?}");
+    let want = AdmissionTotals {
+        failed: 1,
+        ..AdmissionTotals::default()
+    };
+    assert_eq!(admissions, want);
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn store_rejection_is_counted_as_rejected() {
+    let fixture = Fixture::open().await;
+    let (handler, _jobs) = recorder();
+    let running = fixture.start(handler, settings());
+    let request = message(&body("binary", "binary"));
+    let error = running
+        .inbox
+        .admit_message(&request, &Bytes::from_static(b"\xff\xfe"))
+        .await
+        .expect_err("non UTF-8 body");
+    assert_eq!(
+        error.to_string(),
+        "durable webhook admission: admit webhook inbox message: webhook inbox message body is not UTF-8"
+    );
+    running.close().await;
+    let want = AdmissionTotals {
+        rejected: 1,
+        ..AdmissionTotals::default()
+    };
+    assert_eq!(running.inbox.totals().admissions, want);
     fixture.close().await;
 }

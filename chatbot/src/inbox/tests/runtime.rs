@@ -273,12 +273,8 @@ async fn queued_item_past_its_queue_age_is_discarded_without_running() {
     );
     let totals = running.inbox.totals();
     assert_eq!((totals.discarded.stale, totals.attempts.success), (1, 1));
-    assert_eq!(
-        running
-            .inbox
-            .diagnostics()
-            .transition(TransitionLabel::Stale),
-        1
-    );
+    let diagnostics = running.inbox.diagnostics();
+    assert_eq!(diagnostics.transition(TransitionLabel::Stale), 1);
+    assert_eq!(super::settlements(&diagnostics), 2);
     fixture.close().await;
 }

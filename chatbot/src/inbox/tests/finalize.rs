@@ -275,7 +275,7 @@ async fn discard_once(
     }
 }
 
-async fn discard(fixture: &Fixture, path: &str) {
+async fn discard(fixture: &Fixture, path: &str, settled: u64) {
     let shared = fixture.shared(Settings {
         max_queue_age: Duration::from_secs(1),
         ..settings()
@@ -296,16 +296,20 @@ async fn discard(fixture: &Fixture, path: &str) {
         "{path}"
     );
     let diagnostics = shared.diagnostics();
-    assert_eq!(diagnostics.transition(TransitionLabel::Stale), 1, "{path}");
+    let counted = (
+        diagnostics.transition(TransitionLabel::Stale),
+        super::settlements(&diagnostics),
+    );
+    assert_eq!(counted, (1, settled), "{path}");
     assert_eq!(diagnostics.local_buffered_depth, 0, "{path}");
 }
 
 #[tokio::test]
 async fn stale_discard_counts_committed_rows_once() {
-    for path in ["claim", "pool", "sweep"] {
+    for (path, settled) in [("claim", 2), ("pool", 2), ("sweep", 1)] {
         let fixture = Fixture::open().await;
         fixture.admit("expired", "expired").await;
-        discard(&fixture, path).await;
+        discard(&fixture, path, settled).await;
         assert_eq!(fixture.row("expired").await, Row::stale(1), "{path}");
         fixture.close().await;
     }

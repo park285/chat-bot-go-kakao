@@ -173,5 +173,6 @@ async fn shutdown_releases_queued_items_without_consuming_attempts() {
         }
     );
     assert_eq!(totals.attempts, AttemptTotals::default());
+    assert_eq!(super::settlements(&running.inbox.diagnostics()), 2);
     fixture.close().await;
 }

@@ -39,7 +39,7 @@ impl<D: Dispatcher> Consumer<D> {
             self.claim(available.min(self.shared.settings.claim_batch_size))
                 .await;
         }
-        self.refresh(now).await;
+        self.shared.refresh_backlog(&mut self.schedule, now).await;
     }
 
     async fn claim(&self, limit: usize) {
@@ -75,35 +75,37 @@ impl<D: Dispatcher> Consumer<D> {
             _ = ticks.tick() => true,
         }
     }
+}
 
-    async fn refresh(&mut self, now: Instant) {
-        if self.schedule.active_due(now) {
+impl Shared {
+    pub(super) async fn refresh_backlog(&self, schedule: &mut BacklogSchedule, now: Instant) {
+        if schedule.active_due(now) {
             self.refresh_active().await;
         }
-        if self.schedule.terminal_due(now) && self.refresh_terminal().await {
-            self.schedule.terminal_refreshed(now);
+        if schedule.terminal_due(now) && self.refresh_terminal().await {
+            schedule.terminal_refreshed(now);
         }
     }
 
     async fn refresh_active(&self) {
-        match self.shared.repo.active_backlog().await {
-            Ok(active) => self.shared.ledger().backlog.oldest_retry_age = active.oldest_retry_age,
-            Err(error) if self.shared.quiet(&error) => {}
+        match self.repo.active_backlog().await {
+            Ok(active) => self.ledger().backlog.oldest_retry_age = active.oldest_retry_age,
+            Err(error) if self.quiet(&error) => {}
             Err(error) => tracing::warn!(%error, "webhook_inbox_active_snapshot_failed"),
         }
     }
 
     async fn refresh_terminal(&self) -> bool {
-        match self.shared.repo.terminal_backlog().await {
+        match self.repo.terminal_backlog().await {
             Ok(terminal) => {
-                let mut ledger = self.shared.ledger();
+                let mut ledger = self.ledger();
                 ledger.backlog.dead = terminal.dead;
                 ledger.backlog.unresolved_dead = terminal.unresolved_dead;
                 ledger.backlog.oldest_dead_age = terminal.oldest_dead_age;
                 true
             }
             Err(error) => {
-                if !self.shared.quiet(&error) {
+                if !self.quiet(&error) {
                     tracing::warn!(%error, "webhook_inbox_terminal_snapshot_failed");
                 }
                 false

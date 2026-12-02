@@ -28,7 +28,7 @@ use tracing::subscriber::DefaultGuard;
 use tracing::{Event, Level, Metadata, Subscriber};
 
 use super::shared::Shared;
-use super::{Dispatcher, Inbox, Job, Settings};
+use super::{Diagnostics, Dispatcher, Inbox, Job, Settings};
 use crate::storage::statedb::Tx;
 use crate::storage::webhook_inbox::{
     Admitted, BoxError, DrawEvidence, Error, InboxPolicy, Item, RecoveryReconciler, Repository,
@@ -337,6 +337,10 @@ fn assert_released(shared: &Shared) {
         (settings.workers, settings.finalize_concurrency),
         "worker and finalizer permits"
     );
+}
+
+fn settlements(diagnostics: &Diagnostics) -> u64 {
+    diagnostics.transitions.iter().map(|(_, count)| count).sum()
 }
 
 struct Handler<F>(F);

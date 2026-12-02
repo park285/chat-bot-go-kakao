@@ -13,6 +13,7 @@ use crate::storage::webhook_inbox::{DeadReason, Settlement};
 const EXPIRE_SQL: &str =
     "UPDATE iris_webhook_inbox SET lease_until = ?1 WHERE status = 'processing'";
 const EXHAUST_SQL: &str = "UPDATE iris_webhook_inbox SET attempts = 3 WHERE message_id = ?1";
+const RESOLVE_SQL: &str = "UPDATE chatbot_webhook_inbox_metadata SET resolved_at = ?1, resolved_by = 'operator', resolution_disposition = 'closed_without_replay' WHERE inbox_id = ?2";
 const JUST_BEFORE_ACTIVE: Duration = Duration::from_nanos(4_999_999_999);
 const JUST_BEFORE_TERMINAL: Duration = Duration::from_nanos(59_999_999_999);
 
@@ -257,6 +258,87 @@ async fn lease_recovery_separates_unknown_and_completed_draws() {
     fixture.close().await;
 }
 
+async fn dead_letter(fixture: &Fixture, id: &str) -> i64 {
+    fixture.admit(id, id).await;
+    let item = fixture.claim_one().await;
+    let dead = Settlement::Retry {
+        detail: "permanent",
+        available_at: SystemTime::now(),
+        max_attempts: 3,
+    };
+    fixture
+        .repo
+        .settle(&item, dead, None)
+        .await
+        .expect("dead letter row");
+    item.id
+}
+
+async fn scheduled_retry(fixture: &Fixture, id: &str) {
+    fixture.admit(id, id).await;
+    let item = fixture.claim_one().await;
+    let retry = Settlement::Retry {
+        detail: "failed",
+        available_at: SystemTime::now() + Duration::from_hours(1),
+        max_attempts: 3,
+    };
+    fixture
+        .repo
+        .settle(&item, retry, None)
+        .await
+        .expect("retry row");
+    fixture
+        .backdate(id, "created_at", Duration::from_hours(2))
+        .await;
+}
+
+#[tokio::test]
+async fn backlog_refresh_reads_durable_gauges_at_their_cadence() {
+    let fixture = Fixture::open().await;
+    scheduled_retry(&fixture, "retry").await;
+    let resolved = dead_letter(&fixture, "resolved").await;
+    dead_letter(&fixture, "open").await;
+    fixture
+        .backdate("resolved", "terminal_at", Duration::from_hours(1))
+        .await;
+    let resolution = vec![
+        Value::Integer(unix_ms(SystemTime::now())),
+        Value::Integer(resolved),
+    ];
+    fixture
+        .state
+        .exec(RESOLVE_SQL, resolution)
+        .await
+        .expect("resolve dead row");
+    let shared = fixture.shared(settings());
+    let mut schedule = BacklogSchedule::default();
+    let start = Instant::now();
+    shared.refresh_backlog(&mut schedule, start).await;
+    let diagnostics = shared.diagnostics();
+    assert_eq!(
+        (diagnostics.dead_rows, diagnostics.unresolved_dead_rows),
+        (2, 1)
+    );
+    assert!(
+        diagnostics.oldest_dead_age >= Duration::from_mins(59),
+        "{diagnostics:?}"
+    );
+    assert!(
+        diagnostics.oldest_retry_age >= Duration::from_mins(119),
+        "{diagnostics:?}"
+    );
+    dead_letter(&fixture, "later").await;
+    shared
+        .refresh_backlog(&mut schedule, start + Duration::from_secs(5))
+        .await;
+    assert_eq!(shared.diagnostics().dead_rows, 2);
+    shared
+        .refresh_backlog(&mut schedule, start + Duration::from_mins(1))
+        .await;
+    assert_eq!(shared.diagnostics().dead_rows, 3);
+    fixture.close().await;
+}
+
 #[tokio::test]
 async fn bulk_stale_sweep_counts_every_row() {
     let fixture = Fixture::open().await;
@@ -284,18 +366,7 @@ async fn bulk_stale_sweep_counts_every_row() {
 async fn dead_backlog_is_exposed_without_inflating_local_depth() {
     let fixture = Fixture::open().await;
     for id in ["one", "two"] {
-        fixture.admit(id, id).await;
-        let item = fixture.claim_one().await;
-        let dead = Settlement::Retry {
-            detail: "permanent",
-            available_at: SystemTime::now(),
-            max_attempts: 3,
-        };
-        fixture
-            .repo
-            .settle(&item, dead, None)
-            .await
-            .expect("dead letter row");
+        dead_letter(&fixture, id).await;
     }
     let (handler, _jobs) = recorder();
     let running = fixture.start(handler, settings());
