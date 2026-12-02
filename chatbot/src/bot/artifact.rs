@@ -12,6 +12,8 @@ use std::str::FromStr;
 
 pub use contract::FileNameError;
 pub use csv::ParseError as CsvParseError;
+pub(crate) use text::go_lower;
+pub(crate) use url::Url;
 
 pub const MAX_SOURCE_BYTES: usize = 128 * 1024;
 pub const MAX_STORED_BYTES: usize = MAX_SOURCE_BYTES + 2048;

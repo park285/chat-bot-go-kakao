@@ -20,7 +20,7 @@ struct Authority {
     host: Vec<u8>,
 }
 
-pub(super) struct Url<'a> {
+pub struct Url<'a> {
     scheme: String,
     opaque: &'a str,
     authority: Authority,
@@ -34,7 +34,7 @@ pub(super) struct Url<'a> {
 }
 
 impl<'a> Url<'a> {
-    pub(super) fn parse(raw: &'a str) -> Option<Self> {
+    pub fn parse(raw: &'a str) -> Option<Self> {
         let (head, fragment) = raw.split_once('#').unwrap_or((raw, ""));
         let mut url = Self::parse_head(head)?;
         if !fragment.is_empty() {
@@ -121,6 +121,17 @@ impl<'a> Url<'a> {
 
     pub(super) const fn has_host(&self) -> bool {
         !self.authority.host.is_empty()
+    }
+
+    pub fn hostname(&self) -> &[u8] {
+        let host = self.authority.host.as_slice();
+        let host = match host.iter().rposition(|byte| *byte == b':') {
+            Some(colon) if valid_optional_port(&host[colon..]) => &host[..colon],
+            _ => host,
+        };
+        host.strip_prefix(b"[")
+            .and_then(|inner| inner.strip_suffix(b"]"))
+            .unwrap_or(host)
     }
 
     fn escaped_path(&self) -> String {
@@ -275,7 +286,7 @@ fn parse_registered_name(scheme: &str, host: &str) -> Option<Vec<u8>> {
         } else {
             host.rfind(':').unwrap_or(first)
         };
-        if !valid_optional_port(&host[colon..]) {
+        if !valid_optional_port(&host.as_bytes()[colon..]) {
             return None;
         }
     }
@@ -285,7 +296,7 @@ fn parse_registered_name(scheme: &str, host: &str) -> Option<Vec<u8>> {
 fn parse_ip_literal(host: &str) -> Option<Vec<u8>> {
     let close = host.rfind(']')?;
     let port = &host[close + 1..];
-    if !valid_optional_port(port) {
+    if !valid_optional_port(port.as_bytes()) {
         return None;
     }
     let literal = &host[1..close];
@@ -316,10 +327,9 @@ fn is_ipv6(address: &[u8]) -> bool {
     std::str::from_utf8(ip).is_ok_and(|ip| ip.parse::<Ipv6Addr>().is_ok())
 }
 
-fn valid_optional_port(port: &str) -> bool {
-    port.strip_prefix(':').map_or(port.is_empty(), |digits| {
-        digits.bytes().all(|byte| byte.is_ascii_digit())
-    })
+fn valid_optional_port(port: &[u8]) -> bool {
+    port.split_first()
+        .is_none_or(|(colon, digits)| *colon == b':' && digits.iter().all(u8::is_ascii_digit))
 }
 
 const fn unhex(byte: u8) -> u8 {

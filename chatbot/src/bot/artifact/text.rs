@@ -1,4 +1,4 @@
-pub(super) fn go_lower(text: &str) -> String {
+pub fn go_lower(text: &str) -> String {
     let mut lowered = String::with_capacity(text.len());
     for character in text.chars() {
         if character == '\u{130}' {
