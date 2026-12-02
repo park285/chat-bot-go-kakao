@@ -2,7 +2,6 @@ mod contract;
 mod csv;
 mod html;
 mod text;
-mod url;
 
 #[cfg(test)]
 mod tests;
@@ -12,7 +11,6 @@ use std::str::FromStr;
 
 pub use contract::FileNameError;
 pub use csv::ParseError as CsvParseError;
-pub(crate) use url::Url;
 
 pub const MAX_SOURCE_BYTES: usize = 128 * 1024;
 pub const MAX_STORED_BYTES: usize = MAX_SOURCE_BYTES + 2048;

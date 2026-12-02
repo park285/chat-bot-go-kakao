@@ -1,5 +1,7 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
+use crate::platform::gourl::IpAddress;
+
 const UNSAFE_V4: [(u32, u32); 15] = [
     (0x0000_0000, 8),
     (0x0a00_0000, 8),
@@ -34,40 +36,13 @@ const LINK_LOCAL_V4: (u32, u32) = (0xa9fe_0000, 16);
 const MULTICAST_V6: (u128, u32) = (0xff00 << 112, 8);
 const LINK_LOCAL_V6: (u128, u32) = (0xfe80 << 112, 10);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Address {
-    V4(Ipv4Addr),
-    V6 { address: Ipv6Addr, zoned: bool },
-}
-
-impl Address {
-    pub(super) fn is_unsafe_source(self) -> bool {
-        match self {
-            Self::V6 { zoned: true, .. } => true,
-            Self::V4(address) => unsafe_v4(address),
-            Self::V6 { address, .. } => address
-                .to_ipv4_mapped()
-                .map_or_else(|| unsafe_v6(address), unsafe_v4),
-        }
-    }
-}
-
-pub(super) fn parse_address(text: &str) -> Option<Address> {
-    match text
-        .bytes()
-        .find(|byte| matches!(byte, b'.' | b':' | b'%'))?
-    {
-        b'.' => text.parse().ok().map(Address::V4),
-        b':' => {
-            let (address, zoned) = match text.split_once('%') {
-                Some((_, "")) => return None,
-                Some((address, _)) => (address, true),
-                None => (text, false),
-            };
-            let address = address.parse().ok()?;
-            Some(Address::V6 { address, zoned })
-        }
-        _ => None,
+pub(super) fn is_unsafe_source(address: IpAddress) -> bool {
+    match address {
+        IpAddress::V6 { zoned: true, .. } => true,
+        IpAddress::V4(address) => unsafe_v4(address),
+        IpAddress::V6 { address, .. } => address
+            .to_ipv4_mapped()
+            .map_or_else(|| unsafe_v6(address), unsafe_v4),
     }
 }
 

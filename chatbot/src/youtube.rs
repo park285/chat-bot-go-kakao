@@ -1,5 +1,3 @@
-mod escape;
-mod reference;
 #[cfg(test)]
 mod tests;
 
@@ -8,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use reference::Reference;
+use crate::platform::gourl::Url;
 
 pub const MAX_VIDEOS: usize = 10;
 
@@ -71,19 +69,18 @@ pub fn extract(text: &str) -> Result<Vec<String>, Error> {
 }
 
 pub fn canonical_url(raw: &str) -> Result<String, Error> {
-    let Some(reference) = Reference::parse(raw) else {
+    let Ok(url) = Url::parse(raw) else {
         return Err(if recognized_authority(raw) {
             Error::InvalidVideoUrl
         } else {
             Error::NotVideo
         });
     };
-    let (hostname, port) = reference.host_and_port();
-    let host = known_host(hostname).ok_or(Error::NotVideo)?;
-    if !matches!(reference.scheme(), "http" | "https") || reference.has_user() || !port.is_empty() {
+    let host = known_host(url.hostname()).ok_or(Error::NotVideo)?;
+    if !matches!(url.scheme(), "http" | "https") || url.user().is_some() || !url.port().is_empty() {
         return Err(Error::InvalidVideoUrl);
     }
-    let id = video_id(host, &reference)?;
+    let id = video_id(host, &url)?;
     valid_video_id(&id)
         .map(|id| format!("{WATCH_URL}{id}"))
         .ok_or(Error::InvalidVideoUrl)
@@ -119,15 +116,20 @@ fn ascii_lowercase(raw: &[u8]) -> Option<String> {
         .collect()
 }
 
-fn video_id(host: &str, reference: &Reference<'_>) -> Result<Vec<u8>, Error> {
-    let path = reference.path();
+fn video_id(host: &str, url: &Url<'_>) -> Result<Vec<u8>, Error> {
+    let path = url.path();
     let path = path.strip_suffix(b"/").unwrap_or(path);
     let relative = path.strip_prefix(b"/").unwrap_or(path);
     if SHORT_LINK_HOSTS.contains(&host) {
         return Ok(relative.to_vec());
     }
     if path == b"/watch" {
-        return <[Vec<u8>; 1]>::try_from(reference.query_values("v"))
+        let ids: Vec<Vec<u8>> = url
+            .query_pairs()
+            .filter(|(name, _)| name.as_ref() == b"v")
+            .map(|(_, id)| id.into_owned())
+            .collect();
+        return <[Vec<u8>; 1]>::try_from(ids)
             .map(|[id]| id)
             .map_err(|_| Error::InvalidVideoUrl);
     }

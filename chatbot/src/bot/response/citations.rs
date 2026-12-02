@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 
 use super::Source;
-use crate::bot::artifact::Url;
 use crate::platform::gotext;
+use crate::platform::gourl::Url;
 
 const MAX_SOURCE_LABEL_CHARS: usize = 40;
 const LABEL_TRIM: &str = " -\u{2013}\u{2014}\u{b7}:()";
@@ -133,7 +133,7 @@ fn first_host(primary: &str, secondary: &str) -> String {
 }
 
 fn source_hostname(raw: &str) -> String {
-    let Some(parsed) = Url::parse(raw.trim()) else {
+    let Ok(parsed) = Url::parse(raw.trim()) else {
         return String::new();
     };
     let host = gotext::lower(&gotext::lossy_string(parsed.hostname()));
