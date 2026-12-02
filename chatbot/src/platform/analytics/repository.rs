@@ -77,6 +77,36 @@ impl Repository {
         outcome
     }
 
+    pub async fn persist_batch(&self, observations: Vec<Observation>, deadline: Instant) {
+        let rows: Vec<InsertRow> = observations
+            .into_iter()
+            .filter_map(|observation| {
+                InsertRow::new(observation)
+                    .inspect_err(|_| self.count_recording_error())
+                    .ok()
+            })
+            .collect();
+        if rows.is_empty() {
+            return;
+        }
+        let count = rows.len();
+        let options = WriteOptions {
+            deadline: Some(deadline),
+            ..WriteOptions::default()
+        };
+        let written = self
+            .db
+            .write(options, move |tx| {
+                rows.iter().try_for_each(|row| row.insert(tx))
+            })
+            .await;
+        if written.is_err() {
+            self.recording_errors
+                .fetch_add(u64::try_from(count).unwrap_or(u64::MAX), Ordering::Relaxed);
+            tracing::warn!(rows = count, "admin_analytics_record_failed");
+        }
+    }
+
     async fn insert(&self, observation: Observation, deadline: Instant) -> Result<(), RecordError> {
         let row = InsertRow::new(observation)?;
         let options = WriteOptions {

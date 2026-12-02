@@ -11,6 +11,7 @@ use super::repository::Repository;
 
 const QUEUE_SIZE: usize = 256;
 const WRITE_TIMEOUT: Duration = Duration::from_millis(500);
+const WRITE_BATCH: usize = 64;
 
 pub struct Writer {
     repository: Arc<Repository>,
@@ -98,16 +99,17 @@ async fn drain(
     mut stopped: oneshot::Receiver<()>,
 ) {
     loop {
-        let next = tokio::select! {
+        let mut batch = Vec::with_capacity(WRITE_BATCH);
+        let received = tokio::select! {
             biased;
             _ = &mut stopped => break,
-            next = observations.recv() => next,
+            received = observations.recv_many(&mut batch, WRITE_BATCH) => received,
         };
-        let Some(observation) = next else {
+        if received == 0 {
             return;
-        };
-        let _ = repository
-            .persist(observation, Instant::now() + WRITE_TIMEOUT)
+        }
+        repository
+            .persist_batch(batch, Instant::now() + WRITE_TIMEOUT)
             .await;
     }
     observations.close();

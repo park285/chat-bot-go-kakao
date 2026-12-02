@@ -122,6 +122,8 @@ async fn closing_past_the_deadline_counts_every_unwritten_observation() {
     let fixture = Fixture::open().await;
     let (release, held) = hold(&fixture.state.db).await;
     fixture.record(10);
+    tokio::task::yield_now().await;
+    fixture.record(5);
     let releaser = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(200)).await;
         release.send(()).ok();
@@ -135,7 +137,7 @@ async fn closing_past_the_deadline_counts_every_unwritten_observation() {
     held.await.expect("release writer");
     let rows = fixture.rows().await;
     let errors = fixture.errors();
-    assert!(errors >= 9, "errors={errors}");
-    assert_eq!(u64::try_from(rows).expect("row count") + errors, 10);
+    assert!(errors >= 5, "errors={errors}");
+    assert_eq!(u64::try_from(rows).expect("row count") + errors, 15);
     fixture.close().await;
 }
