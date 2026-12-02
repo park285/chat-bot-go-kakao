@@ -90,14 +90,13 @@ async fn drop_guard_reporting_unknown_dead_letters_the_aborted_attempt() {
 }
 
 #[tokio::test]
-async fn parent_cancellation_stops_work_and_admission() {
+async fn parent_cancellation_stops_loops_and_admission_but_not_running_handlers() {
     let fixture = Fixture::open().await;
     fixture.admit("cancel", "cancel").await;
     let (handler, mut starts, mut drops) = hanging();
     let running = fixture.start(handler, settings());
     next(&mut starts).await;
     running.parent.cancel();
-    next(&mut drops).await;
     let request = body("after", "after");
     let rejected = running
         .inbox
@@ -108,13 +107,21 @@ async fn parent_cancellation_stops_work_and_admission() {
         rejected.to_string(),
         "durable webhook admission stopped: context canceled"
     );
-    fixture
-        .settled("cancel", &Row::pending(1, "shutdown"))
-        .await;
+    let shared = std::sync::Arc::clone(&running.inbox.shared);
+    super::wait_until("loops stopped", || shared.tasks.len() == 1).await;
+    fixture.admit("later", "later").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(
+        drops.try_recv().is_err(),
+        "parent cancellation aborted a running handler"
+    );
+    assert_eq!(fixture.row("cancel").await.status, "processing");
+    assert_eq!(fixture.row("later").await, Row::pending(0, ""));
     running.close().await;
+    next(&mut drops).await;
+    assert_eq!(fixture.row("cancel").await, Row::pending(1, "shutdown"));
     assert_eq!(running.inbox.failure(), None);
     assert_eq!(running.inbox.totals().admissions.rejected, 1);
-    assert_eq!(fixture.statuses("pending").await, 1);
     fixture.close().await;
 }
 

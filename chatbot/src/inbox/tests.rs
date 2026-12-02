@@ -307,7 +307,36 @@ impl Running {
             .close(Instant::now() + PATIENCE)
             .await
             .expect("close inbox");
+        assert_released(&self.inbox.shared);
     }
+}
+
+fn assert_released(shared: &Shared) {
+    let capacity = &shared.capacity;
+    let counters = (
+        capacity.queued.load(Ordering::SeqCst),
+        capacity.reserved.load(Ordering::SeqCst),
+        shared.diagnostics().local_buffered_depth,
+        shared
+            .executor
+            .snapshot(std::time::Instant::now())
+            .in_flight,
+    );
+    assert_eq!(
+        counters,
+        (0, 0, 0, 0),
+        "queued, reserved, buffered, in flight"
+    );
+    let permits = (
+        shared.workers.available_permits(),
+        shared.finalizers.available_permits(),
+    );
+    let settings = &shared.settings;
+    assert_eq!(
+        permits,
+        (settings.workers, settings.finalize_concurrency),
+        "worker and finalizer permits"
+    );
 }
 
 struct Handler<F>(F);

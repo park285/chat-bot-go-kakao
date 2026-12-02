@@ -102,6 +102,19 @@ async fn registration_survives_an_aborted_handler() {
 }
 
 #[tokio::test]
+async fn children_registered_while_joining_are_dropped() {
+    let processing = Processing::default();
+    let first = child(&processing);
+    let Finish::Join(children) = processing.finish_parent(Outcome::Success) else {
+        panic!("tracked children must be joined");
+    };
+    let late = child(&processing);
+    assert!(late.is_closed(), "a sealed tracker must drop late children");
+    first.send(Outcome::Success).ok();
+    assert_eq!(processing.join(children).await, Outcome::Success);
+}
+
+#[tokio::test]
 async fn sealed_tracker_ignores_late_children_and_reports() {
     let processing = Processing::default();
     assert_eq!(

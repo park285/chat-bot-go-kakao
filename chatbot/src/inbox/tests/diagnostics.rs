@@ -200,6 +200,63 @@ async fn lease_recovery_counts_dead_letters_and_retries() {
     fixture.close().await;
 }
 
+fn recovered_dead_letters(logs: &Logs) -> Vec<[String; 3]> {
+    logs.lines("webhook_inbox_dead_letter")
+        .iter()
+        .map(|line| {
+            [
+                line.field("reason"),
+                line.field("source"),
+                line.field("rows"),
+            ]
+            .map(str::to_owned)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn lease_recovery_separates_unknown_and_completed_draws() {
+    let (logs, _guard) = Logs::capture();
+    let fixture = Fixture::open().await;
+    expired_claims(&fixture, &["retry", "started", "handed", "exhausted"]).await;
+    fixture.draws.record("started", "provider_started");
+    fixture.draws.record("handed", "handoff_completed");
+    let exhausted = vec![super::text("message:exhausted")];
+    fixture
+        .state
+        .exec(EXHAUST_SQL, exhausted)
+        .await
+        .expect("exhaust attempts");
+    let shared = fixture.shared(settings());
+    shared
+        .clean(
+            Cleaner::LeaseRecovery,
+            SystemTime::now(),
+            Duration::from_secs(1),
+        )
+        .await;
+    let diagnostics = shared.diagnostics();
+    let labels = [
+        TransitionLabel::Retry,
+        TransitionLabel::Dead,
+        TransitionLabel::Succeeded,
+    ];
+    assert_eq!(labels.map(|label| diagnostics.transition(label)), [1, 2, 1]);
+    let reasons = [DeadReason::MaxAttempts, DeadReason::OutcomeUnknown];
+    assert_eq!(
+        reasons.map(|reason| diagnostics.dead_reason(reason)),
+        [1, 1]
+    );
+    assert_eq!(
+        recovered_dead_letters(&logs),
+        [
+            ["max_attempts", "lease_recovery", "1"],
+            ["outcome_unknown", "lease_recovery", "1"]
+        ]
+    );
+    fixture.close().await;
+}
+
 #[tokio::test]
 async fn bulk_stale_sweep_counts_every_row() {
     let fixture = Fixture::open().await;

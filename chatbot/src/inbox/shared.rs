@@ -71,7 +71,7 @@ impl Shared {
             sampler: QueueSampler::new(ready_source(&repo)),
             repo,
             loops: parent.child_token(),
-            jobs: parent.child_token(),
+            jobs: CancellationToken::new(),
             tasks: TaskTracker::new(),
             wake: Notify::new(),
             workers: Semaphore::new(permits(settings.workers)),

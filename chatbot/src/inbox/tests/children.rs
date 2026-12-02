@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
+use workercontract::{AttemptTotals, WorkerTotals};
 
 use super::{Fixture, Handler, Job, Row, next, settings};
 use crate::inbox::{Dispatcher, Outcome, Settings};
@@ -23,7 +24,7 @@ fn deferring(pending: bool) -> (impl Dispatcher, mpsc::UnboundedReceiver<Finish>
     (handler, finishes)
 }
 
-async fn child_outcome(fixture: &Fixture, id: &str, outcome: Outcome) {
+async fn child_outcome(fixture: &Fixture, id: &str, outcome: Outcome) -> WorkerTotals {
     fixture.admit(id, id).await;
     let (handler, mut finishes) = deferring(false);
     let running = fixture.start(handler, settings());
@@ -32,6 +33,7 @@ async fn child_outcome(fixture: &Fixture, id: &str, outcome: Outcome) {
         .settled(id, &Row::pending(1, outcome.as_str()))
         .await;
     running.close().await;
+    running.inbox.totals()
 }
 
 #[tokio::test]
@@ -53,9 +55,57 @@ async fn success_waits_for_the_tracked_child() {
 #[tokio::test]
 async fn child_outcomes_after_the_handler_ran_consume_an_attempt() {
     let fixture = Fixture::open().await;
-    for outcome in [Outcome::Shutdown, Outcome::Timeout, Outcome::Rejected] {
-        child_outcome(&fixture, outcome.as_str(), outcome).await;
+    let cases = [
+        (Outcome::Shutdown, AttemptTotals::default(), 1),
+        (
+            Outcome::Timeout,
+            AttemptTotals {
+                timeout: 1,
+                ..AttemptTotals::default()
+            },
+            0,
+        ),
+        (Outcome::Rejected, AttemptTotals::default(), 0),
+        (
+            Outcome::Canceled,
+            AttemptTotals {
+                canceled: 1,
+                ..AttemptTotals::default()
+            },
+            0,
+        ),
+    ];
+    for (outcome, attempts, shutdown) in cases {
+        let totals = child_outcome(&fixture, outcome.as_str(), outcome).await;
+        let counted = (
+            totals.attempts,
+            totals.discarded.shutdown,
+            totals.discarded.stale,
+        );
+        assert_eq!(counted, (attempts, shutdown, 0), "{outcome:?}");
     }
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn pending_child_releases_the_finalizer_reservation() {
+    let fixture = Fixture::open().await;
+    fixture.admit("waiting", "waiting").await;
+    fixture.admit("claimed", "claimed").await;
+    let (handler, mut finishes) = deferring(false);
+    let limits = Settings {
+        finalize_capacity: 1,
+        ..settings()
+    };
+    let running = fixture.start(handler, limits);
+    let first = next(&mut finishes).await;
+    let second = next(&mut finishes).await;
+    assert_eq!(fixture.statuses("processing").await, 2);
+    first.send(Outcome::Success).ok();
+    second.send(Outcome::Success).ok();
+    fixture.settled("waiting", &Row::completed()).await;
+    fixture.settled("claimed", &Row::completed()).await;
+    running.close().await;
     fixture.close().await;
 }
 

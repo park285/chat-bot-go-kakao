@@ -6,18 +6,20 @@ use sqlitedb::rusqlite::OptionalExtension;
 use sqlitedb::rusqlite::types::Value;
 use workercontract::{AttemptTotals, WorkerTotals};
 
-use super::{Fixture, Handler, Job, Row, settings, wait_until};
+use super::{Fixture, Handler, Job, Logs, Row, settings, wait_until};
 use crate::inbox::item::{self, Slot};
 use crate::inbox::maintain::Cleaner;
 use crate::inbox::shared::Shared;
 use crate::inbox::{Dispatcher, Outcome, Settings, TransitionLabel};
 use crate::storage::statedb::{StateDb, Tx, unix_ms};
-use crate::storage::webhook_inbox::{Error, Item};
+use crate::storage::webhook_inbox::{DeadReason, Error, Item};
 
 const STATUS_SQL: &str = "SELECT status FROM iris_webhook_inbox WHERE message_id = ?1";
 const STEAL_SQL: &str =
     "UPDATE iris_webhook_inbox SET claim_token = 'ffffffff-ffff-ffff-ffff-ffffffffffff'";
 const RESET_SQL: &str = "UPDATE iris_webhook_inbox SET status = 'pending', claim_token = NULL, lease_until = NULL, created_at = ?2 WHERE id = ?1";
+const AVAILABLE_SQL: &str = "SELECT available_at FROM iris_webhook_inbox WHERE message_id = ?1";
+const ATTEMPTS_SQL: &str = "UPDATE iris_webhook_inbox SET attempts = ?1 WHERE id = ?2";
 
 fn queued_status(tx: &Tx<'_>) -> Result<Option<String>, Error> {
     tx.query_row(STATUS_SQL, ["message:priority"], |row| row.get(0))
@@ -106,23 +108,129 @@ async fn unknown_outcome_counts_one_unknown_attempt_even_when_settlement_fails()
     }
 }
 
+async fn settle_stale(shared: &Arc<Shared>, mut item: Item, path: &str) {
+    if path == "pool" {
+        shared.finalize(&item, Outcome::Stale, false).await;
+        return;
+    }
+    item.created_at -= Duration::from_hours(1);
+    let (handler, mut jobs) = super::recorder();
+    let slot = Slot::claim(shared, &item);
+    item::run(Arc::clone(shared), Arc::new(handler), item, slot).await;
+    assert!(
+        jobs.try_recv().is_err(),
+        "a stale claim reached the handler"
+    );
+}
+
 #[tokio::test]
 async fn stale_finalization_preserves_durable_draw_evidence() {
     let cases = [
         ("started", "provider_started", TransitionLabel::Dead),
         ("handed", "handoff_completed", TransitionLabel::Succeeded),
     ];
-    for (id, state, label) in cases {
+    for path in ["pool", "claim"] {
+        for (id, state, label) in cases {
+            let fixture = Fixture::open().await;
+            fixture.admit(id, id).await;
+            let item = fixture.claim_one().await;
+            fixture.draws.record(id, state);
+            let shared = fixture.shared(settings());
+            settle_stale(&shared, item, path).await;
+            assert_eq!(
+                shared.totals.snapshot(),
+                WorkerTotals::default(),
+                "{path} {id}"
+            );
+            let diagnostics = shared.diagnostics();
+            let unknown = u64::from(label == TransitionLabel::Dead);
+            let counted = (
+                diagnostics.transition(label),
+                diagnostics.transition(TransitionLabel::Stale),
+                diagnostics.dead_reason(DeadReason::OutcomeUnknown),
+            );
+            assert_eq!(counted, (1, 0, unknown), "{path} {id}");
+            fixture.close().await;
+        }
+    }
+}
+
+async fn available_at(fixture: &Fixture, id: &str) -> i64 {
+    let message_id = format!("message:{id}");
+    fixture
+        .state
+        .db
+        .read(move |connection| {
+            connection
+                .query_row(AVAILABLE_SQL, [message_id], |row| row.get(0))
+                .map_err(|source| Error::Sql("read available_at", source))
+        })
+        .await
+        .expect("read available_at")
+}
+
+#[tokio::test]
+async fn retries_and_releases_are_scheduled_from_the_claimed_attempt() {
+    let cases = [
+        (1, Outcome::Failed, true, 1),
+        (2, Outcome::Failed, true, 2),
+        (2, Outcome::Shutdown, false, 2),
+    ];
+    for (attempts, outcome, handler_ran, hours) in cases {
         let fixture = Fixture::open().await;
-        fixture.admit(id, id).await;
-        let item = fixture.claim_one().await;
-        fixture.draws.record(id, state);
+        fixture.admit("scheduled", "scheduled").await;
+        let mut item = fixture.claim_one().await;
+        item.attempts = attempts;
+        let args = vec![Value::Integer(attempts), Value::Integer(item.id)];
+        fixture
+            .state
+            .exec(ATTEMPTS_SQL, args)
+            .await
+            .expect("set attempts");
         let shared = fixture.shared(settings());
-        shared.finalize(&item, Outcome::Stale, false).await;
-        assert_eq!(shared.totals.snapshot(), WorkerTotals::default(), "{id}");
-        assert_eq!(shared.diagnostics().transition(label), 1, "{id}");
+        let delay = Duration::from_hours(hours);
+        let earliest = unix_ms(SystemTime::now() + delay);
+        shared.finalize(&item, outcome, handler_ran).await;
+        let latest = unix_ms(SystemTime::now() + delay);
+        let at = available_at(&fixture, "scheduled").await;
+        assert!(
+            (earliest..=latest).contains(&at),
+            "{outcome:?} attempts {attempts}: {at} outside {earliest}..={latest}"
+        );
         fixture.close().await;
     }
+}
+
+#[tokio::test]
+async fn closed_database_is_logged_while_running_and_quiet_while_stopping() {
+    let (logs, _guard) = Logs::capture();
+    let fixture = Fixture::open().await;
+    for id in ["running", "stopping"] {
+        fixture.admit(id, id).await;
+    }
+    let claimed = fixture.repo.claim(2).await.expect("claim rows");
+    assert_eq!(claimed.items.len(), 2);
+    let shared = fixture.shared(settings());
+    fixture
+        .state
+        .db
+        .close()
+        .await
+        .expect("close state database");
+    shared
+        .finalize(&claimed.items[0], Outcome::Success, true)
+        .await;
+    shared.jobs.cancel();
+    shared
+        .finalize(&claimed.items[1], Outcome::Success, true)
+        .await;
+    let failed = logs.lines("webhook_inbox_finalize_failed");
+    assert_eq!(failed.len(), 1, "{failed:?}");
+    assert_eq!(
+        (failed[0].level, failed[0].field("outcome")),
+        (tracing::Level::ERROR, "success")
+    );
+    assert_eq!(shared.diagnostics().transition(TransitionLabel::Failed), 2);
 }
 
 async fn expired_item(fixture: &Fixture, path: &str) -> Item {

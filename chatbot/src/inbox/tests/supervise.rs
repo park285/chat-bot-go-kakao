@@ -1,7 +1,7 @@
 use iris_client::webhook::{Admission, MessageAdmitter};
 use tokio_util::bytes::Bytes;
 
-use super::{Fixture, Logs, PATIENCE, body, message, settings};
+use super::{Fixture, Logs, PATIENCE, Row, body, message, settings};
 use crate::inbox::Inbox;
 use crate::inbox::supervise::{self, Loop};
 
@@ -98,6 +98,28 @@ async fn sampler_panic_preserves_admission_and_consumer() {
     assert_eq!(inbox.failure(), None);
     assert!(!inbox.shared.loops.is_cancelled());
     running.close().await;
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn loop_failure_keeps_running_handlers_until_they_settle() {
+    let fixture = Fixture::open().await;
+    fixture.admit("survivor", "survivor").await;
+    let (handler, mut starts) = super::gated();
+    let running = fixture.start(handler, settings());
+    let (_job, release) = super::next(&mut starts).await;
+    supervise::spawn(&running.inbox.shared, Loop::Consumer, async {});
+    tokio::time::timeout(PATIENCE, running.inbox.failed())
+        .await
+        .expect("failure signalled");
+    assert!(!running.inbox.shared.jobs.is_cancelled());
+    assert_eq!(fixture.row("survivor").await.status, "processing");
+    release
+        .send(())
+        .expect("handler still running after the loop failure");
+    fixture.settled("survivor", &Row::completed()).await;
+    running.close().await;
+    assert_eq!(running.inbox.totals().attempts.success, 1);
     fixture.close().await;
 }
 
