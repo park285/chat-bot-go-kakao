@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use super::{SEARCHED, ask, message_sse, recorded, structured_request};
+use serde_json::json;
+
+use super::{MODEL, SEARCHED, ask, event, message_sse, recorded, structured_request};
 use crate::ai::provider_status;
 use crate::claude::exchange::tests::support::{Reply, Stub, deadline};
 use crate::claude::{CountError, ProviderError};
@@ -97,4 +99,32 @@ async fn token_counting_is_not_hedged() {
     );
     assert_eq!(stub.captured().len(), 1);
     assert!(recorded.observations().is_empty());
+}
+
+#[tokio::test]
+async fn canceled_attempts_keep_the_usage_streamed_so_far() {
+    let started = event(
+        &json!({"type": "message_start", "message": {"id": "msg_1", "type": "message",
+        "role": "assistant", "model": MODEL, "content": [],
+        "usage": {"input_tokens": 11, "output_tokens": 1, "cache_read_input_tokens": 3}}}),
+    );
+    let stub = Stub::start(vec![Reply::stall_after(started)]).await;
+    let (client, recorded) = recorded(&stub.url, 1, None);
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
+    client
+        .complete(&ask("q"), deadline, None)
+        .await
+        .expect_err("deadline");
+    let observation = recorded.observations().pop().expect("observation");
+    assert_eq!(observation.outcome, Some(Outcome::Canceled));
+    let usage = observation.usage;
+    assert_eq!(
+        (
+            usage.reported,
+            usage.input,
+            usage.output,
+            usage.cached_input
+        ),
+        (true, 14, 1, 3)
+    );
 }

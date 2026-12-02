@@ -1,7 +1,7 @@
 mod echo;
 mod error;
 pub(crate) mod exchange;
-mod gojson;
+pub(crate) mod gojson;
 mod request;
 mod response;
 mod schema;
@@ -208,18 +208,16 @@ impl Client {
 
     async fn attempt(&self, call: &Call<'_>, probe: Probe) -> Result<Step, CompleteError> {
         let model = call.params.model.as_str();
-        let mut meter = Meter::start(
-            self.recorder.as_ref(),
-            Observation::start(Provider::Anthropic, model, "", call.operation),
-        );
-        let mut message = Message::default();
-        let streamed = self.stream(call.body.clone(), &probe, &mut message).await;
-        let searches = message.usage.web_search_requests;
-        meter.observe(|observation| {
-            observation.search_requests = searches;
-            observation.additional_cost_unknown = searches > 0;
-        });
-        meter.set_usage(response::analytics_usage(&message.usage));
+        let mut progress = Progress {
+            meter: Meter::start(
+                self.recorder.as_ref(),
+                Observation::start(Provider::Anthropic, model, "", call.operation),
+            ),
+            message: Message::default(),
+        };
+        let streamed = self.stream(call.body.clone(), &probe, &mut progress).await;
+        progress.record();
+        let Progress { meter, message } = progress;
         trace_attempt(model, &message);
         let step = settle(call, message, streamed);
         meter.finish(outcome(&step));
@@ -230,7 +228,7 @@ impl Client {
         &self,
         body: Bytes,
         probe: &Probe,
-        message: &mut Message,
+        progress: &mut Progress,
     ) -> Result<(), CompleteFailure> {
         let response = self
             .send(&self.messages_url, body)
@@ -243,7 +241,7 @@ impl Client {
         }
         let request_id = header_text(&response, "request-id");
         let mut events = EventStream::new(response, STREAM_LIMITS).dropping_tail();
-        stream::read(&mut events, message, probe)
+        stream::read(&mut events, progress, probe)
             .await
             .map_err(|failure| stream_failure(failure, status, request_id))
     }
@@ -294,6 +292,23 @@ impl Client {
             .send()
             .await
             .map_err(|error| ProviderError::Transport(transport_error(OPERATION, &error)))
+    }
+}
+
+struct Progress {
+    meter: Meter,
+    message: Message,
+}
+
+impl Progress {
+    fn record(&mut self) {
+        let searches = self.message.usage.web_search_requests;
+        self.meter.observe(|observation| {
+            observation.search_requests = searches;
+            observation.additional_cost_unknown = searches > 0;
+        });
+        self.meter
+            .set_usage(response::analytics_usage(&self.message.usage));
     }
 }
 

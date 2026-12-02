@@ -1,0 +1,330 @@
+use std::fmt;
+
+use reqwest::Response;
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::claude::exchange::nullable;
+
+const EVENT_BYTES: usize = 8 << 20;
+const TOTAL_BYTES: usize = 64 << 20;
+type Details = Vec<Option<Map<String, Value>>>;
+
+const LF_LF: &[u8] = b"\n\n";
+const CRLF_CRLF: &[u8] = b"\r\n\r\n";
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Chunk {
+    #[serde(deserialize_with = "nullable")]
+    pub candidates: Vec<Option<Candidate>>,
+    #[serde(deserialize_with = "nullable")]
+    pub model_version: String,
+    pub prompt_feedback: Option<PromptFeedback>,
+    pub usage_metadata: Option<UsageMetadata>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Candidate {
+    pub content: Option<Content>,
+    #[serde(deserialize_with = "nullable")]
+    pub finish_reason: String,
+    pub grounding_metadata: Option<GroundingMetadata>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Content {
+    #[serde(deserialize_with = "nullable")]
+    pub parts: Vec<Option<Part>>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Part {
+    #[serde(deserialize_with = "nullable")]
+    pub text: String,
+    #[serde(deserialize_with = "nullable")]
+    pub thought: bool,
+    pub tool_call: Option<ToolCall>,
+    pub tool_response: Option<ToolResponse>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ToolCall {
+    #[serde(deserialize_with = "nullable")]
+    pub tool_type: String,
+    #[serde(deserialize_with = "nullable")]
+    pub args: Map<String, Value>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ToolResponse {
+    #[serde(deserialize_with = "nullable")]
+    pub tool_type: String,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GroundingMetadata {
+    #[serde(deserialize_with = "nullable")]
+    pub web_search_queries: Vec<Option<String>>,
+    #[serde(deserialize_with = "nullable")]
+    pub grounding_chunks: Vec<Option<GroundingChunk>>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GroundingChunk {
+    pub web: Option<Web>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Web {
+    #[serde(deserialize_with = "nullable")]
+    pub title: String,
+    #[serde(deserialize_with = "nullable")]
+    pub uri: String,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PromptFeedback {
+    #[serde(deserialize_with = "nullable")]
+    pub block_reason: String,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UsageMetadata {
+    #[serde(deserialize_with = "nullable")]
+    pub prompt_token_count: i32,
+    #[serde(deserialize_with = "nullable")]
+    pub candidates_token_count: i32,
+    #[serde(deserialize_with = "nullable")]
+    pub total_token_count: i32,
+    #[serde(deserialize_with = "nullable")]
+    pub cached_content_token_count: i32,
+    #[serde(deserialize_with = "nullable")]
+    pub thoughts_token_count: i32,
+    #[serde(deserialize_with = "nullable")]
+    pub tool_use_prompt_token_count: i32,
+    #[serde(deserialize_with = "nullable")]
+    pub prompt_tokens_details: Vec<Option<ModalityCount>>,
+    #[serde(deserialize_with = "nullable")]
+    pub tool_use_prompt_tokens_details: Vec<Option<ModalityCount>>,
+    #[serde(deserialize_with = "nullable")]
+    pub traffic_type: String,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ModalityCount {
+    #[serde(deserialize_with = "nullable")]
+    pub modality: String,
+    #[serde(deserialize_with = "nullable")]
+    pub token_count: i32,
+}
+
+#[derive(Deserialize, Default, Debug, Clone, PartialEq, Eq)]
+#[serde(default)]
+pub struct ApiError {
+    #[serde(deserialize_with = "nullable")]
+    pub code: i64,
+    #[serde(deserialize_with = "nullable")]
+    pub message: String,
+    #[serde(deserialize_with = "nullable")]
+    pub status: String,
+    #[serde(deserialize_with = "nullable")]
+    details: Details,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ErrorEnvelope {
+    error: Option<ApiError>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CountBody {
+    #[serde(deserialize_with = "nullable")]
+    pub total_tokens: i32,
+}
+
+pub fn api_error(raw: &[u8]) -> Option<ApiError> {
+    serde_json::from_slice::<ErrorEnvelope>(raw).ok()?.error
+}
+
+#[derive(Debug)]
+pub enum ChunkFailure {
+    Json(serde_json::Error),
+    Shape(serde_json::Error),
+    Line,
+    Api(ApiError),
+}
+
+impl fmt::Display for ChunkFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Json(_) => "decode vertex ai stream chunk",
+            Self::Shape(_) => "vertex ai stream chunk has an unexpected shape",
+            Self::Line => "invalid vertex ai stream chunk",
+            Self::Api(_) => "vertex ai stream reported an error",
+        })
+    }
+}
+
+impl std::error::Error for ChunkFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Json(error) | Self::Shape(error) => Some(error),
+            Self::Line | Self::Api(_) => None,
+        }
+    }
+}
+
+pub fn decode(token: &[u8]) -> Result<Option<Chunk>, ChunkFailure> {
+    if token.is_empty() {
+        return Ok(None);
+    }
+    let split = token.iter().position(|byte| *byte == b':');
+    let (prefix, data) = split.map_or((token, &[][..]), |at| (&token[..at], &token[at + 1..]));
+    if prefix != b"data" {
+        return Err(api_error(token).map_or(ChunkFailure::Line, ChunkFailure::Api));
+    }
+    let raw: Option<Map<String, Value>> =
+        serde_json::from_slice(data).map_err(ChunkFailure::Json)?;
+    let Some(raw) = raw else {
+        return Ok(Some(Chunk::default()));
+    };
+    if raw.get("error").is_some_and(|error| !error.is_null())
+        && let Some(error) = api_error(data)
+    {
+        return Err(ChunkFailure::Api(error));
+    }
+    serde_json::from_value(Value::Object(raw))
+        .map(Some)
+        .map_err(ChunkFailure::Shape)
+}
+
+#[derive(Debug)]
+pub enum ScanError {
+    Transport(reqwest::Error),
+    TooLarge,
+}
+
+pub struct Scanner {
+    response: Response,
+    buffer: Vec<u8>,
+    start: usize,
+    lf_from: usize,
+    crlf_from: usize,
+    total: usize,
+    done: bool,
+}
+
+impl Scanner {
+    pub const fn new(response: Response) -> Self {
+        Self {
+            response,
+            buffer: Vec::new(),
+            start: 0,
+            lf_from: 0,
+            crlf_from: 0,
+            total: 0,
+            done: false,
+        }
+    }
+
+    pub async fn next(&mut self) -> Result<Option<Vec<u8>>, ScanError> {
+        loop {
+            if let Some(token) = self.split() {
+                return Ok(Some(token));
+            }
+            if self.done {
+                return Ok(self.finish());
+            }
+            if self.buffer.len() - self.start > EVENT_BYTES {
+                return Err(ScanError::TooLarge);
+            }
+            self.fill().await?;
+        }
+    }
+
+    async fn fill(&mut self) -> Result<(), ScanError> {
+        match self.response.chunk().await.map_err(ScanError::Transport)? {
+            Some(chunk) => {
+                self.total += chunk.len();
+                if self.total > TOTAL_BYTES {
+                    return Err(ScanError::TooLarge);
+                }
+                self.compact();
+                self.buffer.extend_from_slice(&chunk);
+            }
+            None => self.done = true,
+        }
+        Ok(())
+    }
+
+    fn compact(&mut self) {
+        self.buffer.drain(..self.start);
+        self.lf_from -= self.start;
+        self.crlf_from -= self.start;
+        self.start = 0;
+    }
+
+    fn find(&self, separator: &[u8], from: usize) -> Option<usize> {
+        self.buffer[from..]
+            .windows(separator.len())
+            .position(|window| window == separator)
+            .map(|at| from + at)
+    }
+
+    fn searched_until(&self, separator: &[u8]) -> usize {
+        self.buffer
+            .len()
+            .saturating_sub(separator.len() - 1)
+            .max(self.start)
+    }
+
+    fn separator(&mut self) -> Option<(usize, usize)> {
+        if let Some(at) = self.find(LF_LF, self.lf_from) {
+            return Some((at, LF_LF.len()));
+        }
+        self.lf_from = self.searched_until(LF_LF);
+        let found = self.find(CRLF_CRLF, self.crlf_from);
+        if found.is_none() {
+            self.crlf_from = self.searched_until(CRLF_CRLF);
+        }
+        found.map(|at| (at, CRLF_CRLF.len()))
+    }
+
+    fn split(&mut self) -> Option<Vec<u8>> {
+        let (at, width) = self.separator()?;
+        let token = drop_cr(&self.buffer[self.start..at]).to_vec();
+        self.start = at + width;
+        self.lf_from = self.lf_from.max(self.start);
+        self.crlf_from = self.crlf_from.max(self.start);
+        Some(token)
+    }
+
+    fn finish(&mut self) -> Option<Vec<u8>> {
+        if self.start == self.buffer.len() {
+            return None;
+        }
+        let token = drop_cr(&self.buffer[self.start..]).to_vec();
+        self.start = self.buffer.len();
+        self.lf_from = self.start;
+        self.crlf_from = self.start;
+        Some(token)
+    }
+}
+
+fn drop_cr(token: &[u8]) -> &[u8] {
+    token.strip_suffix(b"\r").unwrap_or(token)
+}

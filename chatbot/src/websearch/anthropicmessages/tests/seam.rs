@@ -2,7 +2,9 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use super::super::{Client, Error};
-use super::{QUERY, recorded, settings, stream_of};
+use serde_json::json;
+
+use super::{QUERY, event, recorded, settings, stream_of};
 use crate::ai::attempt::Policy;
 use crate::ai::{provider_status, provider_transport};
 use crate::claude::exchange::tests::support::{Reply, Stub, deadline, http};
@@ -97,4 +99,29 @@ async fn header_timeout_maps_to_a_timed_out_transport_error() {
         error.to_string(),
         "do anthropic messages request: anthropic messages transport failed"
     );
+}
+
+#[tokio::test]
+async fn canceled_attempts_keep_the_final_usage() {
+    let partial: String = [
+        json!({"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant",
+            "model": "m", "content": [], "usage": {"input_tokens": 3, "output_tokens": 1}}}),
+        json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"},
+            "usage": {"input_tokens": 3, "output_tokens": 5, "server_tool_use": {"web_search_requests": 2}}}),
+    ]
+    .iter()
+    .map(event)
+    .collect();
+    let stub = Stub::start(vec![Reply::stall_after(partial)]).await;
+    let (client, recorded) = recorded(&stub.url, 1, None);
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
+    client
+        .ground_until(QUERY, deadline)
+        .await
+        .expect_err("deadline");
+    let observation = recorded.observations().pop().expect("observation");
+    assert_eq!(observation.outcome, Some(Outcome::Canceled));
+    assert_eq!(observation.search_requests, 2);
+    let usage = observation.usage;
+    assert_eq!((usage.reported, usage.input, usage.output), (true, 3, 5));
 }

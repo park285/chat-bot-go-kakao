@@ -192,20 +192,22 @@ impl Client {
     }
 
     async fn attempt(&self, body: Bytes, probe: Probe) -> Result<Grounding, Error> {
-        let mut meter = Meter::start(
-            self.recorder.as_ref(),
-            Observation::start(self.provider, &self.model, "", ANALYTICS_OPERATION),
-        );
-        meter.observe(|observation| observation.additional_cost_unknown = true);
-        let mut decoded = stream::Decoded::default();
-        let result = match self.exchange(body, &probe, &mut decoded).await {
-            Ok(()) => response::parse(&decoded).map_err(Error::Response),
+        let mut progress = Progress {
+            meter: Meter::start(
+                self.recorder.as_ref(),
+                Observation::start(self.provider, &self.model, "", ANALYTICS_OPERATION),
+            ),
+            decoded: stream::Decoded::default(),
+        };
+        progress
+            .meter
+            .observe(|observation| observation.additional_cost_unknown = true);
+        let result = match self.exchange(body, &probe, &mut progress).await {
+            Ok(()) => response::parse(&progress.decoded).map_err(Error::Response),
             Err(error) => Err(error),
         };
-        if let Some(requests) = decoded.usage.web_search_requests() {
-            meter.observe(|observation| observation.search_requests = requests);
-        }
-        meter.set_usage(decoded.usage.analytics());
+        progress.record();
+        let Progress { meter, decoded } = progress;
         meter.finish(outcome(&result));
         if let Ok(grounding) = &result {
             tracing::debug!(
@@ -222,7 +224,7 @@ impl Client {
         &self,
         body: Bytes,
         probe: &Probe,
-        decoded: &mut stream::Decoded,
+        progress: &mut Progress,
     ) -> Result<(), Error> {
         let mut response = self
             .http
@@ -247,9 +249,24 @@ impl Client {
             return Err(Error::NotEventStream);
         }
         let events = EventStream::new(response, STREAM_LIMITS);
-        stream::read(events, decoded, probe)
+        stream::read(events, progress, probe)
             .await
             .map_err(Error::Stream)
+    }
+}
+
+struct Progress {
+    meter: Meter,
+    decoded: stream::Decoded,
+}
+
+impl Progress {
+    fn record(&mut self) {
+        if let Some(requests) = self.decoded.usage.web_search_requests() {
+            self.meter
+                .observe(|observation| observation.search_requests = requests);
+        }
+        self.meter.set_usage(self.decoded.usage.analytics());
     }
 }
 

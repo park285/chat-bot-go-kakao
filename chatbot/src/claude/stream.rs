@@ -2,6 +2,7 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
+use super::Progress;
 use super::exchange::{EventStream, StreamError};
 use crate::ai::attempt::Probe;
 
@@ -267,7 +268,7 @@ fn decode_message(message: Option<&Map<String, Value>>) -> Message {
 
 pub async fn read(
     events: &mut EventStream,
-    message: &mut Message,
+    progress: &mut Progress,
     probe: &Probe,
 ) -> Result<(), StreamFailure> {
     while let Some(event) = events.next().await.map_err(StreamFailure::Stream)? {
@@ -284,9 +285,11 @@ pub async fn read(
         if text_of(&event, "type") == "message_start" {
             probe.first_event();
         }
-        message
+        progress
+            .message
             .accumulate(&event)
             .map_err(StreamFailure::Accumulate)?;
+        progress.record();
     }
     Ok(())
 }

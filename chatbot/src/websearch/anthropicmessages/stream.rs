@@ -4,7 +4,7 @@ use std::fmt;
 use reqwest::header::{CONTENT_TYPE, HeaderMap};
 use serde::Deserialize;
 
-use super::OPERATION;
+use super::{OPERATION, Progress};
 use crate::ai::attempt::Probe;
 use crate::ai::{Failure, TransportError};
 use crate::claude::exchange::media;
@@ -248,19 +248,19 @@ pub fn provider_token(value: &str) -> String {
 
 pub async fn read(
     mut events: EventStream,
-    decoded: &mut Decoded,
+    progress: &mut Progress,
     probe: &Probe,
 ) -> Result<(), StreamError> {
-    let result = read_events(&mut events, decoded, probe).await;
-    if result.is_err() && !decoded.final_usage {
-        decoded.usage = UsageState::default();
+    let result = read_events(&mut events, progress, probe).await;
+    if result.is_err() && !progress.decoded.final_usage {
+        progress.decoded.usage = UsageState::default();
     }
     result
 }
 
 async fn read_events(
     events: &mut EventStream,
-    decoded: &mut Decoded,
+    progress: &mut Progress,
     probe: &Probe,
 ) -> Result<(), StreamError> {
     loop {
@@ -274,8 +274,11 @@ async fn read_events(
                 return Err(StreamError::TooLarge);
             }
         };
-        if decoded.apply(&event.data, probe)? {
+        if progress.decoded.apply(&event.data, probe)? {
             return Ok(());
+        }
+        if progress.decoded.final_usage {
+            progress.record();
         }
     }
 }

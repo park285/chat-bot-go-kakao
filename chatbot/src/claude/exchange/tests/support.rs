@@ -24,6 +24,7 @@ pub enum Reply {
     Stall {
         status: u16,
         headers: Vec<(String, String)>,
+        body: Vec<u8>,
     },
     Hang,
 }
@@ -49,6 +50,15 @@ impl Reply {
         Self::Stall {
             status: 200,
             headers: vec![("Content-Type".to_owned(), content_type.to_owned())],
+            body: Vec::new(),
+        }
+    }
+
+    pub fn stall_after(body: impl Into<Vec<u8>>) -> Self {
+        Self::Stall {
+            status: 200,
+            headers: vec![("Content-Type".to_owned(), "text/event-stream".to_owned())],
+            body: body.into(),
         }
     }
 
@@ -210,8 +220,12 @@ async fn write_reply(stream: TcpStream, reply: Reply) {
             )
             .await;
         }
-        Reply::Stall { status, headers } => {
-            stall(stream, &response_head(status, &headers, None)).await;
+        Reply::Stall {
+            status,
+            headers,
+            body,
+        } => {
+            stall(stream, &response_head(status, &headers, None), &body).await;
         }
         Reply::Hang => {
             let _held = stream;
@@ -227,8 +241,9 @@ async fn respond(mut stream: TcpStream, head: &str, body: &[u8]) {
     stream.shutdown().await.ok();
 }
 
-async fn stall(mut stream: TcpStream, head: &str) {
+async fn stall(mut stream: TcpStream, head: &str, body: &[u8]) {
     stream.write_all(head.as_bytes()).await.ok();
+    stream.write_all(body).await.ok();
     stream.flush().await.ok();
     pending::<()>().await;
 }
