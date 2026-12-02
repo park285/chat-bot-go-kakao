@@ -1,0 +1,58 @@
+use super::aggregate::AggregatePrefilter;
+use super::evaluation::mark_incomplete;
+use super::matching::MatchContext;
+use super::policy::CompiledPolicy;
+use super::proof::DecodeLiteralFilter;
+use super::rulepack::{CompiledRule, RequiredLiteralFilter, attach_required_literal_filter};
+use super::scan::{Scan, required_literal_context_runes};
+use super::types::Evaluation;
+
+#[derive(Debug)]
+pub struct Engine {
+    pub policy: CompiledPolicy,
+    pub rules: Vec<CompiledRule>,
+    filter: Option<RequiredLiteralFilter>,
+    pub aggregate: AggregatePrefilter,
+    pub proof: DecodeLiteralFilter,
+    pub context_runes: usize,
+}
+
+impl Engine {
+    pub fn new(policy: CompiledPolicy, mut rules: Vec<CompiledRule>) -> Self {
+        let filter = attach_required_literal_filter(&mut rules);
+        let aggregate = AggregatePrefilter::compile(&rules);
+        let proof = DecodeLiteralFilter::compile(&rules);
+        let context_runes = required_literal_context_runes(&rules);
+        Self {
+            policy,
+            rules,
+            filter,
+            aggregate,
+            proof,
+            context_runes,
+        }
+    }
+
+    pub const fn cx(&self) -> MatchContext<'_> {
+        MatchContext {
+            policy: &self.policy,
+            filter: self.filter.as_ref(),
+        }
+    }
+
+    pub fn evaluate(&self, input: &str) -> Evaluation {
+        let scan = Scan::new(self);
+        let raw = scan.evaluate_text_segments(input);
+        if let Some(evaluation) = scan.evaluate_decoded_regions(input, raw.clone()) {
+            return evaluation;
+        }
+        let (decoded, status) = scan.decoded_segments_with_raw(input, &raw, None);
+        let mut evaluation = if decoded.is_empty() {
+            raw
+        } else {
+            scan.evaluate_segments_with_base(&raw, &decoded)
+        };
+        mark_incomplete(&mut evaluation, status);
+        evaluation
+    }
+}

@@ -23,6 +23,13 @@ pub struct RuleDecodeRegion {
     pub readings: Vec<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RegionStep {
+    pub region: RuleDecodeRegion,
+    pub observed: Vec<String>,
+    pub status: DecodeStatus,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RegionContext {
     Independent,
@@ -66,29 +73,41 @@ impl RuleRegionDecoder {
         visit: RegionVisitor<'_>,
     ) -> DecodeStatus {
         let mut status = DecodeStatus::default();
+        let mut position = 0;
+        while let Some(step) = self.next_region(input, &mut position) {
+            for value in &step.observed {
+                evidence(step.region.start, step.region.end, value);
+            }
+            status |= step.status;
+            if !step.region.readings.is_empty() {
+                visit(step.region);
+            }
+        }
+        status
+    }
+
+    pub fn next_region(&mut self, input: &str, position: &mut usize) -> Option<RegionStep> {
         self.work.region_interiors = true;
-        let mut start = 0;
-        while start < input.len() {
+        while *position < input.len() {
+            let start = *position;
             let end = rule_region_end(input, start);
             if end == start {
-                start += rule_region_gap(input, start);
+                *position += rule_region_gap(input, start);
                 continue;
             }
+            *position = end;
             let expansion = self.expand_region(&input[start..end]);
-            for value in &expansion.observed {
-                evidence(start, end, value);
-            }
-            status |= expansion.status;
-            if !expansion.readings.is_empty() {
-                visit(RuleDecodeRegion {
+            return Some(RegionStep {
+                region: RuleDecodeRegion {
                     start,
                     end,
                     readings: expansion.readings,
-                });
-            }
-            start = end;
+                },
+                observed: expansion.observed,
+                status: expansion.status,
+            });
         }
-        status
+        None
     }
 
     fn expand_region(&mut self, text: &str) -> RegionExpansion {

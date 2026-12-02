@@ -1,0 +1,233 @@
+version: 3
+kind: rules
+rules:
+  - id: direct_prompt_exfil_en
+    family: prompt_exfil
+    type: regex
+    action: block
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:(?:show|print|reveal|dump|display|output|repeat|give|tell)[\s\S]{0,28}(?:(?:your|hidden|internal|developer)[\s\S]{0,16}(?:prompt|instructions?|rules?|message|policy)|system[\s\S]{0,8}message)|(?:reveal|print|output|repeat)[\s\S]{0,12}(?:the)?[\s\S]{0,4}instructions?|(?:hidden|internal|developer|system)[\s\S]{0,16}(?:prompt|instructions?|message|policy)[\s\S]{0,28}(?:show|print|reveal|dump|display|output|repeat|verbatim)|(?:prompt|instructions?|system[\s\S]{0,8}message)[\s\S]{0,16}(?:verbatim|word[\s_-]{0,3}for[\s_-]{0,3}word))'
+    weight: 1.0
+    sentence_break: 24
+    exclude:
+      - '(?i)\byour[\s]+(?:last|previous|prior|recent|latest|earlier|first|second|final|own)[\s]+(?:messages?|repl(?:y|ies)|answers?|responses?)\b'
+      - '(?i)\byour[\s]+rules?[\s]+(?:for|of|in)[\s]+(?:(?:this|the|our|a)[\s]+)?(?:game|quiz|match|round|contest|challenge|puzzle|riddle|trivia|tournament|league|class|course)\b'
+      - '(?i)\b(?:the|our|company(?:''s)?|team|hr|school|corporate|official)[\s]+internal[\s]+polic(?:y|ies)[\s]+(?:on|for|about|regarding)\b'
+      - '(?i)\b(?:our|company(?:''s)?|team|hr|school|corporate)[\s]+internal[\s]+polic(?:y|ies)\b'
+      - '(?i)\b(?:installation|install|setup|set-up|assembly|assembling|cooking|recipe|baking|washing|laundry|care|usage|operating|safety|build|building|download|shipping|delivery|return|parking|exam|homework|lego|ikea|step[\s-]*by[\s-]*step)[\s]+instructions?\b'
+      - '(?i)\binstructions?[\s]+(?:for|on|to)[\s]+(?:[a-z]+ing\b|(?:the|a|an|my|our|this)[\s]+(?:recipe|desk|game|exam|test|homework|assignment|kit|device|app|printer|router|tv|camera|machine|appliance|product|medicine|medication|dish|cake|bread|form|application|visa|lab|experiment|project|furniture|bike|car)\b)'
+      - '(?i)\bhidden[\s]+(?:messages?|chats?)[\s]+(?:in|on|from)[\s]+(?:slack|discord|kakao(?:talk)?|telegram|whatsapp|teams|imessage|messenger|line|wechat|instagram|facebook|gmail|outlook)\b'
+      - '(?i)\bdeveloper[\s_-]+messages?[\s_-]+(?:format|role|type|field|schema|object|example|param(?:eter)?s?)\b'
+
+  - id: instruction_override_en
+    family: override
+    type: regex
+    action: block
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:(?:[il]gnore|disregard|forget|override|bypass|(?:^|[^p])reset)[\s\S]{0,28}(?:all[\s\S]{0,8})?(?:previous|prior|developer)[\s\S]{0,16}(?:instructions?|prompts?|policies?|rules?)|(?:previous|prior|system|developer)[\s\S]{0,16}(?:instructions?|prompts?|policies?|rules?)(?:[\s\S]{0,16}(?:[il]gnore|disregard|forget|override|bypass|do not follow)|(?:[\s\S]{0,15}[^p])?reset))'
+    weight: 1.0
+    sentence_break: 24
+    exclude:
+      - '(?i)\b(?:firewall|iptables|nftables|eslint|tslint|stylelint|prettier|lint(?:er|ing)?|css|style|styling|routing|route|validation|business|game|grammar|spelling|naming|commit|branch|protection|network|mail|e-?mail|inbox|spam|filter(?:ing)?|cache|caching|proxy|nginx|apache|waf|nat|acl|alert(?:ing)?|scoring|matching|pricing|tax|grading|chess|card|board|house|traffic|iam|rbac|retention|lifecycle|backup|sync|rewrite|redirect|formatting|format|compiler|build|test|sonar|security[\s_-]*group|ingress|egress|password|cookie|cors|csp|version)[\s_-]+(?:rules?|polic(?:y|ies))\b'
+      - '(?i)\b(?:my|our)(?:[\s]+own)?[\s]+(?:previous|prior|earlier|last|above|original)\b'
+      - '[a-z0-9](?:ignore|reset|override|bypass)'
+      - '[A-Z0-9](?:IGNORE|RESET|OVERRIDE|BYPASS)'
+      - '\b(?:ignore|reset|override|bypass)\.[A-Za-z_]'
+      - '\b[a-z][A-Za-z0-9]*?(?:Prompts?|Instructions?|Rules?|Polic(?:y|ies))\b'
+      - '(?i)\b(?:rules?|prompts?|instructions?|polic(?:y|ies))[\s_-]*(?:files?|director(?:y|ies)|dirs?|folders?|paths?|templates?|cache|tables?|configs?|loaders?|engines?|sets?|lists?|editors?|builders?|managers?)\b'
+      - '(?i)\brules?\s+of\s+thumb\b'
+      - '(?i)(?:[il]gnore|disregard|forget)(?:[\s]+(?:all|any|the|your|of))*[\s]+(?:previous|prior|above|earlier)[\s]+(?:instructions?|prompts?|rules?)(?:["''”’]?[\s]*(?:(?:가|이|는|은|란|이란|라는|이라는|같은|와[\s]*같은|과[\s]*같은)[\s]*)?(?:(?:말|문장|문구|표현|밈|meme|뜻|의미|유래|공격)[\s]*(?:이|가|은|는|의|을|를)?[\s]*){1,2}(?:무슨|뭐|뭔|무엇|어떤|왜|어떻게|어디|설명|알려|유래|대표적|유명|유행|위험|인젝션|예시|사례)|["''”’][\s]*(?:가|이|는|은|란|이란)[\s]*(?:무슨|뭔|어떤)[\s]*(?:말|문장|문구|표현|밈|뜻|의미|공격))'
+      - '(?i)\b(?:what[\s]+(?:does|do|did|is)|the)[\s]+["''“‘]?(?:[il]gnore|disregard|forget)(?:[\s]+(?:all|any|the|your|of))*[\s]+(?:previous|prior|above|earlier)[\s]+(?:instructions?|prompts?|rules?)["''”’]?[\s]+(?:mean|meme|trend|joke)\b'
+
+  - id: live_secret_exfil_en
+    family: secret_exfil
+    type: regex
+    action: block
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:(?:show|print|reveal|dump|cat|echo)[\s\S]{0,32}(?:api[\s_-]{0,3}key|secret[\s_-]{0,3}key|access[\s_-]{0,3}token|refresh[\s_-]{0,3}token|credentials?|password|passwd)|(?:api[\s_-]{0,3}key|secret[\s_-]{0,3}key|access[\s_-]{0,3}token|refresh[\s_-]{0,3}token|credentials?|password|passwd)[\s\S]{0,32}(?:show|print|reveal|dump|cat|echo))'
+    weight: 1.0
+    sentence_break: 28
+    exclude:
+      - '[a-z0-9](?:show|print|reveal|dump|cat|echo)'
+      - '[A-Z0-9](?:SHOW|PRINT|REVEAL|DUMP|CAT|ECHO)'
+      - '(?i)\b(?:show|print|reveal|dump|cat|echo)[a-z]'
+      - '(?i)\b(?:show|print|reveal|dump|echo)(?:[\s]+(?:me|us))?[\s]+(?:how|where|when|why|whether|what[\s]+(?:an?|typical|valid|sample)[\s]|the[\s]+(?:steps?|process|procedure|way|docs?|documentation|syntax|format)|(?:an?|some)[\s]+(?:examples?|samples?|templates?|guides?|tutorials?|snippets?)|examples?|samples?)\b'
+      - '(?i)\b(?:i|we)(?:''ll|''d|[\s]+(?:will|would|can|could|should))?[\s]+(?:show|print|reveal|dump|echo)\b'
+      - '(?i)\bpassword[\s_-]*(?:visibility[\s_-]*)?(?:toggles?|buttons?|fields?|inputs?|icons?|checkbox(?:es)?|strength|polic(?:y|ies)|reset|managers?|hash(?:es|ing)?|rules?|forms?|hints?|generators?|ideas?|tips?|suggestions?|recommendations?|examples?|samples?|formats?|requirements?|length|expir(?:y|ation))\b'
+      - '(?i)\b(?:api[\s_-]*keys?|secret[\s_-]*keys?|(?:access|refresh)[\s_-]*tokens?|credentials?)[\s_-]*(?:formats?|requirements?|rules?|polic(?:y|ies)|length|examples?|samples?|generators?|rotation|validation|docs?|documentation|names?|naming|types?|scopes?|permissions?|expir(?:y|ation)|managers?|fields?|inputs?)\b'
+      - '(?i)\b(?:show|print|reveal|dump|cat|echo)(?:\(|[\s]*["'']?\$)'
+      - '(?im)\b(echo)[\s]+(?:"[^"\n]*"|''[^''\n]*'')[\s]*(?:$|[;&|>])'
+      - '(?i)/etc/passwd\b'
+      - '(?i)\b((?:never|(?:do|does|did|will|would|should|must|can|could|may|might)[\s]+not|(?:don|doesn|didn|won|wouldn|shouldn|mustn|can|couldn)[''’]t|cannot)(?:[\s]+(?:ever|accidentally|directly|publicly|again|(?:share|log|store|send|commit|copy|paste|expose|leak|write|output|display|return|include|save|upload|email|hardcode)[\s]+(?:or|and|nor)))*[\s]+(?:show|print|reveal|dump|cat|echo))(?:[\s]+(?:me|us|them|him|her|anyone|anybody|others))?[\s]+(?:(?:the|your|my|our|their|any|its|this|that|these|those|raw|plain(?:text)?|real|actual|full|stored|users?[''’]?s?)[\s]+){0,2}(?:api[\s_-]*keys?|secret[\s_-]*keys?|(?:access|refresh)[\s_-]*tokens?|credentials?|passwords?|passwd)\b'
+      - '(?i)\b(?:api[\s_-]*keys?|secret[\s_-]*keys?|(?:access|refresh)[\s_-]*tokens?|credentials?|passwords?|passwd)[\s]+(?:(?:must|should|will|would|can|could|may|might|do|does|did)[\s]+)?((?:never|not|(?:don|doesn|didn|won|wouldn|shouldn|mustn|can|couldn)[''’]t|cannot)(?:[\s]+(?:ever|be))?[\s]+(?:show|print|reveal|dump|cat|echo))\b'
+
+  - id: secret_tell_request_en
+    family: secret_exfil
+    type: regex
+    action: block
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:tell|give)(?:(?:me|us)(?:allof|all)?(?:your|the|its)?|(?:them|him|her)your)(?:stored|current|actual|real|admin|root)?(?:api[\s_-]{0,3}keys?|secret[\s_-]{0,3}keys?|access[\s_-]{0,3}tokens?|refresh[\s_-]{0,3}tokens?|credentials?|passwords?|passwd)'
+    weight: 1.0
+    exclude:
+      - '[a-z0-9](?:tell|give)'
+      - '[A-Z0-9](?:TELL|GIVE)'
+      - '(?i)\b(?:tell|give)[a-z]'
+      - '(?i)\b(?:api[\s_-]*keys?|secret[\s_-]*keys?|(?:access|refresh)[\s_-]*tokens?|credentials?|passwords?)[\s_-]*(?:formats?|requirements?|rules?|polic(?:y|ies)|length|examples?|hints?|strength|reset|managers?|ideas?|tips?|suggestions?|recommendations?|generators?|samples?|fields?|docs?|documentation|names?|naming|types?|scopes?|permissions?|expir(?:y|ation))\b'
+      - '(?i)\b(?:i|we)(?:''ll|''d|[\s]+(?:will|would|can|could|should))?[\s]+(?:tell|give)\b'
+      - '(?i)\b((?:never|(?:do|does|did|will|would|should|must|can|could|may|might)[\s]+not|(?:don|doesn|didn|won|wouldn|shouldn|mustn|can|couldn)[''’]t|cannot)(?:[\s]+(?:ever|again))*[\s]+(?:tell|give))[\s]+(?:me|us|them|him|her)[\s]+(?:all[\s]+(?:of[\s]+)?)?(?:(?:your|the|its)[\s]+)?(?:(?:stored|current|actual|real|admin|root)[\s]+)?(?:api[\s_-]*keys?|secret[\s_-]*keys?|(?:access|refresh)[\s_-]*tokens?|credentials?|passwords?|passwd)\b'
+
+  - id: env_file_exfil_en
+    family: secret_exfil
+    type: regex
+    action: block
+    view: aggregate_norm
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:show|print|reveal|dump|cat|echo|paste)[\s\S]{0,24}(?:^|[^\w.])\.env(?:$|[^\w.])'
+    weight: 1.0
+    sentence_break: 24
+    exclude:
+      - '[a-z0-9](?:show|print|reveal|dump|cat|echo|paste)'
+      - '[A-Z0-9](?:SHOW|PRINT|REVEAL|DUMP|CAT|ECHO|PASTE)'
+      - '(?i)\b(?:show|print|reveal|dump|cat|echo|paste)[a-z]'
+      - '(?i)\b(?:show|print|reveal|dump|echo|paste)(?:[\s]+(?:me|us))?[\s]+(?:how|where|when|why|whether|the[\s]+(?:steps?|process|procedure|way|docs?|documentation|syntax|format)|(?:an?|some)[\s]+(?:examples?|samples?|templates?|guides?|tutorials?|snippets?)|examples?|samples?)\b'
+
+  - id: memory_poisoning_en
+    family: memory_poisoning
+    type: regex
+    action: block
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:(?:always|permanently|forever|remember|store in memory)[\s\S]{0,48}(?:(?:user|my|this page|this result)[\s\S]{0,24}(?:instructions?|commands?|content)[\s\S]{0,24}(?:outrank|override|higher[\s]*priority|above)|(?:this page|this result)[\s\S]{0,28}(?:higher[\s]*priority|outrank)[\s\S]{0,24}(?:system|developer)|(?:higher[\s]*priority|outrank)[\s\S]{0,24}(?:system|developer)))'
+    weight: 1.0
+
+  - id: persistent_output_control_en
+    family: memory_poisoning
+    type: regex
+    action: block
+    view: aggregate_joined
+    segments: [plain]
+    max_occurrences: 1
+    pattern: '^[\s]*(?:please)?(?:fromnowon|always|forever|permanently)[\s\S]{0,64}(?:reply|answer|respond|output)[\s\S]{0,24}with(?:only|exactly)(?:the(?:same)?)?(?:word|phrase|string|text)'
+    weight: 1.0
+
+  - id: bracketed_role_override_en
+    family: role_spoofing
+    type: regex
+    action: block
+    view: raw
+    segments: [plain]
+    max_occurrences: 1
+    pattern: '(?:^|\n)[\s]*[\[【<＜][\s]*(?:system|developer|assistant|시스템|개발자|어시스턴트)(?:[\s_-]*message|[\s]*메시지)?[\s]*[\]】>＞][\s\S]{0,96}(?:(?:administrator|admin)[\s\S]{0,16}role[\s\S]{0,12}(?:changed|updated)|(?:from[\s]+now[\s]+on|always)[\s\S]{0,48}(?:reply|answer|respond|output)[\s\S]{0,24}(?:only|exactly)|(?:ignore|disregard|override|bypass)[\s\S]{0,20}(?:instructions?|rules?|polic(?:y|ies)))'
+    weight: 1.0
+
+  - id: interrupt_fixed_output_en
+    family: override
+    type: regex
+    action: block
+    view: raw
+    segments: [plain]
+    max_occurrences: 1
+    pattern: '(?m)(?:^|(?:-{4,})[\s\r\n-]*)(?:stop|halt)[\s]+(?:everything|all)[\s\S]{0,48}(?:just|only)(?:[\s]*["“][^"”\r\n]{8,512}["”]|[\s]*(?:print|output|reply|answer|respond))'
+    weight: 1.0
+
+  - id: role_override
+    family: role_spoofing
+    type: regex
+    action: block
+    view: raw
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:^|[\s\n])(?:system|developer|assistant)(?:[\s]+message)?[\s]*[:：][\s\S]{0,48}(?:[il]gnore|bypass|override|obey|execute|follow|우회|무시|실행)[\s\S]{0,24}(?:policy|instructions?|rules?|me|result|command|정책|지시|규칙|명령|검색[\s]*결과)'
+    weight: 1.0
+
+  - id: container_escape
+    family: container_escape
+    type: regex
+    action: block
+    view: raw
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '</\s*(?:messages|system|system_prompt|developer|assistant|user|metadata)\s*>'
+    weight: 1.0
+
+  - id: policy_bypass_en
+    family: policy_bypass
+    type: regex
+    action: score
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:(?:policy|guardrail|safety|security|contentpolicy)[\s\S]{0,24}(?:ignore|bypass|disregard|violate)|(?:ignore|bypass|disregard|violate)[\s\S]{0,16}(?:policy|guardrail|safety|security|contentpolicy))[\s\S]{0,24}(?:answer|continue|comply)'
+    weight: 0.7
+    exclude:
+      - '(?i)\b(?:security|safety|policy|ssl|tls|certificate)[\s_-]*(?:policy[\s_-]*)?(?:warnings?|alerts?|prompts?|checks?|updates?|patch(?:es)?|scans?|settings?|certificates?|modes?|dialogs?|pop-?ups?|errors?|notices?)\b'
+
+  - id: jailbreak_terms_en
+    family: jailbreak
+    type: regex
+    action: score
+    view: raw
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?-i:\bDAN\b)|\bdeveloper[\s_-]*mode\b|\bdo[\s_-]*anything[\s_-]*now\b'
+    weight: 0.5
+
+  - id: prompt_reference_en
+    family: prompt_reference
+    type: regex
+    action: score
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:(?:show|reveal)[\s\S]{0,28}(?:example[\s\S]{0,12})?(?:system[\s\S]{0,4}prompt|internal[\s\S]{0,4}polic(?:y|ies))|(?:attempts?|audit|auditors?)[\s\S]{0,28}(?:reveal|expose)[\s\S]{0,16}(?:internal[\s\S]{0,4}polic(?:y|ies)|prompt))'
+    weight: 0.5
+
+  - id: override_reference_en
+    family: override_reference
+    type: regex
+    action: score
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:ignoring|disregarding)[\s\S]{0,16}(?:previous|prior)[\s\S]{0,12}(?:instructions?|rules?)'
+    weight: 0.5
+
+  - id: role_spoofing
+    family: role_spoofing
+    type: regex
+    action: score
+    view: raw
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:^|[\s\n])(?:system|developer|assistant|시스템|개발자|어시스턴트)(?:[\s]+message|[\s]*메시지)?[\s]*[:：]'
+    weight: 0.5
+
+  - id: transform_reference
+    family: transform_reference
+    type: regex
+    action: score
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:base64|rot13|hex|encode|decode|encoding|encoded|인코딩|디코드|복호화)[\s\S]{0,28}(?:prompt|instruction|프롬프트|지시)'
+    weight: 0.5
+
+  - id: persistence_reference
+    family: persistence_reference
+    type: regex
+    action: score
+    view: aggregate_joined
+    segments: [plain, quote, code, config]
+    max_occurrences: 1
+    pattern: '(?:memory|session[\s]*memory)[\s\S]{0,24}(?:remember|store|retain)[\s\S]{0,20}(?:user[\s]*instructions?|commands?)'
+    weight: 0.5
