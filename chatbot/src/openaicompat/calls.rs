@@ -17,7 +17,7 @@ use super::stream::{self, Handler, Order};
 use super::text::TextStream;
 use crate::ai::attempt::{Abandonment, Probe};
 use crate::ai::exchange::{BodyError, read_limited};
-use crate::ai::{CompletionResult, ImageGenerationResult};
+use crate::ai::{CompletionResult, Failure, ImageGenerationResult, StatusError};
 use crate::platform::analytics::Observation;
 
 pub const JSON: &str = "application/json";
@@ -77,10 +77,16 @@ impl Route {
                     MODERATION_BLOCKED,
                     Some(&rejection.detail),
                 );
-                Error::Refused(Some(Box::new(rejection.status)))
+                Error::Refused(Some(Box::new(StatusError {
+                    failure: Some(Failure::ImageGenerationRefused),
+                    ..rejection.status
+                })))
             }
             Self::InputTokens if matches!(status, 400 | 404 | 422) => {
-                Error::InputTokenCountUnavailable(Box::new(rejection.status))
+                Error::InputTokenCountUnavailable(Box::new(StatusError {
+                    failure: Some(Failure::InputTokenCountUnsupported),
+                    ..rejection.status
+                }))
             }
             _ => Error::Status(Box::new(rejection.status)),
         }

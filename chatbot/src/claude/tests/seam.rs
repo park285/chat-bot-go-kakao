@@ -5,7 +5,8 @@ use serde_json::json;
 use super::{MODEL, SEARCHED, ask, event, message_sse, recorded, structured_request, with_policy};
 use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient};
 use crate::ai::{
-    Generator, TransportError, is_deadline_exceeded, provider_status, provider_transport,
+    Failure, Generator, TransportError, Video, is_deadline_exceeded, provider_failure,
+    provider_status, provider_transport,
 };
 use crate::claude::{CountError, ProviderError};
 use crate::platform::analytics::Outcome;
@@ -211,6 +212,16 @@ async fn generator_counts_input_tokens_but_estimates_no_videos() {
         .await
         .expect("count");
     assert_eq!(counted, 7);
+    let mut video = ask("q");
+    video.videos = vec![Video::new("https://youtu.be/J-uSa6gguww")];
+    let error = generator
+        .generate(&video, deadline(), None)
+        .await
+        .expect_err("video");
+    assert_eq!(
+        provider_failure(&error),
+        Some(Failure::VideoInputUnsupported)
+    );
 }
 
 #[tokio::test]

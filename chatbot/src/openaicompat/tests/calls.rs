@@ -5,8 +5,8 @@ use super::support::{
 };
 use crate::ai::llm::OutputError;
 use crate::ai::{
-    CompletionRequest, ImageGenerationRequest, InputImage, Message, Role, WebSearch,
-    provider_status,
+    CompletionRequest, Failure, ImageGenerationRequest, InputImage, Message, Role, WebSearch,
+    provider_failure, provider_status,
 };
 use crate::config::Breaker;
 use crate::openaicompat::{Error, Malformed, Provider};
@@ -255,6 +255,10 @@ async fn input_token_rejections_map_to_unavailable() {
         provider_status(&error).map(|status| status.status),
         Some(404)
     );
+    assert_eq!(
+        provider_failure(&error),
+        Some(Failure::InputTokenCountUnsupported)
+    );
     assert!(fixture.observed.taken().is_empty());
 }
 
@@ -364,6 +368,10 @@ async fn image_edit_rejections() {
     assert_eq!(
         provider_status(&refused).map(|status| status.code.as_str()),
         Some("moderation_blocked")
+    );
+    assert_eq!(
+        provider_failure(&refused),
+        Some(Failure::ImageGenerationRefused)
     );
     let malformed = fixture
         .client
