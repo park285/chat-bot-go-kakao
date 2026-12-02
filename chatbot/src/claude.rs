@@ -22,8 +22,8 @@ use crate::ai::exchange::{
     read_limited, status_error, transport_error,
 };
 use crate::ai::{
-    CompletionRequest, CompletionResult, Generation, GenerationError, Generator, StatusError,
-    TransportError,
+    BoxError, CompletionRequest, CompletionResult, Counting, Generation, GenerationError,
+    Generator, InputTokenCounter, StatusError, TransportError,
 };
 use crate::config::Anthropic;
 use crate::platform::analytics::{self, Observation, Provider};
@@ -463,6 +463,24 @@ impl Generator for Client {
             self.complete(request, deadline, operation)
                 .await
                 .map_err(|error| GenerationError::new((*error.result).clone(), error))
+        })
+    }
+
+    fn input_token_counter(&self) -> Option<&dyn InputTokenCounter> {
+        Some(self)
+    }
+}
+
+impl InputTokenCounter for Client {
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+    ) -> Counting<'a> {
+        Box::pin(async move {
+            Self::count_input_tokens(self, request, deadline)
+                .await
+                .map_err(BoxError::from)
         })
     }
 }

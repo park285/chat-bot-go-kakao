@@ -187,6 +187,21 @@ async fn requests_that_disable_retries_get_one_attempt() {
 }
 
 #[tokio::test]
+async fn generator_counts_input_tokens_but_estimates_no_videos() {
+    let stub = Stub::start(vec![Reply::json(200, r#"{"input_tokens": 7}"#)]).await;
+    let (client, _) = recorded(&stub.url, 1, None);
+    let generator: &dyn Generator = &client;
+    assert!(generator.video_estimator().is_none());
+    let counted = generator
+        .input_token_counter()
+        .expect("counter")
+        .count_input_tokens(&ask("q"), deadline())
+        .await
+        .expect("count");
+    assert_eq!(counted, 7);
+}
+
+#[tokio::test]
 async fn generator_keeps_the_provider_status_and_the_operation_label() {
     let stub = Stub::start(vec![Reply::json(
         400,

@@ -4,8 +4,8 @@ use tokio::time::Instant;
 
 use super::support::{Fixture, Reply, events, json, policy, response, stream, stream_headers};
 use crate::ai::{
-    CompletionRequest, CompletionResult, GenerationError, Generator, Message, Role,
-    is_deadline_exceeded, provider_status, provider_transport,
+    CompletionRequest, CompletionResult, Failure, GenerationError, Generator, Message, Role, Video,
+    is_deadline_exceeded, provider_failure, provider_status, provider_transport,
 };
 use crate::openaicompat::{Error, Provider};
 use crate::platform::analytics::Outcome;
@@ -295,6 +295,25 @@ async fn requests_that_disable_retries_are_not_hedged() {
         .expect_err("deadline");
     assert!(error.is_deadline());
     assert_eq!(fixture.server.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn generator_counts_input_tokens_but_estimates_no_videos() {
+    let fixture = Fixture::new(Provider::OpenAiResponses, policy(1, None), Vec::new()).await;
+    let generator: &dyn Generator = &fixture.client;
+    assert!(generator.video_estimator().is_none());
+    let mut request = request();
+    request.videos = vec![Video::new("https://youtu.be/J-uSa6gguww")];
+    let error = generator
+        .input_token_counter()
+        .expect("counter")
+        .count_input_tokens(&request, super::support::deadline())
+        .await
+        .expect_err("video");
+    assert_eq!(
+        provider_failure(error.as_ref()),
+        Some(Failure::VideoInputUnsupported)
+    );
 }
 
 #[tokio::test]

@@ -14,10 +14,13 @@ mod tests;
 
 pub use context_window::{ContextWindow, ContextWindowResolver, ContextWindowSource};
 pub use error::{
-    DeadlineExceeded, Failure, StatusError, TransportError, is_deadline_exceeded, provider_status,
-    provider_transport,
+    DeadlineExceeded, Failure, StatusError, TransportError, is_deadline_exceeded, provider_failure,
+    provider_status, provider_transport,
 };
-pub use generator::{Generation, GenerationError, Generator};
+pub use generator::{
+    BoxError, Counting, Estimating, Generation, GenerationError, Generator, InputTokenCounter,
+    VideoEstimator,
+};
 pub use message::{Conversation, ConversationError, Message, Role, single_system_conversation};
 pub use request::{
     CompletionRequest, ImageGenerationRequest, InlineImageError, InputImage,

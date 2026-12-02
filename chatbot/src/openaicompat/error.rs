@@ -172,23 +172,7 @@ impl StdError for Error {
             Self::Instructions(error) => Some(error),
             Self::Output(error) => Some(error),
             Self::Deadline => Some(&DeadlineExceeded),
-            _ => self.failure().map(sentinel),
+            _ => self.failure().map(Failure::as_error),
         }
-    }
-}
-
-const fn sentinel(failure: Failure) -> &'static (dyn StdError + 'static) {
-    match failure {
-        Failure::NoGeneratedImage => &Failure::NoGeneratedImage,
-        Failure::ImageGenerationRefused => &Failure::ImageGenerationRefused,
-        Failure::IncompleteImageStream => &Failure::IncompleteImageStream,
-        Failure::StreamIncomplete => &Failure::StreamIncomplete,
-        Failure::StreamFailed => &Failure::StreamFailed,
-        Failure::MalformedProviderEnvelope => &Failure::MalformedProviderEnvelope,
-        Failure::ResponseOutputTooLarge => &Failure::ResponseOutputTooLarge,
-        Failure::MalformedModelOutput => &Failure::MalformedModelOutput,
-        Failure::InputTokenCountUnsupported => &Failure::InputTokenCountUnsupported,
-        Failure::VideoInputUnsupported => &Failure::VideoInputUnsupported,
-        Failure::AgenticVideoUnsupported => &Failure::AgenticVideoUnsupported,
     }
 }

@@ -7,8 +7,8 @@ use super::llm::{SequenceError, SequenceViolation};
 use super::{
     ContextWindow, ContextWindowResolver, ContextWindowSource, ConversationError, Failure,
     InlineImageError, InputImage, Message, Role, StatusError, TokenUsage, TransportError,
-    VideoClip, is_claude_family, is_gpt56_family, model_uses_reasoning_budget, provider_status,
-    provider_transport, single_system_conversation,
+    VideoClip, is_claude_family, is_gpt56_family, model_uses_reasoning_budget, provider_failure,
+    provider_status, provider_transport, single_system_conversation,
 };
 
 #[derive(Debug)]
@@ -262,6 +262,7 @@ fn status_error_keeps_only_token_metadata() {
         param: "input[0].content".to_owned(),
         request_id: "req_011CS".to_owned(),
         retry_after: None,
+        failure: None,
     };
     assert_eq!(
         safe.to_string(),
@@ -278,9 +279,29 @@ fn status_error_keeps_only_token_metadata() {
         param: "제1원리".to_owned(),
         request_id: "a".repeat(65),
         retry_after: None,
+        failure: None,
     };
     assert_eq!(leaky.to_string(), "claude status 429");
     assert_eq!(leaky.provider_code(), None);
+}
+
+#[test]
+fn status_errors_carry_the_failure_they_signal() {
+    let rejected = StatusError {
+        failure: Some(Failure::AgenticVideoUnsupported),
+        ..StatusError::new("vertex ai", 400)
+    };
+    let wrapped = Wrapped(Box::new(rejected));
+    assert_eq!(
+        provider_status(&wrapped).map(|status| status.status),
+        Some(400)
+    );
+    assert_eq!(
+        provider_failure(&wrapped),
+        Some(Failure::AgenticVideoUnsupported)
+    );
+    let plain = Wrapped(Box::new(StatusError::new("vertex ai", 500)));
+    assert_eq!(provider_failure(&plain), None);
 }
 
 #[test]

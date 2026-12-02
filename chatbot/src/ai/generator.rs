@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 
 use tokio::time::Instant;
 
@@ -10,6 +11,13 @@ use super::{CompletionRequest, CompletionResult};
 pub type Generation<'a> =
     Pin<Box<dyn Future<Output = Result<CompletionResult, GenerationError>> + Send + 'a>>;
 
+pub type BoxError = Box<dyn Error + Send + Sync>;
+
+pub type Counting<'a> = Pin<Box<dyn Future<Output = Result<u64, BoxError>> + Send + 'a>>;
+
+pub type Estimating<'a> =
+    Pin<Box<dyn Future<Output = Result<Vec<Duration>, BoxError>> + Send + 'a>>;
+
 pub trait Generator: Send + Sync {
     fn generate<'a>(
         &'a self,
@@ -17,6 +25,30 @@ pub trait Generator: Send + Sync {
         deadline: Instant,
         operation: Option<&'a str>,
     ) -> Generation<'a>;
+
+    fn input_token_counter(&self) -> Option<&dyn InputTokenCounter> {
+        None
+    }
+
+    fn video_estimator(&self) -> Option<&dyn VideoEstimator> {
+        None
+    }
+}
+
+pub trait InputTokenCounter: Send + Sync {
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+    ) -> Counting<'a>;
+}
+
+pub trait VideoEstimator: Send + Sync {
+    fn estimate_video_durations<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+    ) -> Estimating<'a>;
 }
 
 #[derive(Debug)]

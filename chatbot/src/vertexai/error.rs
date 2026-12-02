@@ -106,8 +106,7 @@ impl fmt::Display for ProviderError {
 impl Error for ProviderError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Status(error) => Some(error.as_ref()),
-            Self::AgenticRejected(_) => Some(&Failure::AgenticVideoUnsupported),
+            Self::Status(error) | Self::AgenticRejected(error) => Some(error.as_ref()),
             Self::Transport(error) => Some(error),
             Self::Deadline(error) => Some(error),
             Self::Token(error) => Some(error),

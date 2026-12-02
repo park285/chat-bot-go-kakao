@@ -29,9 +29,9 @@ use crate::ai::llm::{
     InstructionProfile, adapt_instruction_messages, instruction_profile_for_model,
 };
 use crate::ai::{
-    CompletionRequest, CompletionResult, Generation, GenerationError, Generator,
-    ImageGenerationRequest, ImageGenerationResult, Message, REASONING_EFFORT_LOWEST,
-    TransportError,
+    BoxError, CompletionRequest, CompletionResult, Counting, Generation, GenerationError,
+    Generator, ImageGenerationRequest, ImageGenerationResult, InputTokenCounter, Message,
+    REASONING_EFFORT_LOWEST, TransportError,
 };
 use crate::config::Breaker as BreakerSettings;
 use crate::platform::analytics::{self, Recorder};
@@ -400,6 +400,24 @@ impl Generator for Client {
             self.complete_labeled(operation, request, deadline)
                 .await
                 .map_err(|error| GenerationError::new(CompletionResult::default(), error))
+        })
+    }
+
+    fn input_token_counter(&self) -> Option<&dyn InputTokenCounter> {
+        Some(self)
+    }
+}
+
+impl InputTokenCounter for Client {
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+    ) -> Counting<'a> {
+        Box::pin(async move {
+            Self::count_input_tokens(self, request, deadline)
+                .await
+                .map_err(BoxError::from)
         })
     }
 }

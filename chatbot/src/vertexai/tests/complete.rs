@@ -4,7 +4,10 @@ use serde_json::json;
 
 use super::{GEMINI_KEY, MODEL, OK_CHUNK, Setup, ask, events, gemini, token_reply, tokens, vertex};
 use crate::ai::exchange::tests::support::{Reply, Stub, deadline, http, policy};
-use crate::ai::{Failure, Message, Role, Video, VideoProcessing, WebSearch, provider_status};
+use crate::ai::{
+    Failure, Generator, Message, Role, Video, VideoProcessing, WebSearch, provider_failure,
+    provider_status,
+};
 use crate::platform::analytics::Provider;
 use crate::vertexai::{
     ChunkFailure, Client, CompleteFailure, GeminiSettings, Invalid, ProviderError, RequestFailure,
@@ -129,12 +132,14 @@ async fn agentic_rejections_expose_the_unsupported_failure() {
         error.failure,
         CompleteFailure::Stream(ProviderError::AgenticRejected(_))
     ));
-    let found = std::iter::successors(
-        Some(&error as &(dyn std::error::Error + 'static)),
-        |current| current.source(),
-    )
-    .any(|current| current.downcast_ref::<Failure>() == Some(&Failure::AgenticVideoUnsupported));
-    assert!(found);
+    assert_eq!(
+        provider_failure(&error),
+        Some(Failure::AgenticVideoUnsupported)
+    );
+    assert_eq!(
+        provider_status(&error).map(|status| status.status),
+        Some(400)
+    );
 }
 
 #[tokio::test]
@@ -156,6 +161,33 @@ async fn video_durations_count_each_unique_video_once() {
         .expect("durations");
     assert_eq!(durations, [Duration::from_millis(43_210); 3]);
     assert_eq!(stub.captured().len(), 2);
+}
+
+#[tokio::test]
+async fn generator_exposes_token_counting_and_video_estimates() {
+    let stub = Stub::start(vec![
+        Reply::json(200, r#"{"totalTokens":4321}"#),
+        Reply::json(200, r#"{"totalTokens":12}"#),
+    ])
+    .await;
+    let (client, _) = gemini(&stub.url);
+    let generator: &dyn Generator = &client;
+    let mut request = ask("q");
+    request.videos = vec![Video::new("https://youtu.be/J-uSa6gguww")];
+    let durations = generator
+        .video_estimator()
+        .expect("estimator")
+        .estimate_video_durations(&request, deadline())
+        .await
+        .expect("durations");
+    assert_eq!(durations, [Duration::from_millis(43_210)]);
+    let counted = generator
+        .input_token_counter()
+        .expect("counter")
+        .count_input_tokens(&ask("q"), deadline())
+        .await
+        .expect("count");
+    assert_eq!(counted, 12);
 }
 
 #[tokio::test]

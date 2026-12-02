@@ -21,7 +21,8 @@ use crate::ai::exchange::{
     Meter, SharedRecorder, outcome, read_limited, status_error, transport_error,
 };
 use crate::ai::{
-    CompletionRequest, CompletionResult, Generation, GenerationError, Generator, TransportError,
+    BoxError, CompletionRequest, CompletionResult, Counting, Estimating, Failure, Generation,
+    GenerationError, Generator, InputTokenCounter, TransportError, VideoEstimator,
 };
 use crate::config::{Gemini, Vertex};
 use crate::platform::analytics::{self, Observation, Provider};
@@ -531,6 +532,7 @@ fn api_failure(mut error: crate::ai::StatusError, api: Option<&ApiError>) -> Pro
         && api.status == "INVALID_ARGUMENT"
         && api.message.contains(AGENTIC_REJECTION)
     {
+        error.failure = Some(Failure::AgenticVideoUnsupported);
         return ProviderError::AgenticRejected(Box::new(error));
     }
     ProviderError::Status(Box::new(error))
@@ -590,6 +592,42 @@ impl Generator for Client {
             self.complete(request, deadline, operation)
                 .await
                 .map_err(|error| GenerationError::new((*error.result).clone(), error))
+        })
+    }
+
+    fn input_token_counter(&self) -> Option<&dyn InputTokenCounter> {
+        Some(self)
+    }
+
+    fn video_estimator(&self) -> Option<&dyn VideoEstimator> {
+        Some(self)
+    }
+}
+
+impl InputTokenCounter for Client {
+    fn count_input_tokens<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+    ) -> Counting<'a> {
+        Box::pin(async move {
+            Self::count_input_tokens(self, request, deadline)
+                .await
+                .map_err(BoxError::from)
+        })
+    }
+}
+
+impl VideoEstimator for Client {
+    fn estimate_video_durations<'a>(
+        &'a self,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+    ) -> Estimating<'a> {
+        Box::pin(async move {
+            Self::estimate_video_durations(self, request, deadline)
+                .await
+                .map_err(BoxError::from)
         })
     }
 }

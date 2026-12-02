@@ -42,6 +42,25 @@ impl fmt::Display for Failure {
 
 impl Error for Failure {}
 
+impl Failure {
+    #[must_use]
+    pub const fn as_error(self) -> &'static (dyn Error + 'static) {
+        match self {
+            Self::NoGeneratedImage => &Self::NoGeneratedImage,
+            Self::ImageGenerationRefused => &Self::ImageGenerationRefused,
+            Self::IncompleteImageStream => &Self::IncompleteImageStream,
+            Self::StreamIncomplete => &Self::StreamIncomplete,
+            Self::StreamFailed => &Self::StreamFailed,
+            Self::MalformedProviderEnvelope => &Self::MalformedProviderEnvelope,
+            Self::ResponseOutputTooLarge => &Self::ResponseOutputTooLarge,
+            Self::MalformedModelOutput => &Self::MalformedModelOutput,
+            Self::InputTokenCountUnsupported => &Self::InputTokenCountUnsupported,
+            Self::VideoInputUnsupported => &Self::VideoInputUnsupported,
+            Self::AgenticVideoUnsupported => &Self::AgenticVideoUnsupported,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StatusError {
     pub operation: String,
@@ -51,6 +70,7 @@ pub struct StatusError {
     pub param: String,
     pub request_id: String,
     pub retry_after: Option<Duration>,
+    pub failure: Option<Failure>,
 }
 
 impl StatusError {
@@ -84,7 +104,11 @@ impl fmt::Display for StatusError {
     }
 }
 
-impl Error for StatusError {}
+impl Error for StatusError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.failure.map(Failure::as_error)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TransportError {
@@ -130,6 +154,10 @@ pub fn is_deadline_exceeded(error: &(dyn Error + 'static)) -> bool {
 
 pub fn provider_status<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a StatusError> {
     cause(error)
+}
+
+pub fn provider_failure(error: &(dyn Error + 'static)) -> Option<Failure> {
+    cause::<Failure>(error).copied()
 }
 
 pub fn provider_transport<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a TransportError> {
