@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::marker::PhantomData;
 
 use serde::Deserialize;
+use serde::de::value::MapAccessDeserializer;
 use serde::de::{Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 
 use super::yaml::text;
@@ -14,10 +16,12 @@ struct RawResponse {
     #[serde(default)]
     answer_body: Option<String>,
     #[serde(default)]
-    artifact: Option<RawArtifact>,
+    artifact: Option<JsonObject<RawArtifact>>,
     #[serde(default)]
-    sources: Option<Vec<Option<RawSource>>>,
+    sources: Option<RawSources>,
 }
+
+type RawSources = Vec<Option<JsonObject<RawSource>>>;
 
 #[derive(Deserialize)]
 struct RawArtifact {
@@ -45,16 +49,16 @@ pub fn parse(raw: &str) -> Result<AssistantResponse, Error> {
         return Err(Error::EmptyPayload);
     }
     reject_duplicate_names(trimmed.as_bytes()).map_err(Error::Json)?;
-    let raw = serde_json::from_str::<Option<RawResponse>>(trimmed)
+    let raw = serde_json::from_str::<Option<JsonObject<RawResponse>>>(trimmed)
         .map_err(Error::Json)?
-        .unwrap_or_default();
+        .map_or_default(|JsonObject(raw)| raw);
     let mode = text(raw.response_mode);
     let mode = mode.trim();
     let mut response = AssistantResponse {
         response_mode: Mode::parse(mode)
             .ok_or_else(|| Error::ParseValidation(Invalid::Mode(mode.to_owned())))?,
         answer_body: text(raw.answer_body),
-        artifact: raw.artifact.map(|artifact| Artifact {
+        artifact: raw.artifact.map(|JsonObject(artifact)| Artifact {
             format: text(artifact.format),
             file_name: text(artifact.file_name),
             language: text(artifact.language),
@@ -66,10 +70,13 @@ pub fn parse(raw: &str) -> Result<AssistantResponse, Error> {
             .unwrap_or_default()
             .into_iter()
             .map(|source| {
-                let source = source.unwrap_or(RawSource {
-                    title: None,
-                    url: None,
-                });
+                let source = source.map_or(
+                    RawSource {
+                        title: None,
+                        url: None,
+                    },
+                    |JsonObject(source)| source,
+                );
                 Source {
                     title: text(source.title),
                     url: text(source.url),
@@ -81,6 +88,28 @@ pub fn parse(raw: &str) -> Result<AssistantResponse, Error> {
     response.normalize();
     response.validate().map_err(Error::ParseValidation)?;
     Ok(response)
+}
+
+pub struct JsonObject<T>(pub T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for JsonObject<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(JsonObjectVisitor(PhantomData))
+    }
+}
+
+struct JsonObjectVisitor<T>(PhantomData<T>);
+
+impl<'de, T: Deserialize<'de>> Visitor<'de> for JsonObjectVisitor<T> {
+    type Value = JsonObject<T>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a JSON object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        T::deserialize(MapAccessDeserializer::new(map)).map(JsonObject)
+    }
 }
 
 pub fn reject_duplicate_names(json: &[u8]) -> Result<(), serde_json::Error> {

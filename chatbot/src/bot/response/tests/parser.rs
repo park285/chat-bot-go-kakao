@@ -93,6 +93,21 @@ fn invalid_payloads_are_rejected() {
 }
 
 #[test]
+fn arrays_never_stand_in_for_objects() {
+    let base = r#""response_mode":"artifact","answer_body":"본문""#;
+    for raw in [
+        "[]".to_owned(),
+        r#"["answer","본문"]"#.to_owned(),
+        format!("{{{base},\"artifact\":[\"txt\",\"x.txt\",\"\",\"x\"]}}"),
+        format!("{{{base},\"artifact\":[]}}"),
+        r#"{"response_mode":"answer","answer_body":"본문","sources":[["t","https://example.com"]]}"#
+            .to_owned(),
+    ] {
+        assert!(matches!(parse(&raw), Err(Error::Json(_))), "{raw}");
+    }
+}
+
+#[test]
 fn validation_errors_match_go_messages() {
     let prefix = "parse response strict json: validate assistant response: ";
     let artifact = "validate response artifact: ";

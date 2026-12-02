@@ -83,6 +83,10 @@ async fn decoding_follows_go_json_v2_rules() {
         r#"{"STATUS":"OK","x":1,"x":2,"DATAs":{"DATA":{"HANGANG":{"선유":{"TEMP":1}}}}}"#,
         r#"{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{"선유":{"TEMP":"1"}}}}}"#,
         r#"{"STATUS":"OK"} {}"#,
+        r#"["OK"]"#,
+        r#"{"STATUS":"OK","DATAs":[{"HANGANG":{"선유":{"TEMP":1}}}]}"#,
+        r#"{"STATUS":"OK","DATAs":{"DATA":[{"선유":{"TEMP":1}}]}}"#,
+        r#"{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{"선유":[1,"t"]}}}}"#,
     ] {
         let error = fetch_error(http_response("200 OK", body.as_bytes())).await;
         assert!(

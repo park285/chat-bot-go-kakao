@@ -136,6 +136,28 @@ fn compacts_verified_citation_links() {
 }
 
 #[test]
+fn citation_markers_rematch_the_isolated_match_like_go() {
+    let renderer = renderer();
+    let sources = [
+        ("Example", "https://example.com/a"),
+        ("X", "https://x.example"),
+    ];
+    for (body, marked) in [
+        ("_\u{212a}(https://example.com/a)", "_\u{212a}([1])"),
+        ("_\u{17f}(https://example.com/a)", "_\u{17f}([1])"),
+        ("x\u{212a}(https://example.com/a)", "[1]"),
+        ("_\u{212a}(https://x.example(https://example.com/a)", "_[1]"),
+    ] {
+        let response = answer(body, None, &sources);
+        assert_eq!(
+            rendered(&renderer, &response, "ko"),
+            format!("{marked}\n\n출처: Example \u{b7} X"),
+            "{body:?}"
+        );
+    }
+}
+
+#[test]
 fn summarizes_sources_on_one_line_without_urls() {
     let long_title = "가".repeat(45);
     let response = answer(

@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use super::{ClientError, FetchError, MAX_RESPONSE_BYTES, Report, StationTemp};
 use crate::bot::artifact::fold_eq_ascii;
-use crate::bot::response::reject_duplicate_names;
+use crate::bot::response::{JsonObject, reject_duplicate_names};
 use crate::platform::tls::install_ring_provider;
 
 const GO_USER_AGENT: &str = "Go-http-client/1.1";
@@ -17,13 +17,13 @@ struct ApiResponse {
     #[serde(rename = "STATUS", default)]
     status: Option<String>,
     #[serde(rename = "DATAs", default)]
-    datas: Option<Datas>,
+    datas: Option<JsonObject<Datas>>,
 }
 
 #[derive(Deserialize)]
 struct Datas {
     #[serde(rename = "DATA", default)]
-    data: Option<Data>,
+    data: Option<JsonObject<Data>>,
 }
 
 #[derive(Deserialize)]
@@ -32,7 +32,7 @@ struct Data {
     hangang: Option<Stations>,
 }
 
-type Stations = HashMap<String, Option<RawStation>>;
+type Stations = HashMap<String, Option<JsonObject<RawStation>>>;
 
 #[derive(Deserialize)]
 struct RawStation {
@@ -74,8 +74,8 @@ impl Client {
         }
         let mut stations: Vec<StationTemp> = response
             .datas
-            .and_then(|datas| datas.data)
-            .and_then(|data| data.hangang)
+            .and_then(|JsonObject(datas)| datas.data)
+            .and_then(|JsonObject(data)| data.hangang)
             .unwrap_or_default()
             .into_iter()
             .map(station)
@@ -120,11 +120,12 @@ async fn read_limited(mut response: reqwest::Response) -> Result<Vec<u8>, FetchE
 
 fn decode(body: &[u8]) -> Result<ApiResponse, serde_json::Error> {
     reject_duplicate_names(body)?;
-    serde_json::from_slice::<Option<ApiResponse>>(body).map(Option::unwrap_or_default)
+    serde_json::from_slice::<Option<JsonObject<ApiResponse>>>(body)
+        .map(|response| response.map_or_default(|JsonObject(response)| response))
 }
 
-fn station((name, raw): (String, Option<RawStation>)) -> StationTemp {
-    let (temp, last_update) = raw.map_or_default(|raw| {
+fn station((name, raw): (String, Option<JsonObject<RawStation>>)) -> StationTemp {
+    let (temp, last_update) = raw.map_or_default(|JsonObject(raw)| {
         (
             raw.temp.unwrap_or_default(),
             raw.last_update.unwrap_or_default(),

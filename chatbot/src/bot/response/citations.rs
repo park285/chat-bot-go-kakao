@@ -76,8 +76,9 @@ fn replace_citations(
     pattern
         .replace_all(body, |captures: &Captures<'_>| {
             let matched = captures.get(0).map_or("", |found| found.as_str());
-            captures
-                .get(group)
+            pattern
+                .captures(matched)
+                .and_then(|isolated| isolated.get(group))
                 .and_then(|url| indices.get(url.as_str().trim()))
                 .map_or_else(|| matched.to_owned(), |index| format!("[{index}]"))
         })
