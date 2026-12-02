@@ -18,6 +18,9 @@ use super::super::{
 };
 use super::{Directory, Requests};
 
+mod controller;
+mod projection;
+
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
@@ -203,6 +206,8 @@ fn evaluate(case: &Value, runtime: &Runtime) -> Value {
         "rows" => rows(case),
         "latest" => latest(case),
         "ref" => json!({"r": log_ref(text(case, "v"))}),
+        "ctl" => runtime.block_on(controller::evaluate(case)),
+        "proj" => runtime.block_on(projection::evaluate(case)),
         _ => runtime.block_on(lookup(case)),
     }
 }

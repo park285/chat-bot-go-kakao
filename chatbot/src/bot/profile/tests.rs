@@ -1,6 +1,8 @@
 mod bounds;
+mod controller;
 mod golden;
 mod privacy;
+mod projection;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -212,6 +214,7 @@ enum Media {
 #[derive(Default)]
 struct Sent {
     replies: Vec<String>,
+    downloads: Vec<String>,
     images: usize,
 }
 
@@ -227,6 +230,10 @@ impl Replies {
 
     fn images(&self) -> usize {
         guard(&self.sent).images
+    }
+
+    fn downloads(&self) -> Vec<String> {
+        guard(&self.sent).downloads.clone()
     }
 }
 
@@ -259,8 +266,9 @@ impl MediaDownloader for Replies {
 
     fn download_profile_media(
         &self,
-        _: &str,
+        url: &str,
     ) -> impl Future<Output = Result<ImageDownloadResult, Self::Error>> + Send {
+        guard(&self.sent).downloads.push(url.to_owned());
         let media = self.media;
         async move {
             match media {

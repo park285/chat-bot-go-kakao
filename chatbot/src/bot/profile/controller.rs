@@ -25,6 +25,7 @@ pub struct Controller<R, L> {
 }
 
 enum MediaFailure<E> {
+    MissingUrl,
     Download(E),
     TimedOut,
     TooLarge(usize),
@@ -33,6 +34,9 @@ enum MediaFailure<E> {
 impl<E: fmt::Display> fmt::Display for MediaFailure<E> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::MissingUrl => {
+                formatter.write_str("download profile image: profile image not found")
+            }
             Self::Download(source) => write!(formatter, "download profile image: {source}"),
             Self::TimedOut => write!(
                 formatter,
@@ -124,6 +128,10 @@ impl<R: Runtime, L: Lookup> Controller<R, L> {
         &self,
         url: &str,
     ) -> Result<ImageDownloadResult, MediaFailure<<R as MediaDownloader>::Error>> {
+        let url = url.trim();
+        if url.is_empty() {
+            return Err(MediaFailure::MissingUrl);
+        }
         let downloaded = tokio::time::timeout(
             PROFILE_MEDIA_TIMEOUT,
             self.runtime.download_profile_media(url),

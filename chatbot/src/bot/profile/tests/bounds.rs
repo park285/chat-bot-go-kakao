@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,8 +12,8 @@ use sqlitedb::rusqlite::types::Value;
 use tokio::time::Instant;
 
 use super::super::{
-    IrisLookup, Lookup, MAX_HISTORY_LIMIT, MAX_LOOKUP_ROWS, NicknameProjection,
-    PROFILE_MEDIA_LIMIT, PROFILE_MEDIA_TIMEOUT, ProjectionStore,
+    DEFAULT_HISTORY_LIMIT, IrisLookup, Lookup, MAX_HISTORY_LIMIT, MAX_LOOKUP_ROWS,
+    NicknameProjection, PROFILE_MEDIA_LIMIT, PROFILE_MEDIA_TIMEOUT, ProjectionStore, Roster,
 };
 use super::{Canned, Directory, Media, ROOM, controller, guard};
 use crate::bot::types::{IncomingMentionTarget, MessageContext};
@@ -178,4 +179,25 @@ async fn profile_download_rejects_media_over_the_byte_limit() {
     rejected.profile(&profile_request(), "@닉").await;
     assert_eq!(rejected.runtime.images(), 0);
     assert_eq!(rejected.runtime.replies(), ["profile download failed"]);
+}
+
+#[test]
+fn history_limits_fall_back_to_the_default_and_stop_at_the_cap() {
+    let limits = BTreeMap::from([
+        ("room-1/user-1".to_owned(), 0),
+        ("room-1/user-2".to_owned(), 1500),
+        ("room-1/user-3".to_owned(), 7),
+    ]);
+    let roster = Roster::from_room_scoped(&BTreeMap::new(), &limits);
+    assert_eq!(
+        roster.history_limit("room-x", "user-x"),
+        DEFAULT_HISTORY_LIMIT
+    );
+    assert_eq!(roster.history_limit("", ""), DEFAULT_HISTORY_LIMIT);
+    assert_eq!(
+        roster.history_limit("room-1", "user-1"),
+        DEFAULT_HISTORY_LIMIT
+    );
+    assert_eq!(roster.history_limit("room-1", "user-2"), MAX_HISTORY_LIMIT);
+    assert_eq!(roster.history_limit(" room-1 ", " user-3 ").get(), 7);
 }
