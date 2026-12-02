@@ -1,6 +1,7 @@
 use ring::digest::{SHA256, digest};
 
 const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
+const LOG_REF_BYTES: usize = 8;
 
 pub fn hex(bytes: &[u8]) -> String {
     bytes
@@ -14,6 +15,13 @@ pub fn hex(bytes: &[u8]) -> String {
 
 pub fn sha256_hex(data: &[u8]) -> String {
     hex(digest(&SHA256, data).as_ref())
+}
+
+pub fn log_ref(value: &str) -> String {
+    if value.is_empty() {
+        return String::new();
+    }
+    hex(&digest(&SHA256, value.as_bytes()).as_ref()[..LOG_REF_BYTES])
 }
 
 #[cfg(test)]
