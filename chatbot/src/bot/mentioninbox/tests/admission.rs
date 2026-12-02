@@ -284,3 +284,58 @@ async fn disabled_inbox_records_nothing() {
         (Recorded::default(), 0)
     );
 }
+
+async fn exec(fixture: &Fixture, statement: &str) {
+    fixture
+        .state
+        .exec(statement, Vec::new())
+        .await
+        .expect(statement);
+}
+
+#[tokio::test]
+async fn a_failing_statement_rolls_back_the_whole_admission() {
+    let fixture = Fixture::open(&policy()).await;
+    fixture.admit(&message("10", "1000", &["20"]), at(0)).await;
+    fixture.metrics.take();
+    let trigger = "CREATE TRIGGER fail_digest_claim BEFORE INSERT ON mention_digest_claims \
+                   BEGIN SELECT RAISE(ABORT, 'injected digest claim failure'); END";
+    exec(&fixture, trigger).await;
+    let returning = message("20", "2000", &["30"]);
+    let (recorder, rejected) = (Arc::clone(&fixture.recorder), returning.clone());
+    let failed = fixture
+        .state
+        .db
+        .write(sqlitedb::WriteOptions::default(), move |tx| {
+            recorder.record(tx, &rejected, at(3_600))
+        })
+        .await
+        .map_err(Error::from_write);
+    let error = failed.err().expect("injected failure").to_string();
+    assert!(error.contains("injected digest claim failure"), "{error}");
+    assert_eq!(fixture.items().await, [pending("20")]);
+    assert_eq!(fixture.metrics.take(), Recorded::default());
+    exec(&fixture, "DROP TRIGGER fail_digest_claim").await;
+    fixture.admit(&returning, at(3_600)).await;
+    let id = claim_id(ROOM, "20", "2000");
+    assert_eq!(
+        fixture.claim_state(&id).await,
+        Some(("preparing".to_owned(), 0, 0))
+    );
+    let targets: Vec<_> = fixture
+        .items()
+        .await
+        .into_iter()
+        .map(|item| (item.0, item.3))
+        .collect();
+    assert_eq!(
+        targets,
+        [("20".to_owned(), Some(id)), ("30".to_owned(), None)]
+    );
+    let observed = fixture.metrics.take();
+    assert_eq!(
+        (observed.records, observed.claims),
+        (vec![(RecordResult::Stored, 1)], vec![ClaimResult::Created])
+    );
+    fixture.close().await;
+}

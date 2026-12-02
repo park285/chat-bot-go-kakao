@@ -212,3 +212,26 @@ fn key_parts_are_trimmed_query_escaped_and_fall_back() {
     assert_eq!(normalize_lock_key_part(" 123 ", "room-root"), "123");
     assert_eq!(normalize_lock_key_part("a:b", "room-root"), "a%3Ab");
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_unrepresentable_deadline_holds_until_release() {
+    let locker = InMemoryLocker::new();
+    let guard = locker
+        .acquire(KEY, Duration::MAX)
+        .expect("acquire")
+        .expect("held");
+    tokio::time::advance(Duration::from_hours(24 * 365)).await;
+    assert!(
+        locker
+            .acquire(KEY, Duration::from_mins(1))
+            .expect("acquire")
+            .is_none()
+    );
+    guard.release();
+    assert!(
+        locker
+            .acquire(KEY, Duration::from_mins(1))
+            .expect("acquire")
+            .is_some()
+    );
+}

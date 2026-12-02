@@ -123,18 +123,43 @@ fn markdown_beyond_the_limit_is_rejected_before_rendering() {
 }
 
 #[test]
+fn rich_markdown_beyond_the_render_limit_is_sent_unrendered() {
+    let oversized = "**a** ".repeat(MAX_MARKDOWN_BYTES / 6 + 1);
+    let reply = markdown(&oversized, false, None);
+    assert_eq!(
+        (reply.body(), reply.rich_text()),
+        (oversized.as_str(), true)
+    );
+    let mentioned = format!("@민수\n\n{oversized}");
+    let reply = markdown(&mentioned, false, Some(mention("민수")));
+    assert_eq!(reply.body(), format!("\\@민수\n\n{oversized}"));
+    assert_eq!(
+        TextReply::render_markdown(&command(&mentioned, true, Some(mention("민수")))),
+        Err(MarkdownTooLarge {
+            bytes: mentioned.len()
+        })
+    );
+}
+
+#[test]
 fn worst_case_markdown_at_the_limit_renders_within_budget() {
-    for pattern in ["1. ", "[[[[", "**a", "<"] {
-        let hostile = pattern.repeat(MAX_MARKDOWN_BYTES / pattern.len());
-        let started = Instant::now();
-        let reply =
-            TextReply::render_markdown(&command(&hostile, true, None)).expect("within limit");
-        let elapsed = started.elapsed();
-        assert!(elapsed < Duration::from_secs(5), "{pattern:?}: {elapsed:?}");
-        assert!(
-            reply.body().len() <= hostile.len(),
-            "{pattern:?}: {}",
-            reply.body().len()
-        );
+    let prefix = "@민수\n\n";
+    for pattern in ["1. ", "[[[[", "**a", "<", "  1. ", "> - 1. "] {
+        let hostile = pattern.repeat((MAX_MARKDOWN_BYTES - prefix.len()) / pattern.len());
+        for mention in [None, Some(mention("민수"))] {
+            let text = mention
+                .as_ref()
+                .map_or_else(|| hostile.clone(), |_| format!("{prefix}{hostile}"));
+            let started = Instant::now();
+            let reply =
+                TextReply::render_markdown(&command(&text, true, mention)).expect("within limit");
+            let elapsed = started.elapsed();
+            assert!(elapsed < Duration::from_secs(5), "{pattern:?}: {elapsed:?}");
+            assert!(
+                reply.body().len() <= text.len(),
+                "{pattern:?}: {}",
+                reply.body().len()
+            );
+        }
     }
 }

@@ -1,8 +1,8 @@
 use super::{Fixture, ROOM, at, digest, message, policy, row};
 use crate::bot::mentioninbox::error::{Invalid, Permanent};
 use crate::bot::mentioninbox::{
-    ClaimState, Digest, Error, MAX_MARKDOWN_CHARS, Resolution, SendFailure, claim_id,
-    markdown_sha256,
+    ClaimState, Digest, Error, MAX_DELIVERY_ATTEMPTS, MAX_MARKDOWN_CHARS, Resolution, SendFailure,
+    claim_id, markdown_sha256,
 };
 
 async fn claimed(targets: usize) -> (Fixture, String) {
@@ -68,6 +68,75 @@ async fn delivery_start_is_recorded_only_for_ready_claims() {
     assert!(!start(at(3_900)).await.expect("preparing"));
     fixture.prepare(&id).await;
     assert!(start(at(3_900)).await.expect("ready"));
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn repeated_delivery_starts_keep_the_first_attempt_time() {
+    let (fixture, id) = claimed(1).await;
+    fixture.prepare(&id).await;
+    for started_at in [at(3_900), at(7_500)] {
+        let recorded = fixture.repository.record_delivery_start(&id, started_at);
+        assert!(recorded.await.expect("start"));
+    }
+    let claim = fixture.active_claim("20").await;
+    assert_eq!(
+        (
+            claim.first_attempt_at,
+            claim.last_attempt_at,
+            claim.attempts
+        ),
+        (Some(at(3_900)), None, 0)
+    );
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn concurrent_send_failures_apply_each_attempt_once() {
+    let (fixture, id) = claimed(1).await;
+    fixture.prepare(&id).await;
+    let carriers = 2 * MAX_DELIVERY_ATTEMPTS.unsigned_abs();
+    let mut tasks = tokio::task::JoinSet::new();
+    for offset in 0..carriers {
+        let (repository, id) = (fixture.repository.clone(), id.clone());
+        tasks.spawn(async move {
+            repository
+                .record_send_failure(&id, at(4_000 + offset))
+                .await
+        });
+    }
+    let mut attempts = Vec::new();
+    while let Some(joined) = tasks.join_next().await {
+        let recorded = joined.expect("join").expect("record");
+        attempts.extend(recorded.map(|failure| (failure.attempts, failure.state)));
+    }
+    attempts.sort_unstable_by_key(|attempt| attempt.0);
+    let expected: Vec<_> = (1..=MAX_DELIVERY_ATTEMPTS)
+        .map(|attempt| {
+            let terminal = attempt == MAX_DELIVERY_ATTEMPTS;
+            (
+                attempt,
+                if terminal {
+                    ClaimState::Failed
+                } else {
+                    ClaimState::Ready
+                },
+            )
+        })
+        .collect();
+    assert_eq!(attempts, expected);
+    let stored = Some(("failed".to_owned(), MAX_DELIVERY_ATTEMPTS, 0));
+    assert_eq!(fixture.claim_state(&id).await, stored);
+    let resolves = fixture.metrics.take().resolves;
+    assert_eq!(resolves, [(Resolution::PermanentFailure, 1)]);
+    assert!(
+        fixture
+            .repository
+            .load_active_claim(ROOM, "20")
+            .await
+            .expect("load")
+            .is_none()
+    );
     fixture.close().await;
 }
 

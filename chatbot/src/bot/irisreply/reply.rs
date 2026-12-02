@@ -48,7 +48,7 @@ impl TextReply {
 
     pub fn render_markdown(command: &MarkdownReplyCommand) -> Result<Self, MarkdownTooLarge> {
         let bytes = command.markdown.len();
-        if bytes > MAX_MARKDOWN_BYTES {
+        if command.plaintext && bytes > MAX_MARKDOWN_BYTES {
             return Err(MarkdownTooLarge { bytes });
         }
         let body = match (&command.mention, command.plaintext) {

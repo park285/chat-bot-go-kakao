@@ -111,7 +111,7 @@ impl InMemoryLocker {
         }
         table.issued += 1;
         let token = table.issued;
-        let expires_at = (!ttl.is_zero()).then(|| now + ttl);
+        let expires_at = (!ttl.is_zero()).then(|| now.checked_add(ttl)).flatten();
         table
             .locks
             .insert(key.to_owned(), Held { token, expires_at });
