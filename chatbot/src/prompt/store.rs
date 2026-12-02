@@ -5,7 +5,7 @@ use crate::messages::{Catalog, LoadError, ParseError};
 
 use super::template::{Template, TemplateError};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Store {
     catalog: Catalog,
 }
