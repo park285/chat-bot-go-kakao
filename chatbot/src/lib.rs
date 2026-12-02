@@ -2,8 +2,11 @@ pub mod admin;
 pub mod ai;
 pub mod bot;
 pub mod config;
+pub mod integrations;
+pub mod messages;
 pub mod platform;
 pub mod storage;
+pub mod websearch;
 pub mod youtube;
 
 #[cfg(test)]

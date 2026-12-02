@@ -19,11 +19,15 @@ path = "src/bin/healthcheck.rs"
 base64ct = { version = "1.8.3", features = ["alloc"] }
 envutil = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 healthprobe = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
+html5ever = "0.40.1"
 http = "1.5.0"
 iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 kakaoformat = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
+markup5ever_rcdom = "0.40.1"
 regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 ring = "0.17.14"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sqlitedb = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
@@ -32,10 +36,11 @@ tokio = { version = "1.54.1", features = ["rt", "time"] }
 tracing = "0.1.44"
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
 workercontract = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
+yaml_serde = "0.10.7"
 
 [dev-dependencies]
 tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["macros", "rt", "test-util"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "test-util"] }
 
 [lints]
 workspace = true

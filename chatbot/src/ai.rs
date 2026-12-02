@@ -1,3 +1,5 @@
+pub mod llm;
+
 const GPT56_PREFIX: &str = "gpt-5.6";
 const CLAUDE_PREFIX: &str = "claude-";
 

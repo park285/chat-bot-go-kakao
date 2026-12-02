@@ -22,6 +22,7 @@ wildcards = "allow"
 skip = [
     { crate = "getrandom@0.2.17", reason = "ring and the quinn/rustls QUIC stack remain on getrandom 0.2 while tempfile uses getrandom 0.4" },
     { crate = "syn@2.0.119", reason = "x509-parser derives remain on syn 2 while the latest macro stack uses syn 3; remove when those chains converge" },
+    { crate = "synstructure@0.13.2", reason = "x509-parser's asn1-rs-derive remains on synstructure 0.13 while the icu stack under reqwest/url uses 0.14; remove when asn1-rs-derive moves" },
 ]
 
 [sources]
