@@ -70,7 +70,7 @@ impl Catalog {
         });
     }
 
-    pub(super) fn search(&self, query: &str, aliases: &Aliases) -> Vec<Resolution> {
+    pub(super) fn search<'a>(&'a self, query: &str, aliases: &'a Aliases) -> Vec<&'a Resolution> {
         let exact = self.select(self.by_symbol.get(&normalize_name(query)), &[]);
         if !exact.is_empty() {
             return exact;
@@ -78,7 +78,7 @@ impl Catalog {
         let key = search_key(query);
         let by_alias = aliases.by_name(&key);
         if !by_alias.is_empty() {
-            return by_alias.to_vec();
+            return by_alias.iter().collect();
         }
         let named = self.select(self.by_name.get(&key), &[]);
         if !named.is_empty() {
@@ -94,7 +94,7 @@ impl Catalog {
         self.search_parsed(&parse(query), aliases)
     }
 
-    fn search_parsed(&self, parsed: &SearchQuery, aliases: &Aliases) -> Vec<Resolution> {
+    fn search_parsed(&self, parsed: &SearchQuery, aliases: &Aliases) -> Vec<&Resolution> {
         if parsed.name.is_empty() {
             return Vec::new();
         }
@@ -116,7 +116,7 @@ impl Catalog {
         self.scan(parsed, aliases.by_name(&parsed.name))
     }
 
-    fn scan(&self, parsed: &SearchQuery, aliased: &[Resolution]) -> Vec<Resolution> {
+    fn scan(&self, parsed: &SearchQuery, aliased: &[Resolution]) -> Vec<&Resolution> {
         let alternatives: Vec<Vec<Key>> =
             std::iter::once(parsed.terms.iter().cloned().map(Key::new).collect())
                 .chain(
@@ -131,24 +131,24 @@ impl Catalog {
             .filter(|entry| {
                 entry.matches_filters(&parsed.filters) && entry.matches_names(&alternatives)
             })
-            .map(|entry| entry.resolution.clone())
+            .map(|entry| &entry.resolution)
             .collect();
         unique(candidates)
     }
 
-    fn qualified(&self, query: &SearchQuery) -> Vec<Resolution> {
+    fn qualified(&self, query: &SearchQuery) -> Vec<&Resolution> {
         let mut candidates = self.select(self.by_symbol.get(&query.name), &query.filters);
         candidates.extend(self.select(self.by_name.get(&query.name), &query.filters));
         unique(candidates)
     }
 
-    fn select(&self, indices: Option<&Vec<usize>>, filters: &[Filter]) -> Vec<Resolution> {
+    fn select(&self, indices: Option<&Vec<usize>>, filters: &[Filter]) -> Vec<&Resolution> {
         let candidates = indices
             .into_iter()
             .flatten()
             .filter_map(|index| self.entries.get(*index))
             .filter(|entry| entry.matches_filters(filters))
-            .map(|entry| entry.resolution.clone())
+            .map(|entry| &entry.resolution)
             .collect();
         unique(candidates)
     }

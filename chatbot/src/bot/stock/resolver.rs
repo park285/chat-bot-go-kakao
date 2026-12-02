@@ -2,7 +2,8 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
+use tokio::task::JoinError;
 use tokio::time::Instant;
 
 use super::aliases::{AliasError, Aliases};
@@ -15,6 +16,8 @@ use crate::integrations::tossinvest::{self, ListFilter, ListedStock, Market, Sto
 const CATALOG_TTL: Duration = Duration::from_hours(24);
 const CATALOG_FAILURE_COOLDOWN: Duration = Duration::from_secs(1);
 pub const MAX_CATALOG_ENTRIES: usize = 100_000;
+pub const MAX_AMBIGUOUS_CANDIDATES: usize = 5;
+const MAX_CONCURRENT_SEARCHES: usize = 2;
 pub(super) const CATALOG_MARKETS: [Market; 7] = [
     Market::Kospi,
     Market::Kosdaq,
@@ -87,6 +90,7 @@ impl std::error::Error for QueryError {}
 pub struct AmbiguousError {
     pub query: String,
     pub candidates: Vec<Resolution>,
+    pub total: usize,
 }
 
 impl fmt::Display for AmbiguousError {
@@ -94,8 +98,7 @@ impl fmt::Display for AmbiguousError {
         write!(
             formatter,
             "stock name is ambiguous: {:?} ({} candidates)",
-            self.query,
-            self.candidates.len()
+            self.query, self.total
         )
     }
 }
@@ -106,6 +109,7 @@ impl std::error::Error for AmbiguousError {}
 pub enum CatalogFailure {
     Provider(tossinvest::Error),
     TooLarge,
+    Build(JoinError),
 }
 
 #[derive(Debug)]
@@ -126,6 +130,7 @@ impl fmt::Display for CatalogError {
             CatalogFailure::TooLarge => {
                 write!(formatter, "catalog exceeds {MAX_CATALOG_ENTRIES} entries")
             }
+            CatalogFailure::Build(error) => write!(formatter, "build catalog index: {error}"),
         }
     }
 }
@@ -134,6 +139,7 @@ impl std::error::Error for CatalogError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match &self.failure {
             CatalogFailure::Provider(error) => Some(error),
+            CatalogFailure::Build(error) => Some(error),
             CatalogFailure::TooLarge => None,
         }
     }
@@ -145,6 +151,7 @@ pub enum ResolveError {
     NotFound,
     Ambiguous(AmbiguousError),
     Catalog(Arc<CatalogError>),
+    Search(Arc<JoinError>),
 }
 
 impl fmt::Display for ResolveError {
@@ -154,6 +161,7 @@ impl fmt::Display for ResolveError {
             Self::NotFound => formatter.write_str("stock is not found"),
             Self::Ambiguous(error) => error.fmt(formatter),
             Self::Catalog(error) => error.fmt(formatter),
+            Self::Search(error) => write!(formatter, "search stock catalog: {error}"),
         }
     }
 }
@@ -186,8 +194,9 @@ struct CatalogState {
 
 pub struct Resolver<C> {
     source: C,
-    aliases: Aliases,
+    aliases: Arc<Aliases>,
     state: Mutex<CatalogState>,
+    searches: Arc<Semaphore>,
 }
 
 impl<C> fmt::Debug for Resolver<C> {
@@ -200,8 +209,9 @@ impl<C: CatalogSource> Resolver<C> {
     pub fn new(source: C) -> Result<Self, AliasError> {
         Ok(Self {
             source,
-            aliases: Aliases::embedded()?,
+            aliases: Arc::new(Aliases::embedded()?),
             state: Mutex::new(CatalogState::default()),
+            searches: Arc::new(Semaphore::new(MAX_CONCURRENT_SEARCHES)),
         })
     }
 
@@ -213,10 +223,26 @@ impl<C: CatalogSource> Resolver<C> {
         }
         let aliased = self.aliases.by_name(&search_key(query));
         if !aliased.is_empty() && !is_direct_symbol_query(query) {
-            return choose(query, aliased.to_vec());
+            return choose(query, &aliased.iter().collect::<Vec<_>>());
         }
         let catalog = self.catalog().await?;
-        choose(query, catalog.search(query, &self.aliases))
+        self.search(catalog, query).await
+    }
+
+    async fn search(&self, catalog: Arc<Catalog>, query: &str) -> Result<Resolution, ResolveError> {
+        let permit = Arc::clone(&self.searches)
+            .acquire_owned()
+            .await
+            .expect("stock search semaphore is never closed");
+        let aliases = Arc::clone(&self.aliases);
+        let query = query.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let found = choose(&query, &catalog.search(&query, &aliases));
+            drop(permit);
+            found
+        })
+        .await
+        .map_err(|error| ResolveError::Search(Arc::new(error)))?
     }
 
     async fn catalog(&self) -> Result<Arc<Catalog>, ResolveError> {
@@ -272,9 +298,14 @@ impl<C: CatalogSource> Resolver<C> {
                     failure: CatalogFailure::TooLarge,
                 });
             }
-            for item in &listed {
-                catalog.add(item, market, &self.aliases);
-            }
+            let aliases = Arc::clone(&self.aliases);
+            catalog =
+                tokio::task::spawn_blocking(move || extend(catalog, &listed, market, &aliases))
+                    .await
+                    .map_err(|error| CatalogError {
+                        market,
+                        failure: CatalogFailure::Build(error),
+                    })?;
         }
         Ok(catalog)
     }
@@ -289,13 +320,30 @@ impl<C: CatalogSource> SymbolResolver for Resolver<C> {
     }
 }
 
-fn choose(query: &str, mut candidates: Vec<Resolution>) -> Result<Resolution, ResolveError> {
-    match candidates.len() {
-        0 => Err(ResolveError::NotFound),
-        1 => Ok(candidates.remove(0)),
+fn extend(
+    mut catalog: Catalog,
+    listed: &[ListedStock],
+    market: Market,
+    aliases: &Aliases,
+) -> Catalog {
+    for item in listed {
+        catalog.add(item, market, aliases);
+    }
+    catalog
+}
+
+fn choose(query: &str, candidates: &[&Resolution]) -> Result<Resolution, ResolveError> {
+    match candidates {
+        [] => Err(ResolveError::NotFound),
+        [only] => Ok((*only).clone()),
         _ => Err(ResolveError::Ambiguous(AmbiguousError {
             query: query.to_owned(),
-            candidates,
+            candidates: candidates
+                .iter()
+                .take(MAX_AMBIGUOUS_CANDIDATES)
+                .map(|candidate| (*candidate).clone())
+                .collect(),
+            total: candidates.len(),
         })),
     }
 }

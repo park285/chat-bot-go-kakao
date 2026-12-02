@@ -501,6 +501,7 @@ fn domain_failures_map_to_their_own_classes() {
     let ambiguous = AmbiguousError {
         query: "중복".to_owned(),
         candidates: Vec::new(),
+        total: 2,
     };
     let table = [
         (SnapshotError::Resolve(ResolveError::NotFound), "not_found"),

@@ -191,7 +191,7 @@ impl GenerateError {
             }
             SnapshotError::Resolve(ResolveError::Catalog(catalog)) => match &catalog.failure {
                 CatalogFailure::Provider(error) => provider_failure(error),
-                CatalogFailure::TooLarge => Failure::Unavailable,
+                CatalogFailure::TooLarge | CatalogFailure::Build(_) => Failure::Unavailable,
             },
             other => other
                 .provider_error()

@@ -351,6 +351,32 @@ fn worst_case_card_inputs_render_with_bounded_text_work() {
     assert!(Pixmap::decode_png(&png).is_ok());
 }
 
+fn assert_separated(renderer: &Renderer, row: &[&TextRun], right: i32) {
+    let edge =
+        |run: &TextRun| run.at.x + renderer.measure(&run.text, (run.weight, f64::from(run.points)));
+    assert_eq!(row.len(), 2, "{row:?}");
+    assert!(edge(row[0]) < row[1].at.x, "{row:?}");
+    assert!(edge(row[1]) <= right, "{row:?}");
+}
+
+#[test]
+fn oversized_range_and_return_values_shrink_instead_of_overlapping() {
+    let renderer = renderer();
+    let mut huge = parts(&[1.0e39, 1.0e40]);
+    huge.returns = PeriodReturns {
+        week: Some(1.0e30),
+        month: Some(-1.0e30),
+        quarter: Some(1.0e30),
+        year: None,
+    };
+    let ops = renderer.layout(&snapshot(huge));
+    let row = |y: i32| -> Vec<&TextRun> { text_runs(&ops).filter(|run| run.at.y == y).collect() };
+    assert_separated(&renderer, &row(250), 832);
+    for y in [300, 338, 376] {
+        assert_separated(&renderer, &row(y), 290);
+    }
+}
+
 #[test]
 fn embedded_fonts_cover_card_labels_and_alias_names() {
     let rulepack: serde_json::Value = serde_json::from_slice(RULEPACK).expect("rulepack is JSON");

@@ -103,25 +103,38 @@ impl Key {
         Self { text, factors }
     }
 
+    #[cfg(test)]
+    pub(super) fn factors(&self) -> &[Range<usize>] {
+        &self.factors
+    }
+
+    fn has_factor(&self, span: Range<usize>) -> bool {
+        self.factors
+            .binary_search_by_key(&span.start, |factor| factor.start)
+            .is_ok_and(|index| self.factors[index].end == span.end)
+    }
+
+    fn matches_at(&self, start: usize, term: &Self) -> bool {
+        self.text
+            .as_bytes()
+            .get(start..)
+            .is_some_and(|rest| rest.starts_with(term.text.as_bytes()))
+            && term
+                .factors
+                .iter()
+                .all(|factor| self.has_factor(start + factor.start..start + factor.end))
+    }
+
     pub(super) fn contains_term(&self, term: &Self) -> bool {
-        if term.factors.is_empty() {
+        let Some(first) = term.factors.first() else {
             return self.text.contains(&term.text);
-        }
-        let mut offset = 0;
-        while let Some(found) = self
-            .text
-            .get(offset..)
-            .and_then(|rest| rest.find(&term.text))
-        {
-            let start = offset + found;
-            if term.factors.iter().all(|factor| {
-                self.factors
-                    .contains(&(start + factor.start..start + factor.end))
-            }) {
-                return true;
-            }
-            offset = start + self.text[start..].chars().next().map_or(1, char::len_utf8);
-        }
-        false
+        };
+        self.factors.iter().any(|anchor| {
+            anchor.len() == first.len()
+                && anchor
+                    .start
+                    .checked_sub(first.start)
+                    .is_some_and(|start| self.matches_at(start, term))
+        })
     }
 }

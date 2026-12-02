@@ -14,7 +14,9 @@ use crate::bot::stock::normalize::{
     is_direct_symbol_query, normalize_name, search_key, symbol_variant_key,
 };
 use crate::bot::stock::render::{Weight, mini_chart_label, plot, price_range_label};
-use crate::bot::stock::{QueryError, Renderer, ResolveError, Resolver, validate_query};
+use crate::bot::stock::{
+    MAX_AMBIGUOUS_CANDIDATES, QueryError, Renderer, ResolveError, Resolver, validate_query,
+};
 use crate::integrations::tossinvest::{Code, Currency, ListedStock, Market, SecurityType, Session};
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
@@ -95,12 +97,29 @@ fn resolved(result: Result<crate::bot::stock::Resolution, ResolveError>) -> Stri
                 .iter()
                 .map(|candidate| format!("{}:{}", candidate.market, candidate.symbol))
                 .collect();
-            format!("!ambiguous:{}", listed.join(","))
+            format!("!ambiguous:{}:{}", ambiguous.total, listed.join(","))
         }
         Err(ResolveError::NotFound) => "!not_found".to_owned(),
         Err(ResolveError::Query(error)) => format!("!{}", query_error(error)),
         Err(other) => format!("!other:{other}"),
     }
+}
+
+fn capped(want: &Value) -> Value {
+    let mut capped = want.clone();
+    if let Some(listed) = want["resolve"]
+        .as_str()
+        .and_then(|resolve| resolve.strip_prefix("!ambiguous:"))
+    {
+        let candidates: Vec<&str> = listed.split(',').collect();
+        let kept = &candidates[..candidates.len().min(MAX_AMBIGUOUS_CANDIDATES)];
+        capped["resolve"] = Value::from(format!(
+            "!ambiguous:{}:{}",
+            candidates.len(),
+            kept.join(",")
+        ));
+    }
+    capped
 }
 
 async fn query(resolver: &Resolver<std::sync::Arc<CatalogStub>>, input: &Value) -> Value {
@@ -306,12 +325,12 @@ async fn golden_rows_match_recorded_outputs() {
     let mut failures = Vec::new();
     for row in rows.iter().filter(|row| row["k"] != "listed") {
         let kind = text(&row["k"]);
-        let actual = if kind == "q" {
-            query(&resolver, &row["in"]).await
+        let (actual, expected) = if kind == "q" {
+            (query(&resolver, &row["in"]).await, capped(&row["want"]))
         } else {
-            evaluate(kind, &row["in"], &renderer)
+            (evaluate(kind, &row["in"], &renderer), row["want"].clone())
         };
-        if actual != row["want"] {
+        if actual != expected {
             failures.push(format!("{kind} {} => {actual}", row["in"]));
         }
     }

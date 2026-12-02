@@ -24,8 +24,9 @@ pub use indicators::{CandlePoint, PeriodReturns};
 pub use market_state::{MarketState, SessionError};
 pub use render::{RenderError, Renderer};
 pub use resolver::{
-    AmbiguousError, CatalogError, CatalogFailure, CatalogSource, MAX_CATALOG_ENTRIES, QueryError,
-    Resolution, ResolveError, Resolver, SymbolResolver, validate_query,
+    AmbiguousError, CatalogError, CatalogFailure, CatalogSource, MAX_AMBIGUOUS_CANDIDATES,
+    MAX_CATALOG_ENTRIES, QueryError, Resolution, ResolveError, Resolver, SymbolResolver,
+    validate_query,
 };
 pub use snapshot::{MarketData, SnapshotBuilder};
 pub use snapshot_model::{InvalidSnapshot, PriceChange, Snapshot, SnapshotParts};

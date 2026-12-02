@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -255,12 +256,12 @@ fn alias_index(rulepack: &Rulepack) -> Result<AliasIndex, AliasError> {
     Ok(index)
 }
 
-pub(super) fn unique(mut candidates: Vec<Resolution>) -> Vec<Resolution> {
-    candidates.sort_by(|left, right| {
-        left.market
-            .cmp(&right.market)
-            .then_with(|| left.symbol.cmp(&right.symbol))
-    });
-    candidates.dedup_by(|right, left| left.symbol == right.symbol && left.market == right.market);
+pub(super) fn unique<T: Borrow<Resolution>>(mut candidates: Vec<T>) -> Vec<T> {
+    fn key(candidate: &impl Borrow<Resolution>) -> (Market, &str) {
+        let resolution = candidate.borrow();
+        (resolution.market, resolution.symbol.as_str())
+    }
+    candidates.sort_by(|left, right| key(left).cmp(&key(right)));
+    candidates.dedup_by(|right, left| key(&*right) == key(&*left));
     candidates
 }

@@ -23,6 +23,9 @@ const BADGE_MINIMUM_WIDTH: i32 = 72;
 const BADGE_HEIGHT: i32 = 30;
 const BADGE_TOP: i32 = 35;
 const RETURN_LABELS: [&str; 4] = ["1주", "1달", "3달", "1년"];
+const RETURN_RIGHT: i32 = 290;
+const RETURN_GAP: i32 = 8;
+const LABEL_GAP: i32 = 16;
 
 #[derive(Clone, Copy)]
 struct Style {
@@ -92,15 +95,32 @@ impl Writer<'_> {
         fitted
     }
 
-    fn fit_single(&mut self, value: &str, span: Span, mut style: Style) -> String {
+    fn fitted(&self, value: &str, span: Span, mut style: Style) -> (String, Style) {
+        let available = span.right - span.x;
         while style.points > MINIMUM_FIT_POINTS {
-            if self.measure(value, style).fits(span.right - span.x) {
-                self.text(value, (span.x, span.y), style);
-                return value.to_owned();
+            if self.measure(value, style).fits(available) {
+                return (value.to_owned(), style);
             }
             style.points -= 1;
         }
-        self.ellipsized(value, span, style)
+        (self.measure(value, style).fit(value, available), style)
+    }
+
+    fn fit_single(&mut self, value: &str, span: Span, style: Style) {
+        let (text, style) = self.fitted(value, span, style);
+        self.draw(
+            text,
+            Point {
+                x: span.x,
+                y: span.y,
+            },
+            style,
+        );
+    }
+
+    fn fit_right(&mut self, value: &str, span: Span, style: Style) {
+        let (text, style) = self.fitted(value, span, style);
+        self.text_right(&text, (span.right, span.y), style);
     }
 
     fn badge_right(&mut self, label: &str) -> i32 {
@@ -208,17 +228,37 @@ fn range(writer: &mut Writer<'_>, parts: &SnapshotParts) {
         "{label} 최고 {}",
         format_amount(parts.period_high, parts.currency)
     );
-    writer.text(&low, (LEFT, 250), style);
-    writer.text_right(&high, (RIGHT, 250), style);
+    let available = RIGHT - LEFT - LABEL_GAP;
+    let high_width = writer.measure(&high, style).width();
+    let low_width = writer.measure(&low, style).width();
+    let low_limit = (available - high_width).max(low_width.min(available / 2));
+    let low_span = Span {
+        x: LEFT,
+        y: 250,
+        right: LEFT + low_limit,
+    };
+    let high_span = Span {
+        x: RIGHT - (available - low_limit),
+        y: 250,
+        right: RIGHT,
+    };
+    writer.fit_single(&low, low_span, style);
+    writer.fit_right(&high, high_span, style);
 }
 
 fn returns(writer: &mut Writer<'_>, parts: &SnapshotParts) {
     let mut y = 300;
     for (label, value) in RETURN_LABELS.into_iter().zip(parts.returns.values()) {
-        writer.text(label, (LEFT, y), regular(17, SECONDARY_TEXT));
-        writer.text_right(
+        let label_style = regular(17, SECONDARY_TEXT);
+        writer.text(label, (LEFT, y), label_style);
+        let span = Span {
+            x: LEFT + writer.measure(label, label_style).width() + RETURN_GAP,
+            y,
+            right: RETURN_RIGHT,
+        };
+        writer.fit_right(
             &format_return(value),
-            (290, y),
+            span,
             regular(18, return_color(value)),
         );
         y += 38;
