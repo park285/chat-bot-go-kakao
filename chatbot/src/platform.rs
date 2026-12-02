@@ -6,5 +6,6 @@ pub mod jsonstrict;
 pub mod plaintext;
 pub mod sse;
 pub mod tls;
+pub mod ttlwindow;
 pub mod workerbudget;
 pub mod yamldoc;

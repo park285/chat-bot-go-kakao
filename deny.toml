@@ -14,6 +14,9 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
+exceptions = [
+    { crate = "xxhash-rust", allow = ["BSL-1.0"] },
+]
 confidence-threshold = 0.8
 
 [bans]

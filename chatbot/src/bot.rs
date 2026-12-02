@@ -6,6 +6,7 @@ pub mod media;
 pub mod mentions;
 pub mod parse;
 pub mod profile;
+pub mod questionhelp;
 pub mod quota;
 pub mod response;
 pub mod skill;

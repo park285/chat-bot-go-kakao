@@ -1,3 +1,5 @@
+pub mod valkey;
+
 use std::sync::Arc;
 
 use sqlitedb::WriteOptions;
