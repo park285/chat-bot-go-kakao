@@ -230,18 +230,21 @@ fn style(input: &str, text: &str) -> Style {
     }
 }
 
-fn preceding_tag(mut before: &[u8]) -> Option<&[u8]> {
-    loop {
-        let trimmed = before.trim_ascii_end();
-        let start = trimmed
-            .iter()
-            .rposition(u8::is_ascii_whitespace)
-            .map_or(0, |space| space + 1);
-        let token = &trimmed[start..];
-        match token.first() {
-            Some(b'&') => before = &trimmed[..start],
-            Some(b'!') if token.len() > 1 && matches!(token[1], b'!' | b'<') => return Some(token),
-            _ => return None,
-        }
-    }
+fn preceding_tag(before: &[u8]) -> Option<&[u8]> {
+    before
+        .rsplit(|byte| *byte == b'\n')
+        .flat_map(|line| strip_comment(line).split(u8::is_ascii_whitespace).rev())
+        .filter(|token| !token.is_empty())
+        .find(|token| token.first() != Some(&b'&'))
+        .filter(|token| token.len() > 1 && token[0] == b'!' && matches!(token[1], b'!' | b'<'))
+}
+
+fn strip_comment(line: &[u8]) -> &[u8] {
+    let comment = line.iter().enumerate().position(|(index, byte)| {
+        *byte == b'#'
+            && index
+                .checked_sub(1)
+                .is_none_or(|previous| line[previous].is_ascii_whitespace())
+    });
+    comment.map_or(line, |start| &line[..start])
 }

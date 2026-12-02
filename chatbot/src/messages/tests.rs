@@ -177,6 +177,15 @@ fn plain_scalars_resolve_like_go_yaml() {
 }
 
 #[test]
+fn tags_apply_across_lines_but_not_from_comments() {
+    let catalog = catalog(
+        "w:\n  k:\n    # note !!\n    hello\n  t: !!str\n    123\n  u: !!str # c\n    true\n",
+    );
+    let got = ["w.k", "w.t", "w.u"].map(|key| catalog.lookup(key));
+    assert_eq!(got, [Some("hello"), Some("123"), Some("true")]);
+}
+
+#[test]
 fn non_string_keys_render_like_fmt_sprint() {
     let catalog = catalog(concat!(
         "w:\n  1: int\n  0x1F: hex\n  017: octal\n  1_000: underscored\n  1.50: float\n",
