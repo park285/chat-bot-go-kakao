@@ -18,13 +18,13 @@ impl Add for TokenUsage {
 
     fn add(self, other: Self) -> Self {
         Self {
-            input: self.input.wrapping_add(other.input),
-            output: self.output.wrapping_add(other.output),
-            total: self.total.wrapping_add(other.total),
-            cached_input: self.cached_input.wrapping_add(other.cached_input),
-            cache_write: self.cache_write.wrapping_add(other.cache_write),
-            reasoning_output: self.reasoning_output.wrapping_add(other.reasoning_output),
-            tool_use_input: self.tool_use_input.wrapping_add(other.tool_use_input),
+            input: self.input.saturating_add(other.input),
+            output: self.output.saturating_add(other.output),
+            total: self.total.saturating_add(other.total),
+            cached_input: self.cached_input.saturating_add(other.cached_input),
+            cache_write: self.cache_write.saturating_add(other.cache_write),
+            reasoning_output: self.reasoning_output.saturating_add(other.reasoning_output),
+            tool_use_input: self.tool_use_input.saturating_add(other.tool_use_input),
         }
     }
 }

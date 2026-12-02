@@ -315,7 +315,7 @@ fn video_clip_requires_an_end() {
 }
 
 #[test]
-fn token_usage_sums_wrap_like_go_integers() {
+fn token_usage_sums_saturate_instead_of_wrapping() {
     let mut total = TokenUsage {
         input: i64::MAX,
         output: 1,
@@ -328,7 +328,7 @@ fn token_usage_sums_wrap_like_go_integers() {
         ..TokenUsage::default()
     };
     let want = TokenUsage {
-        input: i64::MIN,
+        input: i64::MAX,
         output: 3,
         cached_input: 3,
         ..TokenUsage::default()
