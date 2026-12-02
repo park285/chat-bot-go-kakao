@@ -1,11 +1,16 @@
+use std::future::{Future, ready};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use iris_client::{
     NicknameHistoryEntry, NicknameHistorySearchMatch, NicknameHistorySearchResponse,
 };
 
+use sqlitedb::rusqlite;
+
 use super::super::{
-    IrisLookup, Lookup, LookupError, NicknameProjection, ProjectionStore, SearchSnapshot,
+    IrisLookup, Lookup, LookupError, NicknameMatch, NicknameProjection, ProjectionError,
+    ProjectionStore, SearchSnapshot,
 };
 use super::{Directory, ROOM, Requests, guard};
 use crate::tests::support::TempState;
@@ -147,5 +152,150 @@ async fn expired_projection_and_marker_fall_back_to_iris() {
         .await;
     assert_eq!(setup.found(ABSENT).await, 1);
     assert_eq!(setup.searches(), 3);
+    setup.close().await;
+}
+
+fn broken() -> ProjectionError {
+    ProjectionError::Sql("projection test", rusqlite::Error::InvalidQuery)
+}
+
+#[derive(Default)]
+struct Faulty {
+    lookup_fails: bool,
+    negative_fails: bool,
+    writes: Arc<AtomicUsize>,
+}
+
+impl ProjectionStore for Faulty {
+    fn lookup(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> impl Future<Output = Result<Option<Vec<NicknameMatch>>, ProjectionError>> + Send {
+        ready(if self.lookup_fails {
+            Err(broken())
+        } else {
+            Ok(None)
+        })
+    }
+
+    fn negative_lookup(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> impl Future<Output = Result<bool, ProjectionError>> + Send {
+        ready(if self.negative_fails {
+            Err(broken())
+        } else {
+            Ok(false)
+        })
+    }
+
+    fn write_through(
+        &self,
+        _: &str,
+        _: SearchSnapshot,
+    ) -> impl Future<Output = Result<(), ProjectionError>> + Send {
+        self.writes.fetch_add(1, Ordering::SeqCst);
+        ready(Ok(()))
+    }
+}
+
+async fn search_with(store: Faulty, complete: bool) -> (Result<usize, LookupError>, usize, usize) {
+    let writes = Arc::clone(&store.writes);
+    let directory = Directory {
+        search: response(complete, 1),
+        ..Directory::default()
+    };
+    let requests = Arc::clone(&directory.requests);
+    let lookup = IrisLookup::with_projection(directory, store);
+    let found = lookup.search_nickname_exact(ROOM, NAME).await;
+    let searches = guard(&requests).len();
+    (
+        found.map(|found| found.len()),
+        searches,
+        writes.load(Ordering::SeqCst),
+    )
+}
+
+#[tokio::test]
+async fn projection_lookup_error_falls_back_to_iris_and_writes_through() {
+    let store = Faulty {
+        lookup_fails: true,
+        ..Faulty::default()
+    };
+    let (found, searches, writes) = search_with(store, true).await;
+    assert_eq!((found.expect("search"), searches, writes), (1, 1, 1));
+}
+
+#[tokio::test]
+async fn negative_lookup_error_falls_back_to_iris() {
+    let store = Faulty {
+        negative_fails: true,
+        ..Faulty::default()
+    };
+    let (found, searches, writes) = search_with(store, true).await;
+    assert_eq!((found.expect("search"), searches, writes), (1, 1, 1));
+}
+
+#[tokio::test]
+async fn incomplete_iris_response_is_never_written_through() {
+    let (found, searches, writes) = search_with(Faulty::default(), false).await;
+    assert!(
+        matches!(found, Err(LookupError::SearchIncomplete)),
+        "{found:?}"
+    );
+    assert_eq!((searches, writes), (1, 0));
+}
+
+fn toggling(user_id: i64, changes: i64) -> NicknameHistorySearchMatch {
+    let history = (0..changes)
+        .rev()
+        .map(|index| {
+            let other = format!("다른닉{}", index / 2);
+            let (previous, current) = if index % 2 == 0 {
+                (NAME.to_owned(), other)
+            } else {
+                (other, NAME.to_owned())
+            };
+            NicknameHistoryEntry {
+                previous_display_name: previous,
+                current_display_name: current,
+                source_log_id: 10 + index,
+                created_at_ms: 1_700_000_000_000 + index,
+            }
+        })
+        .collect();
+    NicknameHistorySearchMatch {
+        user_id,
+        latest_nickname: NAME.to_owned(),
+        history,
+    }
+}
+
+fn renamed_once(user_id: i64, current: &str) -> NicknameHistorySearchMatch {
+    NicknameHistorySearchMatch {
+        user_id,
+        latest_nickname: current.to_owned(),
+        history: vec![NicknameHistoryEntry {
+            previous_display_name: NAME.to_owned(),
+            current_display_name: current.to_owned(),
+            source_log_id: 5000,
+            created_at_ms: 1_700_000_005_000,
+        }],
+    }
+}
+
+#[tokio::test]
+async fn long_history_is_projected_whole_so_its_oldest_names_still_match() {
+    let mut search = response(true, 0);
+    search.matches = vec![toggling(7, 1002), renamed_once(8, "다른닉0")];
+    let setup = Setup::open(search).await;
+    assert_eq!(setup.found(NAME).await, 2);
+    let found = setup.lookup.search_nickname_exact(ROOM, "다른닉0").await;
+    let found = found.expect("projected search");
+    let users: Vec<&str> = found.iter().map(|found| found.user_id.as_str()).collect();
+    assert_eq!(users, ["8", "7"]);
+    assert_eq!(setup.searches(), 1);
     setup.close().await;
 }

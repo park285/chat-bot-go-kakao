@@ -20,7 +20,6 @@ use crate::bot::types::{IncomingMentionTarget, MessageContext};
 use crate::tests::support::TempState;
 
 const GO_EXACT_SEARCH_LIMIT: usize = 50;
-const GO_SEARCH_HISTORY_PER_MATCH: usize = 1000;
 const SHARED_NICKNAME: &str = "같은닉";
 const SEED_SYNC_STATE: &str = "INSERT INTO nickname_projection_sync_state (room_id, as_of_source_log_id, iris_head_source_log_id, complete, built_at, expires_at, status) VALUES ('100', 1, 1, 1, 0, 9000000000000000, 'fresh')";
 const SEED_EVENTS: &str = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1) INSERT INTO nickname_projection_events (room_id, source_log_id, user_id, previous_display_name, current_display_name, created_at_ms) SELECT '100', i, 'u' || i, '', '같은닉', i FROM n";
@@ -78,7 +77,7 @@ fn search_match(user_id: i64, entries: i64) -> NicknameHistorySearchMatch {
 }
 
 #[tokio::test]
-async fn exact_search_keeps_the_match_and_history_caps() {
+async fn exact_search_keeps_the_match_cap_and_every_history_entry() {
     let matches = (1..=60)
         .map(|user_id| search_match(user_id, if user_id == 1 { 1500 } else { 1 }))
         .collect();
@@ -98,7 +97,7 @@ async fn exact_search_keeps_the_match_and_history_caps() {
         .expect("search");
     assert_eq!(found.len(), GO_EXACT_SEARCH_LIMIT);
     let longest = found.iter().map(|found| found.history.len()).max();
-    assert_eq!(longest, Some(GO_SEARCH_HISTORY_PER_MATCH));
+    assert_eq!(longest, Some(1500));
     assert_eq!(
         guard(&requests).as_slice(),
         [["search", ROOM, SHARED_NICKNAME, "50"]]

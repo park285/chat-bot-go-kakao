@@ -1,5 +1,6 @@
 mod dedupe;
 mod golden;
+mod notify;
 mod privacy;
 
 use std::collections::BTreeMap;

@@ -15,7 +15,6 @@ use crate::bot::profile::roster::MAX_HISTORY_LIMIT;
 use crate::bot::types::normalize_string_set;
 
 pub const EXACT_SEARCH_LIMIT: usize = 50;
-pub const MAX_SEARCH_HISTORY_PER_MATCH: usize = 1000;
 
 pub trait RoomDirectory: Sync {
     type Error: Into<BoxError>;
@@ -144,10 +143,7 @@ fn snapshot(query: &str, response: &NicknameHistorySearchResponse) -> SearchSnap
             truncated = true;
             break;
         }
-        matches.push(NicknameMatch::from_search(
-            found,
-            MAX_SEARCH_HISTORY_PER_MATCH,
-        ));
+        matches.push(NicknameMatch::from_search(found));
     }
     sort_matches(&mut matches);
     SearchSnapshot {

@@ -4,6 +4,7 @@ mod fallback;
 mod golden;
 mod privacy;
 mod projection;
+mod who;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -221,6 +222,7 @@ struct Sent {
 
 struct Replies {
     media: Media,
+    refuses: bool,
     sent: Mutex<Sent>,
 }
 
@@ -246,7 +248,7 @@ impl PolicyReplier for Replies {
         _: ReplyPolicy,
     ) -> impl Future<Output = bool> + Send {
         guard(&self.sent).replies.push(message.to_owned());
-        ready(true)
+        ready(!self.refuses)
     }
 }
 
@@ -336,6 +338,7 @@ impl Lookup for Canned {
 fn controller(media: Media, lookup: Canned) -> Controller<Replies, Canned> {
     let runtime = Replies {
         media,
+        refuses: false,
         sent: Mutex::default(),
     };
     let roster = Roster::new(HashMap::new(), HashMap::new());

@@ -73,7 +73,7 @@ impl NicknameMatch {
         }
     }
 
-    pub(super) fn from_search(found: &NicknameHistorySearchMatch, max_history: usize) -> Self {
+    pub(super) fn from_search(found: &NicknameHistorySearchMatch) -> Self {
         let history = found
             .history
             .iter()
@@ -86,9 +86,7 @@ impl NicknameMatch {
             })
             .filter(|entry| !entry.is_blank())
             .collect();
-        let mut matched = Self::from_history(found.user_id.to_string(), history);
-        matched.history.truncate(max_history);
-        matched
+        Self::from_history(found.user_id.to_string(), history)
     }
 
     pub fn latest_timestamp(&self) -> i64 {
