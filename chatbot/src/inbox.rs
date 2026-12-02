@@ -98,6 +98,11 @@ impl Inbox {
     pub fn totals(&self) -> WorkerTotals {
         self.shared.totals.snapshot()
     }
+
+    #[cfg(test)]
+    pub(crate) fn fail(&self, name: &str) {
+        self.shared.fail(name);
+    }
 }
 
 impl MessageAdmitter for Inbox {

@@ -138,25 +138,51 @@ fn unbound_inbox_omits_inbox_families_and_keeps_signature_counters() {
     assert!(text.contains("\nchat_bot_webhook_signature_v3_validated_total 7\n"));
 }
 
+const HANDLER_TEXT: &str = "# HELP chat_bot_webhook_handler_duration_seconds Webhook durable admission duration in seconds.
+# TYPE chat_bot_webhook_handler_duration_seconds histogram
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.005\"} 1
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.01\"} 2
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.025\"} 2
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.05\"} 3
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.1\"} 4
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.25\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.5\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"1\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"2.5\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"5\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"10\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"30\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"60\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"120\"} 5
+chat_bot_webhook_handler_duration_seconds_bucket{le=\"+Inf\"} 6
+chat_bot_webhook_handler_duration_seconds_sum 200.33750000099997
+chat_bot_webhook_handler_duration_seconds_count 6
+";
+
 #[test]
 fn webhook_histograms_accumulate_like_go() {
     let (metrics, exposition) = exposition(None);
     let observer = Observer(metrics);
     observer.observe_request();
     observer.observe_accepted();
-    observer.observe_handler_duration(Duration::from_millis(30));
-    observer.observe_handler_duration(Duration::from_secs(200));
+    for elapsed in [
+        Duration::from_millis(30),
+        Duration::from_secs(200),
+        Duration::from_millis(100),
+        Duration::from_millis(200),
+        Duration::from_nanos(1),
+        Duration::from_micros(7500),
+    ] {
+        observer.observe_handler_duration(elapsed);
+    }
+    observer.observe_decode_latency(Duration::from_millis(3));
     let text = String::from_utf8(exposition.render(SystemTime::now())).expect("utf8");
+    assert!(text.contains(HANDLER_TEXT), "{text}");
     for line in [
         "chat_bot_webhook_requests_total 1",
         "chat_bot_webhook_accepted_total 1",
-        "chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.025\"} 0",
-        "chat_bot_webhook_handler_duration_seconds_bucket{le=\"0.05\"} 1",
-        "chat_bot_webhook_handler_duration_seconds_bucket{le=\"120\"} 1",
-        "chat_bot_webhook_handler_duration_seconds_bucket{le=\"+Inf\"} 2",
-        "chat_bot_webhook_handler_duration_seconds_sum 200.03",
-        "chat_bot_webhook_handler_duration_seconds_count 2",
-        "chat_bot_webhook_decode_latency_seconds_sum 0",
+        "chat_bot_webhook_decode_latency_seconds_sum 0.003",
+        "chat_bot_webhook_decode_latency_seconds_count 1",
     ] {
         assert!(
             text.lines().any(|candidate| candidate == line),

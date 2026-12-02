@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use http::{Method, StatusCode, header};
+use http::{Method, Request, StatusCode, header};
 use tokio::time::Instant;
 
 use super::support::{Harness, METRICS_TOKEN, PATIENCE, body, get, h3_client, http1, send, signed};
@@ -164,6 +164,67 @@ async fn health_ready_and_unknown_routes_answer_like_go() {
 }
 
 #[tokio::test]
+async fn h3_close_forces_a_stuck_request_after_the_grace_period() {
+    let harness = Harness::start(|settings| {
+        settings.http.shutdown = Duration::from_millis(20);
+        settings.ready.cache_ttl = Duration::from_millis(50);
+        settings.ready.timeout = Duration::from_secs(30);
+    })
+    .await;
+    let addresses = harness.app.listen().await.expect("listen");
+    let client = h3_client(&harness.identity, addresses.h3);
+    harness.iris.stalled.store(true, Ordering::SeqCst);
+    let before = harness.iris.pings.load(Ordering::SeqCst);
+    let (parts, _) = get(addresses.h3, "/ready/runtime", &[]).into_parts();
+    let head = Request::from_parts(parts, ());
+    let pending = tokio::spawn(async move {
+        client
+            .send(&head, &[])
+            .await
+            .map(|response| response.head.status)
+    });
+    let deadline = Instant::now() + PATIENCE;
+    while harness.iris.pings.load(Ordering::SeqCst) < before + 2 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let started = Instant::now();
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("forced close is a successful close");
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let outcome = tokio::time::timeout(PATIENCE, pending)
+        .await
+        .expect("stuck request ends")
+        .expect("request task");
+    assert!(outcome.is_err(), "{outcome:?}");
+    assert!(harness.iris.closed.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn inbox_failure_cancels_runtime_work_and_ends_the_run() {
+    let harness = Harness::start(|_| {}).await;
+    harness.app.listen().await.expect("listen");
+    harness.settle().await;
+    let app = std::sync::Arc::clone(&harness.app);
+    let running = tokio::spawn(async move { app.wait(std::future::pending::<()>()).await });
+    harness.app.inbox.fail("webhook_inbox_consumer");
+    let error = tokio::time::timeout(PATIENCE, running)
+        .await
+        .expect("run ends")
+        .expect("run task")
+        .expect_err("inbox failure ends the run");
+    assert_eq!(
+        error.failure(),
+        Some("durable inbox failed: required inbox loop exited: webhook_inbox_consumer")
+    );
+    assert!(error.close().is_none(), "{error}");
+    assert!(harness.app.runtime.is_cancelled());
+    assert!(harness.iris.closed.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
 async fn metrics_require_the_bearer_token_on_both_listeners() {
     let harness = Harness::start(|_| {}).await;
     let addresses = harness.app.listen().await.expect("listen");
@@ -240,6 +301,7 @@ async fn listener_failure_closes_workers_and_resources() {
         settings.metrics.listen = Some("127.0.0.1:not-a-port".to_owned());
     })
     .await;
+    harness.settle().await;
     let error = harness.app.listen().await.expect_err("listener must fail");
     assert!(
         error

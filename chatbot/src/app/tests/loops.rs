@@ -2,12 +2,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use sqlitedb::WriteOptions;
 use tokio_util::sync::CancellationToken;
 
 use super::super::loops::{Domain, Prune, expiry_domains, run_expiry, run_prune, run_warmer};
 use super::support::count;
 use crate::admin::audit::AuditLog;
-use crate::storage::statedb::Tx;
+use crate::storage::statedb::{StateDb, Tx};
 use crate::tests::support::{TempState, text};
 
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -118,6 +119,68 @@ async fn state_expiry_prunes_every_domain_even_after_a_failure() {
     assert_eq!(
         *journal.lock().unwrap_or_else(PoisonError::into_inner),
         ["nonce", "abuse", "audit"]
+    );
+    state.close().await;
+}
+
+async fn hold_writer(
+    db: Arc<StateDb>,
+) -> (tokio::task::JoinHandle<bool>, std::sync::mpsc::Sender<()>) {
+    let (started, started_signal) = std::sync::mpsc::channel::<()>();
+    let (release, release_signal) = std::sync::mpsc::channel::<()>();
+    let holder = tokio::spawn(async move {
+        db.write(WriteOptions::default(), move |_tx| {
+            let _ = started.send(());
+            let _ = release_signal.recv();
+            Ok::<(), sqlitedb::rusqlite::Error>(())
+        })
+        .await
+        .is_ok()
+    });
+    while started_signal.try_recv().is_err() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    (holder, release)
+}
+
+#[tokio::test]
+async fn state_expiry_gives_up_on_a_domain_stuck_behind_the_writer() {
+    let state = TempState::open().await;
+    let (holder, release) = hold_writer(Arc::clone(&state.db)).await;
+    let journal = Arc::new(Mutex::new(Vec::new()));
+    let cancel = CancellationToken::new();
+    let task = tokio::spawn(run_expiry(
+        Arc::clone(&state.db),
+        vec![recording("nonce", &journal, false)],
+        Duration::from_millis(200),
+        cancel.clone(),
+    ));
+    tokio::time::sleep(Duration::from_millis(3200)).await;
+    assert!(!task.is_finished());
+    assert_eq!(
+        *journal.lock().unwrap_or_else(PoisonError::into_inner),
+        Vec::<&str>::new()
+    );
+    release.send(()).expect("release writer");
+    assert!(holder.await.expect("holder task"));
+    for _ in 0..400 {
+        if !journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    cancel.cancel();
+    task.await.expect("expiry loop");
+    assert_eq!(
+        journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .first(),
+        Some(&"nonce")
     );
     state.close().await;
 }

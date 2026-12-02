@@ -83,6 +83,7 @@ impl RecoveryReconciler for NoDraws {
 #[derive(Default)]
 pub struct Probe {
     pub failing: AtomicBool,
+    pub stalled: AtomicBool,
     pub pings: AtomicUsize,
     pub closed: AtomicBool,
 }
@@ -91,7 +92,11 @@ impl Dependency for Probe {
     fn ping(&self) -> DependencyFuture<'_, Result<(), ProbeError>> {
         self.pings.fetch_add(1, Ordering::SeqCst);
         let failing = self.failing.load(Ordering::SeqCst);
+        let stalled = self.stalled.load(Ordering::SeqCst);
         Box::pin(async move {
+            if stalled {
+                std::future::pending::<()>().await;
+            }
             if failing {
                 Err(ProbeError::from("dependency unavailable"))
             } else {
@@ -226,6 +231,16 @@ impl Harness {
 
     pub async fn count(&self, sql: &'static str) -> i64 {
         count(&self.state.db, sql).await
+    }
+
+    pub async fn settle(&self) {
+        let deadline = tokio::time::Instant::now() + PATIENCE;
+        while !self.app.ingress.readiness.public().is_empty()
+            && tokio::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
