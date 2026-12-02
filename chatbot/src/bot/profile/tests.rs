@@ -1,5 +1,6 @@
 mod bounds;
 mod controller;
+mod fallback;
 mod golden;
 mod privacy;
 mod projection;
