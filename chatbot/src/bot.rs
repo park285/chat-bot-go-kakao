@@ -5,6 +5,7 @@ pub mod image;
 pub mod irisreply;
 pub mod longtext;
 pub mod media;
+pub mod memberidentity;
 pub mod mentioninbox;
 pub mod mentions;
 pub mod parse;

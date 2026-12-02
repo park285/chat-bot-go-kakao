@@ -1,4 +1,5 @@
 mod admission;
+pub mod delivery;
 mod error;
 mod identity;
 mod labels;
