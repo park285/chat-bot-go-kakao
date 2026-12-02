@@ -20,6 +20,7 @@ fn endpoint_and_server_name_follow_go_address_rules() {
         ("rediss://127.0.0.1", "127.0.0.1:6379", "127.0.0.1"),
         ("rediss://[::1]", "[::1]:6379", "::1"),
         ("rediss://[::1]:6380", "[::1]:6380", "::1"),
+        ("rediss://valkey:06379", "valkey:6379", "valkey"),
         ("  rediss://valkey:6380/  ", "valkey:6380", "valkey"),
     ] {
         let target = parse(url).unwrap_or_else(|error| panic!("{url}: {error}"));
@@ -91,6 +92,14 @@ fn credential_bearing_urls_fail_without_echoing_the_secret() {
         let message = reason(parse(&url));
         assert!(message.contains(want), "{message}");
         assert!(!message.contains(SECRET), "{message}");
+        let debug = format!(
+            "{:?}",
+            Settings {
+                url: &url,
+                ..Settings::default()
+            }
+        );
+        assert!(!debug.contains(SECRET), "{debug}");
     }
 }
 
@@ -116,8 +125,13 @@ fn credentials_require_both_halves_and_tls() {
         assert!(message.contains(want), "{message}");
         assert!(!message.contains(SECRET));
     }
-    let target = Target::parse(&settings("rediss://127.0.0.1:6379", "default", SECRET))
-        .expect("authenticated TLS endpoint");
+    let authenticated = settings("rediss://127.0.0.1:6379", "default", SECRET);
+    let debug = format!("{authenticated:?}");
+    assert!(
+        !debug.contains(SECRET) && debug.contains("password_configured: true"),
+        "{debug}"
+    );
+    let target = Target::parse(&authenticated).expect("authenticated TLS endpoint");
     let debug = format!("{target:?}");
     assert!(
         !debug.contains(SECRET) && debug.contains("authenticated: true"),
