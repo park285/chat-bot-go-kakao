@@ -36,14 +36,17 @@ fn token_reply(expires_in: u64) -> Reply {
     )
 }
 
-fn tokens(token_url: &str) -> Arc<Tokens> {
-    let account = ServiceAccount::new(
+fn account(token_url: &str) -> ServiceAccount {
+    ServiceAccount::new(
         ACCOUNT,
         "key-1",
         &format!("{token_url}/token"),
         Arc::new(FixedSigner),
-    );
-    Arc::new(Tokens::new(account))
+    )
+}
+
+fn tokens(token_url: &str) -> Arc<Tokens> {
+    Arc::new(Tokens::new(account(token_url)))
 }
 
 struct Setup<'a> {
@@ -58,17 +61,26 @@ fn vertex(setup: &Setup<'_>, tier: &str) -> (Client, Arc<Recorded>) {
 }
 
 fn vertex_with_policy(setup: &Setup<'_>, tier: &str, policy: Policy) -> (Client, Arc<Recorded>) {
+    vertex_with_tokens(setup.base, tier, policy, tokens(setup.token_url))
+}
+
+fn vertex_with_tokens(
+    base: &str,
+    tier: &str,
+    policy: Policy,
+    tokens: Arc<Tokens>,
+) -> (Client, Arc<Recorded>) {
     let recorded = Arc::new(Recorded::default());
     let sink: SharedRecorder = recorded.clone();
     let settings = VertexSettings {
-        base_url: setup.base,
+        base_url: base,
         project: PROJECT,
         location: "global",
         model: MODEL,
         thinking_level: "low",
         service_tier: tier,
     };
-    let client = Client::vertex(settings, http(), policy, tokens(setup.token_url))
+    let client = Client::vertex(settings, http(), policy, tokens)
         .expect("vertex client")
         .with_recorder(sink);
     (client, recorded)

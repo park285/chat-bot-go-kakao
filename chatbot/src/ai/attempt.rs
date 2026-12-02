@@ -522,11 +522,14 @@ async fn step_of<T, E, Fut: Future<Output = Result<T, E>>>(
     }
 }
 
+pub fn is_retryable_status(status: u16) -> bool {
+    RETRYABLE_STATUSES.contains(&status)
+}
+
 fn retry_delay<E: Error + 'static>(error: &E, failures: u32) -> Option<Duration> {
     let error: &(dyn Error + 'static) = error;
     if let Some(status) = provider_status(error) {
-        return RETRYABLE_STATUSES
-            .contains(&status.status)
+        return is_retryable_status(status.status)
             .then(|| status.retry_after.unwrap_or_else(|| backoff(failures)));
     }
     provider_transport(error).map(|_| backoff(failures))

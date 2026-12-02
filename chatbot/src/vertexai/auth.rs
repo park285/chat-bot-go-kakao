@@ -12,6 +12,7 @@ use serde::Deserialize;
 use tokio::sync::Mutex;
 use tokio::time::{Instant, timeout};
 
+use crate::ai::attempt::is_retryable_status;
 use crate::ai::exchange::{BodyError, nullable, read_limited, status_error, transport_error};
 use crate::ai::{StatusError, TransportError};
 use crate::platform::gojson::Object;
@@ -22,7 +23,7 @@ const GRANT_TYPE: &str = "urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
 const ASSERTION_LIFETIME_SECS: u64 = 3600;
 const REFRESH_MARGIN: Duration = Duration::from_secs(225);
 const EXPIRY_SKEW: Duration = Duration::from_secs(10);
-const REFRESH_TIMEOUT: Duration = Duration::from_secs(30);
+const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_TOKEN_LIFETIME: Duration = Duration::from_hours(12);
 const TOKEN_OPERATION: &str = "vertex ai token";
 const MAX_TOKEN_BYTES: usize = 64 << 10;
@@ -207,7 +208,10 @@ impl ServiceAccount {
 pub enum TokenError {
     Sign(SignError),
     Transport(TransportError),
-    Status(Box<StatusError>),
+    Status {
+        status: Box<StatusError>,
+        unavailable: Option<TransportError>,
+    },
     Body(BodyError),
     Decode(serde_json::Error),
     Missing,
@@ -218,7 +222,7 @@ impl fmt::Display for TokenError {
         match self {
             Self::Sign(error) => error.fmt(formatter),
             Self::Transport(error) => error.fmt(formatter),
-            Self::Status(error) => error.fmt(formatter),
+            Self::Status { status, .. } => status.fmt(formatter),
             Self::Body(_) => formatter.write_str("read vertex ai access token"),
             Self::Decode(_) => formatter.write_str("decode vertex ai access token"),
             Self::Missing => formatter.write_str("vertex ai access token is missing"),
@@ -231,7 +235,9 @@ impl std::error::Error for TokenError {
         match self {
             Self::Sign(error) => Some(error),
             Self::Transport(error) => Some(error),
-            Self::Status(error) => Some(error.as_ref()),
+            Self::Status { unavailable, .. } => unavailable
+                .as_ref()
+                .map(|error| error as &(dyn std::error::Error + 'static)),
             Self::Body(error) => Some(error),
             Self::Decode(error) => Some(error),
             Self::Missing => None,
@@ -282,6 +288,7 @@ pub struct Tokens {
     account: ServiceAccount,
     cached: Mutex<Option<Cached>>,
     refreshing: AtomicBool,
+    fetch_timeout: Duration,
 }
 
 impl Tokens {
@@ -290,6 +297,16 @@ impl Tokens {
             account,
             cached: Mutex::new(None),
             refreshing: AtomicBool::new(false),
+            fetch_timeout: FETCH_TIMEOUT,
+        }
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub fn with_fetch_timeout(self, fetch_timeout: Duration) -> Self {
+        Self {
+            fetch_timeout,
+            ..self
         }
     }
 
@@ -305,7 +322,7 @@ impl Tokens {
             }
             return Ok(current.authorization.clone());
         }
-        let fresh = self.fetch(http).await?;
+        let fresh = self.bounded_fetch(http).await?;
         let authorization = fresh.authorization.clone();
         *cached = Some(fresh);
         Ok(authorization)
@@ -318,13 +335,27 @@ impl Tokens {
         let tokens = Arc::clone(self);
         let http = http.clone();
         tokio::spawn(async move {
-            match timeout(REFRESH_TIMEOUT, tokens.fetch(&http)).await {
-                Ok(Ok(fresh)) => *tokens.cached.lock().await = Some(fresh),
-                Ok(Err(error)) => tracing::warn!(%error, "vertex_token_refresh_failed"),
-                Err(_) => tracing::warn!("vertex_token_refresh_timed_out"),
+            match tokens.bounded_fetch(&http).await {
+                Ok(fresh) => *tokens.cached.lock().await = Some(fresh),
+                Err(error) => tracing::warn!(%error, "vertex_token_refresh_failed"),
             }
             tokens.refreshing.store(false, Ordering::Release);
         });
+    }
+
+    async fn bounded_fetch(&self, http: &reqwest::Client) -> Result<Cached, TokenError> {
+        let started = Instant::now();
+        let fetched = timeout(self.fetch_timeout, self.fetch(http))
+            .await
+            .unwrap_or_else(|_| {
+                Err(TokenError::Transport(TransportError::new(
+                    TOKEN_OPERATION,
+                    true,
+                )))
+            });
+        let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        tracing::info!(elapsed_ms, ok = fetched.is_ok(), "vertex_token_fetched");
+        fetched
     }
 
     async fn fetch(&self, http: &reqwest::Client) -> Result<Cached, TokenError> {
@@ -344,10 +375,13 @@ impl Tokens {
             .await
             .map_err(|error| TokenError::Transport(transport_error(TOKEN_OPERATION, &error)))?;
         if !response.status().is_success() {
-            return Err(TokenError::Status(Box::new(status_error(
-                TOKEN_OPERATION,
-                &response,
-            ))));
+            let status = status_error(TOKEN_OPERATION, &response);
+            let unavailable = is_retryable_status(status.status)
+                .then(|| TransportError::new(TOKEN_OPERATION, false));
+            return Err(TokenError::Status {
+                status: Box::new(status),
+                unavailable,
+            });
         }
         let raw = read_limited(&mut response, MAX_TOKEN_BYTES, None)
             .await

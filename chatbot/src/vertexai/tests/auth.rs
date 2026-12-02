@@ -1,13 +1,20 @@
+use std::error::Error;
+use std::sync::Arc;
+use std::time::Duration;
+
 use base64ct::{Base64UrlUnpadded, Encoding};
 use serde_json::Value;
+use tokio::time::Instant;
 
 use super::{
-    ACCESS, ACCOUNT, OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy,
+    ACCESS, ACCOUNT, OK_CHUNK, Setup, account, ask, events, token_reply, vertex,
+    vertex_with_policy, vertex_with_tokens,
 };
-use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient, policy};
+use crate::ai::{provider_status, provider_transport};
 use crate::platform::analytics::Outcome;
 use crate::vertexai::{
-    CompleteFailure, CredentialsError, ProviderError, RsaSigner, ServiceAccount,
+    CompleteFailure, CredentialsError, ProviderError, RsaSigner, ServiceAccount, Tokens,
 };
 
 async fn complete_twice(expires_in: u64) -> (Stub, Stub) {
@@ -72,7 +79,7 @@ async fn stale_tokens_are_served_while_a_refresh_hangs() {
         if token.captured().len() >= 2 {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(token.captured().len(), 2);
 }
@@ -207,28 +214,48 @@ async fn concurrent_attempts_share_one_token_fetch() {
 }
 
 #[tokio::test]
-async fn a_hanging_token_fetch_times_out_and_leaves_the_cache_usable() {
+async fn a_hanging_token_fetch_times_out_on_its_own_and_leaves_the_cache_usable() {
     let token = Stub::start(vec![Reply::Hang, token_reply(3599)]).await;
     let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
-    let setup = Setup {
-        base: &stub.url,
-        token_url: &token.url,
-        attempts: 2,
-        hedge: None,
-    };
-    let (client, recorded) = vertex_with_policy(&setup, "", impatient(2));
+    let tokens = Tokens::new(account(&token.url)).with_fetch_timeout(Duration::from_millis(200));
+    let (client, recorded) = vertex_with_tokens(&stub.url, "", policy(2, None), Arc::new(tokens));
+    let started = Instant::now();
     for _ in 0..2 {
         client
             .complete(&ask("q"), deadline(), None)
             .await
             .expect("complete");
     }
+    assert!(started.elapsed() < policy(2, None).header_timeout);
     assert_eq!(token.captured().len(), 2);
     assert_eq!(stub.captured().len(), 2);
     assert_eq!(
         recorded.outcomes(),
         [Outcome::Failed, Outcome::Succeeded, Outcome::Succeeded]
     );
+}
+
+#[tokio::test]
+async fn token_endpoint_statuses_are_not_reported_as_model_statuses() {
+    for (status, retried) in [(503, true), (401, false)] {
+        let token = Stub::start(vec![Reply::json(status, "{}")]).await;
+        let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+        let setup = Setup {
+            base: &stub.url,
+            token_url: &token.url,
+            attempts: 1,
+            hedge: None,
+        };
+        let (client, _) = vertex(&setup, "");
+        let error = client
+            .complete(&ask("q"), deadline(), None)
+            .await
+            .expect_err("token failure");
+        let error: &(dyn Error + 'static) = &error;
+        assert!(provider_status(error).is_none(), "{status}");
+        assert_eq!(provider_transport(error).is_some(), retried, "{status}");
+        assert!(stub.captured().is_empty());
+    }
 }
 
 #[tokio::test]

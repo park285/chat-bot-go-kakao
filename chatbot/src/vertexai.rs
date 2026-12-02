@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use hyper::body::Bytes;
 use reqwest::Response;
-use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue};
 use serde_json::{Map, Value};
 use tokio::time::Instant;
 
@@ -412,16 +412,9 @@ impl Client {
         body: Bytes,
         deadline: Instant,
     ) -> Result<Response, ProviderError> {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        let timeout = remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0);
-        let mut builder = self
-            .http
-            .post(url)
-            .header(CONTENT_TYPE, "application/json")
-            .header(SERVER_TIMEOUT, timeout.max(1).to_string());
-        builder = match &self.auth {
-            Auth::Key(key) => builder.header(API_KEY_HEADER, key.clone()),
-            Auth::Tokens(tokens) => builder.header(
+        let (name, credential) = match &self.auth {
+            Auth::Key(key) => (HeaderName::from_static(API_KEY_HEADER), key.clone()),
+            Auth::Tokens(tokens) => (
                 AUTHORIZATION,
                 tokens
                     .authorization(&self.http)
@@ -429,6 +422,14 @@ impl Client {
                     .map_err(ProviderError::Token)?,
             ),
         };
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let timeout = remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0);
+        let mut builder = self
+            .http
+            .post(url)
+            .header(CONTENT_TYPE, "application/json")
+            .header(SERVER_TIMEOUT, timeout.max(1).to_string())
+            .header(name, credential);
         if self.priority {
             builder = builder.header(SHARED_REQUEST_TYPE, "priority");
         }
