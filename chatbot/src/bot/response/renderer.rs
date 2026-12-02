@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 use super::citations::{compact_citation_links, compact_sources};
 use super::yaml::{first_document, text};
 use super::{AssistantResponse, Error, LabelCatalog, Labels, SearchStatus, Source};
-use crate::bot::artifact::go_lower;
+use crate::platform::gotext;
 use crate::youtube;
 
 const DEFAULT_SECTION_ORDER: [&str; 3] = ["answer_body", "sources", "search_status"];
@@ -267,7 +267,7 @@ fn sources_section(title: &str, sources: &[Source]) -> String {
 }
 
 pub(super) fn normalize_locale(locale: &str) -> String {
-    go_lower(locale.trim()).replace('_', "-")
+    gotext::lower(locale.trim()).replace('_', "-")
 }
 
 pub(super) fn locale_candidates(locale: &str, fallback: &str) -> Vec<String> {

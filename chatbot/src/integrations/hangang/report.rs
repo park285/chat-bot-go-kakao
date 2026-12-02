@@ -1,5 +1,5 @@
 use super::{Client, CommentPicker, ReportError};
-use crate::bot::artifact::go_string;
+use crate::platform::gotext;
 
 const TIME_LABEL_BYTES: usize = "00:00".len();
 
@@ -63,7 +63,10 @@ impl Report {
             .last_update
             .split_whitespace()
             .last()?;
-        candidate.as_bytes().get(..TIME_LABEL_BYTES).map(go_string)
+        candidate
+            .as_bytes()
+            .get(..TIME_LABEL_BYTES)
+            .map(gotext::lossy_string)
     }
 }
 

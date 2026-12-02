@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use sqlitedb::rusqlite::types::Value;
 
-use super::{DrawOperation, DrawRequest, Enforcer, Error, kst_date, quota_date};
+use super::{DrawOperation, DrawRequest, Enforcer, Error, date_only, kst_today};
 use crate::storage::statedb::unix_ms;
 use crate::tests::support::{TempState, text};
 
@@ -34,7 +34,7 @@ impl Fixture {
 
     async fn usage(&self) -> i64 {
         self.enforcer
-            .usage(USER, kst_date(SystemTime::now()))
+            .usage(USER, kst_today(SystemTime::now()))
             .await
             .expect("read usage")
     }
@@ -135,5 +135,5 @@ fn now_ms() -> i64 {
 }
 
 fn today() -> String {
-    quota_date(kst_date(SystemTime::now()))
+    date_only(kst_today(SystemTime::now()))
 }

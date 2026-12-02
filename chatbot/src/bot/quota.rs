@@ -14,14 +14,12 @@ use sqlitedb::rusqlite::OptionalExtension;
 use sqlitedb::rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use time::{Date, OffsetDateTime};
 
-use crate::bot::types::MessageContext;
+use crate::bot::types::{KST, MessageContext, date_only};
 use crate::storage::statedb::StateDb;
 
 pub use error::Error;
 pub use reconciler::InboxDrawReconciler;
 pub use retention::{expire_due_draw_claims, prune_terminal_draw_operations, prune_usage_before};
-
-const KST_OFFSET: Duration = Duration::from_hours(9);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawState {
@@ -150,7 +148,7 @@ impl Enforcer {
     }
 
     pub async fn snapshot(&self, user_id: &str) -> Result<Snapshot, Error> {
-        let today = kst_date((self.clock)());
+        let today = kst_today((self.clock)());
         let used = self.usage(user_id, today).await?;
         Ok(Snapshot {
             used,
@@ -160,7 +158,7 @@ impl Enforcer {
     }
 
     pub async fn usage(&self, user_id: &str, date: Date) -> Result<i64, Error> {
-        let (user_id, date) = (user_id.to_owned(), quota_date(date));
+        let (user_id, date) = (user_id.to_owned(), date_only(date));
         self.db
             .read(move |connection| {
                 connection
@@ -173,15 +171,6 @@ impl Enforcer {
     }
 }
 
-pub fn kst_date(now: SystemTime) -> Date {
-    OffsetDateTime::from(now + KST_OFFSET).date()
-}
-
-fn quota_date(date: Date) -> String {
-    format!(
-        "{:04}-{:02}-{:02}",
-        date.year(),
-        u8::from(date.month()),
-        date.day()
-    )
+pub fn kst_today(now: SystemTime) -> Date {
+    OffsetDateTime::from(now).to_offset(KST).date()
 }

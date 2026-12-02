@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::fmt;
 
+use crate::platform::gotext;
+
 type Parameter<'a> = (String, Vec<u8>, &'a str);
 type Consumed<'a> = (Vec<u8>, &'a str);
 
@@ -19,7 +21,7 @@ impl std::error::Error for InvalidMediaType {}
 
 pub fn parse_media_type(value: &str) -> Result<String, InvalidMediaType> {
     let base = value.split_once(';').map_or(value, |(base, _)| base);
-    let media_type = go_lowercase(base).trim().to_owned();
+    let media_type = gotext::lower(base).trim().to_owned();
     if !valid_media_type(&media_type) {
         return Err(InvalidMediaType);
     }
@@ -46,18 +48,6 @@ pub fn parse_media_type(value: &str) -> Result<String, InvalidMediaType> {
         params.insert(key, parameter);
         rest = next;
     }
-}
-
-fn go_lowercase(text: &str) -> String {
-    text.chars()
-        .map(|ch| {
-            if ch == '\u{130}' {
-                'i'
-            } else {
-                ch.to_lowercase().next().unwrap_or(ch)
-            }
-        })
-        .collect()
 }
 
 fn is_token_byte(byte: u8) -> bool {

@@ -4,7 +4,8 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 
 use super::Source;
-use crate::bot::artifact::{Url, go_lower, go_string};
+use crate::bot::artifact::Url;
+use crate::platform::gotext;
 
 const MAX_SOURCE_LABEL_CHARS: usize = 40;
 const LABEL_TRIM: &str = " -\u{2013}\u{2014}\u{b7}:()";
@@ -38,7 +39,7 @@ pub(super) fn compact_sources(sources: &[Source]) -> CompactSources {
         if label.is_empty() || url.is_empty() {
             continue;
         }
-        let index = *seen.entry(go_lower(&label)).or_insert_with(|| {
+        let index = *seen.entry(gotext::lower(&label)).or_insert_with(|| {
             labels.push(label);
             labels.len()
         });
@@ -135,7 +136,7 @@ fn source_hostname(raw: &str) -> String {
     let Some(parsed) = Url::parse(raw.trim()) else {
         return String::new();
     };
-    let host = go_lower(&go_string(parsed.hostname()));
+    let host = gotext::lower(&gotext::lossy_string(parsed.hostname()));
     let host = host.trim();
     let host = host.strip_suffix('.').unwrap_or(host);
     host.strip_prefix("www.").unwrap_or(host).to_owned()

@@ -5,9 +5,10 @@ use html5ever::tokenizer::TokenizerOpts;
 use html5ever::{Attribute, ParseOpts, QualName, local_name, ns, parse_fragment};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 
-use super::text::{escape_html, go_lower};
+use super::text::escape_html;
 use super::url::Url;
 use super::{Error, MAX_STORED_BYTES};
+use crate::platform::gotext;
 
 const PREFIX: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https: 'unsafe-inline'; style-src https: 'unsafe-inline'; img-src https:; font-src https:; media-src https:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><style>body{max-width:960px;margin:40px auto;padding:0 20px;color:#1f2937;font:16px/1.65 system-ui,sans-serif}pre,code{font-family:ui-monospace,monospace}pre{overflow:auto;padding:16px;background:#f3f4f6;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d1d5db;padding:8px;text-align:left}blockquote{margin-left:0;padding-left:16px;border-left:4px solid #d1d5db}a{color:#1d4ed8}</style></head><body>"#;
 const SUFFIX: &str = "</body></html>";
@@ -117,7 +118,7 @@ fn render_element(
     name: &QualName,
     attributes: &RefCell<Vec<Attribute>>,
 ) {
-    let tag = go_lower(&name.local);
+    let tag = gotext::lower(&name.local);
     if DROPPED_SUBTREES.contains(&tag.as_str()) {
         return;
     }
@@ -171,7 +172,7 @@ fn render_attributes(output: &mut String, tag: &str, attributes: &[AttributeView
         if key.is_empty() {
             continue;
         }
-        let normalized = go_lower(key);
+        let normalized = gotext::lower(key);
         let local = normalized.rsplit(':').next().unwrap_or_default();
         let namespace = attribute.namespace.trim();
         let name = if namespace.is_empty() {
@@ -203,7 +204,7 @@ fn render_attributes(output: &mut String, tag: &str, attributes: &[AttributeView
 
 fn enforce_safe_anchor_rel(raw: &str) -> String {
     let mut tokens: Vec<&str> = raw.split_whitespace().collect();
-    let present: Vec<String> = tokens.iter().map(|token| go_lower(token)).collect();
+    let present: Vec<String> = tokens.iter().map(|token| gotext::lower(token)).collect();
     for required in ["noopener", "noreferrer"] {
         if !present.iter().any(|token| token == required) {
             tokens.push(required);

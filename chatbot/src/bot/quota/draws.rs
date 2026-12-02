@@ -10,7 +10,7 @@ use super::queries::{
     CHECK_DRAW, INSERT_DRAW, READ_DRAW, RECLAIM_DRAW, SET_DRAW_REMAINING, TRANSITION_DRAW,
 };
 use super::{
-    DrawOperation, DrawOutcome, DrawRequest, DrawState, Enforcer, Error, kst_date, quota_date,
+    DrawOperation, DrawOutcome, DrawRequest, DrawState, Enforcer, Error, date_only, kst_today,
 };
 use crate::platform::workerbudget::QUOTA_RELEASE_TIMEOUT;
 use crate::storage::statedb::{Tx, duration_ms, unix_ms};
@@ -75,7 +75,7 @@ impl Enforcer {
         }
         let plan = Plan {
             exempt: request.exempt || self.limit <= 0,
-            date: quota_date(kst_date((self.clock)())),
+            date: date_only(kst_today((self.clock)())),
             limit: self.limit,
             request,
         };

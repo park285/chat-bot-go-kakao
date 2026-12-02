@@ -3,7 +3,8 @@ mod tests;
 
 use std::fmt;
 
-use super::{Message, Role, simple_lowercase};
+use super::{Message, Role};
+use crate::platform::gotext;
 
 const APPLICATION_INVARIANTS_LABEL: &str = "[APPLICATION INVARIANTS]";
 const DEVELOPER_INSTRUCTIONS_LABEL: &str = "[DEVELOPER INSTRUCTIONS]";
@@ -18,7 +19,7 @@ pub enum InstructionProfile {
 }
 
 pub fn instruction_profile_for_model(model: &str) -> InstructionProfile {
-    if simple_lowercase(model.trim()).starts_with(SINGLE_DEVELOPER_MODEL_PREFIX) {
+    if gotext::lower(model.trim()).starts_with(SINGLE_DEVELOPER_MODEL_PREFIX) {
         InstructionProfile::SingleDeveloper
     } else {
         InstructionProfile::OpenAi

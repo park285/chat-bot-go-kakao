@@ -5,7 +5,7 @@ use sqlitedb::rusqlite::{Params, params};
 
 use super::ledger::{expire_draws, select_due_draws};
 use super::queries::{PRUNE_DRAWS, PRUNE_USAGE};
-use super::{Error, kst_date, quota_date};
+use super::{Error, date_only, kst_today};
 use crate::storage::statedb::{StateDb, Tx, unix_ms};
 
 pub async fn expire_due_draw_claims(db: &StateDb, limit: usize) -> Result<usize, Error> {
@@ -35,7 +35,7 @@ pub async fn prune_usage_before(
     before: SystemTime,
     limit: usize,
 ) -> Result<usize, Error> {
-    let (before, limit) = (quota_date(kst_date(before)), sql_limit(limit));
+    let (before, limit) = (date_only(kst_today(before)), sql_limit(limit));
     db.write(WriteOptions::default(), move |tx| {
         prune(tx, PRUNE_USAGE, params![before, limit])
     })

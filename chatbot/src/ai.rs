@@ -17,6 +17,8 @@ pub use request::{
 };
 pub use response::{Citation, CompletionResult, ImageGenerationResult, TokenUsage};
 
+use crate::platform::gotext;
+
 const GPT56_PREFIX: &str = "gpt-5.6";
 const CLAUDE_PREFIX: &str = "claude-";
 const REASONING_HINTS: [&str; 3] = ["thinking", "reasoning", "codex"];
@@ -37,15 +39,6 @@ pub fn model_uses_reasoning_budget(model: &str) -> bool {
             || REASONING_HINTS.iter().any(|hint| normalized.contains(hint)))
 }
 
-pub fn simple_lowercase(text: &str) -> String {
-    text.chars()
-        .map(|letter| match letter {
-            '\u{130}' => 'i',
-            letter => letter.to_lowercase().next().unwrap_or(letter),
-        })
-        .collect()
-}
-
 fn normalized_model(model: &str) -> String {
-    simple_lowercase(model.trim())
+    gotext::lower(model.trim())
 }

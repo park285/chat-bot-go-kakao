@@ -8,7 +8,7 @@ use super::{
     ContextWindow, ContextWindowResolver, ContextWindowSource, ConversationError, Failure,
     InlineImageError, InputImage, Message, Role, StatusError, TokenUsage, TransportError,
     VideoClip, is_claude_family, is_gpt56_family, model_uses_reasoning_budget, provider_status,
-    provider_transport, simple_lowercase, single_system_conversation,
+    provider_transport, single_system_conversation,
 };
 
 #[derive(Debug)]
@@ -109,7 +109,6 @@ fn model_families_ignore_case_and_surrounding_space() {
         families,
         [(true, false), (false, false), (false, true), (false, false)]
     );
-    assert_eq!(simple_lowercase("\u{130}STANBUL \u{212a}"), "istanbul k");
 }
 
 #[test]

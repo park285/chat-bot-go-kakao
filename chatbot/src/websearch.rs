@@ -9,7 +9,8 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 
-use crate::ai::{Citation, simple_lowercase};
+use crate::ai::Citation;
+use crate::platform::gotext;
 
 pub use source::valid_source_url;
 
@@ -95,7 +96,7 @@ pub fn normalize_sources(sources: &[Citation]) -> Vec<Citation> {
         };
         let title = clean_title(&source.title);
         let displayable = displayable(&title);
-        if let Some(&index) = index_by_key.get(&simple_lowercase(url)) {
+        if let Some(&index) = index_by_key.get(&gotext::lower(url)) {
             if untitled[index] && displayable {
                 normalized[index].title = title;
                 untitled[index] = false;
@@ -106,7 +107,7 @@ pub fn normalize_sources(sources: &[Citation]) -> Vec<Citation> {
             continue;
         }
         untitled.push(title.is_empty());
-        index_by_key.insert(simple_lowercase(url), normalized.len());
+        index_by_key.insert(gotext::lower(url), normalized.len());
         normalized.push(Citation {
             title: if displayable {
                 title
@@ -125,7 +126,7 @@ fn fallback_title(hostname: &str) -> String {
     if hostname.trim().is_empty() {
         return FALLBACK_TITLE.to_owned();
     }
-    let lowered = simple_lowercase(hostname);
+    let lowered = gotext::lower(hostname);
     if let Some(rest) = lowered.strip_prefix(WWW_PREFIX) {
         return rest.to_owned();
     }

@@ -5,8 +5,8 @@ use reqwest::StatusCode;
 use serde::Deserialize;
 
 use super::{ClientError, FetchError, MAX_RESPONSE_BYTES, Report, StationTemp};
-use crate::bot::artifact::fold_eq_ascii;
 use crate::bot::response::{JsonObject, reject_duplicate_names};
+use crate::platform::gotext::fold_eq_ascii;
 use crate::platform::tls::install_ring_provider;
 
 const GO_USER_AGENT: &str = "Go-http-client/1.1";

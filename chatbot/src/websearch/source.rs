@@ -1,5 +1,6 @@
+use super::MAX_SOURCE_URL_BYTES;
 use super::address::{Address, parse_address};
-use super::{MAX_SOURCE_URL_BYTES, simple_lowercase};
+use crate::platform::gotext;
 
 const MAX_HOSTNAME_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
@@ -22,7 +23,7 @@ pub(super) fn public_hostname(url: &str) -> Option<String> {
         return None;
     }
     let hostname = request_hostname(url)?;
-    let lowered = simple_lowercase(&hostname);
+    let lowered = gotext::lower(&hostname);
     let lowered = lowered.strip_suffix('.').unwrap_or(&lowered);
     if local_name(lowered) {
         return None;

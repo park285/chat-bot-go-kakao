@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::{Message, simple_lowercase};
+use super::Message;
+use crate::platform::gotext;
 
 pub const REASONING_EFFORT_LOWEST: &str = "lowest";
 
@@ -146,7 +147,7 @@ impl InputImage {
             return Err(InlineImageError::MissingData);
         }
         let mime_type = self.mime_type.trim();
-        if simple_lowercase(mime_type).starts_with(IMAGE_MIME_PREFIX) {
+        if gotext::lower(mime_type).starts_with(IMAGE_MIME_PREFIX) {
             Ok(mime_type)
         } else {
             Err(InlineImageError::InvalidMimeType)
