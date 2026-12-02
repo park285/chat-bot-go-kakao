@@ -6,6 +6,7 @@ use iris_client::TransportKind;
 use super::reader::Reader;
 use super::workers::Draw;
 use super::{Secret, at_least_one, failed, non_zero};
+use crate::platform::gourl::Url;
 
 pub const DEFAULT_IMAGE_GENERATION_MODEL: &str = super::DEFAULT_CHAT_MODEL;
 pub const DEFAULT_IMAGE_EDIT_MODEL: &str = "gpt-image-2";
@@ -363,9 +364,11 @@ impl AnthropicSearch {
 }
 
 fn valid_http_url(raw: &str) -> bool {
-    raw.parse::<http::Uri>().is_ok_and(|uri| {
-        matches!(uri.scheme_str(), Some("http" | "https"))
-            && uri.host().is_some_and(|host| !host.is_empty())
+    Url::parse_request_uri(raw).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && !url.hostname().is_empty()
+            && (url.port().is_empty()
+                || std::str::from_utf8(url.port()).is_ok_and(|port| port.parse::<u16>().is_ok()))
     })
 }
 

@@ -226,7 +226,12 @@ fn anthropic_web_search_requires_complete_settings() {
     ] {
         assert_contains(&problems, wanted);
     }
-    for url in ["search.example", "ftp://search.example", "https://"] {
+    for url in [
+        "search.example",
+        "ftp://search.example",
+        "https://",
+        "https://search.example:99999/v1",
+    ] {
         let problems = anthropic_search()
             .set("WEB_SEARCH_ANTHROPIC_BASE_URL", url)
             .problems();
@@ -235,6 +240,23 @@ fn anthropic_web_search_requires_complete_settings() {
             ["WEB_SEARCH_ANTHROPIC_BASE_URL must be a valid http(s) URL"],
             "{url}"
         );
+    }
+}
+
+#[test]
+fn anthropic_base_url_accepts_http_urls_with_unicode_paths_mixed_case_and_ipv6_hosts() {
+    for url in [
+        "https://search.example/검색",
+        "HTTPS://Search.Example/v1",
+        "https://[::1]:8443/v1",
+    ] {
+        let config = anthropic_search()
+            .set("WEB_SEARCH_ANTHROPIC_BASE_URL", url)
+            .config();
+        let WebSearch::AnthropicMessages(search) = &config.web_search else {
+            panic!("{url}: {:?}", config.web_search);
+        };
+        assert_eq!(search.base_url, url);
     }
 }
 
