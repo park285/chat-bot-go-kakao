@@ -25,7 +25,9 @@ fn deferring(pending: bool) -> (impl Dispatcher, mpsc::UnboundedReceiver<Finish>
     (handler, finishes)
 }
 
-async fn child_outcome(fixture: &Fixture, id: &str, outcome: Outcome) -> WorkerTotals {
+async fn child_outcome(outcome: Outcome) -> WorkerTotals {
+    let fixture = Fixture::open().await;
+    let id = outcome.as_str();
     fixture.admit(id, id).await;
     let (handler, mut finishes) = deferring(false);
     let running = fixture.start(handler, settings());
@@ -34,7 +36,9 @@ async fn child_outcome(fixture: &Fixture, id: &str, outcome: Outcome) -> WorkerT
         .settled(id, &Row::pending(1, outcome.as_str()))
         .await;
     running.close().await;
-    running.inbox.totals()
+    let totals = running.inbox.totals();
+    fixture.close().await;
+    totals
 }
 
 #[tokio::test]
@@ -95,7 +99,6 @@ async fn analytics_waits_for_the_child_and_keeps_its_failure() {
 
 #[tokio::test]
 async fn child_outcomes_after_the_handler_ran_consume_an_attempt() {
-    let fixture = Fixture::open().await;
     let cases = [
         (Outcome::Shutdown, AttemptTotals::default(), 1),
         (
@@ -117,7 +120,7 @@ async fn child_outcomes_after_the_handler_ran_consume_an_attempt() {
         ),
     ];
     for (outcome, attempts, shutdown) in cases {
-        let totals = child_outcome(&fixture, outcome.as_str(), outcome).await;
+        let totals = child_outcome(outcome).await;
         let counted = (
             totals.attempts,
             totals.discarded.shutdown,
@@ -125,7 +128,6 @@ async fn child_outcomes_after_the_handler_ran_consume_an_attempt() {
         );
         assert_eq!(counted, (attempts, shutdown, 0), "{outcome:?}");
     }
-    fixture.close().await;
 }
 
 #[tokio::test]
