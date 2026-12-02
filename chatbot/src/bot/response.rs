@@ -16,7 +16,9 @@ use crate::youtube;
 pub use labels::{LabelCatalog, Labels};
 pub use locale::resolve_locale;
 pub use parser::parse;
+pub(crate) use parser::reject_duplicate_names;
 pub use renderer::{RenderContext, Renderer};
+pub(crate) use yaml::first_document;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Mode {

@@ -7,7 +7,7 @@ use serde::de::{Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use super::yaml::text;
 use super::{Artifact, AssistantResponse, Error, Invalid, Mode, Source};
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct RawResponse {
     #[serde(default)]
     response_mode: Option<String>,
@@ -44,8 +44,10 @@ pub fn parse(raw: &str) -> Result<AssistantResponse, Error> {
     if trimmed.is_empty() {
         return Err(Error::EmptyPayload);
     }
-    serde_json::from_str::<UniqueNames>(trimmed).map_err(Error::Json)?;
-    let raw: RawResponse = serde_json::from_str(trimmed).map_err(Error::Json)?;
+    reject_duplicate_names(trimmed.as_bytes()).map_err(Error::Json)?;
+    let raw = serde_json::from_str::<Option<RawResponse>>(trimmed)
+        .map_err(Error::Json)?
+        .unwrap_or_default();
     let mode = text(raw.response_mode);
     let mode = mode.trim();
     let mut response = AssistantResponse {
@@ -79,6 +81,10 @@ pub fn parse(raw: &str) -> Result<AssistantResponse, Error> {
     response.normalize();
     response.validate().map_err(Error::ParseValidation)?;
     Ok(response)
+}
+
+pub fn reject_duplicate_names(json: &[u8]) -> Result<(), serde_json::Error> {
+    serde_json::from_slice::<UniqueNames>(json).map(|UniqueNames| ())
 }
 
 struct UniqueNames;

@@ -44,9 +44,7 @@ pub(super) fn text(value: Option<String>) -> String {
     value.unwrap_or_default()
 }
 
-pub(super) fn first_document<T: DeserializeOwned>(
-    raw: &str,
-) -> Result<Option<T>, yaml_serde::Error> {
+pub fn first_document<T: DeserializeOwned>(raw: &str) -> Result<Option<T>, yaml_serde::Error> {
     yaml_serde::Deserializer::from_str(raw)
         .next()
         .map_or(Ok(None), Option::<T>::deserialize)

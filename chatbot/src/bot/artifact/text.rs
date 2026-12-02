@@ -10,7 +10,7 @@ pub fn go_lower(text: &str) -> String {
     lowered
 }
 
-pub(super) fn fold_eq_ascii(text: &str, ascii: &str) -> bool {
+pub fn fold_eq_ascii(text: &str, ascii: &str) -> bool {
     let mut characters = text.chars();
     ascii.bytes().all(|byte| {
         characters
@@ -25,6 +25,15 @@ fn folds_to(character: char, byte: u8) -> bool {
             (character, byte.to_ascii_lowercase()),
             ('\u{212a}', b'k') | ('\u{17f}', b's')
         )
+}
+
+pub fn go_string(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len());
+    for chunk in bytes.utf8_chunks() {
+        text.push_str(chunk.valid());
+        text.extend(chunk.invalid().iter().map(|_| '\u{fffd}'));
+    }
+    text
 }
 
 pub(super) fn escape_html(output: &mut String, text: &str) {

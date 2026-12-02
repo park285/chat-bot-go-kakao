@@ -12,7 +12,7 @@ use std::str::FromStr;
 
 pub use contract::FileNameError;
 pub use csv::ParseError as CsvParseError;
-pub(crate) use text::go_lower;
+pub(crate) use text::{fold_eq_ascii, go_lower, go_string};
 pub(crate) use url::Url;
 
 pub const MAX_SOURCE_BYTES: usize = 128 * 1024;

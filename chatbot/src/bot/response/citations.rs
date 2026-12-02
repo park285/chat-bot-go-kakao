@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 
 use super::Source;
-use crate::bot::artifact::{Url, go_lower};
+use crate::bot::artifact::{Url, go_lower, go_string};
 
 const MAX_SOURCE_LABEL_CHARS: usize = 40;
 const LABEL_TRIM: &str = " -\u{2013}\u{2014}\u{b7}:()";
@@ -138,15 +138,6 @@ fn source_hostname(raw: &str) -> String {
     let host = host.trim();
     let host = host.strip_suffix('.').unwrap_or(host);
     host.strip_prefix("www.").unwrap_or(host).to_owned()
-}
-
-fn go_string(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len());
-    for chunk in bytes.utf8_chunks() {
-        text.push_str(chunk.valid());
-        text.extend(chunk.invalid().iter().map(|_| '\u{fffd}'));
-    }
-    text
 }
 
 pub(super) fn markdown_link_text(value: &str) -> String {

@@ -46,7 +46,7 @@ struct Config {
 }
 
 fn texts(values: Option<Vec<Option<String>>>) -> Vec<String> {
-    values.unwrap_or_default().into_iter().map(text).collect()
+    values.unwrap_or_default().into_iter().flatten().collect()
 }
 
 impl Config {

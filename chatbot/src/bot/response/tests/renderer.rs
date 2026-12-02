@@ -283,3 +283,16 @@ fn loads_repository_config_files() {
             .starts_with("read label catalog: ")
     );
 }
+
+#[test]
+fn null_yaml_list_entries_are_dropped_like_go() {
+    let response = answer("b", Some(SearchStatus::WebSearchNoResults), &[]);
+    assert_eq!(
+        [
+            "fallback_locale: en\nsection_order: [~]\n",
+            "fallback_locale: en\nsection_order: [~, answer_body]\n",
+        ]
+        .map(|config| rendered(&renderer_with(config, LABELS), &response, "en")),
+        ["b\n\nNo verifiable web sources", "b"]
+    );
+}
