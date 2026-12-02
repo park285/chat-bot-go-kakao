@@ -54,6 +54,20 @@ async fn calls_are_paced_by_the_group_interval() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn abandoned_wait_does_not_consume_a_slot() {
+    let limiter = Limiter::per_second(1);
+    limiter.acquire().await.expect("first call is immediate");
+    let started = Instant::now();
+    let abandoned = tokio::time::timeout(Duration::from_millis(100), limiter.acquire()).await;
+    assert!(abandoned.is_err());
+    limiter
+        .acquire()
+        .await
+        .expect("next slot stays within the wait budget");
+    assert_eq!(started.elapsed(), Duration::from_secs(1));
+}
+
+#[tokio::test(start_paused = true)]
 async fn observed_cooldown_reaches_a_call_already_waiting() {
     let limiter = Limiter::per_second(5);
     limiter.acquire().await.expect("first call is immediate");

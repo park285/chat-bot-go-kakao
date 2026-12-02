@@ -5,9 +5,10 @@ use reqwest::StatusCode;
 use time::{Date, Duration, Month, OffsetDateTime, Time, UtcOffset};
 use tiny_skia::Pixmap;
 
-use super::support::catalog_failure;
+use super::support::{CatalogStub, catalog_failure, listed, resolver};
 use crate::bot::stock::decimal::{self, MAX_DECIMAL_BYTES};
 use crate::bot::stock::market_state::{SessionSlot, state_at};
+use crate::bot::stock::render::{mini_chart_label, price_range_label};
 use crate::bot::stock::{
     AmbiguousError, CandleError, CardGenerator, DecimalError, Failure, GenerateError, MarketData,
     MarketState, Renderer, Resolution, ResolveError, SessionError, SnapshotBuilder, SnapshotError,
@@ -60,13 +61,27 @@ fn samsung() -> Fixed {
 }
 
 struct MarketStub {
+    stock: StockInfo,
+    price: Price,
     pages: Vec<CandlePage>,
     requests: Mutex<Vec<CandleRequest>>,
 }
 
 impl MarketStub {
     fn new(pages: Vec<CandlePage>) -> Arc<Self> {
+        let price = Price {
+            symbol: "005930".to_owned(),
+            timestamp: Some(now()),
+            last_price: "256500".to_owned(),
+            currency: Code::Known(Currency::Krw),
+        };
+        Self::listing(stock(), price, pages)
+    }
+
+    fn listing(stock: StockInfo, price: Price, pages: Vec<CandlePage>) -> Arc<Self> {
         Arc::new(Self {
+            stock,
+            price,
             pages,
             requests: Mutex::new(Vec::new()),
         })
@@ -120,20 +135,14 @@ impl MarketData for MarketStub {
         &self,
         _symbol: &str,
     ) -> impl Future<Output = Result<Vec<StockInfo>, tossinvest::Error>> + Send {
-        std::future::ready(Ok(vec![stock()]))
+        std::future::ready(Ok(vec![self.stock.clone()]))
     }
 
     fn prices(
         &self,
         _symbol: &str,
     ) -> impl Future<Output = Result<Vec<Price>, tossinvest::Error>> + Send {
-        let price = Price {
-            symbol: "005930".to_owned(),
-            timestamp: Some(now()),
-            last_price: "256500".to_owned(),
-            currency: Code::Known(Currency::Krw),
-        };
-        async move { Ok(vec![price]) }
+        std::future::ready(Ok(vec![self.price.clone()]))
     }
 
     fn candles(
@@ -155,7 +164,7 @@ impl MarketData for MarketStub {
     fn us_calendar(
         &self,
     ) -> impl Future<Output = Result<UsMarketCalendar, tossinvest::Error>> + Send {
-        std::future::ready(Err(catalog_failure()))
+        std::future::ready(Ok(UsMarketCalendar::default()))
     }
 }
 
@@ -542,5 +551,121 @@ async fn generator_renders_cards_for_concurrent_requests() {
     for png in cards {
         let image = Pixmap::decode_png(&png.expect("card generates")).expect("card is a PNG");
         assert_eq!((image.width(), image.height()), (880, 560));
+    }
+}
+
+fn fixture_price(value: i64) -> f64 {
+    f64::from(u32::try_from(value).expect("fixture price fits u32"))
+}
+
+#[tokio::test]
+async fn short_complete_histories_build_with_the_indicators_they_support() {
+    let renderer = Renderer::new().expect("fonts load");
+    for count in [1, 2, 5, 6, 21, 22, 62, 63, 64, 100, 251, 252, 253] {
+        let data = MarketStub::new(vec![page(fixtures(0, count), None)]);
+        let built = builder(&data)
+            .build("삼성전자")
+            .await
+            .expect("short history builds");
+        let card = built.parts();
+        let returns = card.returns;
+        let present = [
+            card.change.is_some(),
+            returns.week.is_some(),
+            returns.month.is_some(),
+            returns.quarter.is_some(),
+            returns.year.is_some(),
+        ];
+        assert_eq!(
+            present,
+            [count > 1, count > 5, count > 21, count > 63, count > 252],
+            "{count}"
+        );
+        assert_eq!(
+            card.period_high,
+            fixture_price(100_000 + count + 9),
+            "{count}"
+        );
+        assert_eq!(
+            card.period_low,
+            fixture_price(100_000 + (count - 252).max(0) - 10),
+            "{count}"
+        );
+        let range = if count < 252 { "조회기간" } else { "52주" };
+        assert_eq!(price_range_label(&card.candles), range, "{count}");
+        let mini = mini_chart_label(&card.candles);
+        let expected = if count < 63 {
+            format!("{count}거래일")
+        } else {
+            "최근 3개월".to_owned()
+        };
+        assert!(mini.contains(&expected), "{count}: {mini}");
+        let png = renderer.render(&built).expect("short history renders");
+        assert_eq!(
+            Pixmap::decode_png(&png).expect("card is a PNG").width(),
+            880
+        );
+    }
+}
+
+#[tokio::test]
+async fn incomplete_pagination_is_not_short_history() {
+    let candles = fixtures(0, 10);
+    let next = candles[0].timestamp;
+    let failed = candle_failure(vec![page(candles.clone(), Some(next))]).await;
+    assert!(matches!(failed, CandleError::Provider(_)), "{failed}");
+    let forward = vec![
+        page(candles.clone(), Some(next)),
+        page(Vec::new(), Some(candles[1].timestamp)),
+    ];
+    let moved = candle_failure(forward).await;
+    assert!(matches!(moved, CandleError::NotAdvancing), "{moved}");
+}
+
+fn adr_market(pages: Vec<CandlePage>) -> Arc<MarketStub> {
+    let stock = StockInfo {
+        symbol: "SKHY".to_owned(),
+        name: "SK하이닉스 ADR".to_owned(),
+        market: Code::Known(Market::Nasdaq),
+        security_type: Code::Known(SecurityType::DepositaryReceipt),
+        currency: Code::Known(Currency::Usd),
+        ..stock()
+    };
+    let price = Price {
+        symbol: "SKHY".to_owned(),
+        timestamp: Some(now()),
+        last_price: "35.61".to_owned(),
+        currency: Code::Known(Currency::Usd),
+    };
+    MarketStub::listing(stock, price, pages)
+}
+
+#[tokio::test]
+async fn adr_name_and_symbol_generate_short_history_cards() {
+    let catalog = CatalogStub::new(vec![(
+        Market::Nasdaq,
+        vec![listed(
+            "SKHY",
+            "SK하이닉스 ADR",
+            SecurityType::DepositaryReceipt,
+            true,
+        )],
+    )]);
+    let mut candles = fixtures(0, 50);
+    for candle in &mut candles {
+        candle.currency = Code::Known(Currency::Usd);
+    }
+    for query in ["하이닉스(ADR)", "SKHY"] {
+        let builder = SnapshotBuilder::new(
+            resolver(&catalog),
+            adr_market(vec![page(candles.clone(), None)]),
+        )
+        .with_clock(now);
+        let generator = CardGenerator::new(builder, Renderer::new().expect("fonts load"));
+        let png = generator.generate(query).await.expect(query);
+        assert_eq!(
+            Pixmap::decode_png(&png).expect("card is a PNG").width(),
+            880
+        );
     }
 }

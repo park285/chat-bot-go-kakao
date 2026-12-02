@@ -1,4 +1,5 @@
 mod aliases;
+mod format;
 mod golden;
 mod render;
 mod resolver;
