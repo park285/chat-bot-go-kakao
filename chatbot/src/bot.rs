@@ -1,8 +1,11 @@
 pub mod abuse;
+pub mod answer;
 pub mod artifact;
 pub mod image;
+pub mod irisreply;
 pub mod longtext;
 pub mod media;
+pub mod mentioninbox;
 pub mod mentions;
 pub mod parse;
 pub mod persona;
@@ -11,4 +14,6 @@ pub mod questionhelp;
 pub mod quota;
 pub mod response;
 pub mod skill;
+pub mod stock;
 pub mod types;
+pub mod userlock;

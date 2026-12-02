@@ -4,6 +4,7 @@ pub mod gourl;
 pub mod guardtext;
 pub mod irisroute;
 pub mod jsonstrict;
+pub mod observability;
 pub mod outputguard;
 pub mod plaintext;
 pub mod promptguard;
