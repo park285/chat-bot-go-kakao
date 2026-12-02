@@ -112,11 +112,11 @@ echo "[pre-push] go test -count=1 (${#TEST_PARTITION[@]} pkgs)"
 go test -count=1 "${TEST_PARTITION[@]}"
 echo "[pre-push] go test -race -count=1 (${#RACE_TEST_PARTITION[@]} pkgs)"
 go test -race -count=1 "${RACE_TEST_PARTITION[@]}"
+bash scripts/ci/rust-gate.sh
 cleanup_ephemeral_valkey
 
 run_govulncheck
 
-bash scripts/ci/rust-gate.sh
 bash scripts/ci/rust-gate.sh --audit
 
 if [[ -f "${ROOT_DIR}/../go.work" ]]; then
