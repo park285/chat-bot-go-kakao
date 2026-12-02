@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::super::stdout::QUEUE_DEPTH;
-use super::super::{Builder, Stats, lock};
+use super::super::{Builder, Error, Stats, lock};
 use super::{Sink, clock, config, file_lines, start, without_source};
 use crate::config::LogLevel;
 
@@ -46,6 +46,35 @@ fn rooted_file_names_stay_under_the_log_dir_like_go_filepath_join() {
     let mut rooted = config(dir.path());
     rooted.file = "/./nested/../bot.log".to_owned();
     let (_subscriber, guard) = start(&rooted, &Sink::default());
+    assert_eq!(guard.path(), dir.path().join("bot.log"));
+}
+
+#[test]
+fn zero_rotation_limits_are_rejected_before_touching_the_disk() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for field in 0..3 {
+        let mut invalid = config(dir.path());
+        match field {
+            0 => invalid.max_size_mb = 0,
+            1 => invalid.max_backups = 0,
+            _ => invalid.max_age_days = 0,
+        }
+        let built = Builder::new(&invalid)
+            .stdout(Sink::default())
+            .clock(clock)
+            .offset(time::UtcOffset::UTC)
+            .build();
+        assert!(matches!(built, Err(Error::InvalidConfig { .. })));
+    }
+    assert!(!dir.path().join("bot.log").exists());
+}
+
+#[test]
+fn blank_file_names_fall_back_to_the_default() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut blank = config(dir.path());
+    blank.file = " \t".to_owned();
+    let (_subscriber, guard) = start(&blank, &Sink::default());
     assert_eq!(guard.path(), dir.path().join("bot.log"));
 }
 
