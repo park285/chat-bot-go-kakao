@@ -116,6 +116,9 @@ cleanup_ephemeral_valkey
 
 run_govulncheck
 
+bash scripts/ci/rust-gate.sh
+bash scripts/ci/rust-gate.sh --audit
+
 if [[ -f "${ROOT_DIR}/../go.work" ]]; then
   echo "[pre-push] workspace compatibility smoke (sibling HEAD)"
   GOWORK="${ROOT_DIR}/../go.work" go build ./...

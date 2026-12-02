@@ -1,0 +1,27 @@
+[package]
+name = "chat-bot"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+
+[lib]
+name = "chatbot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "healthcheck"
+path = "src/bin/healthcheck.rs"
+
+[dependencies]
+healthprobe = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+sqlitedb = { git = "https://github.com/park285/iris-client-go.git", rev = "4bf4e69fd2a11af594e8d862d98a93fc571b4758" }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["macros", "rt", "test-util"] }
+
+[lints]
+workspace = true

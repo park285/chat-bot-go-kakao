@@ -67,3 +67,4 @@ docs/hololive-admin-dashboard-go-migration.tar.gz
 .agents/
 .worktrees/
 vendor/
+/target/
