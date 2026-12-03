@@ -3,11 +3,11 @@ use iris_client::webhook::{EventPayload, Message};
 use serde::Deserialize;
 
 use super::super::identity::canonical_positive_id;
-use super::super::render::sanitize_display_name;
 use crate::bot::mentions::normalized_targets;
 use crate::bot::types::IncomingMentionTarget;
 use crate::platform::irisroute::Role;
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
+use crate::platform::plaintext::display_name;
 
 const THREAD_SCOPE: i64 = 2;
 
@@ -47,7 +47,7 @@ impl Admission {
             sender_name: message
                 .sender
                 .as_deref()
-                .map_or_else(String::new, sanitize_display_name),
+                .map_or_else(String::new, display_name),
             mentions: normalized_targets(&webhook_mentions(message)),
             is_mine: payload.is_mine.unwrap_or(false),
             valid_route: Role::classify(&payload.route).is_some(),

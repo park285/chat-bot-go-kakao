@@ -5,10 +5,10 @@ use std::time::{Duration, SystemTime};
 
 use super::link::{LinkError, SourceLink};
 use super::{Claim, Item, MAX_CLAIM_ITEMS, MAX_MARKDOWN_CHARS};
-use crate::platform::plaintext::strip_bidi_controls;
+use crate::platform::plaintext::{
+    MAX_DISPLAY_NAME_CHARS, MAX_DISPLAY_NAME_SCAN_BYTES, display_name,
+};
 
-pub(super) const MAX_DISPLAY_NAME_CHARS: usize = 80;
-pub(super) const MAX_DISPLAY_NAME_SCAN_BYTES: usize = 4096;
 const UNKNOWN_SENDER: &str = "알 수 없는 사용자";
 const MARKDOWN_SPECIAL: &[char] = &[
     '\\', '`', '*', '_', '{', '}', '[', ']', '(', ')', '#', '+', '-', '.', '!', '|', '>', '~', '=',
@@ -101,7 +101,7 @@ fn sender_name<S: BuildHasher>(
     } else {
         canonical
     };
-    let sanitized = sanitize_display_name(chosen);
+    let sanitized = display_name(chosen);
     if sanitized.is_empty() {
         UNKNOWN_SENDER.to_owned()
     } else {
@@ -111,29 +111,6 @@ fn sender_name<S: BuildHasher>(
 
 fn scanned_prefix(name: &str) -> &str {
     &name[..name.floor_char_boundary(MAX_DISPLAY_NAME_SCAN_BYTES)]
-}
-
-pub(super) fn sanitize_display_name(name: &str) -> String {
-    let stripped = strip_bidi_controls(scanned_prefix(name));
-    let mut cleaned = String::new();
-    let mut last_space = false;
-    for character in stripped.trim().chars() {
-        if character.is_control() || character.is_whitespace() {
-            if !cleaned.is_empty() && !last_space {
-                cleaned.push(' ');
-                last_space = true;
-            }
-            continue;
-        }
-        cleaned.push(character);
-        last_space = false;
-    }
-    let cleaned = cleaned.trim();
-    let end = cleaned
-        .char_indices()
-        .nth(MAX_DISPLAY_NAME_CHARS)
-        .map_or(cleaned.len(), |(index, _)| index);
-    cleaned[..end].trim().to_owned()
 }
 
 pub(super) fn escape_display_name(value: &str) -> String {

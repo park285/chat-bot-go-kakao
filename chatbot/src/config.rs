@@ -25,7 +25,7 @@ pub use self::runtime::{
 pub use self::shared::{
     Assets, Guard, GuardEscalation, HttpTimeouts, Listener, Log, LogLevel, Metrics, Ready, Valkey,
 };
-pub use self::workers::{Command, Draw, Inbox, Pool, Workers, identity};
+pub use self::workers::{Command, Draw, Inbox, Pool, SUMMARY, Workers, identity};
 
 pub const DEFAULT_CHAT_MODEL: &str = "gpt-5.6-terra";
 pub const DEFAULT_VERTEX_CHAT_MODEL: &str = "gemini-4-neon";

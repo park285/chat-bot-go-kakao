@@ -4,11 +4,12 @@ use std::time::{Duration, SystemTime};
 use serde_json::Value;
 
 use crate::bot::mentioninbox::admission::input::is_system_profile_event;
-use crate::bot::mentioninbox::render::{escape_display_name, relative_time, sanitize_display_name};
+use crate::bot::mentioninbox::render::{escape_display_name, relative_time};
 use crate::bot::mentioninbox::{
     Claim, ClaimState, Item, ItemState, SourceLink, canonical_positive_id, claim_id,
     client_request_id, markdown_sha256, render_digest, short_claim_id,
 };
+use crate::platform::plaintext::display_name;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 
@@ -138,7 +139,7 @@ fn check(record: &Value) -> bool {
         "canonical" => canonical_positive_id(text(record, "raw")) == optional(record, "canonical"),
         "claim" => check_claim(record),
         "link" => check_link(record),
-        "sanitize" => sanitize_display_name(text(record, "in")) == text(record, "out"),
+        "sanitize" => display_name(text(record, "in")) == text(record, "out"),
         "escape" => escape_display_name(text(record, "in")) == text(record, "out"),
         "relative" => check_relative(record),
         "render" => check_render(record),
@@ -155,6 +156,11 @@ fn go_reference_vectors_match() {
         .collect();
     let mismatches: Vec<&Value> = records.iter().filter(|record| !check(record)).collect();
     assert!(records.len() > 100, "{}", records.len());
+    let unexplained: Vec<&Value> = records
+        .iter()
+        .filter(|record| record.get("go").is_some() && text(record, "reason").is_empty())
+        .collect();
+    assert!(unexplained.is_empty(), "{unexplained:?}");
     assert_eq!(
         mismatches.len(),
         0,

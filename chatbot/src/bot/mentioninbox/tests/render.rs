@@ -2,12 +2,11 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use super::at;
-use crate::bot::mentioninbox::render::{
-    MAX_DISPLAY_NAME_CHARS, escape_display_name, relative_time, sanitize_display_name,
-};
+use crate::bot::mentioninbox::render::{escape_display_name, relative_time};
 use crate::bot::mentioninbox::{
     Claim, ClaimState, Item, ItemState, LinkError, MAX_CLAIM_ITEMS, RenderError, render_digest,
 };
+use crate::platform::plaintext::MAX_DISPLAY_NAME_CHARS;
 
 fn claim(remaining: i64) -> Claim {
     Claim {
@@ -109,19 +108,7 @@ fn blank_canonical_prefix_falls_back_to_the_snapshot() {
 }
 
 #[test]
-fn display_names_are_cleaned_and_bounded() {
-    assert_eq!(
-        sanitize_display_name(" a\t\n b\u{200f}c\u{0007}d "),
-        "a bc d"
-    );
-    assert_eq!(sanitize_display_name("\u{2066}\u{2069}"), "");
-    let long = "가".repeat(MAX_DISPLAY_NAME_CHARS + 10);
-    assert_eq!(
-        sanitize_display_name(&long).chars().count(),
-        MAX_DISPLAY_NAME_CHARS
-    );
-    let padded = format!("{}name", " ".repeat(1 << 20));
-    assert_eq!(sanitize_display_name(&padded), "");
+fn display_names_are_escaped_within_the_name_budget() {
     assert_eq!(escape_display_name("a_b"), "a\\_b");
     let escaped = escape_display_name(&"_".repeat(MAX_DISPLAY_NAME_CHARS));
     assert_eq!(escaped, "\\_".repeat(MAX_DISPLAY_NAME_CHARS / 2));

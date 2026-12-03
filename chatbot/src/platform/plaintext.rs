@@ -3,6 +3,7 @@ pub mod latex;
 mod bidi;
 mod links;
 mod math;
+mod name;
 mod scan;
 mod unicode;
 
@@ -11,6 +12,7 @@ mod tests;
 
 pub use bidi::strip_bidi_controls;
 pub use math::render_math_markdown;
+pub use name::{MAX_DISPLAY_NAME_CHARS, MAX_DISPLAY_NAME_SCAN_BYTES, display_name};
 
 pub fn render_plain_after_mention(input: &str, nickname: &str) -> String {
     let mention_line = format!("@{nickname}\n\n");
