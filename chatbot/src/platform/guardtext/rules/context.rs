@@ -213,6 +213,16 @@ impl ShortRuleFastPath<'_> {
         ScanState::Next
     }
 
+    fn halted(self) -> DecodeResult {
+        let candidates = Some(self.selected)
+            .filter(|selected| !selected.is_empty())
+            .into_iter()
+            .collect();
+        let mut result = DecodeResult::with_candidates(candidates);
+        result.status = self.status;
+        result
+    }
+
     fn selection(self) -> Option<DecodeResult> {
         if self.selected.is_empty()
             || decode::has_potential_decode_surface(&self.selected)
@@ -247,7 +257,7 @@ pub fn decode_single_short_rule_context(
         match path.consume(candidate, matcher) {
             ScanState::Next => {}
             ScanState::Fallback => return None,
-            ScanState::Halt => return Some(DecodeResult::with_status(path.status)),
+            ScanState::Halt => return Some(path.halted()),
         }
     }
     path.selection()

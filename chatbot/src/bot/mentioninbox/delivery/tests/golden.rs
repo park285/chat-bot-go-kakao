@@ -1,9 +1,11 @@
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::future::{Future, ready};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::SystemTime;
 
 use iris_client::webhook::{Message, MessageJson, WebhookMention};
+use regex::Regex;
 use serde_json::{Map, Number, Value, json};
 use sqlitedb::rusqlite::types::ValueRef;
 
@@ -14,7 +16,35 @@ use crate::bot::irisreply::{
 };
 use crate::bot::mentioninbox::Error;
 use crate::bot::types::{IncomingMessage, MessageContext};
+use crate::platform::digest::sha256_hex;
 use crate::storage::statedb::{from_unix_ms, unix_ms};
+
+static EPOCH_DAYS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\d{5,}일 전").expect("epoch days pattern"));
+const EPOCH_DAYS_TEXT: &str = "{epoch_days}일 전";
+
+fn without_epoch_days(mut outcome: Value) -> Value {
+    for request in outcome["requests"].as_array_mut().into_iter().flatten() {
+        if let Some(body) = request["body"].as_str() {
+            request["body"] =
+                Value::from(EPOCH_DAYS.replace_all(body, EPOCH_DAYS_TEXT).into_owned());
+        }
+    }
+    for claim in outcome["dump"]["claims"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+    {
+        let Some(markdown) = claim["markdown_body"].as_str() else {
+            continue;
+        };
+        if let Cow::Owned(normalized) = EPOCH_DAYS.replace_all(markdown, EPOCH_DAYS_TEXT) {
+            claim["body_sha256"] = Value::from(sha256_hex(normalized.as_bytes()));
+            claim["markdown_body"] = Value::from(normalized);
+        }
+    }
+    outcome
+}
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 const HOUR_MS: i64 = 3_600_000;
@@ -292,8 +322,8 @@ async fn golden_rows_written_by_go_replay_identically() {
             "line {} lacks a reason",
             line + 1
         );
-        let observed = replay(&record).await;
-        if observed != record["want"] {
+        let observed = without_epoch_days(replay(&record).await);
+        if observed != without_epoch_days(record["want"].clone()) {
             failures.push((line + 1, text(&record, "reason").to_owned()));
         }
     }

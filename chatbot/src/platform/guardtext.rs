@@ -33,9 +33,29 @@ pub use normalize::{
     sanitize_utf8, strip_format_and_combining,
 };
 pub use regions::{
-    RegionContext, RuleDecodeRegion, RuleRegionDecoder, has_independent_rule_regions,
+    RegionContext, RegionExpansion, RegionStep, RuleDecodeRegion, RuleRegionDecoder,
+    has_independent_rule_regions, reading_needs_region_context, region_end_is_stable,
     rule_decode_inputs, rule_region_context,
 };
+pub use work::{SHARE_UNITS_PER_BYTE, Share, WorkUnits};
+pub fn is_letter(value: char) -> bool {
+    unicode17::is_letter(value)
+}
+
+pub fn is_number(value: char) -> bool {
+    unicode17::is_number(value)
+}
+
+pub fn is_mark(value: char) -> bool {
+    unicode17::is_mark(value)
+}
+
+pub fn is_space_separator_punct_or_symbol(value: char) -> bool {
+    unicode17::is_space(value)
+        || unicode17::is_separator(value)
+        || unicode17::is_punct_or_symbol(value)
+}
+
 pub use rules::{
     RuleCallbacks, decode_candidates_with_context_for_rule_owner,
     decode_candidates_with_context_for_rules, decoded_candidate_fits_budget,

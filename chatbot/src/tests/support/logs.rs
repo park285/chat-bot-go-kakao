@@ -1,11 +1,17 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use tracing::field::{Field, Visit};
+use tracing::level_filters::LevelFilter;
 use tracing::span::{Attributes, Id, Record};
-use tracing::subscriber::DefaultGuard;
-use tracing::{Event, Level, Metadata, Subscriber};
+use tracing::subscriber::{DefaultGuard, Interest};
+use tracing::{Dispatch, Event, Level, Metadata, Subscriber};
+
+#[cfg(test)]
+mod tests;
+
+static MULTI_DISPATCHER_MODE: LazyLock<Dispatch> = LazyLock::new(|| Dispatch::new(Uninterested));
 
 #[derive(Clone, Debug)]
 pub struct Line {
@@ -43,6 +49,7 @@ pub struct Logs(Arc<Mutex<Vec<Line>>>);
 
 impl Logs {
     pub fn capture() -> (Self, DefaultGuard) {
+        LazyLock::force(&MULTI_DISPATCHER_MODE);
         let logs = Self::default();
         let guard = tracing::subscriber::set_default(logs.clone());
         (logs, guard)
@@ -113,6 +120,36 @@ impl Subscriber for Logs {
         event.record(&mut line);
         self.locked().push(line);
     }
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
+}
+
+struct Uninterested;
+
+impl Subscriber for Uninterested {
+    fn register_callsite(&self, _: &'static Metadata<'static>) -> Interest {
+        Interest::never()
+    }
+
+    fn max_level_hint(&self) -> Option<LevelFilter> {
+        Some(LevelFilter::OFF)
+    }
+
+    fn enabled(&self, _: &Metadata<'_>) -> bool {
+        false
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn event(&self, _: &Event<'_>) {}
 
     fn enter(&self, _: &Id) {}
 
