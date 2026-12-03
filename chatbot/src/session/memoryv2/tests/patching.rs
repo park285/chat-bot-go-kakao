@@ -107,8 +107,11 @@ fn padded_enum_values_are_stored_trimmed_so_the_item_stays_active() {
     assert_eq!(validate_patch(&update, &base, &[turn(2, 2, 0)]), Ok(()));
     let merged = merge_patch(&base, &update);
     assert_eq!(
-        merged.session_goal.map(|goal| goal.priority),
-        Some("high".to_owned())
+        merged
+            .session_goal
+            .as_ref()
+            .map(|goal| goal.priority.as_str()),
+        Some("high")
     );
     let facts: Vec<_> = merged
         .facts
@@ -128,6 +131,7 @@ fn padded_enum_values_are_stored_trimmed_so_the_item_stays_active() {
             ("fact_002", "active", "normal")
         ]
     );
+    assert_eq!(merge_patch(&merged, &update).open_items.len(), 1);
     let open = &merged.open_items[0];
     assert_eq!(
         (open.item.status.as_str(), open.owner.as_str()),

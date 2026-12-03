@@ -1,6 +1,7 @@
 mod context;
 mod deadline;
 mod execution_partition;
+mod job;
 mod kst;
 mod lock_scope;
 mod media;
@@ -13,6 +14,7 @@ mod util;
 pub use context::MessageContext;
 pub use deadline::request_timeout_remaining;
 pub use execution_partition::{ExecutionLane, ExecutionPartition, ExecutionPartitionKey};
+pub use job::{ChildJob, JobFuture, JobOutcome, JobRun, JobRuntime, JobSettle, PaidWork};
 pub use kst::{KST, date_only, in_kst, kst_date};
 pub use lock_scope::LockScope;
 pub use media::ImageDownloadResult;
