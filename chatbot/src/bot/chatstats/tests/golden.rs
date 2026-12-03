@@ -9,12 +9,12 @@ use tokio::time::Instant;
 
 use crate::bot::chatstats::{
     ChatStatsReport, CursorUpdate, CursorWrite, KstDay, MessageFilter, PeriodCounters,
-    PromptMessage, Scope, SourceMessage, SummaryCursors, Tally, bar, display_name, grouped,
-    history_timestamp, is_useful_message, member_stats_request, prompt_messages_json,
-    recent_messages_request, render_chat_stats, render_summary_reply, render_volume,
-    select_messages,
+    PromptMessage, Scope, SourceMessage, SummaryCursors, Tally, bar, grouped, history_timestamp,
+    is_useful_message, member_stats_request, prompt_messages_json, recent_messages_request,
+    render_chat_stats, render_summary_reply, render_volume, select_messages,
 };
 use crate::bot::profile::HistoryEntry;
+use crate::platform::plaintext::display_name;
 use crate::tests::support::TempState;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");

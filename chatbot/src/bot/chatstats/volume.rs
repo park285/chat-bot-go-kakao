@@ -3,7 +3,7 @@ use std::fmt::{self, Write as _};
 
 use iris_client::{MemberStats, QueryMemberStatsRequest, StatsResponse};
 
-use super::display::display_name;
+use crate::platform::plaintext::display_name;
 
 pub const TOP_MEMBERS: usize = 10;
 

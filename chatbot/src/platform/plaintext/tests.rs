@@ -3,6 +3,7 @@ mod answers;
 mod bidi;
 mod composition;
 mod literals;
+mod name;
 mod transport;
 
 use std::sync::mpsc;

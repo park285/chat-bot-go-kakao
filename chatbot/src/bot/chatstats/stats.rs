@@ -1,5 +1,5 @@
 use std::num::NonZeroUsize;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use iris_client::{MemberInfo, RoomEventRecord};
 
@@ -12,6 +12,7 @@ use super::render::{ChatStatsReport, render_chat_stats};
 use crate::bot::mentions::targets_with_prompt_names;
 use crate::bot::profile::{HistoryEntry, Lookup, display_nickname, latest_nickname, log_ref};
 use crate::bot::types::{IncomingMentionTarget, MessageContext};
+use crate::storage::statedb::unix_ms;
 
 pub const NICKNAME_HISTORY_LIMIT: NonZeroUsize = match NonZeroUsize::new(50) {
     Some(limit) => limit,
@@ -21,14 +22,6 @@ pub const NICKNAME_HISTORY_LIMIT: NonZeroUsize = match NonZeroUsize::new(50) {
 const USAGE: &str = "사용법: !채팅 @닉네임";
 const INVALID_MENTION: &str = "멘션 대상의 userId를 확인할 수 없습니다.";
 const TARGET_ROLE: &str = "target";
-
-pub(super) fn now_unix_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
-}
 
 fn min_event_id(records: &[RoomEventRecord]) -> i64 {
     records
@@ -162,7 +155,7 @@ impl<R: Runtime, A: Analytics, L: Lookup> Controller<R, A, L> {
     ) -> Result<(Tally, bool), StatsError> {
         let mut scan = EventScan {
             user_id: user,
-            today: KstDay::of_unix_ms(now_unix_ms()),
+            today: KstDay::of_unix_ms(unix_ms(SystemTime::now())),
             seen: 0,
             tally: Tally::default(),
         };

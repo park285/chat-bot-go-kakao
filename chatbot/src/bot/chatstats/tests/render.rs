@@ -2,10 +2,11 @@ use iris_client::{MemberStats, StatsResponse};
 
 use crate::bot::chatstats::display::{display_or, without_queries};
 use crate::bot::chatstats::{
-    ChatStatsReport, PeriodCounters, Tally, bar, display_name, grouped, history_timestamp,
-    render_chat_stats, render_summary_reply, render_volume, summary_text,
+    ChatStatsReport, PeriodCounters, Tally, bar, grouped, history_timestamp, render_chat_stats,
+    render_summary_reply, render_volume, summary_text,
 };
 use crate::bot::profile::HistoryEntry;
+use crate::platform::plaintext::display_name;
 
 const BIDI: &str = "\u{202e}";
 

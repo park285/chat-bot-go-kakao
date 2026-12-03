@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use iris_client::RecentMessage;
 
 use super::support::{message, now_unix};
@@ -5,8 +7,9 @@ use iris_client::MemberInfo;
 
 use crate::bot::chatstats::summary::speaker_nicknames;
 use crate::bot::chatstats::{
-    MAX_LOOKBACK_SECONDS, MessageFilter, PromptMessage, Scope, SourceMessage, is_useful_message,
-    prompt_messages_json, recent_messages_request, render_summary_reply, select_messages,
+    JobLimits, MAX_LOOKBACK_SECONDS, MessageFilter, PromptMessage, Scope, SourceMessage,
+    is_useful_message, prompt_messages_json, recent_messages_request, render_summary_reply,
+    select_messages,
 };
 use crate::messages::Catalog;
 
@@ -269,4 +272,17 @@ fn source_fields_are_bounded_before_reuse() {
     assert!(source.speaker().len() <= 320 + " …[truncated]".len());
     assert!(source.message().len() <= 4096 + " …[truncated]".len());
     assert!(source.message().ends_with(" …[truncated]"));
+}
+
+#[test]
+fn generation_leaves_time_to_validate_and_reply() {
+    for (timeout, budget) in [(600, 570), (40, 20), (2, 1)] {
+        let limits = JobLimits::new(Duration::from_secs(timeout), Duration::from_secs(60))
+            .expect("positive limits");
+        assert_eq!(
+            limits.generation_budget(),
+            Duration::from_secs(budget),
+            "{timeout}"
+        );
+    }
 }

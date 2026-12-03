@@ -26,6 +26,7 @@ pub use prompt::{
 const REPLY_HEADING: &str = "✅ 채팅 ";
 const SEPARATOR: &str = "════════════════════";
 const MAX_JOB_DURATION: Duration = Duration::from_hours(24);
+pub const FINISH_RESERVE: Duration = Duration::from_secs(30);
 
 pub fn render_summary_reply(count: usize, summary: &str) -> String {
     format!(
@@ -55,6 +56,12 @@ impl JobLimits {
 
     pub const fn max_queue_age(self) -> Duration {
         self.max_queue_age
+    }
+
+    pub fn generation_budget(self) -> Duration {
+        self.timeout
+            .saturating_sub(FINISH_RESERVE)
+            .max(self.timeout / 2)
     }
 }
 

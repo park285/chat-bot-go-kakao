@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use iris_client::RecentMessage;
 use tokio::sync::oneshot;
@@ -15,13 +15,13 @@ use crate::bot::chatstats::analytics::Analytics;
 use crate::bot::chatstats::controller::{Controller, Runtime, policy};
 use crate::bot::chatstats::cursor::{CursorUpdate, CursorWrite};
 use crate::bot::chatstats::failure::{Failure, SummaryError, redacted};
-use crate::bot::chatstats::stats::now_unix_ms;
 use crate::bot::chatstats::{Scope, chat_id};
 use crate::bot::profile::log_ref;
 use crate::bot::types::{ChildJob, ExecutionLane, JobOutcome, MessageContext, ReplyPolicy};
 use crate::config::SUMMARY;
 use crate::inbox::{Outcome, Processing};
 use crate::platform::outputguard::Restricted;
+use crate::storage::statedb::unix_ms;
 
 const PROGRESS_KEY: &str = "bot.chat_summary.progress";
 const EMPTY_KEY: &str = "bot.chat_summary.empty";
@@ -127,7 +127,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
     }
 
     async fn summary_phase(&self, meta: &MessageContext) -> Phase {
-        let deadline = Instant::now() + self.summarizer.limits.timeout();
+        let deadline = Instant::now() + self.summarizer.limits.generation_budget();
         let paid_work = self
             .runtime
             .acquire_paid_work(meta, ExecutionLane::Standard)
@@ -216,7 +216,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         scope: &Scope,
     ) -> Result<SelectedMessages, SummaryError> {
         let after = self.stored_cursor(scope).await;
-        let now = now_unix_ms().div_euclid(1000);
+        let now = unix_ms(SystemTime::now()).div_euclid(1000);
         let page = self
             .sources
             .analytics

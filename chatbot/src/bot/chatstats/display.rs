@@ -1,33 +1,4 @@
-use crate::platform::plaintext::strip_bidi_controls;
-
-const MAX_NAME_CHARS: usize = 80;
-const MAX_NAME_SCAN_BYTES: usize = 1024;
-const ELLIPSIS: char = '\u{2026}';
-
-const fn breaks_line(letter: char) -> bool {
-    letter.is_control() || matches!(letter, '\u{2028}' | '\u{2029}')
-}
-
-pub fn display_name(value: &str) -> String {
-    let scanned = &value[..value.floor_char_boundary(MAX_NAME_SCAN_BYTES)];
-    let visible: String = strip_bidi_controls(scanned)
-        .chars()
-        .map(|letter| if breaks_line(letter) { ' ' } else { letter })
-        .collect();
-    let trimmed = visible.trim();
-    match trimmed.char_indices().nth(MAX_NAME_CHARS) {
-        None if scanned.len() == value.len() => trimmed.to_owned(),
-        _ => {
-            let keep = trimmed
-                .char_indices()
-                .nth(MAX_NAME_CHARS - 1)
-                .map_or(trimmed.len(), |(index, _)| index);
-            let mut shortened = trimmed[..keep].trim_end().to_owned();
-            shortened.push(ELLIPSIS);
-            shortened
-        }
-    }
-}
+use crate::platform::plaintext::{display_name, strip_bidi_controls};
 
 pub fn display_or(value: &str, placeholder: &str) -> String {
     match display_name(value) {

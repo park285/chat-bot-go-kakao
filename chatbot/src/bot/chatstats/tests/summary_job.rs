@@ -1,3 +1,4 @@
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -12,7 +13,8 @@ use super::support::{
 };
 use crate::ai::Role;
 use crate::bot::chatstats::{
-    Controller, CursorUpdate, CursorWrite, MAX_PROMPT_MESSAGES_BYTES, Scope, SummaryCursors,
+    Controller, CursorUpdate, CursorWrite, FINISH_RESERVE, MAX_PROMPT_MESSAGES_BYTES, Scope,
+    SummaryCursors,
 };
 use crate::bot::types::{ChildJob, ExecutionLane, JobOutcome, MessageContext};
 use crate::inbox::{Outcome, Processing};
@@ -254,6 +256,56 @@ async fn unrun_jobs_report_only_interrupting_pool_outcomes() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn lock_and_paid_work_are_held_until_the_job_settles() {
+    let state = TempState::open().await;
+    let mut parts = Parts::new(state.db.clone());
+    parts.analytics.recent = Recent::Fixed(recent(2, "대화"));
+    parts.analytics.members = Some(Vec::new());
+    parts.generator = Arc::new(FakeGenerator {
+        answer: Answer::Hang,
+        ..FakeGenerator::default()
+    });
+    let controller = parts.build();
+    let released = enqueue(&controller, &meta("1", "7")).await;
+    let held = || {
+        (
+            controller.runtime.paid_active.load(Ordering::SeqCst),
+            released.load(Ordering::SeqCst),
+        )
+    };
+    let target = meta("1", "7");
+    let mut job = pin!(drive(controller.runtime.take_job(), &target));
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), &mut job)
+            .await
+            .is_err()
+    );
+    assert_eq!(held(), (1, 0));
+    assert_eq!(job.await, Outcome::Timeout);
+    assert_eq!(held(), (0, 1));
+}
+
+#[tokio::test]
+async fn delivered_run_keeps_its_cursor_when_the_pool_shuts_down() {
+    let state = TempState::open().await;
+    let mut parts = Parts::new(state.db.clone());
+    parts.analytics.recent = Recent::Fixed(recent(3, "대화"));
+    parts.analytics.members = Some(Vec::new());
+    let controller = parts.build();
+    let released = enqueue(&controller, &meta("1", "7")).await;
+    let ChildJob { run, settle, .. } = controller.runtime.take_job();
+    run(meta("1", "7")).await;
+    assert_eq!(released.load(Ordering::SeqCst), 0);
+    let reported = settle(meta("1", "7"), JobOutcome::Shutdown).await;
+    assert_eq!(
+        (reported, released.load(Ordering::SeqCst)),
+        (Outcome::Shutdown, 1)
+    );
+    assert_eq!(stored(&state, &Scope::new("1", "7", "")).await, Some(3));
+    assert_eq!(controller.runtime.failures(), Vec::<String>::new());
+}
+
 #[tokio::test]
 async fn finished_run_is_reported_once_whatever_the_pool_outcome() {
     let state = TempState::open().await;
@@ -287,7 +339,7 @@ async fn generation_deadline_starts_at_dequeue() {
     let dequeued = Instant::now();
     drive(controller.runtime.take_job(), &meta("1", "7")).await;
     let deadline = locked(&generator.requests)[0].1;
-    assert_eq!(deadline, dequeued + JOB_TIMEOUT);
+    assert_eq!(deadline, dequeued + JOB_TIMEOUT - FINISH_RESERVE);
 }
 
 async fn assert_hang_released(parts: Parts, state: &TempState) -> Summary {
