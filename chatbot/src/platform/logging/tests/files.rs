@@ -73,6 +73,22 @@ fn external_truncate_keeps_appending_at_the_new_end_without_rotating() {
 }
 
 #[test]
+fn a_removed_log_dir_is_recreated_on_the_next_rotation() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let logs = root.path().join("logs");
+    perm::ensure_dir(&logs).expect("log dir");
+    let (lane, counters, path) = lane(&logs, 100);
+    lane.write(&line(b'a', 80));
+    fs::remove_dir_all(&logs).expect("remove");
+    lane.write(&line(b'b', 80));
+    assert_eq!(fs::read(&path).expect("read"), line(b'b', 80));
+    assert_eq!(counters.file_write_failed.load(Ordering::Relaxed), 0);
+    let mode = |path: &Path| fs::metadata(path).expect("meta").permissions().mode() & 0o7777;
+    assert_eq!(mode(&logs), 0o750);
+    assert_eq!(mode(&path), 0o640);
+}
+
+#[test]
 fn same_millisecond_rotations_get_distinct_backup_names() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (lane, _, path) = lane(dir.path(), 100);

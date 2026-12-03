@@ -11,12 +11,16 @@ const SET_GID: u32 = 0o2000;
 const DIR_KEPT_BITS: u32 = 0o3000;
 const O_PATH: i32 = 0o10_000_000;
 const O_NONBLOCK: i32 = 0o4_000;
+#[cfg(target_arch = "x86_64")]
+const O_NOFOLLOW: i32 = 0o400_000;
+#[cfg(target_arch = "aarch64")]
+const O_NOFOLLOW: i32 = 0o100_000;
 const _: () = assert!(
     cfg!(all(
         target_os = "linux",
         any(target_arch = "x86_64", target_arch = "aarch64")
     )),
-    "O_PATH and O_NONBLOCK values are the x86_64 and aarch64 Linux ones"
+    "O_PATH, O_NONBLOCK and O_NOFOLLOW values are the x86_64 and aarch64 Linux ones"
 );
 
 #[derive(Debug)]
@@ -153,7 +157,7 @@ pub(super) fn same_file(left: &Metadata, right: &Metadata) -> bool {
 pub(super) fn set_mode(path: &Path, observed: &Metadata, want: u32) -> Result<(), PermError> {
     let handle = OpenOptions::new()
         .read(true)
-        .custom_flags(O_PATH)
+        .custom_flags(O_PATH | O_NOFOLLOW)
         .open(path)
         .map_err(io("open log path for chmod"))?;
     let opened = handle.metadata().map_err(io("stat opened log path"))?;
@@ -196,7 +200,7 @@ fn chmod_through_open(path: &Path, observed: &Metadata, want: u32) -> Result<(),
 }
 
 fn open_guarded(path: &Path, options: &mut OpenOptions) -> io::Result<File> {
-    options.custom_flags(O_NONBLOCK).open(path)
+    options.custom_flags(O_NONBLOCK | O_NOFOLLOW).open(path)
 }
 
 fn require_mode(updated: &Metadata, want: u32) -> Result<(), PermError> {

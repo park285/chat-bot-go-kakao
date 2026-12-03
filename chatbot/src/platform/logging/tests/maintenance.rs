@@ -157,6 +157,40 @@ fn archive_moves_finished_backups_and_prunes_by_count_and_age() {
 }
 
 #[test]
+fn age_limits_beyond_the_calendar_keep_every_backup_without_panicking() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = dir.path().join("archive");
+    fs::create_dir(&archive).expect("archive");
+    let old = format!("{}.gz", stamp(Duration::from_hours(24 * 400)));
+    touch(&archive.join(&old), "old", 0o640);
+    let [recent, middle, older, stale] = seed(dir.path());
+    for days in [110_000, 5_000_000, u64::from(u32::MAX) + 1, u64::MAX] {
+        let unbounded = Plan {
+            max_age_days: days,
+            ..plan(dir.path(), 10, false)
+        };
+        assert_eq!(unbounded.cutoff().is_some(), days == 110_000, "days {days}");
+        unbounded.mill().expect("mill");
+        move_and_prune(&unbounded).expect("archive");
+    }
+    let names = names(dir.path());
+    for kept in [recent, middle, older] {
+        assert!(names.contains(&kept), "{kept} removed from {names:?}");
+    }
+    assert!(archive.join(old).exists());
+    assert!(archive.join(format!("{stale}.gz")).exists());
+}
+
+#[test]
+fn a_bare_log_file_name_is_maintained_in_the_current_directory() {
+    let bare = Plan {
+        path: PathBuf::from("bot.log"),
+        ..plan(Path::new("/tmp"), 1, false)
+    };
+    assert_eq!(bare.dir(), Path::new("."));
+}
+
+#[test]
 fn the_age_cutoff_follows_the_clock() {
     let cutoff = plan(Path::new("/tmp"), 1, false).cutoff().expect("cutoff");
     assert_eq!(

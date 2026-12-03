@@ -274,7 +274,7 @@ fn tracing_events_render_the_go_lines_byte_for_byte() {
 }
 
 #[test]
-fn redact_diagnostic_matches_go_for_the_go_test_inputs() {
+fn redact_diagnostic_matches_the_recorded_expectations() {
     let pairs: Vec<(String, String)> = GOLDEN
         .lines()
         .filter_map(|line| {

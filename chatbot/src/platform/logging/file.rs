@@ -10,8 +10,8 @@ use time::OffsetDateTime;
 
 use super::backup::Names;
 use super::maintenance::Trigger;
-use super::perm::FILE_MODE;
-use super::{ARCHIVE_DIR, COMPRESS_SUFFIX, Counters, lock};
+use super::perm::{self, FILE_MODE};
+use super::{ARCHIVE_DIR, COMPRESS_SUFFIX, Counters, dir_of, lock};
 
 const NAME_ATTEMPTS: u32 = 1000;
 
@@ -131,19 +131,20 @@ impl FileLane {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
-        let file = OpenOptions::new()
-            .append(true)
-            .create_new(true)
-            .mode(FILE_MODE)
-            .open(&self.path)?;
-        file.set_permissions(fs::Permissions::from_mode(FILE_MODE))?;
+        let file = match create(&self.path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                perm::ensure_dir(dir_of(&self.path))?;
+                create(&self.path)?
+            }
+            created => created?,
+        };
         active.file = Some(file);
         active.size = 0;
         Ok(())
     }
 
     fn free_backup(&self) -> io::Result<PathBuf> {
-        let dir = self.path.parent().unwrap_or_else(|| Path::new(""));
+        let dir = dir_of(&self.path);
         let mut at = OffsetDateTime::from((self.clock)());
         for _ in 0..NAME_ATTEMPTS {
             let name = self.names.backup(at);
@@ -157,6 +158,16 @@ impl FileLane {
             "no free log backup name",
         ))
     }
+}
+
+fn create(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .append(true)
+        .create_new(true)
+        .mode(FILE_MODE)
+        .open(path)?;
+    file.set_permissions(fs::Permissions::from_mode(FILE_MODE))?;
+    Ok(file)
 }
 
 fn taken(dir: &Path, name: &str) -> bool {

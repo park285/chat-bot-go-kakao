@@ -15,7 +15,7 @@ use time::OffsetDateTime;
 
 use super::backup::Names;
 use super::file::base_name;
-use super::{COMPRESS_SUFFIX, archive, lock};
+use super::{COMPRESS_SUFFIX, archive, dir_of, lock};
 
 pub(super) const PERIOD: Duration = Duration::from_hours(1);
 const DAY: Duration = Duration::from_hours(24);
@@ -97,15 +97,20 @@ impl Plan {
     }
 
     pub(super) fn dir(&self) -> &Path {
-        self.path.parent().unwrap_or_else(|| Path::new(""))
+        dir_of(&self.path)
     }
 
     pub(super) fn cutoff(&self) -> Option<OffsetDateTime> {
         if self.max_age_days == 0 {
             return None;
         }
-        let age = DAY.checked_mul(u32::try_from(self.max_age_days).unwrap_or(u32::MAX))?;
-        (self.clock)().checked_sub(age).map(OffsetDateTime::from)
+        let age = DAY.checked_mul(u32::try_from(self.max_age_days).ok()?)?;
+        let at = (self.clock)().checked_sub(age)?;
+        let nanos = match at.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(after) => i128::try_from(after.as_nanos()).ok()?,
+            Err(before) => -i128::try_from(before.duration().as_nanos()).ok()?,
+        };
+        OffsetDateTime::from_unix_timestamp_nanos(nanos).ok()
     }
 
     pub(super) fn mill(&self) -> io::Result<()> {

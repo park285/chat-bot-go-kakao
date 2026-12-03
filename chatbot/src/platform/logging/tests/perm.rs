@@ -27,6 +27,21 @@ fn directories_are_created_and_repaired_to_0750_keeping_setgid() {
 }
 
 #[test]
+fn inaccessible_files_and_directories_are_repaired_through_their_handle() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let file = root.path().join("bot.log");
+    File::create(&file).expect("file");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).expect("chmod");
+    ensure_file(&file).expect("repair file");
+    assert_eq!(mode(&file), 0o640);
+    let dir = root.path().join("logs");
+    DirBuilder::new().mode(0o700).create(&dir).expect("dir");
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).expect("chmod");
+    ensure_dir(&dir).expect("repair dir");
+    assert_eq!(mode(&dir), 0o750);
+}
+
+#[test]
 fn directories_reject_symlinks_and_files() {
     let root = tempfile::tempdir().expect("tempdir");
     let link = root.path().join("link");

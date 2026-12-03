@@ -109,6 +109,51 @@ fn fields_follow_spans_and_are_sanitized_by_kind() {
     );
 }
 
+fn emit_rendered_secrets(owned: &str) {
+    tracing::info!(key = ?"sk_x", "debug str");
+    tracing::info!(key = ?owned, "debug string");
+    tracing::info!(key = ?" API_KEY ", "debug exact");
+    tracing::info!(key = ?Some("GHP_x"), "debug option");
+    tracing::info!(key = %"\"xoxb-1\"", "display quoted");
+}
+
+fn emit_visible_values() {
+    tracing::info!(key = ?"cache:user:1", "debug benign");
+    tracing::info!(key = ?("sk", "x"), "debug split");
+    tracing::info!(key = "\"sk_x\"", "plain quoted");
+}
+
+#[test]
+fn rendered_values_under_the_broad_key_are_checked_inside_their_quotes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (subscriber, guard) = start(&config(dir.path()), &Sink::default());
+    let owned = String::from("AAAAaaaa1111AAAAaaaa1111");
+    tracing::subscriber::with_default(subscriber, || {
+        emit_rendered_secrets(&owned);
+        emit_visible_values();
+    });
+    let path = guard.path().to_path_buf();
+    drop(guard);
+    let shown: Vec<String> = file_lines(&path)[1..]
+        .iter()
+        .map(|line| line[line.find("\"key\":").expect("key")..].to_owned())
+        .collect();
+    let redacted = "\"key\":\"***REDACTED***\"}\n";
+    assert_eq!(
+        shown,
+        [
+            redacted,
+            redacted,
+            redacted,
+            redacted,
+            redacted,
+            "\"key\":\"\\\"cache:user:1\\\"\"}\n",
+            "\"key\":\"(\\\"sk\\\", \\\"x\\\")\"}\n",
+            "\"key\":\"\\\"sk_x\\\"\"}\n",
+        ]
+    );
+}
+
 #[derive(Debug)]
 struct Failure(&'static str, Option<Box<Self>>);
 

@@ -124,11 +124,13 @@ impl Fields {
     }
 
     pub(super) fn formatted(&mut self, key: &str, value: &dyn fmt::Debug) {
-        if KeyClass::of(key) == KeyClass::Masked {
+        let class = KeyClass::of(key);
+        if class == KeyClass::Masked {
             self.put_text(key, REDACTED);
             return;
         }
         match bounded(|text| write!(text, "{value:?}")) {
+            Ok(text) if class.hides_rendered(&text) => self.put_text(key, REDACTED),
             Ok(text) => self.text(key, &text),
             Err(blocked) => self.put_text(key, blocked),
         }

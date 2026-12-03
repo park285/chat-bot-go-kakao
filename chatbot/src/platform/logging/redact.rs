@@ -131,6 +131,10 @@ impl KeyClass {
         }
     }
 
+    pub(super) fn hides_rendered(self, rendered: &str) -> bool {
+        self == Self::Broad && quoted_literals(rendered).any(is_secret_like)
+    }
+
     pub(super) fn sanitize(self, value: &str) -> Cow<'_, str> {
         match self {
             Self::Masked => Cow::Borrowed(REDACTED),
@@ -299,14 +303,31 @@ fn value_after(bytes: &[u8], from: usize, header: bool) -> (usize, usize) {
     if matches!(bytes[start], b'"' | b'\'') {
         return (start, quoted_end(bytes, start));
     }
-    let end = end_of(bytes, start, |byte| VALUE_DELIMITERS.contains(byte));
-    if !header || end == start {
-        return (start, end);
+    if header {
+        return (
+            start,
+            end_of(bytes, start, |byte| matches!(byte, b'\r' | b'\n')),
+        );
     }
     (
         start,
-        end_of(bytes, end, |byte| matches!(byte, b'\r' | b'\n')),
+        end_of(bytes, start, |byte| VALUE_DELIMITERS.contains(byte)),
     )
+}
+
+fn quoted_literals(text: &str) -> impl Iterator<Item = &str> {
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let open = from + bytes[from..].iter().position(|byte| *byte == b'"')?;
+        from = quoted_end(bytes, open);
+        let close = if from > open + 1 && bytes[from - 1] == b'"' {
+            from - 1
+        } else {
+            from
+        };
+        Some(&text[open + 1..close])
+    })
 }
 
 fn end_of(bytes: &[u8], start: usize, stop: impl Fn(&u8) -> bool) -> usize {
