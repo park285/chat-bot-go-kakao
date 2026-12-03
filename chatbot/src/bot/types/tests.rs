@@ -5,8 +5,8 @@ use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time};
 use tokio::time::Instant;
 
 use super::{
-    ExecutionLane, ExecutionPartition, IncomingMentionTarget, IncomingMessage, KST, LockScope,
-    MessageContext, ReplyMetric, ReplyObserver, ReplyPolicy, date_only, kst_date,
+    ExecutionLane, ExecutionPartition, IncomingMentionTarget, IncomingMessage, JobOutcome, KST,
+    LockScope, MessageContext, ReplyMetric, ReplyObserver, ReplyPolicy, date_only, kst_date,
     normalize_string_set, request_timeout_remaining, resolve_stored_model,
 };
 
@@ -225,4 +225,23 @@ fn reply_policy_observes_only_configured_outcomes() {
     policy.observe(true, &recorder);
     policy.observe(false, &recorder);
     assert_eq!(recorder.0.into_inner(), [ReplyMetric::UsageReply]);
+}
+
+#[test]
+fn every_pool_outcome_settles_the_inbox_under_the_same_stored_detail() {
+    let outcomes = [
+        JobOutcome::Success,
+        JobOutcome::Rejected,
+        JobOutcome::Stale,
+        JobOutcome::Panic,
+        JobOutcome::Shutdown,
+        JobOutcome::Timeout,
+        JobOutcome::Canceled,
+    ];
+    for outcome in outcomes {
+        assert_eq!(
+            crate::inbox::Outcome::from(outcome).as_str(),
+            outcome.as_str()
+        );
+    }
 }

@@ -4,10 +4,11 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use super::{ExecutionLane, MessageContext};
+use crate::inbox::{Outcome, Processing};
 
 pub type JobFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 pub type JobRun = Box<dyn FnOnce(MessageContext) -> JobFuture<()> + Send>;
-pub type JobSettle = Box<dyn FnOnce(MessageContext, JobOutcome) -> JobFuture<JobOutcome> + Send>;
+pub type JobSettle = Box<dyn FnOnce(MessageContext, JobOutcome) -> JobFuture<Outcome> + Send>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum JobOutcome {
@@ -30,6 +31,20 @@ impl JobOutcome {
             Self::Shutdown => "shutdown",
             Self::Timeout => "timeout",
             Self::Canceled => "canceled",
+        }
+    }
+}
+
+impl From<JobOutcome> for Outcome {
+    fn from(outcome: JobOutcome) -> Self {
+        match outcome {
+            JobOutcome::Success => Self::Success,
+            JobOutcome::Rejected => Self::Rejected,
+            JobOutcome::Stale => Self::Stale,
+            JobOutcome::Panic => Self::Panic,
+            JobOutcome::Shutdown => Self::Shutdown,
+            JobOutcome::Timeout => Self::Timeout,
+            JobOutcome::Canceled => Self::Canceled,
         }
     }
 }
@@ -81,5 +96,5 @@ pub trait JobRuntime: Sync {
         lane: ExecutionLane,
     ) -> impl Future<Output = Option<PaidWork>> + Send;
 
-    fn enqueue(&self, meta: &MessageContext, job: ChildJob) -> bool;
+    fn enqueue(&self, processing: &Processing, meta: &MessageContext, job: ChildJob) -> bool;
 }
