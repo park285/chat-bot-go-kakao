@@ -1,5 +1,6 @@
 mod aggregate;
 mod automaton;
+mod blocking;
 mod cache;
 mod decoded;
 mod digest;
@@ -20,6 +21,7 @@ mod types;
 #[cfg(test)]
 mod tests;
 
+pub use blocking::BlockingGuard;
 pub use guard::{
     Config, DEFAULT_CACHE_MAX_SIZE, DEFAULT_CACHE_TTL, DEFAULT_MAX_INPUT_BYTES, Guard, OnEvaluation,
 };
