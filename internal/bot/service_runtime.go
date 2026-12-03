@@ -201,7 +201,8 @@ func skipsThreadReplyPreference(kind parse.CommandKind) bool {
 	return kind == parse.CommandAskUsage ||
 		kind == parse.CommandAskUsageText ||
 		kind == parse.CommandThreadRepliesOn ||
-		kind == parse.CommandThreadRepliesOff
+		kind == parse.CommandThreadRepliesOff ||
+		kind == parse.CommandEmoticon
 }
 
 func shouldLoadPersonaPreference(parsed parse.ParsedCommand) bool {

@@ -30,6 +30,7 @@ func (s *Service) handleEmoticonCommand(ctx context.Context, meta *types.Message
 		return
 	}
 
+	replyMeta := emoticonRootReplyContext(meta)
 	pack := emoticon.PackPackcon
 
 	var query, subArg string
@@ -44,13 +45,13 @@ func (s *Service) handleEmoticonCommand(ctx context.Context, meta *types.Message
 	}
 
 	if emoticon.IsReservedToken(query) {
-		s.replyEmoticonCatalog(ctx, meta, pack)
+		s.replyEmoticonCatalog(ctx, replyMeta, pack)
 
 		return
 	}
 
 	if subArg != "" && emoticon.IsReservedToken(subArg) {
-		s.replyEmoticonCategoryKeys(ctx, meta, pack, query)
+		s.replyEmoticonCategoryKeys(ctx, replyMeta, pack, query)
 
 		return
 	}
@@ -61,7 +62,19 @@ func (s *Service) handleEmoticonCommand(ctx context.Context, meta *types.Message
 		lookup = query + " " + subArg
 	}
 
-	s.replyEmoticonImage(ctx, meta, pack, lookup)
+	s.replyEmoticonImage(ctx, replyMeta, pack, lookup)
+}
+
+func emoticonRootReplyContext(meta *types.MessageContext) *types.MessageContext {
+	root := *meta
+
+	root.ThreadID = ""
+	root.ThreadScope = 0
+	root.ThreadFromChatLogGraft = false
+	root.ThreadRepliesEnabled = false
+	root.ThreadRepliesKnown = true
+
+	return &root
 }
 
 func (s *Service) replyEmoticonImage(ctx context.Context, meta *types.MessageContext, pack, query string) {

@@ -263,3 +263,70 @@ func TestEmoticonWarmupCloseContextJoinsCleanly(t *testing.T) {
 		t.Fatal("expected emoticon warmup goroutine to finish before CloseContext returns")
 	}
 }
+
+func TestEmoticonCommandAlwaysRepliesToRoot(t *testing.T) {
+	t.Parallel()
+
+	baseDir := t.TempDir()
+	writeTestEmoticonPack(t, baseDir)
+
+	replier := &stubEmoticonReplier{}
+	imgReplier := &stubEmoticonImageReplier{}
+	svc := newTestEmoticonService(baseDir, replier, imgReplier)
+
+	graftedMeta := &types.MessageContext{
+		CanonicalMessageID:   "msg:grafted",
+		ChatLogID:            "1234567890",
+		RoomID:               testEmoticonRoomID,
+		UserID:               testEmoticonUser1,
+		ThreadRepliesEnabled: true,
+		ThreadRepliesKnown:   true,
+	}
+	normalizeMessageThreadContext(graftedMeta)
+	require.Equal(t, "1234567890", graftedMeta.ThreadID)
+	require.True(t, graftedMeta.ThreadFromChatLogGraft)
+
+	require.True(t, svc.commands.dispatch(t.Context(), graftedMeta, parse.ParseCommand("!팩콘 죽어")))
+	require.Len(t, imgReplier.images, 1)
+	require.Empty(t, imgReplier.images[0].ThreadID)
+	require.Equal(t, "1234567890", graftedMeta.ThreadID)
+	require.Equal(t, 2, graftedMeta.ThreadScope)
+	require.True(t, graftedMeta.ThreadFromChatLogGraft)
+	require.True(t, graftedMeta.ThreadRepliesEnabled)
+	require.True(t, graftedMeta.ThreadRepliesKnown)
+
+	threadedMeta := &types.MessageContext{
+		CanonicalMessageID:   "msg:threaded",
+		RoomID:               testEmoticonRoomID,
+		UserID:               testEmoticonUser1,
+		ThreadID:             "9876543210",
+		ThreadScope:          2,
+		ThreadRepliesEnabled: true,
+		ThreadRepliesKnown:   true,
+	}
+
+	require.True(t, svc.commands.dispatch(t.Context(), threadedMeta, parse.ParseCommand("!팩콘 욕")))
+	require.Len(t, imgReplier.images, 2)
+	require.Empty(t, imgReplier.images[1].ThreadID)
+
+	require.True(t, svc.commands.dispatch(t.Context(), threadedMeta, parse.ParseCommand("!팩콘")))
+	require.True(t, svc.commands.dispatch(t.Context(), threadedMeta, parse.ParseCommand("!팩콘 목록")))
+	require.True(t, svc.commands.dispatch(t.Context(), threadedMeta, parse.ParseCommand("!팩콘 욕 목록")))
+	require.True(t, svc.commands.dispatch(t.Context(), threadedMeta, parse.ParseCommand("!팩콘 없는키")))
+
+	failSvc := newTestEmoticonService(baseDir, replier, &stubEmoticonImageReplier{err: errors.New("iris send failed")})
+	require.True(t, failSvc.commands.dispatch(t.Context(), threadedMeta, parse.ParseCommand("!팩콘 죽어")))
+
+	require.Len(t, replier.replies, 5)
+
+	for index, reply := range replier.replies {
+		require.Emptyf(t, reply.ThreadID, "reply[%d] must target room root", index)
+	}
+
+	require.Equal(t, "9876543210", threadedMeta.ThreadID)
+	require.Equal(t, 2, threadedMeta.ThreadScope)
+	require.False(t, threadedMeta.ThreadFromChatLogGraft)
+	require.True(t, threadedMeta.ThreadRepliesEnabled)
+	require.True(t, threadedMeta.ThreadRepliesKnown)
+	require.False(t, shouldLoadThreadReplyPreference(parse.ParseCommand("!팩콘 죽어")))
+}
