@@ -5,6 +5,7 @@ import (
 	"maps"
 
 	"github.com/kapu/chat-bot-go-kakao/internal/bot"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/emoticon"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/usage"
 	"github.com/kapu/chat-bot-go-kakao/internal/config"
 	"github.com/kapu/chat-bot-go-kakao/internal/platform/plaintext"
@@ -63,6 +64,7 @@ func buildBotOptions(
 		MentionInboxDisabledRoomIDs:   append([]string(nil), in.Cfg.MentionInboxDisabledRoomIDs...),
 		MentionInboxDisabledUserIDs:   append([]string(nil), in.Cfg.MentionInboxDisabledUserIDs...),
 		Hangang:                       deps.Boundary.HangangReporter,
+		Emoticons:                     emoticon.NewStore(in.Cfg.EmoticonDir),
 		StockCards:                    deps.Boundary.StockCards,
 		Admin:                         deps.Admin,
 		StreamOptions:                 buildBotStreamOptions(in.Cfg),

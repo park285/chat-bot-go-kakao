@@ -40,7 +40,14 @@ const (
 	CommandSessionUnpin     CommandKind = "session_unpin"
 	CommandPersonaStatus    CommandKind = "persona_status"
 	CommandPersonaSet       CommandKind = "persona_set"
+	CommandEmoticon         CommandKind = "emoticon"
 )
+
+type EmoticonCommand struct {
+	Pack   string
+	Query  string
+	SubArg string
+}
 
 type AdminAction string
 
@@ -57,6 +64,7 @@ type ParsedCommand struct {
 	Kind     CommandKind
 	Prompt   string
 	Admin    *AdminCommand
+	Emoticon *EmoticonCommand
 }
 
 const (

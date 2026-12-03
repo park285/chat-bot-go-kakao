@@ -136,6 +136,9 @@ var commandHandlers = map[parse.CommandKind]commandHandler{
 	parse.CommandHangang: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.service.handleHangangCommand(ctx, meta, parsed)
 	},
+	parse.CommandEmoticon: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
+		r.service.handleEmoticonCommand(ctx, meta, parsed)
+	},
 	parse.CommandStock: func(r *commandRouter, ctx context.Context, meta *types.MessageContext, parsed parse.ParsedCommand) {
 		r.service.handleStockCommand(ctx, meta, parsed)
 	},

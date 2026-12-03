@@ -343,6 +343,7 @@ func applyBotSessionAndMessageEnvConfig(cfg *Config) error {
 	cfg.MessagesPath = envutil.String("MESSAGES_PATH", "configs/messages.ko.yml")
 	cfg.HangangCommentsPath = envutil.String("HANGANG_COMMENTS_PATH", "configs/hangang_comments.ko.yml")
 	cfg.HangangAPIURL = envutil.String("HANGANG_API_URL", "https://api.hangang.life/")
+	cfg.EmoticonDir = strings.TrimSpace(envutil.String("EMOTICON_DIR", ""))
 
 	return errors.Join(
 		loadEnvInto(envutil.DurationE, "SESSION_TTL", 24*time.Hour, &cfg.Session.TTL),

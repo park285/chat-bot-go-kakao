@@ -5,15 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
+	"github.com/park285/shared-go/v2/pkg/panicguard"
 	"github.com/park285/shared-go/v2/pkg/reflectutil"
 
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/emoticon"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/memberidentity"
 	mentiondelivery "github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox/delivery"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/question"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/types"
 	"github.com/kapu/chat-bot-go-kakao/internal/messageprovider"
+	"github.com/kapu/chat-bot-go-kakao/internal/platform/goroutinelog"
 	"github.com/kapu/chat-bot-go-kakao/internal/prompt"
 )
 
@@ -28,9 +32,11 @@ type Service struct {
 	servicePromptDeps
 	serviceSafetyDeps
 
-	questionStatus question.State
-	questionPruner *question.Pruner
-	userLock       userLockDeps
+	questionStatus     question.State
+	questionPruner     *question.Pruner
+	emoticonWarmCancel context.CancelFunc
+	emoticonWarmDone   chan struct{}
+	userLock           userLockDeps
 
 	mentionInboxDelivery *mentiondelivery.Controller
 	escalationCtl        escalationController
@@ -172,6 +178,11 @@ func buildService(
 	service.controllers = buildCommandControllers(service)
 	service.commands = newCommandRouter(service)
 	service.questionPruner = service.questionStatus.StartPruner(core.logger, core.metrics, question.PruneInterval)
+
+	if opts != nil && opts.Emoticons != nil {
+		service.startEmoticonWarmup()
+	}
+
 	service.userLock = userLockDeps{
 		locker:    safetyDeps.userLocker,
 		logger:    core.logger,
@@ -181,4 +192,69 @@ func buildService(
 	}
 
 	return service
+}
+
+const emoticonWarmupTimeout = 30 * time.Second
+
+func (s *Service) startEmoticonWarmup() {
+	warmCtx, cancel := context.WithTimeout(context.Background(), emoticonWarmupTimeout)
+	done := make(chan struct{})
+
+	s.emoticonWarmCancel = cancel
+	s.emoticonWarmDone = done
+
+	go panicguard.Run(s.logger, goroutinelog.Contract, "emoticon_warmup", func() {
+		defer close(done)
+		defer cancel()
+
+		warmed, err := s.emoticons.WarmPack(warmCtx, emoticon.PackPackcon)
+		if err != nil {
+			if !errors.Is(warmCtx.Err(), context.Canceled) && s.logger != nil {
+				s.logger.Warn("emoticon_warmup_failed",
+					slog.String("pack", emoticon.PackPackcon),
+					slog.Int("warmed", warmed),
+					slog.Any("error", err),
+				)
+			}
+
+			return
+		}
+
+		if s.logger == nil {
+			return
+		}
+
+		if warmed == 0 {
+			s.logger.Info("emoticon_warmup_empty",
+				slog.String("pack", emoticon.PackPackcon),
+			)
+
+			return
+		}
+
+		entries, totalBytes := s.emoticons.CacheStats()
+		s.logger.Info("emoticon_warmup_completed",
+			slog.String("pack", emoticon.PackPackcon),
+			slog.Int("warmed", warmed),
+			slog.Int("cache_entries", entries),
+			slog.Int64("cache_bytes", totalBytes),
+		)
+	})
+}
+
+func (s *Service) stopEmoticonWarmup(ctx context.Context) error {
+	if s.emoticonWarmCancel != nil {
+		s.emoticonWarmCancel()
+	}
+
+	if s.emoticonWarmDone == nil {
+		return nil
+	}
+
+	select {
+	case <-s.emoticonWarmDone:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("stop emoticon warmup: %w", ctx.Err())
+	}
 }

@@ -106,6 +106,10 @@ func ParseCommand(raw string) ParsedCommand {
 		return ParsedCommand{Accepted: true, Kind: CommandHangang}
 	}
 
+	if parsed, ok := parseEmoticonCommand(raw); ok {
+		return parsed
+	}
+
 	if rest, ok := parseCommandRest(raw, "!주식"); ok {
 		query := strings.TrimSpace(rest)
 		if query == "" {
