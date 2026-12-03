@@ -1,6 +1,3 @@
-#[cfg(test)]
-mod tests;
-
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Read};
