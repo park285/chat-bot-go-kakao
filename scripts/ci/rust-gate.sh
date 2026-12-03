@@ -23,5 +23,10 @@ echo "[rust] cargo fmt --check"
 cargo fmt --all -- --check
 echo "[rust] clippy gate"
 python3 -I scripts/ci/cargo-clippy-gate.py .
+source scripts/ci/lib/ephemeral-valkey.sh
+trap ephemeral_valkey_trap_exit EXIT
+trap ephemeral_valkey_trap_int INT
+trap ephemeral_valkey_trap_term TERM
+start_ephemeral_valkey "${VALKEY_TEST_IMAGE:-}" "chatbotgo-rusttest" "${VALKEY_TEST_READY_TIMEOUT:-60}"
 echo "[rust] cargo test"
 cargo test --workspace --locked

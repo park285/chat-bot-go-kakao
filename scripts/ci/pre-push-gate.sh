@@ -10,7 +10,6 @@ unset CDPATH
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-DEFAULT_VALKEY_TEST_IMAGE="docker.io/valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742"
 cd "${ROOT_DIR}"
 export GOWORK=off
 source scripts/lib/go-tooling.sh
