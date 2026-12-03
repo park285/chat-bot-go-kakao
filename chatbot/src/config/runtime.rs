@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -6,7 +9,7 @@ use iris_client::TransportKind;
 use super::reader::Reader;
 use super::workers::Draw;
 use super::{Secret, at_least_one, failed, non_zero};
-use crate::platform::gourl::Url;
+use crate::platform::weburl;
 
 pub const DEFAULT_IMAGE_GENERATION_MODEL: &str = super::DEFAULT_CHAT_MODEL;
 pub const DEFAULT_IMAGE_EDIT_MODEL: &str = "gpt-image-2";
@@ -339,7 +342,7 @@ impl AnthropicSearch {
                 "WEB_SEARCH_ANTHROPIC_BASE_URL is required when WEB_SEARCH_MODE=anthropic_messages",
             ),
             (
-                self.base_url.is_empty() || valid_http_url(&self.base_url),
+                self.base_url.is_empty() || weburl::http_endpoint(&self.base_url).is_ok(),
                 "WEB_SEARCH_ANTHROPIC_BASE_URL must be a valid http(s) URL",
             ),
             (
@@ -361,15 +364,6 @@ impl AnthropicSearch {
         )]));
         problems
     }
-}
-
-fn valid_http_url(raw: &str) -> bool {
-    Url::parse_request_uri(raw).is_ok_and(|url| {
-        matches!(url.scheme(), "http" | "https")
-            && !url.hostname().is_empty()
-            && (url.port().is_empty()
-                || std::str::from_utf8(url.port()).is_ok_and(|port| port.parse::<u16>().is_ok()))
-    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

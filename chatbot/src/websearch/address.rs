@@ -1,6 +1,4 @@
-use std::net::{Ipv4Addr, Ipv6Addr};
-
-use crate::platform::gourl::IpAddress;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 const UNSAFE_V4: [(u32, u32); 15] = [
     (0x0000_0000, 8),
@@ -36,11 +34,10 @@ const LINK_LOCAL_V4: (u32, u32) = (0xa9fe_0000, 16);
 const MULTICAST_V6: (u128, u32) = (0xff00 << 112, 8);
 const LINK_LOCAL_V6: (u128, u32) = (0xfe80 << 112, 10);
 
-pub(super) fn is_unsafe_source(address: IpAddress) -> bool {
+pub(super) fn is_unsafe_source(address: IpAddr) -> bool {
     match address {
-        IpAddress::V6 { zoned: true, .. } => true,
-        IpAddress::V4(address) => unsafe_v4(address),
-        IpAddress::V6 { address, .. } => address
+        IpAddr::V4(address) => unsafe_v4(address),
+        IpAddr::V6(address) => address
             .to_ipv4_mapped()
             .map_or_else(|| unsafe_v6(address), unsafe_v4),
     }

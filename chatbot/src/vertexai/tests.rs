@@ -1,5 +1,6 @@
 mod auth;
 mod complete;
+mod endpoint;
 mod golden;
 mod seam;
 

@@ -1,0 +1,244 @@
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+
+use url::{Host, ParseError, Url};
+
+const AUTHORITY_END: [char; 4] = ['/', '\\', '?', '#'];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rejection {
+    Repairable,
+    InvalidEscape,
+    EncodedHost,
+    RewrittenHost,
+    Parse(ParseError),
+}
+
+impl fmt::Display for Rejection {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Repairable => formatter.write_str(
+                "URL contains whitespace, control characters or backslashes that parsing would rewrite",
+            ),
+            Self::InvalidEscape => formatter.write_str("invalid URL escape"),
+            Self::EncodedHost => formatter.write_str("URL host must not be percent-encoded"),
+            Self::RewrittenHost => formatter.write_str("URL host must be written as the parser reads it"),
+            Self::Parse(source) => source.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for Rejection {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Parse(source) => Some(source),
+            Self::Repairable | Self::InvalidEscape | Self::EncodedHost | Self::RewrittenHost => {
+                None
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndpointError {
+    Rejected(Rejection),
+    NotHttp,
+    Credentials,
+    QueryOrFragment,
+}
+
+impl fmt::Display for EndpointError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rejected(source) => source.fmt(formatter),
+            Self::NotHttp => formatter.write_str("URL must be an absolute http(s) URL with a host"),
+            Self::Credentials => formatter.write_str("URL must not carry credentials"),
+            Self::QueryOrFragment => formatter.write_str("URL must not carry a query or fragment"),
+        }
+    }
+}
+
+impl std::error::Error for EndpointError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Rejected(source) => Some(source),
+            Self::NotHttp | Self::Credentials | Self::QueryOrFragment => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Authority<'a> {
+    pub userinfo: Option<&'a str>,
+    pub host: &'a str,
+    pub port: Option<&'a str>,
+}
+
+impl<'a> Authority<'a> {
+    pub fn of(raw: &'a str) -> Option<Self> {
+        let rest = raw[scheme(raw)?.len() + 1..]
+            .strip_prefix("//")
+            .filter(|rest| !rest.starts_with(['/', '\\']))?;
+        let authority = rest.split(AUTHORITY_END).next().unwrap_or_default();
+        let (userinfo, host_port) = match authority.rsplit_once('@') {
+            Some((userinfo, host_port)) => (Some(userinfo), host_port),
+            None => (None, authority),
+        };
+        let (host, port) = split_port(host_port);
+        Some(Self {
+            userinfo,
+            host,
+            port,
+        })
+    }
+
+    pub fn has_port(&self) -> bool {
+        self.port.is_some_and(|port| !port.is_empty())
+    }
+
+    pub fn port_is_numeric(&self) -> bool {
+        self.port
+            .and_then(|port| port.rsplit(':').next())
+            .is_none_or(|last| last.bytes().all(|byte| byte.is_ascii_digit()))
+    }
+}
+
+pub fn scheme(raw: &str) -> Option<&str> {
+    let (scheme, _) = raw.split_once(':')?;
+    let valid = scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+        && scheme
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'));
+    valid.then_some(scheme)
+}
+
+pub fn relative_with_colon(raw: &str) -> bool {
+    raw.split(['/', '?', '#'])
+        .next()
+        .is_some_and(|segment| segment.contains(':'))
+}
+
+fn split_port(host_port: &str) -> (&str, Option<&str>) {
+    if let Some(bracketed) = host_port.strip_prefix('[') {
+        return bracketed
+            .split_once(']')
+            .map_or((bracketed, None), |(host, rest)| {
+                (host, rest.strip_prefix(':'))
+            });
+    }
+    host_port
+        .split_once(':')
+        .map_or((host_port, None), |(host, port)| (host, Some(port)))
+}
+
+pub fn repairable(raw: &str) -> bool {
+    raw.starts_with(' ')
+        || raw.ends_with(' ')
+        || raw.contains(|character: char| character.is_ascii_control() || character == '\\')
+}
+
+pub fn escapes_valid(text: &str) -> bool {
+    text.split('%').skip(1).all(|escaped| {
+        escaped
+            .as_bytes()
+            .get(..2)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+    })
+}
+
+fn host_as_typed(url: &Url, typed: &str) -> bool {
+    match url.host() {
+        Some(Host::Domain(domain)) => {
+            domain.eq_ignore_ascii_case(typed)
+                && domain
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'))
+        }
+        Some(Host::Ipv4(address)) => address.to_string() == typed,
+        Some(Host::Ipv6(_)) => true,
+        None => false,
+    }
+}
+
+pub fn components_decodable(url: &Url) -> bool {
+    escapes_valid(url.username())
+        && url.password().is_none_or(escapes_valid)
+        && escapes_valid(url.path())
+        && url.fragment().is_none_or(escapes_valid)
+}
+
+pub fn decoded_host(typed: &str) -> Option<String> {
+    let ascii_escape = typed.split('%').skip(1).any(|escaped| {
+        escaped
+            .get(..2)
+            .is_some_and(|digits| digits != "25" && digits < "80")
+    });
+    if ascii_escape {
+        return None;
+    }
+    String::from_utf8(percent_decode(typed)?).ok()
+}
+
+pub fn percent_decode(text: &str) -> Option<Vec<u8>> {
+    let mut decoded = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        rest = tail;
+        if byte != b'%' {
+            decoded.push(byte);
+            continue;
+        }
+        let (&[high, low], tail) = tail.split_first_chunk::<2>()?;
+        decoded.push(hex_value(high)? << 4 | hex_value(low)?);
+        rest = tail;
+    }
+    Some(decoded)
+}
+
+const fn hex_value(digit: u8) -> Option<u8> {
+    match digit {
+        b'0'..=b'9' => Some(digit - b'0'),
+        b'a'..=b'f' => Some(digit - b'a' + 10),
+        b'A'..=b'F' => Some(digit - b'A' + 10),
+        _ => None,
+    }
+}
+
+pub fn parse_strict(raw: &str) -> Result<Url, Rejection> {
+    if repairable(raw) || raw.contains(' ') {
+        return Err(Rejection::Repairable);
+    }
+    if !escapes_valid(raw) {
+        return Err(Rejection::InvalidEscape);
+    }
+    let url = Url::parse(raw).map_err(Rejection::Parse)?;
+    if Authority::of(raw).is_some_and(|authority| authority.host.contains('%')) {
+        return Err(Rejection::EncodedHost);
+    }
+    Ok(url)
+}
+
+pub fn http_endpoint(raw: &str) -> Result<Url, EndpointError> {
+    let url = match parse_strict(raw) {
+        Ok(url) => url,
+        Err(Rejection::Parse(ParseError::RelativeUrlWithoutBase)) => {
+            return Err(EndpointError::NotHttp);
+        }
+        Err(rejection) => return Err(EndpointError::Rejected(rejection)),
+    };
+    let authority = Authority::of(raw)
+        .filter(|authority| !authority.host.is_empty() && matches!(url.scheme(), "http" | "https"))
+        .ok_or(EndpointError::NotHttp)?;
+    if !host_as_typed(&url, authority.host) {
+        return Err(EndpointError::Rejected(Rejection::RewrittenHost));
+    }
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err(EndpointError::QueryOrFragment);
+    }
+    if authority.userinfo.is_some() {
+        return Err(EndpointError::Credentials);
+    }
+    Ok(url)
+}

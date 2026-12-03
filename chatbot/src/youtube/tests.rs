@@ -137,3 +137,51 @@ fn parse_failures_are_invalid_only_for_recognised_authorities() {
         assert_eq!(canonical_url(url), Err(want), "{url}");
     }
 }
+
+#[test]
+fn hosts_resolve_as_the_client_reads_them() {
+    for input in [
+        "https://you%74u.be/J-uSa6gguww",
+        "https://ｙｏｕｔｕ.ｂｅ/J-uSa6gguww",
+        "https://youtu.be/J-uSa6gguw%77",
+        "https://www.youtube.com/%77atch?v=J-uSa6gguww",
+        "https://www.youtube.com/watch?v=J%2DuSa6gguww",
+        "https://youtube-nocookie.com/embed/J-uSa6gguww#t=1\u{1}",
+        "https://youtu.be/J-uSa6gguww#frag ",
+        "https://www.youtube.com/watch%2F?v=J-uSa6gguww",
+        "https://youtube.com/watch?v=%zz&v=J-uSa6gguww",
+        "https://youtube.com/watch?v=J-uSa6gguww;x&v=J-uSa6gguww",
+    ] {
+        assert_eq!(canonical_url(input).as_deref(), Ok(CANONICAL), "{input:?}");
+    }
+}
+
+#[test]
+fn disguised_or_repaired_links_are_not_canonicalized() {
+    for (input, want) in [
+        (
+            "https://youtube.com\\@evil.example/watch?v=J-uSa6gguww",
+            Error::NotVideo,
+        ),
+        (
+            "https://evil.example\\@youtube.com/watch?v=J-uSa6gguww",
+            Error::InvalidVideoUrl,
+        ),
+        ("https://youtu.be/J-uSa6gguww\t", Error::InvalidVideoUrl),
+        (" https://youtu.be/J-uSa6gguww", Error::InvalidVideoUrl),
+        (
+            "//[::1]/a://youtube.com/watch?v=J-uSa6gguww",
+            Error::NotVideo,
+        ),
+        ("//youtube.com/watch?v=J-uSa6gguww", Error::InvalidVideoUrl),
+        ("https://youtu.be/%zz", Error::InvalidVideoUrl),
+        (
+            "https://viewer@ｙｏｕｔｕ.ｂｅ/J-uSa6gguww",
+            Error::InvalidVideoUrl,
+        ),
+        ("ftp://youtu.be/J-uSa6gguww", Error::InvalidVideoUrl),
+        ("https://youtu.be:443/J-uSa6gguww", Error::InvalidVideoUrl),
+    ] {
+        assert_eq!(canonical_url(input), Err(want), "{input:?}");
+    }
+}

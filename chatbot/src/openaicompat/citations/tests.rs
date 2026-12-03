@@ -1,4 +1,4 @@
-use super::{extract, strip_tracking_params};
+use super::{extract, strip_tracking_param, strip_tracking_params};
 use crate::openaicompat::wire::OutputItem;
 use crate::websearch::{MAX_SOURCE_TITLE_BYTES, MAX_SOURCE_URL_BYTES, MAX_SOURCES};
 
@@ -155,5 +155,53 @@ fn tracking_strip_preserves_other_url_state() {
         ),
     ] {
         assert_eq!(strip_tracking_params(text), expected);
+    }
+}
+
+#[test]
+fn tracking_gate_follows_go_parse_rules() {
+    for (raw, expected) in [
+        (
+            "https://x.example/a?utm_source=openai#frag ",
+            "https://x.example/a#frag ",
+        ),
+        (
+            "https://x.example/a?utm_source=openai#t\u{1}",
+            "https://x.example/a#t\u{1}",
+        ),
+        (
+            "https://x.example/a?k=%zz&utm_source=OpenAI%20",
+            "https://x.example/a?k=%zz",
+        ),
+        (
+            "https://x.example/a?utm_source=%6Fpenai",
+            "https://x.example/a",
+        ),
+        (
+            "https://x.example/a%zz?utm_source=openai",
+            "https://x.example/a%zz?utm_source=openai",
+        ),
+        (
+            "https://x.example/a?utm_source=openai#%zz",
+            "https://x.example/a?utm_source=openai#%zz",
+        ),
+        (
+            " https://x.example/a?utm_source=openai",
+            " https://x.example/a?utm_source=openai",
+        ),
+        (
+            "https://x.example/a\t?utm_source=openai",
+            "https://x.example/a\t?utm_source=openai",
+        ),
+        (
+            "https://x.example:99999/a?utm_source=openai",
+            "https://x.example:99999/a?utm_source=openai",
+        ),
+        (
+            "https:/x.example/a?utm_source=openai",
+            "https:/x.example/a?utm_source=openai",
+        ),
+    ] {
+        assert_eq!(strip_tracking_param(raw), expected, "{raw:?}");
     }
 }

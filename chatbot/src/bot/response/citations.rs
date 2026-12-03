@@ -1,11 +1,15 @@
+#[cfg(test)]
+mod tests;
+
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
+use url::Url;
 
 use super::Source;
 use crate::platform::gotext;
-use crate::platform::gourl::Url;
+use crate::platform::weburl::{self, Authority};
 
 const MAX_SOURCE_LABEL_CHARS: usize = 40;
 const LABEL_TRIM: &str = " -\u{2013}\u{2014}\u{b7}:()";
@@ -133,13 +137,45 @@ fn first_host(primary: &str, secondary: &str) -> String {
 }
 
 fn source_hostname(raw: &str) -> String {
-    let Ok(parsed) = Url::parse(raw.trim()) else {
+    let trimmed = raw.trim();
+    if !displayable(trimmed) {
+        return String::new();
+    }
+    let typed = Authority::of(trimmed).map_or("", |authority| authority.host);
+    let Some(shown) = displayed_host(typed) else {
         return String::new();
     };
-    let host = gotext::lower(&gotext::lossy_string(parsed.hostname()));
+    let host = gotext::lower(&shown);
     let host = host.trim();
     let host = host.strip_suffix('.').unwrap_or(host);
     host.strip_prefix("www.").unwrap_or(host).to_owned()
+}
+
+fn displayable(trimmed: &str) -> bool {
+    let reference = trimmed
+        .split_once('#')
+        .map_or(trimmed, |(reference, _)| reference);
+    let authority = trimmed
+        .split_once("//")
+        .and_then(|(_, rest)| rest.split(['/', '?', '#']).next())
+        .unwrap_or_default();
+    !reference.contains(|character: char| character.is_ascii_control())
+        && !authority.contains(['\\', ' '])
+        && Url::parse(trimmed).is_ok_and(|url| weburl::components_decodable(&url))
+}
+
+fn displayed_host(typed: &str) -> Option<String> {
+    if typed.chars().all(label_host_char) {
+        weburl::decoded_host(typed)
+    } else {
+        None
+    }
+}
+
+fn label_host_char(character: char) -> bool {
+    !character.is_ascii()
+        || character.is_ascii_alphanumeric()
+        || "-._~!$&'()*+,;=:[]<>\"%".contains(character)
 }
 
 pub(super) fn markdown_link_text(value: &str) -> String {

@@ -1,3 +1,5 @@
+mod href;
+
 use std::cell::RefCell;
 
 use html5ever::tendril::TendrilSink;
@@ -5,10 +7,10 @@ use html5ever::tokenizer::TokenizerOpts;
 use html5ever::{Attribute, ParseOpts, QualName, local_name, ns, parse_fragment};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 
+use self::href::safe_url;
 use super::text::escape_html;
 use super::{Error, MAX_STORED_BYTES};
 use crate::platform::gotext;
-use crate::platform::gourl::Url;
 
 const PREFIX: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https: 'unsafe-inline'; style-src https: 'unsafe-inline'; img-src https:; font-src https:; media-src https:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><style>body{max-width:960px;margin:40px auto;padding:0 20px;color:#1f2937;font:16px/1.65 system-ui,sans-serif}pre,code{font-family:ui-monospace,monospace}pre{overflow:auto;padding:16px;background:#f3f4f6;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d1d5db;padding:8px;text-align:left}blockquote{margin-left:0;padding-left:16px;border-left:4px solid #d1d5db}a{color:#1d4ed8}</style></head><body>"#;
 const SUFFIX: &str = "</body></html>";
@@ -211,23 +213,6 @@ fn enforce_safe_anchor_rel(raw: &str) -> String {
         }
     }
     tokens.join(" ")
-}
-
-fn safe_url(raw: &str, attribute: &str) -> Option<String> {
-    let raw = raw.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    if attribute == "href" && raw.len() > 1 && raw.starts_with('#') {
-        return Some(raw.to_owned());
-    }
-    let parsed = Url::parse(raw).ok()?;
-    let allowed = match parsed.scheme() {
-        "https" => !parsed.host().is_empty(),
-        "mailto" => attribute == "href",
-        _ => false,
-    };
-    allowed.then(|| parsed.to_string())
 }
 
 fn write_attribute(output: &mut String, key: &str, value: &str) {

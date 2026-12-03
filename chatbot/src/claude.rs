@@ -14,6 +14,7 @@ use reqwest::Response;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use serde_json::Value;
 use tokio::time::Instant;
+use url::Url;
 
 use crate::ai::DeadlineExceeded;
 use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
@@ -27,7 +28,7 @@ use crate::ai::{
 };
 use crate::config::Anthropic;
 use crate::platform::analytics::{self, Observation, Provider};
-use crate::platform::gourl::Url;
+use crate::platform::weburl;
 use stream::{Message, StreamFailure};
 
 pub use error::{
@@ -76,8 +77,8 @@ pub struct Client {
     http: reqwest::Client,
     policy: Policy,
     recorder: Option<SharedRecorder>,
-    messages_url: String,
-    count_url: String,
+    messages_url: Url,
+    count_url: Url,
     authorization: HeaderValue,
     workspace_id: Option<HeaderValue>,
     model: String,
@@ -120,13 +121,13 @@ impl Client {
             "" => None,
             id => Some(HeaderValue::from_str(id).map_err(|_| ClientError::InvalidWorkspaceId)?),
         };
-        let base = base_url(settings.base_url)?;
+        let (messages_url, count_url) = endpoints(settings.base_url)?;
         Ok(Self {
             http,
             policy,
             recorder: None,
-            messages_url: format!("{base}/v1/messages"),
-            count_url: format!("{base}/v1/messages/count_tokens"),
+            messages_url,
+            count_url,
             authorization,
             workspace_id,
             model: model.to_owned(),
@@ -282,10 +283,10 @@ impl Client {
         u64::try_from(tokens).map_err(|_| CountError::InvalidCount)
     }
 
-    async fn send(&self, url: &str, body: Bytes) -> Result<Response, ProviderError> {
+    async fn send(&self, url: &Url, body: Bytes) -> Result<Response, ProviderError> {
         let mut builder = self
             .http
-            .post(url)
+            .post(url.clone())
             .header(ACCEPT, "application/json")
             .header("anthropic-version", ANTHROPIC_VERSION)
             .header(AUTHORIZATION, self.authorization.clone())
@@ -318,17 +319,20 @@ impl Progress {
     }
 }
 
-fn base_url(raw: &str) -> Result<String, ClientError> {
+fn endpoints(raw: &str) -> Result<(Url, Url), ClientError> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(DEFAULT_BASE_URL.to_owned());
-    }
-    match Url::parse(trimmed) {
-        Ok(parsed) if matches!(parsed.scheme(), "http" | "https") && !parsed.host().is_empty() => {
-            Ok(trimmed.trim_end_matches('/').to_owned())
-        }
-        _ => Err(ClientError::BaseUrl(trimmed.to_owned())),
-    }
+    let base = match trimmed {
+        "" => DEFAULT_BASE_URL,
+        configured => configured.trim_end_matches('/'),
+    };
+    let endpoint = |path: &str| {
+        weburl::http_endpoint(&format!("{base}{path}"))
+            .map_err(|_| ClientError::BaseUrl(trimmed.to_owned()))
+    };
+    Ok((
+        endpoint("/v1/messages")?,
+        endpoint("/v1/messages/count_tokens")?,
+    ))
 }
 
 fn settle(

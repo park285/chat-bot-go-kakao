@@ -4,17 +4,18 @@ mod tests;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use url::{Url, form_urlencoded};
 
 use super::preset::selected_message;
 use super::wire::OutputItem;
 use crate::ai::Citation;
 use crate::platform::gotext::fold_eq_ascii;
-use crate::platform::gourl::{Encoding, Url, unescape};
+use crate::platform::weburl::{self, Authority};
 use crate::websearch::normalize_sources;
 
 const URL_CITATION: &str = "url_citation";
 const OUTPUT_TEXT: &str = "output_text";
-const TRACKING_KEY: &[u8] = b"utm_source";
+const TRACKING_KEY: &str = "utm_source";
 const TRACKING_VALUE: &str = "openai";
 
 static HTTPS_URL: LazyLock<Regex> =
@@ -69,11 +70,17 @@ pub fn strip_tracking_param(raw: &str) -> String {
 }
 
 fn tracked_query(raw: &str) -> Option<(usize, usize)> {
-    let parsed = Url::parse(raw).ok()?;
-    if parsed.scheme() != "https" || parsed.host().is_empty() {
+    let reference = raw.split_once('#').map_or(raw, |(reference, _)| reference);
+    if reference.starts_with(' ')
+        || reference.contains(|character: char| character.is_ascii_control())
+    {
         return None;
     }
-    let reference = raw.split_once('#').map_or(raw, |(reference, _)| reference);
+    let parsed = Url::parse(raw).ok()?;
+    let has_host = Authority::of(raw).is_some_and(|authority| !authority.host.is_empty());
+    if parsed.scheme() != "https" || !has_host || !weburl::components_decodable(&parsed) {
+        return None;
+    }
     let (_, raw_query) = reference.split_once('?')?;
     if raw_query.is_empty() {
         return None;
@@ -86,14 +93,12 @@ fn tracked_query(raw: &str) -> Option<(usize, usize)> {
 }
 
 fn is_tracking_pair(pair: &str) -> bool {
-    let Some((raw_key, raw_value)) = pair.split_once('=') else {
+    if !pair.contains('=') {
         return false;
-    };
-    let (Ok(key), Ok(value)) = (
-        unescape(raw_key, Encoding::QueryComponent),
-        unescape(raw_value, Encoding::QueryComponent),
-    ) else {
-        return false;
-    };
-    *key == *TRACKING_KEY && fold_eq_ascii(String::from_utf8_lossy(&value).trim(), TRACKING_VALUE)
+    }
+    form_urlencoded::parse(pair.as_bytes())
+        .next()
+        .is_some_and(|(key, value)| {
+            key == TRACKING_KEY && fold_eq_ascii(value.trim(), TRACKING_VALUE)
+        })
 }

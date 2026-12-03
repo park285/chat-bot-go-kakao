@@ -1,4 +1,5 @@
 mod complete;
+mod endpoint;
 mod golden;
 mod schema;
 mod seam;

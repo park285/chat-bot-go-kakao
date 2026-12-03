@@ -47,6 +47,7 @@ tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"]
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
+url = { version = "2.5.9", default-features = false }
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
 workercontract = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }
 yaml_serde = "0.10.7"
