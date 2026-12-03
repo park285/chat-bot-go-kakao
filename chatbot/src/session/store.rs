@@ -33,7 +33,7 @@ pub use error::{CloseError, CompactError, StoreError};
 pub use pre_generation::PreGeneration;
 pub use settings::{CompactionSettings, ConfigError, MemoryOptions};
 
-pub const COMPACTION_WORKER: &str = "compaction";
+pub const COMPACTION_JOB_KIND: &str = "memoryv2_compaction";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Exchange<'a> {
@@ -255,6 +255,11 @@ impl Shared {
     #[cfg(test)]
     pub(in crate::session) fn claimed(&self, sid: &str) -> (bool, bool) {
         self.claims().claimed(sid)
+    }
+
+    #[cfg(test)]
+    pub(in crate::session) fn committing(&self, sid: &str) -> bool {
+        self.claims().committing(sid)
     }
 
     #[cfg(test)]

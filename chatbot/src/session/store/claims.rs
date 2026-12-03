@@ -19,6 +19,8 @@ struct Queued {
 pub(super) struct Claims {
     in_flight: HashSet<String>,
     pending: HashSet<String>,
+    committing: HashSet<String>,
+    orphaned: HashSet<String>,
     queue: VecDeque<Queued>,
     closed: bool,
 }
@@ -89,6 +91,21 @@ impl Claims {
         self.in_flight.remove(sid);
     }
 
+    fn abandon(&mut self, sid: &str) {
+        if self.committing.contains(sid) {
+            self.orphaned.insert(sid.to_owned());
+        } else {
+            self.release(sid);
+        }
+    }
+
+    fn end_commit(&mut self, sid: &str) {
+        self.committing.remove(sid);
+        if self.orphaned.remove(sid) {
+            self.release(sid);
+        }
+    }
+
     pub(super) fn expire(&mut self, now: Instant, max_age: Duration) -> Front {
         let mut stale = 0;
         while let Some(front) = self.queue.front() {
@@ -135,6 +152,11 @@ impl Claims {
     pub(super) fn claimed(&self, sid: &str) -> (bool, bool) {
         (self.in_flight.contains(sid), self.pending.contains(sid))
     }
+
+    #[cfg(test)]
+    pub(super) fn committing(&self, sid: &str) -> bool {
+        self.committing.contains(sid)
+    }
 }
 
 pub(super) struct Claim {
@@ -170,7 +192,28 @@ impl Claim {
 impl Drop for Claim {
     fn drop(&mut self) {
         if self.held {
-            self.shared.claims().release(&self.sid);
+            self.shared.claims().abandon(&self.sid);
         }
+    }
+}
+
+pub(super) struct CommitHold {
+    shared: Arc<Shared>,
+    sid: String,
+}
+
+impl CommitHold {
+    pub(super) fn begin(shared: Arc<Shared>, sid: &str) -> Self {
+        shared.claims().committing.insert(sid.to_owned());
+        Self {
+            shared,
+            sid: sid.to_owned(),
+        }
+    }
+}
+
+impl Drop for CommitHold {
+    fn drop(&mut self) {
+        self.shared.claims().end_commit(&self.sid);
     }
 }

@@ -24,7 +24,7 @@ pub use metadata::{
     prune_turn_applications_before,
 };
 pub use store::{
-    COMPACTION_WORKER, CloseError, CompactError, CompactionSettings, ConfigError, Exchange,
+    COMPACTION_JOB_KIND, CloseError, CompactError, CompactionSettings, ConfigError, Exchange,
     MemoryOptions, PreGeneration, Store, StoreError,
 };
 pub use thread_binding::{

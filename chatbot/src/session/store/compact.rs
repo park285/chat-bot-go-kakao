@@ -7,6 +7,7 @@ use super::super::memoryv2::{
     ContextError, PrefixTargets, TriggerDecision, choose_prefix_to_compact,
 };
 use super::Shared;
+use super::claims::CommitHold;
 use super::error::CompactError;
 use super::stages::{self, Batch, Finished, Omitted};
 use crate::ai::CompletionRequest;
@@ -100,11 +101,27 @@ impl Shared {
             .stage(move |shared| stages::finish(shared, &prepared, &text))
             .await?;
         let params = settle_finish(finished)?;
-        self.repo
-            .commit_compaction(params, Some(deadline))
-            .await
-            .map_err(commit_error)?;
+        self.commit(sid, params, deadline).await?;
         Ok(true)
+    }
+
+    async fn commit(
+        self: &Arc<Self>,
+        sid: &str,
+        params: stages::Params,
+        deadline: Instant,
+    ) -> Result<(), CompactError> {
+        let hold = CommitHold::begin(Arc::clone(self), sid);
+        let shared = Arc::clone(self);
+        self.tasks
+            .spawn(async move {
+                let committed = shared.repo.commit_compaction(params, Some(deadline)).await;
+                drop(hold);
+                committed
+            })
+            .await
+            .map_err(|_| CompactError::Panicked)?
+            .map_err(commit_error)
     }
 
     async fn stage<T, F>(self: &Arc<Self>, work: F) -> Result<T, CompactError>

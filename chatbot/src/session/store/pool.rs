@@ -9,7 +9,7 @@ use workercontract::{AdmissionResult, AttemptId, AttemptOutcome, DiscardReason};
 use super::super::memoryv2::ContextError;
 use super::claims::{Admission, Claim, Front, after};
 use super::error::{CloseError, CompactError};
-use super::{COMPACTION_WORKER, Shared};
+use super::{COMPACTION_JOB_KIND, Shared};
 use crate::platform::digest::log_ref;
 
 impl Shared {
@@ -117,7 +117,7 @@ async fn attempt(shared: Arc<Shared>, claim: Claim, permit: OwnedSemaphorePermit
 
 fn joined(error: &JoinError) -> AttemptOutcome {
     if error.is_panic() {
-        tracing::error!(kind = COMPACTION_WORKER, "managed_worker_job_panicked");
+        tracing::error!(kind = COMPACTION_JOB_KIND, "managed_worker_job_panicked");
         return AttemptOutcome::Panic;
     }
     AttemptOutcome::Canceled

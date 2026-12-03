@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sqlitedb::rusqlite::Connection;
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
 use workercontract::WorkerTotals;
 
@@ -386,7 +388,10 @@ async fn a_panicking_generation_is_isolated_and_the_session_recovers() {
     let totals = totals_until(&fixture, |totals| totals.attempts.panic == 1).await;
     assert_eq!(totals.attempts.success, 0);
     fixture.idle("sid-panic").await;
-    assert_eq!(logs.lines("managed_worker_job_panicked").len(), 1);
+    let panics = logs.lines("managed_worker_job_panicked");
+    assert_eq!(panics.len(), 1);
+    let kind = panics[0].fields.get("kind").map(String::as_str);
+    assert_eq!(kind, Some("memoryv2_compaction"));
     assert_eq!(fixture.append("sid-panic", "질문2").await, Ok(()));
     totals_until(&fixture, |totals| totals.attempts.success == 1).await;
     assert!(
@@ -396,6 +401,95 @@ async fn a_panicking_generation_is_isolated_and_the_session_recovers() {
             .state_meta
             .summary_version
             >= 1
+    );
+    fixture.close().await;
+}
+
+fn pre_generate(fixture: &StoreFixture, sid: &'static str) -> JoinHandle<Result<bool, StoreError>> {
+    let store = fixture.store.clone();
+    tokio::spawn(async move {
+        let request = PreGeneration {
+            session_id: sid,
+            model: MODEL,
+            input_tokens: 13_000,
+            require_budget: false,
+        };
+        store.compact_before_generation(request).await
+    })
+}
+
+async fn lock_database(fixture: &StoreFixture) -> Connection {
+    let path = fixture
+        .state
+        .db
+        .read(|connection| {
+            Ok::<_, sqlitedb::Error>(connection.path().unwrap_or_default().to_owned())
+        })
+        .await
+        .expect("read database path");
+    let connection = Connection::open(path).expect("open a second connection");
+    connection
+        .execute_batch("BEGIN IMMEDIATE")
+        .expect("take the database write lock");
+    connection
+}
+
+async fn until_committing(fixture: &StoreFixture, sid: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !fixture.store.shared.committing(sid) {
+        assert!(Instant::now() < deadline, "the commit never started");
+        sleep(Duration::from_millis(5)).await;
+    }
+}
+
+async fn commit_blocked_after_a_dropped_caller(sid: &'static str) -> (StoreFixture, Connection) {
+    let fixture = seeded(Setup::compacting(), &[sid]).await;
+    let blocker = lock_database(&fixture).await;
+    let first = pre_generate(&fixture, sid);
+    fixture.generator.started(1).await;
+    until_committing(&fixture, sid).await;
+    first.abort();
+    assert!(first.await.is_err_and(|error| error.is_cancelled()));
+    (fixture, blocker)
+}
+
+#[tokio::test]
+async fn dropping_pre_generation_mid_commit_holds_the_claim_until_the_commit_lands() {
+    let (fixture, blocker) = commit_blocked_after_a_dropped_caller("sid-commit").await;
+    assert_eq!(fixture.store.shared.claimed("sid-commit"), (true, false));
+    let second = pre_generate(&fixture, "sid-commit");
+    sleep(Duration::from_millis(100)).await;
+    assert_eq!(fixture.generator.calls(), 1);
+    drop(blocker);
+    assert_eq!(second.await.expect("second caller finished"), Ok(false));
+    assert_eq!(fixture.store.shared.claimed("sid-commit"), (false, false));
+    let after = fixture.snapshot("sid-commit").await;
+    assert!(after.state_meta.summary_version == 1 && contiguous(&after));
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn close_waits_for_a_commit_left_by_a_dropped_caller() {
+    let (fixture, blocker) = commit_blocked_after_a_dropped_caller("sid-orphan").await;
+    let early = fixture
+        .store
+        .close(Instant::now() + Duration::from_millis(200))
+        .await;
+    assert!(early.is_err());
+    drop(blocker);
+    let closed = fixture
+        .store
+        .close(Instant::now() + Duration::from_secs(5))
+        .await;
+    assert_eq!(closed, Ok(()));
+    assert_eq!(fixture.store.shared.claimed("sid-orphan"), (false, false));
+    assert_eq!(
+        fixture
+            .snapshot("sid-orphan")
+            .await
+            .state_meta
+            .summary_version,
+        1
     );
     fixture.close().await;
 }
