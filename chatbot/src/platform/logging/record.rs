@@ -5,7 +5,7 @@ use tracing::Level;
 use tracing::field::{Field, Visit};
 
 use super::json::{self, Dialect};
-use super::redact::{KeyClass, REDACTED, redact_diagnostic};
+use super::redact::{KeyClass, REDACTED, redact_diagnostic, redact_rendered};
 
 pub(super) const VALUE_LIMIT: usize = 256 << 10;
 pub(super) const CORRELATION_LIMIT: usize = 1024;
@@ -131,7 +131,7 @@ impl Fields {
         }
         match bounded(|text| write!(text, "{value:?}")) {
             Ok(text) if class.hides_rendered(&text) => self.put_text(key, REDACTED),
-            Ok(text) => self.text(key, &text),
+            Ok(text) => self.put_text(key, &redact_rendered(&text)),
             Err(blocked) => self.put_text(key, blocked),
         }
     }

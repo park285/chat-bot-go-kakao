@@ -154,6 +154,37 @@ fn rendered_values_under_the_broad_key_are_checked_inside_their_quotes() {
     );
 }
 
+struct Request;
+
+impl fmt::Debug for Request {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Request")
+            .field("room", &"r1")
+            .field("thread_id", &7)
+            .field("key", &"k1")
+            .field("name", &"n")
+            .finish()
+    }
+}
+
+#[test]
+fn rendered_composites_mask_privacy_and_key_fields_inside_them() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (subscriber, guard) = start(&config(dir.path()), &Sink::default());
+    let request = Request;
+    let sessions = BTreeMap::from([("session_thread_id", "s1")]);
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::info!(req = ?request, map = ?sessions, shown = %"room=lobby x", plain = "room=lobby");
+    });
+    let path = guard.path().to_path_buf();
+    drop(guard);
+    let line = file_lines(&path).swap_remove(1);
+    assert!(
+        line.ends_with(",\"req\":\"Request { room: ***REDACTED***, thread_id: ***REDACTED***, key: ***REDACTED***, name: \\\"n\\\" }\",\"map\":\"{\\\"session_thread_id\\\": ***REDACTED***}\",\"shown\":\"room=***REDACTED*** x\",\"plain\":\"room=lobby\"}\n"),
+        "{line}"
+    );
+}
+
 #[derive(Debug)]
 struct Failure(&'static str, Option<Box<Self>>);
 

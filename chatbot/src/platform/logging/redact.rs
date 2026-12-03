@@ -132,7 +132,8 @@ impl KeyClass {
     }
 
     pub(super) fn hides_rendered(self, rendered: &str) -> bool {
-        self == Self::Broad && quoted_literals(rendered).any(is_secret_like)
+        self == Self::Broad
+            && (is_secret_like(rendered) || quoted_literals(rendered).any(is_secret_like))
     }
 
     pub(super) fn sanitize(self, value: &str) -> Cow<'_, str> {
@@ -145,6 +146,18 @@ impl KeyClass {
 }
 
 pub fn redact_diagnostic(text: &str) -> Cow<'_, str> {
+    redact_with(text, is_sensitive)
+}
+
+pub(super) fn redact_rendered(text: &str) -> Cow<'_, str> {
+    redact_with(text, hidden_in_rendered)
+}
+
+fn hidden_in_rendered(normalized: &str) -> bool {
+    is_sensitive(normalized) || PRIVACY_KEYS.contains(&normalized) || normalized == BROAD_KEY
+}
+
+fn redact_with(text: &str, hidden: fn(&str) -> bool) -> Cow<'_, str> {
     let mut redacted = Cow::Borrowed(text);
     if may_contain_folded(&redacted, &["bearer"]) {
         redacted = replace(redacted, &BEARER, "${1}***REDACTED***");
@@ -155,7 +168,7 @@ pub fn redact_diagnostic(text: &str) -> Cow<'_, str> {
     if redacted.contains("://") && redacted.contains('@') {
         redacted = replace(redacted, &CREDENTIAL_URL, "${1}***REDACTED***@");
     }
-    match Assignments::redact(&redacted) {
+    match Assignments::redact(&redacted, hidden) {
         Some(masked) => Cow::Owned(masked),
         None => redacted,
     }
@@ -227,14 +240,16 @@ fn is_high_entropy(value: &str) -> bool {
 
 struct Assignments<'a> {
     text: &'a str,
+    hidden: fn(&str) -> bool,
     masked: Option<String>,
     written: usize,
 }
 
 impl<'a> Assignments<'a> {
-    fn redact(text: &'a str) -> Option<String> {
+    fn redact(text: &'a str, hidden: fn(&str) -> bool) -> Option<String> {
         let mut scan = Self {
             text,
+            hidden,
             masked: None,
             written: 0,
         };
@@ -254,7 +269,7 @@ impl<'a> Assignments<'a> {
             return next;
         }
         let key = normalize_key(key_before(self.text, separator));
-        if !is_sensitive(&key) {
+        if !(self.hidden)(&key) {
             return next;
         }
         let (start, end) = value_after(bytes, next, HEADER_KEYS.contains(&key.as_str()));

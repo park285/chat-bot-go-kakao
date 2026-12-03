@@ -41,15 +41,17 @@ fn adversarial_diagnostics_near_the_cap_stay_within_budget() {
 }
 
 #[test]
-fn quoted_literals_under_the_broad_key_are_scanned_within_budget() {
+fn rendered_values_are_scanned_within_budget() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (subscriber, guard) = start(&config(dir.path()), &Sink::default());
     let many = near_cap("\"ab\" ");
     let half = &many[..many.len() / 2];
+    let rooms = near_cap("room=x ");
     let started = Instant::now();
     tracing::subscriber::with_default(subscriber, || {
         tracing::info!(key = %many, "short literals");
         tracing::info!(key = ?half, "one escaped literal");
+        tracing::info!(shown = %rooms, "many privacy assignments");
     });
     let elapsed = started.elapsed();
     assert!(elapsed < EVENT_BUDGET, "events took {elapsed:?}");
@@ -58,6 +60,7 @@ fn quoted_literals_under_the_broad_key_are_scanned_within_budget() {
     let lines = file_lines(&path);
     assert!(lines[1].contains("\"key\":\"\\\"ab\\\" \\\"ab"));
     assert!(lines[2].contains("\"key\":\"\\\"\\\\\\\"ab\\\\\\\" "));
+    assert!(lines[3].contains("\"shown\":\"room=***REDACTED*** room=***REDACTED*** "));
 }
 
 struct Endless(usize);
