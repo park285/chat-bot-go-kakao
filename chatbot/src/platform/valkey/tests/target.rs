@@ -207,3 +207,82 @@ fn valid_ca_bundle_and_native_roots_build_clients() {
         .client()
         .expect("plain client");
 }
+
+fn kind(url: &str) -> &'static str {
+    match parse(url) {
+        Ok(_) => "ok",
+        Err(ConfigError::InvalidUrl) => "url",
+        Err(ConfigError::UnsupportedEndpoint) => "unsupported",
+        Err(ConfigError::InvalidAddress) => "address",
+        Err(ConfigError::InvalidDatabase) => "database",
+        Err(ConfigError::CredentialsInUrl) => "credentials",
+        Err(_) => "other",
+    }
+}
+
+#[test]
+fn hosts_the_parser_would_rewrite_are_not_dialed() {
+    for (url, want) in [
+        ("redis://127.1", "address"),
+        ("redis://0x7f.0.0.1", "address"),
+        ("redis://2130706433", "address"),
+        ("redis://0177.0.0.1", "address"),
+        ("redis://127.000.000.001", "address"),
+        ("rediss://밸키", "address"),
+        ("redis://%6cocalhost", "url"),
+        ("redis://[fe80::1%25eth0]", "url"),
+        ("redis://ex\\ample", "url"),
+        ("redis://exa\tmple", "url"),
+        ("redis://exa mple", "url"),
+        ("redis://viewer@valkey", "credentials"),
+        ("redis://@valkey", "credentials"),
+    ] {
+        assert_eq!(kind(url), want, "{url:?}");
+    }
+}
+
+#[test]
+fn malformed_endpoints_keep_go_error_kinds() {
+    for (url, want) in [
+        ("# comment", "unsupported"),
+        ("valkey.internal:6379", "unsupported"),
+        ("data: text", "unsupported"),
+        ("http://", "unsupported"),
+        (":6379", "url"),
+        ("redis://valkey:x", "url"),
+        ("https://valkey:not-a-port", "url"),
+        ("redis://valkey:99999", "address"),
+        ("redis://valkey?", "unsupported"),
+        ("redis://valkey#", "unsupported"),
+        ("redis://valkey/x", "database"),
+        ("redis://valkey/%31", "database"),
+    ] {
+        assert_eq!(kind(url), want, "{url}");
+    }
+}
+
+#[test]
+fn dialed_addresses_keep_the_typed_host() {
+    for (url, endpoint, name) in [
+        ("rediss://127.0.0.1", "127.0.0.1:6379", "127.0.0.1"),
+        (
+            "rediss://[::ffff:127.0.0.1]:6380",
+            "[::ffff:127.0.0.1]:6380",
+            "::ffff:127.0.0.1",
+        ),
+        ("rediss://[0:0::1]:06379/2", "[0:0::1]:6379", "0:0::1"),
+        (
+            "REDISS://Valkey.Internal",
+            "Valkey.Internal:6379",
+            "Valkey.Internal",
+        ),
+        ("rediss://my_host", "my_host:6379", "my_host"),
+    ] {
+        let target = parse(url).unwrap_or_else(|error| panic!("{url}: {error}"));
+        assert_eq!(
+            (target.endpoint().as_str(), target.server_name()),
+            (endpoint, Some(name)),
+            "{url}"
+        );
+    }
+}

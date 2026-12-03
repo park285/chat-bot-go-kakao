@@ -26,7 +26,7 @@ use crate::ai::{
 };
 use crate::config::{Gemini, Vertex};
 use crate::platform::analytics::{self, Observation, Provider};
-use crate::platform::gourl::Url;
+use crate::platform::weburl;
 use request::{Built, Kind};
 use response::{StreamFailure, Streamed};
 use stream::{ApiError, Chunk, CountBody, ScanError, Scanner};
@@ -452,10 +452,7 @@ fn base_url(configured: &str, default: &str) -> Result<String, ClientError> {
     if configured.is_empty() {
         return Ok(default.to_owned());
     }
-    let parsed = Url::parse(configured).map_err(|_| ClientError::BaseUrl)?;
-    if !matches!(parsed.scheme(), "http" | "https") || parsed.hostname().is_empty() {
-        return Err(ClientError::BaseUrl);
-    }
+    weburl::http_endpoint(configured).map_err(|_| ClientError::BaseUrl)?;
     Ok(if configured.ends_with('/') {
         configured.to_owned()
     } else {

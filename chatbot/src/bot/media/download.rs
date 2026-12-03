@@ -1,14 +1,18 @@
+#[cfg(test)]
+mod tests;
+
 use std::fmt;
 use std::time::Duration;
 
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode, Url};
+use url::{Host, ParseError};
 
 use super::MAX_IMAGE_BYTES;
 use crate::bot::types::ImageDownloadResult;
-use crate::platform::gourl;
 use crate::platform::tls::{ProviderError, install_ring_provider};
+use crate::platform::weburl::{self, Authority};
 use crate::platform::workerbudget::REFERENCED_IMAGE_DOWNLOAD_TIMEOUT;
 
 pub const IMAGE_DOWNLOAD_TIMEOUT: Duration = REFERENCED_IMAGE_DOWNLOAD_TIMEOUT;
@@ -46,6 +50,7 @@ impl Default for DownloadLimit {
 pub enum UrlError {
     Invalid,
     NotHttps,
+    Credentials,
     HostDenied(String),
 }
 
@@ -54,6 +59,9 @@ impl fmt::Display for UrlError {
         match self {
             Self::Invalid => formatter.write_str("parse image url: invalid URL"),
             Self::NotHttps => formatter.write_str("image download requires https"),
+            Self::Credentials => {
+                formatter.write_str("image download url must not carry credentials")
+            }
             Self::HostDenied(host) => write!(formatter, "image download host not allowed: {host}"),
         }
     }
@@ -127,29 +135,74 @@ impl<E: fmt::Display> fmt::Display for DownloadError<E> {
 impl<E: fmt::Debug + fmt::Display> std::error::Error for DownloadError<E> {}
 
 pub fn is_allowed_image_host(host: &str) -> bool {
-    allowed_host_bytes(host.as_bytes())
-}
-
-fn allowed_host_bytes(host: &[u8]) -> bool {
     IMAGE_DOWNLOAD_ALLOWED_SUFFIXES
         .iter()
-        .any(|suffix| host == &suffix.as_bytes()[1..] || host.ends_with(suffix.as_bytes()))
+        .any(|suffix| host == &suffix[1..] || host.ends_with(suffix))
 }
 
 pub fn validate_image_download_url(raw: &str) -> Result<Url, UrlError> {
-    let parsed = gourl::Url::parse(raw).map_err(|_| UrlError::Invalid)?;
-    if parsed.scheme() != "https" {
+    let url = parse_image_url(raw)?;
+    if url.scheme() != "https" {
         return Err(UrlError::NotHttps);
     }
-    if !allowed_host_bytes(parsed.hostname()) {
-        let host = String::from_utf8_lossy(parsed.hostname()).into_owned();
-        return Err(UrlError::HostDenied(host));
+    let typed = Authority::of(raw);
+    if typed.is_some_and(|authority| authority.userinfo.is_some()) {
+        return Err(UrlError::Credentials);
     }
-    let url = Url::parse(raw).map_err(|_| UrlError::Invalid)?;
-    match url.host_str() {
-        Some(host) if url.scheme() == "https" && is_allowed_image_host(host) => Ok(url),
-        host => Err(UrlError::HostDenied(host.unwrap_or_default().to_owned())),
+    let typed_host = typed.map_or("", |authority| authority.host);
+    match url.host() {
+        Some(Host::Domain(domain))
+            if domain.eq_ignore_ascii_case(typed_host) && is_allowed_image_host(domain) =>
+        {
+            Ok(url)
+        }
+        _ => Err(UrlError::HostDenied(shown_host(typed_host))),
     }
+}
+
+fn parse_image_url(raw: &str) -> Result<Url, UrlError> {
+    if weburl::repairable(raw) {
+        let controls = raw.contains(|character: char| character.is_ascii_control());
+        return Err(match weburl::scheme(raw) {
+            Some(scheme) if !controls && !scheme.eq_ignore_ascii_case("https") => {
+                UrlError::NotHttps
+            }
+            _ => UrlError::Invalid,
+        });
+    }
+    match Url::parse(raw) {
+        Ok(url) if weburl::components_decodable(&url) => Ok(url),
+        Ok(_) => Err(UrlError::Invalid),
+        Err(error) => Err(parse_failure(raw, error)),
+    }
+}
+
+fn parse_failure(raw: &str, error: ParseError) -> UrlError {
+    let typed = Authority::of(raw);
+    match (weburl::scheme(raw), error) {
+        (_, ParseError::InvalidPort)
+            if typed.is_some_and(|authority| !authority.port_is_numeric()) =>
+        {
+            UrlError::Invalid
+        }
+        (None, ParseError::RelativeUrlWithoutBase) if !weburl::relative_with_colon(raw) => {
+            UrlError::NotHttps
+        }
+        (Some(scheme), _) if !scheme.eq_ignore_ascii_case("https") => UrlError::NotHttps,
+        (
+            Some(_),
+            ParseError::EmptyHost
+            | ParseError::IdnaError
+            | ParseError::InvalidIpv4Address
+            | ParseError::InvalidIpv6Address
+            | ParseError::InvalidDomainCharacter,
+        ) => UrlError::HostDenied(shown_host(typed.map_or("", |authority| authority.host))),
+        _ => UrlError::Invalid,
+    }
+}
+
+fn shown_host(typed: &str) -> String {
+    weburl::decoded_host(typed).unwrap_or_else(|| typed.to_owned())
 }
 
 pub fn image_content_type(raw: &str, _data: &[u8]) -> Result<String, ContentTypeError> {
@@ -223,7 +276,7 @@ async fn fetch<E>(
         if error.is_redirect() {
             DownloadError::Redirect
         } else {
-            DownloadError::Request(error)
+            DownloadError::Request(error.without_url())
         }
     })?;
     if response.status() != StatusCode::OK {
@@ -245,7 +298,11 @@ async fn read_limited<E>(
     limit: usize,
 ) -> Result<Vec<u8>, DownloadError<E>> {
     let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(DownloadError::Body)? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| DownloadError::Body(error.without_url()))?
+    {
         if data.len().saturating_add(chunk.len()) > limit {
             return Err(DownloadError::TooLarge { limit });
         }

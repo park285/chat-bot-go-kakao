@@ -287,12 +287,8 @@ fn endpoint_resolution_matches_go() {
             "https://api.example.com/v1/messages",
             "https://api.example.com/v1/messages",
         ),
-        (
-            "https://api.example.com/x#",
-            "https://api.example.com/x#/v1/messages",
-        ),
     ] {
-        let endpoint = resolve_endpoint(base_url).map(|(endpoint, _)| endpoint);
+        let endpoint = resolve_endpoint(base_url).map(|(endpoint, _)| endpoint.to_string());
         assert_eq!(endpoint.as_deref(), Ok(want), "{base_url}");
     }
 }
@@ -312,6 +308,8 @@ fn endpoint_resolution_rejects_what_go_rejects() {
             "https://api.example.com/anthropic#frag",
             EndpointError::QueryOrFragment,
         ),
+        ("https://api.example.com/x#", EndpointError::QueryOrFragment),
+        ("https://viewer@api.example.com", EndpointError::Credentials),
         ("ftp://api.example.com", EndpointError::NotAbsoluteHttp),
         ("api.example.com", EndpointError::NotAbsoluteHttp),
         ("http:opaque", EndpointError::NotAbsoluteHttp),
@@ -320,10 +318,19 @@ fn endpoint_resolution_rejects_what_go_rejects() {
         let endpoint = resolve_endpoint(base_url).map(|(endpoint, _)| endpoint);
         assert_eq!(endpoint, Err(want), "{base_url}");
     }
-    assert!(matches!(
-        resolve_endpoint("http://[::1"),
-        Err(EndpointError::Parse { .. })
-    ));
+    for base_url in [
+        "http://[::1",
+        "https://api.anthropic.com\\@evil.example",
+        "https://api%2eanthropic.com",
+        "https://ａｐｉ.anthropic.com",
+        "https://0x7f000001",
+        "https://api.example.com/a b",
+    ] {
+        assert!(
+            matches!(resolve_endpoint(base_url), Err(EndpointError::Parse(_))),
+            "{base_url}"
+        );
+    }
 }
 
 #[test]
@@ -331,7 +338,7 @@ fn endpoint_host_selects_the_analytics_provider() {
     for (base_url, want) in [
         ("https://api.anthropic.com", Provider::Anthropic),
         ("https://api.deepseek.com/anthropic", Provider::DeepSeek),
-        ("https://API.ANTHROPIC.COM", Provider::AnthropicCompatible),
+        ("https://API.ANTHROPIC.COM", Provider::Anthropic),
         ("http://127.0.0.1:9", Provider::AnthropicCompatible),
     ] {
         let provider = resolve_endpoint(base_url).map(|(_, provider)| provider);

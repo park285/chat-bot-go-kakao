@@ -11,6 +11,7 @@ use hyper::body::Bytes;
 use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderValue};
 use serde::Serialize;
 use tokio::time::Instant;
+use url::Url;
 
 use crate::ai::DeadlineExceeded;
 use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
@@ -21,7 +22,7 @@ use crate::ai::exchange::{
 use crate::ai::{Failure, StatusError, TransportError};
 use crate::config::AnthropicSearch;
 use crate::platform::analytics::{Observation, Provider};
-use crate::platform::gourl::{ParseError, Url};
+use crate::platform::weburl::{self, Rejection};
 use crate::websearch::{Grounder, Grounding, GroundingError, GroundingFuture};
 
 pub use response::ResponseError;
@@ -70,7 +71,7 @@ pub struct Client {
     policy: Policy,
     recorder: Option<SharedRecorder>,
     provider: Provider,
-    endpoint: String,
+    endpoint: Url,
     api_key: HeaderValue,
     model: String,
     max_uses: u64,
@@ -230,7 +231,7 @@ impl Client {
     ) -> Result<(), Error> {
         let mut response = self
             .http
-            .post(&self.endpoint)
+            .post(self.endpoint.clone())
             .header("x-api-key", self.api_key.clone())
             .header("anthropic-version", ANTHROPIC_VERSION)
             .header(CONTENT_TYPE, "application/json")
@@ -285,24 +286,8 @@ impl Grounder for Client {
     }
 }
 
-fn resolve_endpoint(base_url: &str) -> Result<(String, Provider), EndpointError> {
+pub(crate) fn resolve_endpoint(base_url: &str) -> Result<(Url, Provider), EndpointError> {
     let trimmed = base_url.trim().trim_end_matches('/');
-    let parsed = Url::parse(trimmed).map_err(|source| EndpointError::Parse {
-        raw: trimmed.to_owned(),
-        source,
-    })?;
-    if !matches!(parsed.scheme(), "http" | "https") || parsed.host().is_empty() {
-        return Err(EndpointError::NotAbsoluteHttp);
-    }
-    let (reference, fragment) = trimmed.split_once('#').unwrap_or((trimmed, ""));
-    if reference.contains('?') || !fragment.is_empty() {
-        return Err(EndpointError::QueryOrFragment);
-    }
-    let provider = match parsed.hostname() {
-        b"api.anthropic.com" => Provider::Anthropic,
-        b"api.deepseek.com" => Provider::DeepSeek,
-        _ => Provider::AnthropicCompatible,
-    };
     let endpoint = if trimmed.ends_with(MESSAGES_PATH) {
         trimmed.to_owned()
     } else if trimmed.ends_with("/v1") {
@@ -310,27 +295,39 @@ fn resolve_endpoint(base_url: &str) -> Result<(String, Provider), EndpointError>
     } else {
         format!("{trimmed}{MESSAGES_PATH}")
     };
-    Ok((endpoint, provider))
+    let url = weburl::http_endpoint(&endpoint).map_err(|error| match error {
+        weburl::EndpointError::Rejected(source) => EndpointError::Parse(source),
+        weburl::EndpointError::NotHttp => EndpointError::NotAbsoluteHttp,
+        weburl::EndpointError::Credentials => EndpointError::Credentials,
+        weburl::EndpointError::QueryOrFragment => EndpointError::QueryOrFragment,
+    })?;
+    let provider = match url.host_str() {
+        Some("api.anthropic.com") => Provider::Anthropic,
+        Some("api.deepseek.com") => Provider::DeepSeek,
+        _ => Provider::AnthropicCompatible,
+    };
+    Ok((url, provider))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EndpointError {
-    Parse { raw: String, source: ParseError },
+    Parse(Rejection),
     NotAbsoluteHttp,
+    Credentials,
     QueryOrFragment,
 }
 
 impl fmt::Display for EndpointError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Parse { raw, source } => {
-                write!(
-                    formatter,
-                    "parse anthropic messages base url: parse {raw:?}: {source}"
-                )
+            Self::Parse(source) => {
+                write!(formatter, "parse anthropic messages base url: {source}")
             }
             Self::NotAbsoluteHttp => {
                 formatter.write_str("anthropic messages base url must be an absolute http(s) url")
+            }
+            Self::Credentials => {
+                formatter.write_str("anthropic messages base url must not carry credentials")
             }
             Self::QueryOrFragment => {
                 formatter.write_str("anthropic messages base url must not carry query or fragment")
@@ -342,8 +339,8 @@ impl fmt::Display for EndpointError {
 impl StdError for EndpointError {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match self {
-            Self::Parse { source, .. } => Some(source),
-            Self::NotAbsoluteHttp | Self::QueryOrFragment => None,
+            Self::Parse(source) => Some(source),
+            Self::NotAbsoluteHttp | Self::Credentials | Self::QueryOrFragment => None,
         }
     }
 }

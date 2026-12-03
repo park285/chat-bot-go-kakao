@@ -1,7 +1,7 @@
+use std::fmt;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
-use std::{fmt, str};
 
 use redis::{
     Client, ConnectionAddr, IntoConnectionInfo, RedisConnectionInfo, RedisError, TlsCertificates,
@@ -9,11 +9,12 @@ use redis::{
 use rustls::RootCertStore;
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
+use url::{Host, ParseError, Url};
 
-use super::address::{SplitError, join_host_port, split_host_port};
+use super::address::join_host_port;
 use crate::config;
-use crate::platform::gourl::Url;
 use crate::platform::tls::{ProviderError, install_ring_provider};
+use crate::platform::weburl::{self, Authority, Rejection};
 
 pub const DEFAULT_PORT: u16 = 6379;
 pub const MAX_CA_FILE_BYTES: u64 = 1024 * 1024;
@@ -147,18 +148,20 @@ impl Target {
     pub fn parse(settings: &Settings<'_>) -> Result<Self, ConfigError> {
         let credentials = credentials(settings)?;
         let raw = settings.url.trim();
-        let url = Url::parse(raw).map_err(|_| ConfigError::InvalidUrl)?;
+        let url = endpoint_url(raw)?;
         let secure = match url.scheme() {
             "redis" => false,
             "rediss" => true,
             _ => return Err(ConfigError::UnsupportedEndpoint),
         };
-        if url.host().is_empty() || has_query_or_fragment(raw) {
-            return Err(ConfigError::UnsupportedEndpoint);
-        }
-        let (host, port) = address(url.host())?;
+        let typed = Authority::of(raw)
+            .filter(|typed| {
+                !typed.host.is_empty() && url.query().is_none() && url.fragment().is_none()
+            })
+            .ok_or(ConfigError::UnsupportedEndpoint)?;
+        let (host, port) = address(&url, typed)?;
         let database = database(url.path())?;
-        if url.user().is_some() {
+        if typed.userinfo.is_some() {
             return Err(ConfigError::CredentialsInUrl);
         }
         let trust = transport(settings, secure)?;
@@ -246,27 +249,60 @@ fn credentials(settings: &Settings<'_>) -> Result<Option<Credentials>, ConfigErr
     }
 }
 
-fn has_query_or_fragment(raw: &str) -> bool {
-    let (reference, fragment) = raw.split_once('#').unwrap_or((raw, ""));
-    let query = reference.split_once('?').map_or("", |(_, query)| query);
-    !fragment.is_empty() || !query.is_empty()
+fn endpoint_url(raw: &str) -> Result<Url, ConfigError> {
+    let Some(scheme) = weburl::scheme(raw) else {
+        return Err(if weburl::relative_with_colon(raw) {
+            ConfigError::InvalidUrl
+        } else {
+            ConfigError::UnsupportedEndpoint
+        });
+    };
+    weburl::parse_strict(raw).map_err(|rejection| match rejection {
+        Rejection::Parse(ParseError::InvalidPort)
+            if Authority::of(raw).is_some_and(|typed| !typed.port_is_numeric()) =>
+        {
+            ConfigError::InvalidUrl
+        }
+        Rejection::Repairable if raw.contains(|character: char| character.is_ascii_control()) => {
+            ConfigError::InvalidUrl
+        }
+        _ if !valkey_scheme(scheme) => ConfigError::UnsupportedEndpoint,
+        Rejection::Parse(ParseError::InvalidPort | ParseError::EmptyHost) => {
+            ConfigError::InvalidAddress
+        }
+        Rejection::Repairable
+        | Rejection::InvalidEscape
+        | Rejection::EncodedHost
+        | Rejection::RewrittenHost
+        | Rejection::DotSegment
+        | Rejection::Parse(_) => ConfigError::InvalidUrl,
+    })
+}
+
+const fn valkey_scheme(scheme: &str) -> bool {
+    scheme.eq_ignore_ascii_case("redis") || scheme.eq_ignore_ascii_case("rediss")
 }
 
 type Address = (String, Option<u16>);
 
-fn address(host: &[u8]) -> Result<Address, ConfigError> {
-    let host = str::from_utf8(host).map_err(|_| ConfigError::InvalidAddress)?;
-    match split_host_port(host) {
-        Ok((name, port)) => Ok((name.to_owned(), port.parse::<u16>().ok())),
-        Err(SplitError::MissingPort) => {
-            let name = host.strip_prefix('[').unwrap_or(host);
-            let name = name.strip_suffix(']').unwrap_or(name);
-            if name.is_empty() {
-                return Err(ConfigError::InvalidAddress);
-            }
-            Ok((name.to_owned(), Some(DEFAULT_PORT)))
-        }
-        Err(_) => Err(ConfigError::InvalidAddress),
+fn address(url: &Url, typed: Authority<'_>) -> Result<Address, ConfigError> {
+    let host = match url.host() {
+        Some(Host::Ipv6(_)) => typed.host.to_owned(),
+        Some(Host::Domain(name)) if dialable_name(name) => name.to_owned(),
+        _ => return Err(ConfigError::InvalidAddress),
+    };
+    let port = match typed.port {
+        None => Some(DEFAULT_PORT),
+        Some(_) => url.port(),
+    };
+    Ok((host, port))
+}
+
+fn dialable_name(name: &str) -> bool {
+    match Host::parse(name) {
+        Ok(Host::Domain(domain)) => domain.eq_ignore_ascii_case(name),
+        Ok(Host::Ipv4(address)) => address.to_string() == name,
+        Ok(Host::Ipv6(_)) | Err(_) => false,
     }
 }
 
@@ -277,14 +313,13 @@ const fn dial_port(host: &str, port: Option<u16>) -> Result<u16, ConfigError> {
     }
 }
 
-fn database(path: &[u8]) -> Result<i64, ConfigError> {
-    let path = path.strip_prefix(b"/").unwrap_or(path);
+fn database(path: &str) -> Result<i64, ConfigError> {
+    let path = path.strip_prefix('/').unwrap_or(path);
     if path.is_empty() {
         return Ok(0);
     }
-    str::from_utf8(path)
+    path.parse::<i64>()
         .ok()
-        .and_then(|digits| digits.parse::<i64>().ok())
         .filter(|database| *database >= 0)
         .ok_or(ConfigError::InvalidDatabase)
 }

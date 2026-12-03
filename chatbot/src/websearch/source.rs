@@ -1,7 +1,13 @@
+#[cfg(test)]
+mod tests;
+
+use std::net::IpAddr;
+
+use url::{Host, Url};
+
 use super::MAX_SOURCE_URL_BYTES;
 use super::address::is_unsafe_source;
-use crate::platform::gotext;
-use crate::platform::gourl::{Encoding, IpAddress, Url, unescape};
+use crate::platform::weburl::{self, Authority};
 
 const MAX_HOSTNAME_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
@@ -10,26 +16,34 @@ pub fn valid_source_url(url: &str) -> bool {
     public_hostname(url).is_some()
 }
 
-pub(super) fn public_hostname(url: &str) -> Option<String> {
-    if url.is_empty() || url.len() > MAX_SOURCE_URL_BYTES || url.contains(['\r', '\n', '\t']) {
+pub(super) fn public_hostname(raw: &str) -> Option<String> {
+    if raw.is_empty() || raw.len() > MAX_SOURCE_URL_BYTES || weburl::repairable(raw) {
         return None;
     }
-    let hostname = request_hostname(url)?;
-    let lowered = gotext::lower(&hostname);
-    let lowered = lowered.strip_suffix('.').unwrap_or(&lowered);
-    if local_name(lowered) {
-        return None;
-    }
-    let public = match IpAddress::parse(lowered) {
-        Some(address) => !is_unsafe_source(address),
-        None => valid_hostname(lowered),
+    let url = Url::parse(raw)
+        .ok()
+        .filter(|url| url.scheme() == "https" && weburl::escapes_valid(url.path()))?;
+    let typed = Authority::of(raw).filter(|authority| authority.userinfo.is_none())?;
+    let public = match url.host()? {
+        Host::Ipv4(address) => public_address(IpAddr::V4(address), typed.host),
+        Host::Ipv6(address) => public_address(IpAddr::V6(address), typed.host),
+        Host::Domain(domain) => public_domain(domain, typed.host),
     };
-    public.then_some(hostname)
+    public.then(|| typed.host.to_owned())
 }
 
 pub(super) fn fragment_unescapes(url: &str) -> bool {
-    let fragment = url.split_once('#').map_or("", |(_, fragment)| fragment);
-    unescape(fragment, Encoding::Fragment).is_ok()
+    url.split_once('#')
+        .is_none_or(|(_, fragment)| weburl::escapes_valid(fragment))
+}
+
+fn public_address(address: IpAddr, typed: &str) -> bool {
+    typed.parse::<IpAddr>() == Ok(address) && !is_unsafe_source(address)
+}
+
+fn public_domain(domain: &str, typed: &str) -> bool {
+    let name = domain.strip_suffix('.').unwrap_or(domain);
+    domain.eq_ignore_ascii_case(typed) && !local_name(name) && valid_hostname(name)
 }
 
 fn local_name(hostname: &str) -> bool {
@@ -37,16 +51,6 @@ fn local_name(hostname: &str) -> bool {
         Some((_, last)) => matches!(last, "localhost" | "local"),
         None => hostname == "localhost",
     }
-}
-
-fn request_hostname(raw: &str) -> Option<String> {
-    let url = Url::parse_request_uri(raw).ok()?;
-    if url.scheme() != "https" || url.user().is_some() {
-        return None;
-    }
-    String::from_utf8(url.hostname().to_vec())
-        .ok()
-        .filter(|hostname| !hostname.is_empty())
 }
 
 fn valid_hostname(hostname: &str) -> bool {
