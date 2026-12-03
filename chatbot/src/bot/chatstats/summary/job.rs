@@ -1,0 +1,268 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use iris_client::RecentMessage;
+use tokio::sync::oneshot;
+use tokio::time::Instant;
+
+use super::generate::Generated;
+use super::loader::{MessageFilter, SelectedMessages, recent_messages_request, select_messages};
+use super::prompt::{Candidate, newest_within_budget, source_messages};
+use super::render_summary_reply;
+use super::speaker_nicknames;
+use crate::bot::chatstats::analytics::Analytics;
+use crate::bot::chatstats::controller::{Controller, Runtime, policy};
+use crate::bot::chatstats::cursor::{CursorUpdate, CursorWrite};
+use crate::bot::chatstats::failure::{Failure, SummaryError, redacted};
+use crate::bot::chatstats::stats::now_unix_ms;
+use crate::bot::chatstats::{Scope, chat_id};
+use crate::bot::profile::log_ref;
+use crate::bot::types::{ChildJob, ExecutionLane, JobOutcome, MessageContext, ReplyPolicy};
+use crate::config::SUMMARY;
+use crate::inbox::{Outcome, Processing};
+use crate::platform::outputguard::Restricted;
+
+const PROGRESS_KEY: &str = "bot.chat_summary.progress";
+const EMPTY_KEY: &str = "bot.chat_summary.empty";
+const CURSOR_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
+enum Phase {
+    Done,
+    Failed(SummaryError),
+    Blocked(Restricted),
+    Delivered(CursorUpdate),
+}
+
+fn cursor_update(scope: Scope, selected: &SelectedMessages) -> CursorUpdate {
+    CursorUpdate {
+        scope,
+        cursor: selected.cursor(),
+        kind: if selected.rebase {
+            CursorWrite::Rebase
+        } else {
+            CursorWrite::Advance
+        },
+    }
+}
+
+const fn interrupted(outcome: JobOutcome) -> Option<Failure> {
+    match outcome {
+        JobOutcome::Stale => Some(Failure::QueueAgeExceeded),
+        JobOutcome::Panic => Some(Failure::Panicked),
+        JobOutcome::Timeout => Some(Failure::TimedOut),
+        JobOutcome::Canceled => Some(Failure::Canceled),
+        JobOutcome::Success | JobOutcome::Rejected | JobOutcome::Shutdown => None,
+    }
+}
+
+impl<R, A, L> Controller<R, A, L>
+where
+    R: Runtime + Send + 'static,
+    A: Analytics + Send + 'static,
+    L: Send + Sync + 'static,
+{
+    pub async fn handle_chat_summary(
+        self: &Arc<Self>,
+        processing: &Processing,
+        meta: &MessageContext,
+        lock: impl Send + 'static,
+    ) {
+        if !self
+            .runtime
+            .enqueue(processing, meta, self.summary_job(lock))
+        {
+            self.fail(meta, Failure::QueueFull).await;
+        }
+    }
+
+    fn summary_job(self: &Arc<Self>, lock: impl Send + 'static) -> ChildJob {
+        let (finished, mut phase) = oneshot::channel();
+        let worker = Arc::clone(self);
+        let settler = Arc::clone(self);
+        let limits = self.summarizer.limits;
+        ChildJob {
+            kind: SUMMARY,
+            timeout: limits.timeout(),
+            max_queue_age: limits.max_queue_age(),
+            paid_work: None,
+            run: Box::new(move |meta| Box::pin(worker.run(meta, finished))),
+            settle: Box::new(move |meta, outcome| {
+                Box::pin(async move {
+                    let _lock = lock;
+                    settler.settle(&meta, phase.try_recv().ok(), outcome).await;
+                    Outcome::from(outcome)
+                })
+            }),
+        }
+    }
+}
+
+impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
+    async fn run(self: Arc<Self>, meta: MessageContext, finished: oneshot::Sender<Phase>) {
+        let done = self.summary_phase(&meta).await;
+        if finished.send(done).is_err() {
+            tracing::warn!(room = %meta.room_id, "chat_summary_settle_dropped");
+        }
+    }
+
+    async fn settle(&self, meta: &MessageContext, phase: Option<Phase>, outcome: JobOutcome) {
+        match phase {
+            Some(phase) => self.finish(meta, phase).await,
+            None => {
+                if let Some(failure) = interrupted(outcome) {
+                    self.fail(meta, failure).await;
+                }
+            }
+        }
+    }
+
+    async fn finish(&self, meta: &MessageContext, phase: Phase) {
+        match phase {
+            Phase::Done => {}
+            Phase::Failed(error) => self.fail(meta, Failure::Summary(error)).await,
+            Phase::Blocked(restricted) => self.runtime.answer_blocked(meta, &restricted).await,
+            Phase::Delivered(update) => self.store_cursor(meta, &update).await,
+        }
+    }
+
+    async fn summary_phase(&self, meta: &MessageContext) -> Phase {
+        let deadline = Instant::now() + self.summarizer.limits.timeout();
+        let paid_work = self
+            .runtime
+            .acquire_paid_work(meta, ExecutionLane::Standard)
+            .await;
+        let Some(_paid_work) = paid_work else {
+            return Phase::Done;
+        };
+        let progress = ReplyPolicy {
+            request_phase: "summary-progress",
+            ..policy("send_chat_summary_progress_failed")
+        };
+        let sent = self
+            .runtime
+            .send_reply_with_policy(meta, &self.catalog.get(PROGRESS_KEY, &[]), progress)
+            .await;
+        if !sent {
+            return Phase::Done;
+        }
+        self.summarize_room(meta, deadline)
+            .await
+            .unwrap_or_else(Phase::Failed)
+    }
+
+    async fn summarize_room(
+        &self,
+        meta: &MessageContext,
+        deadline: Instant,
+    ) -> Result<Phase, SummaryError> {
+        let room = chat_id(&meta.room_id).ok_or(SummaryError::InvalidRoomId)?;
+        let scope = Scope::from_meta(meta);
+        let selected = self.load_messages(meta, room, &scope).await?;
+        if selected.messages.is_empty() {
+            let empty = self.catalog.get(EMPTY_KEY, &[]);
+            self.reply(meta, &empty, "send_empty_chat_summary_message_failed")
+                .await;
+            return Ok(Phase::Done);
+        }
+        let update = cursor_update(scope, &selected);
+        let candidates = self.candidates(meta, room, &selected.messages).await;
+        let summary = self
+            .summarizer
+            .summarize(&update.scope, candidates, deadline)
+            .await?;
+        Ok(match summary.generated {
+            Generated::Blocked(restricted) => Phase::Blocked(restricted),
+            Generated::Text(text) => {
+                let reply = render_summary_reply(summary.messages, &text);
+                self.deliver(meta, &reply, update).await
+            }
+        })
+    }
+
+    async fn candidates(
+        &self,
+        meta: &MessageContext,
+        room: i64,
+        messages: &[RecentMessage],
+    ) -> Vec<Candidate> {
+        let nicknames = self.summary_nicknames(meta, room, messages).await;
+        let (candidates, dropped) = newest_within_budget(source_messages(messages, &nicknames));
+        if dropped > 0 {
+            tracing::info!(
+                kept = candidates.len(),
+                dropped,
+                "chat_summary_input_bounded"
+            );
+        }
+        candidates
+    }
+
+    async fn deliver(&self, meta: &MessageContext, reply: &str, update: CursorUpdate) -> Phase {
+        if self
+            .reply(meta, reply, "send_chat_summary_final_failed")
+            .await
+        {
+            Phase::Delivered(update)
+        } else {
+            Phase::Done
+        }
+    }
+
+    async fn load_messages(
+        &self,
+        meta: &MessageContext,
+        room: i64,
+        scope: &Scope,
+    ) -> Result<SelectedMessages, SummaryError> {
+        let after = self.stored_cursor(scope).await;
+        let now = now_unix_ms().div_euclid(1000);
+        let page = self
+            .sources
+            .analytics
+            .recent_messages(&recent_messages_request(room, scope, now))
+            .await
+            .map_err(|source| SummaryError::Load(Box::new(source)))?;
+        let progress = self.catalog.get(PROGRESS_KEY, &[]);
+        let filter = MessageFilter {
+            after,
+            trigger_chat_log_id: &meta.chat_log_id,
+            progress: &progress,
+        };
+        Ok(select_messages(page, filter, now))
+    }
+
+    async fn stored_cursor(&self, scope: &Scope) -> i64 {
+        match self.summarizer.cursors.load(scope).await {
+            Ok(cursor) => cursor.filter(|cursor| *cursor > 0).unwrap_or_default(),
+            Err(error) => {
+                tracing::warn!(%error, room = %scope.room_id(), user_id = %log_ref(scope.user_id()), thread_id = %scope.thread_id(), "chat_summary_cursor_load_failed");
+                0
+            }
+        }
+    }
+
+    async fn summary_nicknames(
+        &self,
+        meta: &MessageContext,
+        room: i64,
+        messages: &[RecentMessage],
+    ) -> HashMap<i64, String> {
+        match self.sources.analytics.members(room).await {
+            Ok(members) => speaker_nicknames(&members, messages),
+            Err(error) => {
+                let error = redacted(&error);
+                tracing::warn!(%error, room = %meta.room_id, "chat_summary_member_lookup_failed");
+                HashMap::new()
+            }
+        }
+    }
+
+    async fn store_cursor(&self, meta: &MessageContext, update: &CursorUpdate) {
+        let deadline = Instant::now() + CURSOR_WRITE_TIMEOUT;
+        let stored = self.summarizer.cursors.write(update, deadline).await;
+        if let Err(error) = stored {
+            tracing::warn!(%error, operation = update.kind.as_str(), room = %meta.room_id, user_id = %log_ref(update.scope.user_id()), thread_id = %update.scope.thread_id(), "chat_summary_cursor_store_failed");
+        }
+    }
+}
