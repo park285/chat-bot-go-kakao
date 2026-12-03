@@ -12,6 +12,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/draw"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/emoticon"
 	imageobserved "github.com/kapu/chat-bot-go-kakao/internal/bot/image/observed"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/mentioninbox"
@@ -46,6 +47,8 @@ type Options struct {
 	ImageQuotaExemptRoomIDs       []string
 	ImageQuotaExemptUserIDs       []string
 	Hangang                       hangangReporter
+	Emoticons                     *emoticon.Store
+	EmoticonRateLimiter           *emoticon.UserRateLimiter
 	StockCards                    StockCardGenerator
 	ChatAnalytics                 chatstats.Analytics
 	ChatSummaryCursorStore        chatstats.CursorStore

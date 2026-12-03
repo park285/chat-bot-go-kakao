@@ -289,6 +289,7 @@ type AssetPathsConfig struct {
 	HangangCommentsPath  string
 	HangangAPIURL        string
 	HangangAPITimeout    time.Duration
+	EmoticonDir          string
 }
 
 type StreamConfig struct {

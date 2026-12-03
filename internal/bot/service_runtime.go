@@ -38,6 +38,10 @@ func (s *Service) CloseContext(ctx context.Context) error {
 		}
 	}
 
+	if err := s.stopEmoticonWarmup(ctx); err != nil {
+		errs = append(errs, err)
+	}
+
 	type closeTarget struct {
 		name string
 		pool managedTaskQueue

@@ -6,6 +6,7 @@ import (
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/abuse"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/adminchat"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/chatstats"
+	"github.com/kapu/chat-bot-go-kakao/internal/bot/emoticon"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/longtext"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/media"
 	"github.com/kapu/chat-bot-go-kakao/internal/bot/userlock"
@@ -68,12 +69,14 @@ func newServiceAsyncDeps(
 }
 
 type serviceCommandDeps struct {
-	hangang            hangangReporter
-	stockCards         StockCardGenerator
-	chatAnalytics      chatstats.Analytics
-	chatSummaryCursors chatstats.CursorStore
-	longText           longtext.Resolver
-	admin              *adminchat.Chat
+	hangang             hangangReporter
+	emoticons           *emoticon.Store
+	emoticonRateLimiter *emoticon.UserRateLimiter
+	stockCards          StockCardGenerator
+	chatAnalytics       chatstats.Analytics
+	chatSummaryCursors  chatstats.CursorStore
+	longText            longtext.Resolver
+	admin               *adminchat.Chat
 }
 
 type serviceSafetyDeps struct {
@@ -82,13 +85,25 @@ type serviceSafetyDeps struct {
 }
 
 func newServiceCommandDeps(opts *Options) serviceCommandDeps {
+	emoticonStore := opts.Emoticons
+	if emoticonStore == nil {
+		emoticonStore = emoticon.NewStore("")
+	}
+
+	emoticonLimiter := opts.EmoticonRateLimiter
+	if emoticonLimiter == nil {
+		emoticonLimiter = emoticon.NewUserRateLimiter(emoticon.DefaultUserRateLimit, emoticon.DefaultUserRateWindow)
+	}
+
 	return serviceCommandDeps{
-		hangang:            opts.Hangang,
-		stockCards:         opts.StockCards,
-		chatAnalytics:      opts.ChatAnalytics,
-		chatSummaryCursors: opts.ChatSummaryCursorStore,
-		longText:           longtext.Resolver{Events: opts.ChatAnalytics, Client: media.ImageHTTPClient},
-		admin:              adminchat.NewChat(opts.Admin),
+		hangang:             opts.Hangang,
+		emoticons:           emoticonStore,
+		emoticonRateLimiter: emoticonLimiter,
+		stockCards:          opts.StockCards,
+		chatAnalytics:       opts.ChatAnalytics,
+		chatSummaryCursors:  opts.ChatSummaryCursorStore,
+		longText:            longtext.Resolver{Events: opts.ChatAnalytics, Client: media.ImageHTTPClient},
+		admin:               adminchat.NewChat(opts.Admin),
 	}
 }
 
