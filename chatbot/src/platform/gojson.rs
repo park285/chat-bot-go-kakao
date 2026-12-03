@@ -2,43 +2,94 @@ use std::fmt::Write as _;
 
 use serde_json::{Map, Value};
 
+#[cfg(test)]
+mod tests;
+
 pub fn float_json(value: f64) -> String {
-    let magnitude = value.abs();
-    if magnitude != 0.0 && !(1e-6..1e21).contains(&magnitude) {
-        return exponent(value, false);
+    let Some(decimal) = Decimal::shortest(value) else {
+        return format!("{value}");
+    };
+    if (1e-6..1e21).contains(&value.abs()) {
+        decimal.fixed()
+    } else {
+        decimal.exponent(false)
     }
-    format!("{value}")
 }
 
 pub fn float_verb(value: f64) -> String {
-    if value == 0.0 {
+    let Some(decimal) = Decimal::shortest(value) else {
         return format!("{value}");
-    }
-    let power = decimal_exponent(value);
-    if (-4..6).contains(&power) {
-        format!("{value}")
+    };
+    if (-4..6).contains(&(decimal.point - 1)) {
+        decimal.fixed()
     } else {
-        exponent(value, true)
+        decimal.exponent(true)
     }
 }
 
-fn decimal_exponent(value: f64) -> i32 {
-    format!("{value:e}")
-        .split_once('e')
-        .and_then(|(_, power)| power.parse().ok())
-        .unwrap_or_default()
+struct Decimal {
+    negative: bool,
+    digits: String,
+    point: i32,
 }
 
-fn exponent(value: f64, pad: bool) -> String {
-    let text = format!("{value:e}");
-    let (mantissa, power) = text.split_once('e').unwrap_or((&text, "0"));
-    let (sign, digits) = power
-        .strip_prefix('-')
-        .map_or(("+", power), |digits| ("-", digits));
-    if pad || sign == "+" {
-        format!("{mantissa}e{sign}{digits:0>2}")
-    } else {
-        format!("{mantissa}e{sign}{digits}")
+impl Decimal {
+    fn shortest(value: f64) -> Option<Self> {
+        if value == 0.0 || !value.is_finite() {
+            return None;
+        }
+        let text = serde_json::to_string(&value).ok()?;
+        let (negative, unsigned) = text
+            .strip_prefix('-')
+            .map_or((false, text.as_str()), |rest| (true, rest));
+        let (mantissa, power) = match unsigned.split_once(['e', 'E']) {
+            Some((mantissa, power)) => (mantissa, power.parse::<i32>().ok()?),
+            None => (unsigned, 0),
+        };
+        let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        let joined = format!("{whole}{fraction}");
+        let significant = joined.trim_start_matches('0');
+        let skipped = i32::try_from(joined.len() - significant.len()).ok()?;
+        let point = i32::try_from(whole.len()).ok()? - skipped + power;
+        let digits = significant.trim_end_matches('0').to_owned();
+        (!digits.is_empty()).then_some(Self {
+            negative,
+            digits,
+            point,
+        })
+    }
+
+    const fn sign(&self) -> &'static str {
+        if self.negative { "-" } else { "" }
+    }
+
+    fn fixed(&self) -> String {
+        let count = i32::try_from(self.digits.len()).unwrap_or(i32::MAX);
+        let zeros = |count: i32| "0".repeat(usize::try_from(count).unwrap_or_default());
+        let sign = self.sign();
+        let digits = &self.digits;
+        if self.point <= 0 {
+            format!("{sign}0.{}{digits}", zeros(-self.point))
+        } else if self.point >= count {
+            format!("{sign}{digits}{}", zeros(self.point - count))
+        } else {
+            let (whole, fraction) =
+                digits.split_at(usize::try_from(self.point).unwrap_or_default());
+            format!("{sign}{whole}.{fraction}")
+        }
+    }
+
+    fn exponent(&self, pad: bool) -> String {
+        let (first, rest) = self.digits.split_at(1);
+        let dot = if rest.is_empty() { "" } else { "." };
+        let power = self.point - 1;
+        let sign = if power < 0 { '-' } else { '+' };
+        let magnitude = power.unsigned_abs();
+        if pad || sign == '+' {
+            format!("{}{first}{dot}{rest}e{sign}{magnitude:02}", self.sign())
+        } else {
+            format!("{}{first}{dot}{rest}e{sign}{magnitude}", self.sign())
+        }
     }
 }
 
