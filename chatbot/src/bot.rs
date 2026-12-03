@@ -1,6 +1,7 @@
 pub mod abuse;
 pub mod answer;
 pub mod artifact;
+pub mod chatstats;
 pub mod image;
 pub mod irisreply;
 pub mod longtext;
