@@ -65,7 +65,12 @@ func isOpaqueImage(img image.Image) bool {
 	bounds := img.Bounds()
 	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			_, _, _, alpha := img.At(x, y).RGBA()
+			c := img.At(x, y)
+			if c == nil {
+				return false
+			}
+
+			_, _, _, alpha := c.RGBA()
 			if alpha != 0xffff {
 				return false
 			}
