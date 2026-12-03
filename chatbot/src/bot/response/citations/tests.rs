@@ -18,7 +18,7 @@ fn labels_show_the_typed_host_go_displayed() {
 }
 
 #[test]
-fn labels_are_empty_when_go_could_not_parse_the_url() {
+fn labels_are_empty_when_the_url_does_not_parse_as_typed() {
     for raw in [
         "https://ex%61mple.com/",
         "https://%31%32%37.0.0.1/",

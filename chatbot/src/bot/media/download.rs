@@ -151,7 +151,9 @@ pub fn validate_image_download_url(raw: &str) -> Result<Url, UrlError> {
     }
     let typed_host = typed.map_or("", |authority| authority.host);
     match url.host() {
-        Some(Host::Domain(domain)) if domain == typed_host && is_allowed_image_host(domain) => {
+        Some(Host::Domain(domain))
+            if domain.eq_ignore_ascii_case(typed_host) && is_allowed_image_host(domain) =>
+        {
             Ok(url)
         }
         _ => Err(UrlError::HostDenied(shown_host(typed_host))),

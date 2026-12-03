@@ -37,10 +37,6 @@ fn base_urls_that_parsing_would_rewrite_are_rejected() {
         "proxy.example",
         "ftp://proxy.example",
     ] {
-        assert_eq!(
-            endpoints(raw).err(),
-            Some(ClientError::BaseUrl(raw.to_owned())),
-            "{raw}"
-        );
+        assert_eq!(endpoints(raw).err(), Some(ClientError::BaseUrl), "{raw}");
     }
 }

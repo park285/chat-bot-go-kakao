@@ -25,8 +25,8 @@ pub(super) fn public_hostname(raw: &str) -> Option<String> {
         .filter(|url| url.scheme() == "https" && weburl::escapes_valid(url.path()))?;
     let typed = Authority::of(raw).filter(|authority| authority.userinfo.is_none())?;
     let public = match url.host()? {
-        Host::Ipv4(address) => !is_unsafe_source(IpAddr::V4(address)),
-        Host::Ipv6(address) => !is_unsafe_source(IpAddr::V6(address)),
+        Host::Ipv4(address) => public_address(IpAddr::V4(address), typed.host),
+        Host::Ipv6(address) => public_address(IpAddr::V6(address), typed.host),
         Host::Domain(domain) => public_domain(domain, typed.host),
     };
     public.then(|| typed.host.to_owned())
@@ -35,6 +35,10 @@ pub(super) fn public_hostname(raw: &str) -> Option<String> {
 pub(super) fn fragment_unescapes(url: &str) -> bool {
     url.split_once('#')
         .is_none_or(|(_, fragment)| weburl::escapes_valid(fragment))
+}
+
+fn public_address(address: IpAddr, typed: &str) -> bool {
+    typed.parse::<IpAddr>() == Ok(address) && !is_unsafe_source(address)
 }
 
 fn public_domain(domain: &str, typed: &str) -> bool {

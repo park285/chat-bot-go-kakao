@@ -277,6 +277,7 @@ fn endpoint_url(raw: &str) -> Result<Url, ConfigError> {
         | Rejection::InvalidEscape
         | Rejection::EncodedHost
         | Rejection::RewrittenHost
+        | Rejection::DotSegment
         | Rejection::Parse(_) => ConfigError::InvalidUrl,
     })
 }

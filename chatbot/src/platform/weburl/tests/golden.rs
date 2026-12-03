@@ -147,7 +147,7 @@ fn anthropic(raw: &str) -> String {
             };
             format!("ok:{endpoint}|{provider}")
         }
-        Err(EndpointError::Parse { .. }) => "err:parse".to_owned(),
+        Err(EndpointError::Parse(_)) => "err:parse".to_owned(),
         Err(EndpointError::NotAbsoluteHttp) => "err:not_http".to_owned(),
         Err(EndpointError::QueryOrFragment) => "err:query_or_fragment".to_owned(),
         Err(EndpointError::Credentials) => "err:credentials".to_owned(),

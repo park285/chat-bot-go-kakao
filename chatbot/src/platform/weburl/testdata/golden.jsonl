@@ -274,6 +274,9 @@
 {"s":"anthropic","i":"https://example.123","o":"err:parse","go":"ok:https://example.123/v1/messages|compatible","reason":"host ending in a number: WHATWG requires it to be a valid IPv4 address"}
 {"s":"anthropic","i":"http://example.123:","o":"err:parse","go":"ok:http://example.123:/v1/messages|compatible","reason":"host ending in a number: WHATWG requires it to be a valid IPv4 address"}
 {"s":"anthropic","i":"https://example.123:","o":"err:parse","go":"ok:https://example.123:/v1/messages|compatible","reason":"host ending in a number: WHATWG requires it to be a valid IPv4 address"}
+{"s":"anthropic","i":"https://api.example/a/../v1","o":"err:parse","go":"ok:https://api.example/a/../v1/messages|compatible","reason":"a dot segment in the base path would be collapsed by the parser, so the endpoint is refused rather than posting to a path other than the configured one; Go kept the text as written"}
+{"s":"anthropic","i":"https://api.example/x/%2e%2e","o":"err:parse","go":"ok:https://api.example/x/%2e%2e/v1/messages|compatible","reason":"a dot segment in the base path would be collapsed by the parser, so the endpoint is refused rather than posting to a path other than the configured one; Go kept the text as written"}
+{"s":"anthropic","i":"https://api.example/v1.2","o":"ok:https://api.example/v1.2/v1/messages|compatible"}
 {"s":"config","i":"# Guide","o":"invalid"}
 {"s":"config","i":"http://","o":"invalid"}
 {"s":"config","i":"https://","o":"invalid"}
@@ -468,6 +471,10 @@
 {"s":"config","i":"https://example.123","o":"invalid","go":"valid","reason":"host ending in a number: WHATWG requires it to be a valid IPv4 address"}
 {"s":"config","i":"http://example.123/","o":"invalid","go":"valid","reason":"host ending in a number: WHATWG requires it to be a valid IPv4 address"}
 {"s":"config","i":"http://example.123:","o":"invalid","go":"valid","reason":"host ending in a number: WHATWG requires it to be a valid IPv4 address"}
+{"s":"config","i":"https://api.example/a/../v1","o":"invalid","go":"valid","reason":"a dot segment in the base path would be collapsed by the parser, so the endpoint is refused rather than posting to a path other than the configured one; Go kept the text as written"}
+{"s":"config","i":"https://api.example/x/%2e%2E/v1","o":"invalid","go":"valid","reason":"a dot segment in the base path would be collapsed by the parser, so the endpoint is refused rather than posting to a path other than the configured one; Go kept the text as written"}
+{"s":"config","i":"https://api.example/./v1","o":"invalid","go":"valid","reason":"a dot segment in the base path would be collapsed by the parser, so the endpoint is refused rather than posting to a path other than the configured one; Go kept the text as written"}
+{"s":"config","i":"https://api.example/v1.0/.well","o":"valid"}
 {"s":"media","i":"# Guide","o":"not_https"}
 {"s":"media","i":"http://","o":"not_https"}
 {"s":"media","i":"https://","o":"host_denied:"}
@@ -769,6 +776,9 @@
 {"s":"media","i":"http://a|b.com","o":"not_https","go":"invalid","reason":"host characters outside letters, digits, -, . and _: WHATWG rejects some and strict endpoints refuse the rest"}
 {"s":"media","i":"http://a`b.com","o":"not_https","go":"invalid","reason":"host characters outside letters, digits, -, . and _: WHATWG rejects some and strict endpoints refuse the rest"}
 {"s":"media","i":"http://a^b.com:","o":"not_https","go":"invalid","reason":"host characters outside letters, digits, -, . and _: WHATWG rejects some and strict endpoints refuse the rest"}
+{"s":"media","i":"https://Dn.kakao.com/img.jpg","o":"ok"}
+{"s":"media","i":"https://DN.KAKAO.COM/img.jpg","o":"ok","go":"host_denied:DN.KAKAO.COM","reason":"host names are case-insensitive, so the allowlist checks the lowercased host the client dials; Go matched the suffix case-sensitively and refused uppercase letters in it"}
+{"s":"media","i":"https://dn.Kakao.com/img.jpg","o":"ok","go":"host_denied:dn.Kakao.com","reason":"host names are case-insensitive, so the allowlist checks the lowercased host the client dials; Go matched the suffix case-sensitively and refused uppercase letters in it"}
 {"s":"source","i":"# Guide","o":"rejected"}
 {"s":"source","i":"http://","o":"rejected"}
 {"s":"source","i":"https://","o":"rejected"}
@@ -805,7 +815,7 @@
 {"s":"source","i":"http://@[]","o":"rejected"}
 {"s":"source","i":"http://@/a","o":"rejected"}
 {"s":"source","i":"javascript:","o":"rejected"}
-{"s":"source","i":"https://1.1","o":"public:1.1"}
+{"s":"source","i":"https://1.1","o":"rejected","go":"public:1.1","reason":"the parser dials a shorthand, hex or percent-encoded IPv4 host at an address written differently from the text, so the source is refused; Go took the text as a domain name"}
 {"s":"source","i":"https://[]/","o":"rejected"}
 {"s":"source","i":"https://[]:","o":"rejected"}
 {"s":"source","i":"https://:/a","o":"rejected"}
@@ -832,7 +842,7 @@
 {"s":"source","i":"http://@a'b.com/a#frag","o":"rejected"}
 {"s":"source","i":"https://a.localhost:443","o":"rejected"}
 {"s":"source","i":"http://user@a%25b.com/a","o":"rejected"}
-{"s":"source","i":"https://0x08.8.8.8:8443/","o":"public:0x08.8.8.8"}
+{"s":"source","i":"https://0x08.8.8.8:8443/","o":"rejected","go":"public:0x08.8.8.8","reason":"the parser dials a shorthand, hex or percent-encoded IPv4 host at an address written differently from the text, so the source is refused; Go took the text as a domain name"}
 {"s":"source","i":"https://user@EXAMPLE.com","o":"rejected"}
 {"s":"source","i":"https://@localhost/a?x=1","o":"rejected"}
 {"s":"source","i":"https://u:p@a.localhost/","o":"rejected"}
@@ -929,6 +939,8 @@
 {"s":"source","i":"https://exKample.com","o":"rejected","go":"public:exkample.com","reason":"non-ASCII host: IDNA mapping (full-width letters, dotted capital I, soft hyphen) changes the dialed host, so it is not accepted as typed"}
 {"s":"source","i":"https://examplİ.com/","o":"rejected","go":"public:exampli.com","reason":"non-ASCII host: IDNA mapping (full-width letters, dotted capital I, soft hyphen) changes the dialed host, so it is not accepted as typed"}
 {"s":"source","i":"https://examplİ.com:","o":"rejected","go":"public:exampli.com","reason":"non-ASCII host: IDNA mapping (full-width letters, dotted capital I, soft hyphen) changes the dialed host, so it is not accepted as typed"}
+{"s":"source","i":"https://%38.8.8.8/","o":"rejected"}
+{"s":"source","i":"https://[::ffff:8.8.8.8]/","o":"public:::ffff:8.8.8.8"}
 {"s":"valkey","i":"# Guide","o":"err:unsupported"}
 {"s":"valkey","i":"http://","o":"err:unsupported"}
 {"s":"valkey","i":"https://","o":"err:unsupported"}
@@ -1223,6 +1235,7 @@
 {"s":"valkey","i":"redis://[fe80::1%25eth0]:","o":"err:url","go":"ok:[fe80::1%eth0]:|db=0|tls=false|sni=","reason":"percent-encoded host: WHATWG decodes it to the host the client dials; strict surfaces refuse the rewrite, display keeps Go decoding rules"}
 {"s":"valkey","i":"redis+tls:/%zz@%6cocalhost:99999/+1#","o":"err:unsupported","go":"err:url","reason":"an empty ? or # now counts as a query or fragment"}
 {"s":"valkey","i":"\tredis://%6cocalhost:65536/0?host=elsewhere#frag","o":"err:address","go":"err:url","reason":"percent-encoded host: WHATWG decodes it to the host the client dials; strict surfaces refuse the rewrite, display keeps Go decoding rules"}
+{"s":"valkey","i":"redis://valkey:6379/%31","o":"err:database","go":"ok:valkey:6379|db=1|tls=false|sni=","reason":"the database number must be written as plain digits; Go percent-decoded the path and accepted an encoded number"}
 {"s":"youtube","i":"# Guide","o":"err:not_video"}
 {"s":"youtube","i":"http://","o":"err:not_video"}
 {"s":"youtube","i":"https://","o":"err:not_video"}

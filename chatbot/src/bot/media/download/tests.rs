@@ -46,7 +46,6 @@ fn hosts_are_judged_by_what_the_client_would_dial() {
         ),
         ("https://dn%2ekakao.com/img.jpg", denied("dn%2ekakao.com")),
         ("https://ｄｎ.kakao.com/img.jpg", denied("ｄｎ.kakao.com")),
-        ("https://DN.KAKAO.COM/img.jpg", denied("DN.KAKAO.COM")),
         ("https://xkakao.com/img.jpg", denied("xkakao.com")),
         ("https://dn.kakao.com./img.jpg", denied("dn.kakao.com.")),
         ("https://[fe80::1%25eth0]/img.jpg", denied("fe80::1%eth0")),

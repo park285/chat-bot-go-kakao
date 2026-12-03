@@ -17,7 +17,7 @@ pub enum ClientError {
     InvalidWorkspaceId,
     EmptyModel,
     Effort(EffortError),
-    BaseUrl(String),
+    BaseUrl,
 }
 
 impl fmt::Display for ClientError {
@@ -32,12 +32,9 @@ impl fmt::Display for ClientError {
             }
             Self::EmptyModel => formatter.write_str("claude model is required"),
             Self::Effort(source) => source.fmt(formatter),
-            Self::BaseUrl(raw) => {
-                write!(
-                    formatter,
-                    "claude base url {raw:?} must be an absolute http(s) url"
-                )
-            }
+            Self::BaseUrl => formatter.write_str(
+                "claude base url must be an absolute http(s) url without credentials, query or fragment",
+            ),
         }
     }
 }

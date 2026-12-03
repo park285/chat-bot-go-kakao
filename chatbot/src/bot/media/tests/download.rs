@@ -44,7 +44,8 @@ fn image_urls_must_be_https_on_kakao_hosts() {
             "https://evil-kakao.com/img.jpg",
             host_denied("evil-kakao.com"),
         ),
-        ("https://DN.KAKAO.COM/img.jpg", host_denied("DN.KAKAO.COM")),
+        ("https://DN.KAKAO.COM/img.jpg", Ok(())),
+        ("https://Dn.Kakao.com/img.jpg", Ok(())),
         ("https://dn.kakao.com\n/img.jpg", Err(UrlError::Invalid)),
     ];
     for (raw, want) in cases {

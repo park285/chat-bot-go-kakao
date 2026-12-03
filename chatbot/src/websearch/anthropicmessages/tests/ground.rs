@@ -327,7 +327,7 @@ fn endpoint_resolution_rejects_what_go_rejects() {
         "https://api.example.com/a b",
     ] {
         assert!(
-            matches!(resolve_endpoint(base_url), Err(EndpointError::Parse { .. })),
+            matches!(resolve_endpoint(base_url), Err(EndpointError::Parse(_))),
             "{base_url}"
         );
     }

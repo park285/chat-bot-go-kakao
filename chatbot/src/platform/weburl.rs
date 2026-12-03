@@ -13,6 +13,7 @@ pub enum Rejection {
     InvalidEscape,
     EncodedHost,
     RewrittenHost,
+    DotSegment,
     Parse(ParseError),
 }
 
@@ -25,6 +26,7 @@ impl fmt::Display for Rejection {
             Self::InvalidEscape => formatter.write_str("invalid URL escape"),
             Self::EncodedHost => formatter.write_str("URL host must not be percent-encoded"),
             Self::RewrittenHost => formatter.write_str("URL host must be written as the parser reads it"),
+            Self::DotSegment => formatter.write_str("URL path must not contain dot segments"),
             Self::Parse(source) => source.fmt(formatter),
         }
     }
@@ -34,9 +36,11 @@ impl std::error::Error for Rejection {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Parse(source) => Some(source),
-            Self::Repairable | Self::InvalidEscape | Self::EncodedHost | Self::RewrittenHost => {
-                None
-            }
+            Self::Repairable
+            | Self::InvalidEscape
+            | Self::EncodedHost
+            | Self::RewrittenHost
+            | Self::DotSegment => None,
         }
     }
 }
@@ -220,6 +224,15 @@ pub fn parse_strict(raw: &str) -> Result<Url, Rejection> {
     Ok(url)
 }
 
+fn has_dot_segment(raw: &str) -> bool {
+    let end = raw.find(['?', '#']).unwrap_or(raw.len());
+    raw[..end].split_once("//").is_some_and(|(_, rest)| {
+        rest.split('/')
+            .skip(1)
+            .any(|segment| matches!(percent_decode(segment).as_deref(), Some(b"." | b"..")))
+    })
+}
+
 pub fn http_endpoint(raw: &str) -> Result<Url, EndpointError> {
     let url = match parse_strict(raw) {
         Ok(url) => url,
@@ -233,6 +246,9 @@ pub fn http_endpoint(raw: &str) -> Result<Url, EndpointError> {
         .ok_or(EndpointError::NotHttp)?;
     if !host_as_typed(&url, authority.host) {
         return Err(EndpointError::Rejected(Rejection::RewrittenHost));
+    }
+    if has_dot_segment(raw) {
+        return Err(EndpointError::Rejected(Rejection::DotSegment));
     }
     if url.query().is_some() || url.fragment().is_some() {
         return Err(EndpointError::QueryOrFragment);

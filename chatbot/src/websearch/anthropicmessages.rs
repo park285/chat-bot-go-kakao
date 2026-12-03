@@ -296,10 +296,7 @@ pub(crate) fn resolve_endpoint(base_url: &str) -> Result<(Url, Provider), Endpoi
         format!("{trimmed}{MESSAGES_PATH}")
     };
     let url = weburl::http_endpoint(&endpoint).map_err(|error| match error {
-        weburl::EndpointError::Rejected(source) => EndpointError::Parse {
-            raw: trimmed.to_owned(),
-            source,
-        },
+        weburl::EndpointError::Rejected(source) => EndpointError::Parse(source),
         weburl::EndpointError::NotHttp => EndpointError::NotAbsoluteHttp,
         weburl::EndpointError::Credentials => EndpointError::Credentials,
         weburl::EndpointError::QueryOrFragment => EndpointError::QueryOrFragment,
@@ -314,7 +311,7 @@ pub(crate) fn resolve_endpoint(base_url: &str) -> Result<(Url, Provider), Endpoi
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EndpointError {
-    Parse { raw: String, source: Rejection },
+    Parse(Rejection),
     NotAbsoluteHttp,
     Credentials,
     QueryOrFragment,
@@ -323,11 +320,8 @@ pub enum EndpointError {
 impl fmt::Display for EndpointError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Parse { raw, source } => {
-                write!(
-                    formatter,
-                    "parse anthropic messages base url: parse {raw:?}: {source}"
-                )
+            Self::Parse(source) => {
+                write!(formatter, "parse anthropic messages base url: {source}")
             }
             Self::NotAbsoluteHttp => {
                 formatter.write_str("anthropic messages base url must be an absolute http(s) url")
@@ -345,7 +339,7 @@ impl fmt::Display for EndpointError {
 impl StdError for EndpointError {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match self {
-            Self::Parse { source, .. } => Some(source),
+            Self::Parse(source) => Some(source),
             Self::NotAbsoluteHttp | Self::Credentials | Self::QueryOrFragment => None,
         }
     }

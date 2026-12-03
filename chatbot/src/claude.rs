@@ -326,8 +326,7 @@ fn endpoints(raw: &str) -> Result<(Url, Url), ClientError> {
         configured => configured.trim_end_matches('/'),
     };
     let endpoint = |path: &str| {
-        weburl::http_endpoint(&format!("{base}{path}"))
-            .map_err(|_| ClientError::BaseUrl(trimmed.to_owned()))
+        weburl::http_endpoint(&format!("{base}{path}")).map_err(|_| ClientError::BaseUrl)
     };
     Ok((
         endpoint("/v1/messages")?,
