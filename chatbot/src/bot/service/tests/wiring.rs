@@ -7,9 +7,9 @@ use tokio_util::task::TaskTracker;
 use crate::bot::question::{self, Draft, Replies, Timeouts};
 use crate::bot::service::command::CommandStage;
 use crate::bot::service::dispatch::{DIRECT_CHAT_ONLY_REPLY, context_id_reply};
+use crate::bot::service::images::parse_off_runtime;
 use crate::bot::service::lane::{Lane, LaneSettings};
 use crate::bot::service::paidwork::{Limiter, Limits, Refusal};
-use crate::bot::service::pipeline::parse_reference;
 use crate::bot::service::referenced::{MAX_ATTACHMENT_BYTES, ReferencedReply};
 use crate::bot::service::runtime::{
     ErrorReply, QuestionSettlement, admit_reported, refusal_outcome, settle_detached,
@@ -237,7 +237,7 @@ async fn oversized_reference_attachments_parse_off_the_runtime_like_inline() {
         ..IncomingMessage::default()
     };
     let started = Instant::now();
-    let parsed = parse_reference(&message).await;
+    let parsed = parse_off_runtime(&message, ReferencedReply::parse).await;
     assert_eq!(parsed, ReferencedReply::parse(&message));
     assert!(parsed.is_some());
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -497,7 +497,7 @@ async fn reference_attachments_at_the_size_cap_parse_within_budget() {
         ..IncomingMessage::default()
     };
     let started = Instant::now();
-    let parsed = parse_reference(&message).await;
+    let parsed = parse_off_runtime(&message, ReferencedReply::parse).await;
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(parsed, ReferencedReply::parse(&message));
     assert!(parsed.is_some());

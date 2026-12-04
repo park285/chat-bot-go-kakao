@@ -10,7 +10,7 @@ use super::chunk::{
 };
 use super::error::{FetchError, MediaError};
 use super::media_ref::{MediaKind, MediaRef};
-use super::{BROKER_TIMEOUT, MAX_CHUNK_BYTES, MAX_IMAGE_BYTES};
+use super::{BROKER_TIMEOUT, MAX_CHUNK_BYTES, MAX_IMAGE_BYTES, MEDIA_WORK};
 use crate::platform::digest::sha256_hex;
 
 pub trait ChunkFetcher: Sync {
@@ -209,11 +209,11 @@ impl<F: ChunkFetcher> Assembler<F> {
                 .fetch_chunk(&request)
                 .await
                 .map_err(MediaError::Fetch)?;
-            let chunk = validate_chunk_response(&response, media_ref, &request, limits)?;
+            let chunk = validate_chunk_response(response, media_ref, &request, limits).await?;
             let eof = chunk.metadata.eof;
             assembly.observe(media_ref, budget, chunk.metadata)?;
             if assembly.append(&chunk.data, &request, eof)? {
-                return assembly.finalize(limits.image);
+                return assembly.finalize(limits.image).await;
             }
         }
     }
@@ -269,23 +269,36 @@ impl<'b> Assembly<'b> {
         }
     }
 
-    fn finalize(self, image: bool) -> Result<Media, MediaError> {
+    async fn finalize(self, image: bool) -> Result<Media, MediaError> {
         let declared = self.declared.ok_or(MediaError::Incomplete)?;
-        let actual = sha256_hex(&self.data);
+        let (data, actual) = digest(self.data).await;
         if actual != declared.sha256 {
             return Err(MediaError::Integrity);
         }
-        if image && !valid_image_magic(&declared.mime_type, &self.data) {
+        if image && !valid_image_magic(&declared.mime_type, &data) {
             return Err(MediaError::Format);
         }
         if let Some(reservation) = self.reservation {
             reservation.commit();
         }
         Ok(Media {
-            data: self.data,
+            data,
             mime_type: declared.mime_type,
             sha256_hex: actual,
             total: declared.total,
         })
     }
+}
+
+async fn digest(data: Vec<u8>) -> (Vec<u8>, String) {
+    if MEDIA_WORK.fits_inline(data.len()) {
+        let hex = sha256_hex(&data);
+        return (data, hex);
+    }
+    MEDIA_WORK
+        .run(move || {
+            let hex = sha256_hex(&data);
+            (data, hex)
+        })
+        .await
 }

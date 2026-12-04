@@ -20,6 +20,12 @@ pub enum CoreRoute<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageRoute {
+    Ask,
+    Usage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawRoute<'a> {
     Create(&'a str),
     Usage,
@@ -59,6 +65,7 @@ pub enum ChatRoute<'a> {
 pub enum Route<'a> {
     Question(QuestionRoute),
     Core(CoreRoute<'a>),
+    Image(ImageRoute),
     Draw(DrawRoute<'a>),
     Profile(ProfileRoute<'a>),
     Session(SessionRoute<'a>),
@@ -72,7 +79,8 @@ impl<'a> Route<'a> {
             Command::Ask(_) => Self::Question(QuestionRoute::Ask),
             Command::AskUsage => Self::Question(QuestionRoute::Usage { text_only: false }),
             Command::AskUsageText => Self::Question(QuestionRoute::Usage { text_only: true }),
-            Command::AskImage(_) | Command::AskImageTip => return None,
+            Command::AskImage(_) => Self::Image(ImageRoute::Ask),
+            Command::AskImageTip => Self::Image(ImageRoute::Usage),
             Command::DrawImage(prompt) => Self::Draw(DrawRoute::Create(prompt)),
             Command::DrawImageTip => Self::Draw(DrawRoute::Usage),
             Command::Admin(admin) => Self::Admin(admin),

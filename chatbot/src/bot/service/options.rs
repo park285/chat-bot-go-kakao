@@ -29,6 +29,7 @@ pub struct Options {
 pub struct Attached {
     pub mention_repository: bool,
     pub grounder: bool,
+    pub draw: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +41,7 @@ pub enum OptionsError {
     Lane(&'static str, SettingsError),
     ResponseSchemaRequired,
     MentionInboxRepositoryRequired,
+    DrawPartsRequired,
 }
 
 impl fmt::Display for OptionsError {
@@ -67,6 +69,9 @@ impl fmt::Display for OptionsError {
             }
             Self::MentionInboxRepositoryRequired => formatter.write_str(
                 "validate mention inbox options: mention inbox repository is required when mention inbox is enabled",
+            ),
+            Self::DrawPartsRequired => formatter.write_str(
+                "validate draw options: image creator, state store and quota are required when draw is enabled",
             ),
         }
     }
@@ -101,6 +106,9 @@ impl Options {
         self.budgets(attached.grounder)?;
         if self.mention_inbox && !attached.mention_repository {
             return Err(OptionsError::MentionInboxRepositoryRequired);
+        }
+        if self.draw.enabled && !attached.draw {
+            return Err(OptionsError::DrawPartsRequired);
         }
         if self.answer.response_schema.is_empty() {
             return Err(OptionsError::ResponseSchemaRequired);

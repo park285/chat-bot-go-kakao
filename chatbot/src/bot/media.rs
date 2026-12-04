@@ -11,6 +11,8 @@ pub(crate) mod tests;
 
 use std::time::Duration;
 
+use crate::bot::service::offload::Offload;
+
 pub use broker::{Assembler, BatchBudget, ChunkFetcher, Media, Reservation};
 pub use download::{
     ClientError, ContentTypeError, DOWNLOAD_USER_AGENT, DownloadError, DownloadLimit,
@@ -32,3 +34,6 @@ pub const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 30 * 1024 * 1024;
 pub const MAX_MEDIA_COUNT: usize = 10;
 pub const BROKER_TIMEOUT: Duration = Duration::from_secs(30);
+pub const INLINE_MEDIA_WORK_BYTES: usize = 64 << 10;
+
+static MEDIA_WORK: Offload = Offload::new(INLINE_MEDIA_WORK_BYTES, 4);

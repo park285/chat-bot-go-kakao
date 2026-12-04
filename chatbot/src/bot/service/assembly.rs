@@ -7,6 +7,7 @@ use crate::bot::adminchat;
 use crate::bot::answer::{self, SessionMemory};
 use crate::bot::chatstats::{self, Summarizer};
 use crate::bot::draw;
+use crate::bot::image::{self, observed};
 use crate::bot::irisreply::Sender;
 use crate::bot::longtext::Resolver;
 use crate::bot::memberidentity;
@@ -20,6 +21,7 @@ use crate::bot::question::{Pruner, Retention};
 use crate::bot::questionhelp::Card;
 use crate::messages::Catalog;
 use crate::platform::observability::Metrics;
+use crate::platform::promptguard::BlockingGuard;
 
 use super::core::{AnswerController, Handle, StartError, Wiring};
 use super::lane::CloseError;
@@ -30,6 +32,8 @@ pub type Lookup<P> = IrisLookup<<P as Ports>::Iris>;
 pub type Chats<P> = chatstats::Controller<Handle<P>, <P as Ports>::Iris, Lookup<P>>;
 pub type Mentions<P> = delivery::Controller<StateRepository, Sender<<P as Ports>::Iris>, Lookup<P>>;
 pub type Draws<P> = draw::Controller<Handle<P>>;
+pub type Images<P> = image::Controller<Handle<P>, <P as Ports>::Iris>;
+type Drawn<P> = Result<Option<Arc<Draws<P>>>, StartError>;
 pub type Profiles<P> = profile::Controller<Handle<P>, Lookup<P>>;
 pub type Identities<P> = memberidentity::Controller<Handle<P>, NicknameProjection>;
 
@@ -64,6 +68,7 @@ pub struct Banned {
 pub struct Parts<P: Ports> {
     pub answer: answer::Parts<SessionMemory>,
     pub draw: Option<Drawing>,
+    pub observed: Arc<observed::StateStore>,
     pub summarizer: Summarizer,
     pub roster: Arc<Roster>,
     pub admin_chat: Option<adminchat::Chat>,
@@ -78,6 +83,7 @@ impl<P: Ports> Parts<P> {
         Attached {
             mention_repository: self.mentions.is_some(),
             grounder: self.answer.grounder.is_some(),
+            draw: self.draw.is_some(),
         }
     }
 }
@@ -85,6 +91,7 @@ impl<P: Ports> Parts<P> {
 pub struct Controllers<P: Ports> {
     pub answer: Arc<AnswerController<P>>,
     pub draw: Option<Arc<Draws<P>>>,
+    pub image: Arc<Images<P>>,
     pub chats: Arc<Chats<P>>,
     pub profiles: Profiles<P>,
     pub admin: adminchat::Controller<Handle<P>>,
@@ -142,6 +149,7 @@ struct Shared<P: Ports> {
     projection: NicknameProjection,
     messages: Arc<Catalog>,
     metrics: Arc<Metrics>,
+    guard: BlockingGuard,
 }
 
 impl<P: Ports> Shared<P> {
@@ -160,11 +168,13 @@ impl<P: Ports> Service<P> {
             projection: wiring.projection.clone(),
             messages: Arc::clone(&wiring.messages),
             metrics: Arc::clone(&wiring.metrics),
+            guard: wiring.guard.clone(),
         };
         let handle = Handle::start(wiring, options, lanes)?;
         let Parts {
             answer,
             draw,
+            observed,
             summarizer,
             roster,
             admin_chat,
@@ -173,14 +183,10 @@ impl<P: Ports> Service<P> {
             retention,
             extras,
         } = parts;
-        let answer = answer_controller(&handle, answer)?;
-        let draw = draw
-            .filter(|_| handle.options.draw.enabled)
-            .map(|drawing| draw_controller(&handle, drawing))
-            .transpose()?;
         let controllers = Controllers {
-            answer,
-            draw,
+            answer: answer_controller(&handle, answer)?,
+            draw: draw_controller(&handle, draw)?,
+            image: image_controller(&handle, &shared, observed)?,
             chats: Arc::new(chats(&handle, &shared, summarizer)),
             profiles: profiles(&handle, &shared, Arc::clone(&roster)),
             admin: adminchat::Controller::new(
@@ -240,14 +246,38 @@ fn answer_controller<P: Ports>(
     Ok(controller)
 }
 
-fn draw_controller<P: Ports>(
-    handle: &Handle<P>,
-    drawing: Drawing,
-) -> Result<Arc<Draws<P>>, StartError> {
+fn draw_controller<P: Ports>(handle: &Handle<P>, drawing: Option<Drawing>) -> Drawn<P> {
+    let Some(drawing) = drawing.filter(|_| handle.options.draw.enabled) else {
+        return Ok(None);
+    };
     let settings = handle.options.draw_settings(drawing.exempt);
-    draw::Controller::new(drawing.parts, settings, handle.clone())
+    let controller = draw::Controller::new(drawing.parts, settings, handle.clone())
         .map(Arc::new)
-        .map_err(StartError::Draw)
+        .map_err(StartError::Draw)?;
+    handle.attach_draw(&controller);
+    Ok(Some(controller))
+}
+
+fn image_controller<P: Ports>(
+    handle: &Handle<P>,
+    shared: &Shared<P>,
+    observed: Arc<observed::StateStore>,
+) -> Result<Arc<Images<P>>, StartError> {
+    let parts = image::Parts {
+        observed,
+        assembler: Arc::clone(&handle.assembler),
+        guard: shared.guard.clone(),
+        messages: Arc::clone(&shared.messages),
+        metrics: Arc::clone(&shared.metrics),
+    };
+    let settings = image::Settings {
+        job_timeout: handle.options.command.image_timeout,
+        max_queue_age: handle.options.command.max_queue_age,
+        lock_timeout: handle.options.image_lock_timeout(),
+    };
+    image::Controller::new(parts, settings, handle.clone())
+        .map(Arc::new)
+        .map_err(StartError::Image)
 }
 
 fn profiles<P: Ports>(handle: &Handle<P>, shared: &Shared<P>, roster: Arc<Roster>) -> Profiles<P> {

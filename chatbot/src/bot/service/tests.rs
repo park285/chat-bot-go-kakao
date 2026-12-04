@@ -1,7 +1,10 @@
 mod commands;
 mod control;
+mod fixture;
 mod golden;
 mod handlers;
+mod imagegolden;
+mod images;
 mod referenced;
 mod replies;
 mod routes;

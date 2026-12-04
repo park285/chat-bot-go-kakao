@@ -1,4 +1,6 @@
-use std::time::Duration;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use iris_client::MediaChunkResponse;
 use iris_client::webhook::{MESSAGE_TYPE_FILE, MESSAGE_TYPE_PHOTO};
@@ -265,4 +267,26 @@ async fn assembly_expires_after_the_broker_timeout() {
     let pending = assembler.assemble(&media_ref, None, None);
     let result = tokio::time::timeout(Duration::from_secs(60), pending).await;
     assert!(matches!(result, Ok(Err(MediaError::Expired))));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_largest_image_is_decoded_and_hashed_off_the_runtime_within_budget() {
+    let data = gif_data(MAX_IMAGE_BYTES);
+    let assembler = Assembler::new(Scripted::new(chunks(&data, MAX_CHUNK_BYTES, GIF, 1)));
+    let yielded = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&yielded);
+    tokio::spawn(async move { flag.store(true, Ordering::SeqCst) });
+    let started = Instant::now();
+    let media = assembler
+        .assemble(&photo_ref(), None, None)
+        .await
+        .expect("assembled");
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert!(yielded.load(Ordering::SeqCst));
+    assert_eq!(media.sha256_hex, sha256_hex(&data));
+    assert_eq!(media.data, data);
+    assert_eq!(
+        assembler.fetcher().requests().len(),
+        MAX_IMAGE_BYTES / MAX_CHUNK_BYTES
+    );
 }

@@ -1,6 +1,7 @@
 use crate::bot::chatstats::Analytics;
 use crate::bot::irisreply::ReplyTransport;
 use crate::bot::longtext::EventReader;
+use crate::bot::media::ChunkFetcher;
 use crate::bot::profile::RoomDirectory;
 
 use super::commands::hangang::HangangReport;
@@ -9,12 +10,28 @@ use super::commands::stock::StockCards;
 use super::queuefull::Windows;
 
 pub trait Iris:
-    ReplyTransport + Analytics + EventReader + RoomDirectory + Clone + Send + Sync + 'static
+    ReplyTransport
+    + Analytics
+    + EventReader
+    + RoomDirectory
+    + ChunkFetcher
+    + Clone
+    + Send
+    + Sync
+    + 'static
 {
 }
 
 impl<T> Iris for T where
-    T: ReplyTransport + Analytics + EventReader + RoomDirectory + Clone + Send + Sync + 'static
+    T: ReplyTransport
+        + Analytics
+        + EventReader
+        + RoomDirectory
+        + ChunkFetcher
+        + Clone
+        + Send
+        + Sync
+        + 'static
 {
 }
 
