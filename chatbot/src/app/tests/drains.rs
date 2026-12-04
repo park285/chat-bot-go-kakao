@@ -1,4 +1,4 @@
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
@@ -11,7 +11,7 @@ use workercontract::{
 use super::super::{App, Drain, ProbeError};
 use super::cert;
 use super::support::{
-    Clients, Dispatched, Harness, body, h3_client, parts, send, settings, signed,
+    Clients, Dispatched, Harness, PATIENCE, body, h3_client, parts, send, settings, signed,
 };
 use crate::inbox::{Outcome, WORKER_KIND};
 use crate::storage::statedb::StateDb;
@@ -156,5 +156,41 @@ async fn bot_drain_releases_children_the_inbox_waits_on_before_resources_close()
         inbox_row(&reopened).await,
         ("pending".to_owned(), 1, "shutdown".to_owned())
     );
+    reopened.close().await.expect("close reopened state");
+}
+
+#[tokio::test]
+async fn child_lanes_stop_starting_jobs_before_the_inbox_waits_for_running_parents() {
+    let quiesced = Arc::new(AtomicBool::new(false));
+    let hook = Arc::clone(&quiesced);
+    let harness = Harness::start_with(
+        |_| {},
+        |parts| {
+            parts.drains = vec![
+                Drain::new("bot", |_deadline| std::future::ready(Ok(())))
+                    .quiescing(move || hook.store(true, Ordering::SeqCst)),
+            ];
+        },
+    )
+    .await;
+    let gate = harness.dispatched.hold();
+    let addresses = harness.app.listen().await.expect("listen");
+    let client = h3_client(&harness.identity, addresses.h3);
+    let authority = format!("localhost:{}", addresses.h3.port());
+    let request = signed(&authority, "child-1", body("child-1", "hello"));
+    assert_eq!(send(&client, request).await.status, StatusCode::OK);
+    assert_eq!(harness.dispatched.wait_for(1).await, ["message:child-1"]);
+    client.close().await;
+    let release = async {
+        let deadline = tokio::time::Instant::now() + PATIENCE;
+        while !quiesced.load(Ordering::SeqCst) && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        gate.notify_one();
+    };
+    let (closed, ()) = tokio::join!(harness.app.close(harness.app.close_deadline()), release);
+    closed.expect("close app");
+    let reopened = harness.state.reopen().await;
+    assert_eq!(inbox_row(&reopened).await.0, "completed");
     reopened.close().await.expect("close reopened state");
 }

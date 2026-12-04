@@ -10,10 +10,10 @@ use workercontract::{
 
 use super::auth::BearerToken;
 use super::background::BackgroundLoop;
-use super::close::{Budgets, Plan, Step};
+use super::close::{Budgets, Plan, Step, StepFuture};
 use super::console::{Mounted, Shared};
 use super::ingress::{self, Ingress, WebhookHandler};
-use super::inputs::{Drain, MentionPrune, Sampler};
+use super::inputs::{Drain, MentionPrune, Quiesce, Sampler};
 use super::listener::Diagnostics;
 use super::loops::{self, EXPIRY_INTERVAL, Pruning};
 use super::metrics::Exposition;
@@ -408,7 +408,20 @@ fn client_step(name: &'static str, client: &Arc<dyn Dependency>) -> Step {
 
 fn worker_steps(core: &Core, drains: Vec<Drain>) -> Vec<Step> {
     let inbox = Arc::new(core.inbox.clone());
-    let mut steps = Vec::with_capacity(drains.len() + 3);
+    let mut steps = Vec::with_capacity(drains.len() + 4);
+    let (quiesces, drains): (Vec<_>, Vec<_>) = drains.into_iter().map(Drain::into_parts).unzip();
+    let quiesces: Vec<Quiesce> = quiesces.into_iter().flatten().collect();
+    if !quiesces.is_empty() {
+        steps.push(Step::new(
+            "quiesce child jobs",
+            move |_deadline| -> StepFuture {
+                for quiesce in &quiesces {
+                    quiesce();
+                }
+                Box::pin(std::future::ready(Ok(())))
+            },
+        ));
+    }
     steps.push(step(
         "webhook inbox",
         &inbox,
@@ -419,7 +432,7 @@ fn worker_steps(core: &Core, drains: Vec<Drain>) -> Vec<Step> {
                 .map_err(|error| error.to_string())
         },
     ));
-    steps.extend(drains.into_iter().map(Drain::into_step));
+    steps.extend(drains);
     steps.push(step(
         "webhook inbox settlements",
         &inbox,

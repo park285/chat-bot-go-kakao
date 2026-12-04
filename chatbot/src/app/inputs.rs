@@ -13,10 +13,12 @@ use crate::platform::valkey::{InfoSource, run_sampler};
 
 pub type DrainFuture = Pin<Box<dyn Future<Output = Result<(), ProbeError>> + Send>>;
 type Close = Box<dyn Fn(Instant) -> DrainFuture + Send + Sync>;
+pub(super) type Quiesce = Box<dyn Fn() + Send + Sync>;
 
 pub struct Drain {
     name: &'static str,
     close: Close,
+    quiesce: Option<Quiesce>,
 }
 
 impl Drain {
@@ -28,7 +30,14 @@ impl Drain {
         Self {
             name,
             close: Box::new(move |deadline| Box::pin(close(deadline))),
+            quiesce: None,
         }
+    }
+
+    #[must_use]
+    pub fn quiescing(mut self, quiesce: impl Fn() + Send + Sync + 'static) -> Self {
+        self.quiesce = Some(Box::new(quiesce));
+        self
     }
 
     pub const fn name(&self) -> &'static str {
@@ -39,12 +48,17 @@ impl Drain {
         (self.close)(deadline).await
     }
 
-    pub(super) fn into_step(self) -> Step {
-        let Self { name, close } = self;
-        Step::new(name, move |deadline| -> StepFuture {
+    pub(super) fn into_parts(self) -> (Option<Quiesce>, Step) {
+        let Self {
+            name,
+            close,
+            quiesce,
+        } = self;
+        let step = Step::new(name, move |deadline| -> StepFuture {
             let closing = close(deadline);
             Box::pin(async move { closing.await.map_err(|error| error.to_string()) })
-        })
+        });
+        (quiesce, step)
     }
 }
 

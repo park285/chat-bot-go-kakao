@@ -63,6 +63,7 @@ struct Shared {
     finalizers: Arc<Semaphore>,
     board: Mutex<Board>,
     stop: CancellationToken,
+    draining: CancellationToken,
     tasks: TaskTracker,
     executor: ExecutorTracker,
     totals: Counters,
@@ -98,13 +99,16 @@ impl Lane {
     fn build(name: &'static str, settings: LaneSettings) -> Self {
         let executor = ExecutorTracker::default();
         executor.start_workers(u64::try_from(settings.workers).unwrap_or(u64::MAX));
+        let stop = CancellationToken::new();
+        let draining = stop.child_token();
         Self(Arc::new(Shared {
             name,
             cleanup_timeout: settings.cleanup_timeout,
             workers: Arc::new(Semaphore::new(settings.workers)),
             finalizers: Arc::new(Semaphore::new(settings.finalize_concurrency)),
             board: Mutex::new(Board::new(settings)),
-            stop: CancellationToken::new(),
+            stop,
+            draining,
             tasks: TaskTracker::new(),
             executor,
             totals: Counters::default(),
@@ -174,6 +178,10 @@ impl Lane {
         lane
     }
 
+    pub fn quiesce(&self) {
+        self.0.draining.cancel();
+    }
+
     pub fn shut(&self) {
         self.0.board().close();
         self.0.stop.cancel();
@@ -233,7 +241,7 @@ impl Shared {
             Wait::Stale => return self.discard(DiscardReason::Stale),
             Wait::Shutdown => return self.discard(DiscardReason::Shutdown),
         };
-        if self.stop.is_cancelled() {
+        if self.draining.is_cancelled() {
             return self.discard(DiscardReason::Shutdown);
         }
         if expiry.is_some_and(|expiry| Instant::now() >= expiry) {
@@ -253,7 +261,7 @@ impl Shared {
         let workers = Arc::clone(&self.workers);
         tokio::select! {
             biased;
-            () = self.stop.cancelled() => Wait::Shutdown,
+            () = self.draining.cancelled() => Wait::Shutdown,
             permit = workers.acquire_owned() => permit.map_or(Wait::Shutdown, Wait::Worker),
             () = sleep_until_some(expiry) => Wait::Stale,
         }

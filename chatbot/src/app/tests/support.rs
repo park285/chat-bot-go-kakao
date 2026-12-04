@@ -14,7 +14,7 @@ use iris_h3::{Client, ClientOptions, QuicSettings};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 use tokio_util::bytes::Bytes;
 use workercontract::{
     ExecutorSnapshot, LoadedProfile, PROFILE_FILE_ENV, ProfileFileChecker, QueueSnapshot,
@@ -44,6 +44,7 @@ pub struct Dispatched {
     ids: Mutex<Vec<String>>,
     deferring: AtomicBool,
     children: Mutex<Vec<oneshot::Sender<Outcome>>>,
+    gate: Mutex<Option<Arc<Notify>>>,
 }
 
 impl Dispatched {
@@ -52,6 +53,12 @@ impl Dispatched {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    pub fn hold(&self) -> Arc<Notify> {
+        let gate = Arc::new(Notify::new());
+        *self.gate.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&gate));
+        gate
     }
 
     pub fn defer_children(&self) {
@@ -89,7 +96,16 @@ impl Dispatcher for Dispatched {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(job.message_id);
-        std::future::ready(())
+        let gate = self
+            .gate
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        async move {
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
+        }
     }
 }
 

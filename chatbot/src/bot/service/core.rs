@@ -302,6 +302,12 @@ impl Pools {
             .collect()
     }
 
+    pub fn quiesce(&self) {
+        for lane in self.all() {
+            lane.quiesce();
+        }
+    }
+
     const fn all(&self) -> [&Lane; 3] {
         [&self.command, &self.draw, &self.summary]
     }

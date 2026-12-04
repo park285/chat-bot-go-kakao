@@ -84,6 +84,7 @@ fn core(
 }
 
 fn drains(service: Service<Bot>, memory: session::Store) -> Vec<Drain> {
+    let quiescing = service.clone();
     vec![
         Drain::new("bot", move |deadline| {
             let service = service.clone();
@@ -95,7 +96,8 @@ fn drains(service: Service<Bot>, memory: session::Store) -> Vec<Drain> {
                 let lanes: Vec<String> = failures.iter().map(ToString::to_string).collect();
                 Err(ProbeError::from(lanes.join("; ")))
             }
-        }),
+        })
+        .quiescing(move || quiescing.quiesce()),
         Drain::new("session compaction pool", move |deadline| {
             let memory = memory.clone();
             async move { memory.close(deadline).await.map_err(ProbeError::from) }

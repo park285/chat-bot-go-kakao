@@ -52,6 +52,25 @@ fn blocked(gate: &Arc<Notify>) -> JobRun {
     Box::new(move |_| Box::pin(async move { gate.notified().await }))
 }
 
+fn entered(entered: &Arc<Notify>, gate: &Arc<Notify>) -> JobRun {
+    let (entered, gate) = (Arc::clone(entered), Arc::clone(gate));
+    Box::new(move |_| {
+        Box::pin(async move {
+            entered.notify_one();
+            gate.notified().await;
+        })
+    })
+}
+
+fn counted(started: &Arc<AtomicUsize>) -> JobRun {
+    let started = Arc::clone(started);
+    Box::new(move |_| {
+        Box::pin(async move {
+            started.fetch_add(1, Ordering::SeqCst);
+        })
+    })
+}
+
 fn lane(workers: usize, queue_capacity: usize) -> Lane {
     Lane::start("test", settings(workers, queue_capacity)).unwrap_or_else(|error| panic!("{error}"))
 }
@@ -276,4 +295,32 @@ fn invalid_settings_are_refused_with_the_pool_messages() {
             .map(|error: SettingsError| error.to_string());
         assert_eq!(refused.as_deref(), Some(message));
     }
+}
+
+#[tokio::test]
+async fn quiesced_lane_finishes_running_jobs_and_starts_no_others() {
+    let lane = lane(1, 4);
+    let (running, gate) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let started = Arc::new(AtomicUsize::new(0));
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let (processing, meta) = (Processing::default(), MessageContext::default());
+    let long = Duration::from_secs(60);
+    assert!(lane.submit(&processing, &meta, job(entered(&running, &gate), &tx, long)));
+    running.notified().await;
+    assert!(lane.submit(&processing, &meta, job(counted(&started), &tx, SECOND)));
+    lane.quiesce();
+    assert!(lane.submit(&processing, &meta, job(counted(&started), &tx, SECOND)));
+    for _ in 0..2 {
+        assert_eq!(
+            rx.recv().await.map(|(outcome, _)| outcome),
+            Some(JobOutcome::Shutdown)
+        );
+    }
+    gate.notify_one();
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Success)
+    );
+    assert_eq!(started.load(Ordering::SeqCst), 0);
+    assert_eq!(lane.close(Instant::now() + SECOND).await, Ok(()));
 }

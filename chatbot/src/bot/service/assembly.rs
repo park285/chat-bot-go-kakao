@@ -220,6 +220,10 @@ impl<P: Ports> Service<P> {
         self.handle.pools.snapshots()
     }
 
+    pub fn quiesce(&self) {
+        self.handle.pools.quiesce();
+    }
+
     pub async fn close(&self, deadline: Instant) -> Vec<CloseError> {
         let pruner = self
             .pruner
