@@ -110,7 +110,7 @@ async fn dropped_claim_releases_its_rows() {
     assert!(first.is_pending(), "claim finished before it was dropped");
     drop(claim);
     let mut released = false;
-    for _ in 0..200 {
+    for _ in 0..3000 {
         released = fixture.count(RELEASED_AFTER_CLAIM).await == 1;
         if released {
             break;

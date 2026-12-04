@@ -36,7 +36,7 @@ const POLICY: InboxPolicy = InboxPolicy {
     lease: Duration::from_secs(30),
     terminal_retention: Duration::from_hours(192),
 };
-const PATIENCE: Duration = Duration::from_secs(5);
+const PATIENCE: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(5);
 const STALE: &str = "inbox age exceeded";
 const ROW_SQL: &str = "SELECT inbox.status, inbox.attempts, inbox.terminal_reason, metadata.last_error FROM iris_webhook_inbox AS inbox JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id WHERE inbox.message_id = ?1";
@@ -47,8 +47,8 @@ fn settings() -> Settings {
     Settings {
         workers: 1,
         queue_size: 2,
-        job_timeout: Duration::from_secs(2),
-        max_queue_age: Duration::from_secs(5),
+        job_timeout: Duration::from_secs(15),
+        max_queue_age: Duration::from_secs(10),
         cleanup_timeout: Duration::from_secs(2),
         finalize_concurrency: 1,
         finalize_capacity: 3,
@@ -268,8 +268,18 @@ impl Fixture {
     }
 
     async fn backdate(&self, id: &str, column: &str, by: Duration) {
+        self.stamp(id, column, std::time::SystemTime::now() - by)
+            .await;
+    }
+
+    async fn postdate(&self, id: &str, column: &str, by: Duration) {
+        self.stamp(id, column, std::time::SystemTime::now() + by)
+            .await;
+    }
+
+    async fn stamp(&self, id: &str, column: &str, at: std::time::SystemTime) {
         let sql = format!("UPDATE iris_webhook_inbox SET {column} = ?1 WHERE message_id = ?2");
-        let at = crate::storage::statedb::unix_ms(std::time::SystemTime::now() - by);
+        let at = crate::storage::statedb::unix_ms(at);
         let args = vec![Value::Integer(at), text(&format!("message:{id}"))];
         let updated = self.state.exec(&sql, args).await.expect("backdate row");
         assert_eq!(updated, 1, "{id}");

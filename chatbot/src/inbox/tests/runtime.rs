@@ -251,6 +251,9 @@ async fn crashed_claim_past_queue_age_is_redacted_without_running() {
 async fn queued_item_past_its_queue_age_is_discarded_without_running() {
     let fixture = Fixture::open().await;
     fixture.admit("first", "first").await;
+    fixture
+        .postdate("first", "created_at", Duration::from_hours(1))
+        .await;
     let (handler, mut starts) = gated();
     let limits = Settings {
         max_queue_age: Duration::from_secs(1),
