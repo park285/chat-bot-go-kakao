@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -7,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use super::support::{
     JPEG, Pack, Recorder, jpeg, sample_manifest, sample_pack, sample_store, write_manifest,
 };
+use crate::bot::emoticon::root::PackRoot;
 use crate::bot::emoticon::{Error, MAX_MANIFEST_BYTES, Settings, Store};
 
 fn select(store: &Store, room: &str, query: &str) -> Result<String, Error> {
@@ -113,6 +115,17 @@ fn symlinks_leaving_the_pack_are_rejected_when_read() {
     pack.write(directory.path());
     let store = Store::new(directory.path(), Settings::default(), None);
     assert!(store.catalog("packcon").is_err());
+}
+
+#[test]
+fn files_opened_outside_the_pack_are_rejected() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    fs::create_dir(directory.path().join("pack")).expect("pack dir");
+    fs::write(directory.path().join("secret.jpg"), jpeg(9)).expect("outside file");
+    let root = PackRoot::open(&directory.path().join("pack")).expect("pack root");
+    let outside = fs::File::open(directory.path().join("secret.jpg")).expect("outside file");
+    let error = root.admit(outside).expect_err("outside file admitted");
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
 }
 
 fn entries(store: &Store) -> usize {

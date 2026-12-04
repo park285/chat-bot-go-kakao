@@ -1,5 +1,6 @@
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read};
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 
 use crate::platform::plaintext::lower;
@@ -26,8 +27,13 @@ impl PackRoot {
 
     fn resolve(&self, relative: &str) -> io::Result<PathBuf> {
         let resolved = fs::canonicalize(self.dir.join(relative))?;
-        if resolved != self.dir && resolved.starts_with(&self.dir) {
-            Ok(resolved)
+        self.confine(&resolved)?;
+        Ok(resolved)
+    }
+
+    fn confine(&self, path: &Path) -> io::Result<()> {
+        if path != self.dir && path.starts_with(&self.dir) {
+            Ok(())
         } else {
             Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -41,7 +47,14 @@ impl PackRoot {
     }
 
     pub fn open_file(&self, relative: &str) -> io::Result<(File, Metadata)> {
-        let file = File::open(self.resolve(relative)?)?;
+        self.admit(File::open(self.resolve(relative)?)?)
+    }
+
+    pub(super) fn admit(&self, file: File) -> io::Result<(File, Metadata)> {
+        self.confine(&fs::read_link(format!(
+            "/proc/self/fd/{}",
+            file.as_raw_fd()
+        ))?)?;
         let metadata = file.metadata()?;
         Ok((file, metadata))
     }
