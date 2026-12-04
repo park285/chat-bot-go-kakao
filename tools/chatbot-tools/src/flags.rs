@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use crate::duration;
+use chatbot::config::parse_duration;
 
 #[cfg(test)]
 mod tests;
@@ -113,7 +113,7 @@ impl Nanos {
 }
 
 pub fn duration(value: &str) -> Result<Nanos, String> {
-    duration::parse(value)
+    parse_duration(value)
         .map(Nanos)
         .ok_or_else(|| "parse error".to_owned())
 }

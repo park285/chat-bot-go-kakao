@@ -1,6 +1,5 @@
 mod checksql;
 mod control_smoke;
-mod duration;
 mod flags;
 mod floats;
 mod h3;
