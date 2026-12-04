@@ -15,6 +15,7 @@ use crate::platform::analytics::{Observation, Recorder};
 use crate::platform::observability::{Metrics, Moment, Scrape};
 use crate::platform::promptguard::{CheckRequest, Enforcement, Source};
 use crate::tests::support::logs::Logs;
+use crate::websearch::Grounder;
 
 struct Discard;
 
@@ -95,6 +96,48 @@ async fn image_grounding_client_exists_only_for_enabled_draw() {
     let clients = build(&config, &metrics).await.expect("build clients");
     assert!(clients.openai.is_some());
     assert!(clients.image_grounding.is_none());
+}
+
+#[tokio::test]
+async fn provider_attempts_reach_the_attempt_metrics() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind provider");
+    let address = listener.local_addr().expect("provider address");
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut buffer = [0_u8; 4096];
+            let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut buffer).await;
+            let _ = tokio::io::AsyncWriteExt::write_all(
+                &mut stream,
+                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+            .await;
+        }
+    });
+    let metrics = Arc::new(Metrics::default());
+    let mut grounded = fixture();
+    grounded
+        .set("WEB_SEARCH_MODE", "anthropic_messages")
+        .set("WEB_SEARCH_ANTHROPIC_BASE_URL", "https://search.example")
+        .set("WEB_SEARCH_ANTHROPIC_API_KEY", "search-fixture-value")
+        .set("WEB_SEARCH_ANTHROPIC_MODEL", "claude-sonnet-4-5");
+    let mut config = load(&grounded);
+    if let SearchMode::AnthropicMessages(search) = &mut config.web_search {
+        search.base_url = format!("http://{address}");
+    }
+    let clients = build(&config, &metrics).await.expect("grounded");
+    let WebSearch::Grounded(grounder) = &clients.web_search else {
+        panic!("grounded web search expected");
+    };
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    assert!(grounder.ground("query", deadline).await.is_err());
+    let text = metrics_text(&metrics);
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("chat_bot_llm_attempts_total{") && !line.ends_with(" 0")),
+        "{text}"
+    );
 }
 
 #[tokio::test]

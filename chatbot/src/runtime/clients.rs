@@ -69,7 +69,7 @@ impl Clients {
         let config = inputs.config;
         let guard = guard(config, inputs.metrics)
             .map_err(|error| format!("build prompt guard: {error}"))?;
-        let ai = Ai::new(config, Arc::clone(&inputs.recorder))?;
+        let ai = Ai::new(config, inputs.metrics, Arc::clone(&inputs.recorder))?;
         let openai = ai.openai()?;
         let generator = ai
             .generator(openai.as_ref(), inputs.credentials)
@@ -98,7 +98,11 @@ impl Clients {
 }
 
 impl<'a> Ai<'a> {
-    fn new(config: &'a Config, recorder: Arc<dyn Recorder>) -> Result<Self, String> {
+    fn new(
+        config: &'a Config,
+        metrics: &Arc<Metrics>,
+        recorder: Arc<dyn Recorder>,
+    ) -> Result<Self, String> {
         let settings = &config.ai;
         let max_idle = usize::try_from(settings.max_idle_conns_per_host).unwrap_or(usize::MAX);
         let http = transport::client(settings.dial_timeout, settings.idle_conn_timeout, max_idle)
@@ -106,6 +110,8 @@ impl<'a> Ai<'a> {
         let policy = settings
             .attempt_policy()
             .ok_or_else(|| "AI_MAX_ATTEMPTS must be between 1 and 5".to_owned())?;
+        let observer: &'static Arc<Metrics> = Box::leak(Box::new(Arc::clone(metrics)));
+        let policy = policy.observed_by(&**observer);
         Ok(Self {
             config,
             http,
