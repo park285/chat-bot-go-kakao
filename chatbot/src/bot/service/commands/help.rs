@@ -9,7 +9,7 @@ use crate::inbox::Outcome;
 use crate::platform::digest::log_ref;
 use crate::platform::observability::Event;
 
-use super::preferences::{QuestionStatus, StatusBoard};
+use super::preferences::StatusBoard;
 
 const CARD_MIME_TYPE: &str = "image/png";
 
@@ -49,13 +49,13 @@ pub struct HelpCards<'a, G> {
     pub gate: &'a G,
 }
 
-pub struct QuestionHelp<'a, T, Q, G> {
+pub struct QuestionHelp<'a, T, G> {
     pub replies: &'a Replies<T>,
-    pub board: StatusBoard<'a, Q>,
+    pub board: StatusBoard<'a>,
     pub cards: Option<HelpCards<'a, G>>,
 }
 
-impl<T: ReplyTransport, Q: QuestionStatus, G: CardGate> QuestionHelp<'_, T, Q, G> {
+impl<T: ReplyTransport, G: CardGate> QuestionHelp<'_, T, G> {
     pub async fn ask_usage(self, meta: &mut MessageContext, text_only: bool) -> Outcome {
         self.replies.metrics().count(Event::BotAskAccepted);
         match &self.cards {

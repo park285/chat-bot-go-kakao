@@ -10,15 +10,14 @@ use crate::bot::artifact::{Format, Request, prepare};
 use crate::bot::irisreply::client_request_id;
 use crate::bot::longtext::{EventReader, PREVIEW_UNITS, Resolver};
 use crate::bot::media::FetchError;
+use crate::bot::question::{self, Dashboard, Layout, StatusSnapshot};
 use crate::bot::questionhelp::Help;
 use crate::bot::service::command::ReplyLedger;
 use crate::bot::service::command::{CommandStage, Settlement};
 use crate::bot::service::commands::help::{CardGate, HelpCards, QuestionHelp};
 use crate::bot::service::commands::longtext::{CommandShape, LongText, Restored};
 use crate::bot::service::commands::persona::{persona_set, persona_status};
-use crate::bot::service::commands::preferences::{
-    ImageQuota, Preferences, QuestionStatus, StatusBoard, StatusSnapshot,
-};
+use crate::bot::service::commands::preferences::{ImageQuota, Preferences, StatusBoard};
 use crate::bot::service::commands::stock::{StockCards, StockJob};
 use crate::bot::service::escalation::{Escalation, Tracker};
 use crate::bot::service::routing::{Feed, Routed, observe_feed, route_job};
@@ -26,7 +25,7 @@ use crate::bot::service::staged::deliverable_file;
 use crate::bot::stock::GenerateError;
 use crate::bot::types::IncomingMessage;
 use crate::bot::types::{JobOutcome, MessageContext};
-use crate::bot::usage::{Answer, Content, Reply, Tokens};
+use crate::bot::usage::{self, Answer, Content, Reply, Tokens};
 use crate::inbox::{Job, Outcome, Processing, ProcessingTiming};
 use crate::platform::observability::{Metrics, Moment, Scrape};
 use crate::platform::promptguard::{
@@ -72,6 +71,14 @@ async fn stock_card_delivery_failure_is_unknown_after_the_side_effect() {
         stage.settle(JobOutcome::Timeout),
         Settlement::Settled(Outcome::Unknown)
     );
+}
+
+fn usage_replies(state: &TempState) -> question::Replies {
+    let timeouts = question::Timeouts {
+        lookup: Duration::from_secs(5),
+        write: Duration::from_secs(5),
+    };
+    question::Replies::new(usage::Repository::new(Arc::clone(&state.db)), timeouts)
 }
 
 fn preferences(state: &TempState) -> Preferences {
@@ -143,26 +150,6 @@ async fn thread_reply_toggle_writes_the_preference_row() {
     state.close().await;
 }
 
-struct Status;
-
-impl QuestionStatus for Status {
-    fn usage_status(&self, _meta: &MessageContext) -> impl Future<Output = String> + Send {
-        ready("3/10".to_owned())
-    }
-
-    fn render_dashboard(
-        &self,
-        _meta: &MessageContext,
-        include_help: bool,
-        status: &StatusSnapshot,
-    ) -> String {
-        format!(
-            "help={include_help} thread={} image={} usage={}",
-            status.thread, status.image, status.usage
-        )
-    }
-}
-
 struct Gate(bool);
 
 impl CardGate for Gate {
@@ -186,11 +173,14 @@ async fn ask_usage(
     let preferences = preferences(&state);
     let replies = replies(transport);
     let help = Help::embedded().expect("embedded help");
+    let catalog = super::catalog();
+    let usage = usage_replies(&state);
     let help_flow = QuestionHelp {
         replies: &replies,
         board: StatusBoard {
             preferences: &preferences,
-            status: &Status,
+            usage: &usage,
+            dashboard: Dashboard::new(&catalog, help.plaintext()),
             quota: ImageQuota {
                 enforcer: None,
                 exempt: false,
@@ -209,9 +199,20 @@ async fn ask_usage(
 
 #[tokio::test]
 async fn usage_help_sends_status_then_cards_or_falls_back_to_text() {
+    let catalog = super::catalog();
+    let help = Help::embedded().expect("embedded help");
+    let dashboard = Dashboard::new(&catalog, help.plaintext());
+    let status = StatusSnapshot {
+        thread: "ON".to_owned(),
+        image: "비활성".to_owned(),
+        usage: "0 토큰".to_owned(),
+    };
     let (outcome, sent) = ask_usage(Transport::default(), Some(&Gate(true)), false).await;
     assert_eq!(outcome, Outcome::Success);
-    assert!(sent[0].body.starts_with("help=false"));
+    assert_eq!(
+        sent[0].body,
+        dashboard.render("보낸이", Layout::Compact, &status)
+    );
     assert!(sent[1..].iter().all(|sent| sent.kind == "image"));
     assert!(sent.len() >= 2);
     let (outcome, sent) = ask_usage(Transport::default(), Some(&Gate(false)), false).await;
@@ -220,7 +221,10 @@ async fn usage_help_sends_status_then_cards_or_falls_back_to_text() {
         sent.iter().map(|sent| sent.kind).collect::<Vec<_>>(),
         ["message"]
     );
-    assert!(sent[0].body.starts_with("help=true"));
+    assert_eq!(
+        sent[0].body,
+        dashboard.render("보낸이", Layout::WithHelp, &status)
+    );
     let (_, sent) = ask_usage(Transport::default(), Some(&Gate(true)), true).await;
     assert_eq!(sent.len(), 1);
     let (_, sent) = ask_usage(Transport::default(), None, false).await;

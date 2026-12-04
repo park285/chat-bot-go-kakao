@@ -1,43 +1,20 @@
-use std::future::Future;
 use std::time::Duration;
 
 use crate::bot::irisreply::ReplyTransport;
+use crate::bot::question::{self, Dashboard, Layout, STATUS_UNAVAILABLE, StatusSnapshot, on_off};
 use crate::bot::quota::Enforcer;
 use crate::bot::service::reply::Replies;
 use crate::bot::types::MessageContext;
 use crate::inbox::Outcome;
 use crate::storage::userprefs::{self, Store};
 
-pub const STATUS_UNAVAILABLE: &str = "확인 불가";
 const IMAGE_DISABLED: &str = "비활성";
 const IMAGE_EXEMPT: &str = "한도 제외";
 const TOGGLE_FAILED_KEY: &str = "bot.thread.toggle_failed";
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct StatusSnapshot {
-    pub thread: String,
-    pub image: String,
-    pub usage: String,
-}
-
-pub trait QuestionStatus: Sync {
-    fn usage_status(&self, meta: &MessageContext) -> impl Future<Output = String> + Send;
-
-    fn render_dashboard(
-        &self,
-        meta: &MessageContext,
-        include_help: bool,
-        status: &StatusSnapshot,
-    ) -> String;
-}
-
 pub struct ImageQuota<'a> {
     pub enforcer: Option<&'a Enforcer>,
     pub exempt: bool,
-}
-
-pub const fn on_off(enabled: bool) -> &'static str {
-    if enabled { "ON" } else { "OFF" }
 }
 
 pub struct Preferences {
@@ -136,19 +113,20 @@ impl Preferences {
     }
 }
 
-pub struct StatusBoard<'a, Q> {
+pub struct StatusBoard<'a> {
     pub preferences: &'a Preferences,
-    pub status: &'a Q,
+    pub usage: &'a question::Replies,
+    pub dashboard: Dashboard<'a>,
     pub quota: ImageQuota<'a>,
 }
 
-impl<Q: QuestionStatus> StatusBoard<'_, Q> {
+impl StatusBoard<'_> {
     pub async fn render(&self, meta: &mut MessageContext, include_help: bool) -> String {
         let deadline = tokio::time::Instant::now() + self.preferences.lookup_timeout;
         let (preferences, image, usage) = tokio::join!(
             tokio::time::timeout_at(deadline, self.preferences.lookup(meta)),
             tokio::time::timeout_at(deadline, self.quota.status(meta)),
-            tokio::time::timeout_at(deadline, self.status.usage_status(meta)),
+            self.usage.usage_status(&meta.user_id, deadline),
         );
         let unavailable = || STATUS_UNAVAILABLE.to_owned();
         let thread = preferences.ok().flatten().map(|preferences| {
@@ -158,9 +136,14 @@ impl<Q: QuestionStatus> StatusBoard<'_, Q> {
         let snapshot = StatusSnapshot {
             thread: thread.unwrap_or_else(unavailable),
             image: image.unwrap_or_else(|_| unavailable()),
-            usage: usage.unwrap_or_else(|_| unavailable()),
+            usage,
         };
-        self.status.render_dashboard(meta, include_help, &snapshot)
+        let layout = if include_help {
+            Layout::WithHelp
+        } else {
+            Layout::Compact
+        };
+        self.dashboard.render(&meta.sender_name, layout, &snapshot)
     }
 }
 
