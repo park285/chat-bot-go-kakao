@@ -2,6 +2,7 @@ pub mod logs;
 pub mod valkey;
 
 use std::num::NonZeroUsize;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,6 +15,7 @@ use crate::storage::statedb::StateDb;
 
 pub struct TempState {
     pub db: Arc<StateDb>,
+    path: PathBuf,
     _directory: TempDir,
 }
 
@@ -21,11 +23,22 @@ impl TempState {
     pub async fn open() -> Self {
         let directory = tempfile::tempdir().expect("create temporary directory");
         let path = directory.path().join("state").join("chatbot.db");
-        let db = Arc::new(StateDb::open(path).await.expect("open state database"));
+        let db = Arc::new(
+            StateDb::open(path.clone())
+                .await
+                .expect("open state database"),
+        );
         Self {
             db,
+            path,
             _directory: directory,
         }
+    }
+
+    pub async fn reopen(&self) -> StateDb {
+        StateDb::open(self.path.clone())
+            .await
+            .expect("reopen state database")
     }
 
     pub async fn exec(&self, statement: &str, args: Vec<Value>) -> Result<usize, rusqlite::Error> {

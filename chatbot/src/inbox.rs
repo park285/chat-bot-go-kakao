@@ -83,6 +83,10 @@ impl Inbox {
         self.shared.close(deadline).await
     }
 
+    pub async fn settled(&self, deadline: Instant) -> Result<(), CloseError> {
+        self.shared.settled(deadline).await
+    }
+
     pub fn diagnostics(&self) -> Diagnostics {
         self.shared.diagnostics()
     }

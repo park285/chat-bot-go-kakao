@@ -340,6 +340,10 @@ impl Running {
             .close(Instant::now() + PATIENCE)
             .await
             .expect("close inbox");
+        self.inbox
+            .settled(Instant::now() + PATIENCE)
+            .await
+            .expect("settle inbox children");
         assert_released(&self.inbox.shared);
     }
 }

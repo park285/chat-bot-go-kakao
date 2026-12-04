@@ -1,5 +1,8 @@
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
+
+use http::StatusCode;
 
 use workercontract::{
     ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, Totals, WorkerTotals,
@@ -7,9 +10,14 @@ use workercontract::{
 
 use super::super::{App, Drain, ProbeError};
 use super::cert;
-use super::support::{Clients, Dispatched, Harness, parts, settings};
-use crate::inbox::WORKER_KIND;
+use super::support::{
+    Clients, Dispatched, Harness, body, h3_client, parts, send, settings, signed,
+};
+use crate::inbox::{Outcome, WORKER_KIND};
+use crate::storage::statedb::StateDb;
 use crate::tests::support::TempState;
+
+const INBOX_ROW: &str = "SELECT inbox.status, inbox.attempts, metadata.last_error FROM iris_webhook_inbox AS inbox JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id WHERE inbox.message_id = 'message:child-1'";
 
 type Journal = Arc<Mutex<Vec<&'static str>>>;
 
@@ -99,4 +107,54 @@ async fn failed_start_still_closes_every_assembly_drain() {
         ["bot", "session compaction"]
     );
     state.close().await;
+}
+
+async fn inbox_row(db: &StateDb) -> (String, i64, String) {
+    db.read(|connection| {
+        connection
+            .query_row(INBOX_ROW, [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .map_err(|source| sqlitedb::Error::Sqlite {
+                action: "read inbox row",
+                source,
+            })
+    })
+    .await
+    .expect("inbox row")
+}
+
+#[tokio::test]
+async fn bot_drain_releases_children_the_inbox_waits_on_before_resources_close() {
+    let harness = Harness::start_with(
+        |_| {},
+        |parts| {
+            parts.dispatcher.defer_children();
+            let dispatcher = Arc::clone(&parts.dispatcher);
+            parts.drains = vec![Drain::new("bot", move |_deadline| {
+                dispatcher.finish_children(Outcome::Shutdown);
+                std::future::ready(Ok(()))
+            })];
+        },
+    )
+    .await;
+    let addresses = harness.app.listen().await.expect("listen");
+    let client = h3_client(&harness.identity, addresses.h3);
+    let authority = format!("localhost:{}", addresses.h3.port());
+    let request = signed(&authority, "child-1", body("child-1", "hello"));
+    assert_eq!(send(&client, request).await.status, StatusCode::OK);
+    assert_eq!(harness.dispatched.wait_for(1).await, ["message:child-1"]);
+    client.close().await;
+    harness
+        .app
+        .close(harness.app.close_deadline())
+        .await
+        .expect("close app");
+    assert!(harness.clients.iris.closed.load(Ordering::SeqCst));
+    let reopened = harness.state.reopen().await;
+    assert_eq!(
+        inbox_row(&reopened).await,
+        ("pending".to_owned(), 1, "shutdown".to_owned())
+    );
+    reopened.close().await.expect("close reopened state");
 }

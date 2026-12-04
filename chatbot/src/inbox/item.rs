@@ -101,14 +101,21 @@ pub(super) async fn run<D: Dispatcher>(
     let processing = Processing::default();
     let job = job(&item, processing.clone());
     let outcome = shared.attempt(dispatcher, job, permit).await;
-    let outcome = match processing.finish_parent(outcome) {
-        Finish::Done(outcome) => outcome,
+    match processing.finish_parent(outcome) {
+        Finish::Done(outcome) => settle(&shared, &item, outcome, observation).await,
         Finish::Join(children) => {
-            slot.release();
-            processing.join(children).await
+            drop(slot);
+            let settling = Arc::clone(&shared);
+            shared.settlements.spawn(async move {
+                let outcome = processing.join(children).await;
+                settle(&settling, &item, outcome, observation).await;
+            });
         }
-    };
-    let settled = shared.finalize(&item, outcome, true).await;
+    }
+}
+
+async fn settle(shared: &Shared, item: &Item, outcome: Outcome, observation: Observation) {
+    let settled = shared.finalize(item, outcome, true).await;
     shared
         .analytics
         .record(observation.finish(Usage::default(), observed(outcome, settled)));

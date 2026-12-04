@@ -14,6 +14,7 @@ use iris_h3::{Client, ClientOptions, QuicSettings};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::oneshot;
 use tokio_util::bytes::Bytes;
 use workercontract::{
     ExecutorSnapshot, LoadedProfile, PROFILE_FILE_ENV, ProfileFileChecker, QueueSnapshot,
@@ -26,7 +27,7 @@ use super::super::{
 use super::cert::{self, Identity};
 use crate::admin::audit::AuditLog;
 use crate::config::{self, Config};
-use crate::inbox::{Dispatcher, Job};
+use crate::inbox::{Dispatcher, Job, Outcome};
 use crate::platform::analytics;
 use crate::platform::observability::Metrics;
 use crate::storage::statedb::{StateDb, Tx};
@@ -39,14 +40,30 @@ pub const PATIENCE: Duration = Duration::from_secs(5);
 const PROFILE: &str = include_str!("../../config/testdata/stack-worker-profile.json");
 
 #[derive(Default)]
-pub struct Dispatched(Mutex<Vec<String>>);
+pub struct Dispatched {
+    ids: Mutex<Vec<String>>,
+    deferring: AtomicBool,
+    children: Mutex<Vec<oneshot::Sender<Outcome>>>,
+}
 
 impl Dispatched {
     pub fn ids(&self) -> Vec<String> {
-        self.0
+        self.ids
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    pub fn defer_children(&self) {
+        self.deferring.store(true, Ordering::SeqCst);
+    }
+
+    pub fn finish_children(&self, outcome: Outcome) {
+        let children =
+            std::mem::take(&mut *self.children.lock().unwrap_or_else(PoisonError::into_inner));
+        for child in children {
+            child.send(outcome).ok();
+        }
     }
 
     pub async fn wait_for(&self, count: usize) -> Vec<String> {
@@ -60,7 +77,15 @@ impl Dispatched {
 
 impl Dispatcher for Dispatched {
     fn dispatch(&self, job: Job) -> impl Future<Output = ()> + Send {
-        self.0
+        if self.deferring.load(Ordering::SeqCst) {
+            let (finish, child) = oneshot::channel();
+            job.processing.defer(child);
+            self.children
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(finish);
+        }
+        self.ids
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(job.message_id);

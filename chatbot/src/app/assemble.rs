@@ -91,12 +91,18 @@ pub(super) async fn start<D: Dispatcher>(
     match assemble(parts, settings, inbox.clone(), runtime) {
         Ok(app) => Ok(app),
         Err(Abandoned { failure, drains }) => {
-            let failure = match inbox.close(Instant::now() + budget).await {
-                Ok(()) => failure,
-                Err(error) => format!("{failure}; {error}"),
-            };
-            Err(StartError(abandon(drains, failure, budget).await))
+            let failure = joined(failure, inbox.close(Instant::now() + budget).await);
+            let failure = abandon(drains, failure, budget).await;
+            let failure = joined(failure, inbox.settled(Instant::now() + budget).await);
+            Err(StartError(failure))
         }
+    }
+}
+
+fn joined(failure: String, closed: Result<(), inbox::CloseError>) -> String {
+    match closed {
+        Ok(()) => failure,
+        Err(error) => format!("{failure}; {error}"),
     }
 }
 
@@ -402,7 +408,7 @@ fn client_step(name: &'static str, client: &Arc<dyn Dependency>) -> Step {
 
 fn worker_steps(core: &Core, drains: Vec<Drain>) -> Vec<Step> {
     let inbox = Arc::new(core.inbox.clone());
-    let mut steps = Vec::with_capacity(drains.len() + 2);
+    let mut steps = Vec::with_capacity(drains.len() + 3);
     steps.push(step(
         "webhook inbox",
         &inbox,
@@ -414,6 +420,16 @@ fn worker_steps(core: &Core, drains: Vec<Drain>) -> Vec<Step> {
         },
     ));
     steps.extend(drains.into_iter().map(Drain::into_step));
+    steps.push(step(
+        "webhook inbox settlements",
+        &inbox,
+        |inbox, deadline| async move {
+            inbox
+                .settled(deadline)
+                .await
+                .map_err(|error| error.to_string())
+        },
+    ));
     steps.push(step(
         "analytics writer",
         &core.writer,

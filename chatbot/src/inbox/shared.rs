@@ -31,6 +31,7 @@ pub(super) struct Shared {
     pub(super) loops: CancellationToken,
     pub(super) jobs: CancellationToken,
     pub(super) tasks: TaskTracker,
+    pub(super) settlements: TaskTracker,
     pub(super) wake: Notify,
     pub(super) workers: Semaphore,
     pub(super) finalizers: Semaphore,
@@ -77,6 +78,7 @@ impl Shared {
             loops: parent.child_token(),
             jobs: CancellationToken::new(),
             tasks: TaskTracker::new(),
+            settlements: TaskTracker::new(),
             wake: Notify::new(),
             workers: Semaphore::new(permits(settings.workers)),
             finalizers: Semaphore::new(permits(settings.finalize_concurrency)),
@@ -129,6 +131,15 @@ impl Shared {
             .await
             .map_err(|_| CloseError {
                 pending: self.tasks.len(),
+            })
+    }
+
+    pub(super) async fn settled(&self, deadline: Instant) -> Result<(), CloseError> {
+        self.settlements.close();
+        tokio::time::timeout_at(deadline, self.settlements.wait())
+            .await
+            .map_err(|_| CloseError {
+                pending: self.settlements.len(),
             })
     }
 }
