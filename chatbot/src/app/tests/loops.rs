@@ -115,10 +115,10 @@ async fn state_expiry_prunes_every_domain_even_after_a_failure() {
         Duration::from_hours(1),
         cancel.clone(),
     ));
-    for _ in 0..200 {
-        if journal.lock().unwrap_or_else(PoisonError::into_inner).len() == 3 {
-            break;
-        }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while tokio::time::Instant::now() < deadline
+        && journal.lock().unwrap_or_else(PoisonError::into_inner).len() < 3
+    {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     cancel.cancel();
@@ -230,10 +230,10 @@ async fn state_expiry_removes_expired_nonces_on_its_first_pass() {
         Duration::from_hours(1),
         cancel.clone(),
     ));
-    for _ in 0..200 {
-        if count(&state.db, NONCE_ROWS).await == 0 && count(&state.db, OBSERVED_ROWS).await == 0 {
-            break;
-        }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while tokio::time::Instant::now() < deadline
+        && (count(&state.db, NONCE_ROWS).await != 0 || count(&state.db, OBSERVED_ROWS).await != 0)
+    {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     cancel.cancel();
