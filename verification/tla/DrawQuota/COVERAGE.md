@@ -50,7 +50,7 @@ TLC_WORKERS=2 bash scripts/ci/verify-tools.sh tlc verification/tla/DrawQuota/Dra
 - **grounding 순서:** Go는 `StartDraw` 뒤 생성 안에서 grounding을 했고 실패를 `outcome_unknown`으로 정산했다. Rust는 시작 전에 grounding을 하고 실패하면 `released`와 환불이다(`grounding_failures_are_refunded`, `interruptions_before_the_provider_call_are_refunded`). `SkipStart`에 해당한다.
 - **보내지 않은 공급자 오류:** Rust는 공급자에 닿지 않은 오류(차단기 열림 등)를 `failed`로 정산한다. Go는 `outcome_unknown`이었다. 두 상태 모두 과금을 유지하고 환불하지 않으므로 원장 불변식에는 차이가 없다. 공급자를 부르지 않은 요청을 과금하는 것이 맞는지는 제품 판단으로 남긴다. 이 분기를 검사하는 Rust 테스트는 없다.
 - **발송 뒤 시간 초과:** Go는 결과가 비어 있고 공급자를 시도했으면 `outcome_unknown`이었다. Rust는 발송 성공을 먼저 기록해 `handoff_completed`로 정산한다(`delivered_images_are_not_reported_as_failures_after_a_timeout`). `SendImage` 성공 경로에 해당한다.
-- **inbox 복구 연결:** `InboxDrawReconciler`는 `chatbot/src/runtime/assembly.rs`의 `Core`로 주입된다. 운영 조립 구현은 이 검토 기준(`ab259e560`)에 아직 없어 연결 자체는 확인하지 못했다. 조립이 들어오면 inbox 복구에 이 reconciler를 넘기는지 확인해야 한다.
+- **inbox 복구 연결:** 운영 조립 `runtime/production.rs:core`가 `Core.reconciler`에 `InboxDrawReconciler`를 넣는다. `runtime/serve.rs:launch`가 이를 `Parts.reconciler`로 넘기고, `app/assemble.rs`가 inbox `Repository::new`에 주입해 `recover_expired_claims`가 부른다.
 
 ## 검출력 확인
 
