@@ -8,9 +8,9 @@ use tokio::time::Instant;
 use super::error::SessionError;
 use super::memoryv2::memtypes::Timestamp;
 use super::queries::{
-    COUNT_PINNED, DELETE_METADATA, DELETE_SESSION_PARTS, GET_METADATA_BY_SEQ,
-    GET_METADATA_BY_SESSION_IDS, INCREMENT_TURN_COUNT, INSERT_TURN_APPLICATION, NEXT_SEQ,
-    PRUNE_TURN_APPLICATIONS_BEFORE, RESET_TURN_COUNT, TURN_TARGET_EXISTS, UPSERT_METADATA,
+    COUNT_PINNED, DELETE_SESSION_PARTS, GET_METADATA_BY_SEQ, GET_METADATA_BY_SESSION_IDS,
+    INCREMENT_TURN_COUNT, INSERT_TURN_APPLICATION, NEXT_SEQ, PRUNE_TURN_APPLICATIONS_BEFORE,
+    RESET_TURN_COUNT, TURN_TARGET_EXISTS, UPSERT_METADATA,
 };
 use super::{SessionOwner, write};
 use crate::storage::statedb::{StateDb, Tx, unix_ms};
@@ -105,20 +105,6 @@ impl MetadataRepo {
             })
             .await?
             .ok_or(SessionError::MetadataNotFound)
-    }
-
-    pub async fn delete(
-        &self,
-        session_id: &str,
-        deadline: Option<Instant>,
-    ) -> Result<(), SessionError> {
-        let session_id = session_id.to_owned();
-        write(&self.db, deadline, move |tx| {
-            tx.execute(DELETE_METADATA, params![session_id])
-                .map(drop)
-                .map_err(|source| SessionError::sql(&source))
-        })
-        .await
     }
 
     pub async fn next_seq(

@@ -74,6 +74,25 @@ impl Fixture {
             .expect("count rows")
     }
 
+    async fn delete_owned(
+        &self,
+        owner: SessionOwner<'_>,
+        session_id: &str,
+        deadline: Option<tokio::time::Instant>,
+    ) -> Result<(), SessionError> {
+        let [room_id, user_id] = owner.owned();
+        let session_id = session_id.to_owned();
+        super::write(&self.state.db, deadline, move |tx| {
+            super::delete_owned_session(tx, SessionOwner::new(&room_id, &user_id), &session_id)
+        })
+        .await
+    }
+
+    async fn delete_metadata(&self, session_id: &str) {
+        self.exec(super::queries::DELETE_METADATA, vec![text(session_id)])
+            .await;
+    }
+
     async fn activate(&self, session_id: &str) -> Result<(), SessionError> {
         self.catalog
             .set_active_session(OWNER, session_id, None)

@@ -1,0 +1,279 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use tokio::sync::{Notify, mpsc};
+use tokio::time::Instant;
+
+use super::{Lane, LaneSettings, SettingsError};
+use crate::bot::service::scope::Attribution;
+use crate::bot::types::{ChildJob, JobOutcome, JobRun, MessageContext};
+use crate::inbox::{Outcome, Processing};
+
+const SECOND: Duration = Duration::from_secs(1);
+
+fn settings(workers: usize, queue_capacity: usize) -> LaneSettings {
+    LaneSettings {
+        workers,
+        queue_capacity,
+        cleanup_timeout: SECOND,
+        finalize_concurrency: 4,
+        finalize_capacity: 4096,
+    }
+}
+
+type Settled = mpsc::UnboundedSender<(JobOutcome, Outcome)>;
+
+fn job(run: JobRun, settled: &Settled, timeout: Duration) -> ChildJob {
+    let settled = settled.clone();
+    ChildJob {
+        kind: "test",
+        timeout,
+        max_queue_age: Duration::ZERO,
+        paid_work: None,
+        run,
+        settle: Box::new(move |_, outcome| {
+            Box::pin(async move {
+                let reported =
+                    Attribution::stage().map_or(Outcome::Unknown, |stage| stage.reported());
+                settled.send((outcome, reported)).ok();
+                outcome.into()
+            })
+        }),
+    }
+}
+
+fn instant() -> JobRun {
+    Box::new(|_| Box::pin(async {}))
+}
+
+fn blocked(gate: &Arc<Notify>) -> JobRun {
+    let gate = Arc::clone(gate);
+    Box::new(move |_| Box::pin(async move { gate.notified().await }))
+}
+
+fn lane(workers: usize, queue_capacity: usize) -> Lane {
+    Lane::start("test", settings(workers, queue_capacity)).unwrap_or_else(|error| panic!("{error}"))
+}
+
+#[tokio::test]
+async fn successful_job_settles_once_with_its_reports() {
+    let lane = lane(1, 4);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let run: JobRun = Box::new(|_| Box::pin(async { Attribution::report(Outcome::Permanent) }));
+    assert!(lane.submit(
+        &Processing::default(),
+        &MessageContext::default(),
+        job(run, &tx, SECOND)
+    ));
+    assert_eq!(
+        rx.recv().await,
+        Some((JobOutcome::Success, Outcome::Permanent))
+    );
+    assert_eq!(lane.close(Instant::now() + SECOND).await, Ok(()));
+    assert!(rx.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn closed_lane_rejects_and_still_settles_once() {
+    let lane = lane(1, 4);
+    lane.shut();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    assert!(!lane.submit(
+        &Processing::default(),
+        &MessageContext::default(),
+        job(instant(), &tx, SECOND)
+    ));
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Rejected)
+    );
+    assert_eq!(lane.drained(Instant::now() + SECOND).await, Ok(()));
+    assert!(rx.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn queued_job_past_its_age_goes_stale() {
+    let lane = lane(1, 4);
+    let gate = Arc::new(Notify::new());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let processing = Processing::default();
+    assert!(lane.submit(
+        &processing,
+        &MessageContext::default(),
+        job(blocked(&gate), &tx, Duration::from_secs(60))
+    ));
+    let mut aged = job(instant(), &tx, SECOND);
+    aged.max_queue_age = Duration::from_millis(50);
+    assert!(lane.submit(&processing, &MessageContext::default(), aged));
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Stale)
+    );
+    gate.notify_one();
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Success)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn job_past_its_timeout_is_dropped_and_settles_timeout() {
+    let lane = lane(1, 4);
+    let gate = Arc::new(Notify::new());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    assert!(lane.submit(
+        &Processing::default(),
+        &MessageContext::default(),
+        job(blocked(&gate), &tx, SECOND)
+    ));
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Timeout)
+    );
+    assert_eq!(lane.totals().attempts.timeout, 1);
+}
+
+#[tokio::test]
+async fn panicking_job_settles_panic() {
+    let lane = lane(1, 4);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let run: JobRun = Box::new(|_| Box::pin(async { panic!("job exploded") }));
+    assert!(lane.submit(
+        &Processing::default(),
+        &MessageContext::default(),
+        job(run, &tx, SECOND)
+    ));
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Panic)
+    );
+}
+
+#[tokio::test]
+async fn close_cancels_running_job_with_shutdown() {
+    let lane = lane(1, 4);
+    let gate = Arc::new(Notify::new());
+    let started = Arc::new(Notify::new());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let signal = Arc::clone(&started);
+    let waiting = Arc::clone(&gate);
+    let run: JobRun = Box::new(move |_| {
+        Box::pin(async move {
+            signal.notify_one();
+            waiting.notified().await;
+        })
+    });
+    assert!(lane.submit(
+        &Processing::default(),
+        &MessageContext::default(),
+        job(run, &tx, Duration::ZERO)
+    ));
+    started.notified().await;
+    assert_eq!(lane.close(Instant::now() + SECOND).await, Ok(()));
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Shutdown)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn hanging_settle_is_abandoned_at_the_cleanup_deadline() {
+    let lane = lane(1, 4);
+    let settles = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&settles);
+    let child = ChildJob {
+        kind: "test",
+        timeout: SECOND,
+        max_queue_age: Duration::ZERO,
+        paid_work: None,
+        run: instant(),
+        settle: Box::new(move |_, _| {
+            Box::pin(async move {
+                counted.fetch_add(1, Ordering::SeqCst);
+                std::future::pending::<Outcome>().await
+            })
+        }),
+    };
+    assert!(lane.submit(&Processing::default(), &MessageContext::default(), child));
+    let closed = lane.close(Instant::now() + Duration::from_secs(5)).await;
+    assert_eq!(closed.map_err(|error| error.lane), Err("test"));
+    assert_eq!(settles.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn admission_is_bounded_and_every_job_settles_once() {
+    let lane = lane(2, 16);
+    let gate = Arc::new(Notify::new());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let processing = Processing::default();
+    let started = Instant::now();
+    let accepted = (0..1000)
+        .filter(|_| {
+            lane.submit(
+                &processing,
+                &MessageContext::default(),
+                job(blocked(&gate), &tx, Duration::ZERO),
+            )
+        })
+        .count();
+    assert!(accepted <= 18, "accepted {accepted}");
+    let mut rejected = 0;
+    while rejected < 1000 - accepted {
+        if let Some((JobOutcome::Rejected, _)) = rx.recv().await {
+            rejected += 1;
+        }
+    }
+    assert_eq!(lane.close(Instant::now() + SECOND).await, Ok(()));
+    let shutdown = std::iter::from_fn(|| rx.try_recv().ok()).count();
+    assert_eq!(shutdown, accepted);
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn invalid_settings_are_refused_with_the_pool_messages() {
+    let cases = [
+        (
+            LaneSettings {
+                workers: 0,
+                ..settings(1, 1)
+            },
+            "managed worker pool: workers must be in 1..4096",
+        ),
+        (
+            LaneSettings {
+                queue_capacity: 0,
+                ..settings(1, 1)
+            },
+            "managed worker pool: queue size must be in 1..1048576",
+        ),
+        (
+            LaneSettings {
+                cleanup_timeout: Duration::ZERO,
+                ..settings(1, 1)
+            },
+            "managed worker pool: finalize timeout must be positive",
+        ),
+        (
+            LaneSettings {
+                finalize_concurrency: 0,
+                ..settings(1, 1)
+            },
+            "managed worker pool: finalize concurrency must be in 1..4096",
+        ),
+        (
+            LaneSettings {
+                finalize_capacity: 2,
+                ..settings(1, 1)
+            },
+            "managed worker pool: finalize queue size must be in finalize concurrency..1048576",
+        ),
+    ];
+    for (settings, message) in cases {
+        let refused = settings
+            .validate()
+            .err()
+            .map(|error: SettingsError| error.to_string());
+        assert_eq!(refused.as_deref(), Some(message));
+    }
+}

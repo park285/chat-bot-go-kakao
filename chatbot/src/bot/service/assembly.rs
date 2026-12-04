@@ -1,0 +1,295 @@
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use tokio::time::Instant;
+
+use crate::bot::adminchat;
+use crate::bot::answer::{self, SessionMemory};
+use crate::bot::chatstats::{self, Summarizer};
+use crate::bot::draw;
+use crate::bot::irisreply::Sender;
+use crate::bot::longtext::Resolver;
+use crate::bot::memberidentity;
+use crate::bot::mentioninbox::AdmissionMetrics;
+use crate::bot::mentioninbox::delivery::{self, DeliveryMetrics};
+use crate::bot::mentioninbox::{
+    AccessPolicy, PolicyPhase, PolicyScope, SendResult, StateRepository,
+};
+use crate::bot::profile::{self, IrisLookup, NicknameProjection, Roster};
+use crate::bot::question::{Pruner, Retention};
+use crate::bot::questionhelp::Card;
+use crate::messages::Catalog;
+use crate::platform::observability::Metrics;
+
+use super::core::{AnswerController, Handle, StartError, Wiring};
+use super::lane::CloseError;
+use super::options::{Exempt, Options};
+use super::ports::Ports;
+
+pub type Lookup<P> = IrisLookup<<P as Ports>::Iris>;
+pub type Chats<P> = chatstats::Controller<Handle<P>, <P as Ports>::Iris, Lookup<P>>;
+pub type Mentions<P> = delivery::Controller<StateRepository, Sender<<P as Ports>::Iris>, Lookup<P>>;
+pub type Draws<P> = draw::Controller<Handle<P>>;
+pub type Profiles<P> = profile::Controller<Handle<P>, Lookup<P>>;
+pub type Identities<P> = memberidentity::Controller<Handle<P>, NicknameProjection>;
+
+pub struct Help<G> {
+    pub cards: Vec<Card>,
+    pub gate: G,
+}
+
+pub struct Extras<P: Ports> {
+    pub hangang: Option<P::Hangang>,
+    pub stock: Option<P::Stock>,
+    pub help: Option<Help<P::Cards>>,
+    pub help_text: String,
+}
+
+pub struct Drawing {
+    pub parts: draw::Parts,
+    pub exempt: Exempt,
+}
+
+pub struct MentionInbox {
+    pub store: StateRepository,
+    pub access: AccessPolicy,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Banned {
+    pub users: HashSet<String>,
+    pub rooms: HashSet<String>,
+}
+
+pub struct Parts<P: Ports> {
+    pub answer: answer::Parts<SessionMemory>,
+    pub draw: Option<Drawing>,
+    pub summarizer: Summarizer,
+    pub roster: Arc<Roster>,
+    pub admin_chat: Option<adminchat::Chat>,
+    pub banned: Banned,
+    pub mentions: Option<MentionInbox>,
+    pub retention: Arc<Retention>,
+    pub extras: Extras<P>,
+}
+
+pub struct Controllers<P: Ports> {
+    pub answer: Arc<AnswerController<P>>,
+    pub draw: Option<Arc<Draws<P>>>,
+    pub chats: Arc<Chats<P>>,
+    pub profiles: Profiles<P>,
+    pub admin: adminchat::Controller<Handle<P>>,
+    pub identities: Identities<P>,
+    pub mentions: Option<Mentions<P>>,
+    pub long_text: Resolver<P::Iris>,
+}
+
+pub struct Wired<P: Ports> {
+    pub handle: Handle<P>,
+    pub controllers: Controllers<P>,
+    pub extras: Extras<P>,
+    pruner: Mutex<Option<Pruner>>,
+}
+
+pub struct Service<P: Ports>(Arc<Wired<P>>);
+
+impl<P: Ports> Clone for Service<P> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl<P: Ports> std::ops::Deref for Service<P> {
+    type Target = Wired<P>;
+
+    fn deref(&self) -> &Wired<P> {
+        &self.0
+    }
+}
+
+struct MentionMetrics(Arc<Metrics>);
+
+impl DeliveryMetrics for MentionMetrics {
+    fn observe_mention_digest_send(&self, result: SendResult) {
+        self.0.observe_mention_digest_send(result);
+    }
+
+    fn observe_mention_digest_items(&self, count: usize) {
+        self.0.observe_mention_digest_items(count);
+    }
+
+    fn observe_mention_inbox_policy_block(
+        &self,
+        phase: PolicyPhase,
+        scope: PolicyScope,
+        count: usize,
+    ) {
+        AdmissionMetrics::observe_mention_inbox_policy_block(self.0.as_ref(), phase, scope, count);
+    }
+}
+
+struct Shared<P: Ports> {
+    iris: P::Iris,
+    projection: NicknameProjection,
+    messages: Arc<Catalog>,
+    metrics: Arc<Metrics>,
+}
+
+impl<P: Ports> Shared<P> {
+    fn lookup(&self) -> Lookup<P> {
+        IrisLookup::with_projection(self.iris.clone(), self.projection.clone())
+    }
+}
+
+impl<P: Ports> Service<P> {
+    pub fn start(wiring: Wiring<P>, parts: Parts<P>, options: Options) -> Result<Self, StartError> {
+        let lanes = options
+            .validate(parts.mentions.is_some())
+            .map_err(StartError::Options)?;
+        let shared = Shared::<P> {
+            iris: wiring.iris.clone(),
+            projection: wiring.projection.clone(),
+            messages: Arc::clone(&wiring.messages),
+            metrics: Arc::clone(&wiring.metrics),
+        };
+        let handle = Handle::start(wiring, options, lanes)?;
+        let Parts {
+            answer,
+            draw,
+            summarizer,
+            roster,
+            admin_chat,
+            banned,
+            mentions,
+            retention,
+            extras,
+        } = parts;
+        let answer = answer_controller(&handle, answer)?;
+        let draw = draw
+            .filter(|_| handle.options.draw.enabled)
+            .map(|drawing| draw_controller(&handle, drawing))
+            .transpose()?;
+        let controllers = Controllers {
+            answer,
+            draw,
+            chats: Arc::new(chats(&handle, &shared, summarizer)),
+            profiles: profiles(&handle, &shared, Arc::clone(&roster)),
+            admin: adminchat::Controller::new(
+                admin_chat,
+                Arc::clone(&shared.messages),
+                handle.clone(),
+            ),
+            identities: identities(&handle, &shared, roster, &banned),
+            mentions: mentions
+                .filter(|_| handle.options.mention_inbox)
+                .map(|inbox| mention_delivery(&shared, inbox, banned)),
+            long_text: Resolver::new(shared.iris.clone())
+                .map_err(|error| StartError::LongText(error.to_string()))?,
+        };
+        Ok(Self(Arc::new(Wired {
+            handle,
+            controllers,
+            extras,
+            pruner: Mutex::new(Some(Pruner::start(retention))),
+        })))
+    }
+
+    pub fn worker_snapshots(
+        &self,
+    ) -> std::collections::BTreeMap<&'static str, super::core::LaneSnapshot> {
+        self.handle.pools.snapshots()
+    }
+
+    pub async fn close(&self, deadline: Instant) -> Vec<CloseError> {
+        let pruner = self
+            .pruner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let mut failures = Vec::new();
+        if let Some(pruner) = pruner
+            && pruner.stop(deadline).await.is_err()
+        {
+            failures.push(CloseError {
+                lane: "question usage pruner",
+            });
+        }
+        failures.extend(self.handle.close(deadline).await);
+        failures
+    }
+}
+
+fn answer_controller<P: Ports>(
+    handle: &Handle<P>,
+    parts: answer::Parts<SessionMemory>,
+) -> Result<Arc<AnswerController<P>>, StartError> {
+    let settings = handle.options.answer.clone();
+    let controller =
+        answer::Controller::new(parts, settings, handle.clone()).map_err(StartError::Answer)?;
+    let controller = Arc::new(controller);
+    handle.attach_answer(&controller);
+    Ok(controller)
+}
+
+fn draw_controller<P: Ports>(
+    handle: &Handle<P>,
+    drawing: Drawing,
+) -> Result<Arc<Draws<P>>, StartError> {
+    let settings = handle.options.draw_settings(drawing.exempt);
+    draw::Controller::new(drawing.parts, settings, handle.clone())
+        .map(Arc::new)
+        .map_err(StartError::Draw)
+}
+
+fn profiles<P: Ports>(handle: &Handle<P>, shared: &Shared<P>, roster: Arc<Roster>) -> Profiles<P> {
+    profile::Controller::new(
+        handle.clone(),
+        Some(shared.lookup()),
+        roster,
+        Arc::clone(&shared.messages),
+    )
+}
+
+fn chats<P: Ports>(handle: &Handle<P>, shared: &Shared<P>, summarizer: Summarizer) -> Chats<P> {
+    let sources = chatstats::Sources {
+        analytics: shared.iris.clone(),
+        history: Some(shared.lookup()),
+    };
+    chatstats::Controller::new(
+        handle.clone(),
+        sources,
+        Arc::clone(&shared.messages),
+        summarizer,
+    )
+}
+
+fn identities<P: Ports>(
+    handle: &Handle<P>,
+    shared: &Shared<P>,
+    roster: Arc<Roster>,
+    banned: &Banned,
+) -> Identities<P> {
+    memberidentity::Controller::new(memberidentity::Deps {
+        replier: handle.clone(),
+        catalog: Arc::clone(&shared.messages),
+        roster,
+        projection: Some(shared.projection.clone()),
+        banned_user_ids: banned.users.clone(),
+    })
+}
+
+fn mention_delivery<P: Ports>(
+    shared: &Shared<P>,
+    inbox: MentionInbox,
+    banned: Banned,
+) -> Mentions<P> {
+    delivery::Controller::new(delivery::Deps {
+        store: inbox.store,
+        sender: Sender::new(shared.iris.clone()),
+        lookup: Some(shared.lookup()),
+        metrics: Arc::new(MentionMetrics(Arc::clone(&shared.metrics))),
+        access: inbox.access,
+        banned_user_ids: banned.users,
+        banned_room_ids: banned.rooms,
+    })
+}

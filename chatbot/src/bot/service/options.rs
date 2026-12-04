@@ -1,0 +1,247 @@
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+use std::time::Duration;
+
+use crate::bot::answer;
+use crate::bot::draw;
+use crate::bot::sessioncmd::Limits;
+use crate::config::{Command, Draw, Pool};
+use crate::platform::workerbudget::{validate_ask_timeout, validate_image_timeout};
+
+use super::lane::{LaneSettings, SettingsError};
+use super::userlock::USER_LOCK_SLACK;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Options {
+    pub command: Command,
+    pub summary: Pool,
+    pub draw: Draw,
+    pub answer: answer::Settings,
+    pub image_vision_timeout: Duration,
+    pub sessions: Limits,
+    pub lookup_timeout: Duration,
+    pub mention_inbox: bool,
+    pub grounding: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OptionsError {
+    SessionLimits,
+    NotPositive(&'static str),
+    AskBudget(String),
+    ImageBudget(String),
+    Lane(&'static str, SettingsError),
+    ResponseSchemaRequired,
+    MentionInboxRepositoryRequired,
+}
+
+impl fmt::Display for OptionsError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SessionLimits => formatter.write_str(
+                "validate session limits: session max count, list size and pinned must be positive",
+            ),
+            Self::NotPositive(name) => {
+                write!(formatter, "validate worker options: {name} must be positive")
+            }
+            Self::AskBudget(reason) => {
+                write!(formatter, "validate command ask timeout budget: {reason}")
+            }
+            Self::ImageBudget(reason) => {
+                write!(formatter, "validate command image timeout budget: {reason}")
+            }
+            Self::Lane(lane, error) => write!(
+                formatter,
+                "create {lane} worker pool: create {} managed pool: workerpool: {error}",
+                pool_label(lane)
+            ),
+            Self::ResponseSchemaRequired => {
+                formatter.write_str("structured output schema is required")
+            }
+            Self::MentionInboxRepositoryRequired => formatter.write_str(
+                "validate mention inbox options: mention inbox repository is required when mention inbox is enabled",
+            ),
+        }
+    }
+}
+
+impl std::error::Error for OptionsError {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lanes {
+    pub command: LaneSettings,
+    pub summary: LaneSettings,
+    pub draw: Option<LaneSettings>,
+}
+
+impl Options {
+    pub fn validate(&self, mention_repository: bool) -> Result<Lanes, OptionsError> {
+        if let Some((name, _)) = self
+            .durations()
+            .into_iter()
+            .find(|(_, value)| value.is_zero())
+        {
+            return Err(OptionsError::NotPositive(name));
+        }
+        let Limits {
+            max_count,
+            max_list,
+            max_pinned,
+        } = self.sessions;
+        if max_count == 0 || max_list == 0 || max_pinned == 0 {
+            return Err(OptionsError::SessionLimits);
+        }
+        self.budgets()?;
+        if self.mention_inbox && !mention_repository {
+            return Err(OptionsError::MentionInboxRepositoryRequired);
+        }
+        if self.answer.response_schema.is_empty() {
+            return Err(OptionsError::ResponseSchemaRequired);
+        }
+        self.lanes()
+    }
+
+    fn durations(&self) -> Vec<(&'static str, Duration)> {
+        let answer = &self.answer;
+        let mut durations = vec![
+            ("generation timeout", answer.generation_timeout),
+            ("stream notify first delay", answer.first_notice_delay),
+            ("stream notify second delay", answer.second_notice_delay),
+            ("image vision timeout", self.image_vision_timeout),
+            ("image vision min budget", answer.image_vision_min_budget),
+            ("session append timeout", answer.append_timeout),
+            ("question status lookup timeout", self.lookup_timeout),
+            ("command max queue age", self.command.max_queue_age),
+            ("command cleanup timeout", self.command.cleanup_timeout),
+            ("command stock timeout", self.command.stock_timeout),
+            ("summary job timeout", self.summary.attempt_timeout),
+            ("summary max queue age", self.summary.max_queue_age),
+            ("summary cleanup timeout", self.summary.cleanup_timeout),
+        ];
+        if self.grounding {
+            durations.push(("web search grounding timeout", answer.grounding_timeout));
+        }
+        if self.draw.enabled {
+            durations.extend([
+                ("draw job timeout", self.draw.pool.attempt_timeout),
+                ("draw max queue age", self.draw.pool.max_queue_age),
+                ("draw cleanup timeout", self.draw.pool.cleanup_timeout),
+            ]);
+        }
+        durations
+    }
+
+    fn budgets(&self) -> Result<(), OptionsError> {
+        validate_ask_timeout(
+            self.command.ask_timeout,
+            self.answer.generation_timeout,
+            self.command.cleanup_timeout,
+            if self.grounding {
+                self.answer.grounding_timeout
+            } else {
+                Duration::ZERO
+            },
+        )
+        .map_err(OptionsError::AskBudget)?;
+        validate_image_timeout(self.command.image_timeout, self.image_vision_timeout)
+            .map_err(OptionsError::ImageBudget)
+    }
+
+    fn lanes(&self) -> Result<Lanes, OptionsError> {
+        let command = LaneSettings {
+            workers: self.command.workers,
+            queue_capacity: self.command.queue_capacity,
+            cleanup_timeout: self.command.cleanup_timeout,
+            finalize_concurrency: self.command.finalize_concurrency,
+            finalize_capacity: self.command.finalize_capacity,
+        };
+        command
+            .validate()
+            .map_err(|error| OptionsError::Lane("command", error))?;
+        let draw = self
+            .draw
+            .enabled
+            .then(|| pool_lane(&self.draw.pool))
+            .map(|lane| lane.validate().map(|()| lane))
+            .transpose()
+            .map_err(|error| OptionsError::Lane("draw", error))?;
+        let summary = pool_lane(&self.summary);
+        summary
+            .validate()
+            .map_err(|error| OptionsError::Lane("summary", error))?;
+        Ok(Lanes {
+            command,
+            summary,
+            draw,
+        })
+    }
+
+    pub const fn command_lock_timeout(&self, job_timeout: Duration) -> Duration {
+        self.command
+            .max_queue_age
+            .saturating_add(job_timeout)
+            .saturating_add(self.command.cleanup_timeout)
+            .saturating_add(USER_LOCK_SLACK)
+    }
+
+    pub const fn ask_lock_timeout(&self) -> Duration {
+        self.command_lock_timeout(self.command.ask_timeout)
+    }
+
+    pub const fn image_lock_timeout(&self) -> Duration {
+        self.command_lock_timeout(self.command.image_timeout)
+    }
+
+    pub const fn summary_lock_timeout(&self) -> Duration {
+        self.summary
+            .max_queue_age
+            .saturating_add(self.summary.attempt_timeout)
+            .saturating_add(self.summary.cleanup_timeout)
+            .saturating_add(USER_LOCK_SLACK)
+    }
+
+    pub fn draw_settings(&self, exempt: Exempt) -> draw::Settings {
+        let pool = &self.draw.pool;
+        draw::Settings {
+            job_timeout: pool.attempt_timeout,
+            max_queue_age: pool.max_queue_age,
+            quota_lease: pool
+                .max_queue_age
+                .saturating_add(pool.attempt_timeout)
+                .saturating_add(pool.cleanup_timeout)
+                .saturating_add(USER_LOCK_SLACK),
+            ask_lock_timeout: self.ask_lock_timeout(),
+            image_lock_timeout: self.image_lock_timeout(),
+            primary_timeout: self.draw.primary_timeout,
+            cleanup_reserve: self.draw.cleanup_reserve,
+            exempt_rooms: exempt.rooms,
+            exempt_users: exempt.users,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Exempt {
+    pub rooms: std::collections::HashSet<String>,
+    pub users: std::collections::HashSet<String>,
+}
+
+const fn pool_lane(pool: &Pool) -> LaneSettings {
+    LaneSettings {
+        workers: pool.workers,
+        queue_capacity: pool.queue_capacity,
+        cleanup_timeout: pool.cleanup_timeout,
+        finalize_concurrency: pool.finalize_concurrency,
+        finalize_capacity: pool.finalize_capacity,
+    }
+}
+
+fn pool_label(lane: &str) -> &str {
+    if lane == "summary" {
+        "chat summary"
+    } else {
+        lane
+    }
+}

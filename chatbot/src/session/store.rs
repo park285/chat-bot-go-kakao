@@ -136,19 +136,6 @@ impl Store {
         Ok(())
     }
 
-    pub async fn reset(
-        &self,
-        session_id: &str,
-        deadline: Option<Instant>,
-    ) -> Result<(), StoreError> {
-        let sid = required(session_id)?;
-        self.shared
-            .repo
-            .delete_session_bundle(sid, deadline)
-            .await
-            .map_err(StoreError::Storage)
-    }
-
     pub async fn remove_applied_exchange(
         &self,
         session_id: &str,

@@ -59,6 +59,10 @@ impl CommandStage {
         recorded.reported = recorded.reported.combine(outcome);
     }
 
+    pub fn reported(&self) -> Outcome {
+        self.recorded().reported
+    }
+
     pub fn settle(&self, outcome: JobOutcome) -> Settlement {
         let recorded = self.recorded();
         let settled = match (outcome, recorded.progress) {

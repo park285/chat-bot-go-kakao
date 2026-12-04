@@ -4,7 +4,9 @@ mod golden;
 mod handlers;
 mod referenced;
 mod replies;
+mod routes;
 mod split;
+mod wiring;
 
 use std::collections::VecDeque;
 use std::future::{Future, ready};

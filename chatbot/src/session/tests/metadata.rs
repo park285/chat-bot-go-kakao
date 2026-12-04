@@ -302,7 +302,7 @@ async fn turn_count_does_not_apply_after_metadata_deletion() {
     let fixture = Fixture::open().await;
     let id = sid();
     fixture.upsert_all(&[metadata(&id, "", 1)]).await;
-    assert_eq!(fixture.repo.delete(&id, None).await, Ok(()));
+    fixture.delete_metadata(&id).await;
     assert_eq!(
         increment(&fixture, &id, "message:gone").await,
         Ok(TurnCountApplyResult::default())
