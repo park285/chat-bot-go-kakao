@@ -23,7 +23,7 @@ use crate::platform::observability::Metrics;
 
 use super::core::{AnswerController, Handle, StartError, Wiring};
 use super::lane::CloseError;
-use super::options::{Exempt, Options};
+use super::options::{Attached, Exempt, Options};
 use super::ports::Ports;
 
 pub type Lookup<P> = IrisLookup<<P as Ports>::Iris>;
@@ -71,6 +71,15 @@ pub struct Parts<P: Ports> {
     pub mentions: Option<MentionInbox>,
     pub retention: Arc<Retention>,
     pub extras: Extras<P>,
+}
+
+impl<P: Ports> Parts<P> {
+    fn attached(&self) -> Attached {
+        Attached {
+            mention_repository: self.mentions.is_some(),
+            grounder: self.answer.grounder.is_some(),
+        }
+    }
 }
 
 pub struct Controllers<P: Ports> {
@@ -144,7 +153,7 @@ impl<P: Ports> Shared<P> {
 impl<P: Ports> Service<P> {
     pub fn start(wiring: Wiring<P>, parts: Parts<P>, options: Options) -> Result<Self, StartError> {
         let lanes = options
-            .validate(parts.mentions.is_some())
+            .validate(parts.attached())
             .map_err(StartError::Options)?;
         let shared = Shared::<P> {
             iris: wiring.iris.clone(),

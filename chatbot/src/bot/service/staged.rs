@@ -1,5 +1,3 @@
-use tokio::sync::Semaphore;
-
 use crate::bot::answer::deliverylatency::Tracker;
 use crate::bot::artifact::{Format, Prepared};
 use crate::bot::irisreply::{
@@ -11,6 +9,7 @@ use crate::platform::observability::Event;
 use crate::platform::observability::labels::{ArtifactFormat, ArtifactStatus};
 
 use super::mention::mentioned_answer_target;
+use super::offload::Offload;
 use super::reply::Replies;
 use super::split::split_reply_text;
 
@@ -46,22 +45,14 @@ impl<'a> Outgoing<'a> {
     }
 }
 
-const INLINE_SPLIT_BYTES: usize = 32 << 10;
-static SPLITS: Semaphore = Semaphore::const_new(2);
+static SPLITS: Offload = Offload::new(32 << 10, 2);
 
 pub async fn split_off_runtime(text: &str) -> Vec<String> {
-    if text.len() <= INLINE_SPLIT_BYTES {
+    if SPLITS.fits_inline(text.len()) {
         return split_reply_text(text);
     }
-    let permit = SPLITS.acquire().await;
     let owned = text.to_owned();
-    let parts = tokio::task::spawn_blocking(move || {
-        let parts = split_reply_text(&owned);
-        drop(permit);
-        parts
-    })
-    .await;
-    parts.unwrap_or_else(|_| split_reply_text(text))
+    SPLITS.run(move || split_reply_text(&owned)).await
 }
 
 impl Confirmed {

@@ -23,7 +23,12 @@ pub struct Options {
     pub sessions: Limits,
     pub lookup_timeout: Duration,
     pub mention_inbox: bool,
-    pub grounding: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Attached {
+    pub mention_repository: bool,
+    pub grounder: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,9 +82,9 @@ pub struct Lanes {
 }
 
 impl Options {
-    pub fn validate(&self, mention_repository: bool) -> Result<Lanes, OptionsError> {
+    pub fn validate(&self, attached: Attached) -> Result<Lanes, OptionsError> {
         if let Some((name, _)) = self
-            .durations()
+            .durations(attached.grounder)
             .into_iter()
             .find(|(_, value)| value.is_zero())
         {
@@ -93,8 +98,8 @@ impl Options {
         if max_count == 0 || max_list == 0 || max_pinned == 0 {
             return Err(OptionsError::SessionLimits);
         }
-        self.budgets()?;
-        if self.mention_inbox && !mention_repository {
+        self.budgets(attached.grounder)?;
+        if self.mention_inbox && !attached.mention_repository {
             return Err(OptionsError::MentionInboxRepositoryRequired);
         }
         if self.answer.response_schema.is_empty() {
@@ -103,7 +108,7 @@ impl Options {
         self.lanes()
     }
 
-    fn durations(&self) -> Vec<(&'static str, Duration)> {
+    fn durations(&self, grounder: bool) -> Vec<(&'static str, Duration)> {
         let answer = &self.answer;
         let mut durations = vec![
             ("generation timeout", answer.generation_timeout),
@@ -120,7 +125,7 @@ impl Options {
             ("summary max queue age", self.summary.max_queue_age),
             ("summary cleanup timeout", self.summary.cleanup_timeout),
         ];
-        if self.grounding {
+        if grounder {
             durations.push(("web search grounding timeout", answer.grounding_timeout));
         }
         if self.draw.enabled {
@@ -133,12 +138,12 @@ impl Options {
         durations
     }
 
-    fn budgets(&self) -> Result<(), OptionsError> {
+    fn budgets(&self, grounder: bool) -> Result<(), OptionsError> {
         validate_ask_timeout(
             self.command.ask_timeout,
             self.answer.generation_timeout,
             self.command.cleanup_timeout,
-            if self.grounding {
+            if grounder {
                 self.answer.grounding_timeout
             } else {
                 Duration::ZERO

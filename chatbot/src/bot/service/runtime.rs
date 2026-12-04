@@ -24,7 +24,7 @@ use super::mention::canonical_nickname;
 use super::ports::Ports;
 
 pub use answer::{ErrorReply, QuestionSettlement, settle_detached};
-pub use jobs::refusal_outcome;
+pub use jobs::{admit_reported, refusal_outcome};
 
 const GENERATION_FAILED_KEY: &str = "bot.errors.generation_failed";
 

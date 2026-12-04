@@ -1,10 +1,12 @@
 use crate::bot::answer::Turn;
 use crate::bot::chatstats::{self, Failure};
 use crate::bot::draw;
+use crate::bot::irisreply::ReplyTransport;
 use crate::bot::media::ImageSource;
 use crate::bot::profile::MediaDownloader;
-use crate::bot::service::paidwork::Refusal;
+use crate::bot::service::paidwork::{Limiter, Refusal};
 use crate::bot::service::queuefull::Notice;
+use crate::bot::service::reply::Replies;
 use crate::bot::service::scope::Attribution;
 use crate::bot::types::{
     ChildJob, ExecutionLane, ImageDownloadResult, JobRuntime, MessageContext, PaidWork,
@@ -31,15 +33,7 @@ impl<P: Ports> JobRuntime for Handle<P> {
         meta: &MessageContext,
         lane: ExecutionLane,
     ) -> Option<PaidWork> {
-        match self.paid.admit(&self.replies, meta, lane).await {
-            Ok(paid_work) => Some(paid_work),
-            Err(refusal) => {
-                if let Some(outcome) = refusal_outcome(refusal) {
-                    Attribution::report(outcome);
-                }
-                None
-            }
-        }
+        admit_reported(&self.paid, &self.replies, meta, lane).await
     }
 
     fn enqueue(&self, processing: &Processing, meta: &MessageContext, job: ChildJob) -> bool {
@@ -136,5 +130,22 @@ impl<P: Ports> chatstats::Runtime for Handle<P> {
 
     async fn answer_blocked(&self, meta: &MessageContext, restricted: &Restricted) {
         Self::answer_blocked(self, meta, restricted).await;
+    }
+}
+
+pub async fn admit_reported<T: ReplyTransport>(
+    limiter: &Limiter,
+    replies: &Replies<T>,
+    meta: &MessageContext,
+    lane: ExecutionLane,
+) -> Option<PaidWork> {
+    match limiter.admit(replies, meta, lane).await {
+        Ok(paid_work) => Some(paid_work),
+        Err(refusal) => {
+            if let Some(outcome) = refusal_outcome(refusal) {
+                Attribution::report(outcome);
+            }
+            None
+        }
     }
 }

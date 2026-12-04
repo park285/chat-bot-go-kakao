@@ -1,7 +1,7 @@
 use tokio_util::task::TaskTracker;
 
 use crate::bot::answer::{self, Outgoing, Staging};
-use crate::bot::irisreply::DeliveryOutcome;
+use crate::bot::irisreply::{DeliveryOutcome, ReplyTransport};
 use crate::bot::question::{self, Draft};
 use crate::bot::service::mention::prepare_mentioned_answer;
 use crate::bot::service::scope::Attribution;
@@ -16,6 +16,7 @@ use crate::platform::promptguard::CheckError;
 use super::super::core::Handle;
 use super::super::mention::canonical_nickname;
 use super::super::ports::Ports;
+use super::super::reply::Replies;
 use super::GENERATION_FAILED_KEY;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,27 +122,27 @@ impl<P: Ports> Handle<P> {
     ) -> bool {
         settle_detached(&self.settlements, &self.questions, context, settlement).await
     }
+}
 
-    pub async fn question_reply_error(&self, context: &MessageContext, error: &question::Error) {
+impl<T: ReplyTransport> Replies<T> {
+    pub async fn question_error(&self, context: &MessageContext, error: &question::Error) {
         let (key, failure_log) = match ErrorReply::of(error) {
             ErrorReply::ThreadBinding { sqlstate } => {
-                self.replies
-                    .metrics()
+                self.metrics()
                     .observe_session_thread_binding_failure(ThreadBindingCode::classify(sqlstate));
                 tracing::warn!(%error, room = %context.room_id, user_id = %log_ref(&context.user_id), sqlstate, "question_thread_binding_permanent_failure");
-                self.replies
-                    .send_message(
-                        context,
-                        GENERATION_FAILED_KEY,
-                        "send_thread_binding_failure_message_failed",
-                    )
-                    .await;
+                self.send_message(
+                    context,
+                    GENERATION_FAILED_KEY,
+                    "send_thread_binding_failure_message_failed",
+                )
+                .await;
                 return Attribution::report(Outcome::Permanent);
             }
             ErrorReply::Notice { key, failure_log } => (key, failure_log),
             ErrorReply::Unreported => return Attribution::report(Outcome::Failed),
         };
-        let sent = self.replies.send_message(context, key, failure_log).await;
+        let sent = self.send_message(context, key, failure_log).await;
         Attribution::report(sent_outcome(sent));
     }
 }
@@ -211,7 +212,7 @@ impl<P: Ports> answer::Runtime for Handle<P> {
     }
 
     async fn outbox_failure(&self, context: &MessageContext, error: &question::Error) {
-        self.question_reply_error(context, error).await;
+        self.replies.question_error(context, error).await;
     }
 
     async fn report_usage_failure(&self, _context: &MessageContext) {

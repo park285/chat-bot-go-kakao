@@ -1,7 +1,4 @@
-use std::sync::Arc;
-
 use iris_client::webhook::MESSAGE_TYPE_PHOTO;
-use tokio::sync::Semaphore;
 
 use crate::bot::answer::{self, Question, Staging};
 use crate::bot::parse::Command;
@@ -14,28 +11,22 @@ use crate::platform::observability::Event;
 use super::assembly::Service;
 use super::commands::longtext::{CommandShape, LongText, Restored};
 use super::dispatch::Dispatch;
+use super::offload::Offload;
 use super::ports::Ports;
 use super::referenced::{Reference, ReferencedReply};
 use super::routing::{Feed, Routed, observe_feed, route_job};
 use super::scope::Attribution;
 
-const INLINE_ATTACHMENT_BYTES: usize = 4 << 10;
-static REFERENCE_PARSES: Semaphore = Semaphore::const_new(2);
+static REFERENCE_PARSES: Offload = Offload::new(4 << 10, 2);
 
 pub async fn parse_reference(message: &IncomingMessage) -> Option<ReferencedReply> {
-    if message.attachment.len() <= INLINE_ATTACHMENT_BYTES {
+    if REFERENCE_PARSES.fits_inline(message.attachment.len()) {
         return ReferencedReply::parse(message);
     }
-    let permit = REFERENCE_PARSES.acquire().await;
-    let owned = Arc::new(message.clone());
-    let shared = Arc::clone(&owned);
-    let parsed = tokio::task::spawn_blocking(move || {
-        let parsed = ReferencedReply::parse(&shared);
-        drop(permit);
-        parsed
-    })
-    .await;
-    parsed.unwrap_or_else(|_| ReferencedReply::parse(&owned))
+    let owned = message.clone();
+    REFERENCE_PARSES
+        .run(move || ReferencedReply::parse(&owned))
+        .await
 }
 
 struct Incoming<'a> {
@@ -313,7 +304,7 @@ impl<P: Ports> Service<P> {
                 true
             }
             Err(error) => {
-                self.handle.question_reply_error(meta, &error).await;
+                self.handle.replies.question_error(meta, &error).await;
                 true
             }
         }
@@ -372,7 +363,7 @@ impl<P: Ports> Service<P> {
         };
         match answer::Runtime::stage_reply(handle, meta, staging).await {
             Ok(stored) => self.controllers.answer.resume(question, &stored).await,
-            Err(error) => handle.question_reply_error(meta, &error).await,
+            Err(error) => handle.replies.question_error(meta, &error).await,
         }
     }
 }

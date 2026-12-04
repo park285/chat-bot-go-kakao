@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::{Options, OptionsError};
+use super::{Attached, Options, OptionsError};
 use crate::bot::answer;
 use crate::bot::service::core::StartError;
 use crate::bot::sessioncmd::Limits;
@@ -68,14 +68,13 @@ fn baseline() -> Options {
         },
         lookup_timeout: secs(2),
         mention_inbox: false,
-        grounding: false,
     }
 }
 
 type Mutation = fn(&mut Options);
 type Case = (&'static str, Mutation, &'static str);
 
-const CASES: [Case; 31] = [
+const CASES: [Case; 32] = [
     ("baseline", |_| {}, ""),
     (
         "generation",
@@ -242,11 +241,16 @@ const CASES: [Case; 31] = [
         |o| o.command.ask_timeout = Duration::ZERO,
         "validate service options: validate command ask timeout budget: command.ask_timeout_ms must be positive; actual=0",
     ),
+    (
+        "image_zero",
+        |o| o.command.image_timeout = Duration::ZERO,
+        "validate service options: validate command image timeout budget: command.image_timeout_ms must be positive; actual=0",
+    ),
 ];
 
-fn refusal(options: &Options, mention_repository: bool) -> String {
+fn refusal(options: &Options, attached: Attached) -> String {
     options
-        .validate(mention_repository)
+        .validate(attached)
         .err()
         .map_or_else(String::new, |error| StartError::Options(error).to_string())
 }
@@ -256,7 +260,7 @@ fn option_sets_are_refused_with_the_previous_messages() {
     for (name, mutate, expected) in CASES {
         let mut options = baseline();
         mutate(&mut options);
-        assert_eq!(refusal(&options, false), expected, "{name}");
+        assert_eq!(refusal(&options, Attached::default()), expected, "{name}");
     }
 }
 
@@ -265,25 +269,38 @@ fn mention_inbox_requires_its_repository() {
     let mut options = baseline();
     options.mention_inbox = true;
     assert_eq!(
-        refusal(&options, false),
+        refusal(&options, Attached::default()),
         "validate service options: validate mention inbox options: mention inbox repository is required when mention inbox is enabled"
     );
-    assert_eq!(refusal(&options, true), "");
+    assert_eq!(
+        refusal(
+            &options,
+            Attached {
+                mention_repository: true,
+                grounder: false
+            }
+        ),
+        ""
+    );
 }
 
 #[test]
 fn grounding_budget_counts_only_when_grounding_is_configured() {
     let mut options = baseline();
     options.answer.grounding_timeout = secs(600);
-    assert_eq!(refusal(&options, false), "");
-    options.grounding = true;
+    assert_eq!(refusal(&options, Attached::default()), "");
+    let grounded = Attached {
+        mention_repository: false,
+        grounder: true,
+    };
     assert!(
-        refusal(&options, false)
+        refusal(&options, grounded)
             .starts_with("validate service options: validate command ask timeout budget:")
     );
     options.answer.grounding_timeout = Duration::ZERO;
+    assert_eq!(refusal(&options, Attached::default()), "");
     assert_eq!(
-        refusal(&options, false),
+        refusal(&options, grounded),
         "validate service options: validate worker options: web search grounding timeout must be positive"
     );
 }
@@ -296,7 +313,7 @@ fn several_invalid_durations_report_the_first_in_a_fixed_order() {
     options.command.max_queue_age = Duration::ZERO;
     for _ in 0..8 {
         assert_eq!(
-            options.validate(false).err(),
+            options.validate(Attached::default()).err(),
             Some(OptionsError::NotPositive("generation timeout"))
         );
     }

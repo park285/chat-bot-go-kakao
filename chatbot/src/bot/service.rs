@@ -11,6 +11,7 @@ pub mod lane;
 pub mod locks;
 pub mod mention;
 pub mod observation;
+pub mod offload;
 pub mod options;
 pub mod paidwork;
 pub mod pipeline;
