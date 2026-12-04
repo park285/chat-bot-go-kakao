@@ -200,34 +200,13 @@ async fn blank_session_ids_are_rejected_by_every_entry_point() {
         let rejected = [
             store.load(sid).await.map(drop),
             append(&fixture, sid, ["p", "a"], "message:empty").await,
-            store.reset(sid, None).await,
             store.remove_applied_exchange(sid, "message:1", None).await,
             store.compact_before_generation(request).await.map(drop),
         ];
-        assert_eq!(rejected, [Err(StoreError::SessionIdRequired); 5]);
+        assert_eq!(rejected, [Err(StoreError::SessionIdRequired); 4]);
     }
     assert!(!applied(&fixture, "", "message:empty").await);
     assert_eq!(contents(&fixture, "session").await.len(), 2);
-    fixture.close().await;
-}
-
-#[tokio::test]
-async fn reset_clears_only_the_named_session_and_is_repeatable() {
-    let fixture = StoreFixture::open(Setup::default()).await;
-    for sid in ["session-a", "session-b"] {
-        fixture.seed_owner(sid).await;
-        assert_eq!(append(&fixture, sid, ["p", "a"], sid).await, Ok(()));
-    }
-    let resets = [
-        fixture.store.reset(" session-a ", None).await,
-        fixture.store.reset(" session-a ", None).await,
-    ];
-    assert_eq!(resets, [Ok(()), Ok(())]);
-    let counts = (
-        contents(&fixture, "session-a").await.len(),
-        contents(&fixture, "session-b").await.len(),
-    );
-    assert_eq!(counts, (0, 2));
     fixture.close().await;
 }
 

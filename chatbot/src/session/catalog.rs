@@ -169,18 +169,6 @@ impl Catalog {
             .await
     }
 
-    pub async fn delete_session(
-        &self,
-        owner: SessionOwner<'_>,
-        session_id: &str,
-        deadline: Option<Instant>,
-    ) -> Result<(), SessionError> {
-        let [room_id, user_id] = owner.trimmed();
-        let key = [room_id, user_id, session_id.to_owned()];
-        self.mutate(session_id, deadline, move |tx| delete_session(tx, &key))
-            .await
-    }
-
     pub async fn pin_session(
         &self,
         session_id: &str,

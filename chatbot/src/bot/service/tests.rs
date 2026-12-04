@@ -4,7 +4,9 @@ mod golden;
 mod handlers;
 mod referenced;
 mod replies;
+mod routes;
 mod split;
+mod wiring;
 
 use std::collections::VecDeque;
 use std::future::{Future, ready};
@@ -130,15 +132,19 @@ fn bodies(replies: &Replies<Transport>) -> Vec<String> {
     sent(replies).into_iter().map(|sent| sent.body).collect()
 }
 
-fn counter(metrics: &Metrics, name: &str) -> u64 {
+fn exposition(metrics: &Metrics) -> String {
     let scrape = Scrape {
         signatures: SignatureVersionDiagnostics::default(),
         inbox: None,
         workers: None,
         at: Moment::now(),
     };
-    let text = String::from_utf8(metrics.render(&scrape)).expect("exposition is UTF-8");
-    text.lines()
+    String::from_utf8(metrics.render(&scrape)).expect("exposition is UTF-8")
+}
+
+fn counter(metrics: &Metrics, name: &str) -> u64 {
+    exposition(metrics)
+        .lines()
         .filter_map(|line| line.strip_prefix(name))
         .filter(|rest| rest.starts_with([' ', '{']))
         .filter_map(|rest| rest.rsplit(' ').next())

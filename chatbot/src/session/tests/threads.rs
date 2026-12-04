@@ -107,7 +107,7 @@ async fn bindings_are_isolated_per_owner_and_cascade_on_delete() {
         fixture.repo.bind_thread(&other_binding, None).await,
         Ok(true)
     );
-    assert_eq!(fixture.repo.delete("root", None).await, Ok(()));
+    fixture.delete_metadata("root").await;
     assert_eq!(
         resolved(&fixture, "same-thread").await,
         Err(SessionError::MetadataNotFound)

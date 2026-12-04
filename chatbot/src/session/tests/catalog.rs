@@ -52,18 +52,7 @@ async fn create_two(fixture: &Fixture) -> [String; 2] {
     let ids = [sid(), sid()];
     for (seq, id) in (1..).zip(&ids) {
         fixture.upsert_all(&[metadata(id, "", seq)]).await;
-        let created = fixture
-            .catalog
-            .create_session(OWNER, id, None)
-            .await
-            .expect("create session");
-        assert_eq!(
-            (
-                created.session_id.as_str(),
-                created.last_activity.truncate_seconds()
-            ),
-            (id.as_str(), created.last_activity)
-        );
+        assert_eq!(fixture.activate(id).await, Ok(()));
     }
     ids
 }
@@ -85,12 +74,12 @@ async fn remove_kept(
     fixture: &Fixture,
     kept: &str,
 ) -> (Result<(), SessionError>, Vec<(String, i64)>, Option<String>) {
-    let removed = fixture.repo.delete(kept, None).await;
-    (removed, fixture.listed(10).await, fixture.active().await)
+    fixture.delete_metadata(kept).await;
+    (Ok(()), fixture.listed(10).await, fixture.active().await)
 }
 
 #[tokio::test]
-async fn deletion_requires_the_owner_fence_and_is_retryable() {
+async fn deletion_requires_the_owner_fence_and_removes_the_owner_record() {
     let fixture = Fixture::open().await;
     let [first, second] = create_two(&fixture).await;
     fixture
@@ -99,7 +88,7 @@ async fn deletion_requires_the_owner_fence_and_is_retryable() {
             vec![text(&first)],
         )
         .await;
-    let delete = |owner| fixture.catalog.delete_session(owner, &first, None);
+    let delete = |owner| fixture.delete_owned(owner, &first, None);
     assert_eq!(delete(OWNER).await, Err(SessionError::DeletionUnconfirmed));
     fixture
         .exec("INSERT INTO session_deletion_tombstones(session_id,state,deleted_at) VALUES (?1,'deleting',0)", vec![text(&first)])
@@ -113,7 +102,10 @@ async fn deletion_requires_the_owner_fence_and_is_retryable() {
         .set_active_session(SessionOwner::new(ROOM, "foreign"), &first, None)
         .await;
     assert_eq!(foreign, Err(SessionError::PublicationBlocked));
-    assert_eq!((delete(OWNER).await, delete(OWNER).await), (Ok(()), Ok(())));
+    assert_eq!(
+        (delete(OWNER).await, delete(OWNER).await),
+        (Ok(()), Err(SessionError::DeletionUnconfirmed))
+    );
     let blocked = Err(SessionError::PublicationBlocked);
     let unpublished = ((blocked, blocked), 0, Some(second.clone()));
     assert_eq!(republish(&fixture, &first).await, unpublished);
@@ -137,7 +129,7 @@ async fn invalid_session_ids_are_rejected_before_storage() {
             Err(SessionError::InvalidSessionId)
         );
         assert_eq!(
-            fixture.catalog.delete_session(OWNER, id, None).await,
+            fixture.delete_owned(OWNER, id, None).await,
             Err(SessionError::InvalidSessionId)
         );
         assert_eq!(
@@ -207,10 +199,7 @@ async fn catalog_mutations_wait_for_a_held_writer() {
         fixture.catalog.unpin_session(&id, deadline()).await,
         expired
     );
-    assert_eq!(
-        fixture.catalog.delete_session(OWNER, &id, deadline()).await,
-        expired
-    );
+    assert_eq!(fixture.delete_owned(OWNER, &id, deadline()).await, expired);
     assert_eq!(
         fixture
             .catalog

@@ -1,4 +1,5 @@
 use crate::bot::irisreply::client_request_id;
+use crate::bot::service::staged::Outgoing;
 use crate::bot::service::staged::{Confirmed, Unconfirmed};
 use crate::bot::types::MessageContext;
 use crate::bot::usage::{Answer, Content, Reply, Tokens};
@@ -70,7 +71,11 @@ async fn mention_reply_targets_sender_with_mention_identity() {
 async fn notice_reuses_staged_identity() {
     let replies = replies(Transport::default());
     let delivery = replies
-        .deliver_staged(&meta(), &staged("안내", Content::Notice), false)
+        .deliver_staged(
+            &meta(),
+            &staged("안내", Content::Notice),
+            Outgoing::default(),
+        )
         .await;
     assert_eq!(delivery, Ok(Confirmed::Fresh));
     let sent = sent(&replies);
@@ -85,7 +90,7 @@ async fn overlong_answer_is_sent_in_identified_parts() {
     let replies = replies(Transport::default());
     let text = format!("{}\n{}", "가".repeat(7_000), "나".repeat(7_000));
     let delivery = replies
-        .deliver_staged(&meta(), &staged(&text, answer()), false)
+        .deliver_staged(&meta(), &staged(&text, answer()), Outgoing::default())
         .await;
     assert_eq!(delivery, Ok(Confirmed::Fresh));
     let seed = MessageContext {
@@ -115,7 +120,7 @@ async fn failed_part_stops_delivery_and_counts_one_failure() {
     let replies = replies(Transport::failing([false, true]));
     let text = ["가".repeat(7_000), "나".repeat(7_000), "다".repeat(7_000)].join("\n");
     let delivery = replies
-        .deliver_staged(&meta(), &staged(&text, answer()), false)
+        .deliver_staged(&meta(), &staged(&text, answer()), Outgoing::default())
         .await;
     assert_eq!(delivery, Err(Unconfirmed::Unknown));
     assert_eq!(sent(&replies).len(), 2);
@@ -135,7 +140,9 @@ async fn split_reply_without_canonical_identity_is_refused() {
     let replies = replies(Transport::default());
     let mut reply = staged(&"가".repeat(9_000), answer());
     reply.canonical_message_id.clear();
-    let delivery = replies.deliver_staged(&meta(), &reply, false).await;
+    let delivery = replies
+        .deliver_staged(&meta(), &reply, Outgoing::default())
+        .await;
     assert_eq!(delivery, Err(Unconfirmed::Unknown));
     assert_eq!(sent(&replies), Vec::new());
 }

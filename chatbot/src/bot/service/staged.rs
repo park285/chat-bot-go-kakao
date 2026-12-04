@@ -1,3 +1,4 @@
+use crate::bot::answer::deliverylatency::Tracker;
 use crate::bot::artifact::{Format, Prepared};
 use crate::bot::irisreply::{
     DeliveryError, DeliveryOutcome, ReplyTransport, TextReply, client_request_id,
@@ -8,6 +9,7 @@ use crate::platform::observability::Event;
 use crate::platform::observability::labels::{ArtifactFormat, ArtifactStatus};
 
 use super::mention::mentioned_answer_target;
+use super::offload::Offload;
 use super::reply::Replies;
 use super::split::split_reply_text;
 
@@ -27,6 +29,31 @@ pub enum Unconfirmed {
 }
 
 pub type Delivery = Result<Confirmed, Unconfirmed>;
+
+#[derive(Clone, Copy, Default)]
+pub struct Outgoing<'a> {
+    pub mention: bool,
+    pub latency: Option<&'a Tracker>,
+}
+
+impl<'a> Outgoing<'a> {
+    const fn plain(latency: Option<&'a Tracker>) -> Self {
+        Self {
+            mention: false,
+            latency,
+        }
+    }
+}
+
+static SPLITS: Offload = Offload::new(32 << 10, 2);
+
+pub async fn split_off_runtime(text: &str) -> Vec<String> {
+    if SPLITS.fits_inline(text.len()) {
+        return split_reply_text(text);
+    }
+    let owned = text.to_owned();
+    SPLITS.run(move || split_reply_text(&owned)).await
+}
 
 impl Confirmed {
     const fn of(outcome: DeliveryOutcome) -> Option<Self> {
@@ -108,18 +135,18 @@ impl<T: ReplyTransport> Replies<T> {
         &self,
         meta: &MessageContext,
         reply: &Reply,
-        mention: bool,
+        outgoing: Outgoing<'_>,
     ) -> Delivery {
         match &reply.content {
-            Content::Notice => self.deliver_notice(reply).await,
+            Content::Notice => self.deliver_notice(reply, outgoing.latency).await,
             Content::Answer(answer) => match &answer.artifact {
-                Some(artifact) => self.deliver_artifact(meta, reply, artifact).await,
-                None => self.deliver_answer(meta, reply, mention).await,
+                Some(_) => self.deliver_artifact(meta, reply, outgoing.latency).await,
+                None => self.deliver_answer(meta, reply, outgoing).await,
             },
         }
     }
 
-    async fn deliver_notice(&self, reply: &Reply) -> Delivery {
+    async fn deliver_notice(&self, reply: &Reply, latency: Option<&Tracker>) -> Delivery {
         let command = ReplyCommand {
             room_id: reply.room_id.clone(),
             message: reply.reply_text.clone(),
@@ -129,7 +156,7 @@ impl<T: ReplyTransport> Replies<T> {
         };
         let result = self
             .sender()
-            .send_text(&TextReply::plain(&command), None)
+            .send_text(&TextReply::plain(&command), latency)
             .await;
         let delivery = classify(&result);
         if let Err(error) = &result {
@@ -155,9 +182,10 @@ impl<T: ReplyTransport> Replies<T> {
         &self,
         meta: &MessageContext,
         reply: &Reply,
-        mention: bool,
+        outgoing: Outgoing<'_>,
     ) -> Delivery {
-        let parts = split_reply_text(&reply.reply_text);
+        let Outgoing { mention, latency } = outgoing;
+        let parts = split_off_runtime(&reply.reply_text).await;
         let mut fresh = false;
         for (index, part) in parts.iter().enumerate() {
             let command = MarkdownReplyCommand {
@@ -171,7 +199,7 @@ impl<T: ReplyTransport> Replies<T> {
                 open_chat: meta.is_open_chat(),
                 plaintext: !reply.rich_text,
             };
-            match self.deliver_part(&command).await? {
+            match self.deliver_part(&command, latency).await? {
                 Confirmed::Fresh => fresh = true,
                 Confirmed::Duplicate => {}
             }
@@ -184,7 +212,11 @@ impl<T: ReplyTransport> Replies<T> {
         })
     }
 
-    async fn deliver_part(&self, command: &MarkdownReplyCommand) -> Delivery {
+    async fn deliver_part(
+        &self,
+        command: &MarkdownReplyCommand,
+        latency: Option<&Tracker>,
+    ) -> Delivery {
         let failure = |outcome: &str, error: &dyn std::fmt::Display| {
             self.metrics().count(Event::BotReplyFailure);
             tracing::error!(
@@ -209,7 +241,7 @@ impl<T: ReplyTransport> Replies<T> {
                 return Err(Unconfirmed::Unknown);
             }
         };
-        let result = self.sender().send_text(&reply, None).await;
+        let result = self.sender().send_text(&reply, latency).await;
         let delivery = classify(&result);
         match (&result, delivery) {
             (Err(error), _) => failure(outcome_label(&result), error),
@@ -223,30 +255,25 @@ impl<T: ReplyTransport> Replies<T> {
         &self,
         meta: &MessageContext,
         reply: &Reply,
-        artifact: &Prepared,
+        latency: Option<&Tracker>,
     ) -> Delivery {
-        let summary_seed = MessageContext {
-            canonical_message_id: reply.canonical_message_id.clone(),
-            ..MessageContext::default()
+        let Some(artifact) = reply
+            .content
+            .answer()
+            .and_then(|answer| answer.artifact.as_ref())
+        else {
+            return self
+                .deliver_answer(meta, reply, Outgoing::plain(latency))
+                .await;
         };
-        let companion = Reply {
-            canonical_message_id: reply.canonical_message_id.clone(),
-            user_id: reply.user_id.clone(),
-            room_id: reply.room_id.clone(),
-            thread_id: reply.thread_id.clone(),
-            thread_scope: reply.thread_scope,
-            client_request_id: client_request_id(&summary_seed, "artifact-summary", 0),
-            rich_text: reply.rich_text,
-            reply_text: reply.reply_text.clone(),
-            content: Content::Notice,
-        };
+        let companion = companion_notice(reply);
         let has_companion = !reply.reply_text.trim().is_empty();
         if has_companion && companion.client_request_id.is_empty() {
             self.metrics().count(Event::BotReplyFailure);
             tracing::error!(room = %reply.room_id, "send_artifact_companion_identity_missing");
             return Err(Unconfirmed::Unknown);
         }
-        let result = self.send_artifact_file(reply, artifact).await;
+        let result = self.send_artifact_file(reply, artifact, latency).await;
         let format = artifact_format(artifact.format());
         self.metrics()
             .observe_artifact_delivery(format, artifact_status(&result));
@@ -260,7 +287,9 @@ impl<T: ReplyTransport> Replies<T> {
                 "send_artifact_failed"
             );
             if has_companion {
-                let _companion = self.deliver_answer(meta, &companion, false).await;
+                let _companion = self
+                    .deliver_answer(meta, &companion, Outgoing::plain(latency))
+                    .await;
             }
             return Err(undelivered);
         }
@@ -268,7 +297,9 @@ impl<T: ReplyTransport> Replies<T> {
             self.metrics().count(Event::BotAnswerReply);
             return file;
         }
-        let text = self.deliver_answer(meta, &companion, false).await?;
+        let text = self
+            .deliver_answer(meta, &companion, Outgoing::plain(latency))
+            .await?;
         Ok(file.map_or(text, |file| file.either_fresh(text)))
     }
 
@@ -276,6 +307,7 @@ impl<T: ReplyTransport> Replies<T> {
         &self,
         reply: &Reply,
         artifact: &Prepared,
+        latency: Option<&Tracker>,
     ) -> Result<DeliveryOutcome, DeliveryError> {
         let (file_name, content_type) =
             deliverable_file(artifact.file_name(), artifact.content_type());
@@ -287,6 +319,24 @@ impl<T: ReplyTransport> Replies<T> {
             client_request_id: reply.client_request_id.clone(),
             thread_id: reply.thread_id.clone(),
         };
-        self.sender().send_file(command, None).await
+        self.sender().send_file(command, latency).await
+    }
+}
+
+fn companion_notice(reply: &Reply) -> Reply {
+    let summary_seed = MessageContext {
+        canonical_message_id: reply.canonical_message_id.clone(),
+        ..MessageContext::default()
+    };
+    Reply {
+        canonical_message_id: reply.canonical_message_id.clone(),
+        user_id: reply.user_id.clone(),
+        room_id: reply.room_id.clone(),
+        thread_id: reply.thread_id.clone(),
+        thread_scope: reply.thread_scope,
+        client_request_id: client_request_id(&summary_seed, "artifact-summary", 0),
+        rich_text: reply.rich_text,
+        reply_text: reply.reply_text.clone(),
+        content: Content::Notice,
     }
 }

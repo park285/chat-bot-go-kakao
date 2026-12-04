@@ -1,3 +1,4 @@
+use crate::bot::service::staged::Outgoing;
 use std::future::{Future, ready};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -267,7 +268,11 @@ async fn artifact_is_sent_as_a_file_with_a_summary_companion() {
     .expect("prepared artifact");
     let replies = replies(Transport::default());
     let delivery = replies
-        .deliver_staged(&meta(), &staged(answer(Some(artifact)), "요약"), false)
+        .deliver_staged(
+            &meta(),
+            &staged(answer(Some(artifact)), "요약"),
+            Outgoing::default(),
+        )
         .await;
     assert!(delivery.is_ok());
     let sent = sent(&replies);
@@ -317,7 +322,14 @@ async fn only_the_first_answer_part_carries_the_mention() {
     let replies = replies(Transport::default());
     let text = format!("@보낸이\n\n{}\n{}", "가".repeat(7_000), "나".repeat(7_000));
     let delivery = replies
-        .deliver_staged(&meta(), &staged(answer(None), &text), true)
+        .deliver_staged(
+            &meta(),
+            &staged(answer(None), &text),
+            Outgoing {
+                mention: true,
+                latency: None,
+            },
+        )
         .await;
     assert!(delivery.is_ok());
     let mentions: Vec<usize> = sent(&replies).iter().map(|sent| sent.mentions).collect();
