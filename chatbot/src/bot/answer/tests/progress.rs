@@ -81,10 +81,10 @@ async fn dropped_answer_records_canceled_progress_once() {
 }
 
 async fn stalled_video(stall: Stall) -> (Harness, Duration) {
-    let mut settings = settings();
-    settings.video_input = true;
+    let settings = settings();
     let generator = FakeGenerator {
         stall: Some(stall),
+        video: true,
         ..FakeGenerator::default()
     }
     .counting(vec![Ok(100)])

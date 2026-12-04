@@ -206,10 +206,6 @@ impl Client {
         self
     }
 
-    pub const fn supports_video_input(&self) -> bool {
-        true
-    }
-
     const fn provider(&self) -> Provider {
         match self.kind {
             Kind::Vertex => Provider::Vertex,
@@ -600,6 +596,10 @@ impl Generator for Client {
 
     fn video_estimator(&self) -> Option<&dyn VideoEstimator> {
         Some(self)
+    }
+
+    fn supports_video_input(&self) -> bool {
+        true
     }
 }
 

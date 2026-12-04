@@ -114,6 +114,10 @@ impl Generator for ScriptedGenerator {
     fn video_estimator(&self) -> Option<&dyn VideoEstimator> {
         self.script.enabled.then_some(self as &dyn VideoEstimator)
     }
+
+    fn supports_video_input(&self) -> bool {
+        self.script.enabled
+    }
 }
 
 impl InputTokenCounter for ScriptedGenerator {
@@ -175,7 +179,6 @@ impl Case {
             image_timeout: Duration::from_mins(1),
             image_model: self.media.image_model.clone(),
             native_web_search: self.native,
-            video_input: self.video.enabled,
             ..settings()
         }
     }

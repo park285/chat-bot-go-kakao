@@ -33,6 +33,10 @@ pub trait Generator: Send + Sync {
     fn video_estimator(&self) -> Option<&dyn VideoEstimator> {
         None
     }
+
+    fn supports_video_input(&self) -> bool {
+        false
+    }
 }
 
 pub trait InputTokenCounter: Send + Sync {

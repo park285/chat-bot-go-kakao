@@ -14,10 +14,12 @@ const VIDEO: &str = "https://youtu.be/J-uSa6gguww 이 영상 전체를 요약해
 const LIMIT: i64 = 1_030_480;
 
 fn harness(generator: FakeGenerator, video_input: bool) -> Harness {
-    let mut settings = settings();
-    settings.video_input = video_input;
+    let settings = settings();
     let harness = Build {
-        generator,
+        generator: FakeGenerator {
+            video: video_input,
+            ..generator
+        },
         settings,
         ..Build::default()
     }

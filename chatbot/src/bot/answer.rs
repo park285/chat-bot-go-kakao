@@ -156,7 +156,6 @@ pub struct Settings {
     pub chat_model: String,
     pub image_model: String,
     pub native_web_search: bool,
-    pub video_input: bool,
     pub response_schema: Map<String, Value>,
 }
 

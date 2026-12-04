@@ -443,6 +443,7 @@ pub struct FakeGenerator {
     pub stall: Option<Stall>,
     pub delay: Duration,
     pub started: Notify,
+    pub video: bool,
 }
 
 impl FakeGenerator {
@@ -500,6 +501,10 @@ impl Generator for FakeGenerator {
     fn video_estimator(&self) -> Option<&dyn VideoEstimator> {
         self.estimates.as_ref().map(|_| self as &dyn VideoEstimator)
     }
+
+    fn supports_video_input(&self) -> bool {
+        self.video
+    }
 }
 
 impl InputTokenCounter for FakeGenerator {
@@ -555,7 +560,6 @@ pub fn settings() -> Settings {
         chat_model: CHAT_MODEL.to_owned(),
         image_model: IMAGE_MODEL.to_owned(),
         native_web_search: false,
-        video_input: false,
         response_schema: schema,
     }
 }

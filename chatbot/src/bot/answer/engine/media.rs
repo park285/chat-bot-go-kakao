@@ -16,7 +16,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         else {
             return Ok(None);
         };
-        if !self.controller.settings.video_input {
+        if !self.controller.parts.generator.supports_video_input() {
             return Err(GenerationFailure::Video(VideoError::Unsupported));
         }
         if self.counter().is_none() {

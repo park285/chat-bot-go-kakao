@@ -141,10 +141,6 @@ impl Client {
         self
     }
 
-    pub const fn supports_video_input(&self) -> bool {
-        false
-    }
-
     pub async fn complete(
         &self,
         request: &CompletionRequest,
