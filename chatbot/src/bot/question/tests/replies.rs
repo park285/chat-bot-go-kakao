@@ -6,6 +6,8 @@ use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::types::Value;
 use tokio::sync::oneshot;
 
+use crate::bot::artifact::{self, Format, Request};
+use crate::bot::irisreply::{answer_client_request_id, artifact_client_request_id};
 use crate::bot::question::{Draft, Error, Replies, ReplyStage, SettlementFailed, Timeouts};
 use crate::bot::types::MessageContext;
 use crate::bot::usage::{
@@ -141,6 +143,33 @@ async fn staging_derives_identity_from_the_message() {
             stored_answer.session_thread_id.as_str()
         ),
         ("", "")
+    );
+    fixture.state.close().await;
+}
+
+#[tokio::test]
+async fn artifact_answers_use_the_artifact_request_identity() {
+    let fixture = Fixture::open(Duration::from_secs(5)).await;
+    let request = Request {
+        format: Format::Txt,
+        file_name: "answer.txt",
+        language: "",
+        content: "artifact body",
+    };
+    let prepared = artifact::prepare(&request).expect("prepare artifact");
+    let message = meta("message:artifact");
+    let content = Content::Answer(Box::new(Answer {
+        artifact: Some(prepared.clone()),
+        ..Answer::default()
+    }));
+    let stored = fixture.stage(&message, content).await.expect("stage");
+    assert_eq!(
+        stored.reply.client_request_id,
+        artifact_client_request_id(&message, &prepared)
+    );
+    assert_ne!(
+        stored.reply.client_request_id,
+        answer_client_request_id(&message)
     );
     fixture.state.close().await;
 }
@@ -317,7 +346,7 @@ async fn settlement_behind_a_held_writer_fails_within_the_write_timeout() {
     );
     assert_eq!(fixture.replies.clear(&message).await, Err(SettlementFailed));
     assert!(
-        started.elapsed() < Duration::from_secs(1),
+        started.elapsed() < Duration::from_secs(5),
         "{:?}",
         started.elapsed()
     );

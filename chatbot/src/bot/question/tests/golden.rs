@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
+use sqlitedb::rusqlite::types::Value;
 
+use crate::bot::artifact::{self, Format, Prepared, Request};
 use crate::bot::question::{
     Dashboard, Draft, Layout, Replies, StatusSnapshot, Timeouts, sanitized_status_name,
 };
@@ -10,7 +12,9 @@ use crate::bot::questionhelp::Help;
 use crate::bot::types::MessageContext;
 use crate::bot::usage::{Answer, Content, ReplyState, Repository, Tokens};
 use crate::messages::Catalog;
-use crate::tests::support::TempState;
+use crate::tests::support::{TempState, text};
+
+const SEED_SESSION: &str = "INSERT INTO session_metadata(session_id,room_id,user_id,thread_id,seq,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,0,0)";
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 const MESSAGES: &str = include_str!("../../../../../configs/messages.ko.yml");
@@ -21,6 +25,7 @@ enum Case {
     Name(NameCase),
     Dashboard(DashboardCase),
     Stage(StageCase),
+    BoundStage(StageCase),
 }
 
 #[derive(Deserialize)]
@@ -60,6 +65,12 @@ struct StageCase {
     text: String,
     total: u64,
     model: String,
+    #[serde(default)]
+    art_format: String,
+    #[serde(default)]
+    art_name: String,
+    #[serde(default)]
+    art_content: String,
     want: Option<StoredColumns>,
 }
 
@@ -153,7 +164,7 @@ fn golden_names_and_dashboards_render_their_recorded_text() {
                     case.name
                 );
             }
-            Case::Stage(_) => continue,
+            Case::Stage(_) | Case::BoundStage(_) => continue,
         }
         checked += 1;
     }
@@ -186,6 +197,7 @@ impl StageCase {
                     ..Tokens::default()
                 },
                 model: self.model.clone(),
+                artifact: self.artifact(),
                 ..Answer::default()
             }))
         };
@@ -194,6 +206,19 @@ impl StageCase {
             reply_text: self.text.clone(),
             content,
         }
+    }
+
+    fn artifact(&self) -> Option<Prepared> {
+        if self.art_format.is_empty() {
+            return None;
+        }
+        let request = Request {
+            format: self.art_format.parse::<Format>().expect("artifact format"),
+            file_name: &self.art_name,
+            language: "",
+            content: &self.art_content,
+        };
+        Some(artifact::prepare(&request).expect("prepare artifact"))
     }
 
     async fn replay(&self, replies: &Replies, repository: &Repository) -> Option<StoredColumns> {
@@ -232,9 +257,24 @@ const fn state_name(state: ReplyState) -> &'static str {
     }
 }
 
-#[tokio::test]
-async fn golden_staged_rows_keep_their_recorded_columns() {
+async fn seed_sessions(state: &TempState) {
+    for owner in 0..6 {
+        let seed = vec![
+            text(&format!("sess-{owner}")),
+            text(&format!("room-s{owner}")),
+            text(&format!("user-s{owner}")),
+            text(""),
+            Value::Integer(owner + 1),
+        ];
+        state.exec(SEED_SESSION, seed).await.expect("seed session");
+    }
+}
+
+async fn replay_stage_cases(bound: bool) -> usize {
     let state = TempState::open().await;
+    if bound {
+        seed_sessions(&state).await;
+    }
     let repository = Repository::new(Arc::clone(&state.db));
     let timeouts = Timeouts {
         lookup: Duration::from_secs(5),
@@ -243,15 +283,23 @@ async fn golden_staged_rows_keep_their_recorded_columns() {
     let replies = Replies::new(repository.clone(), timeouts);
     let mut checked = 0;
     for case in cases() {
-        let Case::Stage(case) = case else { continue };
-        assert_eq!(
-            case.replay(&replies, &repository).await,
-            case.want,
-            "{}",
-            case.canonical
-        );
+        let ((Case::Stage(case), false) | (Case::BoundStage(case), true)) = (case, bound) else {
+            continue;
+        };
+        let replayed = case.replay(&replies, &repository).await;
+        assert_eq!(replayed, case.want, "{}", case.canonical);
         checked += 1;
     }
-    assert!(checked >= 40, "{checked}");
     state.close().await;
+    checked
+}
+
+#[tokio::test]
+async fn golden_staged_rows_keep_their_recorded_columns() {
+    assert!(replay_stage_cases(false).await >= 40);
+}
+
+#[tokio::test]
+async fn golden_session_bound_rows_keep_their_recorded_columns() {
+    assert!(replay_stage_cases(true).await >= 30);
 }
