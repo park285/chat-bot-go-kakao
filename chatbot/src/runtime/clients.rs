@@ -24,6 +24,11 @@ const IRIS_DIAL_GUARD: DialGuardOptions = DialGuardOptions {
 };
 pub const CREDENTIALS_ENV: &str = "GOOGLE_APPLICATION_CREDENTIALS";
 
+pub(super) fn vertex_credentials(path: Option<PathBuf>) -> Result<vertexai::Credentials, String> {
+    let path = path.ok_or_else(|| format!("{CREDENTIALS_ENV} is required"))?;
+    vertexai::Credentials::read(&path).map_err(|error| error.to_string())
+}
+
 pub type StockCards = CardGenerator<Resolver<Arc<tossinvest::Client>>, Arc<tossinvest::Client>>;
 
 #[derive(Clone)]
@@ -218,8 +223,7 @@ impl<'a> Ai<'a> {
     fn vertex(&self, credentials: Option<PathBuf>) -> Result<vertexai::Client, String> {
         let failed =
             |error: &dyn std::fmt::Display| format!("create native vertex ai generator: {error}");
-        let path = credentials.ok_or_else(|| failed(&format!("{CREDENTIALS_ENV} is required")))?;
-        let credentials = vertexai::Credentials::read(&path).map_err(|error| failed(&error))?;
+        let credentials = vertex_credentials(credentials).map_err(|error| failed(&error))?;
         let tokens = Arc::new(vertexai::Tokens::new(credentials));
         let settings =
             vertexai::VertexSettings::new(&self.config.chat.vertex, &self.config.ai.chat_model);

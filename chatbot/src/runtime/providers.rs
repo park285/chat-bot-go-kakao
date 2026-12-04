@@ -1,8 +1,10 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
 use reqwest::header::AUTHORIZATION;
 use reqwest::redirect::Policy;
 
+use super::clients::vertex_credentials;
 use crate::config::{ChatProvider, Config};
 use crate::openaicompat::{DEEPSEEK_BASE_URL, OPENAI_BASE_URL};
 use crate::platform::tls::install_ring_provider;
@@ -41,7 +43,12 @@ pub(super) async fn check(
     config: &Config,
     client: &reqwest::Client,
     endpoints: &Endpoints<'_>,
+    credentials: Option<PathBuf>,
 ) -> Result<(), String> {
+    if matches!(config.chat.provider, ChatProvider::Vertex) {
+        vertex_credentials(credentials)
+            .map_err(|error| format!("Vertex AI credentials are not usable: {error}"))?;
+    }
     let checks = [
         config.requires_openai_client().then_some(Check {
             name: "OpenAI",

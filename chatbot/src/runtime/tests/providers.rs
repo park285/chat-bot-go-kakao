@@ -5,13 +5,16 @@ use tokio::net::TcpListener;
 
 use super::super::providers::{self, Endpoints};
 use super::super::report;
-use super::support::Fixture;
+use super::support::{Fixture, command};
 use crate::config::Config;
 
 const OPENAI_KEY: &str = "openai-readiness-canary";
 const DEEPSEEK_KEY: &str = "deepseek-readiness-canary";
 const PRIVATE_BODY: &str = "readiness-private-body-canary";
 const REDIRECT_SECRET: &str = "redirect-secret-canary";
+const PROFILE: &str = include_str!("../../config/testdata/stack-worker-profile.json");
+const DRAW_ENABLED: &str = "\"draw\": {\n      \"executor\": {\"enabled\": true";
+const DRAW_DISABLED: &str = "\"draw\": {\n      \"executor\": {\"enabled\": false";
 
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
@@ -118,7 +121,7 @@ async fn check(config: &Config, responder: &Responder) -> Result<(), String> {
         deepseek: &deepseek,
     };
     let client = providers::client().expect("readiness client");
-    providers::check(config, &client, &endpoints).await
+    providers::check(config, &client, &endpoints, None).await
 }
 
 fn openai() -> (String, String) {
@@ -198,8 +201,59 @@ async fn unreachable_provider_is_not_ready() {
     };
     let config = config("deepseek", false);
     let client = providers::client().expect("readiness client");
-    let error = providers::check(&config, &client, &endpoints)
+    let error = providers::check(&config, &client, &endpoints, None)
         .await
         .expect_err("closed port is not ready");
     assert_eq!(error, "DeepSeek authenticated readiness probe failed");
+}
+
+fn vertex_fixture(credentials: Option<&str>) -> Fixture {
+    assert!(PROFILE.contains(DRAW_ENABLED));
+    let mut fixture = Fixture::new();
+    let profile = fixture.file(
+        "vertex-profile.json",
+        &PROFILE.replace(DRAW_ENABLED, DRAW_DISABLED),
+    );
+    fixture
+        .set(workercontract::PROFILE_FILE_ENV, &profile)
+        .set("CHAT_PROVIDER", "vertex")
+        .set("GOOGLE_CLOUD_PROJECT", "readiness-project")
+        .set("GOOGLE_CLOUD_LOCATION", "global");
+    if let Some(content) = credentials {
+        let path = fixture.file("adc.json", content);
+        fixture.set("GOOGLE_APPLICATION_CREDENTIALS", &path);
+    }
+    fixture
+}
+
+#[tokio::test]
+async fn vertex_readiness_reads_the_credentials_the_bot_serves_with() {
+    let usable = r#"{"type":"authorized_user","client_id":"id","client_secret":"secret-canary","refresh_token":"token-canary"}"#;
+    let cases = [
+        (Some(usable), 0, None),
+        (
+            Some(r#"{"type":"external_account","audience":"secret-canary"}"#),
+            1,
+            Some("vertex ai credentials must be a service account or an authorized user"),
+        ),
+        (None, 1, Some("GOOGLE_APPLICATION_CREDENTIALS is required")),
+    ];
+    for (credentials, code, error) in cases {
+        let fixture = vertex_fixture(credentials);
+        let outcome = command(fixture.env(), &["chat-bot", "--check-ai-providers"]).await;
+        assert_eq!(outcome.code, code, "{credentials:?}: {}", outcome.stderr);
+        if let Some(error) = error {
+            assert!(outcome.stderr.contains(error), "{}", outcome.stderr);
+        }
+        assert!(
+            !outcome.stderr.contains("secret-canary"),
+            "{}",
+            outcome.stderr
+        );
+        assert!(
+            !outcome.stderr.contains("token-canary"),
+            "{}",
+            outcome.stderr
+        );
+    }
 }

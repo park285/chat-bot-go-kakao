@@ -1,4 +1,5 @@
 use std::io::Write;
+use std::path::PathBuf;
 
 use tokio_util::sync::CancellationToken;
 
@@ -7,7 +8,7 @@ use super::environment::{Environment, Loaded};
 use super::flags::{FlagSet, Kind, Parsed, Rejection, Spec};
 use super::providers::{self, Endpoints};
 use super::serve::{self, Failure, Logging};
-use super::{probe, report, resolve};
+use super::{clients, probe, report, resolve};
 use crate::config::Config;
 use crate::storage::statedb::StateDb;
 
@@ -148,7 +149,14 @@ pub(super) async fn check(
 ) -> u8 {
     if let Some(endpoints) = endpoints {
         let checked = match providers::client() {
-            Ok(client) => providers::check(config, &client, endpoints).await,
+            Ok(client) => {
+                let credentials = invocation
+                    .environment
+                    .plain()
+                    .var_os(clients::CREDENTIALS_ENV)
+                    .map(PathBuf::from);
+                providers::check(config, &client, endpoints, credentials).await
+            }
             Err(error) => Err(error),
         };
         if let Err(error) = checked {
