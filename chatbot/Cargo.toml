@@ -25,18 +25,18 @@ path = "src/bin/tossinvest-openapi-check/main.rs"
 
 [dependencies]
 base64ct = { version = "1.8.3", features = ["alloc"] }
-envutil = { git = "https://github.com/park285/shared-rs.git", rev = "4db01fdd2c9c51018c49d79cc241361169fa41d0" }
+envutil = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
 flate2 = "1.1.11"
-healthprobe = { git = "https://github.com/park285/shared-rs.git", rev = "4db01fdd2c9c51018c49d79cc241361169fa41d0" }
+healthprobe = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
 html5ever = "0.40.1"
 http = "1.5.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
-iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "dd82c4d8bfec089fa57a3ef60708b96043c4f181" }
-iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "4db01fdd2c9c51018c49d79cc241361169fa41d0" }
-kakaoformat = { git = "https://github.com/park285/shared-rs.git", rev = "4db01fdd2c9c51018c49d79cc241361169fa41d0" }
+iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "7e95631b245ddf0914881d1b5ee6742fb5b58739" }
+iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
+kakaoformat = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
 markup5ever_rcdom = "0.40.1"
 redis = { version = "1.8.3", default-features = false, features = ["connection-manager", "tokio-rustls-comp"] }
 regex = "1.13.2"
@@ -48,7 +48,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 skrifa = { version = "0.50.0", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
-sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "4db01fdd2c9c51018c49d79cc241361169fa41d0" }
+sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["png-format", "simd", "std"] }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
@@ -57,7 +57,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
 url = { version = "2.5.9", default-features = false }
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
-workercontract = { git = "https://github.com/park285/shared-rs.git", rev = "4db01fdd2c9c51018c49d79cc241361169fa41d0" }
+workercontract = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
 yaml_serde = "0.10.7"
 
 [dev-dependencies]

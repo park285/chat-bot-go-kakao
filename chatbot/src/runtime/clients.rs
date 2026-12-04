@@ -337,15 +337,12 @@ async fn iris(config: &Config) -> Result<iris_client::Client, String> {
         .base_url(base_url)
         .bot_token(settings.bot_token.expose().trim())
         .transport(settings.transport)
-        .h3_ca_cert_file(
-            &settings
-                .h3_ca_file
-                .as_deref()
-                .map_or_else(String::new, |path| path.to_string_lossy().into_owned()),
-        )
         .h3_server_name(&settings.h3_server_name)
         .timeout(settings.timeout)
         .reply_retry(IRIS_REPLY_RETRY_ATTEMPTS);
+    if let Some(path) = &settings.h3_ca_file {
+        builder = builder.h3_ca_cert_file(path);
+    }
     if !base_url.is_empty() && settings.transport != TransportKind::Http1 {
         let guard = BaseUrlDialGuard::new(base_url, IRIS_DIAL_GUARD)
             .await

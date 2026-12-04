@@ -12,7 +12,7 @@ use crate::bot::profile::history::{
 };
 use crate::bot::profile::projection::{NicknameProjection, ProjectionStore, SearchSnapshot};
 use crate::bot::profile::roster::MAX_HISTORY_LIMIT;
-use crate::bot::types::normalize_string_set;
+use crate::bot::types::{event_limit, normalize_string_set};
 
 pub const EXACT_SEARCH_LIMIT: usize = 50;
 
@@ -34,14 +34,14 @@ pub trait RoomDirectory: Sync {
         &self,
         chat_id: i64,
         user_id: i64,
-        limit: i64,
+        limit: u64,
     ) -> impl Future<Output = Result<Vec<RoomEventRecord>, Self::Error>> + Send;
 
     fn search_nickname_exact(
         &self,
         chat_id: i64,
         name: &str,
-        limit: i64,
+        limit: u64,
     ) -> impl Future<Output = Result<NicknameHistorySearchResponse, Self::Error>> + Send;
 }
 
@@ -65,15 +65,15 @@ impl RoomDirectory for Client {
         &self,
         chat_id: i64,
         user_id: i64,
-        limit: i64,
+        limit: u64,
     ) -> Result<Vec<RoomEventRecord>, Self::Error> {
         self.get_room_events(&RoomEventsQuery {
             chat_id,
             user_id: Some(user_id),
-            event_type: EVENT_TYPE_MEMBER_NICKNAME_UPDATED.to_owned(),
-            limit,
-            after: 0,
-            before: 0,
+            event_type: Some(EVENT_TYPE_MEMBER_NICKNAME_UPDATED.to_owned()),
+            limit: event_limit(limit),
+            after: None,
+            before: None,
             descending: true,
         })
         .await
@@ -83,9 +83,9 @@ impl RoomDirectory for Client {
         &self,
         chat_id: i64,
         name: &str,
-        limit: i64,
+        limit: u64,
     ) -> Result<NicknameHistorySearchResponse, Self::Error> {
-        self.search_nickname_history_exact(chat_id, name, limit)
+        self.search_nickname_history_exact(chat_id, name, event_limit(limit))
             .await
     }
 }
@@ -131,8 +131,8 @@ fn member(info: &MemberInfo) -> Member {
     }
 }
 
-fn wire_limit(limit: usize) -> i64 {
-    i64::try_from(limit).unwrap_or(i64::MAX)
+fn wire_limit(limit: usize) -> u64 {
+    u64::try_from(limit).unwrap_or(u64::MAX)
 }
 
 fn snapshot(query: &str, response: &NicknameHistorySearchResponse) -> SearchSnapshot {

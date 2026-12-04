@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Mutex;
 
 use iris_client::{RoomEventRecord, RoomEventsQuery};
@@ -116,8 +117,8 @@ async fn sliced_sources_bind_to_the_owned_event_and_attachment_url() {
     let expected = RoomEventsQuery {
         chat_id: 1,
         user_id: Some(7),
-        limit: 1,
-        before: 101,
+        limit: NonZeroU32::new(1),
+        before: NonZeroU64::new(101),
         descending: true,
         ..RoomEventsQuery::default()
     };

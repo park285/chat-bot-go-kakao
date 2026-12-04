@@ -1,5 +1,6 @@
 mod context;
 mod deadline;
+mod event_query;
 mod execution_partition;
 mod job;
 mod kst;
@@ -13,6 +14,7 @@ mod util;
 
 pub use context::MessageContext;
 pub use deadline::request_timeout_remaining;
+pub use event_query::{event_cursor, event_limit};
 pub use execution_partition::{ExecutionLane, ExecutionPartition, ExecutionPartitionKey};
 pub use job::{ChildJob, JobFuture, JobOutcome, JobRun, JobRuntime, JobSettle, PaidWork};
 pub use kst::{KST, date_only, in_kst, kst_date};

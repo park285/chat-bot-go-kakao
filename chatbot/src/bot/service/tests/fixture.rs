@@ -241,7 +241,7 @@ impl RoomDirectory for FakeIris {
         &self,
         _chat_id: i64,
         _user_id: i64,
-        _limit: i64,
+        _limit: u64,
     ) -> impl Future<Output = Result<Vec<RoomEventRecord>, io::Error>> + Send {
         ready(Err(unavailable()))
     }
@@ -250,7 +250,7 @@ impl RoomDirectory for FakeIris {
         &self,
         _chat_id: i64,
         _name: &str,
-        _limit: i64,
+        _limit: u64,
     ) -> impl Future<Output = Result<NicknameHistorySearchResponse, io::Error>> + Send {
         ready(Err(unavailable()))
     }

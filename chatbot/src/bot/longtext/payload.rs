@@ -5,7 +5,7 @@ use crate::bot::media::json::{
     decode_bool, decode_integer_or_zero, decode_nullable_integer, decode_string, field,
     struct_members,
 };
-use crate::bot::types::IncomingMessage;
+use crate::bot::types::{IncomingMessage, event_cursor, event_limit};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SourcePayload {
@@ -87,14 +87,14 @@ impl SourceIdentity {
         })
     }
 
-    pub const fn query(&self) -> RoomEventsQuery {
+    pub fn query(&self) -> RoomEventsQuery {
         RoomEventsQuery {
             chat_id: self.room,
             user_id: Some(self.user),
-            event_type: String::new(),
-            limit: 1,
-            after: 0,
-            before: self.source_log + 1,
+            event_type: None,
+            limit: event_limit(1),
+            after: None,
+            before: event_cursor(self.source_log.saturating_add(1)),
             descending: true,
         }
     }

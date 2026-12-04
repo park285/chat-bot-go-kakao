@@ -97,7 +97,7 @@ impl RoomDirectory for Directory {
         &self,
         chat_id: i64,
         user_id: i64,
-        limit: i64,
+        limit: u64,
     ) -> impl Future<Output = Result<Vec<RoomEventRecord>, Self::Error>> + Send {
         let (chat, user, limit) = (chat_id.to_string(), user_id.to_string(), limit.to_string());
         self.record(&["events", &chat, &user, "member_nickname_updated", &limit]);
@@ -108,7 +108,7 @@ impl RoomDirectory for Directory {
         &self,
         chat_id: i64,
         nickname: &str,
-        limit: i64,
+        limit: u64,
     ) -> impl Future<Output = Result<NicknameHistorySearchResponse, Self::Error>> + Send {
         self.record(&["search", &chat_id.to_string(), nickname, &limit.to_string()]);
         ready(Ok(self.search.clone()))

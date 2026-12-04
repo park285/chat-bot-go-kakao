@@ -177,9 +177,8 @@ fn client(target: &Target, trust: &Trust) -> Result<Client, String> {
     if trust.ca_file.is_empty() {
         return Err(format!("{CA_CERT_FILE_ENV} is required"));
     }
-    let pem =
-        std::fs::read(&trust.ca_file).map_err(|error| format!("read H3 CA cert file: {error}"))?;
-    let roots = iris_h3::parse_roots(&pem).map_err(|error| error.to_string())?;
+    let roots = iris_h3::load_roots(std::path::Path::new(&trust.ca_file))
+        .map_err(|error| error.to_string())?;
     let config =
         iris_h3::client_config(&roots, QuicSettings::STACK).map_err(|error| error.to_string())?;
     Ok(Client::new(

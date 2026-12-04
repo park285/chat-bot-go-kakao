@@ -5,6 +5,8 @@ use iris_client::{
     RoomEventRecord, RoomEventsQuery, StatsResponse,
 };
 
+use crate::bot::types::{event_cursor, event_limit};
+
 pub trait Analytics: Sync {
     type Error: std::error::Error + Send + Sync + 'static;
 
@@ -42,10 +44,10 @@ impl EventPage {
         RoomEventsQuery {
             chat_id: self.chat_id,
             user_id: Some(self.user_id),
-            event_type: String::new(),
-            limit: i64::try_from(self.limit).unwrap_or(i64::MAX),
-            after: 0,
-            before: self.before,
+            event_type: None,
+            limit: event_limit(u64::try_from(self.limit).unwrap_or(u64::MAX)),
+            after: None,
+            before: event_cursor(self.before),
             descending: true,
         }
     }
