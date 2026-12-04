@@ -36,6 +36,7 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "0a658af0546145c33d2b90105ee0a132b345f5c6" }
 iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "90aa71022a5563faad9d4cada454508f89973e1f" }
+jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 kakaoformat = { git = "https://github.com/park285/shared-rs.git", rev = "90aa71022a5563faad9d4cada454508f89973e1f" }
 markup5ever_rcdom = "0.40.1"
 redis = { version = "1.8.3", default-features = false, features = ["connection-manager", "tokio-rustls-comp"] }

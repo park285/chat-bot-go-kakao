@@ -11,6 +11,7 @@ use super::cache::{Admit, Image, ImageCache, Key};
 use super::catalog::{Catalog, CatalogSummary, CategorySummary, Scope, normalize_token};
 use super::manifest::Manifest;
 use super::root::{PackRoot, content_type, read_bounded};
+use super::transcode;
 use super::{
     CachePath, DEFAULT_BASE_DIR, DEFAULT_MAX_CACHE_BYTES, DEFAULT_MAX_CACHE_ENTRIES, Error,
     LoadOutcome, MAX_IMAGE_BYTES, MAX_MANIFEST_BYTES, Observer,
@@ -369,8 +370,9 @@ impl Store {
         }
         let relative = &fetch.pack.catalog.files[fetch.key.file];
         let data = read_image(&fetch.pack.root, relative)?;
+        let (content_type, data) = transcode::smaller(content_type(relative, &data), data);
         let image = Image {
-            content_type: content_type(relative, &data),
+            content_type,
             data: data.into(),
         };
         let stored = self.store_current(fetch, image.clone());
