@@ -1,6 +1,7 @@
 mod deletion;
 mod lifecycle;
 mod persisted;
+mod plans;
 mod prune;
 mod validation;
 
@@ -11,7 +12,10 @@ use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::types::{FromSql, Value};
 use sqlitedb::rusqlite::{self, params_from_iter};
 
-use super::{Answer, Content, Error, Reply, Repository, StoredReply, Tokens};
+use super::{
+    Answer, Content, Error, Reply, Repository, StoredReply, Tokens, begin_session_deletion,
+    complete_session_deletion,
+};
 use crate::bot::artifact::{self, Format, Prepared, Request};
 use crate::tests::support::{TempState, text};
 
@@ -71,6 +75,29 @@ impl Fixture {
 
     async fn clear(&self, id: &str) -> Result<(), Error> {
         self.repo.clear_reply(id, WriteOptions::default()).await
+    }
+
+    async fn begin_deletion(&self, session: &str) {
+        let session = session.to_owned();
+        self.state
+            .db
+            .write(WriteOptions::default(), move |tx| {
+                begin_session_deletion(tx, &session)
+            })
+            .await
+            .expect("begin session deletion");
+    }
+
+    async fn delete_session(&self, session: &str) {
+        let session = session.to_owned();
+        self.state
+            .db
+            .write(WriteOptions::default(), move |tx| {
+                begin_session_deletion(tx, &session)?;
+                complete_session_deletion(tx, &session)
+            })
+            .await
+            .expect("delete session");
     }
 
     async fn load(&self, id: &str) -> StoredReply {

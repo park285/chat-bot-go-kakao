@@ -1,6 +1,5 @@
 use std::time::{Duration, UNIX_EPOCH};
 
-use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::types::Value;
 
 use super::{Fixture, answer_reply, july_eighteenth};
@@ -97,19 +96,9 @@ async fn tombstone_prune_keeps_live_metadata_and_pending_deletions() {
     fixture
         .seed_session(["session-kept", "room-1", "user-1", ""], 1)
         .await;
-    for session in ["session-gone", "session-kept", "session-pending"] {
-        fixture
-            .repo
-            .prepare_session_deletion(session, WriteOptions::default())
-            .await
-            .expect("prepare");
-    }
+    fixture.begin_deletion("session-pending").await;
     for session in ["session-gone", "session-kept"] {
-        fixture
-            .repo
-            .commit_session_deletion(session, WriteOptions::default())
-            .await
-            .expect("commit");
+        fixture.delete_session(session).await;
     }
     let later = std::time::SystemTime::now() + Duration::from_secs(60);
     let pruned = prune_session_deletions_before(&fixture.state.db, later, 10)

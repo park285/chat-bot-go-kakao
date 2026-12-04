@@ -1,5 +1,3 @@
-pub(super) const ABORT_SESSION_DELETION: &str =
-    include_str!("../../../../internal/bot/usage/queries/abort_session_deletion.sql");
 pub(super) const BLOCK_REPLY: &str =
     include_str!("../../../../internal/bot/usage/queries/block_reply.sql");
 pub(super) const CANCEL_SESSION_REPLIES: &str =

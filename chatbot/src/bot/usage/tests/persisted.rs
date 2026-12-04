@@ -72,18 +72,11 @@ async fn seed_sessions(fixture: &Fixture) {
 }
 
 async fn stage_session_replies(fixture: &Fixture) {
-    let options = sqlitedb::WriteOptions::default;
     fixture
         .stage(session_reply("b-1"))
         .await
         .expect("stage b-1");
-    let repo = &fixture.repo;
-    repo.prepare_session_deletion("session-b", options())
-        .await
-        .expect("prepare b");
-    repo.commit_session_deletion("session-b", options())
-        .await
-        .expect("commit b");
+    fixture.delete_session("session-b").await;
     fixture
         .stage(session_reply("b-2"))
         .await
@@ -92,9 +85,7 @@ async fn stage_session_replies(fixture: &Fixture) {
         .stage(session_reply("c-1"))
         .await
         .expect("stage c-1");
-    repo.prepare_session_deletion("session-c", options())
-        .await
-        .expect("prepare c");
+    fixture.begin_deletion("session-c").await;
 }
 
 async fn run_operations(fixture: &Fixture) {

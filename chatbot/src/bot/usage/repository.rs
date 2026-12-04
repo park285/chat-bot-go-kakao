@@ -2,14 +2,14 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use sqlitedb::WriteOptions;
-use sqlitedb::rusqlite::{OptionalExtension, params};
+use sqlitedb::rusqlite::{Connection, OptionalExtension, params};
 use time::Date;
 
 use super::error::Error;
 use super::queries::{
-    ABORT_SESSION_DELETION, BLOCK_REPLY, CANCEL_SESSION_REPLIES, CLEAR_REPLY,
-    COMMIT_SESSION_DELETION, DAILY_USAGE, DELETION_STATE, FINALIZE_STAGED_USAGE, LOAD_REPLY,
-    MARK_REPLY_DELIVERED, PREPARE_SESSION_DELETION, RESERVE_USAGE, STAGE_REPLY,
+    BLOCK_REPLY, CANCEL_SESSION_REPLIES, CLEAR_REPLY, COMMIT_SESSION_DELETION, DAILY_USAGE,
+    DELETION_STATE, FINALIZE_STAGED_USAGE, LOAD_REPLY, MARK_REPLY_DELIVERED,
+    PREPARE_SESSION_DELETION, RESERVE_USAGE, STAGE_REPLY,
 };
 use super::reply::{Columns, Reply, StoredReply, StoredRow, Tokens};
 use crate::bot::quota::kst_today;
@@ -144,57 +144,9 @@ impl Repository {
         if session_id.is_empty() {
             return Ok(());
         }
-        let state: Option<String> = self
-            .db
-            .read(move |connection| {
-                connection
-                    .query_row(DELETION_STATE, [&session_id], |row| row.get(0))
-                    .optional()
-                    .map_err(Error::sql("read question reply session deletion"))
-            })
-            .await?;
-        match state.as_deref() {
-            Some(DELETING) => Err(Error::SessionDeletionInProgress),
-            Some(DELETED) => Err(Error::SessionDeleted),
-            _ => Ok(()),
-        }
-    }
-
-    pub async fn prepare_session_deletion(
-        &self,
-        session_id: &str,
-        options: WriteOptions,
-    ) -> Result<(), Error> {
-        self.deletion(session_id, Deletion::Prepare, options).await
-    }
-
-    pub async fn commit_session_deletion(
-        &self,
-        session_id: &str,
-        options: WriteOptions,
-    ) -> Result<(), Error> {
-        self.deletion(session_id, Deletion::Commit, options).await
-    }
-
-    pub async fn abort_session_deletion(
-        &self,
-        session_id: &str,
-        options: WriteOptions,
-    ) -> Result<(), Error> {
-        self.deletion(session_id, Deletion::Abort, options).await
-    }
-
-    async fn deletion(
-        &self,
-        session_id: &str,
-        deletion: Deletion,
-        options: WriteOptions,
-    ) -> Result<(), Error> {
-        let session_id = required(session_id, "session id is required")?;
         self.db
-            .write(options, move |tx| deletion.apply(tx, &session_id))
+            .read(move |connection| session_reply_allowed(connection, &session_id))
             .await
-            .map_err(Error::from_write)
     }
 }
 
@@ -376,33 +328,14 @@ impl Transition {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Deletion {
-    Prepare,
-    Commit,
-    Abort,
+pub fn begin_session_deletion(tx: &Tx<'_>, session_id: &str) -> Result<(), Error> {
+    let changed = tx
+        .execute(PREPARE_SESSION_DELETION, params![session_id, tx.now_ms()])
+        .map_err(Error::sql("write session deletion tombstone"))?;
+    (changed == 1).then_some(()).ok_or(Error::TombstoneMissing)
 }
 
-impl Deletion {
-    fn apply(self, tx: &Tx<'_>, session_id: &str) -> Result<(), Error> {
-        let sql = Error::sql("write session deletion tombstone");
-        match self {
-            Self::Prepare => {
-                let changed = tx
-                    .execute(PREPARE_SESSION_DELETION, params![session_id, tx.now_ms()])
-                    .map_err(sql)?;
-                (changed == 1).then_some(()).ok_or(Error::TombstoneMissing)
-            }
-            Self::Commit => commit_deletion(tx, session_id),
-            Self::Abort => tx
-                .execute(ABORT_SESSION_DELETION, [session_id])
-                .map(drop)
-                .map_err(sql),
-        }
-    }
-}
-
-fn commit_deletion(tx: &Tx<'_>, session_id: &str) -> Result<(), Error> {
+pub fn complete_session_deletion(tx: &Tx<'_>, session_id: &str) -> Result<(), Error> {
     let committed = tx
         .execute(COMMIT_SESSION_DELETION, params![session_id, tx.now_ms()])
         .map_err(Error::sql("commit session deletion tombstone"))?;
@@ -412,4 +345,16 @@ fn commit_deletion(tx: &Tx<'_>, session_id: &str) -> Result<(), Error> {
     tx.execute(CANCEL_SESSION_REPLIES, params![session_id, tx.now_ms()])
         .map(drop)
         .map_err(Error::sql("cancel session replies"))
+}
+
+pub fn session_reply_allowed(connection: &Connection, session_id: &str) -> Result<(), Error> {
+    let state: Option<String> = connection
+        .query_row(DELETION_STATE, [session_id], |row| row.get(0))
+        .optional()
+        .map_err(Error::sql("read question reply session deletion"))?;
+    match state.as_deref() {
+        Some(DELETING) => Err(Error::SessionDeletionInProgress),
+        Some(DELETED) => Err(Error::SessionDeleted),
+        _ => Ok(()),
+    }
 }

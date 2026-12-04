@@ -302,3 +302,25 @@ async fn dead_resolution_blocks_a_staged_reply() {
     assert_eq!(answer_of(&blocked).storage_text, "retained storage");
     fixture.state.close().await;
 }
+
+#[tokio::test]
+async fn abandoned_stage_replays_to_a_single_reservation() {
+    let fixture = Fixture::open().await;
+    let repo = fixture.repo.clone();
+    let abandoned = tokio::spawn(async move {
+        repo.stage_reply(answer_reply("replayed", 5), WriteOptions::default())
+            .await
+    });
+    abandoned.abort();
+    drop(abandoned.await);
+    let replayed = fixture
+        .stage(answer_reply("replayed", 5))
+        .await
+        .expect("replay");
+    assert_eq!(replayed.state, ReplyState::Staged);
+    assert_eq!(fixture.scalar::<i64>(OUTBOX_ROWS, "replayed").await, 1);
+    assert_eq!(fixture.scalar::<i64>(LEDGER_ROWS, "replayed").await, 1);
+    fixture.deliver("replayed").await.expect("deliver");
+    assert_eq!(fixture.daily_tokens().await, 5);
+    fixture.state.close().await;
+}

@@ -1,7 +1,9 @@
 use sqlitedb::WriteOptions;
 
 use super::{Fixture, LEDGER_ROWS, answer_mut, answer_of, answer_reply};
-use crate::bot::usage::{Error, Reply, ReplyState, Tokens};
+use crate::bot::usage::{
+    Error, Reply, ReplyState, Tokens, begin_session_deletion, complete_session_deletion,
+};
 
 const SESSION: &str = "session-delete";
 const OUTBOX: &str = "SELECT * FROM question_reply_outbox WHERE active_session_id = ?1 ORDER BY canonical_message_id";
@@ -60,18 +62,17 @@ async fn snapshot(
     ]
 }
 
-async fn deletion(fixture: &Fixture, step: &str, session: &str) -> Result<(), Error> {
-    let options = WriteOptions::default();
-    match step {
-        "prepare" => {
-            fixture
-                .repo
-                .prepare_session_deletion(session, options)
-                .await
-        }
-        "commit" => fixture.repo.commit_session_deletion(session, options).await,
-        _ => fixture.repo.abort_session_deletion(session, options).await,
-    }
+async fn deletion(fixture: &Fixture, step: &'static str, session: &str) -> Result<(), Error> {
+    let session = session.to_owned();
+    fixture
+        .state
+        .db
+        .write(WriteOptions::default(), move |tx| match step {
+            "begin" => begin_session_deletion(tx, &session),
+            _ => complete_session_deletion(tx, &session),
+        })
+        .await
+        .map_err(Error::from_write)
 }
 
 #[tokio::test]
@@ -79,10 +80,8 @@ async fn prepare_preserves_and_commit_scrubs_every_reply_state() {
     let fixture = open(SESSION).await;
     let ids = stage_every_state(&fixture, SESSION).await;
     let before = snapshot(&fixture, SESSION).await;
-    deletion(&fixture, "prepare", SESSION)
-        .await
-        .expect("prepare");
-    deletion(&fixture, "prepare", SESSION)
+    deletion(&fixture, "begin", SESSION).await.expect("begin");
+    deletion(&fixture, "begin", SESSION)
         .await
         .expect("prepare again");
     assert_eq!(snapshot(&fixture, SESSION).await, before);
@@ -90,8 +89,10 @@ async fn prepare_preserves_and_commit_scrubs_every_reply_state() {
     assert!(matches!(refused, Err(Error::SessionDeletionInProgress)));
     let allowed = fixture.repo.check_session_reply_allowed(SESSION).await;
     assert!(matches!(allowed, Err(Error::SessionDeletionInProgress)));
-    deletion(&fixture, "commit", SESSION).await.expect("commit");
-    deletion(&fixture, "commit", SESSION)
+    deletion(&fixture, "complete", SESSION)
+        .await
+        .expect("complete");
+    deletion(&fixture, "complete", SESSION)
         .await
         .expect("commit again");
     for id in &ids {
@@ -120,12 +121,12 @@ async fn assert_scrubbed(fixture: &Fixture, id: &str) {
 #[tokio::test]
 async fn staging_after_deletion_records_a_canceled_reply_without_usage() {
     let fixture = Fixture::open().await;
-    deletion(&fixture, "prepare", "session-deleted")
+    deletion(&fixture, "begin", "session-deleted")
         .await
-        .expect("prepare");
-    deletion(&fixture, "commit", "session-deleted")
+        .expect("begin");
+    deletion(&fixture, "complete", "session-deleted")
         .await
-        .expect("commit");
+        .expect("complete");
     let allowed = fixture
         .repo
         .check_session_reply_allowed("session-deleted")
@@ -140,49 +141,13 @@ async fn staging_after_deletion_records_a_canceled_reply_without_usage() {
     assert_eq!(answer_of(&staged).storage_text, "");
     assert_eq!(answer_of(&staged).tokens.total, 0);
     assert_eq!(fixture.scalar::<i64>(LEDGER_ROWS, "after-delete").await, 0);
-    deletion(&fixture, "abort", "session-deleted")
-        .await
-        .expect("abort");
-    let still = fixture
-        .repo
-        .check_session_reply_allowed("session-deleted")
-        .await;
-    assert!(matches!(still, Err(Error::SessionDeleted)));
     fixture.state.close().await;
 }
 
 #[tokio::test]
-async fn abort_unblocks_staging_and_keeps_existing_rows() {
-    let session = "session-delete-failed";
-    let fixture = open(session).await;
-    stage_every_state(&fixture, session).await;
-    let before = snapshot(&fixture, session).await;
-    deletion(&fixture, "prepare", session)
-        .await
-        .expect("prepare");
-    assert_eq!(snapshot(&fixture, session).await, before);
-    let refused = fixture.stage(session_reply("blocked-late", session)).await;
-    assert!(matches!(refused, Err(Error::SessionDeletionInProgress)));
-    deletion(&fixture, "abort", session).await.expect("abort");
-    deletion(&fixture, "abort", session)
-        .await
-        .expect("abort again");
-    assert_eq!(snapshot(&fixture, session).await, before);
-    let reply = session_reply("after-abort", session);
-    let staged = fixture.stage(reply.clone()).await.expect("stage");
-    assert_eq!((staged.state, staged.reply), (ReplyState::Staged, reply));
-    fixture
-        .repo
-        .check_session_reply_allowed(session)
-        .await
-        .expect("allowed");
-    fixture.state.close().await;
-}
-
-#[tokio::test]
-async fn commit_requires_a_prepared_deletion() {
+async fn completion_requires_a_begun_deletion() {
     let fixture = Fixture::open().await;
-    let error = deletion(&fixture, "commit", "never-prepared")
+    let error = deletion(&fixture, "complete", "never-prepared")
         .await
         .expect_err("missing");
     assert!(matches!(error, Error::TombstoneMissing), "{error}");
