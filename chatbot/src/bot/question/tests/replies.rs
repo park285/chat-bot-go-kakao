@@ -1,10 +1,8 @@
 use std::sync::Arc;
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::types::Value;
-use tokio::sync::oneshot;
 
 use crate::bot::artifact::{self, Format, Request};
 use crate::bot::irisreply::{answer_client_request_id, artifact_client_request_id};
@@ -317,28 +315,12 @@ async fn preparation_notice_ignores_answers() {
     fixture.state.close().await;
 }
 
-async fn hold_writer(state: &TempState) -> mpsc::Sender<()> {
-    let (release, held) = mpsc::channel::<()>();
-    let (started, holding) = oneshot::channel();
-    let db = Arc::clone(&state.db);
-    tokio::spawn(async move {
-        db.write(WriteOptions::default(), move |_| {
-            started.send(()).expect("report held writer");
-            held.recv().map_err(|_| "release dropped")
-        })
-        .await
-        .expect("held write commits");
-    });
-    holding.await.expect("writer is held");
-    release
-}
-
 #[tokio::test]
 async fn settlement_behind_a_held_writer_fails_within_the_write_timeout() {
     let fixture = Fixture::open(Duration::from_millis(100)).await;
     let message = meta("message:held-writer");
     fixture.stage(&message, answer(7)).await.expect("stage");
-    let release = hold_writer(&fixture.state).await;
+    let release = fixture.state.hold_writer().await;
     let started = Instant::now();
     assert_eq!(
         fixture.replies.mark_delivered(&message).await,

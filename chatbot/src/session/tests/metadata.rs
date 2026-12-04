@@ -332,11 +332,11 @@ async fn turn_application_pruning_keeps_recent_and_honours_the_limit() {
     }
     let before = std::time::SystemTime::now();
     assert_eq!(
-        prune_turn_applications_before(&fixture.state.db, before, 1).await,
+        prune_turn_applications_before(&fixture.state.db, before, 1, None).await,
         Ok(1)
     );
     assert_eq!(
-        prune_turn_applications_before(&fixture.state.db, before, 10).await,
+        prune_turn_applications_before(&fixture.state.db, before, 10, None).await,
         Ok(1)
     );
     let left = fixture

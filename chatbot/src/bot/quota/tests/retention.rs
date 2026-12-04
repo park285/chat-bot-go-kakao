@@ -25,7 +25,7 @@ async fn due_claims_expire_with_refunds_for_unattempted_draws() {
             .await;
     }
     fixture.set_usage(3).await;
-    let expired = expire_due_draw_claims(&fixture.state.db, 10)
+    let expired = expire_due_draw_claims(&fixture.state.db, 10, None)
         .await
         .expect("expire");
     assert_eq!(expired, 2);
@@ -41,7 +41,7 @@ async fn due_claims_expire_with_refunds_for_unattempted_draws() {
         .await;
     assert_eq!(reason, "unattempted_lease_expired");
     assert_eq!(
-        expire_due_draw_claims(&fixture.state.db, 10)
+        expire_due_draw_claims(&fixture.state.db, 10, None)
             .await
             .expect("again"),
         0
@@ -64,9 +64,9 @@ async fn due_claim_expiry_is_bounded() {
     }
     let db = &fixture.state.db;
     let rounds = [
-        expire_due_draw_claims(db, 2).await.expect("first"),
-        expire_due_draw_claims(db, 2).await.expect("second"),
-        expire_due_draw_claims(db, 0).await.expect("empty"),
+        expire_due_draw_claims(db, 2, None).await.expect("first"),
+        expire_due_draw_claims(db, 2, None).await.expect("second"),
+        expire_due_draw_claims(db, 0, None).await.expect("empty"),
     ];
     assert_eq!(rounds, [2, 1, 0]);
     fixture.close().await;
@@ -98,7 +98,7 @@ async fn terminal_draws_are_pruned_unless_the_inbox_still_references_them() {
         )
         .await;
     let before = SystemTime::now() - Duration::from_secs(5);
-    let pruned = prune_terminal_draw_operations(&fixture.state.db, before, 10)
+    let pruned = prune_terminal_draw_operations(&fixture.state.db, before, 10, None)
         .await
         .expect("prune");
     assert_eq!(pruned, 1);
@@ -138,7 +138,7 @@ async fn usage_before_a_kst_day_is_pruned_unless_a_charged_draw_is_unresolved() 
             Vec::new(),
         )
         .await;
-    let pruned = prune_usage_before(&fixture.state.db, SystemTime::now(), 10)
+    let pruned = prune_usage_before(&fixture.state.db, SystemTime::now(), 10, None)
         .await
         .expect("prune usage");
     assert_eq!(pruned, 1);

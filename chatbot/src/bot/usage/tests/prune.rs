@@ -72,7 +72,7 @@ async fn reply_prune_takes_the_oldest_idle_rows_across_states() {
     let mut pruned = Vec::new();
     for _ in 0..3 {
         pruned.push(
-            prune_replies_before(&fixture.state.db, before, 2)
+            prune_replies_before(&fixture.state.db, before, 2, None)
                 .await
                 .expect("prune"),
         );
@@ -101,7 +101,7 @@ async fn tombstone_prune_keeps_live_metadata_and_pending_deletions() {
         fixture.delete_session(session).await;
     }
     let later = std::time::SystemTime::now() + Duration::from_secs(60);
-    let pruned = prune_session_deletions_before(&fixture.state.db, later, 10)
+    let pruned = prune_session_deletions_before(&fixture.state.db, later, 10, None)
         .await
         .expect("prune");
     assert_eq!(pruned, 1);
@@ -119,13 +119,13 @@ async fn ledger_prune_compares_kst_dates() {
         .stage(answer_reply("ledger", 7))
         .await
         .expect("stage");
-    let same_day = prune_ledger_before(&fixture.state.db, july_eighteenth(), 10)
+    let same_day = prune_ledger_before(&fixture.state.db, july_eighteenth(), 10, None)
         .await
         .expect("prune");
     assert_eq!(same_day, 0);
     assert_eq!(ids(&fixture, LEDGER).await, ["ledger"]);
     let next_day = july_eighteenth() + Duration::from_hours(24);
-    let pruned = prune_ledger_before(&fixture.state.db, next_day, 10)
+    let pruned = prune_ledger_before(&fixture.state.db, next_day, 10, None)
         .await
         .expect("prune");
     assert_eq!(pruned, 1);

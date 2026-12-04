@@ -2,15 +2,20 @@ use std::time::SystemTime;
 
 use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::{Params, params};
+use tokio::time::Instant;
 
 use super::ledger::{expire_draws, select_due_draws};
 use super::queries::{PRUNE_DRAWS, PRUNE_USAGE};
 use super::{Error, date_only, kst_today};
 use crate::storage::statedb::{StateDb, Tx, unix_ms};
 
-pub async fn expire_due_draw_claims(db: &StateDb, limit: usize) -> Result<usize, Error> {
+pub async fn expire_due_draw_claims(
+    db: &StateDb,
+    limit: usize,
+    deadline: Option<Instant>,
+) -> Result<usize, Error> {
     let limit = sql_limit(limit);
-    db.write(WriteOptions::default(), move |tx| {
+    db.write(bounded(deadline), move |tx| {
         expire_draws(tx, &select_due_draws(tx, limit)?)
     })
     .await
@@ -21,9 +26,10 @@ pub async fn prune_terminal_draw_operations(
     db: &StateDb,
     before: SystemTime,
     limit: usize,
+    deadline: Option<Instant>,
 ) -> Result<usize, Error> {
     let (before, limit) = (unix_ms(before), sql_limit(limit));
-    db.write(WriteOptions::default(), move |tx| {
+    db.write(bounded(deadline), move |tx| {
         prune(tx, PRUNE_DRAWS, params![before, limit])
     })
     .await
@@ -34,9 +40,10 @@ pub async fn prune_usage_before(
     db: &StateDb,
     before: SystemTime,
     limit: usize,
+    deadline: Option<Instant>,
 ) -> Result<usize, Error> {
     let (before, limit) = (date_only(kst_today(before)), sql_limit(limit));
-    db.write(WriteOptions::default(), move |tx| {
+    db.write(bounded(deadline), move |tx| {
         prune(tx, PRUNE_USAGE, params![before, limit])
     })
     .await
@@ -49,4 +56,11 @@ fn prune(tx: &Tx<'_>, statement: &str, args: impl Params) -> Result<usize, Error
 
 fn sql_limit(limit: usize) -> i64 {
     i64::try_from(limit).unwrap_or(i64::MAX)
+}
+
+fn bounded(deadline: Option<Instant>) -> WriteOptions {
+    WriteOptions {
+        deadline,
+        ..WriteOptions::default()
+    }
 }

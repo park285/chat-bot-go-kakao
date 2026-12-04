@@ -41,6 +41,22 @@ impl TempState {
             })
     }
 
+    pub async fn hold_writer(&self) -> std::sync::mpsc::Sender<()> {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let (started, holding) = tokio::sync::oneshot::channel();
+        let db = Arc::clone(&self.db);
+        tokio::spawn(async move {
+            db.write(WriteOptions::default(), move |_| {
+                started.send(()).expect("report held writer");
+                held.recv().map_err(|_| "release dropped")
+            })
+            .await
+            .expect("held write commits");
+        });
+        holding.await.expect("writer is held");
+        release
+    }
+
     pub async fn close(self) {
         self.db.close().await.expect("close state database");
     }

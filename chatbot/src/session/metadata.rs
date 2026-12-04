@@ -262,10 +262,11 @@ pub async fn prune_turn_applications_before(
     db: &StateDb,
     before: SystemTime,
     limit: usize,
+    deadline: Option<Instant>,
 ) -> Result<usize, SessionError> {
     let before = unix_ms(before);
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-    write(db, None, move |tx| {
+    write(db, deadline, move |tx| {
         tx.execute(PRUNE_TURN_APPLICATIONS_BEFORE, params![before, limit])
             .map_err(|source| SessionError::sql(&source))
     })

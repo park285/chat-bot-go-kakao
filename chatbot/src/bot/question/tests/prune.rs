@@ -303,3 +303,23 @@ async fn state_targets_prune_every_state_domain_in_order() {
     );
     state.close().await;
 }
+
+#[tokio::test]
+async fn state_targets_stop_at_the_pass_deadline_behind_a_held_writer() {
+    let state = TempState::open().await;
+    let release = state.hold_writer().await;
+    let metrics: Arc<dyn SaturationObserver> = Arc::new(Metrics::default());
+    let policy = Policy::new(30, Duration::from_millis(200)).expect("policy");
+    let retention = Retention::new(Rotation::new(state_targets(&state.db)), policy, metrics);
+    let report = tokio::time::timeout(
+        Duration::from_secs(5),
+        retention.run_pass(SystemTime::now()),
+    )
+    .await
+    .expect("pass ends at its deadline");
+    assert!(report.expired);
+    assert_eq!(report.calls, 1);
+    assert_eq!(report.failures.len(), 1);
+    drop(release);
+    state.close().await;
+}
