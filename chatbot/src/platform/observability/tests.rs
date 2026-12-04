@@ -1,4 +1,5 @@
 mod attempts;
+mod emoticon;
 mod exposition;
 mod golden;
 mod process;

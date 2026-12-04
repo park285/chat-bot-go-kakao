@@ -64,6 +64,7 @@ const fn loads_thread_preference(kind: crate::bot::parse::CommandKind) -> bool {
             | CommandKind::AskUsageText
             | CommandKind::ThreadRepliesOn
             | CommandKind::ThreadRepliesOff
+            | CommandKind::Emoticon
     )
 }
 

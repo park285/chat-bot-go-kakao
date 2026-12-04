@@ -1,4 +1,5 @@
 pub mod convert;
+pub mod emoticon;
 pub mod hangang;
 pub mod help;
 pub mod longtext;

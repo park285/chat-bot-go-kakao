@@ -7,11 +7,20 @@ use crate::bot::service::dispatch::{
 
 const GOLDEN: &str = include_str!("../dispatch/testdata/routes.jsonl");
 
+#[derive(Deserialize, Debug, PartialEq, Eq)]
+struct Emoticon {
+    pack: String,
+    query: String,
+    sub: String,
+}
+
 #[derive(Deserialize)]
 struct Case {
     text: String,
     handler: Option<String>,
     prompt: String,
+    #[serde(default)]
+    emoticon: Option<Emoticon>,
     #[serde(default)]
     previous: Option<String>,
     #[serde(default)]
@@ -27,6 +36,7 @@ const fn core_label(route: CoreRoute<'_>) -> &'static str {
         CoreRoute::PersonaStatus => "core.persona_status",
         CoreRoute::PersonaSet(_) => "core.persona_set",
         CoreRoute::Hangang => "core.hangang",
+        CoreRoute::Emoticon(_) => "core.emoticon",
         CoreRoute::Convert(_) => "core.convert",
         CoreRoute::ConvertUsage => "core.convert_usage",
         CoreRoute::Stock(_) => "core.stock",
@@ -72,6 +82,17 @@ fn label(route: &Route<'_>) -> &'static str {
     }
 }
 
+fn emoticon(route: Option<&Route<'_>>) -> Option<Emoticon> {
+    match route {
+        Some(Route::Core(CoreRoute::Emoticon(command))) => Some(Emoticon {
+            pack: command.pack.to_owned(),
+            query: command.query().to_owned(),
+            sub: command.sub_arg(),
+        }),
+        _ => None,
+    }
+}
+
 #[test]
 fn command_text_reaches_the_same_handler_with_the_same_prompt() {
     let mut checked = 0;
@@ -82,10 +103,10 @@ fn command_text_reaches_the_same_handler_with_the_same_prompt() {
             .as_ref()
             .and_then(Command::prompt)
             .unwrap_or_default();
-        let routed = command
-            .and_then(Route::of)
-            .map(|route| label(&route).to_owned());
+        let route = command.and_then(Route::of);
+        let routed = route.as_ref().map(|route| label(route).to_owned());
         assert_eq!(routed, case.handler, "{:?}", case.text);
+        assert_eq!(emoticon(route.as_ref()), case.emoticon, "{:?}", case.text);
         if case.handler.is_some() {
             assert_eq!(prompt, case.prompt, "{:?}", case.text);
         }

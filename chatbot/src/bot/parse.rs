@@ -1,4 +1,5 @@
 mod admin;
+mod emoticon;
 mod kind;
 mod question;
 mod session;
@@ -10,6 +11,7 @@ use iris_client::webhook::Message;
 use crate::bot::types::{ExecutionLane, ExecutionPartition};
 
 pub use admin::{AdminAction, AdminCommand};
+pub use emoticon::EmoticonCommand;
 pub use kind::CommandKind;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +38,7 @@ pub enum Command<'a> {
     Reset,
     Admin(AdminCommand<'a>),
     Hangang,
+    Emoticon(EmoticonCommand<'a>),
     Stock(&'a str),
     StockTip,
     ChatSummary,
@@ -74,6 +77,7 @@ impl<'a> Command<'a> {
             "!리셋" => when_blank(rest, Self::Reset),
             "!변환" => Some(prompt_or(rest, Self::Convert, Self::ConvertTip)),
             "!한강" => Some(Self::Hangang),
+            "!팩콘" => Some(Self::Emoticon(EmoticonCommand::packcon(rest))),
             "!주식" => Some(prompt_or(rest, Self::Stock, Self::StockTip)),
             "!요약" => when_blank(rest, Self::ChatSummary),
             "!채팅량" => when_blank(rest, Self::ChatVolume),

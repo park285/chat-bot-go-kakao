@@ -5,6 +5,7 @@ use super::answermetrics::{
 };
 use super::family::Label;
 use super::llmmetrics::{FailureReason, InputTokenPreflightOutcome, InputTokenPreflightReason};
+use crate::bot::emoticon::{CachePath, Eviction, LoadOutcome, Lookup};
 use crate::bot::mentioninbox::{
     ClaimResult, PolicyPhase, PolicyScope, RecordResult, Resolution, SendResult,
 };
@@ -169,4 +170,8 @@ label! {
     SendResult => "result",
     PolicyPhase => "phase",
     PolicyScope => "scope",
+    CachePath => "path",
+    Lookup => "result",
+    Eviction => "reason",
+    LoadOutcome => "outcome",
 }

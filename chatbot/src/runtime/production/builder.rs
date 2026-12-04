@@ -13,6 +13,7 @@ use crate::bot::adminchat;
 use crate::bot::answer::{self, SessionMemory};
 use crate::bot::chatstats::{JobLimits, Summarizer, SummaryCursors};
 use crate::bot::draw::{self, Creator};
+use crate::bot::emoticon::{self, Emoticons};
 use crate::bot::image::observed;
 use crate::bot::media::ImageDownloader;
 use crate::bot::mentioninbox::AccessPolicy;
@@ -380,9 +381,19 @@ impl<'a> Builder<'a> {
         )))
     }
 
+    fn emoticons(&self) -> Emoticons {
+        let settings = emoticon::Settings {
+            stat_interval: emoticon::DEFAULT_STAT_CHECK_INTERVAL,
+            ..emoticon::Settings::default()
+        };
+        let observer: Arc<dyn emoticon::Observer> = self.foundation.metrics.clone();
+        Emoticons::open(&self.config().assets.emoticon_dir, settings, Some(observer))
+    }
+
     fn extras(&self, help: &Help) -> Extras<Bot> {
         Extras {
             hangang: Some((*self.clients.hangang).clone()),
+            emoticons: Arc::new(self.emoticons()),
             stock: self.clients.stock.clone(),
             help: Some(service::Help {
                 cards: help.cards().to_vec(),

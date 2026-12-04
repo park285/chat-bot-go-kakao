@@ -1,4 +1,4 @@
-use crate::bot::parse::{AdminCommand, Command};
+use crate::bot::parse::{AdminCommand, Command, EmoticonCommand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuestionRoute {
@@ -14,6 +14,7 @@ pub enum CoreRoute<'a> {
     PersonaStatus,
     PersonaSet(&'a str),
     Hangang,
+    Emoticon(EmoticonCommand<'a>),
     Convert(&'a str),
     ConvertUsage,
     Stock(&'a str),
@@ -100,6 +101,7 @@ impl<'a> Route<'a> {
             Command::PersonaStatus => CoreRoute::PersonaStatus,
             Command::PersonaSet(prompt) => CoreRoute::PersonaSet(prompt),
             Command::Hangang => CoreRoute::Hangang,
+            Command::Emoticon(command) => CoreRoute::Emoticon(command),
             Command::Convert(prompt) => CoreRoute::Convert(prompt),
             Command::ConvertTip => CoreRoute::ConvertUsage,
             Command::Stock(prompt) => CoreRoute::Stock(prompt),
