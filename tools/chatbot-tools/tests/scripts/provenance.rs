@@ -12,6 +12,10 @@ const LOCK: &str = r#"version = 4
 [[package]]
 name = "chat-bot"
 version = "0.1.0"
+dependencies = [
+ "iris-client",
+ "serde",
+]
 
 [[package]]
 name = "iris-client"

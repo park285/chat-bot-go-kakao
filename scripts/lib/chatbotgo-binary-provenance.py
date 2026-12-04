@@ -3,7 +3,6 @@ import hashlib
 import json
 import struct
 import sys
-import tomllib
 import zlib
 
 ROOT_PACKAGE = "chat-bot"
@@ -106,15 +105,35 @@ def source_kind(source):
     return "registry"
 
 
+def lock_entry(fields):
+    if "name" not in fields or "version" not in fields:
+        raise ProvenanceError("Cargo.lock has a package without name or version")
+    return fields["name"], fields["version"], source_kind(fields.get("source"))
+
+
 def locked_packages(lock_text):
-    try:
-        lock = tomllib.loads(lock_text)
-    except tomllib.TOMLDecodeError as error:
-        raise ProvenanceError(f"Cargo.lock is not TOML: {error}") from None
-    packages = lock.get("package")
-    if not isinstance(packages, list):
+    packages = set()
+    fields = None
+    for line in lock_text.splitlines():
+        if line.startswith("["):
+            if fields is not None:
+                packages.add(lock_entry(fields))
+            fields = {} if line == "[[package]]" else None
+            continue
+        key, separator, value = line.partition(" = ")
+        if fields is None or not separator or key not in ("name", "version", "source"):
+            continue
+        try:
+            fields[key] = json.loads(value)
+        except json.JSONDecodeError:
+            raise ProvenanceError(f"Cargo.lock has an unreadable {key} value") from None
+        if not isinstance(fields[key], str):
+            raise ProvenanceError(f"Cargo.lock has a non-string {key} value")
+    if fields is not None:
+        packages.add(lock_entry(fields))
+    if not packages:
         raise ProvenanceError("Cargo.lock has no package list")
-    return {(package.get("name"), package.get("version"), source_kind(package.get("source"))) for package in packages}
+    return packages
 
 
 def read_lock(path):
