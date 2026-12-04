@@ -14,7 +14,7 @@
       "usageReported": 42,
       "searchRequests": 2,
       "cacheWriteTokens": 1701,
-      "estimatedCostUsd": "12358.875769861500",
+      "estimatedCostUsd": "12358.8757698615",
       "cachedInputTokens": 1751,
       "reasoningOutputTokens": 250
     },
@@ -35,7 +35,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000050000000000000000000",
+          "estimatedCostUsd": "0.000000005",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -58,7 +58,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000000000000000000000000",
+          "estimatedCostUsd": "0",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -81,7 +81,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000010000000000000000000",
+          "estimatedCostUsd": "0.000000001",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -104,7 +104,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000030000000000000000000",
+          "estimatedCostUsd": "0.000000003",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -127,7 +127,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000020000000000000000000",
+          "estimatedCostUsd": "0.000000002",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -150,7 +150,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000040000000000000000000",
+          "estimatedCostUsd": "0.000000004",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -196,7 +196,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "12345.678901234000",
+          "estimatedCostUsd": "12345.678901234",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -219,7 +219,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "1.00000000000000000000",
+          "estimatedCostUsd": "1",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -242,7 +242,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.99999999900000000000",
+          "estimatedCostUsd": "0.999999999",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -265,7 +265,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "10.0000000000000000",
+          "estimatedCostUsd": "10",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -288,7 +288,7 @@
           "usageReported": 1,
           "searchRequests": 2,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.05440267450000000000",
+          "estimatedCostUsd": "0.0544026745",
           "cachedInputTokens": 1,
           "reasoningOutputTokens": 0
         },
@@ -311,7 +311,7 @@
           "usageReported": 5,
           "searchRequests": 0,
           "cacheWriteTokens": 900,
-          "estimatedCostUsd": "0.00069780000000000000",
+          "estimatedCostUsd": "0.0006978",
           "cachedInputTokens": 600,
           "reasoningOutputTokens": 0
         },
@@ -334,7 +334,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.05440095150000000000",
+          "estimatedCostUsd": "0.0544009515",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -380,7 +380,7 @@
           "usageReported": 3,
           "searchRequests": 0,
           "cacheWriteTokens": 801,
-          "estimatedCostUsd": "1.08725912450000000000",
+          "estimatedCostUsd": "1.0872591245",
           "cachedInputTokens": 400,
           "reasoningOutputTokens": 0
         },
@@ -426,7 +426,7 @@
           "usageReported": 20,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000108063000000000000000",
+          "estimatedCostUsd": "0.000108063",
           "cachedInputTokens": 750,
           "reasoningOutputTokens": 250
         },
@@ -451,7 +451,7 @@
           "usageReported": 0,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000070000000000000000000",
+          "estimatedCostUsd": "0.000000007",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         }
@@ -514,7 +514,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000003007000000000000000",
+          "estimatedCostUsd": "0.000003007",
           "cachedInputTokens": 9,
           "reasoningOutputTokens": 3
         }
@@ -577,7 +577,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000006007000000000000000",
+          "estimatedCostUsd": "0.000006007",
           "cachedInputTokens": 18,
           "reasoningOutputTokens": 6
         }
@@ -640,7 +640,7 @@
           "usageReported": 2,
           "searchRequests": 0,
           "cacheWriteTokens": 300,
-          "estimatedCostUsd": "0.00014860700000000000",
+          "estimatedCostUsd": "0.000148607",
           "cachedInputTokens": 227,
           "reasoningOutputTokens": 9
         }
@@ -703,7 +703,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000012007000000000000000",
+          "estimatedCostUsd": "0.000012007",
           "cachedInputTokens": 36,
           "reasoningOutputTokens": 12
         }
@@ -766,7 +766,7 @@
           "usageReported": 0,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000015007000000000000000",
+          "estimatedCostUsd": "0.000015007",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         }
@@ -829,7 +829,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.05440095150000000000",
+          "estimatedCostUsd": "0.0544009515",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         }
@@ -850,7 +850,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000018007000000000000000",
+          "estimatedCostUsd": "0.000018007",
           "cachedInputTokens": 54,
           "reasoningOutputTokens": 18
         }
@@ -913,7 +913,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000021007000000000000000",
+          "estimatedCostUsd": "0.000021007",
           "cachedInputTokens": 63,
           "reasoningOutputTokens": 21
         }
@@ -976,7 +976,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000024007000000000000000",
+          "estimatedCostUsd": "0.000024007",
           "cachedInputTokens": 72,
           "reasoningOutputTokens": 24
         }
@@ -997,7 +997,7 @@
           "usageReported": 1,
           "searchRequests": 2,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.05440267450000000000",
+          "estimatedCostUsd": "0.0544026745",
           "cachedInputTokens": 1,
           "reasoningOutputTokens": 0
         }
@@ -1018,7 +1018,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "1.08725900150000000000",
+          "estimatedCostUsd": "1.0872590015",
           "cachedInputTokens": 200,
           "reasoningOutputTokens": 0
         }
@@ -1144,7 +1144,7 @@
           "usageReported": 2,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000000123000000000000000",
+          "estimatedCostUsd": "0.000000123",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         }
@@ -1165,7 +1165,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 300,
-          "estimatedCostUsd": "0.00013960000000000000",
+          "estimatedCostUsd": "0.0001396",
           "cachedInputTokens": 200,
           "reasoningOutputTokens": 0
         }
@@ -1186,7 +1186,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 300,
-          "estimatedCostUsd": "0.00041860000000000000",
+          "estimatedCostUsd": "0.0004186",
           "cachedInputTokens": 200,
           "reasoningOutputTokens": 0
         }
@@ -1207,7 +1207,7 @@
           "usageReported": 5,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000100000000000000000000",
+          "estimatedCostUsd": "0.00000001",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         }
@@ -1228,7 +1228,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000050000000000000000000",
+          "estimatedCostUsd": "0.000000005",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         }
@@ -1249,7 +1249,7 @@
           "usageReported": 4,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "12357.678901233000",
+          "estimatedCostUsd": "12357.678901233",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         }
@@ -1481,7 +1481,7 @@
       "usageReported": 42,
       "searchRequests": 2,
       "cacheWriteTokens": 1701,
-      "estimatedCostUsd": "12358.875769861500",
+      "estimatedCostUsd": "12358.8757698615",
       "cachedInputTokens": 1751,
       "reasoningOutputTokens": 250
     },
@@ -1502,7 +1502,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000050000000000000000000",
+          "estimatedCostUsd": "0.000000005",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1525,7 +1525,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000000000000000000000000",
+          "estimatedCostUsd": "0",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1548,7 +1548,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000010000000000000000000",
+          "estimatedCostUsd": "0.000000001",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1571,7 +1571,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000030000000000000000000",
+          "estimatedCostUsd": "0.000000003",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1594,7 +1594,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000020000000000000000000",
+          "estimatedCostUsd": "0.000000002",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1617,7 +1617,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.0000000040000000000000000000",
+          "estimatedCostUsd": "0.000000004",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1663,7 +1663,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "12345.678901234000",
+          "estimatedCostUsd": "12345.678901234",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1686,7 +1686,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "1.00000000000000000000",
+          "estimatedCostUsd": "1",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1709,7 +1709,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.99999999900000000000",
+          "estimatedCostUsd": "0.999999999",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1732,7 +1732,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "10.0000000000000000",
+          "estimatedCostUsd": "10",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1755,7 +1755,7 @@
           "usageReported": 1,
           "searchRequests": 2,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.05440267450000000000",
+          "estimatedCostUsd": "0.0544026745",
           "cachedInputTokens": 1,
           "reasoningOutputTokens": 0
         },
@@ -1778,7 +1778,7 @@
           "usageReported": 5,
           "searchRequests": 0,
           "cacheWriteTokens": 900,
-          "estimatedCostUsd": "0.00069780000000000000",
+          "estimatedCostUsd": "0.0006978",
           "cachedInputTokens": 600,
           "reasoningOutputTokens": 0
         },
@@ -1801,7 +1801,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.05440095150000000000",
+          "estimatedCostUsd": "0.0544009515",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         },
@@ -1847,7 +1847,7 @@
           "usageReported": 3,
           "searchRequests": 0,
           "cacheWriteTokens": 801,
-          "estimatedCostUsd": "1.08725912450000000000",
+          "estimatedCostUsd": "1.0872591245",
           "cachedInputTokens": 400,
           "reasoningOutputTokens": 0
         },
@@ -1893,7 +1893,7 @@
           "usageReported": 20,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "0.000108063000000000000000",
+          "estimatedCostUsd": "0.000108063",
           "cachedInputTokens": 750,
           "reasoningOutputTokens": 250
         },
@@ -1918,7 +1918,7 @@
           "usageReported": 25,
           "searchRequests": 2,
           "cacheWriteTokens": 1101,
-          "estimatedCostUsd": "1.1963102905000000",
+          "estimatedCostUsd": "1.1963102905",
           "cachedInputTokens": 1351,
           "reasoningOutputTokens": 250
         }
@@ -1939,7 +1939,7 @@
           "usageReported": 6,
           "searchRequests": 0,
           "cacheWriteTokens": 300,
-          "estimatedCostUsd": "0.00013972300000000000",
+          "estimatedCostUsd": "0.000139723",
           "cachedInputTokens": 200,
           "reasoningOutputTokens": 0
         }
@@ -1960,7 +1960,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 300,
-          "estimatedCostUsd": "0.00041860000000000000",
+          "estimatedCostUsd": "0.0004186",
           "cachedInputTokens": 200,
           "reasoningOutputTokens": 0
         }
@@ -1981,7 +1981,7 @@
           "usageReported": 10,
           "searchRequests": 0,
           "cacheWriteTokens": 0,
-          "estimatedCostUsd": "12357.678901248000",
+          "estimatedCostUsd": "12357.678901248",
           "cachedInputTokens": 0,
           "reasoningOutputTokens": 0
         }
@@ -2150,7 +2150,7 @@
       "usageReported": 2,
       "searchRequests": 0,
       "cacheWriteTokens": 600,
-      "estimatedCostUsd": "0.00055820000000000000",
+      "estimatedCostUsd": "0.0005582",
       "cachedInputTokens": 400,
       "reasoningOutputTokens": 0
     },
@@ -2171,7 +2171,7 @@
           "usageReported": 2,
           "searchRequests": 0,
           "cacheWriteTokens": 600,
-          "estimatedCostUsd": "0.00055820000000000000",
+          "estimatedCostUsd": "0.0005582",
           "cachedInputTokens": 400,
           "reasoningOutputTokens": 0
         },
@@ -2196,7 +2196,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 300,
-          "estimatedCostUsd": "0.00013960000000000000",
+          "estimatedCostUsd": "0.0001396",
           "cachedInputTokens": 200,
           "reasoningOutputTokens": 0
         }
@@ -2217,7 +2217,7 @@
           "usageReported": 1,
           "searchRequests": 0,
           "cacheWriteTokens": 300,
-          "estimatedCostUsd": "0.00041860000000000000",
+          "estimatedCostUsd": "0.0004186",
           "cachedInputTokens": 200,
           "reasoningOutputTokens": 0
         }

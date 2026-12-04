@@ -18,7 +18,7 @@ const (
 	numericMinSigDigits    = 16
 	numericMaxDisplayScale = 1000
 	numericBaseDigits      = 4
-	nanoUSDPerUSD          = 1000000000
+	halfNanoUSDScale       = 10
 	groupRowLimit          = 65
 	requestKind            = "requests"
 	callKind               = "calls"
@@ -81,7 +81,6 @@ type accumulator struct {
 	reasoning     int64
 	usageReported int64
 	costHalves    *big.Int
-	costScale     int
 	costComplete  int64
 	search        int64
 	overflow      bool
@@ -89,7 +88,6 @@ type accumulator struct {
 
 type rowCost struct {
 	halves   *big.Int
-	scale    int
 	complete bool
 }
 
@@ -175,25 +173,25 @@ func (a *aggregation) rowCost(row *observationRow) rowCost {
 		return rowCost{halves: new(big.Int).Lsh(big.NewInt(row.cost.Int64), 1), complete: row.complete}
 	}
 
-	estimate, scale, ok := a.estimate(row)
+	estimate, ok := a.estimate(row)
 	if !ok || estimate.Cmp(maxCostHalves) > 0 {
 		return rowCost{complete: row.complete}
 	}
 
-	return rowCost{halves: estimate, scale: scale, complete: row.complete || row.search == 0}
+	return rowCost{halves: estimate, complete: row.complete || row.search == 0}
 }
 
 var maxCostHalves = new(big.Int).Lsh(big.NewInt(math.MaxInt64), 1)
 
-func (a *aggregation) estimate(row *observationRow) (*big.Int, int, bool) {
+func (a *aggregation) estimate(row *observationRow) (*big.Int, bool) {
 	switch row.operation {
 	case "generation", "grounding", "context_memory":
 	default:
-		return nil, 0, false
+		return nil, false
 	}
 
 	if row.provider != string(ProviderOpenAI) || row.priceVersion != "unpriced" || !row.reported || row.cacheWrite > row.input-row.cachedInput {
-		return nil, 0, false
+		return nil, false
 	}
 
 	for _, window := range a.windows[row.model] {
@@ -202,10 +200,10 @@ func (a *aggregation) estimate(row *observationRow) (*big.Int, int, bool) {
 		}
 
 		price := window.price
-		inputFactor, outputFactor, scale := int64(2), int64(2), 0
+		inputFactor, outputFactor := int64(2), int64(2)
 
 		if row.input > price.LongContextAbove {
-			inputFactor, outputFactor, scale = 4, 3, 1
+			inputFactor, outputFactor = 4, 3
 		}
 
 		input := product(row.input-row.cachedInput-row.cacheWrite, price.Input)
@@ -216,10 +214,10 @@ func (a *aggregation) estimate(row *observationRow) (*big.Int, int, bool) {
 		output := product(row.output, price.Output)
 		output.Mul(output, big.NewInt(outputFactor))
 
-		return input.Add(input, output), scale, true
+		return input.Add(input, output), true
 	}
 
-	return nil, 0, false
+	return nil, false
 }
 
 func product(quantity, rate int64) *big.Int {
@@ -260,8 +258,6 @@ func (acc *accumulator) add(row *observationRow, cost rowCost) {
 		}
 
 		acc.costHalves.Add(acc.costHalves, cost.halves)
-
-		acc.costScale = max(acc.costScale, cost.scale)
 	}
 
 	if cost.complete {
@@ -288,7 +284,7 @@ func (acc *accumulator) metrics() (Metrics, error) {
 		return Metrics{}, errAnalyticsRange
 	}
 
-	average, err := strconv.ParseFloat(roundScaled(pgDivide(big.NewInt(acc.durationSum), 0, 0, big.NewInt(acc.count)), 2), 64)
+	average, err := strconv.ParseFloat(roundScaled(pgDivide(big.NewInt(acc.durationSum), big.NewInt(acc.count)), 2), 64)
 	if err != nil {
 		return Metrics{}, errors.New("format analytics average")
 	}
@@ -306,7 +302,7 @@ func (acc *accumulator) metrics() (Metrics, error) {
 	}
 
 	if acc.costHalves != nil {
-		usd := pgDivide(new(big.Int).Mul(acc.costHalves, big.NewInt(5)), 1, acc.costScale, big.NewInt(nanoUSDPerUSD)).String()
+		usd := exactUSD(acc.costHalves)
 
 		metrics.EstimatedCostUSD = &usd
 	}
@@ -346,9 +342,15 @@ func (d scaledDecimal) String() string {
 	return digits[:len(digits)-d.scale] + "." + digits[len(digits)-d.scale:]
 }
 
-func pgDivide(numerator *big.Int, numeratorScale, numeratorDisplayScale int, denominator *big.Int) scaledDecimal {
-	numeratorWeight, numeratorFirst := numericLead(numerator, numeratorScale)
-	denominatorWeight, denominatorFirst := numericLead(denominator, 0)
+func exactUSD(costHalves *big.Int) string {
+	text := scaledDecimal{unscaled: new(big.Int).Mul(costHalves, big.NewInt(5)), scale: halfNanoUSDScale}.String()
+
+	return strings.TrimSuffix(strings.TrimRight(text, "0"), ".")
+}
+
+func pgDivide(numerator, denominator *big.Int) scaledDecimal {
+	numeratorWeight, numeratorFirst := numericLead(numerator)
+	denominatorWeight, denominatorFirst := numericLead(denominator)
 
 	quotientWeight := numeratorWeight - denominatorWeight
 
@@ -356,12 +358,11 @@ func pgDivide(numerator *big.Int, numeratorScale, numeratorDisplayScale int, den
 		quotientWeight--
 	}
 
-	scale := min(max(numericMinSigDigits-quotientWeight*numericBaseDigits, numeratorDisplayScale, 0), numericMaxDisplayScale)
+	scale := min(max(numericMinSigDigits-quotientWeight*numericBaseDigits, 0), numericMaxDisplayScale)
 
 	dividend := new(big.Int).Mul(numerator, pow10(scale))
-	divisor := new(big.Int).Mul(denominator, pow10(numeratorScale))
 
-	return scaledDecimal{unscaled: roundedQuotient(dividend, divisor), scale: scale}
+	return scaledDecimal{unscaled: roundedQuotient(dividend, denominator), scale: scale}
 }
 
 func roundScaled(value scaledDecimal, scale int) string {
@@ -381,16 +382,14 @@ func roundedQuotient(dividend, divisor *big.Int) *big.Int {
 	return quotient
 }
 
-func numericLead(value *big.Int, scale int) (int, *big.Int) {
+func numericLead(value *big.Int) (int, *big.Int) {
 	if value.Sign() == 0 {
 		return 0, new(big.Int)
 	}
 
-	fractionGroups := (scale + numericBaseDigits - 1) / numericBaseDigits
-	aligned := new(big.Int).Mul(value, pow10(fractionGroups*numericBaseDigits-scale))
-	groups := (len(aligned.String()) + numericBaseDigits - 1) / numericBaseDigits
+	groups := (len(value.String()) + numericBaseDigits - 1) / numericBaseDigits
 
-	return groups - 1 - fractionGroups, new(big.Int).Quo(aligned, pow10((groups-1)*numericBaseDigits))
+	return groups - 1, new(big.Int).Quo(value, pow10((groups-1)*numericBaseDigits))
 }
 
 func pow10(exponent int) *big.Int {
