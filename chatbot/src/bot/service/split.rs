@@ -39,11 +39,6 @@ fn visible_part(text: &str) -> &str {
     text.trim_start_matches(['\r', '\n']).trim_end_matches('\n')
 }
 
-fn carries_content(part: &str) -> bool {
-    part.chars()
-        .any(|character| !character.is_whitespace() && !FENCE_CHARS.contains(&character))
-}
-
 struct Fence {
     opening: String,
     opening_chars: usize,
@@ -88,7 +83,7 @@ struct Splitter {
     parts: Vec<String>,
     current: String,
     chars: usize,
-    reopened_chars: usize,
+    reopened_len: usize,
     fence: Option<Fence>,
 }
 
@@ -99,7 +94,7 @@ impl Splitter {
             parts: Vec::new(),
             current: String::new(),
             chars: 0,
-            reopened_chars: 0,
+            reopened_len: 0,
             fence: None,
         }
     }
@@ -118,33 +113,55 @@ impl Splitter {
         self.limit.checked_sub(self.closing_chars() + self.chars)
     }
 
-    fn opening_closing_chars(&self, segment: &str) -> usize {
+    fn opening_closing_chars(&self, line: &str) -> usize {
         if self.fence.is_some() {
             return 0;
         }
-        let marker = fence_marker(segment.trim());
+        let marker = fence_marker(line.trim());
         if marker.is_empty() || marker.len() > self.limit / 4 {
             0
         } else {
-            marker.len() + usize::from(!segment.ends_with('\n'))
+            marker.len() + 1
         }
     }
 
-    fn plan(&self, segment: &str, segment_chars: usize, closing: Closing) -> Plan {
+    fn closes_fence(&self, line: &str) -> bool {
+        let trimmed = line.trim();
+        !fence_marker(trimmed).is_empty()
+            && self
+                .fence
+                .as_ref()
+                .is_some_and(|fence| fence.closes(trimmed))
+    }
+
+    fn repeats_injected_closing(&self, line: &str) -> bool {
+        self.reopened_len > 0
+            && self.current.len() == self.reopened_len
+            && self
+                .fence
+                .as_ref()
+                .is_some_and(|fence| line.trim() == fence.marker())
+    }
+
+    fn plan(&self, line: &str, segment_chars: usize, closing: Closing) -> Plan {
+        let needed = segment_chars - usize::from(line.ends_with('\n'));
+        if self.closes_fence(line) && needed <= self.limit.saturating_sub(self.chars) {
+            return Plan::Fits;
+        }
         let room = self.room().unwrap_or_default();
-        if segment_chars > room {
+        if needed > room {
             return Plan::Take(room);
         }
         let reserve = if closing == Closing::Never
             || self.fence.is_some()
-            || segment_chars + self.limit / 4 < room
+            || needed + self.limit / 4 < room
         {
             0
         } else {
-            self.opening_closing_chars(segment)
+            self.opening_closing_chars(line)
         };
         let usable = room.saturating_sub(reserve);
-        if segment_chars <= usable {
+        if needed <= usable {
             Plan::Fits
         } else {
             Plan::Take(usable)
@@ -154,7 +171,7 @@ impl Splitter {
     fn add(&mut self, line: &str, closing: Closing) {
         let mut rest = line;
         let mut rest_chars = rest.chars().count();
-        while let Plan::Take(take) = self.plan(rest, rest_chars, closing) {
+        while let Plan::Take(take) = self.plan(line, rest_chars, closing) {
             if self.chars > self.reopening_chars() {
                 self.flush();
                 continue;
@@ -170,8 +187,15 @@ impl Splitter {
             rest = tail;
             rest_chars -= take;
         }
+        if rest.len() == line.len() && self.repeats_injected_closing(line) {
+            self.current.clear();
+            self.chars = 0;
+            self.reopened_len = 0;
+            self.fence = None;
+            return;
+        }
         self.write(rest, rest_chars);
-        self.track_fence(rest);
+        self.track_fence(line);
     }
 
     fn write(&mut self, text: &str, chars: usize) {
@@ -195,30 +219,35 @@ impl Splitter {
         }
     }
 
+    fn has_own_content(&self) -> bool {
+        self.current[self.reopened_len..]
+            .chars()
+            .any(|character| !character.is_whitespace())
+    }
+
     fn flush(&mut self) {
-        let mut part = visible_part(&self.current).to_owned();
-        if let Some(fence) = &self.fence {
-            part.push('\n');
-            part.push_str(fence.marker());
-        }
-        if carries_content(&part) {
+        if self.has_own_content() {
+            let mut part = visible_part(&self.current).to_owned();
+            if let Some(fence) = &self.fence {
+                part.push('\n');
+                part.push_str(fence.marker());
+            }
             self.parts.push(part);
         }
         self.current.clear();
         self.chars = 0;
-        self.reopened_chars = 0;
+        self.reopened_len = 0;
         if let Some(fence) = &self.fence {
             let reopening = format!("{}\n", fence.opening);
             let chars = fence.opening_chars + 1;
             self.write(&reopening, chars);
-            self.reopened_chars = chars;
+            self.reopened_len = reopening.len();
         }
     }
 
     fn finish(mut self) -> Vec<String> {
-        let part = visible_part(&self.current);
-        if self.chars > self.reopened_chars && carries_content(part) {
-            self.parts.push(part.to_owned());
+        if self.has_own_content() {
+            self.parts.push(visible_part(&self.current).to_owned());
         }
         self.parts
     }

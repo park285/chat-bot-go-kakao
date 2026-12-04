@@ -1,6 +1,7 @@
 mod commands;
 mod control;
 mod golden;
+mod handlers;
 mod referenced;
 mod replies;
 mod split;
@@ -27,6 +28,7 @@ struct Sent {
     body: String,
     request_id: String,
     thread_id: String,
+    mentions: usize,
 }
 
 #[derive(Default)]
@@ -83,6 +85,7 @@ impl ReplyTransport for Transport {
             body,
             request_id: options.client_request_id.clone().unwrap_or_default(),
             thread_id: options.thread_id.clone().unwrap_or_default(),
+            mentions: options.mentions.len(),
         });
         let failed = script.failures.pop_front().unwrap_or(false);
         ready(if failed {

@@ -13,7 +13,7 @@ fn length(part: &str) -> usize {
 
 fn visible(text: &str) -> String {
     text.chars()
-        .filter(|character| !character.is_whitespace() && !matches!(character, '\u{60}' | '~'))
+        .filter(|character| !character.is_whitespace())
         .collect()
 }
 
@@ -37,10 +37,7 @@ fn assert_well_formed(text: &str, limit: usize, parts: &[String]) {
             !part.starts_with(['\r', '\n']),
             "part starts with a line break: {part:?}"
         );
-        assert!(
-            part.chars().any(|character| !character.is_whitespace() && !matches!(character, '\u{60}' | '~')),
-            "part without content: {part:?}"
-        );
+        assert!(!part.trim().is_empty(), "blank part: {part:?}");
     }
     assert!(
         keeps_order(text, parts),
@@ -187,6 +184,111 @@ fn generated_replies_stay_within_limit_and_keep_content() {
         let limit = limits[generator.below(limits.len())];
         let parts = within(&text, limit);
         assert_well_formed(&text, limit, &parts);
+    }
+}
+
+struct Markdown(Generator);
+
+impl Markdown {
+    fn prose(&mut self) -> String {
+        const WORDS: [&str; 8] = [
+            "가나다",
+            "hello",
+            "😀",
+            "값을",
+            "계산합니다",
+            "a",
+            "é",
+            "12345",
+        ];
+        let words = 1 + self.0.below(40);
+        let line = (0..words)
+            .map(|_| self.0.pick(&WORDS))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if self.0.below(10) == 0 {
+            line.repeat(1 + self.0.below(20))
+        } else {
+            line
+        }
+    }
+
+    fn fenced(&mut self) -> String {
+        let marker = self
+            .0
+            .pick(&["\u{60}\u{60}\u{60}", "~~~", "\u{60}\u{60}\u{60}\u{60}"]);
+        let info = self.0.pick(&["", "py", "rust"]);
+        let lines = 1 + self.0.below(12);
+        let body: Vec<String> = (0..lines)
+            .map(|_| format!("    {}", self.prose()))
+            .collect();
+        format!("{marker}{info}\n{}\n{marker}", body.join("\n"))
+    }
+
+    fn document(&mut self) -> String {
+        let blocks = 1 + self.0.below(12);
+        (0..blocks)
+            .map(|_| {
+                if self.0.below(3) == 0 {
+                    self.fenced()
+                } else {
+                    self.prose()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+fn fence_run(line: &str) -> &str {
+    let trimmed = line.trim();
+    ['\u{60}', '~']
+        .iter()
+        .map(|&fence| trimmed.len() - trimmed.trim_start_matches(fence).len())
+        .find(|&run| run >= 3)
+        .map_or("", |run| &trimmed[..run])
+}
+
+fn fences_balanced(part: &str, limit: usize) -> bool {
+    let mut open: Option<&str> = None;
+    for line in part.lines() {
+        let marker = fence_run(line);
+        let trimmed = line.trim();
+        open = match open {
+            _ if marker.is_empty() => open,
+            None if marker.len() > limit / 4 => None,
+            None => Some(marker),
+            Some(current)
+                if trimmed.starts_with(current)
+                    && trimmed
+                        .chars()
+                        .all(|character| current.starts_with(character)) =>
+            {
+                None
+            }
+            Some(current) => Some(current),
+        };
+    }
+    open.is_none()
+}
+
+#[test]
+fn well_formed_markdown_parts_keep_balanced_fences() {
+    let mut markdown = Markdown(Generator(0x2545_f491_4f6c_dd1d));
+    let limits = [16, 20, 31, 48, 64, 100, 200];
+    for _ in 0..2000 {
+        let text = markdown.document();
+        let limit = limits[markdown.0.below(limits.len())];
+        let parts = within(&text, limit);
+        assert_well_formed(&text, limit, &parts);
+        if parts.len() > 1 {
+            for part in &parts {
+                assert!(
+                    fences_balanced(part, limit),
+                    "unbalanced part at {limit}: {part:?}"
+                );
+            }
+        }
     }
 }
 

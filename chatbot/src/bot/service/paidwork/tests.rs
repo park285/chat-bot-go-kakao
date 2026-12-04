@@ -174,3 +174,16 @@ fn propagated_partition_must_match_the_requested_lane() {
         Ok(ExecutionLane::Draw)
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn waiter_dropped_after_the_holder_releases_leaves_no_entry() {
+    let limiter = limiter(1, Duration::from_secs(2), 16);
+    let key = partition("a", "505");
+    let held = limiter.acquire(&key).await.expect("holder");
+    let mut waiter = Box::pin(limiter.acquire(&key));
+    assert!(poll_once(&mut waiter).await.is_none());
+    drop(held);
+    drop(waiter);
+    assert_eq!(limiter.partitions(), 0);
+    assert!(limiter.acquire(&key).await.is_ok());
+}

@@ -1,0 +1,498 @@
+use std::future::{Future, ready};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
+
+use iris_client::webhook::decode_message;
+
+use crate::bot::abuse;
+use crate::bot::artifact::{Format, Request, prepare};
+use crate::bot::irisreply::client_request_id;
+use crate::bot::longtext::{EventReader, PREVIEW_UNITS, Resolver};
+use crate::bot::media::FetchError;
+use crate::bot::questionhelp::Help;
+use crate::bot::service::command::ReplyLedger;
+use crate::bot::service::command::{CommandStage, Settlement};
+use crate::bot::service::commands::help::{CardGate, HelpCards, QuestionHelp};
+use crate::bot::service::commands::longtext::{CommandShape, LongText, Restored};
+use crate::bot::service::commands::persona::{persona_set, persona_status};
+use crate::bot::service::commands::preferences::{
+    ImageQuota, Preferences, QuestionStatus, StatusBoard, StatusSnapshot,
+};
+use crate::bot::service::commands::stock::{StockCards, StockJob};
+use crate::bot::service::escalation::{Escalation, Tracker};
+use crate::bot::service::paidwork::Refusal;
+use crate::bot::service::routing::{Feed, Routed, observe_feed, route_job};
+use crate::bot::stock::GenerateError;
+use crate::bot::types::IncomingMessage;
+use crate::bot::types::{JobOutcome, MessageContext};
+use crate::bot::usage::{Answer, Content, Reply, Tokens};
+use crate::inbox::{Job, Outcome, Processing, ProcessingTiming};
+use crate::platform::observability::Metrics;
+use crate::platform::promptguard::{
+    Blocked, BlockedError, CheckError, Decision, Evaluation, Source,
+};
+use crate::storage::userprefs::Store;
+use crate::tests::support::logs::Logs;
+use crate::tests::support::{TempState, guard};
+use iris_client::{RoomEventRecord, RoomEventsQuery};
+
+use super::{Transport, bodies, counter, meta, replies, sent};
+
+struct Cards;
+
+impl StockCards for Cards {
+    fn generate(
+        &self,
+        _query: &str,
+    ) -> impl Future<Output = Result<Vec<u8>, GenerateError>> + Send {
+        ready(Ok(b"card".to_vec()))
+    }
+}
+
+#[tokio::test]
+async fn stock_card_delivery_failure_is_unknown_after_the_side_effect() {
+    let replies = replies(Transport::default());
+    let stage = CommandStage::default();
+    let job = StockJob {
+        replies: &replies,
+        cards: &Cards,
+    };
+    assert_eq!(job.run(&meta(), "삼성전자", &stage).await, Outcome::Success);
+    assert_eq!(sent(&replies)[0].kind, "image");
+    let failing = super::replies(Transport::failing([true]));
+    let stage = CommandStage::default();
+    let job = StockJob {
+        replies: &failing,
+        cards: &Cards,
+    };
+    assert_eq!(job.run(&meta(), "삼성전자", &stage).await, Outcome::Unknown);
+    assert_eq!(
+        stage.settle(JobOutcome::Timeout),
+        Settlement::Settled(Outcome::Unknown)
+    );
+}
+
+fn preferences(state: &TempState) -> Preferences {
+    Preferences::new(Store::new(Arc::clone(&state.db)), Duration::from_secs(5))
+}
+
+#[tokio::test]
+async fn persona_choice_is_stored_only_when_it_resolves() {
+    let state = TempState::open().await;
+    let preferences = preferences(&state);
+    let replies = replies(Transport::default());
+    let mut meta = meta();
+    assert_eq!(
+        persona_set(&replies, &preferences, &mut meta, "없는 페르소나").await,
+        Outcome::Success
+    );
+    let stored = Store::new(Arc::clone(&state.db))
+        .preferences("12345")
+        .await
+        .expect("row");
+    assert_eq!(
+        stored.persona_id,
+        crate::bot::persona::PersonaId::default().stored()
+    );
+    let target = crate::bot::persona::PersonaId::ALL[crate::bot::persona::PersonaId::ALL.len() - 1];
+    assert_eq!(
+        persona_set(&replies, &preferences, &mut meta, target.display_name()).await,
+        Outcome::Success
+    );
+    let stored = Store::new(Arc::clone(&state.db))
+        .preferences("12345")
+        .await
+        .expect("row");
+    assert_eq!(stored.persona_id, target.stored());
+    assert_eq!(meta.persona_id.as_deref(), Some(target.stored()));
+    let mut fresh = super::meta();
+    assert!(persona_status(&replies, &preferences, &mut fresh).await);
+    assert_eq!(fresh.persona_id.as_deref(), Some(target.stored()));
+    assert!(
+        bodies(&replies)
+            .last()
+            .is_some_and(|body| body.contains(target.display_name()))
+    );
+    state.close().await;
+}
+
+#[tokio::test]
+async fn thread_reply_toggle_writes_the_preference_row() {
+    let state = TempState::open().await;
+    let preferences = preferences(&state);
+    let replies = replies(Transport::default());
+    let mut meta = meta();
+    assert_eq!(
+        preferences
+            .toggle_thread_replies(&replies, &mut meta, false)
+            .await,
+        Outcome::Success
+    );
+    let stored = Store::new(Arc::clone(&state.db))
+        .preferences("12345")
+        .await
+        .expect("row");
+    assert!(!stored.thread_replies_enabled);
+    assert_eq!(meta.thread_replies, Some(false));
+    assert_eq!(
+        bodies(&replies),
+        [replies.message("bot.thread.disabled", &[])]
+    );
+    state.close().await;
+}
+
+struct Status;
+
+impl QuestionStatus for Status {
+    fn usage_status(&self, _meta: &MessageContext) -> impl Future<Output = String> + Send {
+        ready("3/10".to_owned())
+    }
+
+    fn render_dashboard(
+        &self,
+        _meta: &MessageContext,
+        include_help: bool,
+        status: &StatusSnapshot,
+    ) -> String {
+        format!(
+            "help={include_help} thread={} image={} usage={}",
+            status.thread, status.image, status.usage
+        )
+    }
+}
+
+struct Gate(bool);
+
+impl CardGate for Gate {
+    type Error = &'static str;
+
+    fn allow(
+        &self,
+        _room_id: &str,
+        _user_id: &str,
+    ) -> impl Future<Output = Result<bool, &'static str>> + Send {
+        ready(Ok(self.0))
+    }
+}
+
+async fn ask_usage(
+    transport: Transport,
+    gate: Option<&Gate>,
+    text_only: bool,
+) -> (Outcome, Vec<super::Sent>) {
+    let state = TempState::open().await;
+    let preferences = preferences(&state);
+    let replies = replies(transport);
+    let help = Help::embedded().expect("embedded help");
+    let help_flow = QuestionHelp {
+        replies: &replies,
+        board: StatusBoard {
+            preferences: &preferences,
+            status: &Status,
+            quota: ImageQuota {
+                enforcer: None,
+                exempt: false,
+            },
+        },
+        cards: gate.map(|gate| HelpCards {
+            cards: help.cards(),
+            gate,
+        }),
+    };
+    let outcome = help_flow.ask_usage(&mut meta(), text_only).await;
+    let sent = sent(&replies);
+    state.close().await;
+    (outcome, sent)
+}
+
+#[tokio::test]
+async fn usage_help_sends_status_then_cards_or_falls_back_to_text() {
+    let (outcome, sent) = ask_usage(Transport::default(), Some(&Gate(true)), false).await;
+    assert_eq!(outcome, Outcome::Success);
+    assert!(sent[0].body.starts_with("help=false"));
+    assert!(sent[1..].iter().all(|sent| sent.kind == "image"));
+    assert!(sent.len() >= 2);
+    let (outcome, sent) = ask_usage(Transport::default(), Some(&Gate(false)), false).await;
+    assert_eq!(outcome, Outcome::Success);
+    assert_eq!(
+        sent.iter().map(|sent| sent.kind).collect::<Vec<_>>(),
+        ["message"]
+    );
+    assert!(sent[0].body.starts_with("help=true"));
+    let (_, sent) = ask_usage(Transport::default(), Some(&Gate(true)), true).await;
+    assert_eq!(sent.len(), 1);
+    let (_, sent) = ask_usage(Transport::default(), None, false).await;
+    assert_eq!(sent.len(), 1);
+}
+
+fn staged(content: Content, text: &str) -> Reply {
+    Reply {
+        canonical_message_id: "msg-1".to_owned(),
+        user_id: "12345".to_owned(),
+        room_id: "505".to_owned(),
+        thread_id: String::new(),
+        thread_scope: 0,
+        client_request_id: "staged-id".to_owned(),
+        rich_text: false,
+        reply_text: text.to_owned(),
+        content,
+    }
+}
+
+fn answer(artifact: Option<crate::bot::artifact::Prepared>) -> Content {
+    Content::Answer(Box::new(Answer {
+        storage_text: String::new(),
+        artifact,
+        tokens: Tokens::default(),
+        model: String::new(),
+        active_session_id: String::new(),
+        session_thread_id: String::new(),
+    }))
+}
+
+#[tokio::test]
+async fn artifact_is_sent_as_a_file_with_a_summary_companion() {
+    let artifact = prepare(&Request {
+        format: Format::Code,
+        file_name: "script.py",
+        language: "python",
+        content: "print(1)",
+    })
+    .expect("prepared artifact");
+    let replies = replies(Transport::default());
+    let delivery = replies
+        .deliver_staged(&meta(), &staged(answer(Some(artifact)), "요약"), false)
+        .await;
+    assert!(delivery.is_ok());
+    let sent = sent(&replies);
+    assert_eq!(
+        sent.iter().map(|sent| sent.kind).collect::<Vec<_>>(),
+        ["file", "message"]
+    );
+    let seed = MessageContext {
+        canonical_message_id: "msg-1".to_owned(),
+        ..MessageContext::default()
+    };
+    assert_eq!(
+        sent[1].request_id,
+        client_request_id(&seed, "artifact-summary", 0)
+    );
+    assert_eq!(
+        counter(replies.metrics(), "chat_bot_answer_artifact_delivery_total"),
+        1
+    );
+}
+
+#[tokio::test]
+async fn only_the_first_answer_part_carries_the_mention() {
+    let replies = replies(Transport::default());
+    let text = format!("@보낸이\n\n{}\n{}", "가".repeat(7_000), "나".repeat(7_000));
+    let delivery = replies
+        .deliver_staged(&meta(), &staged(answer(None), &text), true)
+        .await;
+    assert!(delivery.is_ok());
+    let mentions: Vec<usize> = sent(&replies).iter().map(|sent| sent.mentions).collect();
+    assert_eq!(mentions, [1, 0]);
+}
+
+#[test]
+fn refusals_map_to_inbox_outcomes() {
+    assert_eq!(Refusal::Contention { notified: true }.outcome(), None);
+    assert_eq!(
+        Refusal::Contention { notified: false }.outcome(),
+        Some(Outcome::Failed)
+    );
+    assert_eq!(Refusal::Invariant.outcome(), Some(Outcome::Failed));
+}
+
+fn job(body: &str, message_id: &str) -> Job {
+    Job {
+        message: decode_message(body.as_bytes()).expect("webhook body"),
+        message_id: message_id.to_owned(),
+        timing: ProcessingTiming {
+            admitted_at: SystemTime::UNIX_EPOCH,
+            started_at: SystemTime::UNIX_EPOCH,
+        },
+        processing: Processing::default(),
+    }
+}
+
+#[test]
+fn jobs_route_by_role_and_require_identity() {
+    let metrics = Metrics::default();
+    let body = r#"{"messageId":"m-1","room":"505","sender":"보낸이","userId":"12345","text":"hi","route":"chatbotgo"}"#;
+    assert!(
+        matches!(route_job(&metrics, &job(body, "m-1")), Routed::Primary(message) if message.canonical_message_id == "m-1")
+    );
+    assert!(matches!(
+        route_job(&metrics, &job(body, " ")),
+        Routed::Rejected(Outcome::Permanent)
+    ));
+    let unknown = body.replace("chatbotgo", "elsewhere");
+    assert!(matches!(
+        route_job(&metrics, &job(&unknown, "m-1")),
+        Routed::Rejected(_)
+    ));
+}
+
+#[test]
+fn feed_events_are_observed_without_reaching_commands() {
+    let metrics = Metrics::default();
+    let feed = r#"{"messageId":"m-2","room":"505","sender":"iris-system","userId":"0","text":"{}","type":"0","eventPayload":{"type":"kakao_feed","feedType":4,"schemaVersion":1,"status":"unknown"}}"#;
+    let message = decode_message(feed.as_bytes()).expect("feed body");
+    assert_ne!(observe_feed(&metrics, &message), Feed::NotFeed);
+    let chat = r#"{"messageId":"m-3","room":"505","sender":"보낸이","userId":"12345","text":"hi","type":"1"}"#;
+    let message = decode_message(chat.as_bytes()).expect("chat body");
+    assert_eq!(observe_feed(&metrics, &message), Feed::NotFeed);
+}
+
+struct Recording {
+    records: AtomicUsize,
+}
+
+impl Tracker for &Recording {
+    type Error = &'static str;
+
+    fn muted(&self, _key: &str) -> impl Future<Output = Result<bool, &'static str>> + Send {
+        ready(Ok(false))
+    }
+
+    fn record(
+        &self,
+        _key: &str,
+    ) -> impl Future<Output = Result<abuse::Outcome, &'static str>> + Send {
+        self.records.fetch_add(1, Ordering::SeqCst);
+        ready(Ok(abuse::Outcome::Counted))
+    }
+}
+
+fn blocked(source: Source) -> CheckError {
+    CheckError::Blocked(Box::new(Blocked {
+        evaluation: Evaluation::default(),
+        error: BlockedError {
+            score: 9.0,
+            threshold: 5.0,
+            families: vec!["override".to_owned()],
+            rules: vec!["rule".to_owned()],
+            source: Some(source),
+            decision: Decision::Block,
+        },
+    }))
+}
+
+async fn guard_failure(error: &CheckError, meta: &MessageContext) -> (usize, Vec<String>) {
+    let recording = Recording {
+        records: AtomicUsize::new(0),
+    };
+    let escalation = Escalation::new(&recording, guard(true, None), Arc::default());
+    let replies = replies(Transport::default());
+    escalation.handle_guard_failure(&replies, meta, error).await;
+    (recording.records.load(Ordering::SeqCst), bodies(&replies))
+}
+
+#[tokio::test]
+async fn guard_blocks_are_attributed_only_to_the_asking_user() {
+    let (_logs, _guard) = Logs::capture();
+    let safety = replies(Transport::default()).message("bot.errors.safety_blocked", &[]);
+    assert_eq!(
+        guard_failure(&blocked(Source::UserPrompt), &meta()).await,
+        (1, vec![safety.clone()])
+    );
+    assert_eq!(
+        guard_failure(&blocked(Source::ImagePrompt), &meta())
+            .await
+            .0,
+        1
+    );
+    assert_eq!(
+        guard_failure(&blocked(Source::PromptBundle), &meta())
+            .await
+            .0,
+        0
+    );
+    let quoted = MessageContext {
+        thread_quote_prompt: true,
+        own_question_prompt: "오늘 날씨 알려줘".to_owned(),
+        ..meta()
+    };
+    assert_eq!(
+        guard_failure(&blocked(Source::UserPrompt), &quoted).await.0,
+        0
+    );
+    let template = replies(Transport::default()).message("bot.errors.template_failed", &[]);
+    assert_eq!(
+        guard_failure(&CheckError::GuardUnavailable, &meta()).await,
+        (0, vec![template])
+    );
+}
+
+struct Unreachable;
+
+impl EventReader for Unreachable {
+    fn room_events(
+        &self,
+        _query: &RoomEventsQuery,
+    ) -> impl Future<Output = Result<Vec<RoomEventRecord>, FetchError>> + Send {
+        ready(Err(FetchError::from("event store unreachable")))
+    }
+}
+
+struct NoReply;
+
+impl ReplyLedger for NoReply {
+    type Error = &'static str;
+
+    fn has_reply(
+        &self,
+        _meta: &MessageContext,
+    ) -> impl Future<Output = Result<bool, &'static str>> + Send {
+        ready(Ok(false))
+    }
+}
+
+#[tokio::test]
+async fn long_text_that_cannot_be_restored_is_answered_once_and_not_retried() {
+    crate::platform::tls::install_ring_provider().expect("ring provider");
+    let state = TempState::open().await;
+    let preferences = preferences(&state);
+    let replies = replies(Transport::default());
+    let resolver = Resolver::new(Unreachable).expect("resolver");
+    let restore = LongText {
+        replies: &replies,
+        resolver: &resolver,
+        ledger: &NoReply,
+        preferences: &preferences,
+    };
+    let shape = CommandShape {
+        question: true,
+        thread_preference: false,
+    };
+    let short = IncomingMessage {
+        message_type: "1".to_owned(),
+        text: "짧은 질문".to_owned(),
+        ..IncomingMessage::default()
+    };
+    assert!(matches!(
+        restore.restore(&short, &mut meta(), shape).await,
+        Restored::Unchanged
+    ));
+    let long = IncomingMessage {
+        message_type: "1".to_owned(),
+        text: "가".repeat(PREVIEW_UNITS + 1),
+        ..IncomingMessage::default()
+    };
+    let shape = CommandShape {
+        question: true,
+        thread_preference: false,
+    };
+    assert!(matches!(
+        restore.restore(&long, &mut meta(), shape).await,
+        Restored::Failed(Outcome::Permanent)
+    ));
+    assert_eq!(
+        bodies(&replies),
+        [replies.message("bot.errors.long_text_unavailable", &[])]
+    );
+    state.close().await;
+}
