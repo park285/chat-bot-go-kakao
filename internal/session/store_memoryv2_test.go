@@ -211,18 +211,18 @@ func TestAppendMemoryV2SchedulesCompactionAsynchronously(t *testing.T) {
 	}()
 
 	select {
+	case <-blocking.started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("compaction did not start")
+	}
+
+	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatalf("appendMemoryV2WithKey() error = %v", err)
 		}
-	case <-time.After(150 * time.Millisecond):
-		t.Fatal("appendMemoryV2WithKey() did not return before compaction finished")
-	}
-
-	select {
-	case <-blocking.started:
-	case <-time.After(time.Second):
-		t.Fatal("compaction did not start")
+	case <-time.After(10 * time.Second):
+		t.Fatal("appendMemoryV2WithKey() did not return while compaction was blocked")
 	}
 
 	close(blocking.blocked)

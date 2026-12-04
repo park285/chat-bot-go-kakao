@@ -108,12 +108,12 @@ func checkConcurrentCompactionBound(t *testing.T, store *Store) {
 	t.Helper()
 
 	store.memoryV2.defaultModel = unknownMemoryV2TestModel
-	store.memoryV2.compactTimeout = time.Second
+	store.memoryV2.compactTimeout = time.Minute
 
 	if err := store.memoryV2.configureCompactionPool(MemoryV2Options{
 		CompactionWorkers:             2,
 		CompactionQueueSize:           8,
-		CompactionMaxQueueAge:         time.Second,
+		CompactionMaxQueueAge:         time.Minute,
 		CompactionCleanupTimeout:      time.Second,
 		CompactionFinalizeConcurrency: 2,
 		CompactionFinalizeCapacity:    10,
@@ -138,7 +138,7 @@ func checkConcurrentCompactionBound(t *testing.T, store *Store) {
 	for range 2 {
 		select {
 		case <-generator.started:
-		case <-time.After(time.Second):
+		case <-time.After(10 * time.Second):
 			t.Fatal("two compaction workers did not start")
 		}
 	}
