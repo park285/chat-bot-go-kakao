@@ -1,7 +1,7 @@
 use super::{BudgetPolicy, Thresholds, Timestamp, TimestampError, exact_f64};
 
 #[test]
-fn timestamp_reformats_go_rfc3339_nano() {
+fn timestamp_reformats_rfc3339_nano() {
     let cases = [
         ("2026-12-03T01:02:03Z", "2026-12-03T01:02:03Z"),
         ("2026-12-03T01:02:03.100Z", "2026-12-03T01:02:03.1Z"),
@@ -22,7 +22,7 @@ fn timestamp_reformats_go_rfc3339_nano() {
 }
 
 #[test]
-fn timestamp_rejects_layouts_go_rejects() {
+fn timestamp_rejects_malformed_layouts() {
     for input in [
         "2026-02-29T00:00:00Z",
         "2026-12-03t01:02:03Z",
@@ -45,7 +45,7 @@ fn timestamp_rejects_layouts_go_rejects() {
 }
 
 #[test]
-fn zero_timestamp_matches_go_zero_time() {
+fn zero_timestamp_is_year_one() {
     let zero = Timestamp::default();
     assert!(zero.is_zero());
     assert_eq!(zero.format().unwrap(), "0001-01-01T00:00:00Z");
@@ -66,14 +66,14 @@ fn truncate_millis_drops_sub_millisecond_digits() {
 }
 
 #[test]
-fn exact_f64_rounds_like_go_float64_conversion() {
+fn exact_f64_rounds_to_nearest_even() {
     assert!((exact_f64(9_007_199_254_740_993) - 9_007_199_254_740_992.0).abs() < f64::EPSILON);
     assert!((exact_f64(-1_764_000_000) + 1_764_000_000.0).abs() < f64::EPSILON);
     assert!((exact_f64(i64::MIN) + 9_223_372_036_854_775_808.0).abs() < f64::EPSILON);
 }
 
 #[test]
-fn thresholds_match_go_budget_policy() {
+fn thresholds_match_the_budget_policy() {
     let policy = BudgetPolicy::default();
     assert_eq!(
         policy.thresholds(400_000, true),

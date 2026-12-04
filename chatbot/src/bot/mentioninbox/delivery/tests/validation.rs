@@ -212,7 +212,7 @@ fn item_count_bounds() {
 }
 
 #[test]
-fn rejection_messages_match_go() {
+fn rejection_messages_are_stable() {
     let cases = [
         (
             Rejection::RoomMismatch,

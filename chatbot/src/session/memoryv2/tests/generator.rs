@@ -28,7 +28,7 @@ fn user_turn(content: &str) -> Turn {
 }
 
 #[tokio::test]
-async fn request_matches_go_structured_output_contract() {
+async fn request_matches_the_structured_output_contract() {
     let stub = Arc::new(StubGenerator::default());
     let generator = generator(&stub);
     let state: CanonicalState =

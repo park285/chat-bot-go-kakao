@@ -92,7 +92,7 @@ fn generated_metadata_is_canonicalized() {
 }
 
 #[test]
-fn go_case_folding_rules_are_kept() {
+fn case_folding_rules_are_kept() {
     assert_metadata(&[
         (
             Format::Code,
@@ -248,7 +248,7 @@ fn restore_validates_persisted_contract() {
 }
 
 #[test]
-fn restore_error_messages_match_go() {
+fn restore_error_messages_are_stable() {
     assert_eq!(
         [
             restore(Format::Txt, "report.svg", "text/plain", b"r")

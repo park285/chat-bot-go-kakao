@@ -13,7 +13,7 @@ fn parse(url: &str) -> Result<Target, ConfigError> {
 }
 
 #[test]
-fn endpoint_and_server_name_follow_go_address_rules() {
+fn endpoint_and_server_name_follow_the_address_rules() {
     for (url, endpoint, name) in [
         ("rediss://valkey", "valkey:6379", "valkey"),
         ("rediss://valkey:6380", "valkey:6380", "valkey"),
@@ -68,7 +68,7 @@ const REJECTED: [(&str, &str); 13] = [
 ];
 
 #[test]
-fn invalid_endpoints_are_rejected_with_go_reasons() {
+fn invalid_endpoints_are_rejected_with_reasons() {
     for (url, want) in REJECTED {
         let message = reason(parse(url));
         assert!(message.contains(want), "{url}: {message}");
@@ -242,7 +242,7 @@ fn hosts_the_parser_would_rewrite_are_not_dialed() {
 }
 
 #[test]
-fn malformed_endpoints_keep_go_error_kinds() {
+fn malformed_endpoints_keep_their_error_kinds() {
     for (url, want) in [
         ("# comment", "unsupported"),
         ("valkey.internal:6379", "unsupported"),

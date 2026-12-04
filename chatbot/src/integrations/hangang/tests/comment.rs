@@ -35,7 +35,7 @@ fn ranges_select_comments_before_common() {
 }
 
 #[test]
-fn empty_and_null_entries_follow_go_zero_values() {
+fn empty_and_null_entries_become_empty_values() {
     assert_eq!(
         picker("common:\n  - \"fallback\"").pick(15.0),
         Some("fallback")

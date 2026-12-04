@@ -337,7 +337,7 @@ async fn lookup(case: &Value) -> Value {
 }
 
 #[test]
-fn golden_cases_match_recorded_go_outputs() {
+fn golden_cases_match_recorded_outputs() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

@@ -127,7 +127,7 @@ async fn slow_h3_body_times_out_without_nonce_or_admission() {
 }
 
 #[tokio::test]
-async fn health_ready_and_unknown_routes_answer_like_go() {
+async fn health_ready_and_unknown_routes_answer_with_fixed_bodies() {
     let harness = Harness::start(|_| {}).await;
     let addresses = harness.app.listen().await.expect("listen");
     let client = h3_client(&harness.identity, addresses.h3);
@@ -340,7 +340,7 @@ async fn shutdown_signal_closes_the_running_app() {
 }
 
 #[tokio::test]
-async fn assembled_close_plan_follows_go_stage_order() {
+async fn assembled_close_plan_follows_the_stage_order() {
     let harness = Harness::start(|_| {}).await;
     let names = |steps: &[Step]| steps.iter().map(|step| step.name).collect::<Vec<_>>();
     let plan = &harness.app.plan;

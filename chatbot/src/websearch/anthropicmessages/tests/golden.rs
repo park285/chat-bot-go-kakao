@@ -162,7 +162,7 @@ async fn check(case: Case) {
 }
 
 #[tokio::test]
-async fn golden_cases_match_go() {
+async fn golden_cases_match_recorded_outputs() {
     for line in GOLDEN.lines() {
         check(serde_json::from_str(line).expect("golden line")).await;
     }

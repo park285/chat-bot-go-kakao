@@ -365,7 +365,7 @@ fn cache_key_is_a_full_lowercase_sha256_hex_digest() {
 }
 
 #[test]
-fn embedded_events_carry_the_go_policy_digest() {
+fn embedded_events_carry_the_policy_digest() {
     let (events, on_evaluation) = recorder();
     let guard = embedded_guard(Some(on_evaluation));
     assert_eq!(guard.policy_digest(), EMBEDDED_POLICY_DIGEST);

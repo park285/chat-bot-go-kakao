@@ -10,7 +10,7 @@ struct Row {
 }
 
 #[test]
-fn floats_render_like_go_encoding_json_and_fmt_verb_v() {
+fn floats_render_as_json_numbers_and_plain_text() {
     let mut mismatches = Vec::new();
     let mut rows = 0;
     for line in include_str!("testdata/floats.jsonl").lines() {

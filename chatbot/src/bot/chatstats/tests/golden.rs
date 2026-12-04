@@ -44,7 +44,7 @@ struct Row {
 }
 
 #[tokio::test]
-async fn golden_rows_hold_and_every_go_difference_has_a_reason() {
+async fn golden_rows_hold_and_every_recorded_difference_has_a_reason() {
     let mut counts = BTreeMap::new();
     for line in GOLDEN.lines() {
         let row: Row = serde_json::from_str(line).unwrap_or_else(|error| panic!("{line}: {error}"));

@@ -1,7 +1,7 @@
 use crate::platform::valkey::{SplitError, join_host_port, split_host_port};
 
 #[test]
-fn split_host_port_matches_go_net_cases() {
+fn split_host_port_handles_brackets_and_missing_ports() {
     let accepted = [
         ("localhost:80", ("localhost", "80")),
         ("127.0.0.1:6379", ("127.0.0.1", "6379")),

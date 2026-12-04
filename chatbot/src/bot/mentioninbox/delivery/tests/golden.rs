@@ -313,7 +313,7 @@ async fn replay(record: &Value) -> Value {
 }
 
 #[tokio::test]
-async fn golden_rows_written_by_go_replay_identically() {
+async fn golden_rows_replay_identically() {
     let mut failures = Vec::new();
     for (line, record) in GOLDEN.lines().enumerate() {
         let record: Value = serde_json::from_str(record).expect("golden record");

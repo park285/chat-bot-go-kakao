@@ -25,7 +25,7 @@ fn redirect(location: &str) -> Target {
 }
 
 #[test]
-fn paths_resolve_like_go_serve_mux() {
+fn paths_resolve_to_the_registered_pattern() {
     let table = Table::ingress(&settings());
     let cases = [
         ("/%68ealth", Target::Route(Route::Health)),
@@ -134,7 +134,7 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 #[test]
-fn get_redirect_matches_go_http_redirect() {
+fn get_redirect_answers_with_a_location() {
     let get = response::redirect(&Method::GET, "/health?a=b&c");
     assert_eq!(get.status(), StatusCode::TEMPORARY_REDIRECT);
     assert_eq!(header(get.headers(), "location"), Some("/health?a=b&c"));

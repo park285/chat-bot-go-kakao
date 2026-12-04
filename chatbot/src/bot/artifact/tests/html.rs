@@ -67,7 +67,7 @@ fn blocked_subtrees_are_dropped() {
 }
 
 #[test]
-fn url_scheme_policy_and_go_url_normalization() {
+fn url_scheme_policy_and_url_normalization() {
     assert_eq!(
         html_body(
             r##"<a href="mailto:user@example.test">mail</a><a href="#section">section</a><a href="javascript:alert(1)">bad</a><img src="https://example.test/image.png"><img src="http://example.test/insecure.png"><img src="data:image/png;base64,AAAA"><img src="mailto:a@b">"##
@@ -93,7 +93,7 @@ fn anchor_rel_is_enforced_only_for_safe_links() {
 }
 
 #[test]
-fn parser_quirks_match_go() {
+fn parser_quirks_are_pinned() {
     assert_eq!(
         [
             html_body(

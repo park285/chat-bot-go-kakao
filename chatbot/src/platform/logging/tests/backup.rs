@@ -3,7 +3,7 @@ use time::macros::datetime;
 use super::super::backup::{Names, format_stamp, parse_stamp};
 
 #[test]
-fn names_split_like_go_filepath_ext() {
+fn names_split_at_the_last_extension_dot() {
     let names = Names::of("bot-chatbotgo.log");
     assert_eq!(
         names.backup(datetime!(2026-12-02 22:34:32.592 UTC)),
@@ -27,7 +27,7 @@ fn backup_stamps_are_utc_and_truncate_to_milliseconds() {
 }
 
 #[test]
-fn parse_accepts_what_go_time_parse_accepts() {
+fn parse_accepts_valid_backup_timestamps() {
     let accepted = [
         (
             "2026-12-02T22-34-32.592",
@@ -57,7 +57,7 @@ fn parse_accepts_what_go_time_parse_accepts() {
 }
 
 #[test]
-fn parse_rejects_what_go_time_parse_rejects() {
+fn parse_rejects_malformed_backup_timestamps() {
     let rejected = [
         "2026-12-02T22-34-32",
         "2026-12-02T22-34-32.59",

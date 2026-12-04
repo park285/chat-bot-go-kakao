@@ -8,7 +8,7 @@ fn compile(pattern: &str) -> Pattern {
 }
 
 #[test]
-fn perl_classes_keep_go_ascii_meaning() {
+fn perl_classes_keep_their_ascii_meaning() {
     assert!(!compile(r"^\d$").is_match("\u{663}"));
     assert!(!compile(r"^\s$").is_match("\u{a0}"));
     assert!(!compile(r"^\s$").is_match("\u{b}"));
@@ -16,7 +16,7 @@ fn perl_classes_keep_go_ascii_meaning() {
 }
 
 #[test]
-fn negated_classes_and_word_boundaries_keep_go_ascii_meaning() {
+fn negated_classes_and_word_boundaries_keep_their_ascii_meaning() {
     assert!(compile(r"^[^\d]$").is_match("\u{663}"));
     assert!(compile(r"x\b").is_match("xé"));
     assert!(!compile(r"x\B").is_match("xé"));
@@ -24,7 +24,7 @@ fn negated_classes_and_word_boundaries_keep_go_ascii_meaning() {
 }
 
 #[test]
-fn constructs_without_go_meaning_are_rejected() {
+fn constructs_without_a_supported_meaning_are_rejected() {
     for pattern in [
         "a**",
         "a{2}{3}",
@@ -57,7 +57,7 @@ fn groups(values: &[&[&str]]) -> Vec<Vec<String>> {
 }
 
 #[test]
-fn literal_metadata_follows_go_parse_tree_shape() {
+fn literal_metadata_follows_the_parse_tree_shape() {
     let regex = compile("(?i)ignore (?:all|any) (?:previous|prior) instructions");
     assert_eq!(
         literal_groups(regex.root()),
@@ -86,7 +86,7 @@ fn literal_metadata_follows_go_parse_tree_shape() {
 }
 
 #[test]
-fn literal_metadata_of_alternation_and_repetition_follows_go() {
+fn literal_metadata_covers_alternation_and_repetition() {
     let alternation = compile("(?i)dump|display");
     assert_eq!(
         literal_groups(alternation.root()),
@@ -102,7 +102,7 @@ fn literal_metadata_of_alternation_and_repetition_follows_go() {
 }
 
 #[test]
-fn escaped_punctuation_is_a_literal_like_go() {
+fn escaped_punctuation_is_a_literal() {
     let regex = compile(r"\<a\>");
     assert!(regex.is_match("<a>"));
     assert!(!regex.is_match("a"));
@@ -110,7 +110,7 @@ fn escaped_punctuation_is_a_literal_like_go() {
 }
 
 #[test]
-fn simple_case_folding_stays_inside_the_go_fold_window() {
+fn simple_case_folding_stays_inside_the_fold_window() {
     for (lo, hi) in [(0, MIN_FOLD - 1), (MAX_FOLD + 1, MAX_CHAR)] {
         let range = ClassUnicodeRange::new(
             char::from_u32(lo).unwrap_or_default(),

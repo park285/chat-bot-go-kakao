@@ -3,7 +3,7 @@ use super::parse;
 const SECOND: i64 = 1_000_000_000;
 
 #[test]
-fn accepts_go_duration_syntax() {
+fn accepts_unit_suffixed_duration_syntax() {
     for (text, nanos) in [
         ("0", 0),
         ("-0", 0),
@@ -32,7 +32,7 @@ fn accepts_go_duration_syntax() {
 }
 
 #[test]
-fn rejects_what_go_rejects() {
+fn rejects_malformed_durations() {
     for text in [
         "",
         "-",

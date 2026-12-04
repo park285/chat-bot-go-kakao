@@ -22,7 +22,7 @@ fn render_error(
 }
 
 #[test]
-fn matches_go_golden_files() {
+fn matches_golden_files() {
     let renderer = renderer();
     let cases = [
         (
@@ -136,7 +136,7 @@ fn compacts_verified_citation_links() {
 }
 
 #[test]
-fn citation_markers_rematch_the_isolated_match_like_go() {
+fn citation_markers_rematch_the_isolated_match() {
     let renderer = renderer();
     let sources = [
         ("Example", "https://example.com/a"),
@@ -307,7 +307,7 @@ fn loads_repository_config_files() {
 }
 
 #[test]
-fn null_yaml_list_entries_are_dropped_like_go() {
+fn null_yaml_list_entries_are_dropped() {
     let response = answer("b", Some(SearchStatus::WebSearchNoResults), &[]);
     assert_eq!(
         [

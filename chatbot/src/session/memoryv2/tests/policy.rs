@@ -38,7 +38,7 @@ fn tight_policy() -> BudgetPolicy {
 }
 
 #[test]
-fn default_thresholds_and_projection_match_go() {
+fn default_thresholds_and_projection_are_pinned() {
     let policy = BudgetPolicy::default();
     assert_eq!(
         policy.thresholds(100_000, false),
@@ -123,7 +123,7 @@ fn should_compact_reports_fallback_and_unknown_windows() {
 }
 
 #[test]
-fn terra_soft_and_emergency_boundaries_match_go() {
+fn terra_soft_and_emergency_boundaries_are_pinned() {
     let policy = BudgetPolicy {
         safety_margin: 0,
         non_reasoning_reserve: 0,

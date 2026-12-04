@@ -70,7 +70,7 @@ fn generation_zero_round_trips_but_must_be_present() {
 }
 
 #[test]
-fn media_ref_json_follows_go_integer_null_and_member_rules() {
+fn media_ref_json_follows_integer_null_and_member_rules() {
     let raw = serde_json::to_string(&photo_ref()).expect("encode");
     let negative_zero = raw.replace(r#""mediaIndex":0"#, r#""mediaIndex":-0"#);
     assert_eq!(MediaRef::parse(&negative_zero), Ok(photo_ref()));

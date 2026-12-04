@@ -108,7 +108,7 @@ fn arrays_never_stand_in_for_objects() {
 }
 
 #[test]
-fn validation_errors_match_go_messages() {
+fn validation_errors_have_stable_messages() {
     let prefix = "parse response strict json: validate assistant response: ";
     let artifact = "validate response artifact: ";
     assert_eq!(

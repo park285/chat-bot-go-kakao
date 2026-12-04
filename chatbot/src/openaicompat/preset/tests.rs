@@ -77,7 +77,7 @@ fn tool_call_envelopes_are_detected() {
 }
 
 #[test]
-fn usage_follows_go_coercion() {
+fn usage_coerces_numeric_fields() {
     let usage: ResponseUsage = serde_json::from_str(
         r#"{"input_tokens":"10","output_tokens":5,"total_tokens":15,"input_tokens_details":{"cached_tokens":2,"cache_write_tokens":1},"output_tokens_details":{"reasoning_tokens":3}}"#,
     )

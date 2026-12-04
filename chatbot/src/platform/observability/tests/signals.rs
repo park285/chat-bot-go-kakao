@@ -21,7 +21,7 @@ use crate::platform::observability::llmmetrics::{
 use crate::platform::observability::{DrawCounters, DrawOutcome, Event, Metrics};
 
 #[test]
-fn every_event_counter_renders_under_its_go_name() {
+fn every_event_counter_renders_under_its_metric_name() {
     let metrics = Metrics::default();
     for event in Event::ALL {
         metrics.count(event);

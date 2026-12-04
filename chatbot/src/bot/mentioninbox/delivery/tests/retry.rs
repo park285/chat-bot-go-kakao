@@ -83,7 +83,7 @@ fn prepare_window_is_much_shorter_than_retry_window() {
 }
 
 #[test]
-fn instants_next_to_the_go_zero_time_still_expire() {
+fn instants_next_to_year_one_still_expire() {
     let now = SystemTime::now();
     let near_zero = year_one() + Duration::from_millis(1);
     assert!(retry_expired(&claim(near_zero, None), now));

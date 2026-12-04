@@ -59,7 +59,7 @@ async fn history_below_the_trigger_is_not_compacted() {
 }
 
 #[tokio::test]
-async fn history_above_the_trigger_is_compacted_with_the_go_request_contract() {
+async fn history_above_the_trigger_is_compacted_with_the_request_contract() {
     let fixture = seeded(Setup::compacting(), "sid-compact", 13_000).await;
     let started = tokio::time::Instant::now();
     let distant = started + std::time::Duration::from_mins(1);

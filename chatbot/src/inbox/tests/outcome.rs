@@ -188,7 +188,7 @@ const RETRY_DELAYS: [(u64, i64, u64); 50] = [
 ];
 
 #[test]
-fn combine_matches_the_go_table() {
+fn combine_matches_the_outcome_table() {
     for (row, current) in Outcome::ALL.into_iter().enumerate() {
         for (column, next) in Outcome::ALL.into_iter().enumerate() {
             assert_eq!(
@@ -201,7 +201,7 @@ fn combine_matches_the_go_table() {
 }
 
 #[test]
-fn outcome_labels_match_go() {
+fn outcome_labels_are_stable() {
     let labels = Outcome::ALL.map(Outcome::as_str);
     assert_eq!(labels, COMBINE_TABLE[0]);
 }
@@ -219,7 +219,7 @@ fn retry_delay_doubles_from_base_and_caps_at_256x() {
 }
 
 #[test]
-fn retry_delay_matches_go_at_the_overflow_edges() {
+fn retry_delay_saturates_at_the_overflow_edges() {
     for (base, attempts, want) in RETRY_DELAYS {
         let retry = Settings {
             retry_base_delay: Duration::from_nanos(base),
@@ -234,7 +234,7 @@ fn retry_delay_matches_go_at_the_overflow_edges() {
 }
 
 #[test]
-fn settings_reject_unsafe_values_in_go_order() {
+fn settings_reject_unsafe_values_in_field_order() {
     let unsafe_settings = Settings {
         workers: 0,
         finalize_capacity: 0,

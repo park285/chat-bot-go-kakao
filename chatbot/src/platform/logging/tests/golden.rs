@@ -246,7 +246,7 @@ fn without_source_bytes(stdout: &str, source_bytes: usize) -> String {
 }
 
 #[test]
-fn tracing_events_render_the_go_lines_byte_for_byte() {
+fn tracing_events_render_the_recorded_lines_byte_for_byte() {
     let rows: Vec<Row> = GOLDEN
         .lines()
         .map(|line| serde_json::from_str(line).expect("golden row"))

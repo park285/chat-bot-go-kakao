@@ -562,7 +562,7 @@ fn secret_files_fail_closed() {
 }
 
 #[test]
-fn errors_render_go_prefixes() {
+fn errors_render_field_prefixes() {
     let invalid = Fixture::new()
         .set("SESSION_TTL", "500ms")
         .load()

@@ -169,7 +169,7 @@ fn injection_order_and_cheap_regions_do_not_hide_decoded_evidence() {
 }
 
 #[test]
-fn exhausted_benign_regions_keep_go_decisions() {
+fn exhausted_benign_regions_keep_their_decisions() {
     let engine = engine();
     let valid = encoded(MEETING_KO);
     let cases = [

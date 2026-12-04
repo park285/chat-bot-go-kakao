@@ -1,7 +1,7 @@
 use super::source_hostname;
 
 #[test]
-fn labels_show_the_typed_host_go_displayed() {
+fn labels_show_the_host_as_typed() {
     for (raw, want) in [
         ("https://www.Example.com/a", "example.com"),
         ("  https://example.com./  ", "example.com"),

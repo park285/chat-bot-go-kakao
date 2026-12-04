@@ -82,7 +82,7 @@ fn authority_needs_a_scheme_and_exactly_two_slashes() {
 }
 
 #[test]
-fn port_text_is_read_like_the_go_parser() {
+fn port_text_parsing_cases_hold() {
     for (raw, has_port, numeric) in [
         ("redis://h", false, true),
         ("redis://h:", false, true),
@@ -136,7 +136,7 @@ fn escapes_need_two_hex_digits() {
 }
 
 #[test]
-fn decoded_host_follows_go_host_unescaping() {
+fn decoded_host_follows_percent_unescaping() {
     for (typed, want) in [
         ("%ED%95%9C%EA%B5%AD.kr", Some("한국.kr")),
         ("fe80::1%25eth0", Some("fe80::1%eth0")),

@@ -10,7 +10,7 @@ fn status(code: u16) -> Error {
 }
 
 #[test]
-fn breaker_verdicts_follow_go_exclusions() {
+fn breaker_verdicts_follow_the_exclusion_list() {
     let cases = [
         (Ok(()), false, Verdict::Success),
         (

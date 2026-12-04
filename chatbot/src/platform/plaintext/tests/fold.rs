@@ -1,7 +1,7 @@
 use crate::platform::plaintext::{fold_eq_ascii, lossy_string, lower};
 
 #[test]
-fn lower_uses_simple_case_mapping_like_go() {
+fn lower_uses_simple_case_mapping() {
     assert_eq!(lower("\u{130}STANBUL \u{212a}"), "istanbul k");
     assert_eq!(lower("ǅ ΣΑΣ"), "ǆ σασ");
 }

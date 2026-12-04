@@ -304,7 +304,7 @@ fn dispatch(case: &Value) -> Option<String> {
 }
 
 #[test]
-fn golden_cases_match_go_outputs() {
+fn golden_cases_match_recorded_outputs() {
     let mut failures = Vec::new();
     let mut cases = 0;
     for (line, record) in GOLDEN.lines().enumerate() {

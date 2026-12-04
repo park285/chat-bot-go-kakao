@@ -12,7 +12,7 @@ fn quoted(text: &str, dialect: Dialect) -> String {
 }
 
 #[test]
-fn slog_escaping_matches_the_go_handler() {
+fn log_record_escaping_keeps_line_separators_escaped() {
     let cases = [
         ("\"\\", r#""\"\\""#),
         ("\t\n\r", r#""\t\n\r""#),
@@ -37,7 +37,7 @@ fn slog_escaping_matches_the_go_handler() {
 }
 
 #[test]
-fn jsontext_escaping_matches_the_go_truncation_summary() {
+fn stdout_escaping_uses_short_control_escapes() {
     let cases = [
         ("\u{8}\u{c}\u{1}", r#""\b\f\u0001""#),
         ("\u{2028}<>&\u{7f}", "\"\u{2028}<>&\u{7f}\""),
@@ -80,7 +80,7 @@ fn timestamps_use_rfc3339_nano_with_trimmed_fraction() {
 }
 
 #[test]
-fn floats_follow_go_encoding_and_non_finite_values_become_error_strings() {
+fn floats_use_json_numbers_and_non_finite_values_become_error_strings() {
     let cases = [
         (0.0, "0"),
         (-0.0, "-0"),
@@ -106,7 +106,7 @@ fn floats_follow_go_encoding_and_non_finite_values_become_error_strings() {
 }
 
 #[test]
-fn source_keeps_the_last_two_path_segments_like_go() {
+fn source_keeps_the_last_two_path_segments() {
     assert_eq!(last_segments("a/b/c/d.go"), "c/d.go");
     assert_eq!(last_segments("c/d.go"), "c/d.go");
     assert_eq!(last_segments("d.go"), "d.go");
@@ -125,7 +125,7 @@ fn source_text_joins_the_segments_and_line() {
 }
 
 #[test]
-fn levels_use_slog_names() {
+fn levels_use_upper_case_names() {
     assert_eq!(level_text(tracing::Level::ERROR), "ERROR");
     assert_eq!(level_text(tracing::Level::WARN), "WARN");
     assert_eq!(level_text(tracing::Level::INFO), "INFO");

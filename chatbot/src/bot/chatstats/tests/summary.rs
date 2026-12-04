@@ -184,7 +184,7 @@ fn summary_input_drops_commands_progress_and_previous_summaries() {
 }
 
 #[test]
-fn prompt_json_matches_the_go_layout() {
+fn prompt_json_uses_the_indented_layout() {
     let entries = [
         SourceMessage::from_recent(&message(1, 100, "hello", 1000), "bob"),
         SourceMessage::from_recent(&message(2, 200, " wor\"ld\\ ", 2000), "alice"),
