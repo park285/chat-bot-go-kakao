@@ -287,6 +287,8 @@ bash scripts/ci/manual-smokes.sh --help
 
 `GET /admin/analytics?window=24h|7d|30d`의 `groups[].provider`는 `chatbot/src/platform/analytics/observation.rs`의 `Provider` 닫힌 집합 `openai`·`deepseek`·`vertex`·`gemini_api`·`anthropic`·`anthropic_compatible`이 정본입니다. webhook 요청 관측의 `chatbot`은 `operation=request`에만 쓰고 `requests`·`requestSeries`로만 집계하므로 `groups`에 나오지 않습니다. 집합 밖 이름이나 `chatbot`이 아닌 `request` 관측은 저장하지 않고 `recordingErrors`로 셉니다. 소비자(Iris Console)는 provider·model·operation의 형식(`[A-Za-z0-9._-]{1,128}`)만 검사합니다. 이름을 추가할 때는 이 집합·adapter·README를 함께 바꾸고, 제거할 때는 `admin_ai_observations` 30일 보존 범위에 그 이름의 행이 0건인지 먼저 확인합니다.
 
+`estimatedCostUsd`는 비용 합계의 정확한 USD 값을 10진 문자열로 씁니다. 지수와 소수점 뒤 끝자리 0이 없고, 0은 `"0"`입니다. 내부 합계는 0.5 nanodollar 단위 정수이므로 소수는 최대 10자리입니다. 비용을 계산하지 못한 집합은 `null`입니다.
+
 ### SQLite 정본과 Valkey 캐시
 
 Valkey가 비워져도 사라져도 되는 상태는 **질문 도움말 카드와 큐 포화 안내의 중복 억제 창**입니다. 캐시 초기화 직후 안내가 한 번 더 나갈 수 있습니다. 운영 앱은 `VALKEY_URL=rediss://100.100.1.8:16380/0`, `VALKEY_USERNAME`, `VALKEY_PASSWORD_FILE`, `VALKEY_TLS_CA_FILE`로 직접 연결합니다. 인증된 평문 TCP와 URL 자격 증명은 거절합니다.

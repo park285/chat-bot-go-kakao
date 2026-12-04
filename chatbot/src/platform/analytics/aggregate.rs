@@ -1,4 +1,4 @@
-mod numeric;
+pub(super) mod numeric;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -67,7 +67,6 @@ impl PriceWindow {
 #[derive(Clone, Copy)]
 struct RowCost {
     halves: Option<u128>,
-    scale: u32,
     complete: bool,
 }
 
@@ -150,25 +149,22 @@ impl Aggregation {
         if let Some(cost) = row.cost {
             return RowCost {
                 halves: Some(u128::from(cost) * 2),
-                scale: 0,
                 complete: row.complete,
             };
         }
         match self.estimate(row) {
-            Some((halves, scale)) if halves <= MAX_COST_HALVES => RowCost {
+            Some(halves) if halves <= MAX_COST_HALVES => RowCost {
                 halves: Some(halves),
-                scale,
                 complete: row.complete || row.search == 0,
             },
             _ => RowCost {
                 halves: None,
-                scale: 0,
                 complete: row.complete,
             },
         }
     }
 
-    fn estimate(&self, row: &Row) -> Option<(u128, u32)> {
+    fn estimate(&self, row: &Row) -> Option<u128> {
         if !matches!(
             row.operation.as_str(),
             "generation" | "grounding" | "context_memory"
@@ -185,10 +181,10 @@ impl Aggregation {
             .iter()
             .find(|window| window.covers(row.started_at))?;
         let price = window.price;
-        let (input_factor, output_factor, scale) = if row.input > price.long_context_above {
-            (4, 3, 1)
+        let (input_factor, output_factor) = if row.input > price.long_context_above {
+            (4, 3)
         } else {
-            (2, 2, 0)
+            (2, 2)
         };
         let uncached = row.input - row.cached_input - row.cache_write;
         let input = product(uncached, price.input)
@@ -196,8 +192,7 @@ impl Aggregation {
             .checked_add(product(row.cache_write, price.cache_write))?
             .checked_mul(input_factor)?;
         let output = product(row.output, price.output).checked_mul(output_factor)?;
-        let halves = u128::try_from(input.checked_add(output)?).ok()?;
-        Some((halves, scale))
+        u128::try_from(input.checked_add(output)?).ok()
     }
 }
 
@@ -254,7 +249,6 @@ struct Accumulator {
     reasoning: i64,
     usage_reported: i64,
     cost_halves: Option<u128>,
-    cost_scale: u32,
     cost_complete: i64,
     search: i64,
     overflow: bool,
@@ -283,7 +277,6 @@ impl Accumulator {
         }
         if let Some(halves) = cost.halves {
             self.cost_halves = Some(self.cost_halves.unwrap_or_default() + halves);
-            self.cost_scale = self.cost_scale.max(cost.scale);
         }
         if cost.complete {
             self.cost_complete += 1;
@@ -307,7 +300,7 @@ impl Accumulator {
         let p95 = percentile(&self.durations).ok_or(AggregateError::Range)?;
         let estimated_cost_usd = self
             .cost_halves
-            .map(|halves| numeric::usd(halves, self.cost_scale).ok_or(AggregateError::Range))
+            .map(|halves| numeric::usd(halves).ok_or(AggregateError::Range))
             .transpose()?;
         Ok(Metrics {
             count: self.count,

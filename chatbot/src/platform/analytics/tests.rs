@@ -1,3 +1,4 @@
+mod cost;
 mod coverage;
 mod fixture;
 mod json;

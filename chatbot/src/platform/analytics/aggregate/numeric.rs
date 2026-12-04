@@ -5,7 +5,8 @@ use super::AggregateError;
 const MIN_SIG_DIGITS: i64 = 16;
 const MAX_DISPLAY_SCALE: i64 = 1000;
 const BASE_DIGITS: u32 = 4;
-const NANO_USD_PER_USD: u128 = 1_000_000_000;
+const COST_UNITS_PER_USD: u128 = 10_000_000_000;
+const COST_FRACTION_DIGITS: usize = 10;
 const AVERAGE_SCALE: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +33,7 @@ impl fmt::Display for Scaled {
 pub fn average(duration_sum: i64, count: i64) -> Result<f64, AggregateError> {
     let numerator = u128::try_from(duration_sum).map_err(|_| AggregateError::Range)?;
     let denominator = u128::try_from(count).map_err(|_| AggregateError::Range)?;
-    let rounded = divide(numerator, 0, 0, denominator)
+    let rounded = divide(numerator, denominator)
         .and_then(|quotient| round(quotient, AVERAGE_SCALE))
         .ok_or(AggregateError::Range)?;
     rounded
@@ -41,35 +42,33 @@ pub fn average(duration_sum: i64, count: i64) -> Result<f64, AggregateError> {
         .map_err(|_| AggregateError::Average)
 }
 
-pub fn usd(cost_halves: u128, display_scale: u32) -> Option<String> {
-    let numerator = cost_halves.checked_mul(5)?;
-    divide(numerator, 1, display_scale, NANO_USD_PER_USD).map(|usd| usd.to_string())
+pub fn usd(cost_halves: u128) -> Option<String> {
+    let units = cost_halves.checked_mul(5)?;
+    let whole = units / COST_UNITS_PER_USD;
+    let fraction = units % COST_UNITS_PER_USD;
+    if fraction == 0 {
+        return Some(whole.to_string());
+    }
+    let digits = format!("{fraction:0>COST_FRACTION_DIGITS$}");
+    Some(format!("{whole}.{}", digits.trim_end_matches('0')))
 }
 
-pub fn divide(
-    numerator: u128,
-    numerator_scale: u32,
-    display_scale: u32,
-    denominator: u128,
-) -> Option<Scaled> {
-    let (numerator_weight, numerator_first) = lead(numerator, numerator_scale)?;
-    let (denominator_weight, denominator_first) = lead(denominator, 0)?;
+fn divide(numerator: u128, denominator: u128) -> Option<Scaled> {
+    let (numerator_weight, numerator_first) = lead(numerator)?;
+    let (denominator_weight, denominator_first) = lead(denominator)?;
     let mut weight = numerator_weight - denominator_weight;
     if numerator_first <= denominator_first {
         weight -= 1;
     }
-    let scale = (MIN_SIG_DIGITS - weight * i64::from(BASE_DIGITS))
-        .max(i64::from(display_scale))
-        .clamp(0, MAX_DISPLAY_SCALE);
+    let scale = (MIN_SIG_DIGITS - weight * i64::from(BASE_DIGITS)).clamp(0, MAX_DISPLAY_SCALE);
     let scale = u32::try_from(scale).ok()?;
-    let divisor = denominator.checked_mul(pow10(numerator_scale)?)?;
     Some(Scaled {
-        unscaled: rounded_quotient(numerator, divisor, scale)?,
+        unscaled: rounded_quotient(numerator, denominator, scale)?,
         scale,
     })
 }
 
-pub fn round(value: Scaled, scale: u32) -> Option<Scaled> {
+fn round(value: Scaled, scale: u32) -> Option<Scaled> {
     let unscaled = match value.scale.checked_sub(scale) {
         Some(excess) => rounded_quotient(value.unscaled, pow10(excess)?, 0)?,
         None => value.unscaled.checked_mul(pow10(scale - value.scale)?)?,
@@ -91,19 +90,13 @@ fn rounded_quotient(dividend: u128, divisor: u128, extra_digits: u32) -> Option<
     Some(quotient)
 }
 
-fn lead(value: u128, scale: u32) -> Option<(i64, u128)> {
+fn lead(value: u128) -> Option<(i64, u128)> {
     let Some(magnitude) = value.checked_ilog10() else {
         return Some((0, 0));
     };
-    let fraction_groups = scale.div_ceil(BASE_DIGITS);
-    let shift = fraction_groups * BASE_DIGITS - scale;
-    let groups = (magnitude + 1 + shift).div_ceil(BASE_DIGITS);
-    let dropped = (groups - 1) * BASE_DIGITS;
-    let first = match dropped.checked_sub(shift) {
-        Some(excess) => value / pow10(excess)?,
-        None => value.checked_mul(pow10(shift - dropped)?)?,
-    };
-    Some((i64::from(groups) - 1 - i64::from(fraction_groups), first))
+    let groups = (magnitude + 1).div_ceil(BASE_DIGITS);
+    let first = value / pow10((groups - 1) * BASE_DIGITS)?;
+    Some((i64::from(groups) - 1, first))
 }
 
 const fn pow10(exponent: u32) -> Option<u128> {

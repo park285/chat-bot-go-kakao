@@ -97,10 +97,7 @@ async fn historical_openai_rows_are_priced_at_read_time() {
         (calls.count, calls.cost_complete, calls.search_requests),
         (9, 2, 3)
     );
-    assert_eq!(
-        calls.estimated_cost_usd.as_deref(),
-        Some("1.1459427000000000")
-    );
+    assert_eq!(calls.estimated_cost_usd.as_deref(), Some("1.1459427"));
     assert_eq!(snapshot.aggregate.series.len(), 1);
     assert_eq!(
         snapshot.aggregate.series[0].metrics.estimated_cost_usd,
