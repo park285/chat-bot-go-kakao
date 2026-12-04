@@ -91,6 +91,9 @@ pub(super) async fn start<D: Dispatcher>(
     match assemble(parts, settings, inbox.clone(), runtime) {
         Ok(app) => Ok(app),
         Err(Abandoned { failure, drains }) => {
+            for drain in &drains {
+                drain.quiesce();
+            }
             let failure = joined(failure, inbox.close(Instant::now() + budget).await);
             let failure = abandon(drains, failure, budget).await;
             let failure = joined(failure, inbox.settled(Instant::now() + budget).await);

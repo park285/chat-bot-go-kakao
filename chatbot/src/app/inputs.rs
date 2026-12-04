@@ -48,6 +48,12 @@ impl Drain {
         (self.close)(deadline).await
     }
 
+    pub(super) fn quiesce(&self) {
+        if let Some(quiesce) = &self.quiesce {
+            quiesce();
+        }
+    }
+
     pub(super) fn into_parts(self) -> (Option<Quiesce>, Step) {
         let Self {
             name,

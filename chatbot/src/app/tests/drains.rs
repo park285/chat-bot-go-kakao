@@ -194,3 +194,46 @@ async fn child_lanes_stop_starting_jobs_before_the_inbox_waits_for_running_paren
     assert_eq!(inbox_row(&reopened).await.0, "completed");
     reopened.close().await.expect("close reopened state");
 }
+
+#[tokio::test]
+async fn failed_start_quiesces_child_lanes_before_closing_the_inbox() {
+    let journal: Journal = Arc::default();
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let identity = cert::localhost(directory.path());
+    let state = TempState::open().await;
+    let dispatched = Arc::new(Dispatched::default());
+    let mut parts = parts(
+        &state.db,
+        &dispatched,
+        &Clients::default(),
+        directory.path(),
+    );
+    parts
+        .registry
+        .register(Registration {
+            worker_id: WORKER_KIND.to_owned(),
+            queue_target: QueueTarget::Memory,
+            per_job_deadline_validated: true,
+            executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
+            queue: Some(Box::new(|| {
+                QueueSnapshot::current(QueueValues::default(), SystemTime::now())
+            })),
+            totals: Totals::Snapshot(Box::new(WorkerTotals::default)),
+        })
+        .expect("claim the inbox worker id first");
+    let hook = Arc::clone(&journal);
+    parts.drains = vec![drain(&journal, "bot", false).quiescing(move || {
+        hook.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push("quiesce");
+    })];
+    App::start(parts, settings(&identity))
+        .await
+        .err()
+        .expect("duplicate inbox worker rejects the start");
+    assert_eq!(
+        *journal.lock().unwrap_or_else(PoisonError::into_inner),
+        ["quiesce", "bot"]
+    );
+    state.close().await;
+}
