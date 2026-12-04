@@ -116,13 +116,13 @@ async fn provider_attempts_reach_the_attempt_metrics() {
         }
     });
     let metrics = Arc::new(Metrics::default());
-    let mut grounded = fixture();
-    grounded
+    let mut environment = fixture();
+    environment
         .set("WEB_SEARCH_MODE", "anthropic_messages")
         .set("WEB_SEARCH_ANTHROPIC_BASE_URL", "https://search.example")
         .set("WEB_SEARCH_ANTHROPIC_API_KEY", "search-fixture-value")
         .set("WEB_SEARCH_ANTHROPIC_MODEL", "claude-sonnet-4-5");
-    let mut config = load(&grounded);
+    let mut config = load(&environment);
     if let SearchMode::AnthropicMessages(search) = &mut config.web_search {
         search.base_url = format!("http://{address}");
     }

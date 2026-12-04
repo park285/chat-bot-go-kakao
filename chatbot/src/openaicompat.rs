@@ -205,17 +205,38 @@ impl Client {
         request: &CompletionRequest,
         deadline: Instant,
     ) -> Result<CompletionResult, Error> {
-        self.complete_spent(label, request, deadline, &Mutex::default())
-            .await
+        self.complete_metered(label, request, deadline).await.0
     }
 
-    async fn complete_spent(
+    async fn complete_metered(
         &self,
         label: Option<&str>,
         request: &CompletionRequest,
         deadline: Instant,
-        spent: &Mutex<Receipt>,
-    ) -> Result<CompletionResult, Error> {
+    ) -> (Result<CompletionResult, Error>, Receipt) {
+        let spent = Mutex::default();
+        let result = match self.completion_call(label, request, deadline) {
+            Ok((exchange, call)) => {
+                let (exchange, slot) = (&exchange, &spent);
+                self.run(call, |probe| async move {
+                    self.completion(exchange, &probe, slot).await
+                })
+                .await
+            }
+            Err(error) => Err(error),
+        };
+        (
+            result,
+            spent.into_inner().unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+
+    fn completion_call<'a>(
+        &'a self,
+        label: Option<&'a str>,
+        request: &'a CompletionRequest,
+        deadline: Instant,
+    ) -> Result<(Exchange<'a>, Call), Error> {
         if !request.videos.is_empty() {
             return Err(Error::Unsupported(Unsupported::VideoInput));
         }
@@ -251,11 +272,7 @@ impl Client {
             operation,
             route,
         };
-        let exchange = &exchange;
-        self.run(call, |probe| async move {
-            self.completion(exchange, &probe, spent).await
-        })
-        .await
+        Ok((exchange, call))
     }
 
     pub async fn generate_image(
@@ -409,14 +426,8 @@ impl Generator for Client {
         operation: Option<&'a str>,
     ) -> Generation<'a> {
         Box::pin(async move {
-            let spent = Mutex::default();
-            let completed = self
-                .complete_spent(operation, request, deadline, &spent)
-                .await;
-            completed.map_err(|error| {
-                let spent: Receipt = spent.into_inner().unwrap_or_else(PoisonError::into_inner);
-                GenerationError::new(spent.completion(), error)
-            })
+            let (result, spent) = self.complete_metered(operation, request, deadline).await;
+            result.map_err(|error| GenerationError::new(spent.completion(), error))
         })
     }
 
