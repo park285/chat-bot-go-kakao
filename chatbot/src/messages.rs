@@ -124,11 +124,7 @@ impl Catalog {
         let Some(template) = self.lookup(key) else {
             return key.to_owned();
         };
-        params
-            .iter()
-            .fold(template.to_owned(), |text, (name, value)| {
-                text.replace(&format!("{{{name}}}"), &value.to_string())
-            })
+        fill(template, params)
     }
 
     pub fn lookup(&self, key: &str) -> Option<&str> {
@@ -186,4 +182,32 @@ fn clean_path(path: &str) -> String {
     } else {
         joined
     }
+}
+
+pub fn fill(template: &str, params: &[Param<'_>]) -> String {
+    let longest = params.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
+    let mut text = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        text.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let value = after
+            .bytes()
+            .take(longest + 1)
+            .position(|byte| byte == b'}')
+            .and_then(|close| {
+                let name = &after[..close];
+                let (_, value) = params.iter().find(|(candidate, _)| *candidate == name)?;
+                Some((close, value))
+            });
+        if let Some((close, value)) = value {
+            text.push_str(&value.to_string());
+            rest = &after[close + 1..];
+        } else {
+            text.push('{');
+            rest = after;
+        }
+    }
+    text.push_str(rest);
+    text
 }

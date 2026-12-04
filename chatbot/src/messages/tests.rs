@@ -1,6 +1,6 @@
 use std::fs;
 
-use super::{Catalog, LoadError};
+use super::{Catalog, LoadError, fill};
 
 const DOCUMENT: &str = r#"w:
   literal: |
@@ -25,12 +25,12 @@ fn catalog(yaml: &str) -> Catalog {
 }
 
 #[test]
-fn get_substitutes_parameters_in_order() {
+fn get_substitutes_each_parameter() {
     let catalog = catalog("bot:\n  usage: \"Use {command} here {n} {command}\"\n");
     let got = catalog.get("bot.usage", &[("command", &"!ask"), ("n", &3)]);
     assert_eq!(got, "Use !ask here 3 !ask");
     let chained = catalog.get("bot.usage", &[("command", &"{n}"), ("n", &-1)]);
-    assert_eq!(chained, "Use -1 here -1 -1");
+    assert_eq!(chained, "Use {n} here -1 {n}");
     assert_eq!(
         catalog.get("bot.missing", &[("command", &"x")]),
         "bot.missing"
@@ -232,4 +232,19 @@ fn root_must_be_a_mapping() {
     for yaml in ["", "~", "# comment\n"] {
         assert_eq!(catalog(yaml), Catalog::default(), "{yaml:?}");
     }
+}
+
+#[test]
+fn substituted_values_stay_literal() {
+    let catalog = catalog("greet: \"{Name} asked {Topic} {{Name}} {Missing}\"\n");
+    let text = catalog.get("greet", &[("Name", &"{Topic}"), ("Topic", &"{Name}")]);
+    assert_eq!(text, "{Topic} asked {Name} {{Topic}} {Missing}");
+}
+
+#[test]
+fn unmatched_braces_are_scanned_once() {
+    let template = "{".repeat(200_000);
+    let started = std::time::Instant::now();
+    assert_eq!(fill(&template, &[("Name", &"x")]), template);
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
 }
