@@ -1,73 +1,45 @@
 # syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-# 이미지는 host bin/*가 아니라 Docker build context의 Go source에서 직접 바이너리를 만든다.
-# timetzdata가 임베드돼 있어 distroless(zoneinfo 없음)에서도 time.LoadLocation("Asia/Seoul")가 동작한다.
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS build-base
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS toolchain
 
+ARG TARGETARCH
+ARG BUILDARCH
+ARG CARGO_AUDITABLE_VERSION=0.7.8
 WORKDIR /src
-ENV CGO_ENABLED=0 \
-    GOFLAGS=-mod=readonly \
-    GOTOOLCHAIN=local
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
-ARG GOAMD64=v1
+COPY --link rust-toolchain.toml ./
+COPY --link deploy/docker/cross-toolchain.sh /usr/local/bin/cross-toolchain
+RUN cross-toolchain "$TARGETARCH" "$BUILDARCH" /usr/local/share/chatbotgo/target.env
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    cargo install --locked --version "$CARGO_AUDITABLE_VERSION" cargo-auditable
 
-COPY --link go.mod go.sum ./
-RUN printf 'app:x:1000:1000:app:/tmp:/sbin/nologin\n' > /tmp/passwd && \
-    printf 'app:x:1000:\n' > /tmp/group
+FROM toolchain AS build
 
-FROM build-base AS production-build
-
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
-
-COPY --link cmd ./cmd
+COPY --link Cargo.toml Cargo.lock ./
+COPY --link chatbot ./chatbot
+COPY --link tools/chatbot-tools ./tools/chatbot-tools
 COPY --link internal ./internal
-# 패키지 단위 이미지 취약점 검증에 필요한 Go 심볼은 보존하고 DWARF만 제거합니다.
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -pgo=off -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/bot ./cmd/bot && \
-    go version -m /out/bot > /out/build-modules.txt && \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -pgo=off -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
+COPY --link configs ./configs
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    . /usr/local/share/chatbotgo/target.env && \
+    cargo auditable build --locked --release -p chat-bot --bin chat-bot --bin healthcheck && \
+    install -d /out && \
+    sha256sum Cargo.lock | cut -d ' ' -f 1 > /out/cargo-lock.sha256 && \
+    for binary in chat-bot healthcheck; do \
+      "$OBJCOPY" --add-section .chatbotgo.cargo-lock=/out/cargo-lock.sha256 \
+        --set-section-flags .chatbotgo.cargo-lock=noload,readonly \
+        "target/$CARGO_BUILD_TARGET/release/$binary" "/out/$binary"; \
+    done
 
-FROM build-base AS workspace-build
-
-COPY --from=shared_go_workspace go.mod go.sum /workspace/shared-go/
-COPY --from=shared_go_workspace core/go.mod core/go.sum /workspace/shared-go/core/
-COPY --from=shared_go_workspace transport/go.mod transport/go.sum /workspace/shared-go/transport/
-COPY --from=shared_go_workspace openai/go.mod openai/go.sum /workspace/shared-go/openai/
-COPY --from=iris_client_go_workspace go.mod go.sum /workspace/iris-client-go/
-RUN go mod edit \
-    -replace=github.com/park285/shared-go/v2=/workspace/shared-go \
-    -replace=github.com/park285/shared-go/core=/workspace/shared-go/core \
-    -replace=github.com/park285/shared-go/transport=/workspace/shared-go/transport \
-    -replace=github.com/park285/shared-go/openai=/workspace/shared-go/openai \
-    -replace=github.com/park285/iris-client-go/v6=/workspace/iris-client-go
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
-
-COPY --from=shared_go_workspace pkg /workspace/shared-go/pkg
-COPY --from=shared_go_workspace core /workspace/shared-go/core
-COPY --from=shared_go_workspace transport /workspace/shared-go/transport
-COPY --from=shared_go_workspace openai /workspace/shared-go/openai
-COPY --from=iris_client_go_workspace iris /workspace/iris-client-go/iris
-COPY --from=iris_client_go_workspace internal /workspace/iris-client-go/internal
-COPY --from=iris_client_go_workspace webhook /workspace/iris-client-go/webhook
-COPY --from=iris_client_go_workspace webhooksign /workspace/iris-client-go/webhooksign
-COPY --link cmd ./cmd
-COPY --link internal ./internal
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -pgo=off -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/bot ./cmd/bot && \
-    go version -m /out/bot > /out/build-modules.txt && \
-    GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOAMD64="$GOAMD64" go build -pgo=off -tags timetzdata -trimpath -buildvcs=false -ldflags="-w -buildid=" -o /out/healthcheck ./cmd/healthcheck
-
-FROM build-base AS config-assets
+FROM --platform=$BUILDPLATFORM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS config-assets
 
 COPY --link configs/ /out/configs/
 RUN find /out/configs -type d -exec chmod 0755 {} + && \
-    find /out/configs -type f -exec chmod 0644 {} +
+    find /out/configs -type f -exec chmod 0644 {} + && \
+    printf 'app:x:1000:1000:app:/tmp:/sbin/nologin\n' > /out/passwd && \
+    printf 'app:x:1000:\n' > /out/group
 
-FROM gcr.io/distroless/static-debian13@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a AS runtime-base
+FROM gcr.io/distroless/cc-debian13@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44 AS bot
 
 ARG VERSION=dev
 ARG REVISION=unknown
@@ -81,25 +53,12 @@ LABEL org.opencontainers.image.title="chat-bot-go-kakao" \
 ENV TZ=Asia/Seoul
 WORKDIR /app
 
+COPY --from=config-assets --link /out/passwd /etc/passwd
+COPY --from=config-assets --link /out/group /etc/group
 COPY --from=config-assets --chown=1000:1000 --link /out/configs/ /app/configs/
+COPY --from=build --chown=1000:1000 --link /out/chat-bot /app/chat-bot
+COPY --from=build --chown=1000:1000 --link /out/healthcheck /app/healthcheck
 
 EXPOSE 31001/tcp 31001/udp 31091/tcp 31061/tcp
 USER 1000:1000
-
-FROM runtime-base AS bot
-
-COPY --from=production-build --link /tmp/passwd /etc/passwd
-COPY --from=production-build --link /tmp/group /etc/group
-COPY --from=production-build --chown=1000:1000 --link /out/bot /app/chat-bot
-COPY --from=production-build --chown=1000:1000 --link /out/healthcheck /app/healthcheck
-COPY --from=production-build --chown=1000:1000 --link /out/build-modules.txt /app/build-modules.txt
-ENTRYPOINT ["/app/chat-bot"]
-
-FROM runtime-base AS bot-workspace
-
-COPY --from=workspace-build --link /tmp/passwd /etc/passwd
-COPY --from=workspace-build --link /tmp/group /etc/group
-COPY --from=workspace-build --chown=1000:1000 --link /out/bot /app/chat-bot
-COPY --from=workspace-build --chown=1000:1000 --link /out/healthcheck /app/healthcheck
-COPY --from=workspace-build --chown=1000:1000 --link /out/build-modules.txt /app/build-modules.txt
 ENTRYPOINT ["/app/chat-bot"]

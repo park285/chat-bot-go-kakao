@@ -2,7 +2,8 @@
 
 ## Image
 
-- `docker/Dockerfile`: 운영 target `bot`은 게시 모듈만 사용합니다. helper는 `podman build --platform <target host platform> --target bot`으로 빌드하고 실제 `/app/chat-bot`에서 `go version -m`을 읽어 후보 release의 `go.mod`·`go.sum`과 대조합니다. 개발용 `bot-workspace`는 `--build-context shared_go_workspace=../shared-go --build-context iris_client_go_workspace=../iris-client-go`로 빌드합니다. 개발 산출물은 운영 pin/checksum 검증을 대신하지 않습니다.
+- `docker/Dockerfile`: 운영 target `bot`은 Docker build context의 Rust workspace를 `cargo auditable build --locked --release`로 빌드해 `/app/chat-bot`과 `/app/healthcheck`를 담습니다. 공용 crate는 `Cargo.lock`이 고정한 git revision으로만 받습니다. 빌드는 `$BUILDPLATFORM`에서 `linux/arm64`·`linux/amd64`로 교차 컴파일하며, C 부분(bundled SQLite, ring)용 교차 gcc는 base image가 기록한 Debian snapshot에서 설치합니다(`docker/cross-toolchain.sh`). base image는 모두 digest로 고정하고, `rust-toolchain.toml`의 채널이 빌드 image의 rustc와 다르면 빌드가 실패합니다. 실행 image는 `gcr.io/distroless/cc-debian13`(glibc, libgcc)이며 uid/gid 1000으로 돌고, `TZ=Asia/Seoul`은 봇이 고정 오프셋으로 해석하므로 tzdata를 요구하지 않습니다.
+- 각 바이너리에는 cargo-auditable 의존성 목록(`.dep-v0`)과 빌드에 쓴 `Cargo.lock`의 SHA-256(`.chatbotgo.cargo-lock`)이 들어 있습니다. helper는 후보 이미지를 바인딩한 직후, 호스트를 바꾸기 전에 멈춘 probe 컨테이너에서 두 바이너리를 꺼내 `scripts/lib/chatbotgo-binary-provenance.py`로 checkout의 `Cargo.lock`과 대조합니다. 목록에 `Cargo.lock`에 없는 이름·버전·출처 종류가 있거나 digest가 다르면 거절합니다. 빌드 context는 `docker/Dockerfile.dockerignore`가 정합니다.
 
 ## Quadlet
 
@@ -30,11 +31,11 @@ bot은 SQLite 상태 DB(`/var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`, �
 
 The production metrics listener binds inside the container and requires a bearer token of at least 32 bytes. By default, the redeploy helper renders `CHATBOTGO_METRICS_AUTH_TOKEN_FILE=/run/chatbotgo/certs/metrics-auth-token` into the bot env; health and readiness endpoints remain on their existing listeners and do not use this token.
 
-`cmd/bot` requires `/run/chatbotgo/worker-profile/stack-worker-profile.json`. The runtime drop-in binds only the dedicated host directory `/etc/stack-secrets/chatbotgo/worker-profile`, read-only; podman refuses to create the container when the source is missing. Atomic replacement of the file is visible through this directory mount; the running process still loads it only at startup. The redeploy script validates the exact candidate image/profile before stopping the bot. Credentials retain their separate certs/secrets/vertex mounts; the bot never receives the migrator directory or the whole secret root.
+The bot requires `/run/chatbotgo/worker-profile/stack-worker-profile.json`. The runtime drop-in binds only the dedicated host directory `/etc/stack-secrets/chatbotgo/worker-profile`, read-only; podman refuses to create the container when the source is missing. Atomic replacement of the file is visible through this directory mount; the running process still loads it only at startup. The redeploy script validates the exact candidate image/profile before stopping the bot. Credentials retain their separate certs/secrets/vertex mounts; the bot never receives the migrator directory or the whole secret root.
 
 AI 설정은 [직접 API 일괄 전환](../README.md#직접-api-설정-일괄-전환) 계약을 따릅니다. `CLIPROXY_*`와 `CHAT_PROVIDER=cliproxy`를 새 바이너리와 함께 사용할 수 없으며 자동 변환·호환 경로는 없습니다. OpenAI 답변 또는 활성 draw에는 `OPENAI_API_KEY[_FILE]`, DeepSeek 답변에는 별도의 `DEEPSEEK_API_KEY[_FILE]`가 필요합니다. native-only·draw 비활성은 이 두 키를 요구하지 않습니다.
 
-재배포 preflight는 검증된 immutable 후보 이미지의 `/app/chat-bot --check-ai-providers`를 기존 bot 중지·인프라 변경 전에 실행합니다. bot unit과 같은 순서의 env(`bot.env` → 이번 배포의 후보 `bot-interpolated.env.candidate` → 고정 `Environment=` 순으로 우선. bot의 `bot-interpolated.env`는 writer 정지 뒤 교체)와 컨테이너의 secret mount를 `config.LoadBot`으로 읽으며, canonical worker profile의 draw 활성 상태에 따라 필요한 공급자의 공식 HTTPS models endpoint만 인증 검사합니다. 호스트에서 Go 소스를 컴파일하거나 모듈을 내려받지 않으므로 `--no-build`는 이미지 내부 바이너리로 검증합니다. 기존 이미지 provenance 검사의 `go version -m`용 Go 도구는 계속 필요합니다.
+재배포 preflight는 검증된 immutable 후보 이미지의 `/app/chat-bot --check-ai-providers`를 기존 bot 중지·인프라 변경 전에 실행합니다. bot unit과 같은 순서의 env(`bot.env` → 이번 배포의 후보 `bot-interpolated.env.candidate` → 고정 `Environment=` 순으로 우선. bot의 `bot-interpolated.env`는 writer 정지 뒤 교체)와 컨테이너의 secret mount를 봇 설정 로더로 읽으며, canonical worker profile의 draw 활성 상태에 따라 필요한 공급자의 공식 HTTPS models endpoint만 인증 검사합니다. 호스트에서 소스를 컴파일하거나 crate를 내려받지 않으므로 `--no-build`는 이미지 내부 바이너리로 검증합니다. 바이너리 provenance 검사에는 호스트의 `python3`(3.11 이상, 표준 라이브러리만 사용)가 필요합니다.
 
 공급자별 요청 제한은 전체 5초, 연결·TLS handshake 각각 2초이며 재시도나 redirect는 허용하지 않습니다. 인증 실패 시 응답 본문·키를 출력하지 않고 배포를 중단합니다. 이 검사는 생성·편집 모델의 가용성과 비용을 검증하지 않습니다. 운영 키·모델·환경변수 전환과 배포는 별도 승인 대상입니다.
 

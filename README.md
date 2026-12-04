@@ -134,10 +134,10 @@ cp .env.example .env
 # 운영 static-secret mirror는 로컬 dependency provider가 아님
 
 # 빈 SQLite 상태 DB를 한 번 초기화
-CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot --fresh-install
+CHATBOTGO_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot -- --fresh-install
 
 # 챗봇 서버 실행
-CHATBOTGO_LOAD_DOTENV=true go run ./cmd/bot
+CHATBOTGO_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot
 ```
 
 ### 2. 운영 Quadlet 배포 구성
@@ -251,26 +251,20 @@ mute 중 해당 명령은 다운로드·모델 호출·안내 전송·outbox 변
 
 ## 개발 및 테스트 (Development & Tests)
 
-저장소 루트에서 Bash로 다음 명령을 실행하면 Go lint만 검사합니다.
+저장소 루트에서 Bash로 다음 명령을 실행하면 Rust 게이트(`cargo fmt --check`, 스택 clippy 게이트, 일회용 Valkey를 쓰는 `cargo test --workspace --locked`)를 실행합니다.
 
 ```bash
-bash scripts/ci/pre-push-gate.sh --lint
+bash scripts/ci/rust-gate.sh
 ```
 
-`scripts/build-go-binaries.sh`와 이를 호출하는 전체 pre-push 게이트가 매트릭스를 강제합니다. 매트릭스는 루트 `.golangci.yml`을 사용하며 이 저장소에서는 `GOWORK=off`와 `-mod=readonly`를 설정합니다.
-
-전체 pre-push는 린트와 두 바이너리(`cmd/bot`, `cmd/healthcheck`) 빌드를 먼저 완료한 뒤 일회용 Valkey를 준비하고, 세션을 포함한 race 대상 패키지를 한 번 실행합니다. `scripts/build-go-binaries.sh`를 단독 실행하면 세션 race 검사도 유지하며, pre-push에서 사용하는 `--build-only`는 이후 통합 테스트와 겹치는 세션 검사만 생략합니다. 수동 실행하는 secret-free `fast-gate`는 기존 shell 구문·gofmt 검사와 세션 race 검사를 10분 제한 안에서 실행합니다. 전체 제품 검사와 보안 검사의 정본은 계속 로컬 pre-push입니다.
-
-golangci-lint와 govulncheck의 버전은 `scripts/ci/pre-push-gate.sh`에 고정합니다. 수동 보안 워크플로도 이 게이트의 `--govulncheck`를 실행합니다. 스택 공용 `scripts/ci/resolve-go-tool.py`가 저장소의 Go 도구 체인으로 호스트의 기본 CPU 수준과 `CGO_ENABLED=0`을 적용해 도구를 빌드합니다. 실행 전에 사용자별 캐시의 소유권과 권한, 바이너리의 SHA-256과 Go 빌드 정보를 검증합니다. 고정 모듈과 의존성이 Go 모듈 캐시에 있고 해당 도구 체인을 사용할 수 있으면 `GOPROXY=off`로 두 도구를 오프라인에서 빌드할 수 있습니다.
-
-스택 작업 트리의 Git pre-commit 훅은 Go 파일에 대해 gofmt를 검사합니다. 기본 설정에서는 `scripts/pre-commit-go-checks.sh`를 수동으로 실행합니다. 저장소 로컬 훅에서 이 스크립트를 호출하도록 설정하면 커밋할 때도 실행됩니다. 기본 `patch` 모드는 Go 소스, `go.mod`, `go.sum`, `.golangci.yml` 중 하나가 스테이징되면 스테이징된 트리를 독립된 임시 Git 저장소에 복원해 privacylog 테스트와 전체 매트릭스를 실행합니다. `CHATBOTGO_HOOK_LINT_MODE=full`은 현재 작업 트리를 검사합니다.
+전체 pre-push(`scripts/ci/pre-push-gate.sh`)는 주석 금지 검사(`verify-tools.sh scan`), 형식 검증(`verify-tools.sh formal`), `chatbot-tools check-sql`, Rust 게이트, `cargo audit`·`cargo deny` 순서로 실행합니다. Rust 게이트는 자체 일회용 Valkey를 띄우므로 pre-push는 상속된 `TEST_VALKEY_ADDR`를 거절합니다. 수동 실행하는 secret-free `fast-gate`는 shell 구문, `cargo fmt --check`, 세션 테스트를 30분 제한 안에서 실행하고, 수동 보안 워크플로는 `pre-push-gate.sh --audit`를 실행합니다. 전체 제품 검사와 보안 검사의 정본은 계속 로컬 pre-push입니다.
 
 ```bash
-# 소스 코드 빌드 (정적 분석, 린트 및 컴파일 수행)
-./scripts/build-go-binaries.sh
+# 운영 이미지가 담는 두 바이너리 빌드
+cargo build --locked --release -p chat-bot --bin chat-bot --bin healthcheck
 
-# 전체 단위 테스트 실행
-go test ./...
+# 전체 테스트
+cargo test --workspace --locked
 
 # 격리형 수동 E2E 실행 계약
 bash scripts/ci/manual-smokes.sh --help

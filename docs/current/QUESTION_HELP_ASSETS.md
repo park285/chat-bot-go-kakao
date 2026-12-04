@@ -15,6 +15,6 @@
 2. 동일한 의미를 반영한 PNG를 디자인 도구에서 다시 렌더한다. 기존 3장 순서와 시각 체계를 바꾸는 경우 별도 제품 검토가 필요하다.
 3. 각 PNG를 직접 열어 잘림, 대비, 글자 오류와 catalog 의미의 일치를 검토한다.
 4. `sha256sum internal/bot/questionhelp/assets/*.png`로 승인 후보 hash를 계산하고 catalog의 `sha256`을 갱신한다.
-5. `go test ./internal/bot -run 'TestQuestionHelp' -count=1`을 실행한다.
+5. `cargo test --locked -p chat-bot --lib bot::questionhelp`를 실행한다.
 
 이미지를 읽기 어려운 사용자는 `!도움 질문 텍스트`로 동일한 전체 의미를 텍스트로 받을 수 있다. 일반 `!도움` 응답에도 이 명령을 안내한다. 이미지 전송 기능이 없거나 typed-nil인 경우에도 같은 텍스트 경로를 사용한다.

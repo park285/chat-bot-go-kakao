@@ -278,7 +278,7 @@ fn install_program(root: &Path, secrets: &Path) -> PathBuf {
         ("journalctl", fakes::JOURNALCTL),
         ("quadlet", fakes::QUADLET),
         ("id", fakes::ID),
-        ("go", fakes::COMPILER),
+        ("python3", fakes::PROVENANCE),
     ] {
         write_file(&fake.join(name), content, 0o700);
     }

@@ -20,4 +20,4 @@ scripts/verify/chatbotgo-runtime.sh message '!주식' '!주식 <종목명 또는
 
 ## 함정
 
-Toss 인증·종목 목록·시세·일봉 페이지 대역이 없어 실제 카드 경로는 미실행이다. 실 키, 외부 허용 IP, 실제 시세로 바꾸지 않는다. 개발용 `cmd/tossinvest-openapi-check -spec`은 명세 정합성 검사이지 시세 조회가 아니다.
+Toss 인증·종목 목록·시세·일봉 페이지 대역이 없어 실제 카드 경로는 미실행이다. 실 키, 외부 허용 IP, 실제 시세로 바꾸지 않는다. 개발용 `cargo run -p chat-bot --bin tossinvest-openapi-check -- -spec <file>`은 명세 정합성 검사이지 시세 조회가 아니다.

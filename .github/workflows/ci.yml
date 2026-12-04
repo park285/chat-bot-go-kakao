@@ -13,7 +13,7 @@ concurrency:
 jobs:
   fast-gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -24,30 +24,13 @@ jobs:
           persist-credentials: false
 
       - name: Shell syntax
-        run: find scripts -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
+        run: find scripts deploy -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
 
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
-        with:
-          go-version-file: go.mod
-          cache: false
+      - name: Rust toolchain
+        run: rustup toolchain install
 
-      - name: gofmt
-        run: |
-          unformatted="$(find . -path './.git' -prune -o -name '*.go' -print0 | xargs -0 -r gofmt -l)"
-          if [[ -n "${unformatted}" ]]; then
-            echo "::error::gofmt required for the following files:"
-            echo "${unformatted}"
-            exit 1
-          fi
+      - name: rustfmt
+        run: cargo fmt --all -- --check
 
-      - name: Session race tests
-        env:
-          GOWORK: "off"
-          GOFLAGS: -mod=readonly
-        run: |
-          go test -race -count=1 -json ./internal/session/... | tee "${RUNNER_TEMP}/session-tests.jsonl"
-          if ! jq -se 'all(.[]; .Action != "skip" or .Test == null)' "${RUNNER_TEMP}/session-tests.jsonl" >/dev/null; then
-            echo '::error::session race tests must execute without skips'
-            exit 1
-          fi
+      - name: Session tests
+        run: cargo test --locked -p chat-bot --lib 'session::'

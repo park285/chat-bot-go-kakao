@@ -143,47 +143,30 @@ write_chatbotgo_state() {
   write_chatbotgo_state_file "${CHATBOTGO_STATE_LINES[@]}"
 }
 
-verify_container_binary_build_metadata() {
-  local name="$1"
-  local container_id="$2"
-  local container_path="$3"
-  local want_path="$4"
-  local metadata tmp_copy
+verify_candidate_binary_provenance() {
+  local probe dir binary status=0
 
-  tmp_copy="$(mktemp)"
-  # shellcheck disable=SC2064
-  trap "rm -f '$tmp_copy'" RETURN
-
-  if ! podman cp "$container_id:$container_path" "$tmp_copy" >/dev/null 2>&1; then
-    echo "[chatbotgo-redeploy] ${name} could not copy ${container_path} from container for build metadata check" >&2
+  dir="$(mktemp -d)"
+  if ! probe="$(podman create --pull=never "$CHATBOTGO_CANDIDATE_IMAGE_ID")"; then
+    rm -rf -- "$dir"
+    echo "[chatbotgo-redeploy] could not create a stopped probe container from the candidate image" >&2
     return 1
   fi
-
-  if ! metadata="$(GOWORK=off GOTOOLCHAIN=local go version -m "$tmp_copy" 2>&1)"; then
-    echo "[chatbotgo-redeploy] ${name} binary metadata could not be read" >&2
-    return 1
+  for binary in chat-bot healthcheck; do
+    if ! podman cp "$probe:/app/$binary" "$dir/$binary" >/dev/null ||
+      ! python3 -I "$ROOT_DIR/scripts/lib/chatbotgo-binary-provenance.py" "$dir/$binary" "$ROOT_DIR/Cargo.lock"; then
+      echo "[chatbotgo-redeploy] candidate /app/${binary} does not match the reviewed Cargo.lock" >&2
+      status=1
+      break
+    fi
+  done
+  if ! podman rm -f "$probe" >/dev/null; then
+    echo "[chatbotgo-redeploy] could not remove probe container ${probe}" >&2
+    status=1
   fi
-
-  if ! verify_go_build_metadata_entries "$name" "$metadata" "$want_path"; then
-    return 1
-  fi
-
-  if ! verify_production_module_metadata "$name" "$metadata"; then
-    return 1
-  fi
-
-  echo "[chatbotgo-redeploy] ${name} binary build metadata verified"
-}
-
-build_host_binaries_in_temp_dir() {
-  local build_output_dir
-
-  build_output_dir="$(mktemp -d)"
-  if ! BUILD_OUTPUT_DIR="$build_output_dir" scripts/build-go-binaries.sh; then
-    rm -rf "$build_output_dir"
-    return 1
-  fi
-  rm -rf "$build_output_dir"
+  rm -rf -- "$dir"
+  (( status == 0 )) || return 1
+  echo "[chatbotgo-redeploy] candidate binary provenance verified against Cargo.lock"
 }
 
 container_image_label() {
@@ -234,7 +217,6 @@ run_chatbotgo_candidate_preflights() {
 }
 
 verify_chatbotgo_candidate_container() {
-  verify_container_binary_build_metadata "bot" chatbotgo-bot "/app/chat-bot" "github.com/kapu/chat-bot-go-kakao/cmd/bot"
   verify_running_chatbotgo_candidate_image chatbotgo-bot
   verify_container_image_provenance chatbotgo-bot
 }
@@ -277,7 +259,7 @@ require_root
 . "$ROOT_DIR/scripts/lib/chatbotgo-quadlet.sh"
 CHATBOTGO_ACTIVATION_PENDING_FILE="${CHATBOTGO_STATE_DIR}/.activation.pending"
 . "$ROOT_DIR/scripts/lib/chatbotgo-state-origin.sh"
-for command_name in podman systemctl journalctl go sha256sum flock; do
+for command_name in podman systemctl journalctl python3 sha256sum flock; do
   require_command "$command_name"
 done
 
@@ -303,14 +285,13 @@ CHATBOTGO_TARGET_PLATFORM="$(chatbotgo_host_platform)"
 
 log_step "redeploying chatbotgo (target platform ${CHATBOTGO_TARGET_PLATFORM}, runtime uid/gid ${CHATBOTGO_UID}:${CHATBOTGO_GID})"
 if (( BUILD_IMAGE == 1 )); then
-  log_step "build provenance: version=${VERSION}, revision=${REVISION}; dependency versions and sums come from reviewed go.mod/go.sum"
-  log_step "building go binaries on host"
-  build_host_binaries_in_temp_dir
+  log_step "build provenance: version=${VERSION}, revision=${REVISION}; dependency versions come from the reviewed Cargo.lock"
   log_step "building chatbotgo image"
   build_chatbotgo_candidate_image
 fi
 
 resolve_and_bind_chatbotgo_candidate_image
+verify_candidate_binary_provenance
 render_chatbotgo_bot_interpolated_env
 
 initial_install_matches_candidate() {
