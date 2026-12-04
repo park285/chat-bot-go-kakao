@@ -107,7 +107,11 @@ case "$1" in
       writer-returned) : >"$mounted/chatbotgo-state.db"; touch "$s/bot-active" ;;
       *) exit 95 ;;
     esac ;;
+  create)
+    [[ $# == 3 && $2 == --pull=never && $3 == "sha256:$FAKE_BOT_ID" ]] || exit 95
+    printf 'probe\n' ;;
   cp) [[ "$3" == *:* ]] || printf 'fixture binary\n' >"$3" ;;
+  rm) [[ $# == 3 && $2 == -f && $3 == probe ]] || exit 95 ;;
   *) exit 95 ;;
 esac
 "#;
@@ -133,9 +137,14 @@ if [ "$#" -eq 1 ] && [ "$1" = -u ]; then echo 0; exit 0; fi
 exec /usr/bin/id "$@"
 "#;
 
-pub const COMPILER: &str = r"#!/bin/sh
-printf 'fixture: go1.27.4\n'
-";
+pub const PROVENANCE: &str = r#"#!/usr/bin/env bash
+[[ $# == 4 && $1 == -I && $2 == */scripts/lib/chatbotgo-binary-provenance.py && $4 == */Cargo.lock ]] || exit 96
+printf 'provenance %s\n' "${3##*/}" >>"$FAKE_STATE/events"
+if [[ ${3##*/} == "${FAKE_PROVENANCE_REJECT:-}" ]]; then
+  echo "chatbotgo-binary-provenance: fixture rejected ${3##*/}" >&2
+  exit 1
+fi
+"#;
 
 pub const BUILD_METADATA_STUB: &str = r#"#!/usr/bin/env bash
 configure_chatbotgo_build_metadata() {
@@ -145,6 +154,4 @@ configure_chatbotgo_build_metadata() {
   export VERSION REVISION CREATED
 }
 require_matching_revision() { [[ "$2" == "$3" ]]; }
-verify_go_build_metadata_entries() { :; }
-verify_production_module_metadata() { :; }
 "#;

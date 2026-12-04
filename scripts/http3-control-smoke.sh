@@ -36,5 +36,5 @@ if [ ! -r "$IRIS_H3_CA_FILE" ]; then
   exit 2
 fi
 
-PATH=/usr/local/go/bin:$PATH GOWORK=off \
-  go run ./scripts/http3-control-smoke.go
+cd "$(dirname "$0")/.."
+exec cargo run -q -p chatbot-tools --locked -- http3-control-smoke

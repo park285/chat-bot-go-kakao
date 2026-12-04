@@ -124,20 +124,3 @@ fn rejects_version_and_created_overrides() {
         );
     }
 }
-
-#[test]
-fn ignores_sibling_workspaces() {
-    let repo = checkout("chatbotgo");
-    let shared = checkout("shared-go");
-    let client = checkout("iris-client-go");
-    write_file(&shared.path.join("dirty.txt"), "dirty\n", 0o600);
-    let outcome = configure(
-        CONFIGURE,
-        &repo.path,
-        &[
-            ("SHARED_GO_WORKSPACE_PATH", &shared.path),
-            ("IRIS_CLIENT_GO_WORKSPACE_PATH", &client.path),
-        ],
-    );
-    assert!(outcome.ok(), "{}", outcome.output);
-}

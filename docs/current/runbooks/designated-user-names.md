@@ -63,7 +63,7 @@ Verify with counts rather than values:
 - service health: `GET /health` and `GET /ready` return ok/ready
 - container status: `bot-chatbotgo` is healthy
 
-For env-only redeploys, `scripts/chatbotgo-redeploy.sh --no-build` verifies the container binary via Go build metadata (`go version -m` module path), not a host/container hash comparison; a metadata failure is a separate binary-sync signal, not proof that the env failed to apply. Env success requires container recreation plus the redacted env counts and health checks above.
+For env-only redeploys, `scripts/chatbotgo-redeploy.sh --no-build` first checks the candidate image's binaries against the checkout's `Cargo.lock` (embedded dependency list and lock digest) and refuses before any host change when they differ; that is a separate binary-sync signal, not proof that the env failed to apply. Env success requires container recreation plus the redacted env counts and health checks above.
 
 ## Operational Routing
 

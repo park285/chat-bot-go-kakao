@@ -145,4 +145,4 @@ metadata만 있고 bytes가 없는 state는 폐기합니다. room root의 오래
 - independent cleanup context와 terminal/retry 분기, exactly-once cleanup
 - keyword-only fresh generation과 image-bytes evidence
 - no-image·거절 breaker exclusion과 malformed envelope failure
-- `go test ./...`, 관련 상태 DB 테스트, `go test -race` 및 repository CI
+- `cargo test --workspace --locked`, 관련 상태 DB 테스트 및 repository CI

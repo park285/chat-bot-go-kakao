@@ -71,6 +71,48 @@ fn stops_writer_before_image_switch() {
 }
 
 #[test]
+fn verifies_candidate_binaries_before_install() {
+    let flow = Flow::new();
+    let events = flow.must_deploy(&[&image(OLD_IMAGE)]);
+    assert_order(
+        &events,
+        &[
+            format!("podman create --pull=never {}", sha(OLD_IMAGE)),
+            "provenance chat-bot".to_owned(),
+            "provenance healthcheck".to_owned(),
+            "podman rm -f probe".to_owned(),
+            "quadlet -dryrun".to_owned(),
+        ],
+    );
+}
+
+#[test]
+fn rejects_foreign_candidate_binary_before_side_effects() {
+    for binary in ["chat-bot", "healthcheck"] {
+        let flow = Flow::new();
+        flow.must_deploy(&[&image(OLD_IMAGE)]);
+        let state_before = flow.state();
+        let reject = format!("FAKE_PROVENANCE_REJECT={binary}");
+        let outcome = flow.deploy(&[&image(NEW_IMAGE), &reject]);
+        let events = flow.events();
+        assert!(
+            !outcome.ok()
+                && outcome.contains(&format!(
+                    "candidate /app/{binary} does not match the reviewed Cargo.lock"
+                ))
+                && flow.exists("bot-active")
+                && count(&events, "systemctl") == 0
+                && count(&events, "quadlet") == 0
+                && count(&events, "podman rm -f probe") == 1,
+            "{}\n{}",
+            outcome.output,
+            events.join("\n")
+        );
+        assert_eq!(flow.state(), state_before);
+    }
+}
+
+#[test]
 fn owns_checked_out_log_directory() {
     let flow = Flow::new();
     flow.must_deploy(&[&image(NEW_IMAGE)]);

@@ -13,6 +13,8 @@ mod initial_recovery;
 #[cfg(test)]
 mod install_failure;
 #[cfg(test)]
+mod provenance;
+#[cfg(test)]
 mod quadlet;
 #[cfg(test)]
 mod redeploy;
