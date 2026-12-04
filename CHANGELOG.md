@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.25 - 2026-12-05
+
 - **분석 비용 문자열을 정확한 10진 표기로 변경:** `GET /admin/analytics`의 `estimatedCostUsd`가 PostgreSQL 나눗셈의 표시 자릿수(유효숫자 16자리, 소수 최대 28자리)를 흉내 내지 않고, 비용 합계의 정확한 값을 끝자리 0 없이 씁니다(0은 `"0"`, 소수 최대 10자리). 비용 합이 0이거나 1.1e-8 USD 미만인 구간이 소수 28자리로 나가 Iris Console이 30일 조회를 `UPSTREAM_INVALID_RESPONSE`로 거절하던 문제를 고쳤습니다. PostgreSQL 비교 fixture의 비용 기대값은 같은 수치의 새 표기로 옮겼으며 값이 바뀐 항목은 없습니다. Fallback delta: none.
 
 ## r1.0.24 - 2026-12-04
@@ -16,9 +18,3 @@
 
 - **`!팩콘` 응답을 방 루트로 전송:** `handleEmoticonCommand`가 이식된 `ThreadID`나 기존 쓰레드 문맥을 복사본에서 제거한 뒤 이미지와 안내 텍스트(목록·카테고리·미등록 키·레이트 리미트·오류)를 전송하도록 변경하고, `!팩콘` 명령의 불필요한 쓰레드 응답 설정 조회를 건너뛰도록 했습니다. 호출자의 원본 `MessageContext`는 변경하지 않습니다. Fallback delta: none.
 - **이모티콘 이미지 불투명도 검사 nil 방어:** `internal/bot/emoticon/optimize.go`의 `isOpaqueImage` 픽셀 순회 경로에서 `img.At(x, y)`가 `nil`을 반환할 때 역참조하지 않도록 가드를 추가했습니다. Fallback delta: none.
-
-## r1.0.22 - 2026-12-03
-
-- **`!팩콘` 이모티콘 명령 이전 및 이미지 캐시 최적화:** `hololive-bot`에 있던 런타임 이모티콘 스토어(`DefaultBaseDir=/app/state/emoticons`, `EMOTICON_DIR`로 변경 가능)와 `!팩콘` 명령, 인당 1분 2장 슬라이딩 윈도우 레이트 리미트를 `chat-bot-go-kakao`로 이전했습니다. 32 MiB 상한의 인메모리 LRU 이미지 캐시(singleflight·팩 리로드 무효화), 불투명 PNG→JPEG(Q88) 자동 용량 최적화, 기동 시 백그라운드 워밍업(`WarmPack`)을 더했고 `!팩콘 목록`·`도움`·카테고리·오류 안내 문구를 다듬었습니다. Fallback delta: none.
-- **주석 금지 검사와 formal 게이트 정본 동기화:** ast-grep에 `no-hidden-comments-kotlin` 규칙을 더했습니다. Kotlin 파서가 구문 노드로 만들지 않는 블록 주석과 KDoc(앞에 다른 코드가 있을 때 `enum`·`annotation`·`expect`·`actual`·`external`·`abstract`로 시작하는 선언 바로 앞)도 이제 검사에 걸리며, 여러 줄 문자열 안의 `/*`는 걸리지 않습니다. `scripts/ci/verify-tools.sh formal`은 `verification/tla/<Model>/`의 `<Model>.cfg`만이 아니라 그 폴더의 모든 `.cfg`로 TLC를 실행합니다. `AGENTS.md`와 `README.md`에 `fast-gate`가 PR이 아니라 수동 실행으로 돈다는 점을 반영하고, 추적하지 않는 `CLAUDE.md`가 `@AGENTS.md`를 import해야 하는 이유를 적었습니다.
-- **형식 검증:** 이미지 생성 할당량과 공급자 호출 1회를 검사하는 TLA+ 모델 `DrawQuota`, 그리고 웹훅 inbox의 lease 회수·재시도·수동 검토 정산이 이전 실행의 늦은 결과에 덮이지 않는지 검사하는 `WebhookInboxRecovery`를 더했습니다. `WebhookInbox`의 범위 밖 설명은 새 모델을 가리킵니다.
