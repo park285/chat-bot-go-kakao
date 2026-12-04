@@ -19,7 +19,7 @@ enum Row {
         set: String,
         args: Vec<String>,
         code: i32,
-        stderr: Option<String>,
+        stderr: String,
         values: BTreeMap<String, String>,
         rest: Vec<String>,
     },
@@ -102,7 +102,6 @@ fn check(row: Row) -> Option<String> {
             values,
             rest,
         } => {
-            let stderr = stderr.unwrap_or_else(|| flag_set(&set).usage());
             let got = parse(&set, &args);
             (got != (code, stderr, values, rest)).then(|| format!("{set} {args:?}: {got:?}"))
         }

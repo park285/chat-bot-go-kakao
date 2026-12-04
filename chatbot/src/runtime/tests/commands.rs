@@ -101,7 +101,9 @@ async fn resolve_dead_attaches_beside_a_running_bot() {
     .await;
     assert_eq!(missing.code, 1, "{}", missing.stderr);
     assert!(
-        missing.stderr.contains("every inbox row"),
+        missing
+            .stderr
+            .contains("dead resolution requires every inbox row to exist"),
         "{}",
         missing.stderr
     );
@@ -189,7 +191,7 @@ async fn main_flags_follow_the_command_line_contract() {
 }
 
 #[tokio::test]
-async fn serve_reports_assembly_failure_as_a_run_failure() {
+async fn serve_reports_configuration_failure_before_any_boot_step() {
     let mut fixture = Fixture::new();
     fixture.set("STATE_DB_PATH", "");
     let outcome = command(fixture.env(), &["chat-bot"]).await;

@@ -122,6 +122,13 @@ async fn admin_tree_is_mounted_behind_the_authorizer() {
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{missing}");
         assert_eq!(reply.text(), "404 page not found\n", "{missing}");
     }
+    let undecodable = console.get("/admin/%ff", Some(VIEWER)).await;
+    assert_eq!(
+        undecodable.status,
+        StatusCode::NOT_FOUND,
+        "{}",
+        undecodable.text()
+    );
     console.close().await;
 }
 

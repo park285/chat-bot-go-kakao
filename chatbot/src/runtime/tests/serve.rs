@@ -13,7 +13,7 @@ use workercontract::{
 };
 
 use super::super::{Assembly, AssemblyError, Core, Foundation};
-use super::support::{Fixture, Outcome, run};
+use super::support::{Fixture, Outcome, Unassembled, run};
 use crate::app::Drain;
 use crate::app::tests::cert::{self, Identity};
 use crate::app::tests::support::{Dispatched, PATIENCE, WEBHOOK_TOKEN, body, h3_client, signed};
@@ -170,4 +170,84 @@ async fn serving_delivers_webhooks_to_the_assembled_dispatcher_and_drains_on_shu
     let Outcome { code, stderr, .. } = serving.await.expect("serving task");
     assert_eq!((code, stderr.as_str()), (0, ""));
     assert!(drained.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn cancelled_bootstrap_names_the_failed_stage_once() {
+    let fixture = Fixture::new();
+    let shutdown = CancellationToken::new();
+    shutdown.cancel();
+    let outcome = run(fixture.env(), &["chat-bot"], Unassembled, shutdown).await;
+    assert_eq!(outcome.code, 1, "{}", outcome.stderr);
+    assert_eq!(
+        outcome.stderr.matches("build runtime bootstrap").count(),
+        1,
+        "{}",
+        outcome.stderr
+    );
+    assert!(
+        outcome
+            .stderr
+            .contains("\"error\":\"build app: build runtime bootstrap: bootstrap valkey: "),
+        "{}",
+        outcome.stderr
+    );
+}
+
+async fn serve_once(listener: &Listener) -> Outcome {
+    run(
+        listener.fixture.env(),
+        &["chat-bot"],
+        Unassembled,
+        CancellationToken::new(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn failed_assembly_releases_the_state_database() {
+    if valkey::connect().await.is_none() {
+        return;
+    }
+    let address = std::env::var("TEST_VALKEY_ADDR").expect("valkey address");
+    let listener = Listener::prepare(&address).await;
+    let outcome = serve_once(&listener).await;
+    assert_eq!(outcome.code, 1, "{}", outcome.stderr);
+    assert!(
+        outcome.stderr.contains(
+            "\"error\":\"build app: build bot service: serving is not part of this test\""
+        ),
+        "{}",
+        outcome.stderr
+    );
+    let db = StateDb::open(listener.fixture.state_db_path().into())
+        .await
+        .expect("reopen state");
+    assert_eq!(db.read_origin().await.expect("origin").disposition, "fresh");
+    db.close().await.expect("close state");
+}
+
+#[tokio::test]
+async fn serving_requires_a_recorded_state_origin() {
+    if valkey::connect().await.is_none() {
+        return;
+    }
+    let address = std::env::var("TEST_VALKEY_ADDR").expect("valkey address");
+    let listener = Listener::prepare(&address).await;
+    std::fs::remove_dir_all(listener.fixture.directory.path().join("state")).expect("clear state");
+    std::fs::create_dir(listener.fixture.directory.path().join("state")).expect("recreate state");
+    std::fs::set_permissions(
+        listener.fixture.directory.path().join("state"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .expect("restrict state");
+    let outcome = serve_once(&listener).await;
+    assert_eq!(outcome.code, 1, "{}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .contains("\"error\":\"build app: prepare bot init: "),
+        "{}",
+        outcome.stderr
+    );
 }

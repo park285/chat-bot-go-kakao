@@ -1,4 +1,5 @@
 mod assets;
+mod clients;
 mod commands;
 mod flags;
 mod golden;
