@@ -24,7 +24,7 @@ func TestOpenAICostAggregationPreservesHistoricalObservationsIntegration(t *test
 		t.Fatal(err)
 	}
 
-	if value.Calls.Count != 9 || value.Calls.CostComplete != 2 || value.Calls.EstimatedCostUSD == nil || *value.Calls.EstimatedCostUSD != "1.1459427000000000" || value.Calls.SearchRequests != 3 {
+	if value.Calls.Count != 9 || value.Calls.CostComplete != 2 || value.Calls.EstimatedCostUSD == nil || *value.Calls.EstimatedCostUSD != "1.1459427" || value.Calls.SearchRequests != 3 {
 		t.Fatalf("calls = %+v", value.Calls)
 	}
 

@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **분석 비용 문자열을 정확한 10진 표기로 변경:** `GET /admin/analytics`의 `estimatedCostUsd`가 PostgreSQL 나눗셈의 표시 자릿수(유효숫자 16자리, 소수 최대 28자리)를 흉내 내지 않고, 비용 합계의 정확한 값을 끝자리 0 없이 씁니다(0은 `"0"`, 소수 최대 10자리). 비용 합이 0이거나 1.1e-8 USD 미만인 구간이 소수 28자리로 나가 Iris Console이 30일 조회를 `UPSTREAM_INVALID_RESPONSE`로 거절하던 문제를 고쳤습니다. PostgreSQL 비교 fixture의 비용 기대값은 같은 수치의 새 표기로 옮겼으며 값이 바뀐 항목은 없습니다. Fallback delta: none.
+
 ## r1.0.24 - 2026-12-04
 
 - **`!팩콘` 이미지 캐시·동시성·I/O·관측성 개선:** `internal/bot/emoticon`의 인메모리 캐시를 `container/list`에서 침습형 이중 연결 리스트 기반 O(1) LRU로 교체하고, 바이트 상한(32 MiB)과 항목 수 상한(512건)을 함께 적용하며 구조체 키(`imageCacheKey`)로 조회 시 0-alloc을 달성했습니다. `Prepare`+`SelectPrepared` 통합과 `CategorySummary.Command`로 명령당 중복 `os.Stat`·후보 해석·`Catalog()` 호출을 제거하고 운영 조립에 2초 `stat` 점검 주기(`WithStatCheckInterval`)를 적용해 캐시 히트 조회 지연과 할당을 크게 줄였습니다. 팩 읽기(`packsMu`)·리로드/삭제 직렬화(`reloadMu` + 동일 파일 디스크립터 `file.Stat()`)·직전 선택 기록(`lastPickedMu`, 무할당 2-pass 선택) 락을 분리해 리로드·선택 경합과 삭제 팩 부활/stale 덮어쓰기를 막고, `WarmPack`의 `os.OpenRoot` 단일 재사용·대용량 스킵 후 후속 워밍, `inflight` 대기의 `ctx.Done()` 존중, PNG→JPEG 변환용 상한 2 MiB `sync.Pool` 버퍼 재사용을 도입했습니다. `observability.Metrics`에 `chat_bot_emoticon_cache_requests_total{path="request|prewarm",result="hit|miss"}` 등 `!팩콘` 전용 Prometheus 지표를 추가했습니다. Fallback delta: none.
