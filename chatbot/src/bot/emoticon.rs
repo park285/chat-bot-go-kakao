@@ -8,6 +8,7 @@ mod root;
 mod store;
 #[cfg(test)]
 pub mod tests;
+mod transcode;
 
 use std::fmt;
 use std::time::Duration;

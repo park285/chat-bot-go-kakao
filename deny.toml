@@ -19,6 +19,7 @@ allow = [
 ]
 exceptions = [
     { crate = "arrayref", allow = ["BSD-2-Clause"] },
+    { crate = "jpeg-encoder", allow = ["IJG"] },
     { crate = "xxhash-rust", allow = ["BSL-1.0"] },
 ]
 confidence-threshold = 0.8
