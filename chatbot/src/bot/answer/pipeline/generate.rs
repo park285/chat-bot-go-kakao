@@ -24,12 +24,12 @@ const fn kind_label(kind: CommandKind) -> &'static str {
 impl<R: Runtime, M: Memory> Controller<R, M> {
     pub(super) fn generation_timeout(&self, kind: CommandKind) -> Duration {
         if kind == CommandKind::AskImage {
-            return self.settings.image_timeout;
+            return self.settings.vision_timeout;
         }
         if self.parts.grounder.is_some() {
-            self.settings.ask_timeout + self.settings.grounding_timeout
+            self.settings.generation_timeout + self.settings.grounding_timeout
         } else {
-            self.settings.ask_timeout
+            self.settings.generation_timeout
         }
     }
 

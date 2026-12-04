@@ -153,6 +153,33 @@ async fn short_remaining_budget_skips_image_generation() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn hanging_vision_generation_is_bounded_by_the_vision_timeout() {
+    let harness = Build {
+        generator: FakeGenerator {
+            hang: true,
+            ..FakeGenerator::default()
+        },
+        ..Build::default()
+    }
+    .harness();
+    let started = Instant::now();
+    run(
+        &harness,
+        ImagePreparation::Ready(vec![image("x", "image/png")]),
+    )
+    .await;
+    let elapsed = started.elapsed();
+    assert!(
+        (Duration::from_secs(20)..Duration::from_secs(21)).contains(&elapsed),
+        "{elapsed:?}"
+    );
+    assert_eq!(
+        harness.controller.runtime().replies(),
+        [message("bot.errors.generation_failed")]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn preparation_timeout_reports_usage_failure_once() {
     let harness = harness(settings());
     let context = context();

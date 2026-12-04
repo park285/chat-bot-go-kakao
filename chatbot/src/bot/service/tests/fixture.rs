@@ -352,8 +352,7 @@ fn answer_settings() -> answer::Settings {
     let schema: Map<String, Value> = serde_json::from_str(SCHEMA).expect("response schema");
     answer::Settings {
         generation_timeout: secs(30),
-        ask_timeout: secs(60),
-        image_timeout: secs(60),
+        vision_timeout: secs(60),
         grounding_timeout: secs(5),
         first_notice_delay: Duration::from_hours(1),
         second_notice_delay: Duration::from_hours(2),

@@ -80,6 +80,30 @@ async fn dropped_answer_records_canceled_progress_once() {
     assert_eq!(harness.controller.runtime().replies(), Vec::<String>::new());
 }
 
+#[tokio::test(start_paused = true)]
+async fn hanging_generation_is_bounded_by_the_stream_timeout() {
+    let harness = Build {
+        generator: FakeGenerator {
+            hang: true,
+            ..FakeGenerator::default()
+        },
+        ..Build::default()
+    }
+    .harness();
+    let context = context();
+    let started = Instant::now();
+    harness.controller.ask(ask(&context, QUESTION)).await;
+    let elapsed = started.elapsed();
+    assert!(
+        (Duration::from_secs(30)..Duration::from_secs(31)).contains(&elapsed),
+        "{elapsed:?}"
+    );
+    assert_eq!(
+        harness.controller.runtime().replies(),
+        [message("bot.errors.generation_failed")]
+    );
+}
+
 async fn stalled_video(stall: Stall) -> (Harness, Duration) {
     let settings = settings();
     let generator = FakeGenerator {

@@ -48,8 +48,7 @@ fn baseline() -> Options {
         },
         answer: answer::Settings {
             generation_timeout: secs(180),
-            ask_timeout: secs(195),
-            image_timeout: secs(135),
+            vision_timeout: secs(90),
             grounding_timeout: Duration::ZERO,
             first_notice_delay: secs(10),
             second_notice_delay: secs(40),

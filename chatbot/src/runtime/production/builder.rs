@@ -151,8 +151,7 @@ impl<'a> Builder<'a> {
         };
         answer::Settings {
             generation_timeout: config.ai.stream_timeout,
-            ask_timeout: config.workers.command.ask_timeout,
-            image_timeout: config.workers.command.image_timeout,
+            vision_timeout: config.image.vision_timeout,
             grounding_timeout,
             first_notice_delay: config.stream.first_delay,
             second_notice_delay: config.stream.second_delay,

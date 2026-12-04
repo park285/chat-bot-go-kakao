@@ -175,8 +175,7 @@ impl Case {
     fn settings(&self) -> Settings {
         Settings {
             generation_timeout: Duration::from_mins(1),
-            ask_timeout: Duration::from_mins(1),
-            image_timeout: Duration::from_mins(1),
+            vision_timeout: Duration::from_mins(1),
             image_model: self.media.image_model.clone(),
             native_web_search: self.native,
             ..settings()

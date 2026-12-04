@@ -550,8 +550,7 @@ pub fn settings() -> Settings {
     let schema: Map<String, Value> = serde_json::from_str(SCHEMA).expect("response schema");
     Settings {
         generation_timeout: Duration::from_secs(30),
-        ask_timeout: Duration::from_secs(60),
-        image_timeout: Duration::from_secs(60),
+        vision_timeout: Duration::from_secs(20),
         grounding_timeout: Duration::from_secs(5),
         first_notice_delay: Duration::from_hours(1),
         second_notice_delay: Duration::from_hours(2),

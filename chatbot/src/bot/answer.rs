@@ -146,8 +146,7 @@ pub struct Parts<M> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub generation_timeout: Duration,
-    pub ask_timeout: Duration,
-    pub image_timeout: Duration,
+    pub vision_timeout: Duration,
     pub grounding_timeout: Duration,
     pub first_notice_delay: Duration,
     pub second_notice_delay: Duration,
@@ -189,8 +188,7 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
     pub fn new(parts: Parts<M>, settings: Settings, runtime: R) -> Result<Self, SetupError> {
         for (name, value) in [
             ("generation timeout", settings.generation_timeout),
-            ("ask timeout", settings.ask_timeout),
-            ("image timeout", settings.image_timeout),
+            ("vision timeout", settings.vision_timeout),
             ("append timeout", settings.append_timeout),
         ] {
             if value.is_zero() {
