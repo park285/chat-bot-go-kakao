@@ -1,6 +1,5 @@
 use std::time::{Duration, Instant};
 
-use crate::bot::question::presentation::fill;
 use crate::bot::question::{
     Dashboard, Layout, STATUS_UNAVAILABLE, StatusSnapshot, on_off, sanitized_status_name,
 };
@@ -73,35 +72,6 @@ fn placeholders_inside_values_stay_literal() {
     assert_eq!(
         Dashboard::new(&pipe, "{Usage}").render("{Help}{Thread}", Layout::Compact, &snapshot),
         "{Help}{Thread}|{Name}|3/10|2500 토큰|{Usage}"
-    );
-}
-
-#[test]
-fn fill_matches_sequential_replacement_on_plain_values() {
-    let values = [("Name", "bob"), ("Usage", "1")];
-    for (template, want) in [
-        ("{Name}", "bob"),
-        ("{{Name}}", "{bob}"),
-        ("{a{Name}", "{abob"),
-        ("{Name", "{Name"),
-        ("{Unknown}{Usage}", "{Unknown}1"),
-        ("}{Name}{", "}bob{"),
-        ("", ""),
-    ] {
-        assert_eq!(fill(template, &values), want, "{template}");
-    }
-}
-
-#[test]
-fn fill_stays_linear_on_unclosed_braces() {
-    let template = format!("{}}}", "{a".repeat(200_000));
-    let started = Instant::now();
-    let filled = fill(&template, &[("a", "x")]);
-    assert_eq!(filled, format!("{}x", "{a".repeat(199_999)));
-    assert!(
-        started.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        started.elapsed()
     );
 }
 

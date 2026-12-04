@@ -1,4 +1,5 @@
 use std::fs;
+use std::time::{Duration, Instant};
 
 use super::{Catalog, LoadError, fill};
 
@@ -242,9 +243,30 @@ fn substituted_values_stay_literal() {
 }
 
 #[test]
-fn unmatched_braces_are_scanned_once() {
-    let template = "{".repeat(200_000);
-    let started = std::time::Instant::now();
-    assert_eq!(fill(&template, &[("Name", &"x")]), template);
-    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+fn fill_keeps_unknown_and_unclosed_placeholders() {
+    let values: [super::Param<'_>; 2] = [("Name", &"bob"), ("Usage", &"1")];
+    for (template, want) in [
+        ("{Name}", "bob"),
+        ("{{Name}}", "{bob}"),
+        ("{a{Name}", "{abob"),
+        ("{Name", "{Name"),
+        ("{Unknown}{Usage}", "{Unknown}1"),
+        ("}{Name}{", "}bob{"),
+        ("", ""),
+    ] {
+        assert_eq!(fill(template, &values), want, "{template}");
+    }
+}
+
+#[test]
+fn fill_stays_linear_on_unclosed_braces() {
+    let template = format!("{}}}", "{a".repeat(200_000));
+    let started = Instant::now();
+    let filled = fill(&template, &[("a", &"x")]);
+    assert_eq!(filled, format!("{}x", "{a".repeat(199_999)));
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
 }

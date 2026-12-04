@@ -1,4 +1,4 @@
-use crate::messages::Catalog;
+use crate::messages::{Catalog, fill};
 use crate::platform::plaintext::{MAX_DISPLAY_NAME_SCAN_BYTES, strip_bidi_controls};
 
 pub const STATUS_UNAVAILABLE: &str = "확인 불가";
@@ -53,7 +53,7 @@ impl<'a> Dashboard<'a> {
                 ("Thread", &status.thread),
                 ("Image", &status.image),
                 ("Usage", &status.usage),
-                ("Help", self.help),
+                ("Help", &self.help),
             ],
         )
     }
@@ -65,34 +65,6 @@ impl<'a> Dashboard<'a> {
         };
         with_help.or_else(|| self.messages.lookup(COMPACT_TEMPLATE))
     }
-}
-
-pub(super) fn fill(template: &str, values: &[(&str, &str)]) -> String {
-    let mut filled = String::with_capacity(template.len());
-    let mut rest = template;
-    while let Some(open) = rest.find('{') {
-        filled.push_str(&rest[..open]);
-        let tail = &rest[open + 1..];
-        let value = tail
-            .find(['{', '}'])
-            .filter(|&close| tail.as_bytes()[close] == b'}')
-            .and_then(|close| {
-                let key = &tail[..close];
-                values
-                    .iter()
-                    .find(|(name, _)| *name == key)
-                    .map(|(_, value)| (*value, close))
-            });
-        if let Some((value, close)) = value {
-            filled.push_str(value);
-            rest = &tail[close + 1..];
-        } else {
-            filled.push('{');
-            rest = tail;
-        }
-    }
-    filled.push_str(rest);
-    filled
 }
 
 pub const fn on_off(enabled: bool) -> &'static str {
