@@ -8,10 +8,7 @@ use workercontract::PROFILE_FILE_ENV;
 
 use tokio_util::sync::CancellationToken;
 
-use super::super::{
-    Assembly, AssemblyError, Core, Environment, Foundation, Invocation, Logging, execute,
-};
-use crate::app::tests::support::Dispatched;
+use super::super::{Assembly, Environment, Invocation, Logging, Production, execute};
 use crate::config::{self, Config};
 
 const PROFILE: &str =
@@ -107,19 +104,6 @@ pub struct Outcome {
     pub stderr: String,
 }
 
-pub struct Unassembled;
-
-impl Assembly for Unassembled {
-    type Dispatcher = Dispatched;
-
-    fn assemble(
-        self,
-        _foundation: &Foundation,
-    ) -> impl Future<Output = Result<Core<Dispatched>, AssemblyError>> + Send {
-        std::future::ready(Err("serving is not part of this test".into()))
-    }
-}
-
 pub async fn run<A: Assembly>(
     env: Env,
     args: &[&str],
@@ -144,5 +128,5 @@ pub async fn run<A: Assembly>(
 }
 
 pub async fn command(env: Env, args: &[&str]) -> Outcome {
-    run(env, args, Unassembled, CancellationToken::new()).await
+    run(env, args, Production, CancellationToken::new()).await
 }

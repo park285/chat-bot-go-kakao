@@ -47,7 +47,22 @@ impl Roster {
                     .insert(user.to_owned(), limit);
             }
         }
-        Self::new(designated, limits)
+        let roster = Self::new(designated, limits);
+        roster.log_index();
+        roster
+    }
+
+    fn log_index(&self) {
+        if self.index.is_empty() {
+            return;
+        }
+        let entries: usize = self.designated.values().map(HashMap::len).sum();
+        tracing::info!(
+            rooms = self.index.rooms(),
+            distinct_names = self.index.names(),
+            entries,
+            "designated_name_index_built"
+        );
     }
 
     pub fn new(

@@ -15,6 +15,7 @@ use crate::tests::support::{TempState, text};
 
 const INTERVAL: Duration = Duration::from_secs(1);
 const NONCE_ROWS: &str = "SELECT count(*) FROM iris_nonce";
+const OBSERVED_ROWS: &str = "SELECT count(*) FROM observed_image_context";
 
 #[tokio::test(start_paused = true)]
 async fn warm_loop_warms_immediately_then_on_each_tick() {
@@ -209,7 +210,19 @@ async fn state_expiry_removes_expired_nonces_on_its_first_pass() {
         .iter()
         .map(|domain| domain.name)
         .collect();
-    assert_eq!(names, ["nonce", "abuse", "audit"]);
+    assert_eq!(
+        names,
+        [
+            "nonce", "catalog", "context", "draw", "observed", "abuse", "audit"
+        ]
+    );
+    state
+        .exec(
+            "INSERT INTO observed_image_context (scope_key, scope_id, payload, indexed_at_ms, stored_at, expires_at, valid_until) VALUES (X'00', ?1, X'00', 0, 0, 1, 1)",
+            vec![sqlitedb::rusqlite::types::Value::Blob(vec![7; 32])],
+        )
+        .await
+        .expect("insert expired observed image");
     let cancel = CancellationToken::new();
     let task = tokio::spawn(run_expiry(
         Arc::clone(&state.db),
@@ -218,7 +231,7 @@ async fn state_expiry_removes_expired_nonces_on_its_first_pass() {
         cancel.clone(),
     ));
     for _ in 0..200 {
-        if count(&state.db, NONCE_ROWS).await == 0 {
+        if count(&state.db, NONCE_ROWS).await == 0 && count(&state.db, OBSERVED_ROWS).await == 0 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -226,5 +239,6 @@ async fn state_expiry_removes_expired_nonces_on_its_first_pass() {
     cancel.cancel();
     task.await.expect("expiry loop");
     assert_eq!(count(&state.db, NONCE_ROWS).await, 0);
+    assert_eq!(count(&state.db, OBSERVED_ROWS).await, 0);
     state.close().await;
 }

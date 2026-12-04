@@ -7,9 +7,11 @@ use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at};
 use tokio_util::sync::CancellationToken;
 
 use crate::admin::audit::AuditLog;
-use crate::bot::abuse;
+use crate::bot::image::observed;
 use crate::bot::mentioninbox::{PruneSettings, StateRepository};
+use crate::bot::{abuse, draw};
 use crate::config::duration_text;
+use crate::session::{self, memoryv2};
 use crate::storage::statedb::{StateDb, Tx};
 use crate::storage::webhook_inbox::prune_nonce;
 
@@ -24,31 +26,29 @@ pub(super) struct Domain {
     pub prune: Prune,
 }
 
+fn domain<E: Display>(
+    name: &'static str,
+    prune: impl Fn(&Tx<'_>, usize) -> Result<usize, E> + Send + Sync + 'static,
+) -> Domain {
+    Domain {
+        name,
+        prune: Arc::new(move |tx: &Tx<'_>, limit: usize| {
+            prune(tx, limit).map_err(|error| error.to_string())
+        }),
+    }
+}
+
 pub(super) fn expiry_domains(audit: AuditLog) -> Vec<Domain> {
-    let nonce: Prune = Arc::new(|tx: &Tx<'_>, limit: usize| {
-        prune_nonce(tx, limit).map_err(|error| error.to_string())
-    });
-    let abuse: Prune = Arc::new(|tx: &Tx<'_>, limit: usize| {
-        abuse::prune_expired(tx, limit).map_err(|error| error.to_string())
-    });
-    let audit: Prune = Arc::new(move |tx: &Tx<'_>, limit: usize| {
-        audit
-            .prune_expired(tx, limit)
-            .map_err(|error| error.to_string())
-    });
     vec![
-        Domain {
-            name: "nonce",
-            prune: nonce,
-        },
-        Domain {
-            name: "abuse",
-            prune: abuse,
-        },
-        Domain {
-            name: "audit",
-            prune: audit,
-        },
+        domain("nonce", prune_nonce),
+        domain("catalog", session::prune_expired),
+        domain("context", memoryv2::prune_expired),
+        domain("draw", draw::prune_expired),
+        domain("observed", observed::prune_expired),
+        domain("abuse", abuse::prune_expired),
+        domain("audit", move |tx: &Tx<'_>, limit: usize| {
+            audit.prune_expired(tx, limit)
+        }),
     ]
 }
 

@@ -30,12 +30,12 @@ use crate::inbox::{Dispatcher, Inbox};
 use crate::platform::analytics;
 use crate::platform::observability::Metrics;
 use crate::storage::statedb::StateDb;
-use crate::storage::webhook_inbox::RecoveryReconciler;
+use crate::storage::webhook_inbox::{AdmissionRecorder, RecoveryReconciler};
 
 pub use close::CloseError;
 pub use console::Admin;
 pub use inputs::{Drain, DrainFuture, MentionPrune, Sampler};
-pub use readiness::{Dependency, DependencyFuture, ProbeError};
+pub use readiness::{Dependency, DependencyFuture, Origin, ProbeError};
 pub use settings::{Metrics as MetricsSettings, Settings};
 
 pub struct Parts<D> {
@@ -53,6 +53,7 @@ pub struct Parts<D> {
     pub admin: Option<Admin>,
     pub sampler: Option<Sampler>,
     pub mention_prune: Option<MentionPrune>,
+    pub admission: Option<Arc<dyn AdmissionRecorder>>,
     pub drains: Vec<Drain>,
 }
 

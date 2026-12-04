@@ -1,7 +1,67 @@
-use workercontract::{LoadedProfile, Registration, RegistryBuilder};
+use workercontract::{
+    ExecutorSnapshot, LoadedProfile, QueueBackend, QueueScope, QueueSnapshot, Registration,
+    RegistryBuilder, Totals, WorkerTotals,
+};
+
+use crate::bot::service::lane::Lane;
+use crate::session;
 
 const POOLED: [&str; 3] = ["command", "draw", "summary"];
+const COMMAND: &str = "command";
 const COMPACTION: &str = "compaction";
+
+pub(super) trait Snapshots: Clone + Send + Sync + 'static {
+    fn executor(&self) -> ExecutorSnapshot;
+
+    fn queue(&self) -> QueueSnapshot;
+
+    fn totals(&self) -> WorkerTotals;
+}
+
+impl Snapshots for Lane {
+    fn executor(&self) -> ExecutorSnapshot {
+        self.executor_snapshot()
+    }
+
+    fn queue(&self) -> QueueSnapshot {
+        self.queue_snapshot()
+    }
+
+    fn totals(&self) -> WorkerTotals {
+        Self::totals(self)
+    }
+}
+
+impl Snapshots for session::Store {
+    fn executor(&self) -> ExecutorSnapshot {
+        self.executor_snapshot()
+    }
+
+    fn queue(&self) -> QueueSnapshot {
+        self.queue_snapshot()
+    }
+
+    fn totals(&self) -> WorkerTotals {
+        Self::totals(self)
+    }
+}
+
+pub(super) fn memory_pool<S: Snapshots>(worker_id: &str, source: &S) -> Registration {
+    let (executor, queue, totals) = (source.clone(), source.clone(), source.clone());
+    Registration {
+        worker_id: worker_id.to_owned(),
+        queue_backend: QueueBackend::Memory,
+        queue_scope: QueueScope::Process,
+        per_job_deadline_validated: worker_id == COMMAND,
+        executor: Some(Box::new(move || Some(executor.executor()))),
+        queue: Some(Box::new(move || queue.queue())),
+        totals: Totals::Snapshot(Box::new(move || totals.totals())),
+    }
+}
+
+pub(super) fn compaction(store: &session::Store) -> Registration {
+    memory_pool(COMPACTION, store)
+}
 
 pub(super) fn register(
     builder: &mut RegistryBuilder,

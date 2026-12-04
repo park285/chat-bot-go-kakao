@@ -502,3 +502,17 @@ async fn reference_attachments_at_the_size_cap_parse_within_budget() {
     assert_eq!(parsed, ReferencedReply::parse(&message));
     assert!(parsed.is_some());
 }
+
+#[tokio::test]
+async fn disabled_escalation_counts_but_never_mutes() {
+    use crate::bot::abuse::{Outcome, StateTracker};
+    use crate::bot::service::escalation::Tracker;
+    let disabled: Option<StateTracker> = None;
+    for _ in 0..64 {
+        assert_eq!(
+            disabled.record("room:user").await.ok(),
+            Some(Outcome::Counted)
+        );
+    }
+    assert_eq!(disabled.muted("room:user").await.ok(), Some(false));
+}

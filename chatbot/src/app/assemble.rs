@@ -124,13 +124,16 @@ fn start_inbox<D: Dispatcher>(
         lease: settings.inbox.processing_lease,
         terminal_retention: settings.inbox.terminal_retention,
     };
-    let repo = Repository::new(
+    let mut repo = Repository::new(
         Arc::clone(&parts.db),
         policy,
         Arc::clone(&parts.reconciler),
         ordering_partition_key,
     )
     .map_err(|error| StartError(format!("create durable webhook inbox repository: {error}")))?;
+    if let Some(recorder) = &parts.admission {
+        repo = repo.with_admission_recorder(Arc::clone(recorder));
+    }
     let analytics: Arc<dyn Recorder> = parts.writer.clone();
     let inbox_parts = inbox::Parts {
         repo: Arc::new(repo),

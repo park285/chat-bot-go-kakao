@@ -38,6 +38,24 @@ impl Tracker for StateTracker {
     }
 }
 
+impl Tracker for Option<StateTracker> {
+    type Error = abuse::Error;
+
+    async fn muted(&self, key: &str) -> Result<bool, abuse::Error> {
+        match self {
+            Some(tracker) => tracker.muted(key).await,
+            None => Ok(false),
+        }
+    }
+
+    async fn record(&self, key: &str) -> Result<abuse::Outcome, abuse::Error> {
+        match self {
+            Some(tracker) => tracker.record(key).await,
+            None => Ok(abuse::Outcome::Counted),
+        }
+    }
+}
+
 pub fn escalation_key(meta: &MessageContext) -> Option<String> {
     let user_id = meta.user_id.trim();
     if user_id.is_empty() {

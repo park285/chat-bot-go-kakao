@@ -12,8 +12,9 @@ use workercontract::{
     WorkerTotals,
 };
 
+use super::super::Production;
 use super::super::{Assembly, AssemblyError, Core, Foundation};
-use super::support::{Fixture, Outcome, Unassembled, run};
+use super::support::{Fixture, Outcome, run};
 use crate::app::Drain;
 use crate::app::tests::cert::{self, Identity};
 use crate::app::tests::support::{Dispatched, PATIENCE, WEBHOOK_TOKEN, body, h3_client, signed};
@@ -177,7 +178,7 @@ async fn cancelled_bootstrap_names_the_failed_stage_once() {
     let fixture = Fixture::new();
     let shutdown = CancellationToken::new();
     shutdown.cancel();
-    let outcome = run(fixture.env(), &["chat-bot"], Unassembled, shutdown).await;
+    let outcome = run(fixture.env(), &["chat-bot"], Production, shutdown).await;
     assert_eq!(outcome.code, 1, "{}", outcome.stderr);
     assert_eq!(
         outcome.stderr.matches("build runtime bootstrap").count(),
@@ -198,7 +199,7 @@ async fn serve_once(listener: &Listener) -> Outcome {
     run(
         listener.fixture.env(),
         &["chat-bot"],
-        Unassembled,
+        Production,
         CancellationToken::new(),
     )
     .await
@@ -210,12 +211,17 @@ async fn failed_assembly_releases_the_state_database() {
         return;
     }
     let address = std::env::var("TEST_VALKEY_ADDR").expect("valkey address");
-    let listener = Listener::prepare(&address).await;
+    let mut listener = Listener::prepare(&address).await;
+    let empty = listener.fixture.directory.path().join("no-schemas");
+    std::fs::create_dir(&empty).expect("create empty schema directory");
+    listener
+        .fixture
+        .set("RESPONSE_SCHEMA_DIR", empty.to_str().expect("utf-8 path"));
     let outcome = serve_once(&listener).await;
     assert_eq!(outcome.code, 1, "{}", outcome.stderr);
     assert!(
         outcome.stderr.contains(
-            "\"error\":\"build app: build bot service: serving is not part of this test\""
+            "\"error\":\"build app: build bot service: build bot core: build structured output runtime: load bot schema: "
         ),
         "{}",
         outcome.stderr
