@@ -1,0 +1,153 @@
+use tokio::time::Instant;
+
+use super::deliverylatency::Tracker;
+use super::finalize::{Finalizer, Target, Turn, stored_usage};
+use super::memory::Memory;
+use super::{Controller, Outgoing, Question, Runtime};
+use crate::bot::irisreply::DeliveryOutcome;
+use crate::bot::parse::CommandKind;
+use crate::bot::types::MessageContext;
+use crate::bot::usage::{ReplyState, StoredReply};
+use crate::platform::observability::answermetrics::DeliveryPhase;
+
+pub const fn should_mention(kind: CommandKind, answer: bool) -> bool {
+    answer && matches!(kind, CommandKind::Ask | CommandKind::AskImage)
+}
+
+impl<R: Runtime, M: Memory> Controller<R, M> {
+    pub async fn resume(&self, question: Question<'_>, stored: &StoredReply) {
+        self.deliver(question, stored, None).await;
+    }
+
+    pub async fn finalize(&self, context: &MessageContext, turn: Turn<'_>) -> bool {
+        self.finalizer()
+            .finalize(Target::of_context(context), turn)
+            .await
+    }
+
+    pub(super) async fn deliver(
+        &self,
+        question: Question<'_>,
+        stored: &StoredReply,
+        latency: Option<&Tracker>,
+    ) {
+        if self.ready(question, stored, latency).await {
+            self.complete(question, stored).await;
+        }
+    }
+
+    async fn ready(
+        &self,
+        question: Question<'_>,
+        stored: &StoredReply,
+        latency: Option<&Tracker>,
+    ) -> bool {
+        match stored.state {
+            ReplyState::Finalized | ReplyState::Canceled => {
+                self.cleanup(question.context, stored).await;
+                false
+            }
+            ReplyState::Blocked => {
+                self.runtime
+                    .report_delivery_conflict(question.context)
+                    .await;
+                false
+            }
+            ReplyState::Staged => {
+                self.confirm(question, stored, latency).await
+                    && self.mark(question.context, latency).await
+            }
+            ReplyState::Delivered => true,
+        }
+    }
+
+    async fn complete(&self, question: Question<'_>, stored: &StoredReply) {
+        let context = question.context;
+        stage!(info, context, question.kind, "reply_sent");
+        if !self.finalize_reply(question.prompt, stored).await
+            || !self.runtime.clear_reply(context).await
+        {
+            self.runtime.report_usage_failure(context).await;
+            return;
+        }
+        self.cleanup(context, stored).await;
+    }
+
+    async fn confirm(
+        &self,
+        question: Question<'_>,
+        stored: &StoredReply,
+        latency: Option<&Tracker>,
+    ) -> bool {
+        let context = question.context;
+        let answer = stored.reply.content.answer();
+        let mention = should_mention(question.kind, answer.is_some());
+        if mention && answer.is_some_and(|answer| answer.artifact.is_some()) {
+            self.runtime.send_mention(context).await;
+        }
+        let outgoing = Outgoing {
+            reply: stored,
+            mention,
+            latency,
+        };
+        match self.runtime.send_answer(context, outgoing).await {
+            Some(DeliveryOutcome::Fresh | DeliveryOutcome::Duplicate) => true,
+            Some(DeliveryOutcome::Conflict) => {
+                self.runtime.report_delivery_conflict(context).await;
+                false
+            }
+            None => {
+                self.runtime.report_usage_failure(context).await;
+                false
+            }
+        }
+    }
+
+    async fn mark(&self, context: &MessageContext, latency: Option<&Tracker>) -> bool {
+        let started = Instant::now();
+        let marked = self.runtime.mark_reply_delivered(context).await;
+        if let Some(latency) = latency {
+            latency.since(DeliveryPhase::OutboxMarkDelivered, started);
+            if marked {
+                latency.finish();
+            }
+        }
+        if !marked {
+            self.runtime.report_usage_failure(context).await;
+        }
+        marked
+    }
+
+    async fn finalize_reply(&self, prompt: &str, stored: &StoredReply) -> bool {
+        let Some(answer) = stored.reply.content.answer() else {
+            return true;
+        };
+        let turn = Turn {
+            prompt,
+            answer: &answer.storage_text,
+            usage: stored_usage(answer.tokens),
+            model: &answer.model,
+        };
+        self.finalizer()
+            .finalize(Target::of_reply(stored), turn)
+            .await
+    }
+
+    async fn cleanup(&self, context: &MessageContext, stored: &StoredReply) {
+        if stored.reply.content.answer().is_none() {
+            return;
+        }
+        if let Err(error) = self.finalizer().cleanup(stored).await {
+            tracing::warn!(%error, "session_idempotency_cleanup_failed");
+            self.runtime.report_usage_failure(context).await;
+        }
+    }
+
+    fn finalizer(&self) -> Finalizer<'_, M> {
+        Finalizer {
+            memory: &self.parts.memory,
+            metrics: &self.parts.metrics,
+            append_timeout: self.settings.append_timeout,
+        }
+    }
+}
