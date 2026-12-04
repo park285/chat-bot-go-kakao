@@ -214,6 +214,25 @@ async fn retry_after_past_the_deadline_returns_the_provider_error_now() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn unrepresentable_retry_after_returns_the_provider_error_now() {
+    for attempts in [1, 3] {
+        let calls = AtomicU32::new(0);
+        let started = Instant::now();
+        let result = run(policy(attempts, None), deadline(180), LABEL, |probe| {
+            next(&calls);
+            fail(&probe, status(429, Some(u64::MAX)))
+        })
+        .await;
+        assert!(matches!(
+            result,
+            Err(Failed::Provider(Rejected(ref error))) if error.status == 429
+        ));
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert_eq!(started.elapsed(), Duration::ZERO);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn deadline_cancels_the_running_attempt() {
     let drops = AtomicU32::new(0);
     let drops = &drops;

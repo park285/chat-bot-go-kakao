@@ -444,7 +444,7 @@ where
             return None;
         }
         let retry_at = delay
-            .map(|delay| Instant::now() + delay)
+            .and_then(|delay| Instant::now().checked_add(delay))
             .filter(|at| *at < deadline && self.launched < self.policy.max_attempts.get());
         let Some(at) = retry_at else {
             return Some(Err(failure));
