@@ -1,0 +1,138 @@
+use std::fmt;
+use std::future::Future;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use crate::bot::irisreply::ReplyTransport;
+use crate::bot::types::{JobOutcome, MessageContext};
+use crate::bot::usage;
+use crate::inbox::Outcome;
+use crate::platform::digest::log_ref;
+
+use super::reply::Replies;
+
+const GENERATION_FAILED_KEY: &str = "bot.errors.generation_failed";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Progress {
+    #[default]
+    Idle,
+    SideEffect,
+    ReplyStage,
+}
+
+#[derive(Debug, Default)]
+struct Recorded {
+    progress: Progress,
+    reported: Outcome,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CommandStage(Arc<Mutex<Recorded>>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settlement {
+    Settled(Outcome),
+    TimedOutBeforeWork,
+}
+
+impl CommandStage {
+    fn recorded(&self) -> MutexGuard<'_, Recorded> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn advance(&self, progress: Progress) {
+        let mut recorded = self.recorded();
+        recorded.progress = recorded.progress.max(progress);
+    }
+
+    pub fn mark_side_effect(&self) {
+        self.advance(Progress::SideEffect);
+    }
+
+    pub fn mark_reply_stage(&self) {
+        self.advance(Progress::ReplyStage);
+    }
+
+    pub fn report(&self, outcome: Outcome) {
+        let mut recorded = self.recorded();
+        recorded.reported = recorded.reported.combine(outcome);
+    }
+
+    pub fn settle(&self, outcome: JobOutcome) -> Settlement {
+        let recorded = self.recorded();
+        let settled = match (outcome, recorded.progress) {
+            (JobOutcome::Timeout, Progress::Idle) => return Settlement::TimedOutBeforeWork,
+            (JobOutcome::Timeout, Progress::SideEffect) => Outcome::Unknown,
+            (outcome, _) => outcome.into(),
+        };
+        Settlement::Settled(settled.combine(recorded.reported))
+    }
+}
+
+pub trait ReplyLedger: Sync {
+    type Error: fmt::Display + Send;
+
+    fn has_reply(
+        &self,
+        meta: &MessageContext,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+}
+
+impl ReplyLedger for usage::Repository {
+    type Error = usage::Error;
+
+    async fn has_reply(&self, meta: &MessageContext) -> Result<bool, usage::Error> {
+        self.load_reply(&meta.canonical_message_id)
+            .await
+            .map(|stored| stored.is_some())
+    }
+}
+
+pub struct TimeoutNotice<'a, T, L> {
+    pub replies: &'a Replies<T>,
+    pub ledger: &'a L,
+    pub cleanup: Duration,
+}
+
+impl<T: ReplyTransport, L: ReplyLedger> TimeoutNotice<'_, T, L> {
+    pub async fn finalize(&self, command_kind: &str, meta: &MessageContext) -> Outcome {
+        tokio::time::timeout(self.cleanup, self.notify(command_kind, meta))
+            .await
+            .unwrap_or(Outcome::Timeout)
+    }
+
+    async fn notify(&self, command_kind: &str, meta: &MessageContext) -> Outcome {
+        match self.ledger.has_reply(meta).await {
+            Ok(false) => {}
+            Ok(true) => return Outcome::Timeout,
+            Err(error) => {
+                tracing::warn!(
+                    command_kind,
+                    room = %meta.room_id,
+                    error = %error,
+                    "command_timeout_reply_lookup_failed"
+                );
+                return Outcome::Timeout;
+            }
+        }
+        let sent = self
+            .replies
+            .send_message(
+                meta,
+                GENERATION_FAILED_KEY,
+                "send_command_timeout_message_failed",
+            )
+            .await;
+        if !sent {
+            return Outcome::Timeout;
+        }
+        tracing::warn!(
+            command_kind,
+            room = %meta.room_id,
+            user_id = %log_ref(&meta.user_id),
+            "command_timeout_finalized"
+        );
+        Outcome::Permanent
+    }
+}
