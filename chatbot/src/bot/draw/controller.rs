@@ -18,7 +18,7 @@ use super::state::{StateError, StateStore, has_reusable_scope};
 use crate::bot::media::ImageSource;
 use crate::bot::quota::Enforcer;
 use crate::bot::types::{
-    ImageDownloadResult, JobRuntime, LockScope, MessageContext, PolicyReplier, ReplyPolicy,
+    ImageDownloadResult, JobRuntime, Locker, MessageContext, PolicyReplier, ReplyPolicy,
     ReplySender,
 };
 use crate::messages::Catalog;
@@ -32,17 +32,9 @@ const SYSTEM_KEY: &str = "image_generation.system";
 const REFRESH_KEY: &str = "image_generation.edit_refresh_user";
 
 pub trait Runtime:
-    PolicyReplier + JobRuntime + ReplySender<Error: fmt::Display> + Send + Sync + 'static
+    PolicyReplier + JobRuntime + Locker + ReplySender<Error: fmt::Display> + Send + Sync + 'static
 {
-    type Guard: Send + 'static;
     type LoadError: fmt::Display + Send;
-
-    fn acquire_lock(
-        &self,
-        context: &MessageContext,
-        scope: LockScope,
-        ttl: Duration,
-    ) -> impl Future<Output = Option<Self::Guard>> + Send;
 
     fn resolve_session(
         &self,

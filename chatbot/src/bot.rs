@@ -1,4 +1,5 @@
 pub mod abuse;
+pub mod adminchat;
 pub mod answer;
 pub mod artifact;
 pub mod chatstats;
@@ -14,6 +15,7 @@ pub mod parse;
 pub mod persona;
 pub mod profile;
 pub mod promptcomposer;
+pub mod question;
 pub mod questionhelp;
 pub mod quota;
 pub mod response;

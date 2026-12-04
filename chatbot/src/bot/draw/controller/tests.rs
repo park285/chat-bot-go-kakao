@@ -16,7 +16,8 @@ use crate::bot::media::ImageSource;
 use crate::bot::quota::Enforcer;
 use crate::bot::types::{
     ChildJob, ExecutionLane, ImageDownloadResult, ImageReplyCommand, JobFuture, JobOutcome,
-    JobRuntime, LockScope, MessageContext, PaidWork, PolicyReplier, ReplyPolicy, ReplySender,
+    JobRuntime, LockScope, Locker, MessageContext, PaidWork, PolicyReplier, ReplyPolicy,
+    ReplySender,
 };
 use crate::inbox::{Outcome, Processing};
 use crate::messages::Catalog;
@@ -125,9 +126,8 @@ impl ReplySender for Fake {
     }
 }
 
-impl Runtime for Fake {
+impl Locker for Fake {
     type Guard = Held;
-    type LoadError = String;
 
     fn acquire_lock(
         &self,
@@ -138,6 +138,10 @@ impl Runtime for Fake {
         self.held.fetch_add(1, Ordering::SeqCst);
         ready(Some(Held(Arc::clone(&self.held))))
     }
+}
+
+impl Runtime for Fake {
+    type LoadError = String;
 
     fn resolve_session(
         &self,

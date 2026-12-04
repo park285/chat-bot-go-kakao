@@ -11,7 +11,7 @@ use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::types::{FromSql, Value};
 
 use super::{Controller, Limits, Runtime, Stores};
-use crate::bot::types::{LockScope, MessageContext, PolicyReplier, ReplyPolicy};
+use crate::bot::types::{LockScope, Locker, MessageContext, PolicyReplier, ReplyPolicy};
 use crate::bot::usage;
 use crate::messages;
 use crate::session::{
@@ -77,7 +77,9 @@ impl PolicyReplier for FakeRuntime {
     }
 }
 
-impl Runtime for FakeRuntime {
+impl Runtime for FakeRuntime {}
+
+impl Locker for FakeRuntime {
     type Guard = ();
 
     fn acquire_lock(
