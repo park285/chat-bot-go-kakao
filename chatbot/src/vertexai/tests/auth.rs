@@ -14,7 +14,8 @@ use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient, poli
 use crate::ai::{provider_status, provider_transport};
 use crate::platform::analytics::Outcome;
 use crate::vertexai::{
-    CompleteFailure, CredentialsError, ProviderError, RsaSigner, ServiceAccount, Tokens,
+    CompleteFailure, Credentials, CredentialsError, ProviderError, RsaSigner, ServiceAccount,
+    Tokens,
 };
 
 async fn complete_twice(expires_in: u64) -> (Stub, Stub) {
@@ -307,4 +308,44 @@ async fn unusable_token_responses_fail_without_echoing_the_body() {
         );
         assert_eq!(stub.captured().len(), 0);
     }
+}
+
+#[tokio::test]
+async fn authorized_users_refresh_their_token_and_name_the_quota_project() {
+    let token = Stub::start(vec![token_reply(3599)]).await;
+    let stub = Stub::start(vec![events(&[OK_CHUNK])]).await;
+    let raw = format!(
+        r#"{{"type":"authorized_user","client_id":"id+1","client_secret":"s&2","refresh_token":"r=3","token_uri":"{}/token","quota_project_id":"quota-1"}}"#,
+        token.url
+    );
+    let credentials = Credentials::from_json(raw.as_bytes()).expect("authorized user");
+    let tokens = Arc::new(Tokens::new(credentials));
+    let (client, _) = vertex_with_tokens(&stub.url, "", policy(1, None), tokens);
+    client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect("complete");
+    let grants = token.captured();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(
+        String::from_utf8_lossy(&grants[0].body),
+        "grant_type=refresh_token&client_id=id%2B1&client_secret=s%262&refresh_token=r%3D3"
+    );
+    let calls = stub.captured();
+    let expected = format!("Bearer {ACCESS}");
+    assert_eq!(calls[0].header("authorization"), Some(expected.as_str()));
+    assert_eq!(calls[0].header("x-goog-user-project"), Some("quota-1"));
+}
+
+#[test]
+fn authorized_users_need_a_client_and_a_refresh_token() {
+    let failure = |raw: &str| Credentials::from_json(raw.as_bytes()).err();
+    assert_eq!(
+        failure(r#"{"type":"authorized_user","client_id":"a","client_secret":"b"}"#),
+        Some(CredentialsError::RefreshToken)
+    );
+    assert_eq!(
+        failure(r#"{"type":"external_account"}"#),
+        Some(CredentialsError::Type)
+    );
 }

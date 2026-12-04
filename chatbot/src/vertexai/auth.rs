@@ -98,6 +98,7 @@ pub enum CredentialsError {
     Type,
     Email,
     PrivateKey,
+    RefreshToken,
 }
 
 impl fmt::Display for CredentialsError {
@@ -105,9 +106,10 @@ impl fmt::Display for CredentialsError {
         formatter.write_str(match self {
             Self::Read => "read vertex ai credentials",
             Self::Json => "decode vertex ai credentials",
-            Self::Type => "vertex ai credentials must be a service account",
+            Self::Type => "vertex ai credentials must be a service account or an authorized user",
             Self::Email => "vertex ai service account email is missing",
             Self::PrivateKey => "vertex ai service account private key is invalid",
+            Self::RefreshToken => "vertex ai authorized user credentials are incomplete",
         })
     }
 }
@@ -126,6 +128,126 @@ struct CredentialsFile {
     private_key: String,
     #[serde(default, deserialize_with = "nullable")]
     token_uri: String,
+    #[serde(default, deserialize_with = "nullable")]
+    client_id: String,
+    #[serde(default, deserialize_with = "nullable")]
+    client_secret: String,
+    #[serde(default, deserialize_with = "nullable")]
+    refresh_token: String,
+    #[serde(default, deserialize_with = "nullable")]
+    quota_project_id: String,
+}
+
+impl CredentialsFile {
+    fn token_uri(&self) -> &str {
+        if self.token_uri.is_empty() {
+            DEFAULT_TOKEN_URI
+        } else {
+            &self.token_uri
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct AuthorizedUser {
+    client_id: String,
+    client_secret: String,
+    refresh_token: String,
+    token_uri: String,
+}
+
+impl AuthorizedUser {
+    fn from_file(file: &CredentialsFile) -> Result<Self, CredentialsError> {
+        if file.client_id.is_empty()
+            || file.client_secret.is_empty()
+            || file.refresh_token.is_empty()
+        {
+            return Err(CredentialsError::RefreshToken);
+        }
+        Ok(Self {
+            client_id: file.client_id.clone(),
+            client_secret: file.client_secret.clone(),
+            refresh_token: file.refresh_token.clone(),
+            token_uri: file.token_uri().to_owned(),
+        })
+    }
+
+    fn grant(&self) -> String {
+        url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("grant_type", "refresh_token")
+            .append_pair("client_id", &self.client_id)
+            .append_pair("client_secret", &self.client_secret)
+            .append_pair("refresh_token", &self.refresh_token)
+            .finish()
+    }
+}
+
+#[derive(Clone)]
+enum Identity {
+    ServiceAccount(ServiceAccount),
+    AuthorizedUser(AuthorizedUser),
+}
+
+#[derive(Clone)]
+pub struct Credentials {
+    identity: Identity,
+    quota_project: Option<HeaderValue>,
+}
+
+impl Credentials {
+    pub fn from_json(raw: &[u8]) -> Result<Self, CredentialsError> {
+        let file: CredentialsFile =
+            serde_json::from_slice(raw).map_err(|_| CredentialsError::Json)?;
+        let identity = match file.kind.as_str() {
+            "service_account" => Identity::ServiceAccount(ServiceAccount::from_file(&file)?),
+            "authorized_user" => Identity::AuthorizedUser(AuthorizedUser::from_file(&file)?),
+            _ => return Err(CredentialsError::Type),
+        };
+        let quota_project = Some(file.quota_project_id.as_str())
+            .filter(|project| !project.is_empty())
+            .map(HeaderValue::from_str)
+            .transpose()
+            .map_err(|_| CredentialsError::Json)?;
+        Ok(Self {
+            identity,
+            quota_project,
+        })
+    }
+
+    pub fn read(path: &Path) -> Result<Self, CredentialsError> {
+        let raw = std::fs::read(path).map_err(|_| CredentialsError::Read)?;
+        Self::from_json(&raw)
+    }
+
+    pub const fn quota_project(&self) -> Option<&HeaderValue> {
+        self.quota_project.as_ref()
+    }
+
+    fn token_uri(&self) -> &str {
+        match &self.identity {
+            Identity::ServiceAccount(account) => &account.token_uri,
+            Identity::AuthorizedUser(user) => &user.token_uri,
+        }
+    }
+
+    fn grant(&self, issued_at: u64) -> Result<String, SignError> {
+        match &self.identity {
+            Identity::ServiceAccount(account) => {
+                let assertion = account.assertion(issued_at)?;
+                Ok(format!("assertion={assertion}&grant_type={GRANT_TYPE}"))
+            }
+            Identity::AuthorizedUser(user) => Ok(user.grant()),
+        }
+    }
+}
+
+impl From<ServiceAccount> for Credentials {
+    fn from(account: ServiceAccount) -> Self {
+        Self {
+            identity: Identity::ServiceAccount(account),
+            quota_project: None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -152,26 +274,20 @@ impl ServiceAccount {
         if file.kind != "service_account" {
             return Err(CredentialsError::Type);
         }
+        Self::from_file(&file)
+    }
+
+    fn from_file(file: &CredentialsFile) -> Result<Self, CredentialsError> {
         if file.client_email.is_empty() {
             return Err(CredentialsError::Email);
         }
         let signer = RsaSigner::from_pem(&file.private_key)?;
-        let token_uri = if file.token_uri.is_empty() {
-            DEFAULT_TOKEN_URI
-        } else {
-            &file.token_uri
-        };
         Ok(Self::new(
             &file.client_email,
             &file.private_key_id,
-            token_uri,
+            file.token_uri(),
             Arc::new(signer),
         ))
-    }
-
-    pub fn read(path: &Path) -> Result<Self, CredentialsError> {
-        let raw = std::fs::read(path).map_err(|_| CredentialsError::Read)?;
-        Self::from_json(&raw)
     }
 
     pub fn assertion(&self, issued_at: u64) -> Result<String, SignError> {
@@ -285,16 +401,16 @@ struct Cached {
 }
 
 pub struct Tokens {
-    account: ServiceAccount,
+    credentials: Credentials,
     cached: Mutex<Option<Cached>>,
     refreshing: AtomicBool,
     fetch_timeout: Duration,
 }
 
 impl Tokens {
-    pub fn new(account: ServiceAccount) -> Self {
+    pub fn new(credentials: impl Into<Credentials>) -> Self {
         Self {
-            account,
+            credentials: credentials.into(),
             cached: Mutex::new(None),
             refreshing: AtomicBool::new(false),
             fetch_timeout: FETCH_TIMEOUT,
@@ -308,6 +424,10 @@ impl Tokens {
             fetch_timeout,
             ..self
         }
+    }
+
+    pub const fn quota_project(&self) -> Option<&HeaderValue> {
+        self.credentials.quota_project()
     }
 
     pub async fn authorization(
@@ -362,15 +482,15 @@ impl Tokens {
         let issued_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
-        let assertion = self
-            .account
-            .assertion(issued_at)
+        let grant = self
+            .credentials
+            .grant(issued_at)
             .map_err(TokenError::Sign)?;
         let requested = Instant::now();
         let mut response = http
-            .post(&self.account.token_uri)
+            .post(self.credentials.token_uri())
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(format!("assertion={assertion}&grant_type={GRANT_TYPE}"))
+            .body(grant)
             .send()
             .await
             .map_err(|error| TokenError::Transport(transport_error(TOKEN_OPERATION, &error)))?;

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::openaicompat::tests::live::smoke;
-use crate::vertexai::{Client, GeminiSettings, ServiceAccount, Tokens, VertexSettings};
+use crate::vertexai::{Client, Credentials, GeminiSettings, Tokens, VertexSettings};
 
 const VIDEO_URL: &str = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
 const LONG_VIDEO_URL: &str = "https://www.youtube.com/watch?v=iG9CE55wbtY";
@@ -35,9 +35,8 @@ async fn vertex_live_smoke() {
         .expect("GOOGLE_CLOUD_LOCATION");
     let thinking_level = std::env::var("VERTEX_THINKING_LEVEL").unwrap_or_default();
     let credentials = smoke::required("GOOGLE_APPLICATION_CREDENTIALS")
-        .expect("GOOGLE_APPLICATION_CREDENTIALS names a service account key file");
-    let account =
-        ServiceAccount::read(Path::new(&credentials)).expect("read service account credentials");
+        .expect("GOOGLE_APPLICATION_CREDENTIALS names a credentials file");
+    let account = Credentials::read(Path::new(&credentials)).expect("read vertex ai credentials");
     let settings = VertexSettings {
         base_url: "",
         project: &project,

@@ -219,8 +219,8 @@ impl<'a> Ai<'a> {
         let failed =
             |error: &dyn std::fmt::Display| format!("create native vertex ai generator: {error}");
         let path = credentials.ok_or_else(|| failed(&format!("{CREDENTIALS_ENV} is required")))?;
-        let account = vertexai::ServiceAccount::read(&path).map_err(|error| failed(&error))?;
-        let tokens = Arc::new(vertexai::Tokens::new(account));
+        let credentials = vertexai::Credentials::read(&path).map_err(|error| failed(&error))?;
+        let tokens = Arc::new(vertexai::Tokens::new(credentials));
         let settings =
             vertexai::VertexSettings::new(&self.config.chat.vertex, &self.config.ai.chat_model);
         vertexai::Client::vertex(settings, self.http.clone(), self.policy, tokens)
