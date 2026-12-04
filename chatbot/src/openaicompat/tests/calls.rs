@@ -3,12 +3,12 @@ use std::time::Duration;
 use super::support::{
     API_KEY, Fixture, Reply, events, json, policy, response, stream, stream_headers,
 };
-use crate::ai::Generator;
 use crate::ai::llm::OutputError;
 use crate::ai::{
     CompletionRequest, Failure, ImageGenerationRequest, InputImage, Message, Role, WebSearch,
     provider_failure, provider_status,
 };
+use crate::ai::{CompletionResult, Generator};
 use crate::config::Breaker;
 use crate::openaicompat::{Error, Malformed, Provider};
 use crate::platform::analytics::Outcome;
@@ -712,4 +712,20 @@ async fn generation_failure_keeps_the_partial_usage_and_search_calls() {
         ),
         (10, 5, 1)
     );
+}
+
+#[tokio::test]
+async fn generation_failure_before_any_attempt_runs_carries_no_earlier_receipt() {
+    let fixture = Fixture::with_breaker(
+        Provider::OpenAiResponses,
+        policy(3, None),
+        Some(breaker()),
+        vec![Reply::Full(json(500, "{}")), Reply::Full(answer())],
+    )
+    .await;
+    let error = Generator::generate(&fixture.client, &request(), deadline(), None)
+        .await
+        .expect_err("breaker open");
+    assert!(error.to_string().contains("breaker"), "{error}");
+    assert_eq!(*error.result, CompletionResult::default());
 }

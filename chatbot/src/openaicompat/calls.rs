@@ -195,12 +195,10 @@ impl Client {
         probe: &Probe,
         spent: &Mutex<Receipt>,
     ) -> Result<CompletionResult, Error> {
+        keep(spent, &Receipt::default());
         self.metered(exchange, probe, async |receipt: &mut Receipt| {
             let result = self.stream_completion(exchange, probe, receipt).await;
-            spent
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone_from(receipt);
+            keep(spent, receipt);
             result
         })
         .await
@@ -268,6 +266,13 @@ impl Client {
             })?;
         decode_token_count(&body)
     }
+}
+
+fn keep(spent: &Mutex<Receipt>, receipt: &Receipt) {
+    spent
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone_from(receipt);
 }
 
 fn log_refused(event: &'static str, code: Option<&str>) {
