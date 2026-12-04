@@ -42,7 +42,7 @@ impl Target {
             ClientOptions {
                 host: self.host.clone(),
                 port: self.port,
-                server_name: server_name.to_owned(),
+                server_name: (!server_name.is_empty()).then(|| server_name.to_owned()),
                 guard: None,
                 handshake_timeout: Some(HANDSHAKE_TIMEOUT),
             },

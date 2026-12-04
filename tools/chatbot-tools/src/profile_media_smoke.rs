@@ -119,6 +119,7 @@ async fn iris_client(env: &Env) -> Result<Client, String> {
     let server_name = env.string("IRIS_H3_SERVER_NAME", "").map_err(load)?;
     let bot_token = env
         .string_or_secret_file("IRIS_BOT_TOKEN")
+        .map(Option::unwrap_or_default)
         .map_err(|error| format!("load Iris client config: load IRIS_BOT_TOKEN: {error}"))?;
     let timeout = timeout_seconds(env)?;
     let transport = TransportKind::parse(&transport)

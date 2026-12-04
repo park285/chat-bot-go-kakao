@@ -2,8 +2,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use workercontract::{
-    ExecutorSnapshot, QueueBackend, QueueScope, QueueSnapshot, QueueValues, Registration, Totals,
-    WorkerTotals,
+    ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, Totals, WorkerTotals,
 };
 
 use super::super::{App, Drain, ProbeError};
@@ -69,8 +68,7 @@ async fn failed_start_still_closes_every_assembly_drain() {
         .registry
         .register(Registration {
             worker_id: WORKER_KIND.to_owned(),
-            queue_backend: QueueBackend::Memory,
-            queue_scope: QueueScope::Process,
+            queue_target: QueueTarget::Memory,
             per_job_deadline_validated: true,
             executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
             queue: Some(Box::new(|| {

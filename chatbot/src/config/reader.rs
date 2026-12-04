@@ -138,7 +138,7 @@ impl<'a> Reader<'a> {
 
     pub fn secret(&mut self, key: &str) -> Secret {
         let value = self.env.string_or_secret_file(key);
-        Secret::new(self.checked(key, value, String::new()))
+        Secret::new(self.checked(key, value, None).unwrap_or_default())
     }
 
     pub fn file_only_secret(&mut self, key: &str) -> Secret {
@@ -159,7 +159,7 @@ impl<'a> Reader<'a> {
             }
         }
         match self.env.string_or_secret_file(key) {
-            Ok(value) => Secret::new(value),
+            Ok(value) => Secret::new(value.unwrap_or_default()),
             Err(error) => {
                 self.fail(key, format!("resolve {key}_FILE: {error}"));
                 Secret::default()
@@ -169,7 +169,7 @@ impl<'a> Reader<'a> {
 
     fn collection(&mut self, key: &str) -> String {
         let raw = self.env.string_or_secret_file(key);
-        self.checked(key, raw, String::new())
+        self.checked(key, raw, None).unwrap_or_default()
     }
 
     pub fn list(&mut self, key: &str) -> Vec<String> {

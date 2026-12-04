@@ -8,8 +8,7 @@ use tokio::task::JoinHandle;
 use tokio_util::bytes::Bytes;
 use tokio_util::sync::CancellationToken;
 use workercontract::{
-    ExecutorSnapshot, QueueBackend, QueueScope, QueueSnapshot, QueueValues, Registration, Totals,
-    WorkerTotals,
+    ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, Totals, WorkerTotals,
 };
 
 use super::super::{Assembly, AssemblyError, Core, Foundation};
@@ -41,8 +40,7 @@ struct Recording {
 fn memory_worker(id: &str) -> Registration {
     Registration {
         worker_id: id.to_owned(),
-        queue_backend: QueueBackend::Memory,
-        queue_scope: QueueScope::Process,
+        queue_target: QueueTarget::Memory,
         per_job_deadline_validated: true,
         executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
         queue: Some(Box::new(|| {

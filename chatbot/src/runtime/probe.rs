@@ -187,7 +187,7 @@ fn client(target: &Target, trust: &Trust) -> Result<Client, String> {
         ClientOptions {
             host: target.host.clone(),
             port: target.port,
-            server_name: trust.server_name.clone(),
+            server_name: (!trust.server_name.is_empty()).then(|| trust.server_name.clone()),
             guard: None,
             handshake_timeout: Some(target.timeout),
         },

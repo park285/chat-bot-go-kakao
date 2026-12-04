@@ -48,7 +48,7 @@ pub const fn options(path: PathBuf) -> Options {
 pub fn migrations() -> Vec<Migration> {
     MIGRATIONS
         .iter()
-        .map(|(name, sql)| Migration::new(*name, *sql))
+        .map(|(name, sql)| Migration::from_static(name, sql))
         .collect()
 }
 

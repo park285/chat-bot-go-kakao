@@ -124,7 +124,7 @@ impl Config {
     }
 
     pub fn load_profile(env: &Env) -> Result<LoadedProfile, Error> {
-        workercontract::load_profile_from(identity(), &|name| env.var_os(name))
+        workercontract::load_profile_from(identity(), env)
             .map_err(|failure| Error::Load(vec![format!("load stack worker profile: {failure}")]))
     }
 

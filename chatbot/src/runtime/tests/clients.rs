@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use iris_client::webhook::SignatureVersionDiagnostics;
 use workercontract::{
-    ExecutorSnapshot, QueueBackend, QueueScope, QueueSnapshot, QueueValues, Registration,
-    RegistryBuilder, Totals, WorkerTotals,
+    ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, RegistryBuilder,
+    Totals, WorkerTotals,
 };
 
 use super::super::clients::{Clients, Inputs, WebSearch};
@@ -187,8 +187,7 @@ async fn missing_hangang_comments_are_rejected() {
 fn worker(id: &str) -> Registration {
     Registration {
         worker_id: id.to_owned(),
-        queue_backend: QueueBackend::Memory,
-        queue_scope: QueueScope::Process,
+        queue_target: QueueTarget::Memory,
         per_job_deadline_validated: true,
         executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
         queue: Some(Box::new(|| {

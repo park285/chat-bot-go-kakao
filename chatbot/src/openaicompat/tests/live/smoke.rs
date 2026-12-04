@@ -51,6 +51,7 @@ pub fn enabled(key: &str) -> bool {
 pub fn secret(key: &str) -> Result<String, String> {
     envutil::Env::from_process()
         .string_or_secret_file(key)
+        .map(Option::unwrap_or_default)
         .map_err(|error| format!("load {key}: {error}"))
 }
 

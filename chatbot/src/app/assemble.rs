@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use workercontract::{
-    ProfileFileChecker, QueueBackend, QueueScope, Registration, Registry, RegistryBuilder, Totals,
+    ProfileFileChecker, QueueScope, QueueTarget, Registration, Registry, RegistryBuilder, Totals,
 };
 
 use super::auth::BearerToken;
@@ -259,8 +259,7 @@ fn seal(mut registry: RegistryBuilder, inbox: &Inbox) -> Result<Registry, String
     registry
         .register(Registration {
             worker_id: inbox::WORKER_KIND.to_owned(),
-            queue_backend: QueueBackend::Sqlite,
-            queue_scope: QueueScope::Shared,
+            queue_target: QueueTarget::Sqlite(QueueScope::Shared),
             per_job_deadline_validated: false,
             executor: Some(Box::new(move || Some(executor.executor_snapshot()))),
             queue: Some(Box::new(move || queue.queue_snapshot())),

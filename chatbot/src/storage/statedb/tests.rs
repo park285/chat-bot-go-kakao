@@ -26,11 +26,11 @@ fn migration_list_matches_the_migrations_directory() {
         .collect();
     let listed: Vec<String> = migrations()
         .into_iter()
-        .map(|migration| migration.name)
+        .map(|migration| migration.name.into_owned())
         .collect();
     assert_eq!(listed.iter().cloned().collect::<BTreeSet<_>>(), on_disk);
     for migration in migrations() {
-        let bytes = std::fs::read(directory.join(&migration.name)).expect("read migration");
+        let bytes = std::fs::read(directory.join(migration.name.as_ref())).expect("read migration");
         assert_eq!(migration.sql.as_bytes(), bytes, "{}", migration.name);
     }
 }

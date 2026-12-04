@@ -16,8 +16,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_util::bytes::Bytes;
 use workercontract::{
-    ExecutorSnapshot, LoadedProfile, PROFILE_FILE_ENV, ProfileFileChecker, QueueBackend,
-    QueueScope, QueueSnapshot, QueueValues, Registration, RegistryBuilder, Totals, WorkerTotals,
+    ExecutorSnapshot, LoadedProfile, PROFILE_FILE_ENV, ProfileFileChecker, QueueSnapshot,
+    QueueTarget, QueueValues, Registration, RegistryBuilder, Totals, WorkerTotals,
 };
 
 use super::super::{
@@ -134,8 +134,7 @@ pub fn registry(profile: LoadedProfile) -> RegistryBuilder {
         builder
             .register(Registration {
                 worker_id: worker.to_owned(),
-                queue_backend: QueueBackend::Memory,
-                queue_scope: QueueScope::Process,
+                queue_target: QueueTarget::Memory,
                 per_job_deadline_validated: true,
                 executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
                 queue: Some(Box::new(|| {
@@ -341,7 +340,7 @@ pub fn h3_client(identity: &Identity, address: SocketAddr) -> Client {
         ClientOptions {
             host: address.ip().to_string(),
             port: address.port(),
-            server_name: "localhost".to_owned(),
+            server_name: Some("localhost".to_owned()),
             guard: None,
             handshake_timeout: Some(Duration::from_secs(2)),
         },
