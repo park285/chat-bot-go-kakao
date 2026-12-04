@@ -73,6 +73,45 @@ async fn timeout_aborts_a_silent_handler_and_retries() {
 }
 
 #[tokio::test]
+async fn timeout_lets_a_handler_finish_its_work_within_the_cleanup_grace() {
+    let fixture = Fixture::open().await;
+    fixture.admit("late", "late").await;
+    let handler = Handler(|_: Job| async {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+    });
+    let running = fixture.start(handler, short_jobs());
+    fixture.settled("late", &Row::completed()).await;
+    running.close().await;
+    assert_eq!(
+        running.inbox.totals().attempts,
+        AttemptTotals {
+            success: 1,
+            ..AttemptTotals::default()
+        }
+    );
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn shutdown_lets_a_running_handler_finish_its_work() {
+    let fixture = Fixture::open().await;
+    fixture.admit("busy", "busy").await;
+    let (handler, mut starts) = gated();
+    let running = fixture.start(handler, settings());
+    let (_job, release) = next(&mut starts).await;
+    let inbox = running.inbox.clone();
+    let closing = tokio::spawn(async move { inbox.close(Instant::now() + super::PATIENCE).await });
+    let shared = std::sync::Arc::clone(&running.inbox.shared);
+    super::wait_until("shutdown", || shared.jobs.is_cancelled()).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    release.send(()).ok();
+    closing.await.expect("close task").expect("close inbox");
+    running.close().await;
+    assert_eq!(fixture.row("busy").await, Row::completed());
+    fixture.close().await;
+}
+
+#[tokio::test]
 async fn drop_guard_reporting_unknown_dead_letters_the_aborted_attempt() {
     let fixture = Fixture::open().await;
     fixture.admit("guarded", "guarded").await;

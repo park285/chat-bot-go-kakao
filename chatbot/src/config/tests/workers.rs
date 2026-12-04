@@ -46,9 +46,9 @@ fn applies_exact_worker_profile() {
 #[test]
 fn processing_lease_must_exceed_the_complete_envelope() {
     for (lease, accepted) in [
-        ("1875001", true),
-        ("1875000", false),
-        ("1874999", false),
+        ("1890001", true),
+        ("1890000", false),
+        ("1889999", false),
         ("1380001", false),
         ("735001", false),
     ] {

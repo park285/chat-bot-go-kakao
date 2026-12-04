@@ -81,6 +81,7 @@ impl Settings {
         let envelope = self
             .max_queue_age
             .saturating_add(self.job_timeout)
+            .saturating_add(self.cleanup_timeout)
             .saturating_add(self.cleanup_timeout);
         [
             (self.workers == 0, "workers must be >= 1"),
@@ -103,7 +104,7 @@ impl Settings {
             (self.claim_batch_size == 0, "claim batch size must be >= 1"),
             (
                 policy.lease <= envelope,
-                "processing lease must exceed max queue age plus job timeout and cleanup timeout",
+                "processing lease must exceed max queue age plus job timeout and twice the cleanup timeout",
             ),
             (
                 self.retry_base_delay.is_zero(),

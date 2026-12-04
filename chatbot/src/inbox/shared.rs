@@ -30,6 +30,7 @@ pub(super) struct Shared {
     pub(super) policy: InboxPolicy,
     pub(super) loops: CancellationToken,
     pub(super) jobs: CancellationToken,
+    pub(super) forced: CancellationToken,
     pub(super) tasks: TaskTracker,
     pub(super) settlements: TaskTracker,
     pub(super) wake: Notify,
@@ -77,6 +78,7 @@ impl Shared {
             analytics,
             loops: parent.child_token(),
             jobs: CancellationToken::new(),
+            forced: CancellationToken::new(),
             tasks: TaskTracker::new(),
             settlements: TaskTracker::new(),
             wake: Notify::new(),
@@ -127,11 +129,13 @@ impl Shared {
         if !self.stopped.swap(true, Ordering::AcqRel) {
             self.executor.stop_workers(count(self.settings.workers));
         }
-        tokio::time::timeout_at(deadline, self.tasks.wait())
-            .await
-            .map_err(|_| CloseError {
-                pending: self.tasks.len(),
-            })
+        let waited = tokio::time::timeout_at(deadline, self.tasks.wait()).await;
+        if waited.is_err() {
+            self.forced.cancel();
+        }
+        waited.map_err(|_| CloseError {
+            pending: self.tasks.len(),
+        })
     }
 
     pub(super) async fn settled(&self, deadline: Instant) -> Result<(), CloseError> {

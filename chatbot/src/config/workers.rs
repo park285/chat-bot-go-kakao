@@ -392,7 +392,7 @@ fn processing_envelope_ms(workers: &BTreeMap<String, WorkerProfile>, settings: &
             .map_or(0, |worker| fixed_ms(worker.executor.attempt_timeout))
     };
     let inbox_run = workers.get(WEBHOOK_INBOX).map_or(0, |worker| {
-        fixed_ms(worker.queue.max_age) + fixed_ms(worker.executor.attempt_timeout)
+        fixed_ms(worker.queue.max_age) + fixed_ms(worker.executor.attempt_timeout) + inbox_cleanup
     });
     let inbox_finalize = workers.get(WEBHOOK_INBOX).map_or(0, |worker| {
         let capacity = finalizer_capacity(WEBHOOK_INBOX, worker, settings.inbox.prefetch_capacity);

@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use tokio::sync::SemaphorePermit;
-use tokio::task::JoinError;
+use tokio::task::{JoinError, JoinHandle};
 use workercontract::{AttemptId, ExecutorTracker};
 
 use super::outcome::Outcome;
@@ -191,14 +191,25 @@ impl Shared {
         };
         let outcome = match stopped {
             Err(joined) => handler_outcome(joined, Outcome::Success),
-            Ok(stopped) => {
-                handler.abort();
-                handler_outcome(handler.await, stopped)
-            }
+            Ok(stopped) => self.wind_down(handler, stopped).await,
         };
         drop(permit);
         drop(running);
         outcome
+    }
+
+    async fn wind_down(&self, mut handler: JoinHandle<()>, stopped: Outcome) -> Outcome {
+        let finished = tokio::select! {
+            biased;
+            joined = &mut handler => Some(joined),
+            () = tokio::time::sleep(self.settings.cleanup_timeout) => None,
+            () = self.forced.cancelled() => None,
+        };
+        if let Some(joined) = finished {
+            return handler_outcome(joined, Outcome::Success);
+        }
+        handler.abort();
+        handler_outcome(handler.await, stopped)
     }
 }
 

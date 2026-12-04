@@ -261,7 +261,9 @@ fn settings_require_a_lease_beyond_the_attempt_envelope() {
     let error = settings().validate(policy).expect_err("short lease");
     assert_eq!(
         error.problems(),
-        ["processing lease must exceed max queue age plus job timeout and cleanup timeout"]
+        [
+            "processing lease must exceed max queue age plus job timeout and twice the cleanup timeout"
+        ]
     );
 }
 
