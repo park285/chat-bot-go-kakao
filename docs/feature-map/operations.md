@@ -9,8 +9,8 @@
 
 ## 사용자 경로
 
-- 주 H3: `GET /health`, `/ready`, `/ready/runtime`, `/metrics`(선택). 진단 listener: `/metrics`, `/diagnostics/workers`; 별도 인증된 pprof listener: `/debug/pprof/`와 `cmdline`, `profile`, `symbol`, `trace`, 등록된 개별 프로필. [주 라우터](../../internal/app/app_routes.go) · [지표](../../internal/app/app_metrics_server.go) · [pprof](../../internal/app/app_pprof_server.go).
-- `cmd/bot --check-worker-profile` 및 `--check-ai-providers`, `cmd/healthcheck`가 운영 CLI다. SQLite 상태 DB에 origin 영수증(`chatbot_state_origin`)이 없으면 writer를 시작하지 않는다. 빈 상태의 `--fresh-install`, dead inbox 종결 `resolve-webhook-inbox-dead` [CLI](../../cmd/bot/main.go)와 [영수증 처리](../../internal/storage/statedb/origin.go)가 별도 단계다. `scripts/systemd/chatbotgo-daily-log-rollup.timer`는 별도 호스트 타이머(00:05)다. 수동 종단 처리 절차는 [inbox 운영 문서](../current/runbooks/webhook-inbox.md)를 따른다.
+- 주 H3: `GET /health`, `/ready`, `/ready/runtime`, `/metrics`(선택). 진단 listener: `/metrics`, `/diagnostics/workers`. pprof listener 설정은 읽지만 Rust 바이너리는 pprof를 제공하지 않고 `pprof_listener_unsupported` 경고만 남긴다. [주 라우터](../../chatbot/src/app/routes.rs) · [지표](../../chatbot/src/app/metrics.rs) · [기동](../../chatbot/src/runtime/serve.rs).
+- `chat-bot --check-worker-profile` 및 `--check-ai-providers`, `healthcheck`가 운영 CLI다. SQLite 상태 DB에 origin 영수증(`chatbot_state_origin`)이 없으면 writer를 시작하지 않는다. 빈 상태의 `--fresh-install`, dead inbox 종결 `resolve-webhook-inbox-dead` [CLI](../../chatbot/src/runtime/cli.rs)와 [영수증 처리](../../chatbot/src/storage/statedb.rs)가 별도 단계다. `scripts/systemd/chatbotgo-daily-log-rollup.timer`는 별도 호스트 타이머(00:05)다. 수동 종단 처리 절차는 [inbox 운영 문서](../current/runbooks/webhook-inbox.md)를 따른다.
 
 ## verify 스크립트로 구동
 

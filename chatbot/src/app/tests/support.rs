@@ -36,8 +36,7 @@ use crate::tests::support::TempState;
 pub const WEBHOOK_TOKEN: &str = "test-webhook-token";
 pub const METRICS_TOKEN: &str = "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm";
 pub const PATIENCE: Duration = Duration::from_secs(5);
-const PROFILE: &str =
-    include_str!("../../../../internal/config/testdata/stack-worker-profile.json");
+const PROFILE: &str = include_str!("../../config/testdata/stack-worker-profile.json");
 
 #[derive(Default)]
 pub struct Dispatched(Mutex<Vec<String>>);

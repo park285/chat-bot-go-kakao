@@ -13,15 +13,12 @@ use crate::storage::statedb::{StateDb, Tx, duration_ms, unix_ms};
 
 pub use error::Error;
 
-const RECORD_VIOLATION_SQL: &str =
-    include_str!("../../../internal/bot/abuse/queries/record_violation.sql");
-const RECORD_MESSAGE_COUNT_SQL: &str =
-    include_str!("../../../internal/bot/abuse/queries/record_message_count.sql");
-const RECORD_MUTE_SQL: &str = include_str!("../../../internal/bot/abuse/queries/record_mute.sql");
-const CLEAR_VIOLATIONS_SQL: &str =
-    include_str!("../../../internal/bot/abuse/queries/clear_violations.sql");
-const MUTED_SQL: &str = include_str!("../../../internal/bot/abuse/queries/muted.sql");
-const PRUNE_SQL: &str = include_str!("../../../internal/bot/abuse/queries/prune_abuse_state.sql");
+const RECORD_VIOLATION_SQL: &str = include_str!("abuse/queries/record_violation.sql");
+const RECORD_MESSAGE_COUNT_SQL: &str = include_str!("abuse/queries/record_message_count.sql");
+const RECORD_MUTE_SQL: &str = include_str!("abuse/queries/record_mute.sql");
+const CLEAR_VIOLATIONS_SQL: &str = include_str!("abuse/queries/clear_violations.sql");
+const MUTED_SQL: &str = include_str!("abuse/queries/muted.sql");
+const PRUNE_SQL: &str = include_str!("abuse/queries/prune_abuse_state.sql");
 
 const STAGE_TTL_FLOOR: Duration = Duration::from_hours(1);
 const STAGE_TTL_MUTES: u32 = 4;

@@ -14,12 +14,11 @@ use crate::bot::types::MessageContext;
 use crate::platform::digest::{sha256, sha256_hex};
 use crate::storage::statedb::{StateDb, Tx, duration_ms, unix_ms};
 
-const UPSERT: &str = include_str!("../../../../../internal/bot/draw/queries/upsert_draw_state.sql");
-const RECENT_EXISTS: &str =
-    include_str!("../../../../../internal/bot/draw/queries/recent_draw_state_exists.sql");
-const USAGE: &str = include_str!("../../../../../internal/bot/draw/queries/draw_state_usage.sql");
-const GET: &str = include_str!("../../../../../internal/bot/draw/queries/get_draw_state.sql");
-const PRUNE: &str = include_str!("../../../../../internal/bot/draw/queries/prune_draw_state.sql");
+const UPSERT: &str = include_str!("queries/upsert_draw_state.sql");
+const RECENT_EXISTS: &str = include_str!("queries/recent_draw_state_exists.sql");
+const USAGE: &str = include_str!("queries/draw_state_usage.sql");
+const GET: &str = include_str!("queries/get_draw_state.sql");
+const PRUNE: &str = include_str!("queries/prune_draw_state.sql");
 
 pub struct StateStore {
     db: Arc<StateDb>,

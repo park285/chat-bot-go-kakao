@@ -16,7 +16,6 @@ FROM toolchain AS build
 COPY --link Cargo.toml Cargo.lock ./
 COPY --link chatbot ./chatbot
 COPY --link tools/chatbot-tools ./tools/chatbot-tools
-COPY --link internal ./internal
 COPY --link configs ./configs
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \

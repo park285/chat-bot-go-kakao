@@ -10,7 +10,7 @@ pub use cards::Card;
 pub use catalog::{Catalog, CatalogCard, Entry};
 pub use limiter::{DEFAULT_WINDOW, LimitError, Limiter};
 
-const CATALOG_JSON: &str = include_str!("../../../internal/bot/questionhelp/assets/catalog.json");
+const CATALOG_JSON: &str = include_str!("questionhelp/assets/catalog.json");
 
 pub struct Help {
     catalog: Catalog,

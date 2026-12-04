@@ -8,8 +8,6 @@
 secrets/
 
 # Build artifacts
-bot
-**/*_test.go
 **/testdata
 **/testdata/**
 

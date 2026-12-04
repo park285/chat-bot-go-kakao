@@ -8,7 +8,7 @@
 
 ## 사용자 경로
 
-`!변환` 또는 `!변환 <텍스트>`. [처리기](../../internal/bot/convert_handler.go)는 LLM을 호출하지 않고 `plaintext.RenderMathMarkdown`으로 수식만 변환한다. 나머지 Markdown과 코드 원문은 유지하며, 오픈채팅은 Iris RichText로, 일반채팅과 방 유형이 확인되지 않은 방은 일반 텍스트로 전송한다.
+`!변환` 또는 `!변환 <텍스트>`. [처리기](../../chatbot/src/bot/service/commands/convert.rs)는 LLM을 호출하지 않고 `plaintext.RenderMathMarkdown`으로 수식만 변환한다. 나머지 Markdown과 코드 원문은 유지하며, 오픈채팅은 Iris RichText로, 일반채팅과 방 유형이 확인되지 않은 방은 일반 텍스트로 전송한다.
 
 ## verify 스크립트로 구동
 

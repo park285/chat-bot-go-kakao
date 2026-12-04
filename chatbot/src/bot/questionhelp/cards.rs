@@ -6,15 +6,15 @@ pub(super) type Asset = (&'static str, &'static [u8]);
 pub(super) const EMBEDDED: [Asset; 3] = [
     (
         "commands-basic.png",
-        include_bytes!("../../../../internal/bot/questionhelp/assets/commands-basic.png"),
+        include_bytes!("assets/commands-basic.png"),
     ),
     (
         "commands-session-user.png",
-        include_bytes!("../../../../internal/bot/questionhelp/assets/commands-session-user.png"),
+        include_bytes!("assets/commands-session-user.png"),
     ),
     (
         "commands-image-tools.png",
-        include_bytes!("../../../../internal/bot/questionhelp/assets/commands-image-tools.png"),
+        include_bytes!("assets/commands-image-tools.png"),
     ),
 ];
 

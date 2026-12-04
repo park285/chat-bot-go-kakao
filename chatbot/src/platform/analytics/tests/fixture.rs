@@ -9,8 +9,7 @@ use crate::platform::analytics::pricing::TokenPrice;
 use crate::platform::analytics::repository::{MillisRange, Reading, Repository};
 use crate::tests::support::{TempState, text};
 
-const FIXTURE: &str =
-    include_str!("../../../../../internal/platform/analytics/testdata/read_postgres_fixture.json");
+const FIXTURE: &str = include_str!("../testdata/read_postgres_fixture.json");
 const BASE: i64 = day(2026, Month::October, 1);
 const OUTCOMES: [&str; 7] = [
     "succeeded",

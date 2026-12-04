@@ -5,8 +5,5 @@
 !chatbot/
 chatbot/target/
 !tools/chatbot-tools/
-!internal/
-internal/**/*.go
-internal/**/testdata/
 !configs/
 !deploy/docker/cross-toolchain.sh

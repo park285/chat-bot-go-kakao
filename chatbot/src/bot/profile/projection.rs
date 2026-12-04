@@ -17,12 +17,10 @@ use crate::bot::profile::display::normalize_event_timestamp;
 use crate::storage::statedb::{StateDb, Tx, unix_ms};
 
 const LOOKUP_PROJECTION: &str = include_str!("projection/lookup_projection.sql");
-const NEGATIVE_LOOKUP: &str =
-    include_str!("../../../../internal/bot/profile/queries/negative_lookup.sql");
-const ADVANCE_PROJECTION_HEAD: &str =
-    include_str!("../../../../internal/bot/profile/queries/advance_projection_head.sql");
+const NEGATIVE_LOOKUP: &str = include_str!("queries/negative_lookup.sql");
+const ADVANCE_PROJECTION_HEAD: &str = include_str!("queries/advance_projection_head.sql");
 const DELETE_NEGATIVE_QUERIES_BY_ROOM: &str =
-    include_str!("../../../../internal/bot/profile/queries/delete_negative_queries_by_room.sql");
+    include_str!("queries/delete_negative_queries_by_room.sql");
 
 pub const STATUS_FRESH: &str = "fresh";
 pub const PROJECTION_TTL: Duration = Duration::from_mins(5);

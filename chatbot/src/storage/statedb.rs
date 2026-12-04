@@ -19,20 +19,16 @@ const CHECKPOINT_INTERVAL: Duration = Duration::from_mins(5);
 const MIGRATIONS: [(&str, &str); 2] = [
     (
         "0001_baseline.sql",
-        include_str!("../../../internal/storage/statedb/migrations/0001_baseline.sql"),
+        include_str!("statedb/migrations/0001_baseline.sql"),
     ),
     (
         "0002_question_reply_outbox_active_session.sql",
-        include_str!(
-            "../../../internal/storage/statedb/migrations/0002_question_reply_outbox_active_session.sql"
-        ),
+        include_str!("statedb/migrations/0002_question_reply_outbox_active_session.sql"),
     ),
 ];
 
-const RECORD_FRESH_ORIGIN_SQL: &str =
-    include_str!("../../../internal/storage/statedb/queries/record_fresh_origin.sql");
-const READ_ORIGIN_SQL: &str =
-    include_str!("../../../internal/storage/statedb/queries/read_origin.sql");
+const RECORD_FRESH_ORIGIN_SQL: &str = include_str!("statedb/queries/record_fresh_origin.sql");
+const READ_ORIGIN_SQL: &str = include_str!("statedb/queries/read_origin.sql");
 
 pub const fn options(path: PathBuf) -> Options {
     Options {

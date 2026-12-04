@@ -24,11 +24,10 @@ pub const LIST_CHUNK_SIZE: usize = 64;
 const DEFAULT_LIST_LIMIT: usize = 50;
 const APPEND_PRUNE_BATCH: usize = 2 * LIST_CHUNK_SIZE;
 
-const INSERT_SQL: &str =
-    include_str!("../../../internal/admin/audit/queries/insert_admin_audit.sql");
-const TRIM_SQL: &str = include_str!("../../../internal/admin/audit/queries/trim_admin_audit.sql");
-const LIST_SQL: &str = include_str!("../../../internal/admin/audit/queries/list_admin_audit.sql");
-const PRUNE_SQL: &str = include_str!("../../../internal/admin/audit/queries/prune_admin_audit.sql");
+const INSERT_SQL: &str = include_str!("audit/queries/insert_admin_audit.sql");
+const TRIM_SQL: &str = include_str!("audit/queries/trim_admin_audit.sql");
+const LIST_SQL: &str = include_str!("audit/queries/list_admin_audit.sql");
+const PRUNE_SQL: &str = include_str!("audit/queries/prune_admin_audit.sql");
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Event {

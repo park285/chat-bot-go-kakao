@@ -8,7 +8,7 @@
 
 ## 사용자 경로
 
-`!주식`, `!주식 삼성전자`, `!주식 IREN`. [파서](../../internal/bot/parse/parse.go) · [처리기](../../internal/bot/service_stock.go) · [종목 해석](../../internal/bot/stock/resolver.go).
+`!주식`, `!주식 삼성전자`, `!주식 IREN`. [파서](../../chatbot/src/bot/parse.rs) · [처리기](../../chatbot/src/bot/service/commands/stock.rs) · [종목 해석](../../chatbot/src/bot/stock/resolver.rs).
 
 ## verify 스크립트로 구동
 

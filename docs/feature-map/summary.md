@@ -8,7 +8,7 @@
 
 ## 사용자 경로
 
-추가 인자 없이 `!요약`. [워크 큐와 발송](../../internal/bot/chatstats/summary_handler.go) · [cursor 이후 조회](../../internal/bot/chatstats/summary_loader.go).
+추가 인자 없이 `!요약`. [워크 큐와 발송](../../chatbot/src/bot/chatstats/summary/job.rs) · [cursor 이후 조회](../../chatbot/src/bot/chatstats/summary/loader.rs).
 
 ## verify 스크립트로 구동
 

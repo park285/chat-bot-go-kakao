@@ -11,12 +11,10 @@ use crate::storage::statedb::StateDb;
 
 pub use error::Error;
 
-const GET_SQL: &str =
-    include_str!("../../../internal/storage/userprefs/queries/get_preferences.sql");
+const GET_SQL: &str = include_str!("userprefs/queries/get_preferences.sql");
 const SET_THREAD_REPLIES_SQL: &str =
-    include_str!("../../../internal/storage/userprefs/queries/set_thread_replies_enabled.sql");
-const SET_PERSONA_SQL: &str =
-    include_str!("../../../internal/storage/userprefs/queries/set_persona_id.sql");
+    include_str!("userprefs/queries/set_thread_replies_enabled.sql");
+const SET_PERSONA_SQL: &str = include_str!("userprefs/queries/set_persona_id.sql");
 
 const THREAD_REPLIES: Upsert = Upsert {
     sql: SET_THREAD_REPLIES_SQL,

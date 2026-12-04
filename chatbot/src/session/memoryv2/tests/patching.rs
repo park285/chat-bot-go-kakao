@@ -7,8 +7,7 @@ use super::super::{
 };
 use super::turn;
 
-const BRIEF_GOLDEN: &str =
-    include_str!("../../../../../internal/session/memoryv2/testdata/brief_golden.txt");
+const BRIEF_GOLDEN: &str = include_str!("../testdata/brief_golden.txt");
 
 fn state(value: &serde_json::Value) -> CanonicalState {
     decode(&value.to_string()).unwrap()
