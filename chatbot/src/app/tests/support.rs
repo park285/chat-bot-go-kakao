@@ -28,6 +28,7 @@ use crate::admin::audit::AuditLog;
 use crate::config::{self, Config};
 use crate::inbox::{Dispatcher, Job};
 use crate::platform::analytics;
+use crate::platform::observability::Metrics;
 use crate::storage::statedb::{StateDb, Tx};
 use crate::storage::webhook_inbox::{BoxError, DrawEvidence, RecoveryReconciler};
 use crate::tests::support::TempState;
@@ -215,6 +216,13 @@ pub struct Harness {
 
 impl Harness {
     pub async fn start(adjust: impl FnOnce(&mut Settings)) -> Self {
+        Self::start_with(adjust, |_| {}).await
+    }
+
+    pub async fn start_with(
+        adjust: impl FnOnce(&mut Settings),
+        extend: impl FnOnce(&mut Parts<Dispatched>),
+    ) -> Self {
         let directory = tempfile::tempdir().expect("temporary directory");
         let identity = cert::localhost(directory.path());
         let mut settings = settings(&identity);
@@ -223,7 +231,8 @@ impl Harness {
         state.db.record_fresh_origin().await.expect("record origin");
         let dispatched = Arc::new(Dispatched::default());
         let clients = Clients::default();
-        let parts = parts(&state.db, &dispatched, &clients, directory.path());
+        let mut parts = parts(&state.db, &dispatched, &clients, directory.path());
+        extend(&mut parts);
         let app = App::start(parts, settings).await.expect("start app");
         Self {
             state,
@@ -262,6 +271,11 @@ pub fn parts(
         audit: AuditLog::new(Arc::clone(db), 500, Duration::from_hours(720)),
         iris: Some(iris),
         valkey: Some(valkey),
+        metrics: Arc::new(Metrics::default()),
+        admin: None,
+        sampler: None,
+        mention_prune: None,
+        drains: Vec::new(),
     }
 }
 

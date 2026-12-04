@@ -3,7 +3,9 @@ mod assemble;
 mod auth;
 mod background;
 mod close;
+mod console;
 mod ingress;
+mod inputs;
 mod listener;
 mod loops;
 mod metrics;
@@ -26,10 +28,13 @@ use workercontract::{ProfileFileChecker, RegistryBuilder};
 use crate::admin::audit::AuditLog;
 use crate::inbox::{Dispatcher, Inbox};
 use crate::platform::analytics;
+use crate::platform::observability::Metrics;
 use crate::storage::statedb::StateDb;
 use crate::storage::webhook_inbox::RecoveryReconciler;
 
 pub use close::CloseError;
+pub use console::Admin;
+pub use inputs::{Drain, DrainFuture, MentionPrune, Sampler};
 pub use readiness::{Dependency, DependencyFuture, ProbeError};
 pub use settings::{Metrics as MetricsSettings, Settings};
 
@@ -44,6 +49,11 @@ pub struct Parts<D> {
     pub audit: AuditLog,
     pub iris: Option<Arc<dyn Dependency>>,
     pub valkey: Option<Arc<dyn Dependency>>,
+    pub metrics: Arc<Metrics>,
+    pub admin: Option<Admin>,
+    pub sampler: Option<Sampler>,
+    pub mention_prune: Option<MentionPrune>,
+    pub drains: Vec<Drain>,
 }
 
 pub struct App {

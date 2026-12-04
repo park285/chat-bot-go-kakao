@@ -8,6 +8,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::admin::audit::AuditLog;
 use crate::bot::abuse;
+use crate::bot::mentioninbox::{PruneSettings, StateRepository};
+use crate::config::duration_text;
 use crate::storage::statedb::{StateDb, Tx};
 use crate::storage::webhook_inbox::prune_nonce;
 
@@ -105,13 +107,18 @@ async fn prune_domain(db: &StateDb, domain: &Domain) -> bool {
         .is_ok()
 }
 
-pub(super) async fn run_prune<F, R, E>(interval: Duration, prune: F, cancel: CancellationToken)
+pub(super) struct Pruning {
+    pub interval: Duration,
+    pub failed: &'static str,
+}
+
+pub(super) async fn run_prune<F, R, T, E>(pruning: Pruning, prune: F, cancel: CancellationToken)
 where
     F: Fn() -> R + Send,
-    R: Future<Output = Result<(), E>> + Send,
+    R: Future<Output = Result<T, E>> + Send,
     E: Display,
 {
-    let mut ticks = ticker(interval);
+    let mut ticks = ticker(pruning.interval);
     loop {
         let pruned = tokio::select! {
             biased;
@@ -119,12 +126,28 @@ where
             pruned = prune() => pruned,
         };
         if let Err(error) = pruned {
-            tracing::warn!(error = %error, "admin_analytics_prune_failed");
+            tracing::warn!(error = %error, "{}", pruning.failed);
         }
         if !tick(&mut ticks, &cancel).await {
             return;
         }
     }
+}
+
+pub(super) async fn run_mention_prune(
+    repository: &StateRepository,
+    settings: PruneSettings,
+    cancel: CancellationToken,
+) {
+    tracing::info!(
+        interval = duration_text(settings.interval()),
+        "mention_inbox_prune_started"
+    );
+    let pruning = Pruning {
+        interval: settings.interval(),
+        failed: "mention_inbox_prune_failed",
+    };
+    run_prune(pruning, || repository.prune_once(&settings), cancel).await;
 }
 
 pub(super) async fn run_warmer<F, R>(interval: Duration, warm: F, cancel: CancellationToken)

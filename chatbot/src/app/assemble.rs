@@ -9,9 +9,11 @@ use workercontract::{
 use super::auth::BearerToken;
 use super::background::BackgroundLoop;
 use super::close::{Budgets, Plan, Step};
+use super::console::{Mounted, Shared};
 use super::ingress::{self, Ingress, WebhookHandler};
+use super::inputs::{Drain, MentionPrune, Sampler};
 use super::listener::Diagnostics;
-use super::loops::{self, EXPIRY_INTERVAL};
+use super::loops::{self, EXPIRY_INTERVAL, Pruning};
 use super::metrics::Exposition;
 use super::readiness::{self, Checks, Dependency, Readiness};
 use super::routes::Table;
@@ -27,12 +29,14 @@ use crate::storage::webhook_inbox::{InboxPolicy, ReplayStore, Repository};
 
 struct Core {
     db: Arc<StateDb>,
+    metrics: Arc<Metrics>,
     inbox: Inbox,
     handler: Arc<WebhookHandler>,
     readiness: Arc<Readiness>,
     exposition: Arc<Exposition>,
     writer: Arc<analytics::Writer>,
     clients: Clients,
+    budgets: Budgets,
     runtime: CancellationToken,
 }
 
@@ -45,6 +49,24 @@ struct Maintenance {
     checker: Arc<ProfileFileChecker>,
     analytics: Arc<analytics::Repository>,
     audit: AuditLog,
+    sampler: Option<Sampler>,
+    mention_prune: Option<MentionPrune>,
+}
+
+impl Maintenance {
+    fn shared(&self, core: &Core) -> Shared {
+        Shared {
+            readiness: Arc::clone(&core.readiness),
+            audit: self.audit.clone(),
+            analytics: Arc::clone(&self.analytics),
+            metrics: Arc::clone(&core.metrics),
+        }
+    }
+}
+
+struct Extensions {
+    admin: Option<Mounted>,
+    drains: Vec<Drain>,
 }
 
 struct Loops {
@@ -111,9 +133,13 @@ fn assemble<D>(
         audit,
         iris,
         valkey,
+        metrics,
+        admin,
+        sampler,
+        mention_prune,
+        drains,
         ..
     } = parts;
-    let metrics = Arc::new(Metrics::default());
     let replay = ReplayStore::new(Arc::clone(&db));
     let handler = ingress::webhook_handler(inbox.clone(), replay, &settings, &metrics)
         .map_err(|error| format!("create iris webhook handler: {error}"))?;
@@ -121,38 +147,52 @@ fn assemble<D>(
     let registry = Arc::new(seal(registry, &inbox)?);
     let clients = Clients { iris, valkey };
     let readiness = readiness(&db, &clients, &inbox, &settings);
-    let exposition = exposition(metrics, &handler, &inbox, registry);
+    let exposition = exposition(Arc::clone(&metrics), &handler, &inbox, registry);
     let core = Core {
         db,
+        metrics,
         inbox,
         handler,
         readiness: Arc::new(readiness),
         exposition: Arc::new(exposition),
         writer,
         clients,
+        budgets: budgets(&settings),
         runtime,
     };
     let maintenance = Maintenance {
         checker,
         analytics,
         audit,
+        sampler,
+        mention_prune,
     };
-    Ok(finish(
-        &core,
-        start_loops(&core, &settings, maintenance),
-        settings,
-    ))
+    let extensions = Extensions {
+        admin: admin.map(|admin| admin.mount(maintenance.shared(&core))),
+        drains,
+    };
+    let loops = start_loops(&core, &settings, maintenance);
+    Ok(finish(&core, loops, settings, extensions))
 }
 
-fn finish(core: &Core, loops: Loops, settings: Settings) -> App {
+const fn budgets(settings: &Settings) -> Budgets {
+    Budgets {
+        http: settings.http.shutdown,
+        workers: settings.worker_shutdown,
+    }
+}
+
+fn finish(core: &Core, loops: Loops, settings: Settings, extensions: Extensions) -> App {
+    let Extensions { admin, drains } = extensions;
     let servers = Arc::new(Servers::default());
-    let plan = plan(core, loops, &servers, &settings);
+    let plan = plan(core, loops, &servers, drains);
     let ingress = Ingress {
-        table: Table::ingress(&settings),
+        table: Table::ingress(&settings, admin.is_some()),
         handler: Arc::clone(&core.handler),
         readiness: Arc::clone(&core.readiness),
         exposition: Arc::clone(&core.exposition),
         token: BearerToken::new(&settings.metrics.auth_token),
+        admin,
     };
     let diagnostics = Diagnostics {
         table: Table::listener(),
@@ -228,6 +268,8 @@ fn start_loops(core: &Core, settings: &Settings, maintenance: Maintenance) -> Lo
         checker,
         analytics,
         audit,
+        sampler,
+        mention_prune,
     } = maintenance;
     let runtime = &core.runtime;
     let profile = BackgroundLoop::start(runtime, "worker_profile_checker", |cancel| async move {
@@ -246,16 +288,47 @@ fn start_loops(core: &Core, settings: &Settings, maintenance: Maintenance) -> Lo
     let warmer = BackgroundLoop::start(runtime, "ready_cache_warmer", |cancel| async move {
         loops::run_warmer(interval, || readiness.warm(), cancel).await;
     });
+    let mut maintenance = vec![Arc::new(expiry), Arc::new(warmer)];
+    maintenance.extend(optional_loops(core, sampler, mention_prune));
+    let analytics_pruning = Pruning {
+        interval: PRUNE_INTERVAL,
+        failed: "admin_analytics_prune_failed",
+    };
     let prune = BackgroundLoop::start(runtime, "analytics_prune_loop", |cancel| async move {
-        loops::run_prune(PRUNE_INTERVAL, || analytics.prune(), cancel).await;
+        loops::run_prune(analytics_pruning, || analytics.prune(), cancel).await;
     });
+    maintenance.push(Arc::new(prune));
     Loops {
         profile: Arc::new(profile),
-        maintenance: vec![Arc::new(expiry), Arc::new(warmer), Arc::new(prune)],
+        maintenance,
     }
 }
 
-fn plan(core: &Core, loops: Loops, servers: &Arc<Servers>, settings: &Settings) -> Plan {
+fn optional_loops(
+    core: &Core,
+    sampler: Option<Sampler>,
+    mention_prune: Option<MentionPrune>,
+) -> Vec<Arc<BackgroundLoop>> {
+    let runtime = &core.runtime;
+    let metrics = Arc::clone(&core.metrics);
+    let sampler = sampler.map(|sampler| {
+        BackgroundLoop::start(runtime, "valkey_observation_sampler", |cancel| {
+            sampler.run(metrics, cancel)
+        })
+    });
+    let mention_prune = mention_prune.map(|prune| {
+        BackgroundLoop::start(runtime, "mention_inbox_prune_loop", |cancel| {
+            prune.run(cancel)
+        })
+    });
+    sampler
+        .into_iter()
+        .chain(mention_prune)
+        .map(Arc::new)
+        .collect()
+}
+
+fn plan(core: &Core, loops: Loops, servers: &Arc<Servers>, drains: Vec<Drain>) -> Plan {
     let resources = resource_steps(core, servers);
     Plan {
         ingress: vec![Servers::h3_step(servers)],
@@ -272,12 +345,9 @@ fn plan(core: &Core, loops: Loops, servers: &Arc<Servers>, settings: &Settings) 
         )],
         profile: vec![loops.profile],
         loops: loops.maintenance,
-        workers: worker_steps(core),
+        workers: worker_steps(core, drains),
         resources,
-        budgets: Budgets {
-            http: settings.http.shutdown,
-            workers: settings.worker_shutdown,
-        },
+        budgets: core.budgets,
         runtime: core.runtime.clone(),
     }
 }
@@ -304,26 +374,31 @@ fn client_step(name: &'static str, client: &Arc<dyn Dependency>) -> Step {
     })
 }
 
-fn worker_steps(core: &Core) -> Vec<Step> {
+fn worker_steps(core: &Core, drains: Vec<Drain>) -> Vec<Step> {
     let inbox = Arc::new(core.inbox.clone());
-    vec![
-        step("webhook inbox", &inbox, |inbox, deadline| async move {
+    let mut steps = Vec::with_capacity(drains.len() + 2);
+    steps.push(step(
+        "webhook inbox",
+        &inbox,
+        |inbox, deadline| async move {
             inbox
                 .close(deadline)
                 .await
                 .map_err(|error| error.to_string())
-        }),
-        step(
-            "analytics writer",
-            &core.writer,
-            |writer, deadline| async move {
-                writer
-                    .close(deadline)
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-        ),
-    ]
+        },
+    ));
+    steps.extend(drains.into_iter().map(Drain::into_step));
+    steps.push(step(
+        "analytics writer",
+        &core.writer,
+        |writer, deadline| async move {
+            writer
+                .close(deadline)
+                .await
+                .map_err(|error| error.to_string())
+        },
+    ));
+    steps
 }
 
 fn step<T, F, R>(name: &'static str, target: &Arc<T>, close: F) -> Step

@@ -26,7 +26,7 @@ fn redirect(location: &str) -> Target {
 
 #[test]
 fn paths_resolve_to_the_registered_pattern() {
-    let table = Table::ingress(&settings());
+    let table = Table::ingress(&settings(), false);
     let cases = [
         ("/%68ealth", Target::Route(Route::Health)),
         ("/r%65%61dy", Target::Route(Route::Ready)),
@@ -68,7 +68,7 @@ fn feature_flags_gate_ingress_routes() {
     let routed = |adjust: fn(&mut Settings), path: &str| {
         let mut settings = settings();
         adjust(&mut settings);
-        resolve(&Table::ingress(&settings), &Method::GET, path)
+        resolve(&Table::ingress(&settings, false), &Method::GET, path)
     };
     assert_eq!(routed(|_| {}, "/metrics"), Target::Route(Route::Metrics));
     assert_eq!(

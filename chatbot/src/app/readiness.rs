@@ -8,6 +8,7 @@ use tokio::time::Instant;
 use tokio_util::bytes::Bytes;
 
 use super::response;
+use crate::admin::DependencySnapshot;
 use crate::storage::statedb::StateDb;
 
 pub(super) const VALKEY: &str = "valkey";
@@ -124,6 +125,10 @@ impl Readiness {
             problems
         };
         self.with_runtime(problems)
+    }
+
+    pub(super) async fn snapshot(&self) -> DependencySnapshot {
+        DependencySnapshot::from_problems(self.cached().await)
     }
 
     pub(super) fn public(&self) -> Problems {

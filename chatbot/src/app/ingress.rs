@@ -3,18 +3,22 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-use http::{Request, Response, StatusCode};
+use http::uri::PathAndQuery;
+use http::{Method, Request, Response, StatusCode, Uri};
+use http_body_util::BodyExt;
 use hyper::body::{Body, Frame, SizeHint};
 use iris_client::webhook::{BoxError, Handler};
 use iris_h3::{DEFAULT_RELOAD_INTERVAL, Kind, RequestBody, Server, ServerOptions};
-use tokio_util::bytes::Bytes;
+use tokio_util::bytes::{Buf, Bytes};
 
 use super::auth::BearerToken;
+use super::console::Mounted;
 use super::metrics::Exposition;
 use super::readiness::{self, Readiness};
-use super::routes::{Route, Table, Target};
+use super::routes::{Route, Table, Target, decoded_path};
 use super::settings::Settings;
 use super::{address, response};
+use crate::admin::MAX_BODY_BYTES;
 use crate::inbox::Inbox;
 use crate::platform::observability::{Metrics, WebhookObserver};
 use crate::storage::webhook_inbox::ReplayStore;
@@ -90,6 +94,7 @@ pub(super) struct Ingress {
     pub readiness: Arc<Readiness>,
     pub exposition: Arc<Exposition>,
     pub token: BearerToken,
+    pub admin: Option<Mounted>,
 }
 
 impl Ingress {
@@ -98,20 +103,86 @@ impl Ingress {
         B: Body,
         B::Error: Into<BoxError>,
     {
-        match self.table.resolve(request.method(), request.uri()) {
-            Target::Route(Route::Webhook) => {
+        let target = self.table.resolve(request.method(), request.uri());
+        match (target, self.admin.as_ref()) {
+            (Target::Route(Route::Webhook), _) => {
                 response::status_only(self.handler.handle(request).await)
             }
-            Target::Route(Route::Health) => response::json(StatusCode::OK, HEALTH),
-            Target::Route(Route::Ready) => readiness::respond(&self.readiness.public()),
-            Target::Route(Route::ReadyRuntime) => {
+            (Target::Route(Route::Health), _) => response::json(StatusCode::OK, HEALTH),
+            (Target::Route(Route::Ready), _) => readiness::respond(&self.readiness.public()),
+            (Target::Route(Route::ReadyRuntime), _) => {
                 readiness::respond(&self.readiness.cached().await)
             }
-            Target::Route(Route::Metrics) => {
+            (Target::Route(Route::Metrics), _) => {
                 self.exposition.metrics(&self.token, request.headers())
             }
-            Target::Redirect(location) => response::redirect(request.method(), &location),
-            Target::Route(Route::Workers) | Target::Missing => response::not_found(),
+            (Target::Route(Route::ReadyRuntimeAdmin), Some(admin)) => {
+                admin.ready_runtime(request.headers()).await
+            }
+            (Target::Route(Route::AdminMetrics), Some(admin)) => admin
+                .admit(request.headers())
+                .map_or_else(|denied| denied, |()| self.exposition.scrape()),
+            (Target::Route(Route::Admin), Some(admin)) => match admitted(request).await {
+                Ok(request) => admin.route(request).await,
+                Err(rejected) => rejected,
+            },
+            (Target::Redirect(location), _) => response::redirect(request.method(), &location),
+            (Target::Route(_) | Target::Missing, _) => response::not_found(),
         }
     }
+}
+
+async fn admitted<B>(request: Request<B>) -> Result<Request<Bytes>, Response<Bytes>>
+where
+    B: Body,
+    B::Error: Into<BoxError>,
+{
+    let (mut parts, body) = request.into_parts();
+    if let Some(path) = decoded_path(parts.uri.path()) {
+        parts.uri = with_path(&parts.uri, &path);
+    }
+    let body = if parts.method == Method::POST {
+        bounded(body).await?
+    } else {
+        Bytes::new()
+    };
+    Ok(Request::from_parts(parts, body))
+}
+
+fn with_path(uri: &Uri, path: &str) -> Uri {
+    let joined = uri
+        .query()
+        .map_or_else(|| path.to_owned(), |query| format!("{path}?{query}"));
+    let Ok(path_and_query) = joined.parse::<PathAndQuery>() else {
+        return uri.clone();
+    };
+    let mut parts = uri.clone().into_parts();
+    parts.path_and_query = Some(path_and_query);
+    Uri::from_parts(parts).unwrap_or_else(|_| uri.clone())
+}
+
+async fn bounded<B>(body: B) -> Result<Bytes, Response<Bytes>>
+where
+    B: Body,
+    B::Error: Into<BoxError>,
+{
+    let limit = MAX_BODY_BYTES + 1;
+    let mut collected = Vec::new();
+    let mut body = std::pin::pin!(body);
+    while collected.len() < limit {
+        let Some(frame) = body.frame().await else {
+            break;
+        };
+        let frame =
+            frame.map_err(|_| response::plain_error(StatusCode::BAD_REQUEST, "400 Bad Request"))?;
+        if let Ok(mut data) = frame.into_data() {
+            while data.has_remaining() && collected.len() < limit {
+                let chunk = data.chunk();
+                let taken = chunk.len().min(limit - collected.len());
+                collected.extend_from_slice(&chunk[..taken]);
+                data.advance(taken);
+            }
+        }
+    }
+    Ok(Bytes::from(collected))
 }

@@ -41,6 +41,10 @@ impl Exposition {
         if !token.admits(headers) {
             return response::unauthorized();
         }
+        self.scrape()
+    }
+
+    pub(super) fn scrape(&self) -> Response<Bytes> {
         let body = Bytes::from(self.render(SystemTime::now()));
         response::typed(StatusCode::OK, response::PROMETHEUS, body)
     }
