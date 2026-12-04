@@ -10,8 +10,7 @@ use crate::integrations::tossinvest::Market;
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
 
 const SCHEMA_VERSION: i64 = 2;
-pub(super) const RULEPACK: &[u8] =
-    include_bytes!("../../../../internal/bot/stock/assets/aliases.json");
+pub(super) const RULEPACK: &[u8] = include_bytes!("assets/aliases.json");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

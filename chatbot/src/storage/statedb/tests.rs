@@ -12,8 +12,7 @@ use crate::tests::support::{TempState, text};
 
 #[test]
 fn migration_list_matches_the_migrations_directory() {
-    let directory =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../internal/storage/statedb/migrations");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/storage/statedb/migrations");
     let on_disk: BTreeSet<String> = std::fs::read_dir(&directory)
         .expect("read migrations directory")
         .map(|entry| {

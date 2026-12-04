@@ -13,15 +13,10 @@ use crate::ai::{
 };
 use crate::prompt::{GenerationProtection, ProtectionError, Template, TemplateError};
 
-pub const PATCH_SYSTEM_PROMPT: &str =
-    include_str!("../../../../internal/session/memoryv2/prompts/session_memory_patch_system.txt");
-pub const PATCH_DEVELOPER_PROMPT: &str = include_str!(
-    "../../../../internal/session/memoryv2/prompts/session_memory_patch_developer.txt"
-);
-pub const PATCH_USER_PROMPT: &str =
-    include_str!("../../../../internal/session/memoryv2/prompts/session_memory_patch_user.txt");
-pub const PATCH_SCHEMA_JSON: &str =
-    include_str!("../../../../internal/session/memoryv2/prompts/session_memory_patch_schema.json");
+pub const PATCH_SYSTEM_PROMPT: &str = include_str!("prompts/session_memory_patch_system.txt");
+pub const PATCH_DEVELOPER_PROMPT: &str = include_str!("prompts/session_memory_patch_developer.txt");
+pub const PATCH_USER_PROMPT: &str = include_str!("prompts/session_memory_patch_user.txt");
+pub const PATCH_SCHEMA_JSON: &str = include_str!("prompts/session_memory_patch_schema.json");
 pub const PATCH_RESPONSE_FORMAT: &str = "session_memory_patch";
 pub const PATCH_OPERATION: &str = "context_memory";
 

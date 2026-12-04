@@ -15,7 +15,7 @@ use workercontract::PROFILE_FILE_ENV;
 
 use super::{AdminRole, Config, Error, LogLevel, WebSearch};
 
-const PROFILE: &str = include_str!("../../../internal/config/testdata/stack-worker-profile.json");
+const PROFILE: &str = include_str!("testdata/stack-worker-profile.json");
 const ADMIN_TOKEN: &str = "0123456789abcdef0123456789abcdef";
 const ROOM_USER: &str = "18219201472247343/5011091868391606111";
 

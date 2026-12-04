@@ -14,11 +14,10 @@ use super::pricing::{OPENAI_PRICES, TokenPrice};
 use super::snapshot::{Aggregate, Snapshot, Window};
 use crate::storage::statedb::{StateDb, Tx, duration_ms, unix_ms};
 
-const RECORD_SQL: &str = include_str!("../../../../internal/platform/analytics/queries/record.sql");
-const READ_SQL: &str = include_str!("../../../../internal/platform/analytics/queries/read.sql");
-const AVAILABLE_SINCE_SQL: &str =
-    include_str!("../../../../internal/platform/analytics/queries/available_since.sql");
-const PRUNE_SQL: &str = include_str!("../../../../internal/platform/analytics/queries/prune.sql");
+const RECORD_SQL: &str = include_str!("queries/record.sql");
+const READ_SQL: &str = include_str!("queries/read.sql");
+const AVAILABLE_SINCE_SQL: &str = include_str!("queries/available_since.sql");
+const PRUNE_SQL: &str = include_str!("queries/prune.sql");
 
 pub const PRUNE_INTERVAL: Duration = Duration::from_mins(5);
 const RETENTION: Duration = Duration::from_hours(30 * 24);

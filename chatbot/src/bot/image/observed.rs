@@ -27,14 +27,10 @@ pub const KEY_PREFIX: &str = "bot:observed:image:v2:{records}:";
 const DEFAULT_RECORD_CAPACITY: i64 = 10_000;
 const MAX_IMAGE_CLOCK_SKEW: Duration = Duration::from_mins(2);
 
-const UPSERT_SQL: &str =
-    include_str!("../../../../internal/bot/image/observed/queries/upsert_observed.sql");
-const TRIM_SQL: &str =
-    include_str!("../../../../internal/bot/image/observed/queries/trim_observed_sources.sql");
-const GET_SQL: &str =
-    include_str!("../../../../internal/bot/image/observed/queries/get_observed_sources.sql");
-const PRUNE_SQL: &str =
-    include_str!("../../../../internal/bot/image/observed/queries/prune_observed.sql");
+const UPSERT_SQL: &str = include_str!("observed/queries/upsert_observed.sql");
+const TRIM_SQL: &str = include_str!("observed/queries/trim_observed_sources.sql");
+const GET_SQL: &str = include_str!("observed/queries/get_observed_sources.sql");
+const PRUNE_SQL: &str = include_str!("observed/queries/prune_observed.sql");
 
 pub struct StateStore {
     db: Arc<StateDb>,

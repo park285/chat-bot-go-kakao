@@ -5,10 +5,8 @@ use tiny_skia::PathBuilder;
 
 use super::RenderError;
 
-const REGULAR: &[u8] =
-    include_bytes!("../../../../../internal/bot/stock/assets/fonts/Pretendard-Regular.ttf");
-const SEMIBOLD: &[u8] =
-    include_bytes!("../../../../../internal/bot/stock/assets/fonts/Pretendard-SemiBold.ttf");
+const REGULAR: &[u8] = include_bytes!("../assets/fonts/Pretendard-Regular.ttf");
+const SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Pretendard-SemiBold.ttf");
 const PIXELS_PER_POINT: f64 = 96.0 / 72.0;
 const MAX_FIXED_SCALE: f64 = 64.0 * 1024.0;
 

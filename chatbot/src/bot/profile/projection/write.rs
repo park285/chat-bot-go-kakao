@@ -11,24 +11,19 @@ use super::{
 use crate::bot::profile::history::NicknameMatch;
 use crate::storage::statedb::{Tx, duration_ms};
 
-const READ_PROJECTION_AS_OF: &str =
-    include_str!("../../../../../internal/bot/profile/queries/read_projection_as_of.sql");
+const READ_PROJECTION_AS_OF: &str = include_str!("../queries/read_projection_as_of.sql");
 const CLEAR_PROJECTION_QUERY_SCOPE: &str =
-    include_str!("../../../../../internal/bot/profile/queries/clear_projection_query_scope.sql");
+    include_str!("../queries/clear_projection_query_scope.sql");
 const CLEAR_PROJECTION_USER_SCOPE: &str =
-    include_str!("../../../../../internal/bot/profile/queries/clear_projection_user_scope.sql");
-const INSERT_PROJECTION_EVENT: &str =
-    include_str!("../../../../../internal/bot/profile/queries/insert_projection_event.sql");
+    include_str!("../queries/clear_projection_user_scope.sql");
+const INSERT_PROJECTION_EVENT: &str = include_str!("../queries/insert_projection_event.sql");
 const UPSERT_PROJECTION_SYNC_STATE: &str =
-    include_str!("../../../../../internal/bot/profile/queries/upsert_projection_sync_state.sql");
-const DELETE_NEGATIVE_QUERY: &str =
-    include_str!("../../../../../internal/bot/profile/queries/delete_negative_query.sql");
-const UPSERT_NEGATIVE_QUERY: &str =
-    include_str!("../../../../../internal/bot/profile/queries/upsert_negative_query.sql");
+    include_str!("../queries/upsert_projection_sync_state.sql");
+const DELETE_NEGATIVE_QUERY: &str = include_str!("../queries/delete_negative_query.sql");
+const UPSERT_NEGATIVE_QUERY: &str = include_str!("../queries/upsert_negative_query.sql");
 const PURGE_EXPIRED_NEGATIVE_QUERIES: &str =
-    include_str!("../../../../../internal/bot/profile/queries/purge_expired_negative_queries.sql");
-const CAP_NEGATIVE_QUERIES: &str =
-    include_str!("../../../../../internal/bot/profile/queries/cap_negative_queries.sql");
+    include_str!("../queries/purge_expired_negative_queries.sql");
+const CAP_NEGATIVE_QUERIES: &str = include_str!("../queries/cap_negative_queries.sql");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EventRow {

@@ -3,12 +3,9 @@ use std::path::Path;
 use super::super::{Error, LabelCatalog, Renderer, SearchStatus};
 use super::{CONFIG, LABELS, answer, catalog, context, rendered, renderer, renderer_with};
 
-const GOLDEN_KO: &str =
-    include_str!("../../../../../internal/bot/response/testdata/render_ko_full.golden.txt");
-const GOLDEN_EN: &str =
-    include_str!("../../../../../internal/bot/response/testdata/render_en_no_results.golden.txt");
-const GOLDEN_JA: &str =
-    include_str!("../../../../../internal/bot/response/testdata/render_ja_no_results.golden.txt");
+const GOLDEN_KO: &str = include_str!("../testdata/render_ko_full.golden.txt");
+const GOLDEN_EN: &str = include_str!("../testdata/render_en_no_results.golden.txt");
+const GOLDEN_JA: &str = include_str!("../testdata/render_ja_no_results.golden.txt");
 
 fn render_error(
     renderer: &Renderer,

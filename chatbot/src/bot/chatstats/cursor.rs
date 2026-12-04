@@ -8,10 +8,9 @@ use tokio::time::Instant;
 use super::Scope;
 use crate::storage::statedb::StateDb;
 
-const LOAD_SQL: &str = include_str!("../../../../internal/bot/chatstats/queries/load_cursor.sql");
-const STORE_SQL: &str = include_str!("../../../../internal/bot/chatstats/queries/store_cursor.sql");
-const REBASE_SQL: &str =
-    include_str!("../../../../internal/bot/chatstats/queries/rebase_cursor.sql");
+const LOAD_SQL: &str = include_str!("queries/load_cursor.sql");
+const STORE_SQL: &str = include_str!("queries/store_cursor.sql");
+const REBASE_SQL: &str = include_str!("queries/rebase_cursor.sql");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorWrite {

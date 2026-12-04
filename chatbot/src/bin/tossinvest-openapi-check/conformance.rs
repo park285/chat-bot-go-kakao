@@ -19,8 +19,7 @@ use time::format_description::well_known::Rfc3339;
 pub const MAX_SPEC_BYTES: u64 = 4 << 20;
 const MAX_PROVENANCE_BYTES: usize = 64 << 10;
 const OFFICIAL_SOURCE_URL: &str = "https://openapi.tossinvest.com/openapi-docs/latest/openapi.json";
-const REVIEWED_PROVENANCE: &str =
-    include_str!("../../../../cmd/tossinvest-openapi-check/testdata/openapi-provenance.json");
+const REVIEWED_PROVENANCE: &str = include_str!("openapi-provenance.json");
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]

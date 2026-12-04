@@ -14,8 +14,7 @@ use super::super::{
 use crate::app::tests::support::Dispatched;
 use crate::config::{self, Config};
 
-const PROFILE: &str =
-    include_str!("../../../../internal/config/testdata/stack-worker-profile.json");
+const PROFILE: &str = include_str!("../../config/testdata/stack-worker-profile.json");
 
 pub struct Fixture {
     pub vars: BTreeMap<String, String>,
