@@ -118,7 +118,7 @@ pub(super) fn with_context(lines: &[String], prompt: &str) -> String {
     )
 }
 
-fn cut(text: &str, max_chars: usize) -> String {
+pub(super) fn cut(text: &str, max_chars: usize) -> String {
     let text = text.trim();
     match text.char_indices().nth(max_chars) {
         Some((end, _)) => text[..end].trim_end().to_owned(),

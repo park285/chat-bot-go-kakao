@@ -1,5 +1,4 @@
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use super::{Fake, Harness, LIMIT, locked};
 use crate::bot::draw::controller::Base;
@@ -8,13 +7,12 @@ use crate::bot::types::JobOutcome;
 use crate::inbox::Outcome;
 use crate::openaicompat::tests::support::{Reply, stream_headers};
 
-const SETTLE_AFTER: Duration = Duration::from_millis(300);
-
 #[tokio::test]
 async fn interruptions_before_the_provider_call_are_refunded() {
     let harness = Harness::new(vec![Reply::Stall(stream_headers())]).await;
     harness.submit(Base::Previous).await;
-    let settled = harness.interrupt(SETTLE_AFTER, JobOutcome::Timeout).await;
+    let grounding = || harness.server.seen() == 1;
+    let settled = harness.interrupt_when(grounding, JobOutcome::Timeout).await;
     assert_eq!(settled, Outcome::Timeout);
     assert_eq!(
         harness.replies(),
@@ -30,7 +28,10 @@ async fn interruptions_after_the_provider_start_stay_unknown() {
     let replies = vec![grounding_reply(1, BRIEF), Reply::Stall(stream_headers())];
     let harness = Harness::new(replies).await;
     harness.submit(Base::Previous).await;
-    let settled = harness.interrupt(SETTLE_AFTER, JobOutcome::Timeout).await;
+    let generating = || harness.server.seen() == 2;
+    let settled = harness
+        .interrupt_when(generating, JobOutcome::Timeout)
+        .await;
     assert_eq!(settled, Outcome::Unknown);
     assert_eq!(
         harness.replies(),
@@ -50,7 +51,10 @@ async fn delivered_images_are_not_reported_as_failures_after_a_timeout() {
     fake.hang_finalize.store(true, Ordering::SeqCst);
     let harness = Harness::with(vec![grounding_reply(1, BRIEF), image_reply()], fake).await;
     harness.submit(Base::Previous).await;
-    let settled = harness.interrupt(SETTLE_AFTER, JobOutcome::Timeout).await;
+    let remembering = || !locked(&harness.fake().finalized).is_empty();
+    let settled = harness
+        .interrupt_when(remembering, JobOutcome::Timeout)
+        .await;
     assert_eq!(settled, Outcome::Timeout);
     assert_eq!(
         harness.replies(),
@@ -66,7 +70,7 @@ async fn delivered_images_are_not_reported_as_failures_after_a_timeout() {
 }
 
 #[tokio::test]
-async fn jobs_that_never_start_are_refunded_quietly() {
+async fn stale_jobs_are_refunded_with_a_failure_notice() {
     let harness = Harness::new(Vec::new()).await;
     harness.submit(Base::Previous).await;
     let job = harness.take_job();

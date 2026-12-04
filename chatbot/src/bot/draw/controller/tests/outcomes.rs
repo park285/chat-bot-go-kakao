@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use super::{Harness, LIMIT, PROMPT, context, locked};
+use super::{Fake, Harness, LIMIT, PROMPT, context, locked, settings};
 use crate::bot::draw::controller::Base;
 use crate::bot::draw::tests::support::{BRIEF, empty_image_reply, grounding_reply, image_reply};
 use crate::bot::types::JobOutcome;
@@ -151,5 +151,33 @@ async fn exhausted_quota_is_explained_before_queueing() {
     assert_eq!(harness.replies(), [format!("exceeded {LIMIT}/{LIMIT}")]);
     assert!(locked(&harness.fake().jobs).is_empty());
     assert_eq!(harness.fake().held.load(Ordering::SeqCst), 0);
+    harness.close().await;
+}
+
+#[tokio::test]
+async fn redelivered_finished_draws_are_not_repeated() {
+    let harness = Harness::new(generation()).await;
+    harness.submit(Base::Previous).await;
+    assert_eq!(harness.complete().await, Outcome::Success);
+    harness.replies();
+    harness.submit(Base::Previous).await;
+    assert!(locked(&harness.fake().jobs).is_empty());
+    assert_eq!(harness.replies(), Vec::<String>::new());
+    assert_eq!(locked(&harness.fake().images).len(), 1);
+    assert_eq!(harness.used().await, 1);
+    assert_eq!(harness.fake().held.load(Ordering::SeqCst), 0);
+    harness.close().await;
+}
+
+#[tokio::test]
+async fn exempt_users_are_never_charged() {
+    let mut settings = settings();
+    settings.exempt_users.insert(super::USER.to_owned());
+    let harness = Harness::configured(generation(), Fake::default(), settings).await;
+    harness.submit(Base::Previous).await;
+    assert_eq!(harness.complete().await, Outcome::Success);
+    assert_eq!(harness.replies(), ["accepted", "mention"]);
+    assert_eq!(locked(&harness.fake().images).len(), 1);
+    assert_eq!(harness.used().await, 0);
     harness.close().await;
 }

@@ -1,4 +1,5 @@
 mod admission;
+mod context;
 mod interrupt;
 mod outcomes;
 
@@ -14,8 +15,8 @@ use crate::bot::draw::tests::support::fixture;
 use crate::bot::media::ImageSource;
 use crate::bot::quota::Enforcer;
 use crate::bot::types::{
-    ChildJob, ExecutionLane, ImageDownloadResult, ImageReplyCommand, JobOutcome, JobRuntime,
-    LockScope, MessageContext, PaidWork, PolicyReplier, ReplyPolicy, ReplySender,
+    ChildJob, ExecutionLane, ImageDownloadResult, ImageReplyCommand, JobFuture, JobOutcome,
+    JobRuntime, LockScope, MessageContext, PaidWork, PolicyReplier, ReplyPolicy, ReplySender,
 };
 use crate::inbox::{Outcome, Processing};
 use crate::messages::Catalog;
@@ -29,6 +30,8 @@ use crate::tests::support::{TempState, guard};
 pub const PROMPT: &str = "보라색 고양이";
 pub const USER: &str = "user";
 pub const LIMIT: i64 = 5;
+const WAIT: Duration = Duration::from_secs(10);
+const STEP: Duration = Duration::from_millis(5);
 
 const MESSAGES: &str = r#"
 bot:
@@ -215,7 +218,7 @@ pub fn context() -> MessageContext {
     }
 }
 
-fn settings() -> Settings {
+pub fn settings() -> Settings {
     Settings {
         job_timeout: Duration::from_secs(30),
         max_queue_age: Duration::from_secs(30),
@@ -227,6 +230,15 @@ fn settings() -> Settings {
         exempt_rooms: HashSet::new(),
         exempt_users: HashSet::new(),
     }
+}
+
+async fn advance(run: &mut JobFuture<()>, reached: impl Fn() -> bool) -> bool {
+    while !reached() {
+        if tokio::time::timeout(STEP, &mut *run).await.is_ok() {
+            return false;
+        }
+    }
+    true
 }
 
 pub struct Harness {
@@ -242,6 +254,10 @@ impl Harness {
     }
 
     pub async fn with(replies: Vec<Reply>, fake: Fake) -> Self {
+        Self::configured(replies, fake, settings()).await
+    }
+
+    pub async fn configured(replies: Vec<Reply>, fake: Fake, settings: Settings) -> Self {
         let state = TempState::open().await;
         let (server, creator) = fixture(1, replies).await;
         let quota = Arc::new(Enforcer::new(Arc::clone(&state.db), LIMIT));
@@ -254,7 +270,7 @@ impl Harness {
             messages: Arc::new(Catalog::from_yaml(MESSAGES).expect("messages")),
             metrics: Arc::new(Metrics::default()),
         };
-        let controller = Controller::new(parts, settings(), fake).expect("controller");
+        let controller = Controller::new(parts, settings, fake).expect("controller");
         Self {
             state,
             server,
@@ -296,10 +312,12 @@ impl Harness {
         (job.settle)(context(), JobOutcome::Success).await
     }
 
-    pub async fn interrupt(&self, after: Duration, outcome: JobOutcome) -> Outcome {
+    pub async fn interrupt_when(&self, reached: impl Fn() -> bool, outcome: JobOutcome) -> Outcome {
         let job = self.take_job();
-        let finished = tokio::time::timeout(after, (job.run)(context())).await;
-        assert!(finished.is_err(), "run finished before the interruption");
+        let mut run = (job.run)(context());
+        let waited = tokio::time::timeout(WAIT, advance(&mut run, reached)).await;
+        assert_eq!(waited, Ok(true), "run must stop at the interruption point");
+        drop(run);
         (job.settle)(context(), outcome).await
     }
 
