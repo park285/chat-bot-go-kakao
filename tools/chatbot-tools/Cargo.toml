@@ -19,19 +19,19 @@ path = "tests/scripts/main.rs"
 [dependencies]
 bytes = "1.12.2"
 chat-bot = { path = "../../chatbot" }
-envutil = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
+envutil = { git = "https://github.com/park285/shared-rs.git", rev = "90aa71022a5563faad9d4cada454508f89973e1f" }
 http = "1.5.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
-iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "7e95631b245ddf0914881d1b5ee6742fb5b58739" }
-iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
+iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "0a658af0546145c33d2b90105ee0a132b345f5c6" }
+iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "90aa71022a5563faad9d4cada454508f89973e1f" }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rustix = { version = "1.1.6", default-features = false, features = ["fs", "process", "std"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "ec417aeea2552764da42268d6d5359d948ae848e" }
+sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "90aa71022a5563faad9d4cada454508f89973e1f" }
 tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
 url = { version = "2.5.9", default-features = false }

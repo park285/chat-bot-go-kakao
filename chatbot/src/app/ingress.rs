@@ -37,7 +37,7 @@ pub(super) fn webhook_handler(
         .token(settings.webhook_token.trim())
         .metrics(WebhookObserver(Arc::clone(metrics)))
         .nonce_timeout(settings.inbox.dedup_timeout)
-        .max_body_bytes(usize::try_from(settings.inbox.max_body_bytes).unwrap_or(usize::MAX))
+        .max_body_bytes(settings.inbox.max_body_bytes)
         .admit_timeout(settings.inbox.admit_timeout)
         .build()
 }
