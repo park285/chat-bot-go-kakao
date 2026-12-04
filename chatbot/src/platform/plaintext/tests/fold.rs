@@ -1,4 +1,4 @@
-use super::{fold_eq_ascii, lossy_string, lower};
+use crate::platform::plaintext::{fold_eq_ascii, lossy_string, lower};
 
 #[test]
 fn lower_uses_simple_case_mapping_like_go() {

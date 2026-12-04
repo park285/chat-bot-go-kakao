@@ -1,8 +1,8 @@
 use iris_client::RoomEventRecord;
 use serde::Deserialize;
 
-use crate::platform::gotext;
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
+use crate::platform::plaintext;
 
 pub const EVENT_PAGE_LIMIT: usize = 500;
 pub const MAX_TOTAL_EVENTS: usize = 10_000;
@@ -154,7 +154,7 @@ impl Payload {
 }
 
 fn normalized_type(event_type: &str) -> String {
-    gotext::lower(event_type.trim())
+    plaintext::lower(event_type.trim())
 }
 
 pub fn is_chat_message(event_type: &str) -> bool {

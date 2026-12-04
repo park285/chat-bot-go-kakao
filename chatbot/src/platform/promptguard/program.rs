@@ -1,6 +1,6 @@
 use regex_syntax::hir::{Class, Hir, HirKind, Look, Repetition};
 
-use super::pattern::{GoRegex, max_match_runes};
+use super::pattern::{Pattern, max_match_chars};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Assertion {
@@ -48,7 +48,7 @@ pub enum Inst {
     Fail,
     Split(u32, u32),
     Assert(Assertion, u32),
-    Rune(Ranges, u32),
+    Char(Ranges, u32),
     Match,
 }
 
@@ -56,7 +56,7 @@ pub enum Inst {
 enum Node {
     Empty,
     Fail,
-    Rune(Ranges),
+    Char(Ranges),
     Assert(Assertion),
     Capture(Box<Self>),
     Concat(Vec<Self>),
@@ -77,7 +77,7 @@ impl Node {
     fn nullable(&self) -> bool {
         match self {
             Self::Empty | Self::Assert(_) | Self::Star(..) | Self::Quest(..) => true,
-            Self::Fail | Self::Rune(_) => false,
+            Self::Fail | Self::Char(_) => false,
             Self::Capture(sub) | Self::Plus(sub, _) => sub.nullable(),
             Self::Concat(subs) => subs.iter().all(Self::nullable),
             Self::Alternate(subs) => subs.iter().any(Self::nullable),
@@ -140,7 +140,7 @@ impl Node {
             std::str::from_utf8(bytes).map_err(|_| "decode literal is not UTF-8".to_owned())?;
         Ok(Self::Concat(
             text.chars()
-                .map(|value| Self::Rune(Box::new([(value, value)])))
+                .map(|value| Self::Char(Box::new([(value, value)])))
                 .collect(),
         ))
     }
@@ -149,7 +149,7 @@ impl Node {
         if ranges.is_empty() {
             Self::Fail
         } else {
-            Self::Rune(ranges)
+            Self::Char(ranges)
         }
     }
 
@@ -221,7 +221,7 @@ impl Compiler {
         match node {
             Node::Empty => next,
             Node::Fail => 0,
-            Node::Rune(ranges) => self.emit(Inst::Rune(ranges.clone(), next)),
+            Node::Char(ranges) => self.emit(Inst::Char(ranges.clone(), next)),
             Node::Assert(assertion) => self.emit(Inst::Assert(*assertion, next)),
             Node::Capture(sub) => self.compile(sub, next),
             Node::Concat(subs) => subs
@@ -272,11 +272,11 @@ pub struct DecodeProgram {
     first: Box<[u32]>,
     first_ascii: u128,
     match_empty: bool,
-    max_runes: Option<usize>,
+    max_chars: Option<usize>,
 }
 
 impl DecodeProgram {
-    pub fn new(regex: &GoRegex) -> Result<Self, String> {
+    pub fn new(regex: &Pattern) -> Result<Self, String> {
         let node = Node::from_hir(regex.hir())?;
         let mut compiler = Compiler {
             insts: vec![Inst::Fail, Inst::Match],
@@ -288,7 +288,7 @@ impl DecodeProgram {
             first: Box::default(),
             first_ascii: 0,
             match_empty: false,
-            max_runes: max_match_runes(regex.root()),
+            max_chars: max_match_chars(regex.root()),
         };
         program.collect_first();
         Ok(program)
@@ -306,7 +306,7 @@ impl DecodeProgram {
                 Inst::Split(out, arg) => stack.extend([*out, *arg]),
                 Inst::Assert(_, out) => stack.push(*out),
                 Inst::Match => self.match_empty = true,
-                Inst::Rune(..) => first.push(pc),
+                Inst::Char(..) => first.push(pc),
                 Inst::Fail => {}
             }
         }
@@ -314,7 +314,7 @@ impl DecodeProgram {
             .filter(|byte| {
                 first
                     .iter()
-                    .any(|&pc| self.rune_matches(pc, char::from(*byte)))
+                    .any(|&pc| self.char_matches(pc, char::from(*byte)))
             })
             .fold(0, |bits, byte| bits | (1 << byte));
         self.first = first.into_boxed_slice();
@@ -332,12 +332,12 @@ impl DecodeProgram {
         self.start
     }
 
-    pub const fn max_runes(&self) -> Option<usize> {
-        self.max_runes
+    pub const fn max_chars(&self) -> Option<usize> {
+        self.max_chars
     }
 
-    fn rune_matches(&self, pc: u32, value: char) -> bool {
-        matches!(self.inst(pc), Inst::Rune(ranges, _) if ranges_contain(ranges, value))
+    fn char_matches(&self, pc: u32, value: char) -> bool {
+        matches!(self.inst(pc), Inst::Char(ranges, _) if ranges_contain(ranges, value))
     }
 
     pub fn start_may_accept(&self, value: Option<char>) -> bool {
@@ -350,7 +350,7 @@ impl DecodeProgram {
         if value.is_ascii() {
             return self.first_ascii & (1 << u32::from(value)) != 0;
         }
-        self.first.iter().any(|&pc| self.rune_matches(pc, value))
+        self.first.iter().any(|&pc| self.char_matches(pc, value))
     }
 }
 

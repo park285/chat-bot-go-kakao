@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::platform::gotext;
+use crate::platform::plaintext;
 use crate::platform::yamldoc::UniqueMap;
 
 use super::super::policy::{CompiledPolicy, PolicyInput, SegmentKind, View};
@@ -148,7 +148,7 @@ pub struct LoadedFile {
 
 impl LoadedFile {
     fn kind(&self) -> String {
-        gotext::lower(self.raw.kind.value.trim())
+        plaintext::lower(self.raw.kind.value.trim())
     }
 
     fn validate(&self) -> Result<(), String> {

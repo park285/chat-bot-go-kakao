@@ -7,7 +7,7 @@ use crate::inbox::shared::Capacity;
 use crate::inbox::{Outcome, Settings};
 use crate::storage::webhook_inbox::InboxPolicy;
 
-const GO_COMBINE: [[&str; 10]; 10] = [
+const COMBINE_TABLE: [[&str; 10]; 10] = [
     [
         "success",
         "rejected",
@@ -130,7 +130,7 @@ const GO_COMBINE: [[&str; 10]; 10] = [
     ],
 ];
 
-const GO_RETRY_DELAY: [(u64, i64, u64); 50] = [
+const RETRY_DELAYS: [(u64, i64, u64); 50] = [
     (1_000_000_000, -5, 1_000_000_000),
     (1_000_000_000, 0, 1_000_000_000),
     (1_000_000_000, 1, 1_000_000_000),
@@ -193,7 +193,7 @@ fn combine_matches_the_go_table() {
         for (column, next) in Outcome::ALL.into_iter().enumerate() {
             assert_eq!(
                 current.combine(next).as_str(),
-                GO_COMBINE[row][column],
+                COMBINE_TABLE[row][column],
                 "{current:?} then {next:?}"
             );
         }
@@ -203,7 +203,7 @@ fn combine_matches_the_go_table() {
 #[test]
 fn outcome_labels_match_go() {
     let labels = Outcome::ALL.map(Outcome::as_str);
-    assert_eq!(labels, GO_COMBINE[0]);
+    assert_eq!(labels, COMBINE_TABLE[0]);
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn retry_delay_doubles_from_base_and_caps_at_256x() {
 
 #[test]
 fn retry_delay_matches_go_at_the_overflow_edges() {
-    for (base, attempts, want) in GO_RETRY_DELAY {
+    for (base, attempts, want) in RETRY_DELAYS {
         let retry = Settings {
             retry_base_delay: Duration::from_nanos(base),
             ..settings()

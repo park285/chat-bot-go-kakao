@@ -7,30 +7,30 @@ use super::automaton::LiteralAutomaton;
 use super::policy::{KindSet, SegmentKind, View};
 use super::rulepack::CompiledRule;
 use super::segments::{
-    BOUNDARY_WINDOW_RUNES, GUARD_BOUNDARY_MARKER, Piece, SegmentLiterals, TailChunk, TextSegment,
-    first_runes, last_runes, walk_text_segments,
+    BOUNDARY_WINDOW_CHARS, GUARD_BOUNDARY_MARKER, Piece, SegmentLiterals, TailChunk, TextSegment,
+    first_chars, last_chars, walk_text_segments,
 };
 
 #[derive(Debug, Default)]
 struct RollingView {
     data: String,
-    runes: usize,
+    chars: usize,
 }
 
 impl RollingView {
     fn initialize(&mut self, text: &str) {
-        let runes = text.chars().count();
-        if runes > BOUNDARY_WINDOW_RUNES {
-            last_runes(text, BOUNDARY_WINDOW_RUNES).clone_into(&mut self.data);
-            self.runes = BOUNDARY_WINDOW_RUNES;
+        let chars = text.chars().count();
+        if chars > BOUNDARY_WINDOW_CHARS {
+            last_chars(text, BOUNDARY_WINDOW_CHARS).clone_into(&mut self.data);
+            self.chars = BOUNDARY_WINDOW_CHARS;
         } else {
             text.clone_into(&mut self.data);
-            self.runes = runes;
+            self.chars = chars;
         }
     }
 
     fn with_suffix(&self, separator: &str, right: &str) -> String {
-        let right = first_runes(right, BOUNDARY_WINDOW_RUNES);
+        let right = first_chars(right, BOUNDARY_WINDOW_CHARS);
         let mut text = String::with_capacity(self.data.len() + separator.len() + right.len());
         text.push_str(&self.data);
         text.push_str(separator);
@@ -39,12 +39,12 @@ impl RollingView {
     }
 
     fn advance(&mut self, separator: &str, next: &str) -> (usize, usize) {
-        let next_runes = next.chars().count();
-        let added = separator.chars().count() + next_runes;
-        let trimmed = (self.runes + added).saturating_sub(BOUNDARY_WINDOW_RUNES);
-        if next_runes >= BOUNDARY_WINDOW_RUNES {
-            last_runes(next, BOUNDARY_WINDOW_RUNES).clone_into(&mut self.data);
-            self.runes = BOUNDARY_WINDOW_RUNES;
+        let next_chars = next.chars().count();
+        let added = separator.chars().count() + next_chars;
+        let trimmed = (self.chars + added).saturating_sub(BOUNDARY_WINDOW_CHARS);
+        if next_chars >= BOUNDARY_WINDOW_CHARS {
+            last_chars(next, BOUNDARY_WINDOW_CHARS).clone_into(&mut self.data);
+            self.chars = BOUNDARY_WINDOW_CHARS;
             return (added, trimmed);
         }
         self.data.push_str(separator);
@@ -57,7 +57,7 @@ impl RollingView {
                 .map_or(self.data.len(), |(index, _)| index);
             self.data.drain(..start);
         }
-        self.runes = BOUNDARY_WINDOW_RUNES.min(self.runes + added);
+        self.chars = BOUNDARY_WINDOW_CHARS.min(self.chars + added);
         (added, trimmed)
     }
 }
@@ -78,9 +78,9 @@ impl AggregateTail {
         self.joined.initialize(&segment.views.joined);
         self.chunks.push(TailChunk {
             kind: segment.kind,
-            raw_runes: self.raw.runes,
-            norm_runes: self.norm.runes,
-            joined_runes: self.joined.runes,
+            raw_chars: self.raw.chars,
+            norm_chars: self.norm.chars,
+            joined_chars: self.joined.chars,
             piece: segment.piece.clone(),
         });
     }
@@ -124,20 +124,20 @@ impl AggregateTail {
         let (joined_added, joined_trimmed) = self.joined.advance("", &segment.views.joined);
         self.chunks.push(TailChunk {
             kind: segment.kind,
-            raw_runes: raw_added,
-            norm_runes: norm_added,
-            joined_runes: joined_added,
+            raw_chars: raw_added,
+            norm_chars: norm_added,
+            joined_chars: joined_added,
             piece: segment.piece.clone(),
         });
-        trim_chunks(&mut self.chunks, raw_trimmed, |chunk| &mut chunk.raw_runes);
+        trim_chunks(&mut self.chunks, raw_trimmed, |chunk| &mut chunk.raw_chars);
         trim_chunks(&mut self.chunks, norm_trimmed, |chunk| {
-            &mut chunk.norm_runes
+            &mut chunk.norm_chars
         });
         trim_chunks(&mut self.chunks, joined_trimmed, |chunk| {
-            &mut chunk.joined_runes
+            &mut chunk.joined_chars
         });
         self.chunks.retain(|chunk| {
-            chunk.raw_runes != 0 || chunk.norm_runes != 0 || chunk.joined_runes != 0
+            chunk.raw_chars != 0 || chunk.norm_chars != 0 || chunk.joined_chars != 0
         });
     }
 }
@@ -313,14 +313,14 @@ impl AggregatePrefilter {
         if self.norm.has_rules {
             let mut buffer = tail.norm.data.clone();
             buffer.push_str(GUARD_BOUNDARY_MARKER);
-            buffer.push_str(first_runes(&right.views.norm, BOUNDARY_WINDOW_RUNES));
+            buffer.push_str(first_chars(&right.views.norm, BOUNDARY_WINDOW_CHARS));
             if self.norm.unfiltered || self.norm.matches(buffer.as_bytes()) {
                 return true;
             }
         }
         if self.joined.has_rules {
             let mut buffer = tail.joined.data.clone();
-            buffer.push_str(first_runes(&right.views.joined, BOUNDARY_WINDOW_RUNES));
+            buffer.push_str(first_chars(&right.views.joined, BOUNDARY_WINDOW_CHARS));
             return self.joined.unfiltered || self.joined.matches(buffer.as_bytes());
         }
         false
@@ -331,7 +331,7 @@ impl AggregatePrefilter {
             return true;
         }
         let mut raw = tail.raw.data.clone();
-        raw.push_str(first_runes(&right.views.raw, BOUNDARY_WINDOW_RUNES));
+        raw.push_str(first_chars(&right.views.raw, BOUNDARY_WINDOW_CHARS));
         let Some(automaton) = self.raw_norm.automaton.as_ref() else {
             return false;
         };

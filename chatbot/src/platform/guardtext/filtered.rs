@@ -120,36 +120,36 @@ pub(super) fn decode_protected_base64_span(
     decoded
 }
 
-enum Rune {
+enum Char {
     Valid(usize),
     Invalid,
     Incomplete,
 }
 
-fn first_rune(text: &str) -> Rune {
+fn first_char(text: &str) -> Char {
     text.chars()
         .next()
-        .map_or(Rune::Incomplete, |value| Rune::Valid(value.len_utf8()))
+        .map_or(Char::Incomplete, |value| Char::Valid(value.len_utf8()))
 }
 
-fn go_rune(bytes: &[u8]) -> Rune {
+fn leading_char(bytes: &[u8]) -> Char {
     let window = &bytes[..bytes.len().min(4)];
     match std::str::from_utf8(window) {
-        Ok(text) => first_rune(text),
+        Ok(text) => first_char(text),
         Err(error) if error.valid_up_to() > 0 => {
-            std::str::from_utf8(&window[..error.valid_up_to()]).map_or(Rune::Incomplete, first_rune)
+            std::str::from_utf8(&window[..error.valid_up_to()]).map_or(Char::Incomplete, first_char)
         }
-        Err(error) if error.error_len().is_some() => Rune::Invalid,
-        Err(_) => Rune::Incomplete,
+        Err(error) if error.error_len().is_some() => Char::Invalid,
+        Err(_) => Char::Incomplete,
     }
 }
 
 fn first_unreadable(decoded: &[u8], position: &mut usize) -> Option<usize> {
     while *position < decoded.len() {
-        match go_rune(&decoded[*position..]) {
-            Rune::Valid(width) => *position += width,
-            Rune::Invalid => return Some(decoded.len()),
-            Rune::Incomplete => return None,
+        match leading_char(&decoded[*position..]) {
+            Char::Valid(width) => *position += width,
+            Char::Invalid => return Some(decoded.len()),
+            Char::Incomplete => return None,
         }
     }
     None

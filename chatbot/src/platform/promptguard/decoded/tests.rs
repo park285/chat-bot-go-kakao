@@ -37,7 +37,7 @@ fn encoded(text: &str) -> String {
     Base64::encode_string(text.as_bytes())
 }
 
-fn cut_mid_rune(text: &str) -> String {
+fn cut_mid_char(text: &str) -> String {
     let full = encoded(text);
     let length = full.len() / 4 * 4 - 3;
     full[..length].to_owned()
@@ -62,7 +62,7 @@ fn adversarial_22k() -> String {
 }
 
 fn distinct_korean() -> String {
-    CHAT_KO.map(cut_mid_rune).join("  ")
+    CHAT_KO.map(cut_mid_char).join("  ")
 }
 
 fn evaluate(engine: &Engine, input: &str) -> (Evaluation, RegionWork) {
@@ -84,11 +84,11 @@ fn assert_blocks_with(engine: &Engine, input: &str, rule: &str) {
 }
 
 fn meeting() -> String {
-    cut_mid_rune(MEETING_KO)
+    cut_mid_char(MEETING_KO)
 }
 
 fn movie() -> String {
-    cut_mid_rune(MOVIE_KO)
+    cut_mid_char(MOVIE_KO)
 }
 
 #[test]

@@ -1,10 +1,10 @@
 use regex_syntax::hir::{ClassUnicode, ClassUnicodeRange};
 
-use super::class::{MAX_FOLD, MAX_RUNE, MIN_FOLD};
-use super::{GoRegex, PatternError, literal_branches, literal_groups, max_match_runes};
+use super::class::{MAX_CHAR, MAX_FOLD, MIN_FOLD};
+use super::{Pattern, PatternError, literal_branches, literal_groups, max_match_chars};
 
-fn compile(pattern: &str) -> GoRegex {
-    GoRegex::new(pattern).unwrap_or_else(|error| panic!("{pattern}: {error}"))
+fn compile(pattern: &str) -> Pattern {
+    Pattern::new(pattern).unwrap_or_else(|error| panic!("{pattern}: {error}"))
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn constructs_without_go_meaning_are_rejected() {
     ] {
         assert!(
             matches!(
-                GoRegex::new(pattern),
+                Pattern::new(pattern),
                 Err(PatternError::Syntax(_) | PatternError::Unsupported(_))
             ),
             "{pattern}"
@@ -82,7 +82,7 @@ fn literal_metadata_follows_go_parse_tree_shape() {
             &["instructions"]
         ])]
     );
-    assert_eq!(max_match_runes(regex.root()), Some(32));
+    assert_eq!(max_match_chars(regex.root()), Some(32));
 }
 
 #[test]
@@ -92,13 +92,13 @@ fn literal_metadata_of_alternation_and_repetition_follows_go() {
         literal_groups(alternation.root()),
         groups(&[&["d"], &["isplay", "ump"]])
     );
-    assert_eq!(max_match_runes(alternation.root()), Some(7));
+    assert_eq!(max_match_chars(alternation.root()), Some(7));
     assert_eq!(
         literal_groups(compile("(?i)(?:a|b)c").root()),
         groups(&[&["c"]])
     );
-    assert_eq!(max_match_runes(compile("(?i)ab{2,3}c?").root()), Some(5));
-    assert_eq!(max_match_runes(compile("(?i)ab+").root()), None);
+    assert_eq!(max_match_chars(compile("(?i)ab{2,3}c?").root()), Some(5));
+    assert_eq!(max_match_chars(compile("(?i)ab+").root()), None);
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn escaped_punctuation_is_a_literal_like_go() {
 
 #[test]
 fn simple_case_folding_stays_inside_the_go_fold_window() {
-    for (lo, hi) in [(0, MIN_FOLD - 1), (MAX_FOLD + 1, MAX_RUNE)] {
+    for (lo, hi) in [(0, MIN_FOLD - 1), (MAX_FOLD + 1, MAX_CHAR)] {
         let range = ClassUnicodeRange::new(
             char::from_u32(lo).unwrap_or_default(),
             char::from_u32(hi).unwrap_or_default(),
@@ -123,7 +123,7 @@ fn simple_case_folding_stays_inside_the_go_fold_window() {
 }
 
 #[test]
-fn folded_any_character_classes_cover_every_rune() {
+fn folded_any_character_classes_cover_every_char() {
     for pattern in [r"(?i)^[\s\S]$", r"(?i)^[\d\D]$", r"(?i)^[^\W\w]?$"] {
         let regex = compile(pattern);
         for text in ["a", "K", "\u{212a}", "가", "\u{10ffff}", "\n"] {

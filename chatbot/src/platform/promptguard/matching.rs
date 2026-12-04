@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use crate::platform::guardtext::{Views, is_letter, is_number, normalize_view, normalize_views};
 
-use super::pattern::GoRegex;
+use super::pattern::Pattern;
 use super::policy::{CompiledPolicy, SegmentKind, View};
 use super::rulepack::{CompiledRule, MatchMode, RequiredLiteralFilter, RuleType, branches_pass};
 use super::segments::{
@@ -14,8 +14,8 @@ use super::types::Match;
 const RULE_EXCLUSION_MASK: char = '\u{E101}';
 const MAX_SPAN_BYTES: usize = 120;
 
-static SENTENCE_BOUNDARY: LazyLock<Option<GoRegex>> = LazyLock::new(|| {
-    GoRegex::new("[^\\s.!?。．！？]\\s+[^\\s.!?。．！？]+([.!?。．！？]\\s+)").ok()
+static SENTENCE_BOUNDARY: LazyLock<Option<Pattern>> = LazyLock::new(|| {
+    Pattern::new("[^\\s.!?。．！？]\\s+[^\\s.!?。．！？]+([.!?。．！？]\\s+)").ok()
 });
 
 #[derive(Clone, Copy)]
@@ -33,10 +33,10 @@ struct Input<'t> {
 struct MaskSpan {
     start: usize,
     end: usize,
-    runes: Option<usize>,
+    chars: Option<usize>,
 }
 
-fn exclusion_spans(exclusion: &GoRegex, raw: &str) -> Vec<MaskSpan> {
+fn exclusion_spans(exclusion: &Pattern, raw: &str) -> Vec<MaskSpan> {
     let has_groups = exclusion.has_groups();
     exclusion
         .find_all_groups(raw)
@@ -51,7 +51,7 @@ fn exclusion_spans(exclusion: &GoRegex, raw: &str) -> Vec<MaskSpan> {
         .map(|range| MaskSpan {
             start: range.start,
             end: range.end,
-            runes: None,
+            chars: None,
         })
         .collect()
 }
@@ -158,7 +158,7 @@ impl CompiledRule {
         if self.sentence_break > 0
             && let Some(pattern) = SENTENCE_BOUNDARY.as_ref()
         {
-            let runes = Some(self.sentence_break);
+            let chars = Some(self.sentence_break);
             spans.extend(
                 pattern
                     .find_all_groups(raw)
@@ -167,7 +167,7 @@ impl CompiledRule {
                     .map(|group| MaskSpan {
                         start: group.start,
                         end: group.end,
-                        runes,
+                        chars,
                     }),
             );
         }
@@ -188,10 +188,10 @@ impl CompiledRule {
             }
             let start = span.start.max(position);
             masked.push_str(&raw[position..start]);
-            let runes = span
-                .runes
+            let chars = span
+                .chars
                 .unwrap_or_else(|| raw[start..span.end].chars().count());
-            masked.extend(std::iter::repeat_n(RULE_EXCLUSION_MASK, runes));
+            masked.extend(std::iter::repeat_n(RULE_EXCLUSION_MASK, chars));
             position = span.end;
         }
         masked.push_str(&raw[position..]);
@@ -216,21 +216,21 @@ impl CompiledRule {
         if !left_changed && !right_changed {
             return matches;
         }
-        let left_runes = left.chars().count();
+        let left_chars = left.chars().count();
         let mut views = Views::default();
         let mut chunk = TailChunk {
             kind: SegmentKind::Plain,
-            raw_runes: 0,
-            norm_runes: 0,
-            joined_runes: 0,
+            raw_chars: 0,
+            norm_chars: 0,
+            joined_chars: 0,
             piece: None,
         };
         if self.view == View::AggregateNorm {
             views.norm = format!("{left}{GUARD_BOUNDARY_MARKER}{}", right.norm);
-            chunk.norm_runes = left_runes;
+            chunk.norm_chars = left_chars;
         } else {
             views.joined = format!("{left}{}", right.joined);
-            chunk.joined_runes = left_runes;
+            chunk.joined_chars = left_chars;
         }
         let rebuilt = TextSegment {
             kinds: segment.kinds,
@@ -250,12 +250,12 @@ impl CompiledRule {
         } else {
             ""
         };
-        let separator_runes = separator.chars().count();
-        let limit = self.max_match_runes.unwrap_or(usize::MAX);
+        let separator_chars = separator.chars().count();
+        let limit = self.max_match_chars.unwrap_or(usize::MAX);
         let mut parts = Vec::new();
-        let (mut changed, mut runes) = (false, 0);
+        let (mut changed, mut chars) = (false, 0);
         for chunk in chunks.iter().rev() {
-            if runes > limit {
+            if chars > limit {
                 break;
             }
             let (views, piece_changed) = match &chunk.piece {
@@ -263,7 +263,7 @@ impl CompiledRule {
                 None => (Rc::new(Views::default()), false),
             };
             let text = segment_view(&views, self.view).to_owned();
-            runes += text.chars().count() + separator_runes;
+            chars += text.chars().count() + separator_chars;
             changed |= piece_changed;
             parts.push(text);
         }
@@ -283,10 +283,10 @@ impl CompiledRule {
         let Some(pattern) = self.pattern.as_ref() else {
             return Vec::new();
         };
-        let window = self.max_match_runes.unwrap_or(0) + 1;
+        let window = self.max_match_chars.unwrap_or(0) + 1;
         let (left_end, right_start) = aggregate_view_split(segment, self.view, view);
-        let offset = byte_offset_before_runes(view, left_end, window);
-        let end = right_start + byte_offset_after_runes(&view[right_start..], window);
+        let offset = byte_offset_before_chars(view, left_end, window);
+        let end = right_start + byte_offset_after_chars(&view[right_start..], window);
         let text = &view[offset..end];
         let left_end = left_end - offset;
         let right_start = right_start - offset;
@@ -472,16 +472,16 @@ fn normalized_raw_fallback(segment: &TextSegment, text: &str) -> String {
 }
 
 fn aggregate_view_split(segment: &TextSegment, view: View, text: &str) -> (usize, usize) {
-    let runes: usize = segment
+    let chars: usize = segment
         .raw_chunks
         .iter()
         .map(|chunk| match view {
-            View::AggregateNorm => chunk.norm_runes,
-            View::AggregateJoined => chunk.joined_runes,
-            View::Raw | View::Norm | View::Joined => chunk.raw_runes,
+            View::AggregateNorm => chunk.norm_chars,
+            View::AggregateJoined => chunk.joined_chars,
+            View::Raw | View::Norm | View::Joined => chunk.raw_chars,
         })
         .sum();
-    let left_end = byte_offset_after_runes(text, runes);
+    let left_end = byte_offset_after_chars(text, chars);
     if view == View::AggregateNorm {
         return (
             left_end,
@@ -491,7 +491,7 @@ fn aggregate_view_split(segment: &TextSegment, view: View, text: &str) -> (usize
     (left_end, left_end)
 }
 
-fn byte_offset_before_runes(text: &str, end: usize, count: usize) -> usize {
+fn byte_offset_before_chars(text: &str, end: usize, count: usize) -> usize {
     text[..end]
         .char_indices()
         .rev()
@@ -500,7 +500,7 @@ fn byte_offset_before_runes(text: &str, end: usize, count: usize) -> usize {
         .map_or(end, |(index, _)| index)
 }
 
-fn byte_offset_after_runes(text: &str, count: usize) -> usize {
+fn byte_offset_after_chars(text: &str, count: usize) -> usize {
     text.char_indices()
         .nth(count)
         .map_or(text.len(), |(index, _)| index)
@@ -546,7 +546,7 @@ pub fn contains_ascii_fold(text: &[u8], literal: &[u8]) -> bool {
         .any(|window| window.eq_ignore_ascii_case(literal))
 }
 
-fn is_token_rune(value: Option<char>) -> bool {
+fn is_token_char(value: Option<char>) -> bool {
     value.is_some_and(|value| is_letter(value) || is_number(value))
 }
 
@@ -561,8 +561,8 @@ pub fn phrase_matches(text: &str, phrase: &str, mode: MatchMode) -> bool {
         };
         let index = start + found;
         let after = index + phrase.len();
-        let before_ok = !is_token_rune(text[..index].chars().next_back());
-        let after_ok = !is_token_rune(text[after..].chars().next());
+        let before_ok = !is_token_char(text[..index].chars().next_back());
+        let after_ok = !is_token_char(text[after..].chars().next());
         if before_ok && after_ok {
             return true;
         }

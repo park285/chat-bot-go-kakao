@@ -1,4 +1,4 @@
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SegmentKind {
@@ -21,7 +21,7 @@ impl SegmentKind {
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        let value = gotext::lower(value.trim());
+        let value = plaintext::lower(value.trim());
         Self::ALL.into_iter().find(|kind| kind.as_str() == value)
     }
 
@@ -86,7 +86,7 @@ impl View {
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        let value = gotext::lower(value.trim());
+        let value = plaintext::lower(value.trim());
         if value.is_empty() {
             return Some(Self::Norm);
         }

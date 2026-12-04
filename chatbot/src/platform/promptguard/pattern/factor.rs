@@ -17,7 +17,7 @@ fn leading_string(node: &Node) -> (&[char], bool) {
         _ => node,
     };
     if node.op == Op::Literal {
-        (&node.runes, node.fold())
+        (&node.chars, node.fold())
     } else {
         (&[], false)
     }
@@ -94,8 +94,8 @@ fn remove_leading_string(mut node: Node, count: usize) -> Node {
         };
     }
     if node.op == Op::Literal {
-        node.runes.drain(..count.min(node.runes.len()));
-        if node.runes.is_empty() {
+        node.chars.drain(..count.min(node.chars.len()));
+        if node.chars.is_empty() {
             node.op = Op::EmptyMatch;
         }
     }
@@ -163,7 +163,7 @@ fn factor_leading_classes(subs: Vec<Node>) -> Vec<Node> {
 
 fn literal_weight(node: &Node) -> usize {
     match node.op {
-        Op::Literal => node.runes.len(),
+        Op::Literal => node.chars.len(),
         Op::CharClass => node.class.ranges().len() * 2,
         _ => 0,
     }

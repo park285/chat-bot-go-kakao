@@ -5,7 +5,7 @@ mod tests;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 pub use registry::{
     DeveloperParts, Registry, RegistryError, SharedDeveloperError, validate_shared_developer,
@@ -88,5 +88,5 @@ pub fn resolve(name: &str) -> Option<PersonaId> {
 }
 
 fn normalize(name: &str) -> String {
-    gotext::lower(name.trim())
+    plaintext::lower(name.trim())
 }

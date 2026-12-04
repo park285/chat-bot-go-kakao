@@ -5,7 +5,7 @@ use super::request::Videos;
 use super::stream::{Candidate, Chunk, ModalityCount, UsageMetadata};
 use crate::ai::{Citation, CompletionRequest, CompletionResult, TokenUsage};
 use crate::platform::analytics::{Billing, Usage};
-use crate::platform::gotext;
+use crate::platform::plaintext;
 use crate::websearch::normalize_sources;
 
 const FINISH_STOP: &str = "STOP";
@@ -219,7 +219,7 @@ fn traffic_tier(traffic: &str) -> String {
         "ON_DEMAND_FLEX" => "flex".to_owned(),
         "ON_DEMAND_OFFPEAK" => "offpeak".to_owned(),
         "PROVISIONED_THROUGHPUT" => "provisioned".to_owned(),
-        other => gotext::lower(other),
+        other => plaintext::lower(other),
     }
 }
 

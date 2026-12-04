@@ -74,10 +74,10 @@ fn rfc3339<'de, D: Deserializer<'de>>(deserializer: D) -> TimeField<D::Error> {
         ));
     }
     let parsed = OffsetDateTime::parse(&text, &Rfc3339).map_err(D::Error::custom)?;
-    Ok((!is_go_zero_time(parsed)).then_some(parsed))
+    Ok((!is_year_one(parsed)).then_some(parsed))
 }
 
-fn is_go_zero_time(value: OffsetDateTime) -> bool {
+fn is_year_one(value: OffsetDateTime) -> bool {
     Date::from_calendar_date(1, Month::January, 1)
         .is_ok_and(|date| value == date.with_time(Time::MIDNIGHT).assume_utc())
 }

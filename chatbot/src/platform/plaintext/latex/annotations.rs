@@ -5,7 +5,7 @@ use super::symbols::{negated_relation, subscript};
 use super::value::{MathValue, Parsed, Traits, Unsupported};
 use crate::platform::plaintext::unicode::{is_digit, is_letter};
 
-const PER_RUNE_DECORATIONS: [&str; 4] = ["overline", "bar", "underline", "cancel"];
+const PER_CHAR_DECORATIONS: [&str; 4] = ["overline", "bar", "underline", "cancel"];
 const CHEMISTRY_ARROWS: [(&str, &str); 4] =
     [("<=>", " ⇌ "), ("<->", " ↔ "), ("->", " → "), ("<-", " ← ")];
 
@@ -15,8 +15,8 @@ impl Parser<'_> {
         let compound = value.is(Traits::COMPOUND);
         if value.text.chars().count() == 1 && !compound {
             value.text.push_str(mark);
-        } else if PER_RUNE_DECORATIONS.contains(&name) && !compound && letter_run(&value.text) {
-            value.text = mark_each_rune(&value.text, mark);
+        } else if PER_CHAR_DECORATIONS.contains(&name) && !compound && letter_run(&value.text) {
+            value.text = mark_each_char(&value.text, mark);
             value.atoms = 1;
             value.traits = value.traits.without(Traits::FRACTION);
         } else {
@@ -117,7 +117,7 @@ fn letter_run(value: &str) -> bool {
     !value.is_empty() && value.chars().all(|ch| is_letter(ch) || is_digit(ch))
 }
 
-fn mark_each_rune(value: &str, mark: &str) -> String {
+fn mark_each_char(value: &str, mark: &str) -> String {
     let mut output = String::with_capacity(value.len() * (mark.len() + 1));
     for ch in value.chars() {
         output.push(ch);

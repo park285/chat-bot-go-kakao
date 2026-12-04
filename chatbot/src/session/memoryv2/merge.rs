@@ -3,10 +3,10 @@ use super::memtypes::{
     Item, OpenItem, Patch, PatchArtifact, PatchDecision, PatchItem, PatchOpenItem,
 };
 use super::rank::{Ranked, STATUS_ACTIVE};
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 pub fn normalize_key(value: &str) -> String {
-    gotext::lower(value.trim())
+    plaintext::lower(value.trim())
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")

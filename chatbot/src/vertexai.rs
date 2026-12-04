@@ -148,11 +148,12 @@ impl Client {
         let model = required(settings.model, ClientError::ModelRequired)?;
         let thinking =
             ThinkingLevel::parse(settings.thinking_level).ok_or(ClientError::ThinkingLevel)?;
-        let priority = match crate::platform::gotext::lower(settings.service_tier.trim()).as_str() {
-            "" | "standard" => false,
-            "priority" => true,
-            _ => return Err(ClientError::ServiceTier),
-        };
+        let priority =
+            match crate::platform::plaintext::lower(settings.service_tier.trim()).as_str() {
+                "" | "standard" => false,
+                "priority" => true,
+                _ => return Err(ClientError::ServiceTier),
+            };
         let default_base = if location == "global" {
             GLOBAL_BASE_URL.to_owned()
         } else {

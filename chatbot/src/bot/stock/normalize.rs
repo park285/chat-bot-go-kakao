@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 pub(super) const MAX_QUERY_CHARS: usize = 80;
 pub(super) const MAX_SYMBOL_BYTES: usize = 32;
@@ -24,7 +24,7 @@ const fn fold_width(character: char) -> char {
 }
 
 pub(super) fn normalize_text(text: &str) -> String {
-    gotext::lower(&text.chars().map(fold_width).collect::<String>())
+    plaintext::lower(&text.chars().map(fold_width).collect::<String>())
 }
 
 pub(super) const fn is_separator(character: char) -> bool {

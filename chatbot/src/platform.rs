@@ -1,10 +1,9 @@
 pub mod analytics;
 pub mod digest;
-pub mod gojson;
-pub mod gotext;
 pub mod guardtext;
 pub mod irisroute;
 pub mod jsonstrict;
+pub mod jsonwrite;
 pub mod logging;
 pub mod mediatype;
 pub mod observability;

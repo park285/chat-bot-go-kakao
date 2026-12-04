@@ -1,4 +1,4 @@
-use crate::platform::gojson::go_quote;
+use crate::platform::plaintext::quoted;
 use std::fmt;
 
 use serde_json::Value;
@@ -106,13 +106,13 @@ impl fmt::Display for Invalid {
             Self::Refused(category) => write!(
                 formatter,
                 "refusal category {}: claude declined the request",
-                go_quote(category)
+                quoted(category)
             ),
             Self::StopReason(reason) => {
                 write!(
                     formatter,
                     "terminal stop reason {}: {INVALID}",
-                    go_quote(reason)
+                    quoted(reason)
                 )
             }
             Self::EmptyText => write!(formatter, "empty visible text: {INVALID}"),

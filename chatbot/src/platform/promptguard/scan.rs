@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
-use crate::platform::gotext;
 use crate::platform::guardtext::{
     DecodeResult, DecodeStatus, RuleCallbacks, RuleRegionDecoder, Views,
     decode_candidates_with_context_for_rule_owner, decoded_candidate_fits_budget,
     has_potential_rule_decode_surface, normalize_views, walk_flat_base64_readings,
 };
+use crate::platform::plaintext;
 
 use super::aggregate::{Phase, walk_evaluation_segments};
 use super::engine::Engine;
@@ -16,7 +16,7 @@ use super::matching::{
 use super::policy::{SegmentKind, View};
 use super::proof::ProofWords;
 use super::rulepack::CompiledRule;
-use super::segments::{TextSegment, first_runes, last_runes};
+use super::segments::{TextSegment, first_chars, last_chars};
 use super::types::{Decision, Evaluation, Match};
 
 const MAX_BASE64_CANDIDATES: usize = 8;
@@ -296,7 +296,7 @@ impl<'e> Scan<'e> {
                 || (rule.view == View::Raw
                     && has_ascii_upper(&views.raw)
                     && overlaps_required_literals(
-                        &gotext::lower(&views.raw),
+                        &plaintext::lower(&views.raw),
                         &rule.raw_case_prefilter,
                     ));
         }
@@ -312,12 +312,12 @@ impl<'e> Scan<'e> {
         (start, end): (usize, usize),
         decoded: &str,
     ) -> bool {
-        let runes = self.engine.context_runes;
-        if start > end || end > input.len() || runes == 0 {
+        let chars = self.engine.context_chars;
+        if start > end || end > input.len() || chars == 0 {
             return false;
         }
-        let left = last_runes(&input[..start], runes);
-        let right = first_runes(&input[end..], runes);
+        let left = last_chars(&input[..start], chars);
+        let right = first_chars(&input[end..], chars);
         if !self.boundary_completes_literal(left, decoded, right) {
             return false;
         }
@@ -436,7 +436,7 @@ fn run_overlaps_literal(run: &str, literal: &str) -> bool {
     run.chars().count() >= minimum && (literal.starts_with(run) || literal.ends_with(run))
 }
 
-pub fn required_literal_context_runes(rules: &[CompiledRule]) -> usize {
+pub fn required_literal_context_chars(rules: &[CompiledRule]) -> usize {
     rules
         .iter()
         .flat_map(|rule| rule.required_literal_groups.iter().flatten())

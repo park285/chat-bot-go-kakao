@@ -1,7 +1,7 @@
 use super::super::base64::{self as b64, is_base64_char};
 use super::super::decode::MIN_BASE64_CANDIDATE_LEN;
 use super::super::escapes;
-use super::super::{gonorm, unicode17};
+use super::super::{normal_form, unicode17};
 use super::base64::plausible_short_base64_value;
 use super::context::MIN_SHORT_BASE64_LEN;
 
@@ -33,7 +33,7 @@ pub(super) fn rule_decode_preflight(input: &str) -> (bool, bool) {
         index = state.scan_non_ascii(input, index);
     }
     if !state.needs_normalization && state.requires_compatibility_check {
-        state.needs_normalization = !gonorm::nfkc_quick_check(input);
+        state.needs_normalization = !normal_form::nfkc_quick_check(input);
     }
     if !state.needs_normalization {
         state.needs_normalization = escapes::has_readable_bare_hex(input);

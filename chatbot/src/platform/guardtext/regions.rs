@@ -16,7 +16,7 @@ use super::work::{
     EVERY_READING, Matchers, REGION_CONTEXT_BYTES, RegionEvidence, RegionVisitor, Session, Share,
     SpanContextSeen, Work, WorkUnits,
 };
-use super::{gonorm, html};
+use super::{html, normal_form};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RuleDecodeRegion {
@@ -348,16 +348,16 @@ fn context_crosses_replacement(context: &str, replacement: Span) -> bool {
 }
 
 pub fn region_end_is_stable(input: &str, end: usize) -> bool {
-    end >= input.len() || gonorm::nfkc_boundary_before(&input[end..])
+    end >= input.len() || normal_form::nfkc_boundary_before(&input[end..])
 }
 
 pub fn reading_needs_region_context(reading: &str) -> bool {
-    !gonorm::nfkc_boundary_before(reading) || has_explicit_decode_syntax(reading)
+    !normal_form::nfkc_boundary_before(reading) || has_explicit_decode_syntax(reading)
 }
 
 pub fn rule_region_context(input: &str, region: &RuleDecodeRegion, reading: &str) -> RegionContext {
     let unstable =
-        !gonorm::nfkc_boundary_before(reading) || !region_end_is_stable(input, region.end);
+        !normal_form::nfkc_boundary_before(reading) || !region_end_is_stable(input, region.end);
     if !unstable && !has_explicit_decode_syntax(reading) {
         return RegionContext::Independent;
     }

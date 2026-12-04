@@ -6,7 +6,7 @@ use regex_syntax::ast::{
     SpecialLiteralKind,
 };
 
-use super::class::{RuneSet, class_set};
+use super::class::{CharSet, class_set};
 use super::names;
 use super::node::{Flags, Node, Op};
 use super::stack::{Parser, Repeat};
@@ -195,7 +195,7 @@ impl Walker<'_> {
         Ok(())
     }
 
-    fn push_class(&mut self, range: Range<usize>, set: RuneSet) {
+    fn push_class(&mut self, range: Range<usize>, set: CharSet) {
         self.edits.push(Edit {
             range,
             text: set.render(),
@@ -217,7 +217,7 @@ impl Walker<'_> {
         Ok(())
     }
 
-    fn group_set(&self, base: &RuneSet, negated: bool) -> RuneSet {
+    fn group_set(&self, base: &CharSet, negated: bool) -> CharSet {
         let folded = if self.parser.flags.fold() {
             base.folded()
         } else {
@@ -226,39 +226,39 @@ impl Walker<'_> {
         if negated { folded.negated() } else { folded }
     }
 
-    fn unicode_set(&self, class: &ast::ClassUnicode) -> Result<RuneSet, PatternError> {
+    fn unicode_set(&self, class: &ast::ClassUnicode) -> Result<CharSet, PatternError> {
         let (text, negated) = unicode_text(class)?;
         Ok(self.group_set(&class_set(&text)?, negated))
     }
 
-    fn perl_set(&self, class: &ast::ClassPerl) -> Result<RuneSet, PatternError> {
+    fn perl_set(&self, class: &ast::ClassPerl) -> Result<CharSet, PatternError> {
         let base = class_set(&format!("[{}]", perl_items(&class.kind)))?;
         Ok(self.group_set(&base, class.negated))
     }
 
-    fn item_set(&self, item: &ClassSetItem) -> Result<RuneSet, PatternError> {
+    fn item_set(&self, item: &ClassSetItem) -> Result<CharSet, PatternError> {
         match item {
-            ClassSetItem::Empty(_) => Ok(RuneSet::empty()),
+            ClassSetItem::Empty(_) => Ok(CharSet::empty()),
             ClassSetItem::Ascii(ascii) => {
                 let text = self.pattern[span_range(&ascii.span)].replacen("[:^", "[:", 1);
                 Ok(self.group_set(&class_set(&format!("[{text}]"))?, ascii.negated))
             }
             ClassSetItem::Literal(literal) => {
                 self.check_literal(literal)?;
-                let rune = u32::from(literal.c);
-                Ok(self.group_set(&RuneSet::from_ranges(vec![(rune, rune)]), false))
+                let code_point = u32::from(literal.c);
+                Ok(self.group_set(&CharSet::from_ranges(vec![(code_point, code_point)]), false))
             }
             ClassSetItem::Range(range) => {
                 self.check_literal(&range.start)?;
                 self.check_literal(&range.end)?;
                 let bounds = (u32::from(range.start.c), u32::from(range.end.c));
-                Ok(self.group_set(&RuneSet::from_ranges(vec![bounds]), false))
+                Ok(self.group_set(&CharSet::from_ranges(vec![bounds]), false))
             }
             ClassSetItem::Unicode(class) => self.unicode_set(class),
             ClassSetItem::Perl(class) => self.perl_set(class),
             ClassSetItem::Bracketed(_) => Err(unsupported("a nested bracket class")),
             ClassSetItem::Union(union) => {
-                union.items.iter().try_fold(RuneSet::empty(), |set, item| {
+                union.items.iter().try_fold(CharSet::empty(), |set, item| {
                     Ok(set.union(&self.item_set(item)?))
                 })
             }
@@ -398,7 +398,7 @@ fn escape_literal_braces(pattern: &str) -> String {
         let next = match bytes[position] {
             b'\\' => escape_end(bytes, position),
             b'[' => class_end(bytes, position),
-            b'{' if !is_go_repeat(&bytes[position..]) => {
+            b'{' if !is_repeat_operator(&bytes[position..]) => {
                 output.push_str(&pattern[copied..position]);
                 output.push('\\');
                 copied = position;
@@ -449,7 +449,7 @@ fn posix_class_len(bytes: &[u8]) -> usize {
         .map_or(1, |index| index + 4)
 }
 
-fn go_int_len(bytes: &[u8]) -> Option<usize> {
+fn repeat_count_len(bytes: &[u8]) -> Option<usize> {
     let digits = bytes
         .iter()
         .take_while(|byte| byte.is_ascii_digit())
@@ -458,15 +458,15 @@ fn go_int_len(bytes: &[u8]) -> Option<usize> {
     (digits > 0 && !leading_zero).then_some(digits)
 }
 
-fn is_go_repeat(bytes: &[u8]) -> bool {
+fn is_repeat_operator(bytes: &[u8]) -> bool {
     let rest = &bytes[1..];
-    let Some(min) = go_int_len(rest) else {
+    let Some(min) = repeat_count_len(rest) else {
         return false;
     };
     let rest = &rest[min..];
     let rest = match rest.split_first() {
         Some((b',', after)) if after.first() == Some(&b'}') => after,
-        Some((b',', after)) => match go_int_len(after) {
+        Some((b',', after)) => match repeat_count_len(after) {
             Some(max) => &after[max..],
             None => return false,
         },

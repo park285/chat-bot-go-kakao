@@ -4,12 +4,12 @@ use super::decode::{
     MAX_DECODED_CANDIDATE_LEN, MAX_DECODED_TOTAL_BYTES, MIN_BASE64_CANDIDATE_LEN, Span,
 };
 use super::normalize::trim_space;
-use super::oversize::{OVERSIZED_TRANSFORM_CONTEXT_RUNES, move_rune_end, move_rune_start};
+use super::oversize::{OVERSIZED_TRANSFORM_CONTEXT_CHARS, move_char_end, move_char_start};
 use super::work::{Contribute, MAX_PROTECTED_DECODE_BYTES};
 use super::{inflate, rules, unicode17};
 
 const SEMANTIC_WINDOW_BYTES: usize = MAX_DECODED_CANDIDATE_LEN / 2;
-const MIN_SEMANTIC_TEXT_RUNES: usize = 4;
+const MIN_SEMANTIC_TEXT_CHARS: usize = 4;
 const DATA_METADATA_WINDOW: usize = 256;
 const COMPRESSED_PREFIX_OFFSETS: usize = 4;
 const COMPRESSED_PREFIX_BYTES: usize = 8;
@@ -175,7 +175,7 @@ fn decompressed_reading(value: &str) -> Option<(String, DecodeStatus)> {
     let readable = base64::readable_text(inflated.content);
     if !inflated.complete {
         return readable
-            .filter(|text| text.chars().count() >= MIN_SEMANTIC_TEXT_RUNES)
+            .filter(|text| text.chars().count() >= MIN_SEMANTIC_TEXT_CHARS)
             .map(|text| (text, DecodeStatus::default()));
     }
     Some(readable.map_or_else(
@@ -210,21 +210,21 @@ fn has_compressed_base64_prefix(value: &str) -> bool {
 struct Projection {
     projected: String,
     run: String,
-    run_runes: usize,
+    run_chars: usize,
     run_has_word: bool,
 }
 
 impl Projection {
     fn flush(&mut self) {
         let value = trim_space(&self.run);
-        if self.run_runes >= MIN_SEMANTIC_TEXT_RUNES && self.run_has_word && !value.is_empty() {
+        if self.run_chars >= MIN_SEMANTIC_TEXT_CHARS && self.run_has_word && !value.is_empty() {
             if !self.projected.is_empty() {
                 self.projected.push(' ');
             }
             self.projected.push_str(value);
         }
         self.run.clear();
-        self.run_runes = 0;
+        self.run_chars = 0;
         self.run_has_word = false;
     }
 
@@ -234,7 +234,7 @@ impl Projection {
             return;
         }
         self.run.push(value);
-        self.run_runes += 1;
+        self.run_chars += 1;
         self.run_has_word =
             self.run_has_word || unicode17::is_letter(value) || unicode17::is_number(value);
     }
@@ -244,7 +244,7 @@ pub(super) fn semantic_text_projection(data: &[u8]) -> String {
     let mut projection = Projection {
         projected: String::with_capacity(data.len().min(MAX_DECODED_CANDIDATE_LEN)),
         run: String::new(),
-        run_runes: 0,
+        run_chars: 0,
         run_has_word: false,
     };
     for chunk in data.utf8_chunks() {
@@ -350,7 +350,7 @@ fn semantic_windows(input: &str) -> (Vec<&str>, DecodeStatus) {
         if end == input.len() {
             break;
         }
-        let next = move_rune_start(input, end, OVERSIZED_TRANSFORM_CONTEXT_RUNES);
+        let next = move_char_start(input, end, OVERSIZED_TRANSFORM_CONTEXT_CHARS);
         start = if next <= start { end } else { next };
     }
     (windows, DecodeStatus::default())
@@ -363,12 +363,12 @@ fn semantic_context_candidate(
     (prefix, suffix): (bool, bool),
 ) -> String {
     let start = if prefix {
-        move_rune_start(input, span.start, OVERSIZED_TRANSFORM_CONTEXT_RUNES)
+        move_char_start(input, span.start, OVERSIZED_TRANSFORM_CONTEXT_CHARS)
     } else {
         span.start
     };
     let end = if suffix {
-        move_rune_end(input, span.end, OVERSIZED_TRANSFORM_CONTEXT_RUNES)
+        move_char_end(input, span.end, OVERSIZED_TRANSFORM_CONTEXT_CHARS)
     } else {
         span.end
     };

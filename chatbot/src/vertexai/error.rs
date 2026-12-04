@@ -7,7 +7,7 @@ use super::stream::ChunkFailure;
 use crate::ai::DeadlineExceeded;
 use crate::ai::exchange::BodyError;
 use crate::ai::{CompletionResult, Failure, StatusError, TransportError};
-use crate::platform::gojson::go_quote;
+use crate::platform::plaintext::quoted;
 use crate::youtube;
 
 const PROVIDER_FAILED: &str = "vertex ai provider request failed";
@@ -132,7 +132,7 @@ impl fmt::Display for Invalid {
                 write!(
                     formatter,
                     "terminal finish reason {}: {INVALID}",
-                    go_quote(reason)
+                    quoted(reason)
                 )
             }
             Self::EmptyText => write!(formatter, "empty visible text: {INVALID}"),

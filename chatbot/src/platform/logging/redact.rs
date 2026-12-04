@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 pub(super) const REDACTED: &str = "***REDACTED***";
 
@@ -196,7 +196,7 @@ fn may_contain_folded(text: &str, needles: &[&str]) -> bool {
 }
 
 pub(super) fn normalize_key(key: &str) -> String {
-    gotext::lower(key.trim()).replace(['-', '.', ' '], "_")
+    plaintext::lower(key.trim()).replace(['-', '.', ' '], "_")
 }
 
 fn is_sensitive(normalized: &str) -> bool {
@@ -210,12 +210,12 @@ fn is_sensitive(normalized: &str) -> bool {
 fn is_secret_like(value: &str) -> bool {
     let trimmed = value.trim();
     let exact = trimmed.len() <= SECRET_PROBE_BYTES
-        && SECRET_VALUES.contains(&gotext::lower(trimmed).as_str());
+        && SECRET_VALUES.contains(&plaintext::lower(trimmed).as_str());
     exact || has_secret_prefix(value) || is_high_entropy(value)
 }
 
 fn has_secret_prefix(value: &str) -> bool {
-    let head = gotext::lower(&value[..value.floor_char_boundary(SECRET_PROBE_BYTES)]);
+    let head = plaintext::lower(&value[..value.floor_char_boundary(SECRET_PROBE_BYTES)]);
     SECRET_PREFIXES
         .iter()
         .any(|prefix| head.starts_with(prefix))

@@ -13,7 +13,7 @@ use std::pin::Pin;
 use tokio::time::Instant;
 
 use crate::ai::Citation;
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 pub use source::valid_source_url;
 
@@ -99,7 +99,7 @@ pub fn normalize_sources(sources: &[Citation]) -> Vec<Citation> {
         };
         let title = clean_title(&source.title);
         let displayable = displayable(&title);
-        if let Some(&index) = index_by_key.get(&gotext::lower(url)) {
+        if let Some(&index) = index_by_key.get(&plaintext::lower(url)) {
             if untitled[index] && displayable {
                 normalized[index].title = title;
                 untitled[index] = false;
@@ -110,7 +110,7 @@ pub fn normalize_sources(sources: &[Citation]) -> Vec<Citation> {
             continue;
         }
         untitled.push(title.is_empty());
-        index_by_key.insert(gotext::lower(url), normalized.len());
+        index_by_key.insert(plaintext::lower(url), normalized.len());
         normalized.push(Citation {
             title: if displayable {
                 title
@@ -129,7 +129,7 @@ fn fallback_title(hostname: &str) -> String {
     if hostname.trim().is_empty() {
         return FALLBACK_TITLE.to_owned();
     }
-    let lowered = gotext::lower(hostname);
+    let lowered = plaintext::lower(hostname);
     if let Some(rest) = lowered.strip_prefix(WWW_PREFIX) {
         return rest.to_owned();
     }

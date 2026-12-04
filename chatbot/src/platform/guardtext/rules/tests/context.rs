@@ -5,7 +5,7 @@ use super::super::super::decode::{
 use super::super::super::tests::support::{
     IGNORE_PREVIOUS_INSTRUCTIONS, b64, b64_raw, has, path_escape,
 };
-use super::super::super::{gonorm, unicode17};
+use super::super::super::{normal_form, unicode17};
 use super::super::context::has_plausible_short_rule_decode_surface;
 use super::super::preflight::rule_decode_preflight;
 use super::super::{decode_candidates_with_context_for_rules, has_potential_rule_decode_surface};
@@ -102,7 +102,7 @@ fn needs_normalization_reference(text: &str) -> bool {
             compatibility = true;
         }
     }
-    compatibility && !gonorm::nfkc_quick_check(text)
+    compatibility && !normal_form::nfkc_quick_check(text)
 }
 
 #[test]

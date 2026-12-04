@@ -28,7 +28,7 @@ pub use request::{
 };
 pub use response::{Citation, CompletionResult, ImageGenerationResult, TokenUsage};
 
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 const GPT56_PREFIX: &str = "gpt-5.6";
 const CLAUDE_PREFIX: &str = "claude-";
@@ -51,5 +51,5 @@ pub fn model_uses_reasoning_budget(model: &str) -> bool {
 }
 
 fn normalized_model(model: &str) -> String {
-    gotext::lower(model.trim())
+    plaintext::lower(model.trim())
 }

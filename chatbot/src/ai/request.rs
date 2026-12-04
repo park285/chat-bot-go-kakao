@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use super::Message;
 use super::attempt::Policy;
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 pub const REASONING_EFFORT_LOWEST: &str = "lowest";
 
@@ -157,7 +157,7 @@ impl InputImage {
             return Err(InlineImageError::MissingData);
         }
         let mime_type = self.mime_type.trim();
-        if gotext::lower(mime_type).starts_with(IMAGE_MIME_PREFIX) {
+        if plaintext::lower(mime_type).starts_with(IMAGE_MIME_PREFIX) {
             Ok(mime_type)
         } else {
             Err(InlineImageError::InvalidMimeType)

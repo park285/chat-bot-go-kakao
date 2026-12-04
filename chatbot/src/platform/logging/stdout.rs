@@ -41,7 +41,7 @@ pub(super) fn truncated_line(original_bytes: usize, capture: &Capture) -> Vec<u8
         out.extend_from_slice(b",\"");
         out.extend_from_slice(key.as_bytes());
         out.extend_from_slice(b"\":");
-        json::string(&mut out, value, Dialect::Jsontext);
+        json::string(&mut out, value, Dialect::Stdout);
     }
     out.extend_from_slice(b"}\n");
     out

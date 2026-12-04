@@ -2,6 +2,7 @@ mod adversarial;
 mod answers;
 mod bidi;
 mod composition;
+mod fold;
 mod literals;
 mod name;
 mod transport;

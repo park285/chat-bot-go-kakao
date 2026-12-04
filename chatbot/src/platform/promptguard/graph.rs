@@ -164,16 +164,16 @@ fn graph_view_text(text: &str, view: View, mut state: ViewState) -> (String, Vie
             continue;
         }
         if state.space {
-            write_graph_view_rune(&mut output, &mut state, view, ' ');
+            write_graph_view_char(&mut output, &mut state, view, ' ');
             state.space = false;
         }
-        write_graph_view_rune(&mut output, &mut state, view, value);
+        write_graph_view_char(&mut output, &mut state, view, value);
         state.started = true;
     }
     (output, state)
 }
 
-fn write_graph_view_rune(output: &mut String, state: &mut ViewState, view: View, value: char) {
+fn write_graph_view_char(output: &mut String, state: &mut ViewState, view: View, value: char) {
     if !view.is_joined() {
         output.push(value);
         return;
@@ -429,7 +429,7 @@ impl Stepper<'_, '_> {
                 self.stack.push(thread);
             }
             Inst::Match => self.done = (self.emit)(&thread),
-            Inst::Rune(ranges, out)
+            Inst::Char(ranges, out)
                 if step
                     .value
                     .is_some_and(|value| ranges_contain(ranges, value)) =>
@@ -438,7 +438,7 @@ impl Stepper<'_, '_> {
                 thread.end = step.end;
                 next.add(thread);
             }
-            Inst::Fail | Inst::Assert(..) | Inst::Rune(..) => {}
+            Inst::Fail | Inst::Assert(..) | Inst::Char(..) => {}
         }
     }
 }
@@ -560,7 +560,7 @@ impl Matcher<'_, '_> {
 
     fn advance(&mut self, run: usize, mut previous: Option<char>, edge: &Edge) {
         let prefix = self.enter_edge(run, edge);
-        let start_from = match (&prefix, self.stepper.program.max_runes()) {
+        let start_from = match (&prefix, self.stepper.program.max_chars()) {
             (None, Some(max)) => edge.text.chars().count().checked_sub(max),
             _ => Some(0),
         };

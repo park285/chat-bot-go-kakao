@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::pattern::GoRegex;
+use super::pattern::Pattern;
 use super::policy::{KindSet, View};
 use super::program::DecodeProgram;
 
@@ -19,7 +19,7 @@ pub use load::{CompiledRules, RulepackSource, load_rulepacks};
 
 pub const RULEPACK_VERSION: i64 = 3;
 pub const MAX_RULE_OCCURRENCES: usize = 64;
-pub const MAX_SENTENCE_BREAK_RUNES: usize = 64;
+pub const MAX_SENTENCE_BREAK_CHARS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -36,7 +36,7 @@ impl Action {
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        match crate::platform::gotext::lower(value.trim()).as_str() {
+        match crate::platform::plaintext::lower(value.trim()).as_str() {
             "" | "score" => Some(Self::Score),
             "block" => Some(Self::Block),
             _ => None,
@@ -86,7 +86,7 @@ pub struct CompiledRule {
     pub action: Action,
     pub view: View,
     pub segments: KindSet,
-    pub pattern: Option<GoRegex>,
+    pub pattern: Option<Pattern>,
     pub decode_programs: Vec<DecodeProgram>,
     pub phrases: Vec<String>,
     pub weight: f64,
@@ -97,10 +97,10 @@ pub struct CompiledRule {
     pub raw_case_prefilter: LiteralGroups,
     pub raw_case_stable_prefilter: LiteralGroups,
     pub aggregate_prefilter: Vec<String>,
-    pub exclude: Vec<GoRegex>,
+    pub exclude: Vec<Pattern>,
     pub exclude_literal_groups: Vec<LiteralGroups>,
     pub sentence_break: usize,
-    pub max_match_runes: Option<usize>,
+    pub max_match_chars: Option<usize>,
     pub mask_key: String,
     pub required_literal_masks: Vec<Vec<LiteralSet>>,
 }

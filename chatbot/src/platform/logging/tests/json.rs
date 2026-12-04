@@ -28,7 +28,11 @@ fn slog_escaping_matches_the_go_handler() {
         ("\u{e9}\u{1f600}", "\"\u{e9}\u{1f600}\""),
     ];
     for (input, expected) in cases {
-        assert_eq!(quoted(input, Dialect::Slog), expected, "input {input:?}");
+        assert_eq!(
+            quoted(input, Dialect::LogRecord),
+            expected,
+            "input {input:?}"
+        );
     }
 }
 
@@ -40,11 +44,7 @@ fn jsontext_escaping_matches_the_go_truncation_summary() {
         ("\"q\\\n", r#""\"q\\\n""#),
     ];
     for (input, expected) in cases {
-        assert_eq!(
-            quoted(input, Dialect::Jsontext),
-            expected,
-            "input {input:?}"
-        );
+        assert_eq!(quoted(input, Dialect::Stdout), expected, "input {input:?}");
     }
 }
 

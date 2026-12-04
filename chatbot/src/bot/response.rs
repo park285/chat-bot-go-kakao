@@ -9,7 +9,7 @@ mod tests;
 
 use std::fmt;
 
-use crate::platform::gotext;
+use crate::platform::plaintext;
 use crate::youtube;
 
 pub use labels::{LabelCatalog, Labels};
@@ -93,9 +93,9 @@ impl AssistantResponse {
     pub fn normalize(&mut self) {
         self.answer_body = self.answer_body.trim().to_owned();
         if let Some(artifact) = &mut self.artifact {
-            artifact.format = gotext::lower(artifact.format.trim());
+            artifact.format = plaintext::lower(artifact.format.trim());
             artifact.file_name = artifact.file_name.trim().to_owned();
-            artifact.language = gotext::lower(artifact.language.trim());
+            artifact.language = plaintext::lower(artifact.language.trim());
         }
         for source in &mut self.sources {
             source.title = source.title.trim().to_owned();

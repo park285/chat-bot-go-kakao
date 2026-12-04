@@ -16,7 +16,7 @@ pub fn float_json(value: f64) -> String {
     }
 }
 
-pub fn float_verb(value: f64) -> String {
+pub fn float_text(value: f64) -> String {
     let Some(decimal) = Decimal::shortest(value) else {
         return format!("{value}");
     };
@@ -97,7 +97,7 @@ pub fn number_text(value: &serde_json::Number) -> String {
     float_json(value.as_f64().unwrap_or_default())
 }
 
-pub fn marshal(value: &Value) -> String {
+pub fn encode(value: &Value) -> String {
     let mut out = String::new();
     write_value(&mut out, value);
     out
@@ -209,28 +209,4 @@ pub fn list<T>(
         each(out, item);
     }
     out.push(']');
-}
-
-pub fn go_quote(text: &str) -> String {
-    let mut quoted = String::with_capacity(text.len() + 2);
-    quoted.push('"');
-    for letter in text.chars() {
-        match letter {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            '\u{7}' => quoted.push_str("\\a"),
-            '\u{8}' => quoted.push_str("\\b"),
-            '\u{c}' => quoted.push_str("\\f"),
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            '\u{b}' => quoted.push_str("\\v"),
-            '\0'..='\u{1f}' | '\u{7f}' => {
-                write!(quoted, "\\x{:02x}", u32::from(letter)).expect("write to string");
-            }
-            letter => quoted.push(letter),
-        }
-    }
-    quoted.push('"');
-    quoted
 }

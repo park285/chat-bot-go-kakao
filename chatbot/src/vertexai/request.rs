@@ -8,8 +8,8 @@ use crate::ai::{
     CompletionRequest, ConversationError, InlineImageError, InputImage, Role, Video, VideoClip,
     VideoProcessing, single_system_conversation,
 };
-use crate::platform::gojson;
-use crate::platform::gotext;
+use crate::platform::jsonwrite;
+use crate::platform::plaintext;
 use crate::youtube;
 
 const VIDEO_MIME: &str = "video/mp4";
@@ -26,7 +26,7 @@ pub enum ThinkingLevel {
 
 impl ThinkingLevel {
     pub fn parse(value: &str) -> Option<Self> {
-        match gotext::lower(value.trim()).as_str() {
+        match plaintext::lower(value.trim()).as_str() {
             "" | "low" => Some(Self::Low),
             "medium" => Some(Self::Medium),
             "high" => Some(Self::High),
@@ -91,8 +91,8 @@ impl fmt::Display for BuildError {
             Self::ClipRange(clip) => write!(
                 formatter,
                 "{VIDEOS}video clip {}-{} is not a forward range",
-                go_duration(clip.start()),
-                go_duration(clip.end())
+                duration_text(clip.start()),
+                duration_text(clip.end())
             ),
             Self::ClipInputs => write!(
                 formatter,
@@ -252,7 +252,7 @@ impl Built {
 }
 
 fn encoded(body: &Value) -> String {
-    let mut text = gojson::marshal(body);
+    let mut text = jsonwrite::encode(body);
     text.push('\n');
     text
 }
@@ -433,7 +433,7 @@ fn clip_offsets(clip: VideoClip) -> Map<String, Value> {
     offsets
 }
 
-pub fn go_duration(duration: Duration) -> String {
+pub fn duration_text(duration: Duration) -> String {
     let nanos = duration.as_nanos();
     match nanos {
         0 => "0s".to_owned(),

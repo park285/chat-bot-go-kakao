@@ -83,13 +83,13 @@ pub(super) struct Fields {
 impl Fields {
     fn key(&mut self, key: &str) {
         self.json.push(b',');
-        json::string(&mut self.json, key, Dialect::Slog);
+        json::string(&mut self.json, key, Dialect::LogRecord);
         self.json.push(b':');
     }
 
     fn put_text(&mut self, key: &str, value: &str) {
         self.key(key);
-        json::string(&mut self.json, value, Dialect::Slog);
+        json::string(&mut self.json, value, Dialect::LogRecord);
         self.capture.text(key, value);
     }
 
@@ -296,15 +296,15 @@ impl Header<'_> {
         let extra: usize = parts.iter().map(|part| part.json.len()).sum();
         let mut out = Vec::with_capacity(96 + self.msg.len() + extra);
         out.extend_from_slice(b"{\"time\":");
-        json::string(&mut out, self.time, Dialect::Slog);
+        json::string(&mut out, self.time, Dialect::LogRecord);
         out.extend_from_slice(b",\"level\":");
-        json::string(&mut out, self.level, Dialect::Slog);
+        json::string(&mut out, self.level, Dialect::LogRecord);
         if let Some(source) = self.source {
             out.extend_from_slice(b",\"source\":");
-            json::string(&mut out, source, Dialect::Slog);
+            json::string(&mut out, source, Dialect::LogRecord);
         }
         out.extend_from_slice(b",\"msg\":");
-        json::string(&mut out, self.msg, Dialect::Slog);
+        json::string(&mut out, self.msg, Dialect::LogRecord);
         for part in parts {
             out.extend_from_slice(&part.json);
         }

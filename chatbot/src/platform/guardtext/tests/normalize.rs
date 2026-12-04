@@ -1,7 +1,7 @@
 use super::super::base64::{is_readable_bytes, is_readable_str};
 use super::super::confusables::unicode17_nfd;
 use super::super::decode::decode_candidates;
-use super::super::gonorm::{nfd, nfd_unbounded, nfkc, nfkc_boundary_before, nfkc_quick_check};
+use super::super::normal_form::{nfd, nfd_unbounded, nfkc, nfkc_boundary_before, nfkc_quick_check};
 use super::super::normalize::{
     ASCII_FAST_PATH, post_process, preserve_korean, strip_control_chars,
 };

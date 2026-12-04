@@ -42,7 +42,7 @@ fn push_string(document: &mut String, value: &str) {
     document.push_str(&serde_json::to_string(value).unwrap_or_default());
 }
 
-pub fn go_float(value: f64) -> String {
+pub fn policy_float(value: f64) -> String {
     let magnitude = value.abs();
     if magnitude == 0.0 || (1e-6..1e21).contains(&magnitude) {
         return format!("{value}");
@@ -65,7 +65,7 @@ fn push_entries(document: &mut String, entries: &[(&str, f64)]) {
         }
         document.push_str("{\"name\":");
         push_string(document, name);
-        let _ = write!(document, ",\"value\":{}}}", go_float(*value));
+        let _ = write!(document, ",\"value\":{}}}", policy_float(*value));
     }
     document.push(']');
 }
@@ -74,8 +74,8 @@ fn push_policy(document: &mut String, policy: &CompiledPolicy) {
     let _ = write!(
         document,
         "{{\"review_threshold\":{},\"block_threshold\":{},\"min_block_families\":{},\"segment_multipliers\":",
-        go_float(policy.review_threshold),
-        go_float(policy.block_threshold),
+        policy_float(policy.review_threshold),
+        policy_float(policy.block_threshold),
         policy.min_block_families
     );
     push_entries(document, &policy.segment_entries());
@@ -128,7 +128,7 @@ fn push_rule(document: &mut String, rule: &CompiledRule) {
         document.push_str(",\"phrases\":");
         push_strings(document, &phrases);
     }
-    let _ = write!(document, ",\"weight\":{}", go_float(rule.weight));
+    let _ = write!(document, ",\"weight\":{}", policy_float(rule.weight));
     if !rule.match_mode.as_str().is_empty() {
         push_field(document, "match_mode", rule.match_mode.as_str());
     }

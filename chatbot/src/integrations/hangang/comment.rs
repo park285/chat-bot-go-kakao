@@ -46,7 +46,7 @@ pub struct CommentPicker {
 
 impl CommentPicker {
     pub fn from_yaml(raw: &str) -> Result<Self, CommentsError> {
-        Self::parse(raw).map_err(CommentsError::Unmarshal)
+        Self::parse(raw).map_err(CommentsError::Decode)
     }
 
     pub fn load(path: &Path) -> Result<Self, CommentsError> {

@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 use super::Action;
 use super::load::RawRulepack;
@@ -38,7 +38,7 @@ pub fn lint_rulepack(source: &str, raw: &RawRulepack) -> Result<(), String> {
 
 fn lint_blocked_phrases(phrases: &[String]) -> Result<(), String> {
     for phrase in phrases {
-        let value = gotext::lower(phrase.trim());
+        let value = plaintext::lower(phrase.trim());
         if GENERIC_BLOCKED_PHRASES.contains(&value.as_str()) {
             return Err(format!(
                 "lint rule node: lint blocked phrases: generic phrase {phrase:?} cannot be used as a standalone block rule"
