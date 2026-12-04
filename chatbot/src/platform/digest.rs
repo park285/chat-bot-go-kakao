@@ -13,8 +13,14 @@ pub fn hex(bytes: &[u8]) -> String {
         })
 }
 
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    let mut out = [0; 32];
+    out.copy_from_slice(digest(&SHA256, data).as_ref());
+    out
+}
+
 pub fn sha256_hex(data: &[u8]) -> String {
-    hex(digest(&SHA256, data).as_ref())
+    hex(&sha256(data))
 }
 
 pub fn log_ref(value: &str) -> String {

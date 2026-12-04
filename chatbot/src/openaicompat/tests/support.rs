@@ -72,6 +72,13 @@ impl Server {
         }
     }
 
+    pub fn seen(&self) -> usize {
+        self.requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
+    }
+
     pub fn requests(&self) -> Vec<Captured> {
         std::mem::take(&mut *self.requests.lock().unwrap_or_else(PoisonError::into_inner))
     }

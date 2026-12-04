@@ -1,0 +1,336 @@
+use std::fmt::Display;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::time::{Instant, timeout};
+
+use super::job::Admitted;
+use super::request::{
+    Base, Command, Lineage, REFRESH_AFTER_EDITS, Request, context_line, recent_context,
+    with_context,
+};
+use super::{Controller, DEPENDENCY_TIMEOUT, FAILED, Notice, REFRESH_KEY, Runtime};
+use crate::bot::draw::state::{ImageState, StateError, check_image_size, has_reusable_scope};
+use crate::bot::media::ImageSource;
+use crate::bot::profile::log_ref;
+use crate::bot::quota::{self, DrawOperation, DrawRequest, DrawState};
+use crate::bot::types::{ImageDownloadResult, LockScope, MessageContext};
+use crate::inbox::{Outcome, Processing};
+use crate::platform::observability::Event;
+use crate::platform::promptguard::{CheckError, Enforcement, Source};
+use crate::prompt::ContextTitle;
+use crate::session::context_messages;
+
+const CONTEXT_TITLE: ContextTitle = ContextTitle::new("draw session memory");
+const QUEUE_FULL_KEY: &str = "bot.draw.queue_full";
+const QUEUE_FULL_LOG: &str = "send_draw_queue_full_message_failed";
+const DOWNLOAD_FAILED: Notice = Notice::new(
+    "bot.image.download_failed",
+    "send_draw_edit_image_download_failure_message_failed",
+);
+const QUOTA_UNAVAILABLE: Notice = Notice::new(
+    "bot.draw.quota_unavailable",
+    "send_draw_quota_unavailable_message_failed",
+);
+
+struct Snapshot {
+    latest: String,
+    state: Option<ImageState>,
+}
+
+impl<R: Runtime> Controller<R> {
+    pub async fn handle(
+        self: &Arc<Self>,
+        processing: &Processing,
+        context: &MessageContext,
+        command: Command,
+    ) {
+        let Command { prompt, base } = command;
+        let prompt = prompt.as_str();
+        let Some(context) = self.admit(context, prompt).await else {
+            return;
+        };
+        let Some(lock) = self
+            .runtime
+            .acquire_lock(&context, LockScope::Draw, Duration::ZERO)
+            .await
+        else {
+            return;
+        };
+        let Some(request) = self.prepare(&context, prompt, base).await else {
+            return;
+        };
+        let Some(operation) = self.reserve(processing, &context).await else {
+            return;
+        };
+        let admitted = Admitted {
+            prompt: prompt.trim().to_owned(),
+            request,
+            operation,
+        };
+        if !self
+            .runtime
+            .enqueue(processing, &context, self.job(admitted, lock))
+        {
+            self.runtime
+                .notify_queue_full(&context, QUEUE_FULL_KEY, QUEUE_FULL_LOG)
+                .await;
+        }
+    }
+
+    async fn admit(&self, context: &MessageContext, prompt: &str) -> Option<MessageContext> {
+        if context.user_id.trim().is_empty() {
+            self.parts.metrics.count(Event::BotIgnored);
+            return None;
+        }
+        let checked = self
+            .parts
+            .guard
+            .check(
+                prompt.to_owned(),
+                Source::ImagePrompt,
+                Enforcement::Interactive,
+            )
+            .await;
+        if let Err(error) = checked {
+            self.runtime.guard_failure(context, &error).await;
+            return None;
+        }
+        self.runtime.resolve_session(context).await
+    }
+
+    async fn prepare(&self, context: &MessageContext, prompt: &str, base: Base) -> Option<Request> {
+        let snapshot = self.snapshot(context, prompt, &base).await?;
+        match (base, snapshot.state) {
+            (Base::Previous, None) => Some(Request::Generate {
+                prompt: snapshot.latest,
+            }),
+            (Base::Previous | Base::Reference(_), Some(state)) => {
+                self.continued(context, snapshot.latest, state).await
+            }
+            (Base::Upload(source), _) | (Base::Reference(source), None) => {
+                self.uploaded(context, snapshot.latest, &source).await
+            }
+        }
+    }
+
+    async fn snapshot(
+        &self,
+        context: &MessageContext,
+        prompt: &str,
+        base: &Base,
+    ) -> Option<Snapshot> {
+        let locks = self.snapshot_locks(context).await?;
+        let state = if base.reuses_state() {
+            self.previous_state(context).await?
+        } else {
+            None
+        };
+        let latest = match self.latest_prompt(context, prompt).await {
+            Ok(latest) => latest,
+            Err(error) => {
+                self.runtime.guard_failure(context, &error).await;
+                return None;
+            }
+        };
+        drop(locks);
+        Some(Snapshot { latest, state })
+    }
+
+    async fn snapshot_locks(&self, context: &MessageContext) -> Option<(R::Guard, R::Guard)> {
+        let settings = &self.settings;
+        let ask = self
+            .runtime
+            .acquire_lock(context, LockScope::Ask, settings.ask_lock_timeout)
+            .await?;
+        let image = self
+            .runtime
+            .acquire_lock(context, LockScope::Image, settings.image_lock_timeout)
+            .await?;
+        Some((image, ask))
+    }
+
+    async fn previous_state(&self, context: &MessageContext) -> Option<Option<ImageState>> {
+        if !has_reusable_scope(context) {
+            return Some(None);
+        }
+        match timeout(DEPENDENCY_TIMEOUT, self.parts.states.get(context)).await {
+            Ok(Ok(state)) => Some(state),
+            Ok(Err(StateError::NoValidCandidate(count))) => {
+                tracing::warn!(count, "draw_state_candidates_rejected");
+                Some(None)
+            }
+            Ok(Err(error)) => {
+                self.generation_failed(context, &error).await;
+                None
+            }
+            Err(_) => {
+                self.generation_failed(context, &"draw state lookup timed out")
+                    .await;
+                None
+            }
+        }
+    }
+
+    async fn latest_prompt(
+        &self,
+        context: &MessageContext,
+        prompt: &str,
+    ) -> Result<String, CheckError> {
+        let prompt = prompt.trim();
+        if prompt.is_empty() {
+            return Ok(String::new());
+        }
+        let Some(session) = self.runtime.session(&context.active_session_id).await else {
+            return Ok(prompt.to_owned());
+        };
+        let messages = context_messages(&session, CONTEXT_TITLE);
+        let mut lines = Vec::new();
+        let mut excluded = 0_usize;
+        for message in recent_context(&messages) {
+            if message.content.trim().is_empty() {
+                continue;
+            }
+            if self
+                .parts
+                .guard
+                .keeps_session_context(&message.content)
+                .await?
+            {
+                lines.push(context_line(message));
+            } else {
+                excluded += 1;
+            }
+        }
+        if excluded > 0 {
+            tracing::warn!(excluded, "draw_session_context_excluded");
+        }
+        Ok(with_context(&lines, prompt))
+    }
+
+    async fn continued(
+        &self,
+        context: &MessageContext,
+        latest: String,
+        state: ImageState,
+    ) -> Option<Request> {
+        if state.edit_count < REFRESH_AFTER_EDITS {
+            let lineage = Lineage::Continued {
+                prompt: state.prompt,
+                edit_count: state.edit_count,
+            };
+            return Some(Request::Edit {
+                prompt: latest,
+                base: state.image,
+                lineage,
+            });
+        }
+        let values = [("previous", state.prompt.trim()), ("latest", latest.trim())];
+        match self.parts.prompts.render(REFRESH_KEY, &values) {
+            Ok(rendered) => Some(Request::Edit {
+                prompt: rendered.trim().to_owned(),
+                base: state.image,
+                lineage: Lineage::Refreshed {
+                    prompt: state.prompt,
+                },
+            }),
+            Err(error) => {
+                self.generation_failed(context, &error).await;
+                None
+            }
+        }
+    }
+
+    async fn uploaded(
+        &self,
+        context: &MessageContext,
+        latest: String,
+        source: &ImageSource,
+    ) -> Option<Request> {
+        let image = match self.runtime.load_image(context, source).await {
+            Ok(image) => checked_input(image),
+            Err(error) => Err(error.to_string()),
+        };
+        match image {
+            Ok(base) => Some(Request::Edit {
+                prompt: latest,
+                base,
+                lineage: Lineage::Fresh,
+            }),
+            Err(error) => {
+                tracing::warn!(user_id = %log_ref(&context.user_id), %error, "draw_image_load_failed");
+                self.say(context, DOWNLOAD_FAILED).await;
+                None
+            }
+        }
+    }
+
+    async fn reserve(
+        &self,
+        processing: &Processing,
+        context: &MessageContext,
+    ) -> Option<DrawOperation> {
+        let settings = &self.settings;
+        let exempt = settings.exempt_rooms.contains(context.room_id.trim())
+            || settings.exempt_users.contains(context.user_id.trim());
+        let request = DrawRequest::new(context, exempt, settings.quota_lease);
+        let deadline = Some(Instant::now() + DEPENDENCY_TIMEOUT);
+        match self.parts.quota.reserve_draw(request, deadline).await {
+            Ok(operation) if operation.new => Some(operation),
+            Ok(operation) => {
+                if matches!(
+                    operation.state,
+                    DrawState::Reserved | DrawState::ProviderStarted | DrawState::Unknown
+                ) {
+                    processing.report(Outcome::Unknown);
+                }
+                None
+            }
+            Err(error) => {
+                self.quota_failed(context, &error).await;
+                None
+            }
+        }
+    }
+
+    async fn quota_failed(&self, context: &MessageContext, error: &quota::Error) {
+        match error {
+            quota::Error::Exceeded { used, limit } => {
+                let message = self.parts.messages.get(
+                    "bot.draw.quota_exceeded",
+                    &[("Used", used), ("Limit", limit)],
+                );
+                let policy = Notice::new("", "send_draw_quota_exceeded_message_failed").policy();
+                self.runtime
+                    .send_reply_with_policy(context, &message, policy)
+                    .await;
+            }
+            quota::Error::Unavailable
+            | quota::Error::Store(_)
+            | quota::Error::Expired
+            | quota::Error::CommitUnknown(_) => {
+                tracing::warn!(%error, "draw_quota_unavailable");
+                self.say(context, QUOTA_UNAVAILABLE).await;
+            }
+            error => self.generation_failed(context, error).await,
+        }
+    }
+
+    pub(super) async fn generation_failed(
+        &self,
+        context: &MessageContext,
+        error: &(dyn Display + Sync),
+    ) {
+        self.parts.metrics.count(Event::BotGenerationFailure);
+        tracing::error!(%error, room = %context.room_id, "draw_generation_failed");
+        self.say(context, FAILED).await;
+    }
+}
+
+fn checked_input(image: ImageDownloadResult) -> Result<ImageDownloadResult, String> {
+    if image.data.is_empty() {
+        return Err("image is empty".to_owned());
+    }
+    check_image_size(image.data.len()).map_err(|error| error.to_string())?;
+    Ok(image)
+}

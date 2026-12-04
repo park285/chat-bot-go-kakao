@@ -11,7 +11,7 @@ mod payload;
 mod preset;
 mod stream;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod text;
 mod wire;
 
