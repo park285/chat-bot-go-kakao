@@ -111,7 +111,14 @@ fn blank_canonical_prefix_falls_back_to_the_snapshot() {
 fn display_names_are_escaped_within_the_name_budget() {
     assert_eq!(escape_display_name("a_b"), "a\\_b");
     let escaped = escape_display_name(&"_".repeat(MAX_DISPLAY_NAME_CHARS));
-    assert_eq!(escaped, "\\_".repeat(MAX_DISPLAY_NAME_CHARS / 2));
+    assert_eq!(
+        escaped,
+        format!("{}\u{2026}", "\\_".repeat(MAX_DISPLAY_NAME_CHARS / 2 - 1))
+    );
+    let plain = "a".repeat(MAX_DISPLAY_NAME_CHARS);
+    assert_eq!(escape_display_name(&plain), plain);
+    let marked = format!("{}\u{2026}", "*".repeat(MAX_DISPLAY_NAME_CHARS - 1));
+    assert!(escape_display_name(&marked).ends_with('\u{2026}'));
 }
 
 #[test]

@@ -10,6 +10,9 @@ fn names_lose_bidi_controls_and_keep_single_spaces() {
         ("\u{202e}evil\u{202c}  name", "evil name"),
         ("\u{2066}\u{2069}", ""),
         ("   ", ""),
+        ("\u{200b} \u{feff}\u{3164}", ""),
+        ("\u{2800}\u{ffa0}\u{e0041}", ""),
+        ("\u{200b}춘식\u{200d}", "\u{200b}춘식\u{200d}"),
     ] {
         assert_eq!(display_name(raw), want, "{raw:?}");
     }
