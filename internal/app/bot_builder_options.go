@@ -64,7 +64,7 @@ func buildBotOptions(
 		MentionInboxDisabledRoomIDs:   append([]string(nil), in.Cfg.MentionInboxDisabledRoomIDs...),
 		MentionInboxDisabledUserIDs:   append([]string(nil), in.Cfg.MentionInboxDisabledUserIDs...),
 		Hangang:                       deps.Boundary.HangangReporter,
-		Emoticons:                     emoticon.NewStore(in.Cfg.EmoticonDir),
+		Emoticons:                     buildEmoticonStore(in),
 		StockCards:                    deps.Boundary.StockCards,
 		Admin:                         deps.Admin,
 		StreamOptions:                 buildBotStreamOptions(in.Cfg),
@@ -72,6 +72,24 @@ func buildBotOptions(
 	}
 
 	return options
+}
+
+func buildEmoticonStore(in *botBuildInput) *emoticon.Store {
+	opts := []emoticon.StoreOption{
+		emoticon.WithStatCheckInterval(emoticon.DefaultStatCheckInterval),
+	}
+
+	if in != nil && in.Metrics != nil {
+		opts = append(opts, emoticon.WithCacheObserver(in.Metrics))
+	}
+
+	dir := ""
+
+	if in != nil {
+		dir = in.Cfg.EmoticonDir
+	}
+
+	return emoticon.NewStore(dir, opts...)
 }
 
 func buildTTLWindowStore(in *botBuildInput) ttlwindow.Store {

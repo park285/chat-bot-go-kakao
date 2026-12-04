@@ -3,30 +3,24 @@ package emoticon
 import (
 	"bytes"
 	"context"
-	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"io/fs"
 	randv2 "math/rand/v2"
-	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/park285/shared-go/core/stringutil"
 )
 
 const (
-	DefaultBaseDir       = "/app/state/emoticons"
-	PackPackcon          = "packcon"
-	manifestFileName     = "manifest.json"
-	maxImageBytes        = 10 << 20
-	maxLastPickedEntries = 512
+	DefaultBaseDir           = "/app/state/emoticons"
+	DefaultStatCheckInterval = 2 * time.Second
+	PackPackcon              = "packcon"
+	manifestFileName         = "manifest.json"
+	maxImageBytes            = 10 << 20
+	maxLastPickedEntries     = 512
 )
 
 var (
@@ -64,6 +58,7 @@ type KeySummary struct {
 }
 
 type CategorySummary struct {
+	Command     string
 	Name        string
 	Aliases     []string
 	Description string
@@ -89,11 +84,29 @@ type SelectedImage struct {
 	Data        []byte
 }
 
+type PreparedSelection struct {
+	pack       string
+	loaded     *loadedPack
+	candidates []ItemSpec
+	scopeKind  string
+	scopeVal   string
+}
+
+func (p PreparedSelection) Command() string {
+	if p.loaded == nil {
+		return ""
+	}
+
+	return p.loaded.command
+}
+
 type loadedPack struct {
+	pack         string
 	generation   uint64
 	dir          string
 	modTime      time.Time
 	size         int64
+	checkedAt    atomic.Int64
 	command      string
 	categories   []CategorySummary
 	items        []ItemSpec
@@ -111,24 +124,87 @@ type imageLoadCall struct {
 	err         error
 }
 
+type storeConfig struct {
+	maxCacheBytes     int64
+	maxCacheEntries   int
+	observer          CacheObserver
+	statCheckInterval time.Duration
+	now               func() time.Time
+}
+
+type StoreOption func(*storeConfig)
+
+func WithCacheMaxBytes(maxBytes int64) StoreOption {
+	return func(cfg *storeConfig) {
+		if maxBytes > 0 {
+			cfg.maxCacheBytes = maxBytes
+		}
+	}
+}
+
+func WithCacheMaxEntries(maxEntries int) StoreOption {
+	return func(cfg *storeConfig) {
+		if maxEntries > 0 {
+			cfg.maxCacheEntries = maxEntries
+		}
+	}
+}
+
+func WithCacheObserver(observer CacheObserver) StoreOption {
+	return func(cfg *storeConfig) {
+		cfg.observer = observer
+	}
+}
+
+func WithStatCheckInterval(interval time.Duration) StoreOption {
+	return func(cfg *storeConfig) {
+		if interval >= 0 {
+			cfg.statCheckInterval = interval
+		}
+	}
+}
+
+func withClock(now func() time.Time) StoreOption {
+	return func(cfg *storeConfig) {
+		if now != nil {
+			cfg.now = now
+		}
+	}
+}
+
 type Store struct {
-	baseDir    string
-	randInt    func(int) int
-	cache      *imageCache
-	nextGen    atomic.Uint64
-	mu         sync.RWMutex
-	packs      map[string]*loadedPack
-	lastPicked map[string]string
+	baseDir  string
+	randInt  func(int) int
+	now      func() time.Time
+	statTTL  time.Duration
+	observer CacheObserver
+	cache    *imageCache
+	nextGen  atomic.Uint64
+
+	packsMu  sync.RWMutex
+	packs    map[string]*loadedPack
+	reloadMu sync.Mutex
+
+	lastPickedMu sync.Mutex
+	lastPicked   map[string]string
 
 	inflightMu sync.Mutex
-	inflight   map[string]*imageLoadCall
+	inflight   map[imageCacheKey]*imageLoadCall
 }
 
-func NewStore(baseDir string) *Store {
-	return NewStoreWithCacheLimit(baseDir, DefaultMaxCacheBytes)
-}
+func NewStore(baseDir string, opts ...StoreOption) *Store {
+	cfg := storeConfig{
+		maxCacheBytes:   DefaultMaxCacheBytes,
+		maxCacheEntries: DefaultMaxCacheEntries,
+		now:             time.Now,
+	}
 
-func NewStoreWithCacheLimit(baseDir string, maxCacheBytes int64) *Store {
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
 	trimmed := strings.TrimSpace(baseDir)
 	if trimmed == "" {
 		trimmed = DefaultBaseDir
@@ -137,11 +213,18 @@ func NewStoreWithCacheLimit(baseDir string, maxCacheBytes int64) *Store {
 	return &Store{
 		baseDir:    filepath.Clean(trimmed),
 		randInt:    randv2.IntN,
-		cache:      newImageCache(maxCacheBytes),
+		now:        cfg.now,
+		statTTL:    cfg.statCheckInterval,
+		observer:   cfg.observer,
+		cache:      newImageCache(cfg.maxCacheBytes, cfg.maxCacheEntries, cfg.observer),
 		packs:      make(map[string]*loadedPack),
 		lastPicked: make(map[string]string),
-		inflight:   make(map[string]*imageLoadCall),
+		inflight:   make(map[imageCacheKey]*imageLoadCall),
 	}
+}
+
+func NewStoreWithCacheLimit(baseDir string, maxCacheBytes int64) *Store {
+	return NewStore(baseDir, WithCacheMaxBytes(maxCacheBytes))
 }
 
 func (s *Store) BaseDir() string {
@@ -160,7 +243,15 @@ func (s *Store) CacheStats() (entries int, totalBytes int64) {
 	return s.cache.stats()
 }
 
-func (s *Store) WarmPack(ctx context.Context, pack string) (int, error) {
+func (s *Store) CacheStatsSnapshot() CacheStatsSnapshot {
+	if s == nil {
+		return CacheStatsSnapshot{}
+	}
+
+	return s.cache.snapshot()
+}
+
+func (s *Store) WarmPack(ctx context.Context, pack string) (_ int, retErr error) {
 	if s == nil {
 		return 0, errors.New("emoticon store is nil")
 	}
@@ -178,6 +269,17 @@ func (s *Store) WarmPack(ctx context.Context, pack string) (int, error) {
 		return 0, err
 	}
 
+	root, err := os.OpenRoot(loaded.dir)
+	if err != nil {
+		return 0, fmt.Errorf("open emoticon pack dir: %w", err)
+	}
+
+	defer func() {
+		if closeErr := root.Close(); closeErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close emoticon pack dir: %w", closeErr))
+		}
+	}()
+
 	seen := make(map[string]struct{}, len(loaded.items))
 	warmed := 0
 
@@ -192,17 +294,17 @@ func (s *Store) WarmPack(ctx context.Context, pack string) (int, error) {
 
 		seen[item.File] = struct{}{}
 
-		if _, cachedBytes := s.cache.stats(); s.cache != nil && cachedBytes >= s.cache.maxBytes {
+		if s.cache != nil && s.cache.isFull() {
 			break
 		}
 
-		_, _, stored, err := s.loadImageWithPolicy(pack, loaded, item.File, false)
+		_, _, stored, err := s.loadImageWithPolicy(ctx, loaded, item.File, cachePathPrewarm, false, root)
 		if err != nil {
 			return warmed, fmt.Errorf("warm emoticon image %s: %w", item.File, err)
 		}
 
 		if !stored {
-			break
+			continue
 		}
 
 		warmed++
@@ -211,22 +313,37 @@ func (s *Store) WarmPack(ctx context.Context, pack string) (int, error) {
 	return warmed, nil
 }
 
-func (s *Store) PeekCommand(ctx context.Context, pack, query string) (string, error) {
+func (s *Store) Prepare(ctx context.Context, pack, query string) (PreparedSelection, error) {
 	if err := ctx.Err(); err != nil {
-		return "", fmt.Errorf("peek emoticon: %w", err)
+		return PreparedSelection{}, fmt.Errorf("prepare emoticon: %w", err)
 	}
 
 	loaded, err := s.loadPack(pack)
 	if err != nil {
+		return PreparedSelection{}, err
+	}
+
+	candidates, scopeKind, scopeVal, ok := resolveCandidates(loaded, query)
+	if !ok || len(candidates) == 0 {
+		return PreparedSelection{}, ErrNotFound
+	}
+
+	return PreparedSelection{
+		pack:       loaded.pack,
+		loaded:     loaded,
+		candidates: candidates,
+		scopeKind:  scopeKind,
+		scopeVal:   scopeVal,
+	}, nil
+}
+
+func (s *Store) PeekCommand(ctx context.Context, pack, query string) (string, error) {
+	prepared, err := s.Prepare(ctx, pack, query)
+	if err != nil {
 		return "", err
 	}
 
-	candidates, _, ok := resolveCandidates(loaded, pack, "", query)
-	if !ok || len(candidates) == 0 {
-		return "", ErrNotFound
-	}
-
-	return loaded.command, nil
+	return prepared.Command(), nil
 }
 
 func (s *Store) Select(ctx context.Context, pack, room, query string) (SelectedImage, error) {
@@ -234,29 +351,55 @@ func (s *Store) Select(ctx context.Context, pack, room, query string) (SelectedI
 		return SelectedImage{}, fmt.Errorf("select emoticon: %w", err)
 	}
 
-	loaded, err := s.loadPack(pack)
+	prepared, err := s.Prepare(ctx, pack, query)
 	if err != nil {
 		return SelectedImage{}, err
 	}
 
-	candidates, scopeKey, ok := resolveCandidates(loaded, pack, room, query)
-	if !ok || len(candidates) == 0 {
+	return s.SelectPrepared(ctx, prepared, room)
+}
+
+func (s *Store) SelectPrepared(ctx context.Context, prepared PreparedSelection, room string) (SelectedImage, error) {
+	if s == nil {
+		return SelectedImage{}, errors.New("emoticon store is nil")
+	}
+
+	if err := ctx.Err(); err != nil {
+		return SelectedImage{}, fmt.Errorf("select emoticon: %w", err)
+	}
+
+	if prepared.loaded == nil || len(prepared.candidates) == 0 {
 		return SelectedImage{}, ErrNotFound
 	}
 
-	chosen, picked := s.pickCandidate(scopeKey, candidates)
-	if !picked {
-		return SelectedImage{}, ErrNotFound
+	packName := prepared.loaded.pack
+	if packName == "" {
+		packName = prepared.pack
 	}
 
-	data, contentType, err := s.loadImage(pack, loaded, chosen.File)
+	var chosen ItemSpec
+
+	if len(prepared.candidates) == 1 {
+		chosen = prepared.candidates[0]
+	} else {
+		scopeKey := packName + "\x00" + room + "\x00" + prepared.scopeKind + prepared.scopeVal
+
+		var picked bool
+
+		chosen, picked = s.pickCandidate(scopeKey, prepared.candidates)
+		if !picked {
+			return SelectedImage{}, ErrNotFound
+		}
+	}
+
+	data, contentType, err := s.loadImage(ctx, prepared.loaded, chosen.File)
 	if err != nil {
 		return SelectedImage{}, fmt.Errorf("read emoticon image %s: %w", chosen.File, err)
 	}
 
 	return SelectedImage{
-		Pack:        pack,
-		Command:     loaded.command,
+		Pack:        packName,
+		Command:     prepared.loaded.command,
 		Category:    chosen.Category,
 		Key:         chosen.Key,
 		File:        chosen.File,
@@ -275,7 +418,7 @@ func (s *Store) Catalog(ctx context.Context, pack string) (CatalogSummary, error
 		return CatalogSummary{}, err
 	}
 
-	return buildCatalogSummary(pack, loaded), nil
+	return buildCatalogSummary(loaded.pack, loaded), nil
 }
 
 func (s *Store) CategoryKeys(ctx context.Context, pack, categoryQuery string) (CategorySummary, bool, error) {
@@ -306,161 +449,6 @@ func (s *Store) CategoryKeys(ctx context.Context, pack, categoryQuery string) (C
 	return cloneCategorySummary(summary), true, nil
 }
 
-func (s *Store) loadImage(pack string, loaded *loadedPack, relFile string) ([]byte, string, error) {
-	data, contentType, _, err := s.loadImageWithPolicy(pack, loaded, relFile, true)
-
-	return data, contentType, err
-}
-
-func (s *Store) loadImageWithPolicy(pack string, loaded *loadedPack, relFile string, allowEvict bool) ([]byte, string, bool, error) {
-	scopedFile := strconv.FormatUint(loaded.generation, 10) + "\x00" + relFile
-
-	if data, contentType, ok := s.cache.get(pack, scopedFile); ok {
-		return data, contentType, true, nil
-	}
-
-	callKey := pack + "\x00" + scopedFile
-
-	s.inflightMu.Lock()
-
-	if existing, ok := s.inflight[callKey]; ok {
-		s.inflightMu.Unlock()
-		<-existing.done
-
-		return existing.data, existing.contentType, existing.stored, existing.err
-	}
-
-	call := &imageLoadCall{done: make(chan struct{})}
-
-	s.inflight[callKey] = call
-	s.inflightMu.Unlock()
-
-	completed := false
-
-	defer func() {
-		if !completed && call.err == nil {
-			call.err = errors.New("emoticon image load panicked")
-		}
-
-		s.inflightMu.Lock()
-		delete(s.inflight, callKey)
-		s.inflightMu.Unlock()
-		close(call.done)
-	}()
-
-	raw, contentType, err := readPackImage(loaded.dir, relFile)
-	if err != nil {
-		call.err = err
-		completed = true
-
-		return nil, "", false, err
-	}
-
-	optimized, finalContentType := optimizeImagePayload(contentType, raw)
-	stored := s.putIfCurrentGeneration(pack, loaded.generation, scopedFile, optimized, finalContentType, allowEvict)
-
-	call.data = optimized
-	call.contentType = finalContentType
-	call.stored = stored
-	completed = true
-
-	return optimized, finalContentType, stored, nil
-}
-
-func (s *Store) putIfCurrentGeneration(pack string, generation uint64, scopedFile string, data []byte, contentType string, allowEvict bool) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	current, ok := s.packs[pack]
-	if !ok || current == nil || current.generation != generation {
-		return false
-	}
-
-	if allowEvict {
-		return s.cache.put(pack, scopedFile, data, contentType)
-	}
-
-	return s.cache.putIfFits(pack, scopedFile, data, contentType)
-}
-
-func (s *Store) loadPack(pack string) (*loadedPack, error) {
-	if s == nil {
-		return nil, errors.New("emoticon store is nil")
-	}
-
-	packName := strings.TrimSpace(pack)
-	if !isSafePackName(packName) {
-		return nil, fmt.Errorf("%w: invalid pack name %q", ErrPackNotFound, pack)
-	}
-
-	packDir := filepath.Join(s.baseDir, packName)
-	manifestPath := filepath.Join(packDir, manifestFileName)
-
-	info, err := os.Stat(manifestPath)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			s.evictPack(packName)
-
-			return nil, fmt.Errorf("%w: %s", ErrPackNotFound, packName)
-		}
-
-		return nil, fmt.Errorf("stat emoticon manifest %s: %w", packName, err)
-	}
-
-	if cached := s.cachedPack(packName, info.ModTime(), info.Size()); cached != nil {
-		return cached, nil
-	}
-
-	return s.reloadPack(packName, packDir, info.ModTime(), info.Size())
-}
-
-func (s *Store) cachedPack(packName string, modTime time.Time, size int64) *loadedPack {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	cached, ok := s.packs[packName]
-	if !ok || cached == nil {
-		return nil
-	}
-
-	if !cached.modTime.Equal(modTime) || cached.size != size {
-		return nil
-	}
-
-	return cached
-}
-
-func (s *Store) evictPack(packName string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	delete(s.packs, packName)
-	s.cache.evictPack(packName)
-}
-
-func (s *Store) reloadPack(packName, packDir string, modTime time.Time, size int64) (*loadedPack, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if cached, ok := s.packs[packName]; ok && cached != nil && cached.modTime.Equal(modTime) && cached.size == size {
-		return cached, nil
-	}
-
-	loaded, err := readAndCompilePack(packDir, modTime, size)
-	if err != nil {
-		delete(s.packs, packName)
-		s.cache.evictPack(packName)
-
-		return nil, err
-	}
-
-	loaded.generation = s.nextGen.Add(1)
-	s.packs[packName] = loaded
-	s.cache.evictPack(packName)
-
-	return loaded, nil
-}
-
 func (s *Store) pickCandidate(scopeKey string, candidates []ItemSpec) (ItemSpec, bool) {
 	if len(candidates) == 0 {
 		return ItemSpec{}, false
@@ -470,36 +458,17 @@ func (s *Store) pickCandidate(scopeKey string, candidates []ItemSpec) (ItemSpec,
 		return candidates[0], true
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.lastPickedMu.Lock()
+	defer s.lastPickedMu.Unlock()
 
 	lastFile := s.lastPicked[scopeKey]
-	pool := candidates
-
-	if lastFile != "" {
-		filtered := make([]ItemSpec, 0, len(candidates)-1)
-
-		for _, item := range candidates {
-			if item.File != lastFile {
-				filtered = append(filtered, item)
-			}
-		}
-
-		if len(filtered) > 0 {
-			pool = filtered
-		}
-	}
-
-	if len(pool) == 0 {
-		return ItemSpec{}, false
-	}
 
 	randFn := s.randInt
 	if randFn == nil {
 		randFn = randv2.IntN
 	}
 
-	chosen := pool[randFn(len(pool))]
+	chosen := selectNonRepeatingCandidate(candidates, lastFile, randFn)
 
 	if len(s.lastPicked) >= maxLastPickedEntries {
 		clear(s.lastPicked)
@@ -510,133 +479,62 @@ func (s *Store) pickCandidate(scopeKey string, candidates []ItemSpec) (ItemSpec,
 	return chosen, true
 }
 
-func resolveCandidates(loaded *loadedPack, pack, room, query string) ([]ItemSpec, string, bool) {
+func selectNonRepeatingCandidate(candidates []ItemSpec, lastFile string, randFn func(int) int) ItemSpec {
+	if lastFile == "" {
+		return candidates[randFn(len(candidates))]
+	}
+
+	eligible := 0
+
+	for i := range candidates {
+		if candidates[i].File != lastFile {
+			eligible++
+		}
+	}
+
+	if eligible == 0 {
+		return candidates[randFn(len(candidates))]
+	}
+
+	target := randFn(eligible)
+
+	for i := range candidates {
+		if candidates[i].File == lastFile {
+			continue
+		}
+
+		if target == 0 {
+			return candidates[i]
+		}
+
+		target--
+	}
+
+	return candidates[0]
+}
+
+func resolveCandidates(loaded *loadedPack, query string) ([]ItemSpec, string, string, bool) {
 	token := normalizeToken(query)
 	if token == "" {
 		if len(loaded.items) == 0 {
-			return nil, "", false
+			return nil, "", "", false
 		}
 
-		return loaded.items, pack + "\x00" + room + "\x00*", true
+		return loaded.items, "*", "", true
 	}
 
 	if catName, ok := loaded.catByToken[token]; ok {
 		items := loaded.itemsByCat[catName]
 		if len(items) == 0 {
-			return nil, "", false
+			return nil, "", "", false
 		}
 
-		return items, pack + "\x00" + room + "\x00cat:" + catName, true
+		return items, "cat:", catName, true
 	}
 
 	if items, ok := loaded.itemsByKey[token]; ok && len(items) > 0 {
-		return items, pack + "\x00" + room + "\x00key:" + token, true
+		return items, "key:", token, true
 	}
 
-	return nil, "", false
-}
-
-func readAndCompilePack(packDir string, modTime time.Time, size int64) (_ *loadedPack, retErr error) {
-	root, err := os.OpenRoot(packDir)
-	if err != nil {
-		return nil, fmt.Errorf("open emoticon pack dir: %w", err)
-	}
-
-	defer func() {
-		if closeErr := root.Close(); closeErr != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close emoticon pack dir: %w", closeErr))
-		}
-	}()
-
-	raw, err := root.ReadFile(manifestFileName)
-	if err != nil {
-		return nil, fmt.Errorf("read emoticon manifest: %w", err)
-	}
-
-	var manifest Manifest
-
-	if err := jsonv2.Unmarshal(raw, &manifest); err != nil {
-		return nil, fmt.Errorf("%w: decode json: %w", ErrInvalidManifest, err)
-	}
-
-	return compileManifest(root, packDir, &manifest, modTime, size)
-}
-
-func readPackImage(packDir, relFile string) (_ []byte, _ string, retErr error) {
-	if !filepath.IsLocal(relFile) {
-		return nil, "", fmt.Errorf("%w: non-local image path %q", ErrInvalidManifest, relFile)
-	}
-
-	root, err := os.OpenRoot(packDir)
-	if err != nil {
-		return nil, "", fmt.Errorf("open pack root: %w", err)
-	}
-
-	defer func() {
-		if closeErr := root.Close(); closeErr != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("close pack root: %w", closeErr))
-		}
-	}()
-
-	info, err := root.Stat(relFile)
-	if err != nil {
-		return nil, "", fmt.Errorf("stat image: %w", err)
-	}
-
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxImageBytes {
-		return nil, "", fmt.Errorf("%w: invalid image file %q", ErrInvalidManifest, relFile)
-	}
-
-	data, err := root.ReadFile(relFile)
-	if err != nil {
-		return nil, "", fmt.Errorf("read image: %w", err)
-	}
-
-	return data, detectImageContentType(relFile, data), nil
-}
-
-func detectImageContentType(relFile string, data []byte) string {
-	switch strings.ToLower(filepath.Ext(relFile)) {
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".png":
-		return "image/png"
-	case ".webp":
-		return "image/webp"
-	case ".gif":
-		return "image/gif"
-	default:
-		detected := http.DetectContentType(data)
-		if strings.HasPrefix(detected, "image/") {
-			return detected
-		}
-
-		return "image/jpeg"
-	}
-}
-
-func isSafePackName(name string) bool {
-	if name == "" {
-		return false
-	}
-
-	for _, r := range name {
-		isLower := r >= 'a' && r <= 'z'
-		isDigit := r >= '0' && r <= '9'
-		isSep := r == '-' || r == '_'
-
-		if !isLower && !isDigit && !isSep {
-			return false
-		}
-	}
-
-	return true
-}
-
-func normalizeToken(raw string) string {
-	return stringutil.Normalize(strings.TrimSpace(raw))
-}
-
-func IsReservedToken(raw string) bool {
-	return slices.Contains(reservedQueryTokens, normalizeToken(raw))
+	return nil, "", "", false
 }
