@@ -15,6 +15,10 @@ path = "src/lib.rs"
 name = "healthcheck"
 path = "src/bin/healthcheck.rs"
 
+[[bin]]
+name = "tossinvest-openapi-check"
+path = "src/bin/tossinvest-openapi-check/main.rs"
+
 [dependencies]
 base64ct = { version = "1.8.3", features = ["alloc"] }
 envutil = { git = "https://github.com/park285/iris-client-go.git", rev = "d5d49a24cc5e800bce2521c652288d510be79c32" }

@@ -1,0 +1,150 @@
+pub const SYSTEMCTL: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+s="$FAKE_STATE"
+state() { sed -n "s/^$1=//p" "$FAKE_STATE_FILE" 2>/dev/null | tail -n 1; }
+record() { printf '%s\n' "$*" >>"$s/events"; }
+unit="${*: -1}"
+state_db="$(dirname "$FAKE_STATE_FILE")/state/chatbotgo-state.db"
+case "$1" in
+  daemon-reload) record "systemctl daemon-reload" ;;
+  show)
+    if [[ "$unit" == chatbotgo-bot.service ]]; then
+      case "$*" in
+        *UnitFileState*) if [[ -e "$s/bot-masked" ]]; then echo "${FAKE_UNIT_FILE_STATE:-masked}"; else echo generated; fi; exit 0 ;;
+        *ActiveState*) if [[ -e "$s/bot-active" ]]; then echo active; else echo "${FAKE_ACTIVE_STATE:-failed}"; fi; exit 0 ;;
+      esac
+    fi
+    if [[ "$unit" == chatbotgo-bot.service && -e "$s/bot-masked" ]]; then echo masked
+    elif [[ -f "$FAKE_QUADLET_DIR/${unit%.service}.container" ]]; then echo loaded
+    else echo not-found; fi ;;
+  mask)
+    record "systemctl $* deployed=$(state CHATBOTGO_IMAGE)"
+    if [[ -n "${FAKE_FAIL_ACTIVE_BOT_STOP:-}" && -e "$s/bot-active" ]]; then exit 24; fi
+    touch "$s/bot-masked"
+    if [[ "$2" == --now ]]; then rm -f "$s/bot-active"; fi ;;
+  unmask)
+    record "systemctl $*"
+    rm -f "$s/bot-masked"
+    if [[ -n "${FAKE_FAIL_UNMASK:-}" ]]; then exit 23; fi ;;
+  start)
+    case "$unit" in
+      chatbotgo-bot.service)
+        [[ -f "$state_db" ]] || exit 94
+        if [[ -e "$s/bot-masked" ]]; then
+          echo "Failed to start $unit: Unit $unit is masked." >&2
+          exit 1
+        fi
+        printf '%s\n' "${FAKE_RUNNING_BOT_IMAGE:-$(state CHATBOTGO_IMAGE)}" >"$s/bot-image"
+        touch "$s/bot-active"
+        record "systemctl start $unit image=$(state CHATBOTGO_IMAGE)"
+        if [[ "$unit" == "${FAKE_FAIL_UNIT:-}" ]]; then exit 23; fi ;;
+      *)
+        record "systemctl start $unit candidate=$(state CHATBOTGO_CANDIDATE_IMAGE) deployed=$(state CHATBOTGO_IMAGE)"
+        if [[ "$unit" == chatbotgo-bot-preflight.service ]]; then
+          env_dir="$(dirname "$FAKE_STATE_FILE")"
+          cat "$env_dir/bot-interpolated.env" >"$s/live-env-at-preflight" 2>/dev/null || :
+          cat "$env_dir/bot-interpolated.env.candidate" >"$s/candidate-env-at-preflight" 2>/dev/null || :
+        fi
+        if [[ "$unit" == "${FAKE_FAIL_UNIT:-}" ]]; then
+          echo "Job for $unit failed because a timeout was exceeded." >&2
+          exit 1
+        fi ;;
+    esac ;;
+  *) record "systemctl unexpected $*"; exit 99 ;;
+esac
+"#;
+
+pub const PODMAN: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+s="$FAKE_STATE"
+printf 'podman %s\n' "$*" >>"$s/events"
+if env | grep -Fqf "$s/canaries"; then printf 'podman environment exposed a secret\n' >>"$s/events"; fi
+state_dir="$(dirname "$FAKE_STATE_FILE")"
+case "$1" in
+  info) printf '%s\n' "$FAKE_PLATFORM" ;;
+  image)
+    case "$5" in
+      localhost/chat-bot-go-kakao-chatbotgo-bot:local|"sha256:$FAKE_BOT_ID") ;;
+      *) exit 125 ;;
+    esac
+    case "$4" in
+      '{{.Id}}') printf '%s\n' "$FAKE_BOT_ID" ;;
+      '{{.Os}}/{{.Architecture}}') printf '%s\n' "$FAKE_PLATFORM" ;;
+      *) exit 98 ;;
+    esac ;;
+  inspect)
+    case "$3|$4" in
+      '{{.Image}}|chatbotgo-bot') sed 's/^sha256://' "$s/bot-image" ;;
+      '{{.State.Status}}|'*) printf 'running\n' ;;
+      *.State.Health*'|chatbotgo-bot') printf '%s\n' "${FAKE_BOT_HEALTH:-healthy}" ;;
+      *org.opencontainers.image.version*) printf '%s\n' "$VERSION" ;;
+      *org.opencontainers.image.revision*) printf '%s\n' "$REVISION" ;;
+      *org.opencontainers.image.created*) printf '%s\n' "$CREATED" ;;
+      *) exit 97 ;;
+    esac ;;
+  container)
+    case "$3" in
+      chatbotgo-bot) if [[ -n "${FAKE_BOT_EXISTS_STATUS:-}" ]]; then exit "$FAKE_BOT_EXISTS_STATUS"; fi; [[ -e "$s/bot-active" ]] ;;
+      *) exit 1 ;;
+    esac ;;
+  network)
+    [[ $2 == inspect && $4 == '{{.ID}}' && $5 == chat-bot-go-kakao_default ]]
+    printf '%064d\n' 6 ;;
+  run)
+    [[ $* == *"--pull=never"* && $* == *"--network $(printf '%064d' 6) "* && $* == *"--security-opt label=level:s0:c902,c903 "* ]] || exit 95
+    [[ $* == *"--user $CHATBOTGO_UID:$CHATBOTGO_GID "* && $* == *"--env STATE_DB_PATH=/app/state/chatbotgo-state.db "* ]] || exit 95
+    [[ $* == *"--entrypoint /app/chat-bot sha256:$FAKE_BOT_ID --fresh-install" ]] || exit 95
+    mounted=
+    for arg in "$@"; do [[ $arg != *:/app/state:idmap ]] || mounted=${arg%%:*}; done
+    [[ $mounted == "$state_dir/state" && -d $mounted ]] || exit 95
+    [[ -e $s/bot-masked && ! -e $s/bot-active && -s $state_dir/state-cutover.pending ]] || exit 94
+    printf 'state-init --fresh-install\n' >>"$s/events"
+    case "${FAKE_INIT_RESULT:-ok}" in
+      failed) exit 1 ;;
+      missing-db) exit 0 ;;
+      unknown) : >"$mounted/chatbotgo-state.db"; exit 125 ;;
+      ok) : >"$mounted/chatbotgo-state.db" ;;
+      writer-returned) : >"$mounted/chatbotgo-state.db"; touch "$s/bot-active" ;;
+      *) exit 95 ;;
+    esac ;;
+  cp) [[ "$3" == *:* ]] || printf 'fixture binary\n' >"$3" ;;
+  *) exit 95 ;;
+esac
+"#;
+
+pub const JOURNALCTL: &str = r#"#!/usr/bin/env bash
+printf 'journalctl %s\n' "$*" >>"$FAKE_STATE/events"
+printf 'fixture journal\n'
+"#;
+
+pub const QUADLET: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+printf 'quadlet %s\n' "$*" >>"$FAKE_STATE/events"
+staging="${QUADLET_UNIT_DIRS%%:*}"
+[[ "$1" == -dryrun && -f "$staging/chatbotgo-bot.container" && ! -L "$staging/chatbotgo-bot.container.d/10-runtime.conf" ]] || exit 2
+if [[ -n "${FAKE_QUADLET_FAIL:-}" ]]; then
+  echo "quadlet: fixture rejected the staged units" >&2
+  exit 1
+fi
+"#;
+
+pub const ID: &str = r#"#!/bin/sh
+if [ "$#" -eq 1 ] && [ "$1" = -u ]; then echo 0; exit 0; fi
+exec /usr/bin/id "$@"
+"#;
+
+pub const COMPILER: &str = r"#!/bin/sh
+printf 'fixture: go1.27.4\n'
+";
+
+pub const BUILD_METADATA_STUB: &str = r#"#!/usr/bin/env bash
+configure_chatbotgo_build_metadata() {
+  VERSION=1.2.3
+  REVISION=cccccccccccccccccccccccccccccccccccccccc
+  CREATED=2026-11-04T00:00:00Z
+  export VERSION REVISION CREATED
+}
+require_matching_revision() { [[ "$2" == "$3" ]]; }
+verify_go_build_metadata_entries() { :; }
+verify_production_module_metadata() { :; }
+"#;

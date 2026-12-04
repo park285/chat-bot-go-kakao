@@ -241,6 +241,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "chatbot-tools"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "chat-bot",
+ "envutil",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "iris-client",
+ "iris-h3",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sqlitedb",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "url",
+]
+
+[[package]]
 name = "combine"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

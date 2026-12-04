@@ -2,6 +2,7 @@ mod auth;
 mod complete;
 mod endpoint;
 mod golden;
+mod live;
 mod seam;
 
 use std::sync::Arc;
