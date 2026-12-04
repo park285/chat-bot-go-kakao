@@ -120,7 +120,7 @@ async fn main_command<A: Assembly>(
     match mode {
         Mode::Check { providers } => {
             let endpoints = providers.then_some(providers::PRODUCTION);
-            check(&loaded.config, endpoints.as_ref(), invocation).await
+            check(&loaded, endpoints.as_ref(), invocation).await
         }
         Mode::FreshInstall => fresh_install(&loaded.config, invocation).await,
         Mode::Serve => serve(loaded, invocation, assembly).await,
@@ -143,16 +143,16 @@ async fn serve<A: Assembly>(loaded: Loaded, invocation: &mut Invocation<'_>, ass
 }
 
 pub(super) async fn check(
-    config: &Config,
+    loaded: &Loaded,
     endpoints: Option<&Endpoints<'_>>,
     invocation: &mut Invocation<'_>,
 ) -> u8 {
+    let config = &loaded.config;
     if let Some(endpoints) = endpoints {
         let checked = match providers::client() {
             Ok(client) => {
-                let credentials = invocation
-                    .environment
-                    .plain()
+                let credentials = loaded
+                    .env
                     .var_os(clients::CREDENTIALS_ENV)
                     .map(PathBuf::from);
                 providers::check(config, &client, endpoints, credentials).await
