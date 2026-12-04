@@ -356,3 +356,45 @@ fn token_usage_sums_saturate_instead_of_wrapping() {
     };
     assert_eq!(total, want);
 }
+
+#[tokio::test]
+async fn provider_client_returns_redirects_without_following_them() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let target = TcpListener::bind("127.0.0.1:0").await.expect("bind target");
+    let origin = TcpListener::bind("127.0.0.1:0").await.expect("bind origin");
+    let location = format!(
+        "http://{}/leak",
+        target.local_addr().expect("target address")
+    );
+    let origin_url = format!("http://{}/v1", origin.local_addr().expect("origin address"));
+    let redirecting = tokio::spawn(async move {
+        let (mut stream, _) = origin.accept().await.expect("accept origin");
+        let mut head = [0; 4096];
+        let read = stream.read(&mut head).await.expect("read request");
+        assert!(read > 0);
+        let reply = format!(
+            "HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        stream
+            .write_all(reply.as_bytes())
+            .await
+            .expect("write redirect");
+    });
+    let client = super::transport::client(Duration::from_secs(2), Duration::from_secs(30), 4)
+        .expect("provider client");
+    let sent = client
+        .post(origin_url)
+        .header("x-api-key", "provider-key")
+        .body("{}")
+        .send();
+    let response = tokio::time::timeout(Duration::from_secs(5), sent)
+        .await
+        .expect("redirect was followed to a silent target")
+        .expect("redirect response");
+    assert_eq!(response.status().as_u16(), 307);
+    redirecting.await.expect("origin task");
+    let followed = tokio::time::timeout(Duration::from_millis(200), target.accept()).await;
+    assert!(followed.is_err(), "redirect was followed to the target");
+}
