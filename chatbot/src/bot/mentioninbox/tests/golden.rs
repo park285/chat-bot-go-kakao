@@ -158,7 +158,7 @@ fn reference_vectors_match() {
     assert!(records.len() > 100, "{}", records.len());
     let unexplained: Vec<&Value> = records
         .iter()
-        .filter(|record| record.get("go").is_some() && text(record, "reason").is_empty())
+        .filter(|record| record.get("previous").is_some() && text(record, "reason").is_empty())
         .collect();
     assert!(unexplained.is_empty(), "{unexplained:?}");
     assert_eq!(

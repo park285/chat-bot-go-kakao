@@ -19,9 +19,8 @@ struct Case {
     input: Input,
     repeat: Option<usize>,
     want: Outcome,
-    origin: Origin,
     reason: Option<String>,
-    go: Option<Outcome>,
+    previous: Option<Outcome>,
 }
 
 #[derive(Deserialize)]
@@ -50,13 +49,6 @@ enum Input {
         body: String,
         tail: String,
     },
-}
-
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-enum Origin {
-    Go,
-    Rust,
 }
 
 #[derive(Deserialize, Debug, Default, PartialEq, Eq)]
@@ -152,12 +144,9 @@ impl Input {
 
 impl Case {
     fn has_provenance(&self) -> bool {
-        match self.origin {
-            Origin::Go => self.go.is_none(),
-            Origin::Rust => {
-                self.reason.is_some() && self.go.as_ref().is_some_and(|go| *go != self.want)
-            }
-        }
+        self.previous
+            .as_ref()
+            .is_none_or(|previous| self.reason.is_some() && *previous != self.want)
     }
 
     fn failure(&self) -> Option<String> {
@@ -177,7 +166,7 @@ fn recorded_outcomes_hold() {
         .lines()
         .map(|line| serde_json::from_str(line).expect("golden record"))
         .collect();
-    assert!(cases.iter().any(|case| case.origin == Origin::Rust));
+    assert!(cases.iter().any(|case| case.previous.is_some()));
     let failures: Vec<String> = cases.iter().filter_map(Case::failure).collect();
     assert!(failures.is_empty(), "{failures:#?}");
 }
