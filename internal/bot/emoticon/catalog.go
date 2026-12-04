@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func compileManifest(root *os.Root, packDir string, manifest *Manifest, modTime time.Time, size int64) (*loadedPack, error) {
+func compileManifest(root *os.Root, packName, packDir string, manifest *Manifest, modTime time.Time, size int64) (*loadedPack, error) {
 	if manifest == nil || manifest.Version != 1 {
 		return nil, fmt.Errorf("%w: unsupported version", ErrInvalidManifest)
 	}
@@ -33,9 +33,10 @@ func compileManifest(root *os.Root, packDir string, manifest *Manifest, modTime 
 		return nil, err
 	}
 
-	categories, summaryByCat := assembleCategorySummaries(catOrder, catSpecs, indexed)
+	categories, summaryByCat := assembleCategorySummaries(command, catOrder, catSpecs, indexed)
 
 	return &loadedPack{
+		pack:         packName,
 		dir:          packDir,
 		modTime:      modTime,
 		size:         size,
@@ -198,6 +199,7 @@ func validateItem(root *os.Root, raw ItemSpec, catByToken map[string]string, cat
 }
 
 func assembleCategorySummaries(
+	command string,
 	catOrder []string,
 	catSpecs map[string]CategorySpec,
 	indexed indexedItems,
@@ -216,6 +218,7 @@ func assembleCategorySummaries(
 		}
 
 		summary := CategorySummary{
+			Command:     command,
 			Name:        name,
 			Aliases:     slices.Clone(spec.Aliases),
 			Description: spec.Description,
@@ -247,6 +250,7 @@ func buildCatalogSummary(pack string, loaded *loadedPack) CatalogSummary {
 
 func cloneCategorySummary(src CategorySummary) CategorySummary {
 	return CategorySummary{
+		Command:     src.Command,
 		Name:        src.Name,
 		Aliases:     slices.Clone(src.Aliases),
 		Description: src.Description,

@@ -52,6 +52,7 @@ type Metrics struct {
 	sessionThreadBindingFailures *obsmetrics.CounterVec
 	webSearch                    webSearchMetrics
 	answer                       answerMetrics
+	emoticon                     emoticonMetrics
 	stackWorkerRegistry          *workercontract.Registry
 	valkey                       valkeyMetrics
 }
@@ -104,6 +105,7 @@ func NewMetrics() *Metrics {
 		sessionThreadBindingFailures: newSessionThreadBindingFailureMetric(),
 		webSearch:                    newWebSearchMetrics(),
 		answer:                       newAnswerMetrics(),
+		emoticon:                     newEmoticonMetrics(),
 		artifactDeliveryMetrics:      newArtifactDeliveryMetrics(),
 		mentionInboxMetrics:          newMentionInboxMetrics(),
 		webhookInboxMetrics:          newWebhookInboxMetrics(),
@@ -278,6 +280,7 @@ func (m *Metrics) Handler() http.Handler {
 		if !m.writeGuardMetrics(w) ||
 			!m.writeWebSearchMetrics(w) ||
 			!m.writeAnswerMetrics(w) ||
+			!m.writeEmoticonMetrics(w) ||
 			!m.writeMentionInboxMetrics(w) ||
 			!m.writeKakaoFeedMetrics(w) ||
 			!m.writeSessionThreadBindingMetrics(w) {

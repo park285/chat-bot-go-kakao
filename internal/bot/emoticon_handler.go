@@ -89,7 +89,7 @@ func (s *Service) replyEmoticonImage(ctx context.Context, meta *types.MessageCon
 		return
 	}
 
-	command, err := s.emoticons.PeekCommand(ctx, pack, query)
+	prepared, err := s.emoticons.Prepare(ctx, pack, query)
 	if err != nil {
 		s.handleEmoticonSelectError(ctx, meta, pack, query, err)
 
@@ -100,7 +100,7 @@ func (s *Service) replyEmoticonImage(ctx context.Context, meta *types.MessageCon
 		waitSec := max(1, int((retryAfter+time.Second-1)/time.Second))
 		text := fmt.Sprintf(
 			"%s은 1분에 %d장까지 보낼 수 있습니다. %d초 후 다시 시도해주세요.",
-			command,
+			prepared.Command(),
 			s.emoticonRateLimiter.Limit(),
 			waitSec,
 		)
@@ -110,7 +110,7 @@ func (s *Service) replyEmoticonImage(ctx context.Context, meta *types.MessageCon
 		return
 	}
 
-	selected, err := s.emoticons.Select(ctx, pack, meta.RoomID, query)
+	selected, err := s.emoticons.SelectPrepared(ctx, prepared, meta.RoomID)
 	if err != nil {
 		s.handleEmoticonSelectError(ctx, meta, pack, query, err)
 
@@ -208,14 +208,7 @@ func (s *Service) replyEmoticonCategoryKeys(ctx context.Context, meta *types.Mes
 		return
 	}
 
-	summary, err := s.emoticons.Catalog(ctx, pack)
-	if err != nil {
-		s.handleEmoticonSelectError(ctx, meta, pack, categoryQuery, err)
-
-		return
-	}
-
-	text := formatEmoticonCategoryDetailMessage(emoticonCommandPrefix, summary.Command, cat)
+	text := formatEmoticonCategoryDetailMessage(emoticonCommandPrefix, cat.Command, cat)
 	s.sendReplyWithPolicy(ctx, meta, text, types.ReplyPolicy{FailureLog: "send_emoticon_category_failed"})
 }
 
