@@ -121,7 +121,7 @@ impl Splitter {
         if marker.is_empty() || marker.len() > self.limit / 4 {
             0
         } else {
-            marker.len() + 1
+            marker.len() + usize::from(!line.ends_with('\n'))
         }
     }
 
@@ -144,10 +144,15 @@ impl Splitter {
     }
 
     fn plan(&self, line: &str, segment_chars: usize, closing: Closing) -> Plan {
-        let needed = segment_chars - usize::from(line.ends_with('\n'));
-        if self.closes_fence(line) && needed <= self.limit.saturating_sub(self.chars) {
+        let visible_chars = segment_chars - usize::from(line.ends_with('\n'));
+        if self.closes_fence(line) && visible_chars <= self.limit.saturating_sub(self.chars) {
             return Plan::Fits;
         }
+        let needed = if self.fence.is_some() {
+            visible_chars
+        } else {
+            segment_chars
+        };
         let room = self.room().unwrap_or_default();
         if needed > room {
             return Plan::Take(room);

@@ -21,20 +21,21 @@ use crate::bot::service::commands::preferences::{
 };
 use crate::bot::service::commands::stock::{StockCards, StockJob};
 use crate::bot::service::escalation::{Escalation, Tracker};
-use crate::bot::service::paidwork::Refusal;
 use crate::bot::service::routing::{Feed, Routed, observe_feed, route_job};
+use crate::bot::service::staged::deliverable_file;
 use crate::bot::stock::GenerateError;
 use crate::bot::types::IncomingMessage;
 use crate::bot::types::{JobOutcome, MessageContext};
 use crate::bot::usage::{Answer, Content, Reply, Tokens};
 use crate::inbox::{Job, Outcome, Processing, ProcessingTiming};
-use crate::platform::observability::Metrics;
+use crate::platform::observability::{Metrics, Moment, Scrape};
 use crate::platform::promptguard::{
     Blocked, BlockedError, CheckError, Decision, Evaluation, Source,
 };
 use crate::storage::userprefs::Store;
 use crate::tests::support::logs::Logs;
 use crate::tests::support::{TempState, guard};
+use iris_client::webhook::SignatureVersionDiagnostics;
 use iris_client::{RoomEventRecord, RoomEventsQuery};
 
 use super::{Transport, bodies, counter, meta, replies, sent};
@@ -282,6 +283,29 @@ async fn artifact_is_sent_as_a_file_with_a_summary_companion() {
         counter(replies.metrics(), "chat_bot_answer_artifact_delivery_total"),
         1
     );
+    let scrape = Scrape {
+        signatures: SignatureVersionDiagnostics::default(),
+        inbox: None,
+        workers: None,
+        at: Moment::now(),
+    };
+    let rendered = String::from_utf8(replies.metrics().render(&scrape)).expect("utf-8 metrics");
+    assert!(
+        rendered
+            .contains(r#"chat_bot_answer_artifact_delivery_total{format="code",status="fresh"} 1"#)
+    );
+}
+
+#[test]
+fn executable_artifact_names_are_delivered_as_plain_text() {
+    assert_eq!(
+        deliverable_file("tool.PY", "text/x-python"),
+        ("tool.PY.txt".to_owned(), "text/plain".to_owned())
+    );
+    assert_eq!(
+        deliverable_file("report.csv", "text/csv"),
+        ("report.csv".to_owned(), "text/csv".to_owned())
+    );
 }
 
 #[tokio::test]
@@ -294,16 +318,6 @@ async fn only_the_first_answer_part_carries_the_mention() {
     assert!(delivery.is_ok());
     let mentions: Vec<usize> = sent(&replies).iter().map(|sent| sent.mentions).collect();
     assert_eq!(mentions, [1, 0]);
-}
-
-#[test]
-fn refusals_map_to_inbox_outcomes() {
-    assert_eq!(Refusal::Contention { notified: true }.outcome(), None);
-    assert_eq!(
-        Refusal::Contention { notified: false }.outcome(),
-        Some(Outcome::Failed)
-    );
-    assert_eq!(Refusal::Invariant.outcome(), Some(Outcome::Failed));
 }
 
 fn job(body: &str, message_id: &str) -> Job {

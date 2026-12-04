@@ -1,6 +1,5 @@
 use crate::bot::irisreply::ReplyTransport;
 use crate::bot::types::{ExecutionLane, MessageContext, PaidWork};
-use crate::inbox::Outcome;
 use crate::platform::digest::log_ref;
 use crate::platform::observability::Event;
 
@@ -13,15 +12,6 @@ const ALREADY_PROCESSING_KEY: &str = "bot.errors.already_processing";
 pub enum Refusal {
     Contention { notified: bool },
     Invariant,
-}
-
-impl Refusal {
-    pub const fn outcome(self) -> Option<Outcome> {
-        match self {
-            Self::Contention { notified: true } => None,
-            Self::Contention { notified: false } | Self::Invariant => Some(Outcome::Failed),
-        }
-    }
 }
 
 impl Limiter {
