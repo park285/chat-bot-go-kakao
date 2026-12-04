@@ -200,3 +200,38 @@ fn history_limits_fall_back_to_the_default_and_stop_at_the_cap() {
     assert_eq!(roster.history_limit("room-1", "user-2"), MAX_HISTORY_LIMIT);
     assert_eq!(roster.history_limit(" room-1 ", " user-3 ").get(), 7);
 }
+
+#[test]
+fn the_designated_index_reports_rooms_names_and_entries_once_built() {
+    use crate::tests::support::logs::Logs;
+    let names: BTreeMap<String, String> = [
+        ("81/1", "가 나"),
+        ("81/2", "가나"),
+        ("81/3", "다"),
+        ("90/4", "라"),
+        ("/5", "마"),
+        ("91/6", " "),
+    ]
+    .into_iter()
+    .map(|(key, name)| (key.to_owned(), name.to_owned()))
+    .collect();
+    let (logs, guard) = Logs::capture();
+    let roster = Roster::from_room_scoped(&names, &BTreeMap::new());
+    let empty = Roster::from_room_scoped(&BTreeMap::new(), &BTreeMap::new());
+    drop(guard);
+    assert_eq!(roster.reverse_lookup("81", "가나"), ["1", "2"]);
+    assert_eq!(
+        empty.reverse_lookup("81", "가나"),
+        Vec::<String>::new().as_slice()
+    );
+    let built = logs.lines("designated_name_index_built");
+    assert_eq!(built.len(), 1);
+    assert_eq!(
+        (
+            built[0].field("rooms"),
+            built[0].field("distinct_names"),
+            built[0].field("entries")
+        ),
+        ("2", "3", "4")
+    );
+}

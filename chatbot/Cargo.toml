@@ -12,6 +12,10 @@ name = "chatbot"
 path = "src/lib.rs"
 
 [[bin]]
+name = "chat-bot"
+path = "src/main.rs"
+
+[[bin]]
 name = "healthcheck"
 path = "src/bin/healthcheck.rs"
 
@@ -47,7 +51,7 @@ serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "4db01fdd2c9c51018c49d79cc241361169fa41d0" }
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["png-format", "simd", "std"] }
-tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }

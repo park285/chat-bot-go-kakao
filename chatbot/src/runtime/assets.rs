@@ -109,7 +109,7 @@ const IMAGE_REFRESH_VARIABLES: &[&str] = &["previous", "latest"];
 pub struct Assets {
     pub messages: Arc<Catalog>,
     pub prompts: Arc<Store>,
-    pub personas: Arc<persona::Registry>,
+    pub personas: Arc<Store>,
     pub skills: Arc<skill::Registry>,
 }
 
@@ -166,13 +166,14 @@ pub(super) fn require_prompts(prompts: &Store) -> Result<(), String> {
         })
 }
 
-fn personas(path: &Path, prompts: &Store) -> Result<persona::Registry, String> {
+fn personas(path: &Path, prompts: &Store) -> Result<Store, String> {
     let store = Store::from_path(path).map_err(|error| format!("load personas: {error}"))?;
     let developer = prompts
         .instruction(STRUCTURED_DEVELOPER)
         .map_err(|error| format!("read bot structured developer prompt: {error}"))?;
     persona::Registry::new(&store, &developer)
-        .map_err(|error| format!("build persona registry: {error}"))
+        .map_err(|error| format!("build persona registry: {error}"))?;
+    Ok(store)
 }
 
 fn skills(dir: &Path) -> Result<skill::Registry, String> {

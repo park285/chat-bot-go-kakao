@@ -4,19 +4,20 @@ use std::time::SystemTime;
 use envutil::Env;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-use workercontract::{ProfileFileChecker, RegistryBuilder};
+use workercontract::{ProfileFileChecker, Registration, RegistryBuilder};
 
 use super::assembly::{Assembly, Base, Core, Foundation};
 use super::assets::Assets;
 use super::environment::Loaded;
 use super::workers;
 use crate::app::{App, Dependency, MentionPrune, Parts, Sampler, Settings};
-use crate::bot::mentioninbox::PruneSettings;
+use crate::bot::mentioninbox::{self, AdmissionMetrics, MAX_CLAIM_ITEMS, Policy, PruneSettings};
 use crate::config::Config;
 use crate::platform::logging;
 use crate::platform::observability::Metrics;
 use crate::platform::valkey::{self, Retry, Target};
 use crate::storage::statedb::StateDb;
+use crate::storage::webhook_inbox::AdmissionRecorder;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Logging {
@@ -143,37 +144,30 @@ async fn launch<D: crate::inbox::Dispatcher + 'static>(
         admin,
         drains,
     } = core;
-    let mention_prune = match mention_prune(&foundation) {
-        Ok(prune) => prune,
+    let prepared = match Prepared::build(&foundation, workers) {
+        Ok(prepared) => prepared,
         Err(error) => {
             close_drains(&foundation, &drains).await;
             release(&foundation).await;
             return Err(error);
         }
     };
-    let profile = foundation.config.workers.profile.clone();
-    let checker = Arc::new(ProfileFileChecker::new(&profile, SystemTime::now()));
-    let mut registry = RegistryBuilder::new(profile.clone(), Arc::clone(&checker));
-    if let Err(error) = workers::register(&mut registry, &profile, workers) {
-        close_drains(&foundation, &drains).await;
-        release(&foundation).await;
-        return Err(format!("build stack worker registry: {error}"));
-    }
     let parts = Parts {
         db: Arc::clone(&foundation.db),
         dispatcher,
         reconciler,
         analytics: Arc::clone(&foundation.analytics),
         writer: Arc::clone(&foundation.writer),
-        registry,
-        checker,
+        registry: prepared.registry,
+        checker: prepared.checker,
         audit: foundation.audit.clone(),
         iris: Some(foundation.clients.iris.clone() as Arc<dyn Dependency>),
         valkey: Some(Arc::new(foundation.valkey.clone()) as Arc<dyn Dependency>),
         metrics: Arc::clone(&foundation.metrics),
         admin,
         sampler: Some(Sampler::new(Arc::new(foundation.valkey.clone()))),
-        mention_prune: Some(mention_prune),
+        mention_prune: Some(prepared.mention_prune),
+        admission: prepared.admission,
         drains,
     };
     match App::start(parts, Settings::from(&*foundation.config)).await {
@@ -183,6 +177,55 @@ async fn launch<D: crate::inbox::Dispatcher + 'static>(
             Err(error.to_string())
         }
     }
+}
+
+struct Prepared {
+    admission: Option<Recorder>,
+    registry: RegistryBuilder,
+    checker: Arc<ProfileFileChecker>,
+    mention_prune: MentionPrune,
+}
+
+impl Prepared {
+    fn build(foundation: &Foundation, workers: Vec<Registration>) -> Result<Self, String> {
+        let admission = admission(foundation)?;
+        let profile = foundation.config.workers.profile.clone();
+        let checker = Arc::new(ProfileFileChecker::new(&profile, SystemTime::now()));
+        let mut registry = RegistryBuilder::new(profile.clone(), Arc::clone(&checker));
+        workers::register(&mut registry, &profile, workers)
+            .map_err(|error| format!("build stack worker registry: {error}"))?;
+        Ok(Self {
+            admission,
+            registry,
+            checker,
+            mention_prune: mention_prune(foundation)?,
+        })
+    }
+}
+
+type Recorder = Arc<dyn AdmissionRecorder>;
+
+fn admission(foundation: &Foundation) -> Result<Option<Recorder>, String> {
+    let config = &foundation.config;
+    let inbox = &config.mention_inbox;
+    if !inbox.enabled {
+        return Ok(None);
+    }
+    let policy = Policy {
+        enabled: true,
+        disabled_room_ids: inbox.disabled_room_ids.clone(),
+        disabled_user_ids: inbox.disabled_user_ids.clone(),
+        banned_user_ids: config.access.banned_user_ids.clone(),
+        banned_room_ids: config.access.banned_room_ids.clone(),
+        recent_window: inbox.recent_window,
+        retention: inbox.retention,
+        claim_limit: MAX_CLAIM_ITEMS,
+    };
+    let metrics: Arc<dyn AdmissionMetrics> = foundation.metrics.clone();
+    let recorder = mentioninbox::AdmissionRecorder::new(&policy, metrics).map_err(|error| {
+        format!("build durable webhook inbox: create mention inbox admission recorder: {error}")
+    })?;
+    Ok(Some(Arc::new(recorder)))
 }
 
 async fn close_drains(foundation: &Foundation, drains: &[crate::app::Drain]) {

@@ -1,4 +1,5 @@
 mod assets;
+mod boot;
 mod clients;
 mod commands;
 mod flags;
@@ -7,4 +8,5 @@ mod probe;
 mod providers;
 mod report;
 mod serve;
+mod startup;
 mod support;

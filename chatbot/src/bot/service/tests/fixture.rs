@@ -437,7 +437,7 @@ fn stores(state: &TempState) -> Stores {
         memory: memory(state),
         questions: question::Replies::new(usage, timeouts),
         preferences: userprefs::Store::new(Arc::clone(db)),
-        escalation: StateTracker::new(Arc::clone(db), escalation),
+        escalation: Some(StateTracker::new(Arc::clone(db), escalation)),
         quota: None,
         audit: AuditLog::new(Arc::clone(db), 100, Duration::from_hours(24)),
         status: Arc::new(Probes::new(Arc::new(Up), secs(2), Duration::from_mins(1))),

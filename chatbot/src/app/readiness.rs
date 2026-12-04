@@ -38,7 +38,7 @@ impl Dependency for iris_client::Client {
     }
 }
 
-struct Origin(Arc<StateDb>);
+pub struct Origin(pub Arc<StateDb>);
 
 impl Dependency for Origin {
     fn ping(&self) -> DependencyFuture<'_, Result<(), ProbeError>> {

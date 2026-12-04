@@ -71,6 +71,14 @@ impl Index {
         self.rooms.is_empty()
     }
 
+    pub fn rooms(&self) -> usize {
+        self.rooms.len()
+    }
+
+    pub fn names(&self) -> usize {
+        self.rooms.values().map(HashMap::len).sum()
+    }
+
     pub fn lookup(&self, room_id: &str, query: &str) -> &[String] {
         let target = search_key(query);
         if target.is_empty() {

@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::Arc;
 
 use crate::bot::irisreply::{ReplyTransport, image_reply_command};
 use crate::bot::service::command::CommandStage;
@@ -23,6 +24,12 @@ where
 {
     fn generate(&self, query: &str) -> impl Future<Output = Result<Vec<u8>, GenerateError>> + Send {
         Self::generate(self, query)
+    }
+}
+
+impl<T: StockCards + Send> StockCards for Arc<T> {
+    fn generate(&self, query: &str) -> impl Future<Output = Result<Vec<u8>, GenerateError>> + Send {
+        T::generate(self, query)
     }
 }
 

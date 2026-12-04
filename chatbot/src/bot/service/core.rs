@@ -40,7 +40,7 @@ pub struct Stores {
     pub memory: session::Store,
     pub questions: question::Replies,
     pub preferences: crate::storage::userprefs::Store,
-    pub escalation: StateTracker,
+    pub escalation: Option<StateTracker>,
     pub quota: Option<Arc<Enforcer>>,
     pub audit: AuditLog,
     pub status: Arc<Probes>,
@@ -52,7 +52,7 @@ pub struct Shared<P: Ports> {
     pub paid: super::paidwork::Limiter,
     pub questions: question::Replies,
     pub usage: usage::Repository,
-    pub escalation: Escalation<StateTracker>,
+    pub escalation: Escalation<Option<StateTracker>>,
     pub access: AccessLists,
     pub preferences: Preferences,
     pub sessions: sessioncmd::Controller<Basic<P::Iris>>,
@@ -282,11 +282,15 @@ impl Pools {
         }
     }
 
-    pub fn snapshots(&self) -> std::collections::BTreeMap<&'static str, LaneSnapshot> {
+    pub fn active(&self) -> impl Iterator<Item = &Lane> {
         let draw = self.draw_enabled.then_some(&self.draw);
         [Some(&self.command), draw, Some(&self.summary)]
             .into_iter()
             .flatten()
+    }
+
+    pub fn snapshots(&self) -> std::collections::BTreeMap<&'static str, LaneSnapshot> {
+        self.active()
             .map(|lane| {
                 let snapshot = LaneSnapshot {
                     executor: lane.executor_snapshot(),
