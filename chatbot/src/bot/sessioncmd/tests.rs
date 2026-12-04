@@ -173,7 +173,7 @@ impl Fixture {
         let owner = SessionOwner::new(ROOM, USER);
         stores
             .catalog
-            .create_session(owner, &session_id, None)
+            .set_active_session(owner, &session_id, None)
             .await
             .expect("seed catalog");
         session_id

@@ -92,20 +92,6 @@ impl Repository {
             .await
     }
 
-    pub async fn delete_session_bundle(
-        &self,
-        sid: &str,
-        deadline: Option<Instant>,
-    ) -> Result<(), ContextError> {
-        let owned = sid.to_owned();
-        self.mutate(owned.clone(), deadline, move |tx| {
-            tx.execute(queries::DELETE_SESSION_BUNDLE, params![owned])
-                .map(drop)
-                .map_err(|source| ContextError::sql(&source))
-        })
-        .await
-    }
-
     pub async fn remove_applied_exchange(
         &self,
         sid: &str,

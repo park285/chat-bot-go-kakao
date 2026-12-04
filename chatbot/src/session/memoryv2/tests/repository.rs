@@ -473,32 +473,24 @@ async fn removing_a_marker_allows_only_that_exchange_again() {
 }
 
 #[tokio::test]
-async fn reset_waits_for_a_held_writer_and_keeps_the_pin() {
+async fn removal_waits_for_a_held_writer_until_its_deadline() {
     let fixture = Fixture::open().await;
-    fixture.set_pinned(true).await;
     assert_eq!(
         fixture.append(exchange("", "first", "answer")).await,
         Ok(true)
     );
     let held = hold_writer(&fixture.state.db).await;
-    let deadline = || Some(Instant::now() + Duration::from_millis(100));
-    let reset = fixture.repo.delete_session_bundle(SID, deadline()).await;
+    let deadline = Some(Instant::now() + Duration::from_millis(100));
     let removed = fixture
         .repo
-        .remove_applied_exchange(SID, "a", deadline())
+        .remove_applied_exchange(SID, "a", deadline)
         .await;
-    assert_eq!(
-        (reset, removed),
-        (Err(ContextError::Expired), Err(ContextError::Expired))
-    );
+    assert_eq!(removed, Err(ContextError::Expired));
     held.release().await;
-    assert_eq!(fixture.repo.delete_session_bundle(SID, None).await, Ok(()));
-    assert_eq!(fixture.snapshot().await.recent.len(), 0);
     assert_eq!(
         fixture.append(exchange("", "new", "answer")).await,
         Ok(true)
     );
-    assert_eq!(fixture.ttl_ms("recent").await, None);
     fixture.close().await;
 }
 

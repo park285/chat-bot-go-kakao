@@ -22,8 +22,6 @@ pub const INSERT_SEGMENT: &str =
     include_str!("../../../../../internal/session/memoryv2/queries/insert_segment.sql");
 pub const TRIM_SEGMENTS: &str =
     include_str!("../../../../../internal/session/memoryv2/queries/trim_segments.sql");
-pub const DELETE_SESSION_BUNDLE: &str =
-    include_str!("../../../../../internal/session/memoryv2/queries/delete_session_bundle.sql");
 pub const LOAD_SESSION_CONTEXT: &str =
     include_str!("../../../../../internal/session/memoryv2/queries/load_session_context.sql");
 pub const READ_META: &str =

@@ -41,21 +41,6 @@ impl Catalog {
         Self { db, session_ttl }
     }
 
-    pub async fn create_session(
-        &self,
-        owner: SessionOwner<'_>,
-        session_id: &str,
-        deadline: Option<Instant>,
-    ) -> Result<SessionRef, SessionError> {
-        let last_activity = Timestamp::from(SystemTime::now()).truncate_seconds();
-        let publication = self.publication(owner, session_id, last_activity.unix_seconds());
-        self.activate(publication, deadline).await?;
-        Ok(SessionRef {
-            session_id: session_id.to_owned(),
-            last_activity,
-        })
-    }
-
     pub async fn set_active_session(
         &self,
         owner: SessionOwner<'_>,
