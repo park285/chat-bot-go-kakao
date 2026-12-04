@@ -1915,3 +1915,456 @@
 {"text":"생성 모델 알려줘","handler":null,"prompt":""}
 {"text":"​제로폭","handler":null,"prompt":""}
 {"text":"삼성전자","handler":null,"prompt":""}
+{"text":"!팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘  ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘  욕  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘\t","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘\t욕\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘\n","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘\n욕\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘\r\n","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘\r\n욕\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘 ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘　","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　욕　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘 ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘 ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘욕목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘​","handler":null,"prompt":""}
+{"text":"!팩콘​목록","handler":null,"prompt":""}
+{"text":"!팩콘​욕​목록","handler":null,"prompt":""}
+{"text":"!팩콘᠎","handler":null,"prompt":""}
+{"text":"!팩콘᠎목록","handler":null,"prompt":""}
+{"text":"!팩콘᠎욕᠎목록","handler":null,"prompt":""}
+{"text":"!팩콘﻿","handler":null,"prompt":""}
+{"text":"!팩콘﻿목록","handler":null,"prompt":""}
+{"text":"!팩콘﻿욕﻿목록","handler":null,"prompt":""}
+{"text":"!팩콘\u000b","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘\u000b욕\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘\f","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘\f욕\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘 ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘 ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘 ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"！팩콘","handler":null,"prompt":""}
+{"text":"!팩 콘","handler":null,"prompt":""}
+{"text":"!팩콘목록","handler":null,"prompt":""}
+{"text":"!팩콘s","handler":null,"prompt":""}
+{"text":"!팩콘님","handler":null,"prompt":""}
+{"text":" !팩콘","handler":null,"prompt":""}
+{"text":"\t!팩콘","handler":null,"prompt":""}
+{"text":"!팩콘!","handler":null,"prompt":""}
+{"text":"!팩코","handler":null,"prompt":""}
+{"text":"!팩","handler":null,"prompt":""}
+{"text":"팩콘","handler":null,"prompt":""}
+{"text":"!PACKCON","handler":null,"prompt":""}
+{"text":"!팩콘 vb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘 a 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘 é","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘  욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘  VB  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘  a","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘  İ  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘  😀  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘\t목록\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":"목록"}}
+{"text":"!팩콘\t썰스","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":""}}
+{"text":"!팩콘\tㅋ\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":"목록"}}
+{"text":"!팩콘\tß","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":""}}
+{"text":"!팩콘\t!팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":""}}
+{"text":"!팩콘\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":"목록"}}
+{"text":"!팩콘\nvb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘\na\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘\n\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘\né","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘\r\n리스트","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":""}}
+{"text":"!팩콘\r\n썰스\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":"목록"}}
+{"text":"!팩콘\r\n두 단어","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어"}}
+{"text":"!팩콘\r\nß\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":"목록"}}
+{"text":"!팩콘\r\n!팩콘\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":"목록"}}
+{"text":"!팩콘 욕설","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":""}}
+{"text":"!팩콘 vb 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":"목록"}}
+{"text":"!팩콘 B","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":""}}
+{"text":"!팩콘  ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 é 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":"목록"}}
+{"text":"!팩콘　리스트　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":"목록"}}
+{"text":"!팩콘　VB","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":""}}
+{"text":"!팩콘　두 단어　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어 목록"}}
+{"text":"!팩콘　İ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":""}}
+{"text":"!팩콘　😀","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":""}}
+{"text":"!팩콘 욕설 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":"목록"}}
+{"text":"!팩콘 ㅋ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":""}}
+{"text":"!팩콘 B 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":"목록"}}
+{"text":"!팩콘   목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":""}}
+{"text":"!팩콘 욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘 VB 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘 a","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘 İ 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘 😀 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘목록목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":"목록"}}
+{"text":"!팩콘썰스","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":""}}
+{"text":"!팩콘ㅋ목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":"목록"}}
+{"text":"!팩콘ß","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":""}}
+{"text":"!팩콘!팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":""}}
+{"text":"!팩콘xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":"목록"}}
+{"text":"!팩콘\u000bvb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘\u000ba\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘\u000b\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘\u000bé","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘\f리스트","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":""}}
+{"text":"!팩콘\f썰스\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":"목록"}}
+{"text":"!팩콘\f두 단어","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어"}}
+{"text":"!팩콘\fß\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":"목록"}}
+{"text":"!팩콘\f!팩콘\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":"목록"}}
+{"text":"!팩콘 욕설","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":""}}
+{"text":"!팩콘 vb 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":"목록"}}
+{"text":"!팩콘 B","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":""}}
+{"text":"!팩콘  ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘 é 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":"목록"}}
+{"text":"!팩콘 리스트 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":"목록"}}
+{"text":"!팩콘 VB","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":""}}
+{"text":"!팩콘 두 단어 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어 목록"}}
+{"text":"!팩콘 İ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":""}}
+{"text":"!팩콘 😀","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":""}}
+{"text":"!팩콘 욕설 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":"목록"}}
+{"text":"!팩콘 ㅋ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":""}}
+{"text":"!팩콘 B 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":"목록"}}
+{"text":"!팩콘   목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":""}}
+{"text":"!팩콘  욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘  vb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘  a 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘   목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘  é","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘   욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘   VB  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘   a","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘   İ  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘   😀  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘 \t목록\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":"목록"}}
+{"text":"!팩콘 \t썰스","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":""}}
+{"text":"!팩콘 \tㅋ\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":"목록"}}
+{"text":"!팩콘 \tß","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":""}}
+{"text":"!팩콘 \t!팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":""}}
+{"text":"!팩콘 \txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":"목록"}}
+{"text":"!팩콘 \n욕\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘 \nvb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘 \na\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘 \n\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘 \né","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘 \r\n리스트","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":""}}
+{"text":"!팩콘 \r\n썰스\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":"목록"}}
+{"text":"!팩콘 \r\n두 단어","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어"}}
+{"text":"!팩콘 \r\nß\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":"목록"}}
+{"text":"!팩콘 \r\n!팩콘\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":"목록"}}
+{"text":"!팩콘  ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘  욕설 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":"목록"}}
+{"text":"!팩콘  ㅋ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":""}}
+{"text":"!팩콘  B 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":"목록"}}
+{"text":"!팩콘    목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":""}}
+{"text":"!팩콘 　욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘 　VB　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘 　a","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘 　İ　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘 　😀　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘  목록 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":"목록"}}
+{"text":"!팩콘  썰스","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":""}}
+{"text":"!팩콘  ㅋ 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":"목록"}}
+{"text":"!팩콘  ß","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":""}}
+{"text":"!팩콘  !팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":""}}
+{"text":"!팩콘  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":"목록"}}
+{"text":"!팩콘  욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘  vb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘  a 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘   목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘  é","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘 리스트","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":""}}
+{"text":"!팩콘 썰스목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":"목록"}}
+{"text":"!팩콘 두 단어","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어"}}
+{"text":"!팩콘 ß목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":"목록"}}
+{"text":"!팩콘 !팩콘목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":"목록"}}
+{"text":"!팩콘 ​","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​","sub":""}}
+{"text":"!팩콘 ​욕설","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​욕설","sub":""}}
+{"text":"!팩콘 ​vb​목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​vb​목록","sub":""}}
+{"text":"!팩콘 ​B","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​B","sub":""}}
+{"text":"!팩콘 ​ ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​","sub":""}}
+{"text":"!팩콘 ​é​목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​é​목록","sub":""}}
+{"text":"!팩콘 ᠎리스트᠎목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎리스트᠎목록","sub":""}}
+{"text":"!팩콘 ᠎VB","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎VB","sub":""}}
+{"text":"!팩콘 ᠎두 단어᠎목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎두","sub":"단어᠎목록"}}
+{"text":"!팩콘 ᠎İ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎İ","sub":""}}
+{"text":"!팩콘 ᠎😀","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎😀","sub":""}}
+{"text":"!팩콘 ﻿목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿목록","sub":""}}
+{"text":"!팩콘 ﻿욕설﻿목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿욕설﻿목록","sub":""}}
+{"text":"!팩콘 ﻿ㅋ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿ㅋ","sub":""}}
+{"text":"!팩콘 ﻿B﻿목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿B﻿목록","sub":""}}
+{"text":"!팩콘 ﻿ ﻿목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿","sub":"﻿목록"}}
+{"text":"!팩콘 ﻿xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":""}}
+{"text":"!팩콘 \u000b욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘 \u000bVB\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘 \u000ba","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘 \u000bİ\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘 \u000b😀\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘 \f목록\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":"목록"}}
+{"text":"!팩콘 \f썰스","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":""}}
+{"text":"!팩콘 \fㅋ\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":"목록"}}
+{"text":"!팩콘 \fß","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":""}}
+{"text":"!팩콘 \f!팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":""}}
+{"text":"!팩콘 \fxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":"목록"}}
+{"text":"!팩콘  욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘  vb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘  a 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘   목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘  é","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘  리스트","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":""}}
+{"text":"!팩콘  썰스 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":"목록"}}
+{"text":"!팩콘  두 단어","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어"}}
+{"text":"!팩콘  ß 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":"목록"}}
+{"text":"!팩콘  !팩콘 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":"목록"}}
+{"text":"!팩콘  ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘  욕설","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":""}}
+{"text":"!팩콘  vb 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":"목록"}}
+{"text":"!팩콘  B","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":""}}
+{"text":"!팩콘   ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"","sub":""}}
+{"text":"!팩콘  é 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":"목록"}}
+{"text":"!팩콘　 욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘　 VB 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘　 a","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘　 İ 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘　 😀 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘　  리스트  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":"목록"}}
+{"text":"!팩콘　  VB","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":""}}
+{"text":"!팩콘　  두 단어  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어 목록"}}
+{"text":"!팩콘　  İ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":""}}
+{"text":"!팩콘　  😀","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":""}}
+{"text":"!팩콘　\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　\t욕설\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":"목록"}}
+{"text":"!팩콘　\tㅋ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":""}}
+{"text":"!팩콘　\tB\t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":"목록"}}
+{"text":"!팩콘　\t \t목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":""}}
+{"text":"!팩콘　\n욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘　\nVB\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘　\na","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘　\nİ\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘　\n😀\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘　\r\n목록\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":"목록"}}
+{"text":"!팩콘　\r\n썰스","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":""}}
+{"text":"!팩콘　\r\nㅋ\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":"목록"}}
+{"text":"!팩콘　\r\nß","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":""}}
+{"text":"!팩콘　\r\n!팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":""}}
+{"text":"!팩콘　\r\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":"목록"}}
+{"text":"!팩콘　 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘　 vb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘　 a 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘　  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　 é","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘　　리스트　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":"목록"}}
+{"text":"!팩콘　　VB","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":""}}
+{"text":"!팩콘　　두 단어　목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어 목록"}}
+{"text":"!팩콘　　İ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":""}}
+{"text":"!팩콘　　😀","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":""}}
+{"text":"!팩콘　 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　 욕설 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":"목록"}}
+{"text":"!팩콘　 ㅋ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":""}}
+{"text":"!팩콘　 B 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":"목록"}}
+{"text":"!팩콘　   목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":""}}
+{"text":"!팩콘　 욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘　 VB 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘　 a","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘　 İ 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘　 😀 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘　목록목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":"목록"}}
+{"text":"!팩콘　썰스","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":""}}
+{"text":"!팩콘　ㅋ목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":"목록"}}
+{"text":"!팩콘　ß","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":""}}
+{"text":"!팩콘　!팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":""}}
+{"text":"!팩콘　xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":"목록"}}
+{"text":"!팩콘　​욕​목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​욕​목록","sub":""}}
+{"text":"!팩콘　​vb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​vb","sub":""}}
+{"text":"!팩콘　​a​목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​a​목록","sub":""}}
+{"text":"!팩콘　​​목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​​목록","sub":""}}
+{"text":"!팩콘　​é","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"​é","sub":""}}
+{"text":"!팩콘　᠎리스트","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎리스트","sub":""}}
+{"text":"!팩콘　᠎썰스᠎목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎썰스᠎목록","sub":""}}
+{"text":"!팩콘　᠎두 단어","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎두","sub":"단어"}}
+{"text":"!팩콘　᠎ß᠎목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎ß᠎목록","sub":""}}
+{"text":"!팩콘　᠎!팩콘᠎목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"᠎!팩콘᠎목록","sub":""}}
+{"text":"!팩콘　﻿","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿","sub":""}}
+{"text":"!팩콘　﻿욕설","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿욕설","sub":""}}
+{"text":"!팩콘　﻿vb﻿목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿vb﻿목록","sub":""}}
+{"text":"!팩콘　﻿B","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿B","sub":""}}
+{"text":"!팩콘　﻿ ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿","sub":""}}
+{"text":"!팩콘　﻿é﻿목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"﻿é﻿목록","sub":""}}
+{"text":"!팩콘　\u000b리스트\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"리스트","sub":"목록"}}
+{"text":"!팩콘　\u000bVB","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":""}}
+{"text":"!팩콘　\u000b두 단어\u000b목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"두","sub":"단어 목록"}}
+{"text":"!팩콘　\u000bİ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":""}}
+{"text":"!팩콘　\u000b😀","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":""}}
+{"text":"!팩콘　\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　\f욕설\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕설","sub":"목록"}}
+{"text":"!팩콘　\fㅋ","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":""}}
+{"text":"!팩콘　\fB\f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"B","sub":"목록"}}
+{"text":"!팩콘　\f \f목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　\fxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":""}}
+{"text":"!팩콘　 욕","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":""}}
+{"text":"!팩콘　 VB 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"VB","sub":"목록"}}
+{"text":"!팩콘　 a","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":""}}
+{"text":"!팩콘　 İ 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"İ","sub":"목록"}}
+{"text":"!팩콘　 😀 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"😀","sub":"목록"}}
+{"text":"!팩콘　 목록 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":"목록"}}
+{"text":"!팩콘　 썰스","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"썰스","sub":""}}
+{"text":"!팩콘　 ㅋ 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ㅋ","sub":"목록"}}
+{"text":"!팩콘　 ß","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"ß","sub":""}}
+{"text":"!팩콘　 !팩콘","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"!팩콘","sub":""}}
+{"text":"!팩콘　 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","sub":"목록"}}
+{"text":"!팩콘　 욕 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"욕","sub":"목록"}}
+{"text":"!팩콘　 vb","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"vb","sub":""}}
+{"text":"!팩콘　 a 목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"a","sub":"목록"}}
+{"text":"!팩콘　  목록","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"목록","sub":""}}
+{"text":"!팩콘　 é","handler":"core.emoticon","prompt":"","emoticon":{"pack":"packcon","query":"é","sub":""}}
+{"text":"!팩콘᠎xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx᠎목록","handler":null,"prompt":""}
+{"text":"！팩콘 é 목록","handler":null,"prompt":""}
+{"text":"！팩콘\txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":null,"prompt":""}
+{"text":"！팩콘\r\né\r\n목록","handler":null,"prompt":""}
+{"text":"！팩콘　é","handler":null,"prompt":""}
+{"text":"！팩콘 😀 목록","handler":null,"prompt":""}
+{"text":"！팩콘​😀","handler":null,"prompt":""}
+{"text":"！팩콘﻿!팩콘﻿목록","handler":null,"prompt":""}
+{"text":"！팩콘\f!팩콘","handler":null,"prompt":""}
+{"text":"！팩콘   목록","handler":null,"prompt":""}
+{"text":"!팩 콘  목록","handler":null,"prompt":""}
+{"text":"!팩 콘\t ","handler":null,"prompt":""}
+{"text":"!팩 콘\r\n\r\n목록","handler":null,"prompt":""}
+{"text":"!팩 콘　İ　목록","handler":null,"prompt":""}
+{"text":"!팩 콘 İ","handler":null,"prompt":""}
+{"text":"!팩 콘​ß​목록","handler":null,"prompt":""}
+{"text":"!팩 콘﻿ß","handler":null,"prompt":""}
+{"text":"!팩 콘\fB\f목록","handler":null,"prompt":""}
+{"text":"!팩 콘 B","handler":null,"prompt":""}
+{"text":"!팩콘목록 a","handler":null,"prompt":""}
+{"text":"!팩콘목록\ta\t목록","handler":null,"prompt":""}
+{"text":"!팩콘목록\r\na","handler":null,"prompt":""}
+{"text":"!팩콘목록　두 단어　목록","handler":null,"prompt":""}
+{"text":"!팩콘목록 두 단어","handler":null,"prompt":""}
+{"text":"!팩콘목록​ㅋ​목록","handler":null,"prompt":""}
+{"text":"!팩콘목록﻿ㅋ","handler":null,"prompt":""}
+{"text":"!팩콘목록\fvb\f목록","handler":null,"prompt":""}
+{"text":"!팩콘목록 vb","handler":null,"prompt":""}
+{"text":"!팩콘s VB","handler":null,"prompt":""}
+{"text":"!팩콘s\tVB\t목록","handler":null,"prompt":""}
+{"text":"!팩콘s\r\nVB","handler":null,"prompt":""}
+{"text":"!팩콘s　썰스　목록","handler":null,"prompt":""}
+{"text":"!팩콘s 썰스","handler":null,"prompt":""}
+{"text":"!팩콘s​욕설​목록","handler":null,"prompt":""}
+{"text":"!팩콘s﻿욕설","handler":null,"prompt":""}
+{"text":"!팩콘s\f욕\f목록","handler":null,"prompt":""}
+{"text":"!팩콘s 욕","handler":null,"prompt":""}
+{"text":"!팩콘​ 욕","handler":null,"prompt":""}
+{"text":"!팩콘​\t욕\t목록","handler":null,"prompt":""}
+{"text":"!팩콘​\r\n욕","handler":null,"prompt":""}
+{"text":"!팩콘​　리스트　목록","handler":null,"prompt":""}
+{"text":"!팩콘​ 리스트","handler":null,"prompt":""}
+{"text":"!팩콘​​리스트","handler":null,"prompt":""}
+{"text":"!팩콘​﻿목록﻿목록","handler":null,"prompt":""}
+{"text":"!팩콘​\f목록","handler":null,"prompt":""}
+{"text":"!팩콘​ ","handler":null,"prompt":""}
+{"text":"!팩콘​ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 목록","handler":null,"prompt":""}
+{"text":"!팩콘님  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  목록","handler":null,"prompt":""}
+{"text":"!팩콘님\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":null,"prompt":""}
+{"text":"!팩콘님 é 목록","handler":null,"prompt":""}
+{"text":"!팩콘님 é","handler":null,"prompt":""}
+{"text":"!팩콘님😀목록","handler":null,"prompt":""}
+{"text":"!팩콘님᠎😀","handler":null,"prompt":""}
+{"text":"!팩콘님\u000b!팩콘\u000b목록","handler":null,"prompt":""}
+{"text":"!팩콘님 !팩콘","handler":null,"prompt":""}
+{"text":"!팩콘님   목록","handler":null,"prompt":""}
+{"text":" !팩콘     목록","handler":null,"prompt":""}
+{"text":" !팩콘\n ","handler":null,"prompt":""}
+{"text":" !팩콘  목록","handler":null,"prompt":""}
+{"text":" !팩콘 İ 목록","handler":null,"prompt":""}
+{"text":" !팩콘İ","handler":null,"prompt":""}
+{"text":" !팩콘᠎ß᠎목록","handler":null,"prompt":""}
+{"text":" !팩콘\u000bß","handler":null,"prompt":""}
+{"text":" !팩콘 B 목록","handler":null,"prompt":""}
+{"text":" !팩콘 B","handler":null,"prompt":""}
+{"text":"\t!팩콘  B","handler":null,"prompt":""}
+{"text":"\t!팩콘\na\n목록","handler":null,"prompt":""}
+{"text":"\t!팩콘 a","handler":null,"prompt":""}
+{"text":"\t!팩콘 두 단어 목록","handler":null,"prompt":""}
+{"text":"\t!팩콘두 단어","handler":null,"prompt":""}
+{"text":"\t!팩콘᠎ㅋ᠎목록","handler":null,"prompt":""}
+{"text":"\t!팩콘\u000bㅋ","handler":null,"prompt":""}
+{"text":"\t!팩콘 vb 목록","handler":null,"prompt":""}
+{"text":"\t!팩콘 vb","handler":null,"prompt":""}
+{"text":"!팩콘!  vb","handler":null,"prompt":""}
+{"text":"!팩콘!\nVB\n목록","handler":null,"prompt":""}
+{"text":"!팩콘! VB","handler":null,"prompt":""}
+{"text":"!팩콘! 썰스 목록","handler":null,"prompt":""}
+{"text":"!팩콘!썰스","handler":null,"prompt":""}
+{"text":"!팩콘!᠎욕설᠎목록","handler":null,"prompt":""}
+{"text":"!팩콘!\u000b욕설","handler":null,"prompt":""}
+{"text":"!팩콘! 욕 목록","handler":null,"prompt":""}
+{"text":"!팩콘! 욕","handler":null,"prompt":""}
+{"text":"!팩코  욕","handler":null,"prompt":""}
+{"text":"!팩코\n리스트\n목록","handler":null,"prompt":""}
+{"text":"!팩코 리스트","handler":null,"prompt":""}
+{"text":"!팩코 목록 목록","handler":null,"prompt":""}
+{"text":"!팩코목록","handler":null,"prompt":""}
+{"text":"!팩코᠎","handler":null,"prompt":""}
+{"text":"!팩코﻿xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx﻿목록","handler":null,"prompt":""}
+{"text":"!팩코\fxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","handler":null,"prompt":""}
+{"text":"!팩코 é 목록","handler":null,"prompt":""}
+{"text":"!팩 😀 목록","handler":null,"prompt":""}
+{"text":"!팩\té","handler":null,"prompt":""}
+{"text":"!팩\r\n😀\r\n목록","handler":null,"prompt":""}
+{"text":"!팩　😀","handler":null,"prompt":""}
+{"text":"!팩 !팩콘 목록","handler":null,"prompt":""}
+{"text":"!팩​!팩콘","handler":null,"prompt":""}
+{"text":"!팩﻿ ﻿목록","handler":null,"prompt":""}
+{"text":"!팩\f ","handler":null,"prompt":""}
+{"text":"!팩  목록","handler":null,"prompt":""}
+{"text":"팩콘 İ","handler":null,"prompt":""}
+{"text":"팩콘\tİ\t목록","handler":null,"prompt":""}
+{"text":"팩콘\r\nİ","handler":null,"prompt":""}
+{"text":"팩콘　ß　목록","handler":null,"prompt":""}
+{"text":"팩콘 ß","handler":null,"prompt":""}
+{"text":"팩콘​B​목록","handler":null,"prompt":""}
+{"text":"팩콘﻿B","handler":null,"prompt":""}
+{"text":"팩콘\fa\f목록","handler":null,"prompt":""}
+{"text":"팩콘 a","handler":null,"prompt":""}
+{"text":"!PACKCON 두 단어","handler":null,"prompt":""}
+{"text":"!PACKCON\t두 단어\t목록","handler":null,"prompt":""}
+{"text":"!PACKCON\r\n두 단어","handler":null,"prompt":""}
+{"text":"!PACKCON　ㅋ　목록","handler":null,"prompt":""}
+{"text":"!PACKCON ㅋ","handler":null,"prompt":""}
+{"text":"!PACKCON​vb​목록","handler":null,"prompt":""}
+{"text":"!PACKCON﻿vb","handler":null,"prompt":""}
+{"text":"!PACKCON\fVB\f목록","handler":null,"prompt":""}
+{"text":"!PACKCON VB","handler":null,"prompt":""}

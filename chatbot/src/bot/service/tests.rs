@@ -1,5 +1,6 @@
 mod commands;
 mod control;
+mod emoticon;
 mod fixture;
 mod golden;
 mod handlers;

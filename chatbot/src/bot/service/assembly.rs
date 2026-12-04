@@ -7,6 +7,7 @@ use crate::bot::adminchat;
 use crate::bot::answer::{self, SessionMemory};
 use crate::bot::chatstats::{self, Summarizer};
 use crate::bot::draw;
+use crate::bot::emoticon::{Emoticons, Warmup};
 use crate::bot::image::{self, observed};
 use crate::bot::irisreply::Sender;
 use crate::bot::longtext::Resolver;
@@ -44,6 +45,7 @@ pub struct Help<G> {
 
 pub struct Extras<P: Ports> {
     pub hangang: Option<P::Hangang>,
+    pub emoticons: Arc<Emoticons>,
     pub stock: Option<P::Stock>,
     pub help: Option<Help<P::Cards>>,
     pub help_text: String,
@@ -105,6 +107,7 @@ pub struct Wired<P: Ports> {
     pub controllers: Controllers<P>,
     pub extras: Extras<P>,
     pruner: Mutex<Option<Pruner>>,
+    warmup: Mutex<Option<Warmup>>,
 }
 
 pub struct Service<P: Ports>(Arc<Wired<P>>);
@@ -201,11 +204,13 @@ impl<P: Ports> Service<P> {
             long_text: Resolver::new(shared.iris.clone())
                 .map_err(|error| StartError::LongText(error.to_string()))?,
         };
+        let warmup = extras.emoticons.start_warmup();
         Ok(Self(Arc::new(Wired {
             handle,
             controllers,
             extras,
             pruner: Mutex::new(Some(Pruner::start(retention))),
+            warmup: Mutex::new(Some(warmup)),
         })))
     }
 
@@ -221,7 +226,19 @@ impl<P: Ports> Service<P> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
+        let warmup = self
+            .warmup
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         let mut failures = Vec::new();
+        if let Some(warmup) = warmup
+            && !warmup.stop(deadline).await
+        {
+            failures.push(CloseError {
+                lane: "emoticon warmup",
+            });
+        }
         if let Some(pruner) = pruner
             && pruner.stop(deadline).await.is_err()
         {

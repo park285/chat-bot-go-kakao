@@ -1,0 +1,101 @@
+use std::collections::{HashMap, VecDeque};
+use std::num::NonZeroUsize;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use crate::platform::plaintext::fold_eq_ascii;
+
+pub const DEFAULT_RATE_LIMIT: NonZeroUsize = NonZeroUsize::new(2).expect("two is non-zero");
+pub const DEFAULT_RATE_WINDOW: Duration = Duration::from_secs(60);
+const MAX_TRACKED_SUBJECTS: usize = 4096;
+
+type History = HashMap<String, VecDeque<Instant>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Admission {
+    Allowed,
+    Limited { retry_after: Duration },
+}
+
+pub struct RateLimiter {
+    limit: NonZeroUsize,
+    window: Duration,
+    history: Mutex<History>,
+}
+
+impl Default for RateLimiter {
+    fn default() -> Self {
+        Self::new(DEFAULT_RATE_LIMIT, DEFAULT_RATE_WINDOW)
+    }
+}
+
+impl RateLimiter {
+    pub fn new(limit: NonZeroUsize, window: Duration) -> Self {
+        Self {
+            limit,
+            window: if window.is_zero() {
+                DEFAULT_RATE_WINDOW
+            } else {
+                window
+            },
+            history: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub const fn limit(&self) -> usize {
+        self.limit.get()
+    }
+
+    pub fn admit(&self, room: &str, user: &str, now: Instant) -> Admission {
+        let subject = subject(room, user);
+        let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
+        if !history.contains_key(&subject) && history.len() >= MAX_TRACKED_SUBJECTS {
+            self.sweep(&mut history, now);
+        }
+        let window = self.window;
+        let entries = history.entry(subject).or_default();
+        while entries
+            .front()
+            .is_some_and(|sent| now.saturating_duration_since(*sent) >= window)
+        {
+            entries.pop_front();
+        }
+        match entries.front() {
+            Some(oldest) if entries.len() >= self.limit.get() => Admission::Limited {
+                retry_after: (*oldest + window).saturating_duration_since(now),
+            },
+            _ => {
+                entries.push_back(now);
+                Admission::Allowed
+            }
+        }
+    }
+
+    fn sweep(&self, history: &mut History, now: Instant) {
+        history.retain(|_, entries| {
+            entries
+                .back()
+                .is_some_and(|latest| now.saturating_duration_since(*latest) < self.window)
+        });
+        if history.len() >= MAX_TRACKED_SUBJECTS {
+            history.clear();
+        }
+    }
+
+    #[cfg(test)]
+    pub fn tracked(&self) -> usize {
+        self.history
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
+    }
+}
+
+fn subject(room: &str, user: &str) -> String {
+    let user = user.trim();
+    if user.is_empty() || fold_eq_ascii(user, "unknown") {
+        format!("r:{}", room.trim())
+    } else {
+        format!("u:{user}")
+    }
+}

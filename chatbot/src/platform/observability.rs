@@ -5,6 +5,7 @@ pub mod llmmetrics;
 mod answer;
 mod attempts;
 mod counters;
+mod emoticon;
 mod family;
 mod guard;
 mod inbox;
@@ -56,6 +57,7 @@ pub struct Metrics {
     guard: guard::Guard,
     web_search: websearch::WebSearch,
     answer: answer::Answer,
+    emoticon: emoticon::Emoticon,
     mention: mention::Mention,
     kakao_feed: CounterVec<(FeedDegraded,)>,
     thread_binding: CounterVec<(ThreadBindingCode,)>,
@@ -72,6 +74,7 @@ impl Default for Metrics {
             guard: guard::Guard::default(),
             web_search: websearch::WebSearch::default(),
             answer: answer::Answer::default(),
+            emoticon: emoticon::Emoticon::default(),
             mention: mention::Mention::default(),
             kakao_feed: CounterVec::new(
                 "chat_bot_kakao_feed_event_degraded_total",
@@ -178,6 +181,7 @@ impl Metrics {
         self.guard.write(&mut out);
         self.web_search.write(&mut out);
         self.answer.write(&mut out);
+        self.emoticon.write(&mut out);
         self.mention.write(&mut out);
         self.kakao_feed.write(&mut out);
         self.thread_binding.write(&mut out);
