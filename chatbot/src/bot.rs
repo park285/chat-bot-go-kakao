@@ -19,6 +19,7 @@ pub mod question;
 pub mod questionhelp;
 pub mod quota;
 pub mod response;
+pub mod service;
 pub mod sessioncmd;
 pub mod skill;
 pub mod stock;
