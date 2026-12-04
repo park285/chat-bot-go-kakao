@@ -62,12 +62,12 @@ impl Writer {
             return Ok(());
         };
         drop(queue);
-        let expired = tokio::time::timeout_at(deadline, &mut task).await.is_err();
-        let joined = if expired {
-            stop.send(()).ok();
-            task.await
-        } else {
-            Ok(())
+        let (joined, expired) = match tokio::time::timeout_at(deadline, &mut task).await {
+            Ok(joined) => (joined, false),
+            Err(_) => {
+                stop.send(()).ok();
+                (task.await, true)
+            }
         };
         match joined {
             Err(error) if error.is_panic() => Err(CloseError::Panicked),
