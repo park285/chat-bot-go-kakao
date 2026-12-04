@@ -41,7 +41,7 @@ fn startup_line_names_the_lanes_and_respects_the_level() {
 }
 
 #[test]
-fn rooted_file_names_stay_under_the_log_dir_like_go_filepath_join() {
+fn rooted_file_names_stay_under_the_log_dir() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut rooted = config(dir.path());
     rooted.file = "/./nested/../bot.log".to_owned();

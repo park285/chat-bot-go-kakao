@@ -1,7 +1,7 @@
 use super::super::base64::{is_readable_bytes, is_readable_str};
 use super::super::confusables::unicode17_nfd;
 use super::super::decode::decode_candidates;
-use super::super::gonorm::{nfd, nfd_unbounded, nfkc, nfkc_boundary_before, nfkc_quick_check};
+use super::super::normal_form::{nfd, nfd_unbounded, nfkc, nfkc_boundary_before, nfkc_quick_check};
 use super::super::normalize::{
     ASCII_FAST_PATH, post_process, preserve_korean, strip_control_chars,
 };
@@ -23,7 +23,7 @@ fn normalize_views_folds_confusables_and_joins_short_separators() {
 }
 
 #[test]
-fn compose_jamo_sequences_matches_go_golden_cases() {
+fn compose_jamo_sequences_matches_golden_cases() {
     for (input, want) in [
         ("ㅎㅏㄴㄱㅡㄹ", "한글"),
         ("ㄱㅏㅂㅇㅗㅅ", "갑옷"),
@@ -111,7 +111,7 @@ fn post_process_matches_legacy_pipeline() {
 }
 
 #[test]
-fn unicode17_tables_match_go_generated_sizes() {
+fn unicode17_tables_have_the_generated_sizes() {
     let confusables = include_str!("../unicode17/confusables.txt");
     let delta = include_str!("../unicode17/nfd_delta.txt");
     assert_eq!(confusables.lines().count(), 6565);
@@ -152,7 +152,7 @@ fn canonical_reordering_is_stable() {
 }
 
 #[test]
-fn stream_safe_normalization_matches_go_cgj_insertion() {
+fn stream_safe_normalization_inserts_grapheme_joiners() {
     let (acute, grave, cgj) = ("\u{301}", "\u{300}", "\u{34f}");
     let pair = "\u{308}\u{301}";
     let cases = [

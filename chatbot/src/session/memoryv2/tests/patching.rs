@@ -256,7 +256,7 @@ fn validate_rejects_semantic_schema_violations() {
 }
 
 #[test]
-fn brief_matches_go_golden() {
+fn brief_matches_the_golden_text() {
     let golden = state(&json!({
         "session_goal": {"text": "세션 메모리를 canonical state + delta patch 구조로 전환한다."},
         "facts": [item("fact_001", "압축 대상 turn은 LTRIM 이후 복구할 수 없다.", "high", 9), item("fact_002", "brief는 모델에게 보이는 유일한 압축 산출물이다.", "normal", 8)],

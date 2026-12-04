@@ -36,7 +36,7 @@ const MASKED: [&str; 32] = [
 ];
 
 #[test]
-fn keys_normalize_like_go() {
+fn keys_normalize_before_matching() {
     assert_eq!(normalize_key(" Thread-Id\t"), "thread_id");
     assert_eq!(normalize_key("session.thread id"), "session_thread_id");
     assert_eq!(normalize_key("\u{130}D"), "id");

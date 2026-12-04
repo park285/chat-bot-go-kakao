@@ -95,7 +95,7 @@ impl std::error::Error for ReportError {
 #[derive(Debug)]
 pub enum CommentsError {
     Read(io::Error),
-    Unmarshal(yaml_serde::Error),
+    Decode(yaml_serde::Error),
     LoadPath(yaml_serde::Error),
 }
 
@@ -103,7 +103,7 @@ impl fmt::Display for CommentsError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => write!(formatter, "read hangang comments file: {error}"),
-            Self::Unmarshal(error) => write!(formatter, "unmarshal hangang comments: {error}"),
+            Self::Decode(error) => write!(formatter, "unmarshal hangang comments: {error}"),
             Self::LoadPath(error) => write!(
                 formatter,
                 "load hangang comments from path: unmarshal hangang comments: {error}"

@@ -4,7 +4,7 @@ use crate::platform::analytics::snapshot::{
 };
 
 #[test]
-fn billing_omits_only_absent_members_in_go_field_order() {
+fn billing_omits_only_absent_members_in_field_order() {
     let encode = |billing: &Billing| serde_json::to_string(billing).expect("encode billing");
     assert_eq!(encode(&Billing::default()), "{}");
     let full = Billing {
@@ -33,7 +33,7 @@ fn millisecond_metrics_print_integral_values_without_a_fraction() {
 }
 
 #[test]
-fn snapshot_members_keep_the_go_wire_order() {
+fn snapshot_members_keep_the_wire_order() {
     let metrics = Metrics {
         count: 1,
         succeeded: 1,

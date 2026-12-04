@@ -74,7 +74,7 @@ pub fn output_schema(schema: &Map<String, Value>) -> Result<Map<String, Value>, 
         return Err(SchemaError::TransformFailed);
     };
     transform::apply(&mut root);
-    match serde_json::from_str(&render::marshal(&root)) {
+    match serde_json::from_str(&render::encode(&root)) {
         Ok(Value::Object(transformed)) if !transformed.is_empty() => Ok(transformed),
         _ => Err(SchemaError::TransformFailed),
     }

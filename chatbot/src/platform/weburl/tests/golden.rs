@@ -34,17 +34,21 @@ struct Row {
     s: String,
     i: String,
     o: String,
-    go: Option<String>,
+    previous: Option<String>,
     reason: Option<String>,
 }
 
 #[test]
-fn golden_rows_hold_and_every_go_difference_has_a_reason() {
+fn golden_rows_hold_and_every_recorded_difference_has_a_reason() {
     let mut counts = BTreeMap::new();
     for line in GOLDEN.lines() {
         let row: Row = serde_json::from_str(line).unwrap_or_else(|error| panic!("{line}: {error}"));
         assert_eq!(outcome(&row.s, &row.i), row.o, "{}: {:?}", row.s, row.i);
-        if row.go.as_ref().is_some_and(|go| *go != row.o) {
+        if row
+            .previous
+            .as_ref()
+            .is_some_and(|previous| *previous != row.o)
+        {
             assert!(
                 row.reason
                     .as_deref()

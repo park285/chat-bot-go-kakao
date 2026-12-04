@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use super::base64::is_base64_char;
 use super::escapes::{is_bare_hex_line, mark_readable_bare_hex};
-use super::{confusables, gonorm, jamo, unicode17};
+use super::{confusables, jamo, normal_form, unicode17};
 
 const JOIN_MAX_RUN: usize = 4;
 const LATIN_M_LOWER_PLACEHOLDER: char = '\u{e000}';
@@ -23,7 +23,7 @@ static ASCII_REPLACEMENT: LazyLock<[String; 128]> = LazyLock::new(|| {
         |index| match char::from_u32(u32::try_from(index).unwrap_or(0)) {
             Some(' ') | None => " ".to_owned(),
             Some(value) => {
-                let nfkc = gonorm::nfkc(value.encode_utf8(&mut [0; 4]));
+                let nfkc = normal_form::nfkc(value.encode_utf8(&mut [0; 4]));
                 post_process(&preserve_korean(&nfkc), true)
             }
         },
@@ -41,7 +41,7 @@ fn is_fast_path_char(value: char) -> bool {
         return false;
     }
     let text = value.to_string();
-    confusables::skeleton(&text) == text && gonorm::nfkc(&text) == text
+    confusables::skeleton(&text) == text && normal_form::nfkc(&text) == text
 }
 
 fn ascii_replacement(value: u8) -> &'static str {
@@ -80,7 +80,7 @@ fn normalize_with_edges(text: &str, trim_edges: bool) -> String {
     if let Some(normalized) = normalize_fast_hangul_ascii(text, trim_edges) {
         return normalized;
     }
-    let nfkc = gonorm::nfkc(text);
+    let nfkc = normal_form::nfkc(text);
     post_process(&preserve_korean(&nfkc), trim_edges)
 }
 
@@ -245,7 +245,7 @@ fn push_non_korean(result: &mut String, buffer: &str) {
         return;
     }
     let skeleton = confusables::skeleton(&guard_ascii(&run));
-    result.push_str(&restore_ascii(&gonorm::nfkc(&skeleton)));
+    result.push_str(&restore_ascii(&normal_form::nfkc(&skeleton)));
 }
 
 pub(super) fn preserve_korean(text: &str) -> String {
@@ -455,7 +455,7 @@ fn wraps_base64_line(previous: &str, line: &str) -> bool {
 }
 
 pub(super) fn normalize_encoding_syntax(text: &str) -> String {
-    let normalized = gonorm::nfkc(&decode_json_whitespace_escapes(text));
+    let normalized = normal_form::nfkc(&decode_json_whitespace_escapes(text));
     if !normalized.contains('\n') {
         return mark_readable_bare_hex(&strip_control_chars(&normalized));
     }

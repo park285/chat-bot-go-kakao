@@ -1,7 +1,7 @@
 use super::super::resolve_locale;
 
 #[test]
-fn resolves_script_priority_like_go() {
+fn resolves_script_priority() {
     assert_eq!(
         [
             "안녕하세요",

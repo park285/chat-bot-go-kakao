@@ -1,7 +1,7 @@
 use std::fmt;
 
 use super::Format;
-use crate::platform::gotext::{self, fold_eq_ascii};
+use crate::platform::plaintext::{self, fold_eq_ascii};
 
 const MAX_FILE_NAME_BYTES: usize = 180;
 const FORBIDDEN_FILE_NAME_CHARS: [char; 4] = ['/', '\\', '"', ';'];
@@ -107,7 +107,7 @@ pub(super) fn generated(format: Format, language: &str, file_name: &str) -> Cont
         Format::Html => HTML,
         Format::Txt => TXT,
         Format::Csv => CSV,
-        Format::Code => code_for_language(&gotext::lower(language.trim()))
+        Format::Code => code_for_language(&plaintext::lower(language.trim()))
             .or_else(|| code_for_file_name(file_name))
             .unwrap_or(TXT),
     }

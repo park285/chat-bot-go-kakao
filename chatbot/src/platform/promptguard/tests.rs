@@ -107,7 +107,7 @@ fn assert_golden_case(guard: &Guard, index: usize, case: &GoldenCase) {
 }
 
 #[test]
-fn embedded_rulepacks_reproduce_go_golden_evaluations() {
+fn embedded_rulepacks_reproduce_golden_evaluations() {
     let guard = embedded_guard();
     let cases: Vec<GoldenCase> = lines(include_str!("testdata/golden.jsonl"));
     assert!(cases.len() > 1500);
@@ -171,7 +171,7 @@ fn embedded_rulepacks_meet_the_v3_hardening_corpus() {
 }
 
 #[test]
-fn decision_names_match_the_go_wire_values() {
+fn decision_names_match_the_wire_values() {
     let names = [Decision::Allow, Decision::Review, Decision::Block].map(Decision::as_str);
     assert_eq!(names, ["allow", "review", "block"]);
     let sources = Source::ALL.map(Source::as_str);

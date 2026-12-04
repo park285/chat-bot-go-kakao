@@ -18,7 +18,7 @@ const OBSERVED: NodeInfo = NodeInfo {
 };
 
 #[test]
-fn parses_the_go_info_cases() {
+fn parses_the_info_cases() {
     let without_oom = NodeInfo {
         oom_errors: 0,
         ..OBSERVED
@@ -109,7 +109,7 @@ fn unavailable_cases() -> Vec<String> {
 }
 
 #[test]
-fn rejects_the_go_unavailable_cases() {
+fn rejects_the_unavailable_cases() {
     for info in unavailable_cases() {
         assert_eq!(parse_info(&info), Err(InfoError::Malformed), "{info:?}");
     }

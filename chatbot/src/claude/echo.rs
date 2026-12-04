@@ -2,7 +2,7 @@ use serde_json::{Map, Value};
 
 use super::request;
 use super::stream::{Block, Message, text_of};
-use crate::platform::gojson::{self, Object};
+use crate::platform::jsonwrite::{self, Object};
 
 pub fn message(message: &Message) -> String {
     let blocks: Vec<String> = message.content.iter().map(block).collect();
@@ -19,7 +19,7 @@ fn block(block: &Block) -> String {
         "server_tool_use" => server_tool_use(&mut out, raw),
         "web_search_tool_result" => search_result(&mut out, raw),
         "tool_use" => tool_use(&mut out, raw),
-        _ => gojson::write_object(&mut out, raw),
+        _ => jsonwrite::write_object(&mut out, raw),
     }
     out
 }
@@ -37,7 +37,7 @@ fn text(out: &mut String, raw: &Map<String, Value>) {
     let mut param = Object::open(out);
     param.string("text", text_of(raw, "text"));
     if let Some(Value::Array(citations)) = raw.get("citations") {
-        gojson::list(param.key("citations"), citations, citation);
+        jsonwrite::list(param.key("citations"), citations, citation);
     }
     param.string("type", "text");
     param.close();
@@ -45,7 +45,7 @@ fn text(out: &mut String, raw: &Map<String, Value>) {
 
 fn citation(out: &mut String, value: &Value) {
     let Value::Object(raw) = value else {
-        gojson::write_value(out, value);
+        jsonwrite::write_value(out, value);
         return;
     };
     match text_of(raw, "type") {
@@ -69,7 +69,7 @@ fn citation(out: &mut String, value: &Value) {
             param.string("type", "char_location");
             param.close();
         }
-        _ => gojson::write_object(out, raw),
+        _ => jsonwrite::write_object(out, raw),
     }
 }
 
@@ -122,7 +122,7 @@ fn tool_use(out: &mut String, raw: &Map<String, Value>) {
 fn search_result(out: &mut String, raw: &Map<String, Value>) {
     let mut param = Object::open(out);
     match raw.get("content") {
-        Some(Value::Array(items)) => gojson::list(param.key("content"), items, search_item),
+        Some(Value::Array(items)) => jsonwrite::list(param.key("content"), items, search_item),
         content => {
             let code = content
                 .and_then(Value::as_object)

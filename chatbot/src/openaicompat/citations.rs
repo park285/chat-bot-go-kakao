@@ -9,7 +9,7 @@ use url::{Url, form_urlencoded};
 use super::preset::selected_message;
 use super::wire::OutputItem;
 use crate::ai::Citation;
-use crate::platform::gotext::fold_eq_ascii;
+use crate::platform::plaintext::fold_eq_ascii;
 use crate::platform::weburl::{self, Authority};
 use crate::websearch::normalize_sources;
 

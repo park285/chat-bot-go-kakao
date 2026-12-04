@@ -1,5 +1,5 @@
 use super::PatternError;
-use super::class::{RuneSet, min_fold};
+use super::class::{CharSet, min_fold};
 use super::factor::factor;
 use super::node::{Flags, Node, Op};
 
@@ -30,15 +30,15 @@ impl Parser {
     }
 
     pub fn literal(&mut self, letter: char) {
-        let rune = if self.flags.fold() {
+        let code_point = if self.flags.fold() {
             min_fold(letter)
         } else {
             letter
         };
-        self.push(Node::literal(vec![rune], self.flags));
+        self.push(Node::literal(vec![code_point], self.flags));
     }
 
-    pub fn push_class(&mut self, set: RuneSet) {
+    pub fn push_class(&mut self, set: CharSet) {
         self.push(Node::class(set, self.flags));
     }
 
@@ -116,7 +116,9 @@ impl Parser {
         if self.maybe_concat(literal) {
             return;
         }
-        let node = literal.map_or(node, |(rune, flags)| Node::literal(vec![rune], flags));
+        let node = literal.map_or(node, |(code_point, flags)| {
+            Node::literal(vec![code_point], flags)
+        });
         self.stack.push(node);
     }
 
@@ -124,11 +126,11 @@ impl Parser {
         if node.op != Op::CharClass {
             return None;
         }
-        let (rune, flags) = match node.class.single_rune() {
-            Some(rune) => (rune, self.flags.without(Flags::FOLD_CASE)),
+        let (code_point, flags) = match node.class.single_char() {
+            Some(code_point) => (code_point, self.flags.without(Flags::FOLD_CASE)),
             None => (node.class.fold_pair()?, self.flags.with(Flags::FOLD_CASE)),
         };
-        char::from_u32(rune).map(|rune| (rune, flags))
+        char::from_u32(code_point).map(|code_point| (code_point, flags))
     }
 
     fn maybe_concat(&mut self, replacement: Option<(char, Flags)>) -> bool {
@@ -141,9 +143,9 @@ impl Parser {
         if re1.op != Op::Literal || re2.op != Op::Literal || re1.fold() != re2.fold() {
             return false;
         }
-        re2.runes.extend_from_slice(&re1.runes);
-        if let Some((rune, flags)) = replacement {
-            *re1 = Node::literal(vec![rune], flags);
+        re2.chars.extend_from_slice(&re1.chars);
+        if let Some((code_point, flags)) = replacement {
+            *re1 = Node::literal(vec![code_point], flags);
             return true;
         }
         self.stack.pop();
@@ -241,18 +243,18 @@ pub fn clean_alt(node: &mut Node) {
     }
     if node.class.is_full() {
         node.op = Op::AnyChar;
-        node.class = RuneSet::empty();
+        node.class = CharSet::empty();
     } else if node.class.is_all_but_newline() {
         node.op = Op::AnyCharNotNl;
-        node.class = RuneSet::empty();
+        node.class = CharSet::empty();
     }
 }
 
-fn literal_set(node: &Node) -> RuneSet {
-    let set = RuneSet::from_ranges(
-        node.runes
+fn literal_set(node: &Node) -> CharSet {
+    let set = CharSet::from_ranges(
+        node.chars
             .iter()
-            .map(|&rune| (u32::from(rune), u32::from(rune)))
+            .map(|&code_point| (u32::from(code_point), u32::from(code_point)))
             .collect(),
     );
     if node.fold() { set.folded() } else { set }
@@ -260,7 +262,7 @@ fn literal_set(node: &Node) -> RuneSet {
 
 fn matches_newline(node: &Node) -> bool {
     match node.op {
-        Op::Literal => node.runes == ['\n'],
+        Op::Literal => node.chars == ['\n'],
         Op::CharClass => node.class.contains(u32::from('\n')),
         Op::AnyChar => true,
         _ => false,
@@ -279,11 +281,11 @@ pub fn merge_char_class(dst: &mut Node, src: &Node) {
             dst.class = dst.class.union(&addition);
         }
         Op::Literal => {
-            let same = src.runes.first() == dst.runes.first() && src.fold() == dst.fold();
+            let same = src.chars.first() == dst.chars.first() && src.fold() == dst.fold();
             if !same {
                 dst.class = literal_set(dst).union(&literal_set(src));
                 dst.op = Op::CharClass;
-                dst.runes.clear();
+                dst.chars.clear();
             }
         }
         _ => {}

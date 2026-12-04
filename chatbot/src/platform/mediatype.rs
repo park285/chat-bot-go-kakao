@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 type Parameter<'a> = (String, Vec<u8>, &'a str);
 type Consumed<'a> = (Vec<u8>, &'a str);
@@ -21,7 +21,7 @@ impl std::error::Error for InvalidMediaType {}
 
 pub fn parse_media_type(value: &str) -> Result<String, InvalidMediaType> {
     let base = value.split_once(';').map_or(value, |(base, _)| base);
-    let media_type = gotext::lower(base).trim().to_owned();
+    let media_type = plaintext::lower(base).trim().to_owned();
     if !valid_media_type(&media_type) {
         return Err(InvalidMediaType);
     }

@@ -407,7 +407,7 @@ fn delta_mismatch(
 }
 
 #[test]
-fn replayed_observations_render_the_recorded_go_exposition() {
+fn replayed_observations_render_the_recorded_exposition() {
     let mut baseline: Option<BTreeMap<String, String>> = None;
     let mut failures = Vec::new();
     let rows: Vec<Value> = GOLDEN

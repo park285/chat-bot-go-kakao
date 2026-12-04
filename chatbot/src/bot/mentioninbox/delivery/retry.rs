@@ -6,10 +6,10 @@ use crate::bot::mentioninbox::Claim;
 
 pub const PREPARE_WINDOW: Duration = Duration::from_hours(1);
 
-const GO_ZERO_TIME_BEFORE_EPOCH: Duration = Duration::from_hours(17_259_888);
+const YEAR_ONE_BEFORE_EPOCH: Duration = Duration::from_hours(17_259_888);
 
 pub(super) fn is_unset(time: SystemTime) -> bool {
-    SystemTime::UNIX_EPOCH.checked_sub(GO_ZERO_TIME_BEFORE_EPOCH) == Some(time)
+    SystemTime::UNIX_EPOCH.checked_sub(YEAR_ONE_BEFORE_EPOCH) == Some(time)
 }
 
 fn elapsed_since(start: SystemTime, window: Duration, now: SystemTime) -> bool {

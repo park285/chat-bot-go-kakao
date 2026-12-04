@@ -3,9 +3,9 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 use super::{Fields, Node, Slot};
-use crate::platform::gojson::{self, write_string, write_value};
+use crate::platform::jsonwrite::{self, write_string, write_value};
 
-pub fn marshal(node: &Node) -> String {
+pub fn encode(node: &Node) -> String {
     let mut out = String::new();
     write_node(&mut out, node);
     out
@@ -29,8 +29,8 @@ fn verb(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Bool(flag) => flag.to_string(),
-        Value::Number(number) => gojson::float_verb(number.as_f64().unwrap_or_default()),
-        other => gojson::marshal(other),
+        Value::Number(number) => jsonwrite::float_text(number.as_f64().unwrap_or_default()),
+        other => jsonwrite::encode(other),
     }
 }
 

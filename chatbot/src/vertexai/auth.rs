@@ -15,7 +15,7 @@ use tokio::time::{Instant, timeout};
 use crate::ai::attempt::is_retryable_status;
 use crate::ai::exchange::{BodyError, nullable, read_limited, status_error, transport_error};
 use crate::ai::{StatusError, TransportError};
-use crate::platform::gojson::Object;
+use crate::platform::jsonwrite::Object;
 
 const SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 const DEFAULT_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";

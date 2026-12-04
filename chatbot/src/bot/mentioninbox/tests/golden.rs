@@ -149,7 +149,7 @@ fn check(record: &Value) -> bool {
 }
 
 #[test]
-fn go_reference_vectors_match() {
+fn reference_vectors_match() {
     let records: Vec<Value> = GOLDEN
         .lines()
         .map(|line| serde_json::from_str(line).expect("golden line"))
@@ -158,7 +158,7 @@ fn go_reference_vectors_match() {
     assert!(records.len() > 100, "{}", records.len());
     let unexplained: Vec<&Value> = records
         .iter()
-        .filter(|record| record.get("go").is_some() && text(record, "reason").is_empty())
+        .filter(|record| record.get("previous").is_some() && text(record, "reason").is_empty())
         .collect();
     assert!(unexplained.is_empty(), "{unexplained:?}");
     assert_eq!(

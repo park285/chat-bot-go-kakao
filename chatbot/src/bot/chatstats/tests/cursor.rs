@@ -59,7 +59,7 @@ async fn advancing_is_monotonic_and_rebasing_overwrites() {
 }
 
 #[tokio::test]
-async fn rows_keep_the_go_schema_and_skip_unaddressable_scopes() {
+async fn rows_keep_the_stored_schema_and_skip_unaddressable_scopes() {
     let state = TempState::open().await;
     let cursors = SummaryCursors::new(state.db.clone());
     let threaded = Scope::new(" 1 ", " 7 ", " 99 ");

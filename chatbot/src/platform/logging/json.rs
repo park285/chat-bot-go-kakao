@@ -3,14 +3,14 @@ use std::time::SystemTime;
 
 use time::{OffsetDateTime, UtcOffset};
 
-use crate::platform::gojson;
+use crate::platform::jsonwrite;
 
 const HEX: &[u8; 16] = b"0123456789abcdef";
 
 #[derive(Clone, Copy)]
 pub(super) enum Dialect {
-    Slog,
-    Jsontext,
+    LogRecord,
+    Stdout,
 }
 
 impl Dialect {
@@ -21,10 +21,10 @@ impl Dialect {
             (_, '\n') => Some("\\n"),
             (_, '\r') => Some("\\r"),
             (_, '\t') => Some("\\t"),
-            (Self::Jsontext, '\u{8}') => Some("\\b"),
-            (Self::Jsontext, '\u{c}') => Some("\\f"),
-            (Self::Slog, '\u{2028}') => Some("\\u2028"),
-            (Self::Slog, '\u{2029}') => Some("\\u2029"),
+            (Self::Stdout, '\u{8}') => Some("\\b"),
+            (Self::Stdout, '\u{c}') => Some("\\f"),
+            (Self::LogRecord, '\u{2028}') => Some("\\u2028"),
+            (Self::LogRecord, '\u{2029}') => Some("\\u2029"),
             _ => None,
         }
     }
@@ -55,7 +55,7 @@ pub(super) fn string(out: &mut Vec<u8>, text: &str, dialect: Dialect) {
 
 pub(super) fn float(out: &mut Vec<u8>, value: f64) {
     if value.is_finite() {
-        out.extend_from_slice(gojson::float_json(value).as_bytes());
+        out.extend_from_slice(jsonwrite::float_json(value).as_bytes());
         return;
     }
     let shown = if value.is_nan() {
@@ -66,7 +66,7 @@ pub(super) fn float(out: &mut Vec<u8>, value: f64) {
         "-Inf"
     };
     let error = format!("!ERROR:json: unsupported value: {shown}");
-    string(out, &error, Dialect::Slog);
+    string(out, &error, Dialect::LogRecord);
 }
 
 pub(super) fn timestamp(at: SystemTime, offset: UtcOffset) -> String {

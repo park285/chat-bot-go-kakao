@@ -32,7 +32,7 @@ pub fn output_format(request: &ImageGenerationRequest) -> &str {
 }
 
 pub fn mime_type(output_format: &str) -> &'static str {
-    match crate::platform::gotext::lower(output_format.trim()).as_str() {
+    match crate::platform::plaintext::lower(output_format.trim()).as_str() {
         "jpeg" | "jpg" => "image/jpeg",
         "webp" => "image/webp",
         _ => "image/png",
@@ -242,7 +242,7 @@ fn completed_image(items: &[&OutputItem], received: &str) -> Result<Option<Vec<u
     let mut image = None;
     for item in items.iter().filter(|item| item.is(IMAGE_CALL)) {
         let result = item.result.as_str();
-        if crate::platform::gotext::fold_eq_ascii(item.status.as_str().trim(), "failed") {
+        if crate::platform::plaintext::fold_eq_ascii(item.status.as_str().trim(), "failed") {
             if !result.trim().is_empty() {
                 return Err(Error::Malformed(Malformed::Image));
             }

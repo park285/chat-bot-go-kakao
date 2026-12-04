@@ -35,7 +35,7 @@ fn body(model: &str, request: &CompletionRequest, mode: Mode) -> Value {
 }
 
 #[test]
-fn stream_body_matches_go_capture() {
+fn stream_body_matches_the_recorded_capture() {
     let request = CompletionRequest {
         messages: vec![
             message(Role::System, "sys", true),

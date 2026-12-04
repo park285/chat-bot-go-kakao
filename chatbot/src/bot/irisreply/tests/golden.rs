@@ -101,7 +101,7 @@ fn check(record: &Value) -> bool {
 }
 
 #[test]
-fn go_reference_vectors_match() {
+fn reference_vectors_match() {
     let records: Vec<Value> = GOLDEN
         .lines()
         .map(|line| serde_json::from_str(line).expect("golden line"))

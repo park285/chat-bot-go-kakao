@@ -18,7 +18,7 @@ mod translate;
 mod tests;
 
 pub use literals::{
-    best_literal_group, literal_branches, literal_groups, max_match_runes, normalize_literal_groups,
+    best_literal_group, literal_branches, literal_groups, max_match_chars, normalize_literal_groups,
 };
 pub use node::Node;
 
@@ -48,7 +48,7 @@ impl fmt::Display for PatternError {
 impl std::error::Error for PatternError {}
 
 #[derive(Debug)]
-pub struct GoRegex {
+pub struct Pattern {
     source: String,
     regex: Regex,
     hir: Hir,
@@ -60,7 +60,7 @@ pub struct FoundMatch {
     pub group: Option<Range<usize>>,
 }
 
-impl GoRegex {
+impl Pattern {
     pub fn new(pattern: &str) -> Result<Self, PatternError> {
         let parsed = translate::parse(pattern)?;
         let hir = regex_syntax::ParserBuilder::new()
@@ -108,7 +108,7 @@ impl GoRegex {
 
     pub fn find_all(&self, text: &str, limit: usize) -> Vec<Range<usize>> {
         let mut found = Vec::new();
-        go_all_matches(
+        leftmost_matches(
             text,
             limit,
             |position| {
@@ -125,7 +125,7 @@ impl GoRegex {
     pub fn find_all_groups(&self, text: &str) -> Vec<FoundMatch> {
         let mut captures: Captures = self.regex.create_captures();
         let mut found = Vec::new();
-        go_all_matches(
+        leftmost_matches(
             text,
             usize::MAX,
             |position| {
@@ -149,7 +149,7 @@ fn found_at(matched: &Match, group: Option<Range<usize>>) -> FoundMatch {
     }
 }
 
-fn go_all_matches(
+fn leftmost_matches(
     text: &str,
     limit: usize,
     mut search: impl FnMut(usize) -> Option<FoundMatch>,

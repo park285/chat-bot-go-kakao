@@ -221,7 +221,7 @@ fn mark_breakpoint(items: &mut [Value]) {
 }
 
 pub fn supports_explicit_prompt_cache(model: &str) -> bool {
-    let lowered = crate::platform::gotext::lower(model.trim());
+    let lowered = crate::platform::plaintext::lower(model.trim());
     let Some(rest) = lowered.strip_prefix("gpt-") else {
         return false;
     };

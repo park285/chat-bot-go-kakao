@@ -20,7 +20,7 @@ fn spreadsheet_formulas_are_escaped() {
 }
 
 #[test]
-fn quoting_and_line_endings_follow_go_encoding_csv() {
+fn quoting_and_line_endings_follow_the_csv_writer_rules() {
     assert_eq!(
         normalized(
             "\"a \"\"q\"\"\",b\r\n\" lead\",\\.\r\n\"multi\r\nline\",\"cr\rx\"\r\n\r\n,,\n\"\",x\r"
@@ -30,7 +30,7 @@ fn quoting_and_line_endings_follow_go_encoding_csv() {
 }
 
 #[test]
-fn parse_errors_report_go_positions() {
+fn parse_errors_report_line_and_column() {
     let prefix = "prepare artifact content: normalize CSV artifact: parse CSV: ";
     let quoted = "extraneous or missing \" in quoted-field";
     assert_eq!(

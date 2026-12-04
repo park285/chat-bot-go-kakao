@@ -1,13 +1,13 @@
-use super::{gonorm, unicode17};
+use super::{normal_form, unicode17};
 
 pub(super) fn unicode17_nfd(value: &str) -> String {
     if value
         .chars()
         .any(|current| !current.is_ascii() && unicode17::in_nfd_delta(current))
     {
-        gonorm::nfd_unbounded(value)
+        normal_form::nfd_unbounded(value)
     } else {
-        gonorm::nfd(value)
+        normal_form::nfd(value)
     }
 }
 

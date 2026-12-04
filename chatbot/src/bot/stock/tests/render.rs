@@ -30,7 +30,7 @@ const NEGATIVE: Rgba = Rgba {
     alpha: 0xff,
 };
 const CARD_LABELS: &str = "1주 1달 3달 1년 토스증권 · 기준 최저 최고 시가총액 일봉 시가 고가 저가 조회기간 52주 – 거래일 최근 3개월 시작가 대비 전일 데이터 부족 원 조 억 $ % ( ) + - . , : / …";
-const GO_REQUIRED: &str = "삼성전자 아이렌 요약 지표 장 종료 가격 거래량 원 달러 주 최고 최저 년 일봉 시가총액 데이터 부족 … ₩$%+-.,:()0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const REQUIRED_GLYPHS: &str = "삼성전자 아이렌 요약 지표 장 종료 가격 거래량 원 달러 주 최고 최저 년 일봉 시가총액 데이터 부족 … ₩$%+-.,:()0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 type Mutation = (fn(&mut SnapshotParts), InvalidSnapshot);
 type ColorCase = (&'static [f64], bool, bool);
@@ -380,7 +380,7 @@ fn oversized_range_and_return_values_shrink_instead_of_overlapping() {
 #[test]
 fn embedded_fonts_cover_card_labels_and_alias_names() {
     let rulepack: serde_json::Value = serde_json::from_slice(RULEPACK).expect("rulepack is JSON");
-    let mut text = format!("{GO_REQUIRED}{CARD_LABELS}");
+    let mut text = format!("{REQUIRED_GLYPHS}{CARD_LABELS}");
     for state in MarketState::ALL {
         text.push_str(state.label());
     }

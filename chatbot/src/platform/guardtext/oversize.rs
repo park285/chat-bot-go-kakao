@@ -4,9 +4,9 @@ use super::decode::{
 };
 use super::work::Contribute;
 
-pub(super) const OVERSIZED_TRANSFORM_CONTEXT_RUNES: usize = 256;
+pub(super) const OVERSIZED_TRANSFORM_CONTEXT_CHARS: usize = 256;
 
-pub(super) fn move_rune_start(input: &str, end: usize, count: usize) -> usize {
+pub(super) fn move_char_start(input: &str, end: usize, count: usize) -> usize {
     input[..end]
         .char_indices()
         .rev()
@@ -15,7 +15,7 @@ pub(super) fn move_rune_start(input: &str, end: usize, count: usize) -> usize {
         .map_or(end, |(index, _)| index)
 }
 
-pub(super) fn move_rune_end(input: &str, start: usize, count: usize) -> usize {
+pub(super) fn move_char_end(input: &str, start: usize, count: usize) -> usize {
     input[start..]
         .char_indices()
         .nth(count)
@@ -26,8 +26,8 @@ fn standard_transform_windows(input: &str, spans: &[Span]) -> Vec<Span> {
     let mut windows: Vec<Span> = Vec::with_capacity(spans.len());
     for span in spans {
         let window = Span::new(
-            move_rune_start(input, span.start, OVERSIZED_TRANSFORM_CONTEXT_RUNES),
-            move_rune_end(input, span.end, OVERSIZED_TRANSFORM_CONTEXT_RUNES),
+            move_char_start(input, span.start, OVERSIZED_TRANSFORM_CONTEXT_CHARS),
+            move_char_end(input, span.end, OVERSIZED_TRANSFORM_CONTEXT_CHARS),
         );
         match windows.last_mut() {
             Some(last) if window.start <= last.end => last.end = last.end.max(window.end),

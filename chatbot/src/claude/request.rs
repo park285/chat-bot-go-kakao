@@ -8,8 +8,8 @@ use crate::ai::{
     CompletionRequest, ConversationError, Failure, InlineImageError, Message,
     REASONING_EFFORT_LOWEST, Role, single_system_conversation,
 };
-use crate::platform::gojson::{self, Object};
-use crate::platform::gotext;
+use crate::platform::jsonwrite::{self, Object};
+use crate::platform::plaintext;
 
 const MAX_OUTPUT_TOKENS: u32 = 64_000;
 const MAX_CACHE_BREAKPOINTS: usize = 4;
@@ -28,7 +28,7 @@ pub enum Effort {
 
 impl Effort {
     pub fn parse(value: &str) -> Result<Self, EffortError> {
-        match gotext::lower(value.trim()).as_str() {
+        match plaintext::lower(value.trim()).as_str() {
             "" => Ok(Self::Unset),
             "low" => Ok(Self::Low),
             "medium" => Ok(Self::Medium),
@@ -228,7 +228,7 @@ fn append_images(blocks: &mut Vec<String>, request: &CompletionRequest) -> Resul
         let mut block = Object::open(&mut out);
         let mut source = Object::open(block.key("source"));
         source.string("data", &Base64::encode_string(&image.data));
-        source.string("media_type", &gotext::lower(mime_type));
+        source.string("media_type", &plaintext::lower(mime_type));
         source.string("type", "base64");
         source.close();
         block.string("type", "image");
@@ -241,7 +241,7 @@ fn append_images(blocks: &mut Vec<String>, request: &CompletionRequest) -> Resul
 pub fn message(blocks: &[String], role: &str) -> String {
     let mut out = String::new();
     let mut message = Object::open(&mut out);
-    gojson::list(message.key("content"), blocks, |out, block| {
+    jsonwrite::list(message.key("content"), blocks, |out, block| {
         out.push_str(block);
     });
     message.string("role", role);
@@ -260,7 +260,7 @@ fn output_config(effort: Effort, schema: Option<&Map<String, Value>>) -> Option<
     }
     if let Some(schema) = schema {
         let mut format = Object::open(config.key("format"));
-        gojson::write_object(format.key("schema"), schema);
+        jsonwrite::write_object(format.key("schema"), schema);
         format.string("type", "json_schema");
         format.close();
     }
@@ -303,7 +303,7 @@ pub fn count_body(params: &Params) -> String {
 }
 
 fn shared_fields(body: &mut Object<'_>, params: &Params) {
-    gojson::list(body.key("messages"), &params.messages, |out, message| {
+    jsonwrite::list(body.key("messages"), &params.messages, |out, message| {
         out.push_str(message);
     });
     body.string("model", &params.model);
@@ -311,7 +311,7 @@ fn shared_fields(body: &mut Object<'_>, params: &Params) {
         body.raw("output_config", config);
     }
     if let Some(system) = &params.system {
-        gojson::list(body.key("system"), [system], |out, block| {
+        jsonwrite::list(body.key("system"), [system], |out, block| {
             out.push_str(block);
         });
     }

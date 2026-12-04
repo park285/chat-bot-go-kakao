@@ -7,7 +7,7 @@ use super::policy::{KindSet, SegmentKind};
 use super::rulepack::{LiteralSet, RequiredLiteralFilter};
 
 pub const GUARD_BOUNDARY_MARKER: &str = "\u{E100}";
-pub const BOUNDARY_WINDOW_RUNES: usize = 256;
+pub const BOUNDARY_WINDOW_CHARS: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiteralSlot {
@@ -67,9 +67,9 @@ impl Piece {
 #[derive(Clone, Debug)]
 pub struct TailChunk {
     pub kind: SegmentKind,
-    pub raw_runes: usize,
-    pub norm_runes: usize,
-    pub joined_runes: usize,
+    pub raw_chars: usize,
+    pub norm_chars: usize,
+    pub joined_chars: usize,
     pub piece: Option<Rc<Piece>>,
 }
 
@@ -112,7 +112,7 @@ impl TextSegment {
     }
 }
 
-pub fn first_runes(text: &str, limit: usize) -> &str {
+pub fn first_chars(text: &str, limit: usize) -> &str {
     if limit == 0 {
         return "";
     }
@@ -124,7 +124,7 @@ pub fn first_runes(text: &str, limit: usize) -> &str {
         .map_or(text, |(index, _)| &text[..index])
 }
 
-pub fn last_runes(text: &str, limit: usize) -> &str {
+pub fn last_chars(text: &str, limit: usize) -> &str {
     if limit == 0 {
         return "";
     }

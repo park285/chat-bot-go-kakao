@@ -10,7 +10,7 @@ use crate::bot::media::json::{array_elements, decode_string, field, member, stru
 use crate::bot::media::{ImageSource, InvalidImageSource, validate_image_source_set};
 use crate::bot::types::{MessageContext, in_kst};
 
-const GO_ZERO_TIME_UNIX: i64 = -62_135_596_800;
+const YEAR_ONE_UNIX: i64 = -62_135_596_800;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Record {
@@ -43,8 +43,8 @@ fn decode_time(raw: &str) -> Option<OffsetDateTime> {
     stamp::parse(&decode_string(raw)?)
 }
 
-const fn is_go_zero(time: OffsetDateTime) -> bool {
-    time.unix_timestamp() == GO_ZERO_TIME_UNIX && time.nanosecond() == 0
+const fn is_year_one(time: OffsetDateTime) -> bool {
+    time.unix_timestamp() == YEAR_ONE_UNIX && time.nanosecond() == 0
 }
 
 impl Record {
@@ -99,7 +99,9 @@ impl Record {
         let canonical = store_key(&self.meta.to_context()).ok();
         let stored_at = self
             .stored_at
-            .filter(|stored_at| !is_go_zero(*stored_at) && *stored_at - now <= MAX_IMAGE_CLOCK_SKEW)
+            .filter(|stored_at| {
+                !is_year_one(*stored_at) && *stored_at - now <= MAX_IMAGE_CLOCK_SKEW
+            })
             .filter(|_| canonical.as_deref() == Some(key))
             .ok_or(InvalidImageSource)?;
         validate_image_source_set(&self.sources)?;

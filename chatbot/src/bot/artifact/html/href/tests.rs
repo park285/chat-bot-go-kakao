@@ -1,7 +1,7 @@
 use super::safe_url;
 
 #[test]
-fn https_links_keep_go_serialization() {
+fn https_links_keep_their_typed_serialization() {
     for (raw, want) in [
         ("https://x.example", "https://x.example"),
         ("https://x.example/a b", "https://x.example/a%20b"),

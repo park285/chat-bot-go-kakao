@@ -1,4 +1,4 @@
-use super::class::RuneSet;
+use super::class::CharSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Op {
@@ -74,8 +74,8 @@ impl Flags {
 pub struct Node {
     pub op: Op,
     pub flags: Flags,
-    pub runes: Vec<char>,
-    pub class: RuneSet,
+    pub chars: Vec<char>,
+    pub class: CharSet,
     pub min: u32,
     pub max: Option<u32>,
     pub cap: u32,
@@ -87,8 +87,8 @@ impl Node {
         Self {
             op,
             flags,
-            runes: Vec::new(),
-            class: RuneSet::empty(),
+            chars: Vec::new(),
+            class: CharSet::empty(),
             min: 0,
             max: None,
             cap: 0,
@@ -96,14 +96,14 @@ impl Node {
         }
     }
 
-    pub fn literal(runes: Vec<char>, flags: Flags) -> Self {
+    pub fn literal(chars: Vec<char>, flags: Flags) -> Self {
         Self {
-            runes,
+            chars,
             ..Self::new(Op::Literal, flags)
         }
     }
 
-    pub fn class(class: RuneSet, flags: Flags) -> Self {
+    pub fn class(class: CharSet, flags: Flags) -> Self {
         Self {
             class,
             ..Self::new(Op::CharClass, flags)
@@ -123,7 +123,7 @@ impl Node {
 
     pub fn is_char_class(&self) -> bool {
         matches!(self.op, Op::CharClass | Op::AnyCharNotNl | Op::AnyChar)
-            || (self.op == Op::Literal && self.runes.len() == 1)
+            || (self.op == Op::Literal && self.chars.len() == 1)
     }
 
     pub fn first_sub(&self) -> Option<&Self> {
@@ -138,7 +138,7 @@ impl Node {
             Op::EndText => {
                 self.flags.contains(Flags::WAS_DOLLAR) == other.flags.contains(Flags::WAS_DOLLAR)
             }
-            Op::Literal => self.runes == other.runes,
+            Op::Literal => self.chars == other.chars,
             Op::CharClass => self.class == other.class,
             Op::Alternate | Op::Concat => self.subs_equal(other),
             Op::Star | Op::Plus | Op::Quest => self.greedy_equal(other) && self.subs_equal(other),

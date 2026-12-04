@@ -2,16 +2,16 @@ use regex_syntax::hir::{Class, ClassUnicode, ClassUnicodeRange, HirKind};
 
 use super::PatternError;
 
-pub const MAX_RUNE: u32 = 0x10_FFFF;
+pub const MAX_CHAR: u32 = 0x10_FFFF;
 pub const MIN_FOLD: u32 = 0x41;
 pub const MAX_FOLD: u32 = 0x1_E943;
 const SURROGATE_FIRST: u32 = 0xD800;
 const SURROGATE_LAST: u32 = 0xDFFF;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RuneSet(Vec<(u32, u32)>);
+pub struct CharSet(Vec<(u32, u32)>);
 
-impl RuneSet {
+impl CharSet {
     pub const fn empty() -> Self {
         Self(Vec::new())
     }
@@ -92,11 +92,13 @@ impl RuneSet {
         format!("(?-i:[{ranges}])")
     }
 
-    pub fn contains(&self, rune: u32) -> bool {
-        self.0.iter().any(|&(lo, hi)| lo <= rune && rune <= hi)
+    pub fn contains(&self, code_point: u32) -> bool {
+        self.0
+            .iter()
+            .any(|&(lo, hi)| lo <= code_point && code_point <= hi)
     }
 
-    pub fn single_rune(&self) -> Option<u32> {
+    pub fn single_char(&self) -> Option<u32> {
         match self.0.as_slice() {
             [(lo, hi)] if lo == hi => Some(*lo),
             _ => None,
@@ -114,11 +116,11 @@ impl RuneSet {
     }
 
     pub fn is_full(&self) -> bool {
-        self.0 == [(0, MAX_RUNE)]
+        self.0 == [(0, MAX_CHAR)]
     }
 
     pub fn is_all_but_newline(&self) -> bool {
-        self.0 == [(0, 9), (11, MAX_RUNE)]
+        self.0 == [(0, 9), (11, MAX_CHAR)]
     }
 
     fn to_class(&self) -> ClassUnicode {
@@ -133,7 +135,7 @@ impl RuneSet {
             let hi = if surrogate.contains(&hi) {
                 SURROGATE_FIRST - 1
             } else {
-                hi.min(MAX_RUNE)
+                hi.min(MAX_CHAR)
             };
             match spans.last_mut() {
                 _ if lo > hi => {}
@@ -152,27 +154,27 @@ impl RuneSet {
     }
 }
 
-pub fn class_set(text: &str) -> Result<RuneSet, PatternError> {
+pub fn class_set(text: &str) -> Result<CharSet, PatternError> {
     let hir = regex_syntax::ParserBuilder::new()
         .build()
         .parse(text)
         .map_err(|error| PatternError::Unsupported(format!("class {text}: {error}")))?;
     match hir.kind() {
-        HirKind::Class(Class::Unicode(class)) => Ok(RuneSet::from_class(class)),
-        HirKind::Class(Class::Bytes(class)) if class.ranges().is_empty() => Ok(RuneSet::empty()),
+        HirKind::Class(Class::Unicode(class)) => Ok(CharSet::from_class(class)),
+        HirKind::Class(Class::Bytes(class)) if class.ranges().is_empty() => Ok(CharSet::empty()),
         HirKind::Literal(literal) => literal_set(&literal.0),
         _ => Err(PatternError::Unsupported(format!("class {text}"))),
     }
 }
 
-fn literal_set(bytes: &[u8]) -> Result<RuneSet, PatternError> {
+fn literal_set(bytes: &[u8]) -> Result<CharSet, PatternError> {
     let text = std::str::from_utf8(bytes)
         .map_err(|_| PatternError::Unsupported("a non-UTF-8 class".to_owned()))?;
-    let runes = text
+    let chars = text
         .chars()
-        .map(|rune| (u32::from(rune), u32::from(rune)))
+        .map(|code_point| (u32::from(code_point), u32::from(code_point)))
         .collect();
-    Ok(RuneSet::from_ranges(runes))
+    Ok(CharSet::from_ranges(chars))
 }
 
 fn orbit(value: char) -> Vec<char> {
@@ -188,9 +190,9 @@ pub fn min_fold(value: char) -> char {
     orbit(value).into_iter().min().unwrap_or(value)
 }
 
-fn simple_fold(rune: u32) -> u32 {
-    let Some(value) = char::from_u32(rune) else {
-        return rune;
+fn simple_fold(code_point: u32) -> u32 {
+    let Some(value) = char::from_u32(code_point) else {
+        return code_point;
     };
     let members = orbit(value);
     members
@@ -198,5 +200,5 @@ fn simple_fold(rune: u32) -> u32 {
         .copied()
         .find(|&member| member > value)
         .or_else(|| members.first().copied())
-        .map_or(rune, u32::from)
+        .map_or(code_point, u32::from)
 }

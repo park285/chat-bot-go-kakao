@@ -36,14 +36,14 @@ use crate::tests::support::logs::Logs;
 const ROOM: &str = "100";
 const TARGET: &str = "20";
 const RETURN_LOG: &str = "2000";
-const GO_ZERO_TIME_MS: i64 = -62_135_596_800_000;
+const YEAR_ONE_MS: i64 = -62_135_596_800_000;
 
 fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn go_zero_time() -> SystemTime {
-    from_unix_ms(GO_ZERO_TIME_MS)
+fn year_one() -> SystemTime {
+    from_unix_ms(YEAR_ONE_MS)
 }
 
 #[derive(Default)]

@@ -4,7 +4,7 @@ use iris_client::EVENT_TYPE_MEMBER_NICKNAME_UPDATED;
 
 use super::super::validation::{ReturnTarget, return_candidate};
 use super::super::{Rejection, validate_envelope, validate_items, validate_ready};
-use super::{RETURN_LOG, ROOM, TARGET, go_zero_time, returning, sample_claim, sample_item};
+use super::{RETURN_LOG, ROOM, TARGET, returning, sample_claim, sample_item, year_one};
 use crate::bot::mentioninbox::{
     Claim, Item, ItemState, MAX_CLAIM_ITEMS, MAX_MARKDOWN_CHARS, markdown_sha256,
 };
@@ -74,7 +74,7 @@ fn envelope_rejects_route_defects() {
 fn envelope_rejects_metadata_and_identity_defects() {
     let cases: [(ClaimEdit, Rejection); 5] = [
         (
-            |claim| claim.returned_at = go_zero_time(),
+            |claim| claim.returned_at = year_one(),
             Rejection::MetadataInvalid,
         ),
         (
@@ -183,7 +183,7 @@ fn item_rejections_cover_identity_relation_state_and_timeline() {
         (|item| item.state = ItemState::Pending, Rejection::ItemState),
         (|item| item.id = 0, Rejection::ItemTimeline),
         (
-            |item| item.mentioned_at = go_zero_time(),
+            |item| item.mentioned_at = year_one(),
             Rejection::ItemTimeline,
         ),
         (
@@ -212,7 +212,7 @@ fn item_count_bounds() {
 }
 
 #[test]
-fn rejection_messages_match_go() {
+fn rejection_messages_are_stable() {
     let cases = [
         (
             Rejection::RoomMismatch,

@@ -1,7 +1,7 @@
 use super::super::base64::is_encoded_value_byte;
 use super::super::context::Entry;
 use super::super::decode::{DecodeResult, DecodeStatus, has_explicit_decode_syntax};
-use super::super::gonorm;
+use super::super::normal_form;
 use super::super::normalize::normalize_encoding_syntax;
 use super::super::work::{EVERY_READING, FlatVisitor, Matchers, Work};
 use super::api::has_potential_rule_decode_surface;
@@ -30,11 +30,11 @@ fn flat_base64_readings(piece: &str, work: &mut Work) -> DecodeResult {
 fn flat_reading_stable(reading: &str) -> bool {
     !has_explicit_decode_syntax(reading)
         && normalize_encoding_syntax(reading) == reading
-        && gonorm::nfkc_boundary_before(reading)
+        && normal_form::nfkc_boundary_before(reading)
 }
 
 fn flat_reading_boundary(input: &str, end: usize) -> bool {
-    end == input.len() || gonorm::nfkc_boundary_before(&input[end..])
+    end == input.len() || normal_form::nfkc_boundary_before(&input[end..])
 }
 
 fn encoded_piece_end(bytes: &[u8], start: usize) -> usize {

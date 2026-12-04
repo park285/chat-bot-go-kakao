@@ -12,7 +12,7 @@ use crate::platform::observability::{Metrics, WebhookObserver, format_float};
 use crate::storage::webhook_inbox::DeadReason;
 
 #[test]
-fn floats_follow_go_shortest_g_formatting() {
+fn floats_use_the_shortest_general_formatting() {
     let cases = [
         (0.0, "0"),
         (-0.0, "-0"),
@@ -122,7 +122,7 @@ fn exposition(inbox: Option<Diagnostics>) -> (Arc<Metrics>, Exposition) {
 }
 
 #[test]
-fn inbox_diagnostics_render_in_go_order() {
+fn inbox_diagnostics_render_in_a_fixed_order() {
     let (_, exposition) = exposition(Some(diagnostics()));
     let text = String::from_utf8(exposition.render(SystemTime::now())).expect("utf8");
     let start = text
@@ -169,7 +169,7 @@ chat_bot_webhook_handler_duration_seconds_count 6
 ";
 
 #[test]
-fn webhook_histograms_accumulate_like_go() {
+fn webhook_histograms_accumulate_cumulative_buckets() {
     let (metrics, exposition) = exposition(None);
     let observer = WebhookObserver(metrics);
     observer.observe_request();

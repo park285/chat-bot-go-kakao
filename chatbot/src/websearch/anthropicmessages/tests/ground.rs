@@ -81,7 +81,7 @@ async fn ground_parses_search_response() {
 }
 
 #[tokio::test]
-async fn ground_sends_the_go_request() {
+async fn ground_sends_the_expected_request() {
     let (_, request) = ground_success(2).await;
     assert_eq!(
         (request.method.as_str(), request.target.as_str()),
@@ -261,7 +261,7 @@ async fn ground_stops_at_the_callers_deadline() {
 }
 
 #[test]
-fn endpoint_resolution_matches_go() {
+fn endpoint_resolution_accepts_valid_bases() {
     for (base_url, want) in [
         (
             "https://api.deepseek.com/anthropic",
@@ -294,7 +294,7 @@ fn endpoint_resolution_matches_go() {
 }
 
 #[test]
-fn endpoint_resolution_rejects_what_go_rejects() {
+fn endpoint_resolution_rejects_invalid_bases() {
     for (base_url, want) in [
         (
             "https://api.example.com/anthropic?x=1",
@@ -399,7 +399,7 @@ async fn ground_rejects_non_stream_response() {
 }
 
 #[test]
-fn event_stream_media_type_follows_go_mime_parsing() {
+fn event_stream_media_type_follows_mime_parsing() {
     for value in [
         "text/event-stream",
         "TEXT/Event-Stream",

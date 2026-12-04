@@ -1,6 +1,3 @@
-#[cfg(test)]
-mod tests;
-
 pub fn lower(text: &str) -> String {
     text.chars()
         .map(|letter| match letter {

@@ -73,7 +73,7 @@ fn keys_use_the_v2_namespace_and_query_escaping() {
 }
 
 #[test]
-fn records_encode_in_go_field_order_with_kst_timestamps() {
+fn records_encode_in_stored_field_order_with_kst_timestamps() {
     let meta = MessageContext {
         room_id: "room-1".to_owned(),
         chat_log_id: "log-1".to_owned(),
@@ -140,7 +140,7 @@ fn stored_record_decoding_follows_strict_json_rules() {
 }
 
 #[test]
-fn stored_timestamps_follow_go_strict_rfc3339_rules() {
+fn stored_timestamps_follow_strict_rfc3339_rules() {
     let stamp = |text: &str| {
         Record::decode(&format!(r#"{{"storedAt":"{text}"}}"#))
             .and_then(|record| record.stored_at)

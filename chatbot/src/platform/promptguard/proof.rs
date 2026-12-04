@@ -2,8 +2,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::platform::gotext;
 use crate::platform::guardtext::{is_letter, is_mark, is_number, normalize_view};
+use crate::platform::plaintext;
 
 use super::automaton::{LiteralAutomaton, MAX_AUTOMATON_NODES};
 use super::rulepack::CompiledRule;
@@ -142,7 +142,7 @@ impl ProofWords {
 fn reading_words(text: &str) -> Rc<[String]> {
     let normalized = normalize_view(text);
     let mut words = vec![proof_word_text(&normalized)];
-    let lower = gotext::lower(text);
+    let lower = plaintext::lower(text);
     if lower != text {
         let lower_normalized = normalize_view(&lower);
         if lower_normalized != normalized {

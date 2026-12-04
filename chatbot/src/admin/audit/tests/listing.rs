@@ -138,7 +138,7 @@ async fn trimming_keeps_the_newest_appends_even_with_equal_timestamps() {
 }
 
 #[tokio::test]
-async fn entries_are_trimmed_and_stored_in_the_go_layout() {
+async fn entries_are_trimmed_and_stored_in_the_audit_layout() {
     let fixture = Fixture::open().await;
     let log = fixture.log(10, HOUR);
     let entry = Event {
@@ -166,7 +166,7 @@ async fn entries_are_trimmed_and_stored_in_the_go_layout() {
 }
 
 #[test]
-fn cursors_round_trip_and_follow_the_go_decoder() {
+fn cursors_round_trip_and_reject_malformed_input() {
     for offset in [0, 1, 50, 123_456_789] {
         assert_eq!(decode_cursor(&encode_cursor(offset)), Ok(offset));
     }

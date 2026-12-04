@@ -69,7 +69,7 @@ fn far() -> Instant {
 }
 
 #[tokio::test]
-async fn close_runs_stages_in_go_order_and_cancels_runtime_work() {
+async fn close_runs_stages_in_order_and_cancels_runtime_work() {
     let journal = Journal::default();
     let plan = plan(
         &journal,

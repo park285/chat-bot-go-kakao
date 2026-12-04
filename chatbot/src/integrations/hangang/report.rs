@@ -1,5 +1,5 @@
 use super::{Client, CommentPicker, ReportError};
-use crate::platform::gotext;
+use crate::platform::plaintext;
 
 const TIME_LABEL_BYTES: usize = "00:00".len();
 
@@ -66,7 +66,7 @@ impl Report {
         candidate
             .as_bytes()
             .get(..TIME_LABEL_BYTES)
-            .map(gotext::lossy_string)
+            .map(plaintext::lossy_string)
     }
 }
 

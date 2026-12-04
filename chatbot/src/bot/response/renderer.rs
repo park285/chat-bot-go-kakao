@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 use super::citations::{compact_citation_links, compact_sources};
 use super::text;
 use super::{AssistantResponse, Error, LabelCatalog, Labels, SearchStatus, Source};
-use crate::platform::gotext;
+use crate::platform::plaintext;
 use crate::platform::yamldoc::first_document;
 use crate::youtube;
 
@@ -268,7 +268,7 @@ fn sources_section(title: &str, sources: &[Source]) -> String {
 }
 
 pub(super) fn normalize_locale(locale: &str) -> String {
-    gotext::lower(locale.trim()).replace('_', "-")
+    plaintext::lower(locale.trim()).replace('_', "-")
 }
 
 pub(super) fn locale_candidates(locale: &str, fallback: &str) -> Vec<String> {

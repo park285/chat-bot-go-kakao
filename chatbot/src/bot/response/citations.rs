@@ -8,7 +8,7 @@ use regex::{Captures, Regex};
 use url::Url;
 
 use super::Source;
-use crate::platform::gotext;
+use crate::platform::plaintext;
 use crate::platform::weburl::{self, Authority};
 
 const MAX_SOURCE_LABEL_CHARS: usize = 40;
@@ -43,7 +43,7 @@ pub(super) fn compact_sources(sources: &[Source]) -> CompactSources {
         if label.is_empty() || url.is_empty() {
             continue;
         }
-        let index = *seen.entry(gotext::lower(&label)).or_insert_with(|| {
+        let index = *seen.entry(plaintext::lower(&label)).or_insert_with(|| {
             labels.push(label);
             labels.len()
         });
@@ -145,7 +145,7 @@ fn source_hostname(raw: &str) -> String {
     let Some(shown) = displayed_host(typed) else {
         return String::new();
     };
-    let host = gotext::lower(&shown);
+    let host = plaintext::lower(&shown);
     let host = host.trim();
     let host = host.strip_suffix('.').unwrap_or(host);
     host.strip_prefix("www.").unwrap_or(host).to_owned()

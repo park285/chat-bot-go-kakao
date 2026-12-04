@@ -28,16 +28,8 @@ struct Case {
     repeat: Option<usize>,
     #[serde(flatten)]
     outcome: Outcome,
-    origin: Origin,
     reason: Option<String>,
-    go: Option<Outcome>,
-}
-
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-enum Origin {
-    Go,
-    Rust,
+    previous: Option<Outcome>,
 }
 
 #[derive(Deserialize, Debug, Default, PartialEq, Eq)]
@@ -73,12 +65,9 @@ impl From<&Evaluation> for Outcome {
 
 impl Case {
     fn has_provenance(&self) -> bool {
-        match self.origin {
-            Origin::Go => self.go.is_none(),
-            Origin::Rust => {
-                self.reason.is_some() && self.go.as_ref().is_some_and(|go| *go != self.outcome)
-            }
-        }
+        self.previous
+            .as_ref()
+            .is_none_or(|previous| self.reason.is_some() && *previous != self.outcome)
     }
 
     fn observe(&self, sets: &Sets) -> Outcome {
@@ -125,7 +114,7 @@ fn load() -> (Sets, Vec<Case>) {
 #[test]
 fn recorded_outcomes_hold() {
     let (sets, cases) = load();
-    assert!(cases.iter().any(|case| case.origin == Origin::Rust));
+    assert!(cases.iter().any(|case| case.previous.is_some()));
     let workers = thread::available_parallelism().map_or(1, NonZeroUsize::get);
     let failures = Mutex::new(Vec::new());
     thread::scope(|scope| {

@@ -89,7 +89,7 @@ async fn cached_status_probes_once_and_reuses_the_snapshot() {
 }
 
 #[tokio::test]
-async fn problems_follow_go_check_order() {
+async fn problems_are_reported_in_check_order() {
     let fixture = fixture(false);
     fixture.iris.failing.store(true, Ordering::SeqCst);
     fixture.state.failing.store(true, Ordering::SeqCst);

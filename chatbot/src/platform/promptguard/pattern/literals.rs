@@ -1,5 +1,5 @@
-use crate::platform::gotext;
 use crate::platform::guardtext::normalize_views;
+use crate::platform::plaintext;
 
 use super::node::{Node, Op};
 
@@ -7,7 +7,7 @@ pub type LiteralGroups = Vec<Vec<String>>;
 
 fn raw_literal_groups(node: &Node) -> LiteralGroups {
     match node.op {
-        Op::Literal if !node.runes.is_empty() => vec![vec![node.runes.iter().collect()]],
+        Op::Literal if !node.chars.is_empty() => vec![vec![node.chars.iter().collect()]],
         Op::Capture | Op::Plus => single_sub_groups(node),
         Op::Repeat if node.min > 0 => single_sub_groups(node),
         Op::Concat => node.subs.iter().flat_map(raw_literal_groups).collect(),
@@ -39,7 +39,7 @@ pub fn best_literal_group(groups: &[Vec<String>]) -> Vec<String> {
     let mut best: &[String] = &[];
     let mut best_length = 0;
     for group in groups {
-        let minimum = minimum_literal_runes(group);
+        let minimum = minimum_literal_chars(group);
         if minimum > best_length {
             best = group;
             best_length = minimum;
@@ -48,7 +48,7 @@ pub fn best_literal_group(groups: &[Vec<String>]) -> Vec<String> {
     best.to_vec()
 }
 
-pub fn minimum_literal_runes(values: &[String]) -> usize {
+pub fn minimum_literal_chars(values: &[String]) -> usize {
     values
         .iter()
         .map(|value| value.chars().count())
@@ -60,7 +60,8 @@ pub fn literal_groups(node: &Node) -> LiteralGroups {
     raw_literal_groups(node)
         .into_iter()
         .map(|group| {
-            let mut group: Vec<String> = group.iter().map(|value| gotext::lower(value)).collect();
+            let mut group: Vec<String> =
+                group.iter().map(|value| plaintext::lower(value)).collect();
             group.sort_unstable();
             group.dedup();
             group
@@ -74,7 +75,7 @@ pub fn normalize_literal_groups(groups: &[Vec<String>]) -> LiteralGroups {
         .filter_map(|group| {
             let mut values: Vec<String> = group
                 .iter()
-                .map(|literal| normalize_views(&gotext::lower(literal)).norm)
+                .map(|literal| normalize_views(&plaintext::lower(literal)).norm)
                 .filter(|value| !value.is_empty())
                 .collect();
             values.sort_unstable();
@@ -106,21 +107,21 @@ pub fn literal_branches(node: &Node) -> Vec<LiteralGroups> {
     branches
 }
 
-pub fn max_match_runes(node: &Node) -> Option<usize> {
+pub fn max_match_chars(node: &Node) -> Option<usize> {
     match node.op {
-        Op::Literal => Some(node.runes.len()),
+        Op::Literal => Some(node.chars.len()),
         Op::CharClass | Op::AnyChar | Op::AnyCharNotNl => Some(1),
-        Op::Capture | Op::Quest => node.first_sub().map_or(Some(0), max_match_runes),
-        Op::Star | Op::Plus => unbounded_repeat_runes(node),
-        Op::Repeat => bounded_repeat_runes(node),
+        Op::Capture | Op::Quest => node.first_sub().map_or(Some(0), max_match_chars),
+        Op::Star | Op::Plus => unbounded_repeat_chars(node),
+        Op::Repeat => bounded_repeat_chars(node),
         Op::Concat => node
             .subs
             .iter()
-            .try_fold(0, |total, sub| Some(total + max_match_runes(sub)?)),
+            .try_fold(0, |total, sub| Some(total + max_match_chars(sub)?)),
         Op::Alternate => node
             .subs
             .iter()
-            .try_fold(0, |widest, sub| Some(widest.max(max_match_runes(sub)?))),
+            .try_fold(0, |widest, sub| Some(widest.max(max_match_chars(sub)?))),
         Op::NoMatch
         | Op::EmptyMatch
         | Op::BeginLine
@@ -133,15 +134,15 @@ pub fn max_match_runes(node: &Node) -> Option<usize> {
     }
 }
 
-fn unbounded_repeat_runes(node: &Node) -> Option<usize> {
-    match node.first_sub().map(max_match_runes) {
+fn unbounded_repeat_chars(node: &Node) -> Option<usize> {
+    match node.first_sub().map(max_match_chars) {
         Some(Some(0)) => Some(0),
         _ => None,
     }
 }
 
-fn bounded_repeat_runes(node: &Node) -> Option<usize> {
-    let sub = node.first_sub().map_or(Some(0), max_match_runes);
+fn bounded_repeat_chars(node: &Node) -> Option<usize> {
+    let sub = node.first_sub().map_or(Some(0), max_match_chars);
     if sub == Some(0) {
         return Some(0);
     }

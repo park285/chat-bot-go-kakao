@@ -13,7 +13,7 @@ use crate::integrations::tossinvest::{
     self, Candle, CandleInterval, CandlePage, CandleRequest, Code, Currency, KrMarketCalendar,
     Market, Price, StockInfo, UsMarketCalendar,
 };
-use crate::platform::gotext::fold_eq_ascii;
+use crate::platform::plaintext::fold_eq_ascii;
 
 pub(super) const TARGET_CANDLES: usize = 253;
 pub(super) const MAX_CANDLE_PAGES: usize = 4;

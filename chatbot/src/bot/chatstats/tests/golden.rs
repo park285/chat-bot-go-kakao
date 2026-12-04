@@ -39,12 +39,12 @@ struct Row {
     k: String,
     i: Value,
     o: Value,
-    go: Option<Value>,
+    previous: Option<Value>,
     reason: Option<String>,
 }
 
 #[tokio::test]
-async fn golden_rows_hold_and_every_go_difference_has_a_reason() {
+async fn golden_rows_hold_and_every_recorded_difference_has_a_reason() {
     let mut counts = BTreeMap::new();
     for line in GOLDEN.lines() {
         let row: Row = serde_json::from_str(line).unwrap_or_else(|error| panic!("{line}: {error}"));
@@ -54,7 +54,11 @@ async fn golden_rows_hold_and_every_go_difference_has_a_reason() {
             pure(&row.k, &row.i)
         };
         assert_eq!(got, row.o, "{}: {}", row.k, row.i);
-        if row.go.as_ref().is_some_and(|go| *go != row.o) {
+        if row
+            .previous
+            .as_ref()
+            .is_some_and(|previous| *previous != row.o)
+        {
             let reason = row.reason.as_deref().unwrap_or_default();
             assert!(!reason.is_empty(), "{}: {}", row.k, row.i);
         }

@@ -1,12 +1,12 @@
-use crate::platform::gotext;
 use crate::platform::guardtext::normalize_views;
+use crate::platform::plaintext;
 
-use super::super::pattern::{self, GoRegex};
+use super::super::pattern::{self, Pattern};
 use super::super::policy::{KindSet, SegmentKind, View};
 use super::super::program::DecodeProgram;
 use super::load::RawRule;
 use super::{
-    Action, CompiledRule, LiteralGroups, MAX_RULE_OCCURRENCES, MAX_SENTENCE_BREAK_RUNES, MatchMode,
+    Action, CompiledRule, LiteralGroups, MAX_RULE_OCCURRENCES, MAX_SENTENCE_BREAK_CHARS, MatchMode,
     RuleType,
 };
 
@@ -47,7 +47,7 @@ fn compile_rule(raw: &RawRule) -> Result<CompiledRule, String> {
 
 fn base_rule(raw: &RawRule, selectors: &Selectors) -> Result<CompiledRule, String> {
     let family = raw.family.trim();
-    let rule_type = match gotext::lower(raw.rule_type.trim()).as_str() {
+    let rule_type = match plaintext::lower(raw.rule_type.trim()).as_str() {
         "regex" => RuleType::Regex,
         "phrases" => RuleType::Phrases,
         _ => {
@@ -87,7 +87,7 @@ fn base_rule(raw: &RawRule, selectors: &Selectors) -> Result<CompiledRule, Strin
         exclude: Vec::new(),
         exclude_literal_groups: Vec::new(),
         sentence_break: 0,
-        max_match_runes: None,
+        max_match_chars: None,
         mask_key: String::new(),
         required_literal_masks: Vec::new(),
     })
@@ -135,7 +135,7 @@ fn compile_matcher(rule: &mut CompiledRule, raw: &RawRule) -> Result<(), String>
                     raw.id
                 ));
             }
-            let regex = GoRegex::new(&format!("(?i){}", raw.pattern)).map_err(|error| {
+            let regex = Pattern::new(&format!("(?i){}", raw.pattern)).map_err(|error| {
                 format!("assign regex matcher: compile regex {}: {error}", raw.id)
             })?;
             rule.required_literal_groups = pattern::literal_groups(regex.root());
@@ -164,7 +164,7 @@ fn phrase_literals(raw: &RawRule, view: View) -> Vec<String> {
         .map(|phrase| {
             let views = normalize_views(phrase);
             match view {
-                View::Raw => gotext::lower(&views.raw),
+                View::Raw => plaintext::lower(&views.raw),
                 View::Joined | View::AggregateJoined => views.joined,
                 View::Norm | View::AggregateNorm => views.norm,
             }
@@ -180,7 +180,7 @@ fn compile_masking(rule: &mut CompiledRule, raw: &RawRule) -> Result<(), String>
                 raw.id
             ));
         }
-        let exclusion = GoRegex::new(value).map_err(|error| {
+        let exclusion = Pattern::new(value).map_err(|error| {
             format!("compile exclusions: compile exclusion {}: {error}", raw.id)
         })?;
         if exclusion.is_match("") {
@@ -198,7 +198,7 @@ fn compile_masking(rule: &mut CompiledRule, raw: &RawRule) -> Result<(), String>
         0 => 1,
         value => usize::try_from(value).unwrap_or(0),
     };
-    rule.match_mode = match gotext::lower(raw.match_mode.trim()).as_str() {
+    rule.match_mode = match plaintext::lower(raw.match_mode.trim()).as_str() {
         "" => MatchMode::Unset,
         "token" => MatchMode::Token,
         "substring" => MatchMode::Substring,
@@ -208,10 +208,10 @@ fn compile_masking(rule: &mut CompiledRule, raw: &RawRule) -> Result<(), String>
         return Ok(());
     }
     rule.mask_key = format!("{} {:?}", raw.sentence_break, raw.exclude);
-    rule.max_match_runes = rule
+    rule.max_match_chars = rule
         .pattern
         .as_ref()
-        .and_then(|regex| pattern::max_match_runes(regex.root()));
+        .and_then(|regex| pattern::max_match_chars(regex.root()));
     Ok(())
 }
 
@@ -220,7 +220,7 @@ fn raw_case_prefilters(groups: &LiteralGroups) -> (LiteralGroups, LiteralGroups)
     let mut varies = false;
     for group in groups {
         let group_varies = group.iter().any(|literal| {
-            normalize_views(literal).norm != normalize_views(&go_upper(literal)).norm
+            normalize_views(literal).norm != normalize_views(&simple_upper(literal)).norm
         });
         varies |= group_varies;
         if !group_varies {
@@ -233,7 +233,7 @@ fn raw_case_prefilters(groups: &LiteralGroups) -> (LiteralGroups, LiteralGroups)
     (groups.clone(), normalize_prefilter_literal_groups(&stable))
 }
 
-fn go_upper(text: &str) -> String {
+fn simple_upper(text: &str) -> String {
     text.chars()
         .map(|letter| {
             let mut upper = letter.to_uppercase();
@@ -285,15 +285,15 @@ fn validate(rule: &CompiledRule, raw: &RawRule) -> Result<(), String> {
 
 fn validate_masking(rule: &CompiledRule, raw: &RawRule) -> Result<(), String> {
     let id = &rule.id;
-    let out_of_range = raw.sentence_break < 0 || rule.sentence_break > MAX_SENTENCE_BREAK_RUNES;
+    let out_of_range = raw.sentence_break < 0 || rule.sentence_break > MAX_SENTENCE_BREAK_CHARS;
     if out_of_range {
         return Err(format!(
-            "validate rule: {id}: sentence_break must be between 0 and {MAX_SENTENCE_BREAK_RUNES}"
+            "validate rule: {id}: sentence_break must be between 0 and {MAX_SENTENCE_BREAK_CHARS}"
         ));
     }
     let unbounded = rule.rule_type != RuleType::Regex
         || rule.view == View::Raw
-        || rule.max_match_runes.is_none();
+        || rule.max_match_chars.is_none();
     if rule.masks_text() && unbounded {
         return Err(format!(
             "validate rule: {id}: exclude and sentence_break require a bounded regex rule on a normalized view"
@@ -328,7 +328,7 @@ fn compile_decode_programs(rule: &CompiledRule) -> Result<Vec<DecodeProgram>, St
             } else {
                 quoted
             };
-            GoRegex::new(&source)
+            Pattern::new(&source)
                 .map_err(|error| error.to_string())
                 .and_then(|regex| DecodeProgram::new(&regex))
                 .map_err(|error| format!("compile decode matcher: {error}"))

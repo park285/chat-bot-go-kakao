@@ -23,7 +23,7 @@ fn four_stations() -> Report {
 }
 
 #[test]
-fn formats_report_like_go() {
+fn formats_the_report() {
     let single = Report {
         stations: vec![station("탄천", 14.9, "20260319 19:00")],
     };

@@ -12,7 +12,7 @@ fn station(name: &str, temp: f64, last_update: &str) -> StationTemp {
 }
 
 #[tokio::test]
-async fn fetch_sorts_known_stations_first_and_sends_go_request() {
+async fn fetch_sorts_known_stations_first_and_sends_the_expected_request() {
     let responder = respond_once(
         "/hangang?lang=ko",
         http_response("200 OK", PRIMARY.as_bytes()),
@@ -45,7 +45,7 @@ async fn fetch_sorts_known_stations_first_and_sends_go_request() {
 }
 
 #[tokio::test]
-async fn fetch_errors_match_go_messages() {
+async fn fetch_errors_have_stable_messages() {
     let large = vec![b' '; (2 << 20) + 1];
     assert_eq!(
         [
@@ -76,7 +76,7 @@ async fn fetch_errors_match_go_messages() {
 }
 
 #[tokio::test]
-async fn decoding_follows_go_json_v2_rules() {
+async fn decoding_follows_strict_json_rules() {
     for body in [
         "not-json",
         r#"{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{"선유":{"TEMP":1},"선유":{"TEMP":2}}}}}"#,

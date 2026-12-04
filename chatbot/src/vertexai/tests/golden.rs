@@ -397,7 +397,7 @@ async fn replay(line: &Line) {
 }
 
 #[tokio::test]
-async fn go_golden_cases_replay_identically() {
+async fn golden_cases_replay_identically() {
     let lines: Vec<Line> = GOLDEN
         .lines()
         .map(|line| serde_json::from_str(line).expect("golden line"))

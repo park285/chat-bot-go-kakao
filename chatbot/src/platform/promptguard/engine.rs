@@ -5,7 +5,7 @@ use super::matching::MatchContext;
 use super::policy::CompiledPolicy;
 use super::proof::DecodeLiteralFilter;
 use super::rulepack::{CompiledRule, RequiredLiteralFilter, attach_required_literal_filter};
-use super::scan::{Scan, required_literal_context_runes};
+use super::scan::{Scan, required_literal_context_chars};
 use super::types::Evaluation;
 
 #[derive(Debug)]
@@ -15,7 +15,7 @@ pub struct Engine {
     filter: Option<RequiredLiteralFilter>,
     pub aggregate: AggregatePrefilter,
     pub proof: DecodeLiteralFilter,
-    pub context_runes: usize,
+    pub context_chars: usize,
 }
 
 impl Engine {
@@ -23,14 +23,14 @@ impl Engine {
         let filter = attach_required_literal_filter(&mut rules);
         let aggregate = AggregatePrefilter::compile(&rules);
         let proof = DecodeLiteralFilter::compile(&rules);
-        let context_runes = required_literal_context_runes(&rules);
+        let context_chars = required_literal_context_chars(&rules);
         Self {
             policy,
             rules,
             filter,
             aggregate,
             proof,
-            context_runes,
+            context_chars,
         }
     }
 

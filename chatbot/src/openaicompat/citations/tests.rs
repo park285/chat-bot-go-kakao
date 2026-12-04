@@ -159,7 +159,7 @@ fn tracking_strip_preserves_other_url_state() {
 }
 
 #[test]
-fn tracking_gate_follows_go_parse_rules() {
+fn tracking_gate_follows_url_parse_rules() {
     for (raw, expected) in [
         (
             "https://x.example/a?utm_source=openai#frag ",

@@ -62,7 +62,7 @@ fn renderers_strip_bidi_controls_and_use_fallbacks() {
 }
 
 #[test]
-fn chat_stats_layout_matches_go_reply() {
+fn chat_stats_layout_matches_the_reply_template() {
     let mut hourly = [0; 24];
     hourly[3] = 2;
     hourly[4] = 1;
