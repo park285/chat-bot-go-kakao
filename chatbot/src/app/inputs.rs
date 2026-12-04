@@ -31,6 +31,14 @@ impl Drain {
         }
     }
 
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    pub async fn close(&self, deadline: Instant) -> Result<(), ProbeError> {
+        (self.close)(deadline).await
+    }
+
     pub(super) fn into_step(self) -> Step {
         let Self { name, close } = self;
         Step::new(name, move |deadline| -> StepFuture {

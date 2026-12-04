@@ -15,7 +15,7 @@ mod routes;
 mod serve;
 mod settings;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::fmt;
 use std::net::SocketAddr;

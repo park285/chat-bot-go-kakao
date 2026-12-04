@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use std::time::Duration;
+
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use workercontract::{
@@ -79,17 +81,38 @@ pub(super) async fn start<D: Dispatcher>(
     settings: Settings,
 ) -> Result<App, StartError> {
     let runtime = CancellationToken::new();
-    let inbox = start_inbox(&parts, &settings, &runtime)?;
     let budget = settings.worker_shutdown;
+    let inbox = match start_inbox(&parts, &settings, &runtime) {
+        Ok(inbox) => inbox,
+        Err(StartError(failure)) => {
+            return Err(StartError(abandon(parts.drains, failure, budget).await));
+        }
+    };
     match assemble(parts, settings, inbox.clone(), runtime) {
         Ok(app) => Ok(app),
-        Err(failure) => Err(StartError(
-            match inbox.close(Instant::now() + budget).await {
+        Err(Abandoned { failure, drains }) => {
+            let failure = match inbox.close(Instant::now() + budget).await {
                 Ok(()) => failure,
                 Err(error) => format!("{failure}; {error}"),
-            },
-        )),
+            };
+            Err(StartError(abandon(drains, failure, budget).await))
+        }
     }
+}
+
+struct Abandoned {
+    failure: String,
+    drains: Vec<Drain>,
+}
+
+async fn abandon(drains: Vec<Drain>, mut failure: String, budget: Duration) -> String {
+    let deadline = Instant::now() + budget;
+    for drain in drains {
+        if let Err(error) = drain.close(deadline).await {
+            failure = format!("{failure}; close {}: {error}", drain.name());
+        }
+    }
+    failure
 }
 
 fn start_inbox<D: Dispatcher>(
@@ -123,7 +146,7 @@ fn assemble<D>(
     settings: Settings,
     inbox: Inbox,
     runtime: CancellationToken,
-) -> Result<App, String> {
+) -> Result<App, Abandoned> {
     let Parts {
         db,
         analytics,
@@ -141,20 +164,21 @@ fn assemble<D>(
         ..
     } = parts;
     let replay = ReplayStore::new(Arc::clone(&db));
-    let handler = ingress::webhook_handler(inbox.clone(), replay, &settings, &metrics)
-        .map_err(|error| format!("create iris webhook handler: {error}"))?;
-    let handler = Arc::new(handler);
-    let registry = Arc::new(seal(registry, &inbox)?);
+    let prepared = ingress::webhook_handler(inbox.clone(), replay, &settings, &metrics)
+        .map_err(|error| format!("create iris webhook handler: {error}"))
+        .and_then(|handler| Ok((Arc::new(handler), Arc::new(seal(registry, &inbox)?))));
+    let (handler, registry) = match prepared {
+        Ok(prepared) => prepared,
+        Err(failure) => return Err(Abandoned { failure, drains }),
+    };
     let clients = Clients { iris, valkey };
-    let readiness = readiness(&db, &clients, &inbox, &settings);
-    let exposition = exposition(Arc::clone(&metrics), &handler, &inbox, registry);
     let core = Core {
+        readiness: Arc::new(readiness(&db, &clients, &inbox, &settings)),
+        exposition: Arc::new(exposition(Arc::clone(&metrics), &handler, &inbox, registry)),
         db,
         metrics,
         inbox,
         handler,
-        readiness: Arc::new(readiness),
-        exposition: Arc::new(exposition),
         writer,
         clients,
         budgets: budgets(&settings),

@@ -1,11 +1,11 @@
 mod admin;
 mod auth;
-mod cert;
+pub mod cert;
 mod close;
 mod drains;
 mod loops;
 mod readiness;
 mod routes;
 mod server;
-mod support;
+pub mod support;
 mod text;

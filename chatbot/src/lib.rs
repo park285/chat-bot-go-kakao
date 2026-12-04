@@ -10,6 +10,7 @@ pub mod messages;
 pub mod openaicompat;
 pub mod platform;
 pub mod prompt;
+pub mod runtime;
 pub mod session;
 pub mod storage;
 pub mod vertexai;
