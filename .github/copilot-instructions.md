@@ -4,7 +4,7 @@ Before changing webhook admission, worker dispatch, paid-work admission, timeout
 
 ## Execution ordering
 
-- Use `ExecutionLane`, `ExecutionPartition`, and `ResolveExecutionPartition` as the canonical execution-partition model.
+- Use `ExecutionLane`, `ExecutionPartition`, and `ExecutionPartition::resolve` in `chatbot/src/bot/types/execution_partition.rs` as the canonical execution-partition model.
 - Do not make room/thread the default serialization unit for work with a reliable user identity.
 - Preserve the concurrency matrix: cross-user standard work is parallel, one user's standard and draw work is parallel, and one user's same-lane work is ordered.
 - Preserve the identity-less room/thread fallback. Do not synthesize a user identity to bypass it.
@@ -25,12 +25,12 @@ Before changing webhook admission, worker dispatch, paid-work admission, timeout
 ## Draw and provider behavior
 
 - Do not classify image generation versus edit from prompt keywords such as `변경`, `삭제`, `this image`, `previous image`, `change`, or `remove`.
-- Select edit mode only from actual image evidence: an attachment, an explicit image reply, or a valid current thread/open-chat `DrawState` containing image bytes.
+- Select edit mode only from actual image evidence: an attachment, an explicit image reply, or a valid current thread/open-chat draw `ImageState` containing image bytes.
 - Do not reuse old room-root draw state implicitly. Metadata without image bytes is not edit evidence.
-- Treat `ErrNoGeneratedImage` as a request-level no-image outcome and exclude it from circuit-breaker failure accounting.
+- Treat `CreateError::NoImage` as a request-level no-image outcome and exclude it from circuit-breaker failure accounting.
 - Treat contradictory or malformed provider envelopes as breaker failures.
 - Do not bypass, weaken, or reorder the output guard or safety recheck to make tests pass.
 
 ## Required verification
 
-For concurrency or timeout changes, add or retain deterministic tests for the execution matrix, same-lane ordering, paid-work alignment, timeout boundaries, independent cleanup, and exactly-once finalization. Use real SQLite state DB tests for claim SQL, including retry barriers, identity-less legacy barriers, and competing claim workers. Run repository formatting/linting, `go test ./...`, relevant SQLite state DB tests, and `go test -race` for changed packages or the full repository when CI permits.
+For concurrency or timeout changes, add or retain deterministic tests for the execution matrix, same-lane ordering, paid-work alignment, timeout boundaries, independent cleanup, and exactly-once finalization. Use real SQLite state DB tests for claim SQL, including retry barriers, identity-less legacy barriers, and competing claim workers. Run `bash scripts/ci/rust-gate.sh` (rustfmt, the clippy gate and the workspace tests) and the relevant SQLite state DB tests.

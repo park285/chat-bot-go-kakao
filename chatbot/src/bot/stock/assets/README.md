@@ -45,9 +45,9 @@ ETF·ETN·우선주 등 상품 구분을 포함한 검색을 처리합니다.
 
 ## 검증
 
-`stock_aliases_test.go`는 원본 UTF-8, 스키마 버전, 시장과 종목코드 형식, 결정적 정렬,
+`chatbot/src/bot/stock/tests/`의 별칭·해석 테스트(`aliases.rs`, `resolver.rs`, `search.rs`)는 원본 UTF-8, 스키마 버전, 시장과 종목코드 형식, 결정적 정렬,
 정규화 후 중복·충돌, 짧은 별칭 검토 목록과 주요 회귀 별칭을 검증합니다.
 
 ```bash
-GOWORK=off go test ./internal/bot/stock
+cargo test --locked -p chat-bot --lib bot::stock
 ```

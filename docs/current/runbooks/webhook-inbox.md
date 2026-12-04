@@ -4,17 +4,17 @@
 
 Execution lane, persisted partition encoding, paid-work admission, timeout, draw-state, and provider breaker invariants are defined in [`../architecture/execution-partitions.md`](../architecture/execution-partitions.md). Treat that document as a correctness contract, not a tuning guide.
 
-`POST /webhook/iris` returns `200 OK` only after the HMAC-verified original Iris webhook body is committed to the SQLite state database table `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is the unique idempotency key. The stored payload is the Iris body itself, not an SDK struct encoding; a claim restores it with iris-client-go `webhook.DecodeMessage`, and a row that cannot be restored goes to `manual_review` without retry.
+`POST /webhook/iris` returns `200 OK` only after the HMAC-verified original Iris webhook body is committed to the SQLite state database table `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is the unique idempotency key. The stored payload is the Iris body itself, not an SDK struct encoding; a claim restores it with the Rust `iris-client` `webhook::decode_message`, and a row that cannot be restored goes to `manual_review` without retry.
 
-The runtime uses shared-go `sqlitestore` for all common inbox writes: admission, claims, transitions,
-recovery, and terminal pruning. Every write runs in one `BEGIN IMMEDIATE` transaction on the single
+The runtime keeps all common inbox writes (admission, claims, transitions, recovery, and terminal
+pruning) in `chatbot/src/storage/webhook_inbox/queries/`, byte-identical to the former shared-go `sqlitestore` SQL. Every write runs in one `BEGIN IMMEDIATE` transaction on the single
 writer connection. Bot-owned bounded recovery calls the required `RecoveryReconciler`
-(`quota.InboxDrawReconciler`) in the same transaction: it reads the candidates' `draw_operations`, expires
-lease-expired draws through `quota.ExpireDraws` (the single owner of the draw expiry transition and grouped
+(`quota::InboxDrawReconciler`) in the same transaction: it reads the candidates' `draw_operations`, expires
+lease-expired draws through the quota ledger `expire_draws` (the single owner of the draw expiry transition and grouped
 quota refunds), and returns pre-transition draw states. Inbox SQL only classifies with that evidence and skips
 candidates whose draw is still leased. It returns decisions
 with the exact inbox identity, attempt, claim-token, and lease snapshot to transaction-bound
-`ApplyInboxRecovery`, then updates bot metadata in at most five outcome groups. Any lost snapshot
+`apply_inbox_recovery.sql`, then updates bot metadata in at most five outcome groups. Any lost snapshot
 fence or missing metadata rolls back the inbox, draw, quota, and metadata changes together.
 The common table has four states:
 
@@ -103,18 +103,18 @@ hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에
 
 ## Markdown renderer retirement
 
-`!변환`의 구형 전처리기 퇴역과 shared-go 평문 렌더러의 서식 모사 제거는 같은 원문으로 만드는
+`!변환`의 구형 전처리기 퇴역과 평문 렌더러(`kakaoformat`)의 서식 모사 제거는 같은 원문으로 만드는
 최종 전송 본문을 바꿉니다. 저장 스키마나 요청 ID가 유지돼도 이미 전송한 요청을 새 렌더러로
 다시 만들면 같은 `clientRequestId`에 다른 본문을 보내는 충돌이 발생할 수 있습니다.
 
 - `!변환`은 durable inbox에 저장된 원본 webhook을 다시 처리합니다. 전처리기 교체는 오픈채팅의
   RichText 요청에도 영향을 줍니다.
 - 질문 답변과 첨부파일 설명의 outbox는 최종 평문이 아닌 Markdown 본문·`rich_text`·요청 ID를
-  저장합니다. `rich_text=false`이면 재전송할 때 현재 `kakaoformat.Render`를 호출합니다.
+  저장합니다. `rich_text=false`이면 재전송할 때 현재 `kakaoformat::render`를 호출합니다.
 - 멘션 digest도 Markdown과 그 해시를 저장하고, `rich_text=false`이면 전송할 때 평문을 만듭니다. 전송 실패 후 inbox가
   완료됐어도 claim은 `ready`로 남을 수 있으므로 inbox 건수만으로 전환 여부를 판단하지 않습니다.
 
-1. 상위 webhook 신규 전달을 중지하고 이전 바이너리와 이전 shared-go 버전으로 미완료 작업을
+1. 상위 webhook 신규 전달을 중지하고 이전 바이너리(이전 렌더러 버전)로 미완료 작업을
    기존 확인·복구 절차에 따라 처리합니다. 결과가 불명인 작업은 전달 여부를 확인하거나 기존
    manual-review·무재전송 종결 절차를 따릅니다.
 2. 다음 세 건수가 **각각 0**인지 상태 DB에서 확인합니다([조회 방법](#observation)). 본문을 조회할 필요는 없습니다.

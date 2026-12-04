@@ -8,11 +8,11 @@
 
 ## 사용자 경로
 
-`!질문 쓰레드 켜기|끄기`에서 `스레드`, `인쓰레드`도 받는다. `!질문 페르소나`로 목록을 보고 `!질문 페르소나 미쿠`처럼 지정한다. [명령 및 별칭](../../internal/bot/parse/question.go) · [변경](../../internal/bot/service_question_status.go) · [페르소나](../../internal/bot/service_persona.go).
+`!질문 쓰레드 켜기|끄기`에서 `스레드`, `인쓰레드`도 받는다. `!질문 페르소나`로 목록을 보고 `!질문 페르소나 미쿠`처럼 지정한다. [명령 및 별칭](../../chatbot/src/bot/parse/question.rs) · [변경](../../chatbot/src/bot/service/commands/preferences.rs) · [페르소나](../../chatbot/src/bot/service/commands/persona.rs).
 
 ## 질문 프롬프트의 책임 경계
 
-[기본 프롬프트](../../configs/prompts.ko.yml)는 `<security_boundary>`, `<response_envelope>`, `<output_contract>`, `<grounding_and_search>`, `<output_hygiene>` XML 블록으로 보안·JSON 스키마·근거·검색·언어·원문/코드 보존·작업 완수 같은 페르소나 중립 계약만 정의하며 특정 페르소나의 이름이나 대화 문체를 넣지 않는다. 기본 카푸봇(`persona.default.anchor`)과 등록 페르소나(`sosuke`, `miku`)는 모두 [페르소나 앵커](../../configs/personas.yml)의 `<active_persona>` 블록 안에 `<identity>`, `<relational_stance>`, `<anti_assistant_boundary>`(성향 수준 역역할 프롬프팅), `<voice_style>`, `<reality_boundary>`, `<dialog_examples>`(비겹침 한국어 소수샷 교정 예시) 6개 슬롯으로 분리되어 관계 온도·말투·일상 반응을 독립적으로 소유한다. [구조화 응답 스키마](../../configs/schemas/bot.json)는 `answer_body`보다 앞선 비공개 `active_stance` 필드로 캐릭터 내면 시선과 단일 종결 어미를 먼저 고정하며, [응답 파서](../../internal/bot/response/parser.go) 경계에서 `active_stance`를 폐기해 사용자 답장이나 세션 기록으로 노출하지 않는다. [Composer](../../internal/bot/promptcomposer/composer.go)는 페르소나 중립 공통 prefix에 캐시 경계를 두고, 활성 페르소나 앵커만 뒤쪽 identity 슬롯에 붙여 프롬프트 캐시 재사용과 페르소나 간 오염 차단을 함께 유지한다.
+[기본 프롬프트](../../configs/prompts.ko.yml)는 `<security_boundary>`, `<response_envelope>`, `<output_contract>`, `<grounding_and_search>`, `<output_hygiene>` XML 블록으로 보안·JSON 스키마·근거·검색·언어·원문/코드 보존·작업 완수 같은 페르소나 중립 계약만 정의하며 특정 페르소나의 이름이나 대화 문체를 넣지 않는다. 기본 카푸봇(`persona.default.anchor`)과 등록 페르소나(`sosuke`, `miku`)는 모두 [페르소나 앵커](../../configs/personas.yml)의 `<active_persona>` 블록 안에 `<identity>`, `<relational_stance>`, `<anti_assistant_boundary>`(성향 수준 역역할 프롬프팅), `<voice_style>`, `<reality_boundary>`, `<dialog_examples>`(비겹침 한국어 소수샷 교정 예시) 6개 슬롯으로 분리되어 관계 온도·말투·일상 반응을 독립적으로 소유한다. [구조화 응답 스키마](../../configs/schemas/bot.json)는 `answer_body`보다 앞선 비공개 `active_stance` 필드로 캐릭터 내면 시선과 단일 종결 어미를 먼저 고정하며, [응답 파서](../../chatbot/src/bot/response/parser.rs) 경계에서 `active_stance`를 폐기해 사용자 답장이나 세션 기록으로 노출하지 않는다. [Composer](../../chatbot/src/bot/promptcomposer.rs)는 페르소나 중립 공통 prefix에 캐시 경계를 두고, 활성 페르소나 앵커만 뒤쪽 identity 슬롯에 붙여 프롬프트 캐시 재사용과 페르소나 간 오염 차단을 함께 유지한다.
 
 ## verify 스크립트로 구동
 
@@ -31,4 +31,4 @@ scripts/verify/chatbotgo-runtime.sh message '!질문 페르소나' '고를 수 �
 
 스레드 끄기는 outbound 위치만 바꾼다. inbound 스레드의 세션 및 이미지 참조를 없애지 않는다. 이 실행은 카카오 클라이언트의 실제 표시를 보증하지 않는다.
 
-검출력 확인(2026-11-18): 저장소 밖 사본에서만 `internal/storage/userprefs/queries/set_thread_replies_enabled.sql`의 `VALUES ($1, $2, …)`를 `VALUES ($1, NOT $2, …)`로 바꿔 봇을 다시 빌드했다. 같은 명령에서 정상 빌드와 변이 빌드 모두 HTTP 200, `completed|1|{}|`, 같은 루트 전송 안내를 냈다. 정상은 `42|f`로 종료 0, 변이는 `Expected preferences 42|f, observed 42|t`로 종료 1이었다. 양쪽 모두 `cleanup=0` 뒤 증거를 다시 읽었다. 이는 답장만 검사하면 놓칠 수 있는 저장 오류의 예이며 제품 결함 보고가 아니다.
+검출력 확인(2026-11-18): 저장소 밖 사본에서만 `internal/storage/userprefs/queries/set_thread_replies_enabled.sql`(현재 `chatbot/src/storage/userprefs/queries/set_thread_replies_enabled.sql`)의 `VALUES ($1, $2, …)`를 `VALUES ($1, NOT $2, …)`로 바꿔 봇을 다시 빌드했다. 같은 명령에서 정상 빌드와 변이 빌드 모두 HTTP 200, `completed|1|{}|`, 같은 루트 전송 안내를 냈다. 정상은 `42|f`로 종료 0, 변이는 `Expected preferences 42|f, observed 42|t`로 종료 1이었다. 양쪽 모두 `cleanup=0` 뒤 증거를 다시 읽었다. 이는 답장만 검사하면 놓칠 수 있는 저장 오류의 예이며 제품 결함 보고가 아니다.

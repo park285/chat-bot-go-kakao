@@ -4,7 +4,7 @@
 
 ## Canonical execution partition
 
-실행 partition은 `internal/bot/types/execution_partition.go`의 `ExecutionPartition`과 `ResolveExecutionPartition`에서만 결정합니다. durable inbox와 paid-work limiter는 서로 lane을 다시 추론하거나 key 문자열을 조립하지 않고 이 canonical 결과를 소비해야 합니다.
+실행 partition은 `chatbot/src/bot/types/execution_partition.rs`의 `ExecutionPartition`과 `ExecutionPartition::resolve`에서만 결정합니다. durable inbox와 paid-work limiter는 서로 lane을 다시 추론하거나 key 문자열을 조립하지 않고 이 canonical 결과를 소비해야 합니다.
 
 - identity: trim된 Kakao/Iris user ID
 - lane: `standard` 또는 `draw`
@@ -79,7 +79,7 @@ command.cleanup_timeout_ms  =  15000ms
 command.ask_timeout_ms      = 945000ms
 ```
 
-검증은 `internal/config/command_timeout_budget.go`에서 공통 `workerbudget.ValidateAskTimeout` 계산을 사용합니다. 명시적 worker profile이 계약을 위반하면 startup에서 실패하며 값을 자동 수정하지 않습니다. 적용된 profile 값은 그대로 bot `AsyncOptions`와 runtime `JobSpec.Timeout`으로 전달됩니다.
+검증은 `chatbot/src/bot/service/options.rs`에서 공통 `platform::workerbudget::validate_ask_timeout` 계산을 사용합니다. 명시적 worker profile이 계약을 위반하면 startup에서 실패하며 값을 자동 수정하지 않습니다. 적용된 profile 값은 그대로 bot `AsyncOptions`와 runtime `JobSpec.Timeout`으로 전달됩니다.
 
 Toss 주식 명령은 인증, 종목 검색, 가격·시장·차트 조회와 카드 렌더링을 하나의 managed command job에서 수행합니다. `command.stock_timeout_ms`는 이 전체 작업의 상한이며 240000ms 이상이어야 합니다. 기준 운영값은 240000ms이고, 더 작은 명시적 worker profile은 startup validation에서 거부합니다.
 

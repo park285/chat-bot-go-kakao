@@ -16,4 +16,4 @@ Pinned file checksums:
 d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04  OFL-1.1.txt
 ```
 
-The fonts are embedded into the Go binary. The runtime must not depend on a system font installation.
+The fonts are embedded into the `chat-bot` binary (`chatbot/src/bot/stock/render/font.rs`). The runtime must not depend on a system font installation.
