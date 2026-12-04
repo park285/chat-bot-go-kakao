@@ -354,7 +354,7 @@ dependencies = [
 [[package]]
 name = "envutil"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=17f61fce266cd6ec062f32cf04e8fda7e5f29d05#17f61fce266cd6ec062f32cf04e8fda7e5f29d05"
+source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
 dependencies = [
  "rustix",
 ]
@@ -627,7 +627,7 @@ dependencies = [
 [[package]]
 name = "healthprobe"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=17f61fce266cd6ec062f32cf04e8fda7e5f29d05#17f61fce266cd6ec062f32cf04e8fda7e5f29d05"
+source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
 dependencies = [
  "bytes",
  "envutil",
@@ -699,7 +699,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 [[package]]
 name = "httputil"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=17f61fce266cd6ec062f32cf04e8fda7e5f29d05#17f61fce266cd6ec062f32cf04e8fda7e5f29d05"
+source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
 dependencies = [
  "bytes",
  "http-body",
@@ -890,7 +890,7 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 [[package]]
 name = "iris-client"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=d99667774df0d7d248bbe36d379119486c299c70#d99667774df0d7d248bbe36d379119486c299c70"
+source = "git+https://github.com/park285/iris-client-go.git?rev=479741e0190822bb8e88e4946b5dbdc521207f29#479741e0190822bb8e88e4946b5dbdc521207f29"
 dependencies = [
  "base64ct",
  "bytes",
@@ -913,7 +913,7 @@ dependencies = [
 [[package]]
 name = "iris-h3"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=17f61fce266cd6ec062f32cf04e8fda7e5f29d05#17f61fce266cd6ec062f32cf04e8fda7e5f29d05"
+source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
 dependencies = [
  "bytes",
  "h3",
@@ -1004,12 +1004,12 @@ dependencies = [
 [[package]]
 name = "jsonv"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=17f61fce266cd6ec062f32cf04e8fda7e5f29d05#17f61fce266cd6ec062f32cf04e8fda7e5f29d05"
+source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
 
 [[package]]
 name = "kakaoformat"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=17f61fce266cd6ec062f32cf04e8fda7e5f29d05#17f61fce266cd6ec062f32cf04e8fda7e5f29d05"
+source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
 dependencies = [
  "pulldown-cmark",
 ]
@@ -1925,7 +1925,7 @@ dependencies = [
 [[package]]
 name = "sqlitedb"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=17f61fce266cd6ec062f32cf04e8fda7e5f29d05#17f61fce266cd6ec062f32cf04e8fda7e5f29d05"
+source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
 dependencies = [
  "ring",
  "rusqlite",
@@ -2580,7 +2580,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "workercontract"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=17f61fce266cd6ec062f32cf04e8fda7e5f29d05#17f61fce266cd6ec062f32cf04e8fda7e5f29d05"
+source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
 dependencies = [
  "bytes",
  "envutil",
