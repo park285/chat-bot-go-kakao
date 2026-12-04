@@ -1,6 +1,6 @@
 use sqlitedb::rusqlite::{OptionalExtension, params};
 
-use super::super::codec::{SegmentRecord, encode, encode_segment, encode_state};
+use super::super::codec::{SegmentRecord, decode_turn, encode, encode_segment, encode_state};
 use super::super::memtypes::{CanonicalState, Patch, RecentMeta, StateMeta, Timestamp, Turn};
 use super::error::ContextError;
 use super::load::{MetaKey, read_meta};
@@ -122,13 +122,20 @@ fn verify_prefix(tx: &Tx<'_>, params: &CommitParams) -> Result<(), ContextError>
     let Some((from, first, to, last)) = row else {
         return Err(ContextError::RecentTooShort);
     };
-    if first != params.expected_first_raw_json || from != params.from_turn_id {
+    if from != params.from_turn_id || !matches(&first, &params.expected_first_raw_json) {
         return Err(ContextError::PrefixFirstMismatch);
     }
-    if last != params.expected_last_raw_json || to != params.to_turn_id {
+    if to != params.to_turn_id || !matches(&last, &params.expected_last_raw_json) {
         return Err(ContextError::PrefixLastMismatch);
     }
     Ok(())
+}
+
+fn matches(stored: &str, expected: &str) -> bool {
+    decode_turn(stored)
+        .ok()
+        .and_then(|turn| encode(&turn).ok())
+        .is_some_and(|canonical| canonical == expected)
 }
 
 fn locked<'a>(tx: &Tx<'_>, sid: &'a str, part: &'a str) -> MetaKey<'a> {

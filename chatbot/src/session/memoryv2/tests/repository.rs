@@ -7,8 +7,12 @@ use sqlitedb::rusqlite::params;
 use sqlitedb::rusqlite::types::Value;
 use tokio::time::Instant;
 
-use super::super::memtypes::{CanonicalState, GoalField, RecentMeta, RequestUsage, Snapshot};
-use super::super::{AppendParams, CommitParams, ContextError, Repository, encode, prune_expired};
+use super::super::memtypes::{
+    CanonicalState, GoalField, Patch, RecentMeta, RequestUsage, Snapshot,
+};
+use super::super::{
+    AppendParams, CommitParams, CompactedBatch, ContextError, Repository, encode, prune_expired,
+};
 use crate::session::tests::hold_writer;
 use crate::storage::statedb::{StateDb, unix_ms};
 use crate::tests::support::{TempState, text};
@@ -655,5 +659,43 @@ async fn prune_expired_honours_the_expiry_boundary_and_the_batch_limit() {
         .count("SELECT count(*) FROM session_context_parts")
         .await;
     assert_eq!(left, 2);
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn compaction_accepts_turn_rows_written_with_html_escapes() {
+    let fixture = Fixture::open().await;
+    let appended = fixture
+        .append(exchange("message:1", "<b>질문</b> & 1", "답변 <ok>"))
+        .await;
+    assert_eq!(appended, Ok(true));
+    fixture
+        .exec(
+            "UPDATE session_context_items SET body=replace(replace(replace(body,'<','\\u003c'),'>','\\u003e'),'&','\\u0026') WHERE session_id=?1 AND part='recent'",
+            vec![text(SID)],
+        )
+        .await;
+    let snapshot = fixture.snapshot().await;
+    assert_eq!(snapshot.recent[0].content, "<b>질문</b> & 1");
+    let patch = Patch {
+        segment_summary: "segment".into(),
+        ..Patch::default()
+    };
+    let params = CommitParams::compacted(&CompactedBatch {
+        sid: SID,
+        state_meta: &snapshot.state_meta,
+        prefix: &snapshot.recent,
+        replay: snapshot
+            .recent
+            .iter()
+            .map(|turn| turn.replay_tokens_est)
+            .sum(),
+        patch: &patch,
+        next_state: &base_state(),
+        ttl_seconds: 120,
+    })
+    .expect("commit params");
+    assert_eq!(fixture.repo.commit_compaction(params, None).await, Ok(()));
+    assert_eq!(fixture.snapshot().await.recent.len(), 0);
     fixture.close().await;
 }
