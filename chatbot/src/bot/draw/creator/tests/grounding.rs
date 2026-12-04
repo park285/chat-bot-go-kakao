@@ -3,10 +3,10 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::{BRIEF, fixture, grounding_reply, settings};
 use crate::bot::draw::creator::{
     BriefError, Creator, CreatorError, GroundingError, provider_deadline,
 };
+use crate::bot::draw::tests::support::{BRIEF, fixture, grounding_reply, settings};
 use crate::openaicompat::Provider;
 use crate::openaicompat::tests::support::{Fixture, Reply, deadline, json, policy};
 

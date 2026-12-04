@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{BRIEF, edit_reply, fixture, grounding_reply, image_reply};
+use crate::bot::draw::tests::support::{BRIEF, edit_reply, fixture, grounding_reply, image_reply};
 use crate::bot::types::ImageDownloadResult;
 use crate::openaicompat::tests::support::{Captured, deadline};
 

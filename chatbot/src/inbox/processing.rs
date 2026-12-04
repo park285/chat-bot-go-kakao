@@ -78,6 +78,11 @@ impl Processing {
         tracker.outcome
     }
 
+    #[cfg(test)]
+    pub fn reported(&self) -> Outcome {
+        self.lock().outcome
+    }
+
     fn lock(&self) -> MutexGuard<'_, Tracker> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }

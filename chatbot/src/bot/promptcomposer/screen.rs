@@ -1,5 +1,5 @@
 use crate::ai::{Message, Role};
-use crate::platform::promptguard::{BlockingGuard, CheckError, Enforcement, Source, join_parts};
+use crate::platform::promptguard::{BlockingGuard, Enforcement, Source, join_parts};
 use crate::session::Session;
 
 use super::ComposeError;
@@ -32,21 +32,14 @@ async fn keep(
     if text.trim().is_empty() {
         return Ok(false);
     }
-    match guard
-        .check(
-            text.to_owned(),
-            Source::SessionContext,
-            Enforcement::Persistent,
-        )
+    let kept = guard
+        .keeps_session_context(text)
         .await
-    {
-        Ok(_) => Ok(true),
-        Err(CheckError::Blocked(_)) => {
-            *rejected += 1;
-            Ok(false)
-        }
-        Err(error @ CheckError::GuardUnavailable) => Err(ComposeError::Guard(error)),
+        .map_err(ComposeError::Guard)?;
+    if !kept {
+        *rejected += 1;
     }
+    Ok(kept)
 }
 
 pub(super) async fn bundle(

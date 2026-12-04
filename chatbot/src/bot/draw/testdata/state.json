@@ -164,7 +164,29 @@
       "thread_only": "[\"c4b96c8dc05010cb05ff5c88b7118f96f62bdf52417071acd3847ced2d867c10\"]"
     },
     "owner": "a9239a47c5b8237007dbf2b95e0aae510cc6f78bc06370d3df8988bcee34ca0a",
-    "record": "{\"prompt\":\"고양이 그림\\nEdit request: 모자 추가\",\"image\":{\"data\":\"iVBORw0KGgo=\",\"mimeType\":\"image/png\"},\"editCount\":1,\"meta\":{\"roomId\":\"18 47*~ä\",\"threadId\":\"thr ead\",\"threadScope\":2,\"observedThreadId\":\"thr ead\",\"chatLogId\":\"9001\",\"roomType\":\"OM\",\"roomLinkId\":\"\",\"userId\":\"user/1+2\"},\"storedAt\":\"2026-07-19T08:09:00.123456789+09:00\"}"
+    "record": "{\"prompt\":\"고양이 그림\\nEdit request: 모자 추가\",\"image\":{\"data\":\"iVBORw0KGgo=\",\"mimeType\":\"image/png\"},\"editCount\":1,\"meta\":{\"roomId\":\"18 47*~ä\",\"threadId\":\"thr ead\",\"threadScope\":2,\"observedThreadId\":\"thr ead\",\"chatLogId\":\"9001\",\"roomType\":\"OM\",\"roomLinkId\":\"\",\"userId\":\"user/1+2\"},\"storedAt\":\"2026-07-19T08:09:00.123456789+09:00\"}",
+    "rows": [
+      [
+        "35C210258BA5B27408BE2317439B626C72F30ADFEFE90A35B9A084AFC4DFF885",
+        "blob",
+        "A9239A47C5B8237007DBF2B95E0AAE510CC6F78BC06370D3DF8988BCEE34CA0A",
+        "blob",
+        "blob",
+        1784416140123,
+        1784502540123,
+        1784502540123
+      ],
+      [
+        "7ADF2CDB2D1C6C6DFFDC507AFEFC886B80EE78BE6A337040FEDD92083B68C91E",
+        "blob",
+        "A9239A47C5B8237007DBF2B95E0AAE510CC6F78BC06370D3DF8988BCEE34CA0A",
+        "blob",
+        "blob",
+        1784416140123,
+        1784502540123,
+        1784502540123
+      ]
+    ]
   },
   "rust_record": "{\"prompt\":\"고양이 그림\\nEdit request: 모자 추가\",\"image\":{\"data\":\"iVBORw0KGgo=\",\"mimeType\":\"image/png\"},\"editCount\":1,\"meta\":{\"roomId\":\"18 47*~ä\",\"threadId\":\"thr ead\",\"threadScope\":2,\"observedThreadId\":\"thr ead\",\"chatLogId\":\"9001\",\"roomType\":\"OM\",\"roomLinkId\":\"\",\"userId\":\"user/1+2\"},\"storedAt\":\"2026-07-18T23:09:00.123456789Z\"}",
   "reason": "storedAt is written in UTC; the previous implementation wrote the local offset and reads both"

@@ -20,7 +20,7 @@ pub enum StateError {
 }
 
 impl StateError {
-    pub(super) fn sql(action: &'static str) -> impl FnOnce(rusqlite::Error) -> Self {
+    pub(in crate::bot::draw) fn sql(action: &'static str) -> impl FnOnce(rusqlite::Error) -> Self {
         move |source| Self::Sql(action, source)
     }
 

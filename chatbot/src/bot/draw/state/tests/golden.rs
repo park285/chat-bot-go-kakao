@@ -1,13 +1,16 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use serde_json::{Value, json};
 
 use super::{PNG, image_state, open_chat_meta, probe_time};
 use crate::bot::draw::state::keys::{query_escape, scope_keys};
 use crate::bot::draw::state::record::{decode, encode};
 use crate::bot::draw::state::store::scope_ids;
+use crate::bot::draw::state::{StateError, StateStore};
 use crate::bot::types::MessageContext;
 use crate::platform::digest::{hex, sha256};
+use crate::tests::support::TempState;
 
 const STATE: &str = include_str!("../../testdata/state.json");
 
@@ -24,6 +27,7 @@ struct Previous {
     scopes: BTreeMap<String, String>,
     owner: String,
     record: String,
+    rows: Vec<Value>,
 }
 
 fn golden() -> Golden {
@@ -96,4 +100,39 @@ fn records_are_read_and_written_in_the_shared_format() {
     assert_eq!(previous.state.image.data, PNG);
     assert_eq!(previous.state.image.mime_type, "image/png");
     assert_eq!(previous.meta, rust.meta);
+}
+
+const ROWS: &str = "SELECT hex(scope_id), typeof(scope_id), hex(owner_id), typeof(owner_id), typeof(payload), stored_at, expires_at, valid_until FROM draw_image_context ORDER BY hex(scope_id)";
+
+#[tokio::test]
+async fn stored_rows_match_the_shared_layout() {
+    let state = TempState::open().await;
+    let store = StateStore::new(state.db.clone()).with_clock(probe_time);
+    let image = image_state("고양이", PNG.to_vec());
+    store.store(image, &open_chat_meta()).await.expect("store");
+    let rows = state
+        .db
+        .read(|connection| {
+            let mut statement = connection.prepare(ROWS).map_err(StateError::sql("rows"))?;
+            let rows = statement
+                .query_map([], |row| {
+                    Ok(json!([
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, i64>(5)?,
+                        row.get::<_, i64>(6)?,
+                        row.get::<_, i64>(7)?,
+                    ]))
+                })
+                .map_err(StateError::sql("rows"))?;
+            rows.collect::<Result<Vec<Value>, _>>()
+                .map_err(StateError::sql("rows"))
+        })
+        .await
+        .expect("rows");
+    assert_eq!(rows, golden().previous.rows);
+    state.close().await;
 }

@@ -1,5 +1,13 @@
+mod controller;
 mod creator;
 mod state;
+
+#[cfg(test)]
+mod tests;
+
+pub use controller::{
+    Base, Command, Controller, DEPENDENCY_TIMEOUT, Parts, Runtime, Settings, SetupError,
+};
 
 pub use creator::{
     BriefError, CreateError, Creator, CreatorError, GeneratedImage, Grounded, GroundingError,
