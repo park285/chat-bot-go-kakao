@@ -130,6 +130,7 @@ async fn open_state(config: &Config) -> Result<Arc<StateDb>, String> {
 async fn release(foundation: &Foundation) {
     let deadline = Instant::now() + foundation.config.workers.shutdown_timeout;
     let _ = foundation.writer.close(deadline).await;
+    foundation.clients.iris.close().await;
     let _ = foundation.db.close().await;
 }
 

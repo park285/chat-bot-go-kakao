@@ -78,14 +78,15 @@ impl Clients {
             .web_search(openai.as_deref())
             .map_err(|error| format!("build web search: {error}"))?;
         let stock = stock(config).map_err(|error| format!("build stock cards: {error}"))?;
+        let hangang =
+            reporter(config).map_err(|error| format!("build hangang reporter: {error}"))?;
+        let image_grounding = ai.image_grounding()?;
         let iris = iris(config)
             .await
             .map_err(|error| format!("build iris client: {error}"))?;
-        let hangang =
-            reporter(config).map_err(|error| format!("build hangang reporter: {error}"))?;
         Ok(Self {
             guard: Arc::new(guard),
-            image_grounding: ai.image_grounding()?,
+            image_grounding,
             openai,
             generator,
             web_search,
