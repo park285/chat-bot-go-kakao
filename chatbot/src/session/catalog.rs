@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use sqlitedb::rusqlite::{self, OptionalExtension, params};
+use sqlitedb::rusqlite::{self, Connection, OptionalExtension, params};
 use tokio::time::Instant;
 
 use super::error::SessionError;
@@ -9,9 +9,9 @@ use super::id::validate_session_id;
 use super::memoryv2::memtypes::{Timestamp, exact_f64};
 use super::memoryv2::{CatalogTouch, touch_session_catalog};
 use super::queries::{
-    DELETE_EXPIRED_CONTEXT, DELETE_SESSION_ACTIVE, DELETE_SESSION_INDEX, DELETE_SESSION_OWNER,
-    DELETE_SESSION_PARTS, EXPIRE_PINS, GET_ACTIVE_SESSION, LIST_SESSIONS, PRUNE_CATALOG_ACTIVE,
-    PRUNE_CATALOG_INDEX, REFRESH_PINNED_CONTEXT_EXPIRY, SET_PINNED,
+    DELETE_EXPIRED_CONTEXT, DELETE_METADATA, DELETE_SESSION_ACTIVE, DELETE_SESSION_INDEX,
+    DELETE_SESSION_OWNER, DELETE_SESSION_PARTS, EXPIRE_PINS, GET_ACTIVE_SESSION, LIST_SESSIONS,
+    PRUNE_CATALOG_ACTIVE, PRUNE_CATALOG_INDEX, REFRESH_PINNED_CONTEXT_EXPIRY, SET_PINNED,
 };
 use super::thread_binding::{ThreadBinding, bind_explicit_thread};
 use super::{SessionOwner, write};
@@ -123,22 +123,32 @@ impl Catalog {
         owner: SessionOwner<'_>,
         limit: usize,
     ) -> Result<Vec<SessionRef>, SessionError> {
-        if limit == 0 {
-            return Ok(Vec::new());
-        }
         let [room_id, user_id] = owner.trimmed();
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let now = unix_ms(SystemTime::now());
         self.db
             .read(move |connection| {
-                let sql = |source| SessionError::sql(&source);
-                let mut statement = connection.prepare(LIST_SESSIONS).map_err(sql)?;
-                let rows = statement
-                    .query_map(params![room_id, user_id, limit, now], session_ref)
-                    .map_err(sql)?;
-                rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+                owned_sessions(connection, SessionOwner::new(&room_id, &user_id), limit)
             })
             .await
+    }
+
+    pub fn publish_new(
+        &self,
+        tx: &Tx<'_>,
+        owner: SessionOwner<'_>,
+        session_id: &str,
+    ) -> Result<SessionRef, SessionError> {
+        if !validate_session_id(session_id) {
+            return Err(SessionError::InvalidSessionId);
+        }
+        let last_activity = Timestamp::from(SystemTime::now()).truncate_seconds();
+        publish(
+            tx,
+            &self.publication(owner, session_id, last_activity.unix_seconds()),
+        )?;
+        Ok(SessionRef {
+            session_id: session_id.to_owned(),
+            last_activity,
+        })
     }
 
     pub async fn get_active_session(
@@ -253,6 +263,42 @@ fn delete_session(tx: &Tx<'_>, key: &[String; 3]) -> Result<(), SessionError> {
             .map_err(sql)?;
     }
     Ok(())
+}
+
+pub fn owned_sessions(
+    connection: &Connection,
+    owner: SessionOwner<'_>,
+    limit: usize,
+) -> Result<Vec<SessionRef>, SessionError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let sql = |source| SessionError::sql(&source);
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let now = unix_ms(SystemTime::now());
+    let mut statement = connection.prepare(LIST_SESSIONS).map_err(sql)?;
+    let rows = statement
+        .query_map(
+            params![owner.room_id.trim(), owner.user_id.trim(), limit, now],
+            session_ref,
+        )
+        .map_err(sql)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+}
+
+pub fn delete_owned_session(
+    tx: &Tx<'_>,
+    owner: SessionOwner<'_>,
+    session_id: &str,
+) -> Result<(), SessionError> {
+    if !validate_session_id(session_id) {
+        return Err(SessionError::InvalidSessionId);
+    }
+    let [room_id, user_id] = owner.trimmed();
+    delete_session(tx, &[room_id, user_id, session_id.to_owned()])?;
+    tx.execute(DELETE_METADATA, params![session_id])
+        .map(drop)
+        .map_err(|source| SessionError::sql(&source))
 }
 
 fn set_pinned(

@@ -8,8 +8,8 @@ use tokio::time::Instant;
 
 use super::support::{
     Answer, BLOCKED_TEXT, EMPTY, FakeAnalytics, FakeGenerator, FakeLookup, FakeRuntime,
-    JOB_TIMEOUT, LockProbe, MAX_QUEUE_AGE, PROGRESS, Parts, Recent, counting_guard, drive, guard,
-    locked, message, meta, metrics_text, now_unix,
+    JOB_TIMEOUT, LockProbe, MAX_QUEUE_AGE, PROGRESS, Parts, Recent, counting_guard, drive, locked,
+    message, meta, metrics_text, now_unix,
 };
 use crate::ai::Role;
 use crate::bot::chatstats::{
@@ -20,6 +20,7 @@ use crate::bot::types::{ChildJob, ExecutionLane, JobOutcome, MessageContext};
 use crate::inbox::{Outcome, Processing};
 use crate::platform::promptguard::Source;
 use crate::tests::support::TempState;
+use crate::tests::support::guard;
 use crate::tests::support::logs::Logs;
 
 type Summary = Arc<Controller<FakeRuntime, FakeAnalytics, FakeLookup>>;

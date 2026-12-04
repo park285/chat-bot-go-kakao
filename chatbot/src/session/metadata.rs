@@ -8,9 +8,9 @@ use tokio::time::Instant;
 use super::error::SessionError;
 use super::memoryv2::memtypes::Timestamp;
 use super::queries::{
-    COUNT_PINNED, DELETE_METADATA, GET_METADATA_BY_SEQ, GET_METADATA_BY_SESSION_IDS,
-    INCREMENT_TURN_COUNT, INSERT_TURN_APPLICATION, NEXT_SEQ, PRUNE_TURN_APPLICATIONS_BEFORE,
-    RESET_TURN_COUNT, TURN_TARGET_EXISTS, UPSERT_METADATA,
+    COUNT_PINNED, DELETE_METADATA, DELETE_SESSION_PARTS, GET_METADATA_BY_SEQ,
+    GET_METADATA_BY_SESSION_IDS, INCREMENT_TURN_COUNT, INSERT_TURN_APPLICATION, NEXT_SEQ,
+    PRUNE_TURN_APPLICATIONS_BEFORE, RESET_TURN_COUNT, TURN_TARGET_EXISTS, UPSERT_METADATA,
 };
 use super::{SessionOwner, write};
 use crate::storage::statedb::{StateDb, Tx, unix_ms};
@@ -59,29 +59,7 @@ impl MetadataRepo {
         deadline: Option<Instant>,
     ) -> Result<(), SessionError> {
         let meta = meta.clone();
-        let upserted = write(&self.db, deadline, move |tx| {
-            let now = tx.now_ms();
-            let args = params![
-                meta.session_id,
-                meta.room_id,
-                meta.user_id,
-                meta.thread_id,
-                meta.seq,
-                meta.preview,
-                meta.turn_count,
-                meta.pinned,
-                stamp_millis(meta.created_at, now),
-                stamp_millis(meta.updated_at, now)
-            ];
-            tx.execute(UPSERT_METADATA, args)
-                .map_err(|source| SessionError::binding_sql(&source))
-        })
-        .await?;
-        if upserted == 1 {
-            Ok(())
-        } else {
-            Err(SessionError::PublicationBlocked)
-        }
+        write(&self.db, deadline, move |tx| insert_metadata(tx, &meta)).await
     }
 
     pub async fn get_by_session_ids(
@@ -153,8 +131,7 @@ impl MetadataRepo {
             return Err(SessionError::IdentityRequired);
         }
         write(&self.db, deadline, move |tx| {
-            tx.query_row(NEXT_SEQ, params![room_id, user_id], |row| row.get(0))
-                .map_err(|source| SessionError::sql(&source))
+            allocate_seq(tx, SessionOwner::new(&room_id, &user_id))
         })
         .await
     }
@@ -239,6 +216,46 @@ fn increment_turn_count_once(
         session_found,
         applied: true,
     })
+}
+
+pub fn insert_metadata(tx: &Tx<'_>, meta: &SessionMetadata) -> Result<(), SessionError> {
+    let now = tx.now_ms();
+    let args = params![
+        meta.session_id,
+        meta.room_id,
+        meta.user_id,
+        meta.thread_id,
+        meta.seq,
+        meta.preview,
+        meta.turn_count,
+        meta.pinned,
+        stamp_millis(meta.created_at, now),
+        stamp_millis(meta.updated_at, now)
+    ];
+    let upserted = tx
+        .execute(UPSERT_METADATA, args)
+        .map_err(|source| SessionError::binding_sql(&source))?;
+    (upserted == 1)
+        .then_some(())
+        .ok_or(SessionError::PublicationBlocked)
+}
+
+pub fn reset_session_memory(tx: &Tx<'_>, session_id: &str) -> Result<(), SessionError> {
+    let sql = |source| SessionError::sql(&source);
+    tx.execute(DELETE_SESSION_PARTS, params![session_id])
+        .map_err(sql)?;
+    tx.execute(RESET_TURN_COUNT, params![session_id, tx.now_ms()])
+        .map(drop)
+        .map_err(sql)
+}
+
+pub fn allocate_seq(tx: &Tx<'_>, owner: SessionOwner<'_>) -> Result<i64, SessionError> {
+    let [room_id, user_id] = owner.trimmed();
+    if room_id.is_empty() || user_id.is_empty() {
+        return Err(SessionError::IdentityRequired);
+    }
+    tx.query_row(NEXT_SEQ, params![room_id, user_id], |row| row.get(0))
+        .map_err(|source| SessionError::sql(&source))
 }
 
 pub async fn prune_turn_applications_before(

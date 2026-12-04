@@ -1,0 +1,233 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use sqlitedb::WriteOptions;
+
+use super::transaction::{self, NewSession};
+use super::{COMMAND_LOCK_TIMEOUT, Controller, Error, Runtime, owner, with_session};
+use crate::bot::types::{LockScope, MessageContext};
+use crate::session::{SessionError, SessionMetadata, ThreadBinding, new_session_id};
+
+pub(super) const UNAVAILABLE: &str = "bot.session.errors.unavailable";
+pub(super) const UNAVAILABLE_LOG: &str = "send_session_unavailable_message_failed";
+pub(super) const INVALID_NUMBER: &str = "bot.session.errors.invalid_number";
+pub(super) const NOT_FOUND: &str = "bot.session.errors.not_found";
+const LOAD_FAILED: &str = "bot.session.errors.load_failed";
+const LOAD_FAILED_LOG: &str = "send_session_load_failed_message_failed";
+
+pub(super) fn parse_seq(prompt: &str) -> Option<i64> {
+    prompt.trim().parse::<i64>().ok().filter(|seq| *seq > 0)
+}
+
+const fn lookup_reply(error: SessionError) -> (&'static str, &'static str) {
+    match error {
+        SessionError::MetadataNotFound => (NOT_FOUND, "send_session_not_found_message_failed"),
+        _ => (UNAVAILABLE, UNAVAILABLE_LOG),
+    }
+}
+
+enum Activation {
+    Done,
+    Busy,
+    Failed,
+}
+
+impl<R: Runtime> Controller<R> {
+    pub(super) async fn session_lock(&self, context: &MessageContext) -> Option<R::Guard> {
+        self.runtime
+            .acquire_lock(context, LockScope::Session, Duration::ZERO)
+            .await
+    }
+
+    async fn metadata_by_seq(&self, context: &MessageContext, seq: i64) -> Option<SessionMetadata> {
+        match self.stores.metadata.get_by_seq(owner(context), seq).await {
+            Ok(metadata) => Some(metadata),
+            Err(error) => {
+                tracing::warn!(room = %context.room_id, seq, %error, "session_lookup_failed");
+                let (key, failure_log) = lookup_reply(error);
+                self.reply_key(context, key, failure_log).await;
+                None
+            }
+        }
+    }
+
+    pub async fn load(&self, context: &mut MessageContext, prompt: &str) {
+        let Some(seq) = parse_seq(prompt) else {
+            let failure_log = "send_session_invalid_number_message_failed";
+            return self.reply_key(context, INVALID_NUMBER, failure_log).await;
+        };
+        let Some(_session) = self.session_lock(context).await else {
+            return;
+        };
+        let Some(metadata) = self.metadata_by_seq(context, seq).await else {
+            return;
+        };
+        match self.activate(context, &metadata).await {
+            Activation::Busy => {}
+            Activation::Failed => {
+                self.reply_key(context, LOAD_FAILED, LOAD_FAILED_LOG).await;
+            }
+            Activation::Done => {
+                context.active_session_id = metadata.session_id;
+                metadata
+                    .thread_id
+                    .trim()
+                    .clone_into(&mut context.session_origin_thread_id);
+                let message = self.messages.get("bot.session.load_done", &[("Seq", &seq)]);
+                self.reply(context, &message, "send_session_load_done_message_failed")
+                    .await;
+            }
+        }
+    }
+
+    async fn activate(&self, context: &MessageContext, metadata: &SessionMetadata) -> Activation {
+        let session_id = &metadata.session_id;
+        if let Err(error) = self
+            .stores
+            .replies
+            .check_session_reply_allowed(session_id)
+            .await
+        {
+            tracing::warn!(%session_id, %error, "session_load_guard_rejected");
+            return Activation::Failed;
+        }
+        let target = with_session(context, session_id);
+        let ask = self
+            .runtime
+            .acquire_lock(&target, LockScope::Ask, COMMAND_LOCK_TIMEOUT);
+        let Some(_ask) = ask.await else {
+            return Activation::Busy;
+        };
+        let binding = ThreadBinding {
+            room_id: context.room_id.clone(),
+            user_id: context.user_id.clone(),
+            thread_id: context.thread_id.clone(),
+            session_id: session_id.clone(),
+        };
+        match self.stores.catalog.load_session(&binding, None).await {
+            Ok(()) => Activation::Done,
+            Err(error) => {
+                tracing::warn!(%session_id, %error, "session_load_set_active_failed");
+                Activation::Failed
+            }
+        }
+    }
+
+    pub async fn pin(&self, context: &MessageContext, prompt: &str) {
+        let Some(seq) = parse_seq(prompt) else {
+            let failure_log = "send_session_pin_invalid_number_message_failed";
+            return self.reply_key(context, INVALID_NUMBER, failure_log).await;
+        };
+        let Some(_session) = self.session_lock(context).await else {
+            return;
+        };
+        let Some(metadata) = self.metadata_by_seq(context, seq).await else {
+            return;
+        };
+        if !metadata.pinned && !self.pin_allowed(context).await {
+            return;
+        }
+        self.persist_pin(context, &metadata.session_id, seq).await;
+    }
+
+    async fn persist_pin(&self, context: &MessageContext, session_id: &str, seq: i64) {
+        if let Err(error) = self.stores.catalog.pin_session(session_id, None).await {
+            tracing::warn!(%session_id, %error, "session_pin_failed");
+            let failure_log = "send_session_pin_error_message_failed";
+            return self.reply_key(context, UNAVAILABLE, failure_log).await;
+        }
+        let message = self.messages.get("bot.session.pin_done", &[("Seq", &seq)]);
+        self.reply(context, &message, "send_session_pin_done_message_failed")
+            .await;
+    }
+
+    async fn pin_allowed(&self, context: &MessageContext) -> bool {
+        let max = self.limits.max_pinned;
+        match self.stores.metadata.count_pinned(owner(context)).await {
+            Ok(count) if usize::try_from(count).is_ok_and(|count| count < max) => true,
+            Ok(_) => {
+                let message = self
+                    .messages
+                    .get("bot.session.errors.pinned_limit", &[("Max", &max)]);
+                let failure_log = "send_session_pinned_limit_message_failed";
+                self.reply(context, &message, failure_log).await;
+                false
+            }
+            Err(error) => {
+                tracing::warn!(room = %context.room_id, %error, "session_count_pinned_failed");
+                let failure_log = "send_session_count_pinned_error_message_failed";
+                self.reply_key(context, UNAVAILABLE, failure_log).await;
+                false
+            }
+        }
+    }
+
+    pub async fn unpin(&self, context: &MessageContext, prompt: &str) {
+        let Some(seq) = parse_seq(prompt) else {
+            let failure_log = "send_session_unpin_invalid_number_message_failed";
+            return self.reply_key(context, INVALID_NUMBER, failure_log).await;
+        };
+        let Some(_session) = self.session_lock(context).await else {
+            return;
+        };
+        let Some(metadata) = self.metadata_by_seq(context, seq).await else {
+            return;
+        };
+        let session_id = &metadata.session_id;
+        if let Err(error) = self.stores.catalog.unpin_session(session_id, None).await {
+            tracing::warn!(%session_id, %error, "session_unpin_failed");
+            let failure_log = "send_session_unpin_error_message_failed";
+            return self.reply_key(context, UNAVAILABLE, failure_log).await;
+        }
+        let message = self
+            .messages
+            .get("bot.session.unpin_done", &[("Seq", &seq)]);
+        self.reply(context, &message, "send_session_unpin_done_message_failed")
+            .await;
+    }
+
+    pub async fn create(&self, context: &mut MessageContext) {
+        let Some(_session) = self.session_lock(context).await else {
+            return;
+        };
+        let thread_id = context.thread_id.trim().to_owned();
+        match self.create_session(context, thread_id).await {
+            Ok(seq) => {
+                let message = self.messages.get("bot.session.new_done", &[("Seq", &seq)]);
+                self.reply(context, &message, "send_session_new_done_message_failed")
+                    .await;
+            }
+            Err(error) => {
+                tracing::warn!(room = %context.room_id, %error, "session_new_failed");
+                let failure_log = "send_session_new_create_error_message_failed";
+                self.reply_key(context, UNAVAILABLE, failure_log).await;
+            }
+        }
+    }
+
+    pub(super) async fn create_session(
+        &self,
+        context: &mut MessageContext,
+        thread_id: String,
+    ) -> Result<i64, Error> {
+        let new = NewSession {
+            room_id: context.room_id.clone(),
+            user_id: context.user_id.clone(),
+            thread_id,
+            session_id: new_session_id().map_err(Error::SessionId)?,
+            max_count: self.limits.max_count,
+        };
+        let catalog = Arc::clone(&self.stores.catalog);
+        let (seq, new) = self
+            .stores
+            .db
+            .write(WriteOptions::default(), move |tx| {
+                transaction::create(tx, &catalog, &new).map(|seq| (seq, new))
+            })
+            .await
+            .map_err(Error::from_write)?;
+        context.active_session_id = new.session_id;
+        context.session_origin_thread_id = new.thread_id;
+        Ok(seq)
+    }
+}

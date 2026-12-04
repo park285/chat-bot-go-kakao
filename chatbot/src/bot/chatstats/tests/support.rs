@@ -26,9 +26,10 @@ use crate::inbox::{Outcome, Processing};
 use crate::messages::Catalog;
 use crate::platform::observability::{Metrics, Moment, Scrape};
 use crate::platform::outputguard::Restricted;
-use crate::platform::promptguard::{BlockingGuard, Config, Guard, OnEvaluation, Source};
+use crate::platform::promptguard::{BlockingGuard, OnEvaluation, Source};
 use crate::prompt::Store;
 use crate::storage::statedb::StateDb;
+use crate::tests::support::guard;
 
 pub const JOB_TIMEOUT: Duration = Duration::from_mins(10);
 pub const MAX_QUEUE_AGE: Duration = Duration::from_mins(1);
@@ -440,17 +441,6 @@ impl Generator for FakeGenerator {
             })
         })
     }
-}
-
-pub fn guard(enabled: bool, on_evaluation: Option<OnEvaluation>) -> BlockingGuard {
-    let guard = Guard::new(Config {
-        enabled,
-        use_embedded_defaults: enabled,
-        on_evaluation,
-        ..Config::default()
-    })
-    .expect("build prompt guard");
-    BlockingGuard::new(Arc::new(guard), NonZeroUsize::MIN, Duration::from_secs(5))
 }
 
 pub fn counting_guard() -> (BlockingGuard, Evaluations) {
