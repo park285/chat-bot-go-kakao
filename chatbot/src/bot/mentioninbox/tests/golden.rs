@@ -12,6 +12,7 @@ use crate::bot::mentioninbox::{
 use crate::platform::plaintext::display_name;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
+const ESCAPE: &str = include_str!("../testdata/escape.jsonl");
 
 fn text<'a>(record: &'a Value, key: &str) -> &'a str {
     record[key].as_str().unwrap_or_default()
@@ -152,6 +153,7 @@ fn check(record: &Value) -> bool {
 fn reference_vectors_match() {
     let records: Vec<Value> = GOLDEN
         .lines()
+        .chain(ESCAPE.lines())
         .map(|line| serde_json::from_str(line).expect("golden line"))
         .collect();
     let mismatches: Vec<&Value> = records.iter().filter(|record| !check(record)).collect();

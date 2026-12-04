@@ -7,8 +7,11 @@ const ELLIPSIS: char = '\u{2026}';
 pub fn display_name(value: &str) -> String {
     let scanned = &value[..value.floor_char_boundary(MAX_DISPLAY_NAME_SCAN_BYTES)];
     let visible = single_spaced(&strip_bidi_controls(scanned));
-    if visible.is_empty() {
-        return visible;
+    if visible
+        .chars()
+        .all(|letter| letter == ' ' || is_invisible(letter))
+    {
+        return String::new();
     }
     match visible.char_indices().nth(MAX_DISPLAY_NAME_CHARS) {
         None if scanned.len() == value.len() => visible,
@@ -22,6 +25,31 @@ pub fn display_name(value: &str) -> String {
             shortened
         }
     }
+}
+
+const fn is_invisible(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{17b4}'
+            | '\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{2800}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
 }
 
 fn single_spaced(text: &str) -> String {

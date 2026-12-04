@@ -114,13 +114,23 @@ fn scanned_prefix(name: &str) -> &str {
 }
 
 pub(super) fn escape_display_name(value: &str) -> String {
+    if let (escaped, true) = escape_within(value, MAX_DISPLAY_NAME_CHARS) {
+        return escaped.trim().to_owned();
+    }
+    let (escaped, _) = escape_within(value, MAX_DISPLAY_NAME_CHARS - 1);
+    let mut shortened = escaped.trim().to_owned();
+    shortened.push('\u{2026}');
+    shortened
+}
+
+fn escape_within(value: &str, budget: usize) -> (String, bool) {
     let mut escaped = String::new();
     let mut rendered = 0;
     for character in value.chars() {
         let special = MARKDOWN_SPECIAL.contains(&character);
-        let width = if special { 2 } else { 1 };
-        if rendered + width > MAX_DISPLAY_NAME_CHARS {
-            break;
+        let width = 1 + usize::from(special);
+        if rendered + width > budget {
+            return (escaped, false);
         }
         if special {
             escaped.push('\\');
@@ -128,7 +138,7 @@ pub(super) fn escape_display_name(value: &str) -> String {
         escaped.push(character);
         rendered += width;
     }
-    escaped.trim().to_owned()
+    (escaped, true)
 }
 
 pub(super) fn relative_time(returned_at: SystemTime, mentioned_at: SystemTime) -> String {
