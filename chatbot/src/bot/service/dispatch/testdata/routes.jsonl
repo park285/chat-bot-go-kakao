@@ -575,16 +575,16 @@
 {"text":"!질문 페르소나 츤데레 ","handler":"core.persona_set","prompt":"츤데레"}
 {"text":"!질문 페르소나 없는값","handler":"core.persona_set","prompt":"없는값"}
 {"text":"!질문 페르소나 없는값 ","handler":"core.persona_set","prompt":"없는값"}
-{"text":"!질문 이미지","handler":null,"prompt":"","previous":"image.usage","reason":"image commands are wired by the final assembly slice; core B leaves them unrouted"}
-{"text":"!질문 이미지 ","handler":null,"prompt":"","previous":"image.usage","reason":"image commands are wired by the final assembly slice; core B leaves them unrouted"}
+{"text":"!질문 이미지","handler":"image.usage","prompt":""}
+{"text":"!질문 이미지 ","handler":"image.usage","prompt":""}
 {"text":"!질문 이미지 생성해줘 고양이","handler":"draw.create","prompt":"고양이"}
 {"text":"!질문 이미지 생성해줘 고양이 ","handler":"draw.create","prompt":"고양이"}
-{"text":"!질문 이미지 고양이 설명","handler":null,"prompt":"고양이 설명","previous":"image.ask","reason":"image commands are wired by the final assembly slice; core B leaves them unrouted"}
-{"text":"!질문 이미지 고양이 설명 ","handler":null,"prompt":"고양이 설명","previous":"image.ask","reason":"image commands are wired by the final assembly slice; core B leaves them unrouted"}
-{"text":"!질문 사진","handler":null,"prompt":"","previous":"image.usage","reason":"image commands are wired by the final assembly slice; core B leaves them unrouted"}
-{"text":"!질문 사진 ","handler":null,"prompt":"","previous":"image.usage","reason":"image commands are wired by the final assembly slice; core B leaves them unrouted"}
-{"text":"!질문 사진 설명해줘","handler":null,"prompt":"설명해줘","previous":"image.ask","reason":"image commands are wired by the final assembly slice; core B leaves them unrouted"}
-{"text":"!질문 사진 설명해줘 ","handler":null,"prompt":"설명해줘","previous":"image.ask","reason":"image commands are wired by the final assembly slice; core B leaves them unrouted"}
+{"text":"!질문 이미지 고양이 설명","handler":"image.ask","prompt":"고양이 설명"}
+{"text":"!질문 이미지 고양이 설명 ","handler":"image.ask","prompt":"고양이 설명"}
+{"text":"!질문 사진","handler":"image.usage","prompt":""}
+{"text":"!질문 사진 ","handler":"image.usage","prompt":""}
+{"text":"!질문 사진 설명해줘","handler":"image.ask","prompt":"설명해줘"}
+{"text":"!질문 사진 설명해줘 ","handler":"image.ask","prompt":"설명해줘"}
 {"text":"!질문 그림","handler":"draw.usage","prompt":""}
 {"text":"!질문 그림 ","handler":"draw.usage","prompt":""}
 {"text":"!질문 그림 고양이","handler":"draw.create","prompt":"고양이"}

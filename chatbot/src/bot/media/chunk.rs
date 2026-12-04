@@ -3,7 +3,7 @@ use iris_client::{MediaChunkRequest, MediaChunkResponse};
 
 use super::error::MediaError;
 use super::media_ref::{MediaKind, MediaRef};
-use super::{MAX_FILE_BYTES, MAX_IMAGE_BYTES};
+use super::{MAX_FILE_BYTES, MAX_IMAGE_BYTES, MEDIA_WORK};
 
 const MAX_MIME_BYTES: usize = 128;
 const SHA256_HEX_LEN: usize = 64;
@@ -53,14 +53,35 @@ pub struct ValidatedChunk {
     pub metadata: ChunkMetadata,
 }
 
-pub fn validate_chunk_response(
-    response: &MediaChunkResponse,
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+    offset: i64,
+    length: i64,
+    total_length: i64,
+    eof: bool,
+}
+
+pub async fn validate_chunk_response(
+    response: MediaChunkResponse,
     media_ref: &MediaRef,
     request: &MediaChunkRequest,
     limits: Limits,
 ) -> Result<ValidatedChunk, MediaError> {
-    let metadata = normalize_metadata(response, media_ref, limits)?;
-    let data = decode_payload(response, request)?;
+    let metadata = normalize_metadata(&response, media_ref, limits)?;
+    let frame = Frame {
+        offset: request.offset,
+        length: request.length,
+        total_length: response.total_length,
+        eof: response.eof,
+    };
+    let encoded = response.chunk_base64;
+    let data = if MEDIA_WORK.fits_inline(encoded.len()) {
+        decode_payload(&encoded, frame)
+    } else {
+        MEDIA_WORK
+            .run(move || decode_payload(&encoded, frame))
+            .await
+    }?;
     Ok(ValidatedChunk { data, metadata })
 }
 
@@ -90,27 +111,24 @@ fn normalize_metadata(
     })
 }
 
-fn decode_payload(
-    response: &MediaChunkResponse,
-    request: &MediaChunkRequest,
-) -> Result<Vec<u8>, MediaError> {
-    let max_encoded = (request.length + 2) / 3 * 4;
-    if i64::try_from(response.chunk_base64.len()).unwrap_or(i64::MAX) > max_encoded {
+fn decode_payload(encoded: &str, frame: Frame) -> Result<Vec<u8>, MediaError> {
+    let max_encoded = (frame.length + 2) / 3 * 4;
+    if i64::try_from(encoded.len()).unwrap_or(i64::MAX) > max_encoded {
         return Err(MediaError::InvalidChunkResponse);
     }
-    let decoded = decode_base64_strict(&response.chunk_base64)?;
+    let decoded = decode_base64_strict(encoded)?;
     let length = i64::try_from(decoded.len()).unwrap_or(i64::MAX);
-    if length == 0 || length > request.length {
+    if length == 0 || length > frame.length {
         return Err(MediaError::TooLarge);
     }
-    if request.offset < 0 || request.offset > i64::MAX - length {
+    if frame.offset < 0 || frame.offset > i64::MAX - length {
         return Err(MediaError::Incomplete);
     }
-    let end = request.offset + length;
-    let final_chunk = end == response.total_length;
-    if end > response.total_length
-        || response.eof != final_chunk
-        || (!response.eof && length != request.length)
+    let end = frame.offset + length;
+    let final_chunk = end == frame.total_length;
+    if end > frame.total_length
+        || frame.eof != final_chunk
+        || (!frame.eof && length != frame.length)
     {
         return Err(MediaError::Incomplete);
     }

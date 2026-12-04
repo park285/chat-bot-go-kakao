@@ -10,6 +10,7 @@ use crate::platform::digest::log_ref;
 use crate::platform::observability::{Event, Metrics};
 
 use super::assembly::Service;
+use super::core::Handle;
 use super::ports::Ports;
 
 pub const ASK: &str = CommandKind::Ask.as_str();
@@ -53,7 +54,7 @@ impl<P: Ports> Service<P> {
             run: Box::new(move |meta| Box::pin(service.paid_run(meta, run))),
             settle: Box::new(move |meta, outcome| {
                 Box::pin(async move {
-                    let settled = settler.settle_command(kind, &meta, outcome).await;
+                    let settled = settler.handle.finalize_command(&meta, kind, outcome).await;
                     drop(lock);
                     settled
                 })
@@ -76,24 +77,26 @@ impl<P: Ports> Service<P> {
             drop(paid);
         }
     }
+}
 
-    async fn settle_command(
+impl<P: Ports> Handle<P> {
+    pub async fn finalize_command(
         &self,
-        kind: &'static str,
         meta: &MessageContext,
+        kind: &'static str,
         outcome: JobOutcome,
     ) -> Outcome {
         if outcome == JobOutcome::Rejected {
-            observe_command_queue_full(self.handle.replies.metrics(), kind, meta);
+            observe_command_queue_full(self.replies.metrics(), kind, meta);
         }
         let stage = Attribution::stage().unwrap_or_default();
         match stage.settle(outcome) {
             Settlement::Settled(settled) => settled,
             Settlement::TimedOutBeforeWork => {
                 let notice = TimeoutNotice {
-                    replies: self.handle.replies.as_ref(),
-                    ledger: &self.handle.usage,
-                    cleanup: notice_budget(self.handle.options.command.cleanup_timeout),
+                    replies: self.replies.as_ref(),
+                    ledger: &self.usage,
+                    cleanup: notice_budget(self.options.command.cleanup_timeout),
                 };
                 notice.finalize(kind, meta).await
             }

@@ -22,7 +22,7 @@ use super::queuefull::Notice;
 use super::scope::Attribution;
 
 pub use route::{
-    ChatRoute, CoreRoute, DrawRoute, ProfileRoute, QuestionRoute, Route, SessionRoute,
+    ChatRoute, CoreRoute, DrawRoute, ImageRoute, ProfileRoute, QuestionRoute, Route, SessionRoute,
 };
 
 mod route;
@@ -65,6 +65,10 @@ impl<P: Ports> Service<P> {
                 Box::pin(self.ask_usage(meta, text_only))
             }
             Route::Core(route) => self.core(processing, meta, route),
+            Route::Image(ImageRoute::Ask) => {
+                Box::pin(self.controllers.image.ask_without_image(meta))
+            }
+            Route::Image(ImageRoute::Usage) => Box::pin(self.controllers.image.tip(meta)),
             Route::Draw(route) => Box::pin(self.draw(processing, meta, route)),
             Route::Profile(route) => self.profile(meta, route),
             Route::Session(route) => self.session(meta, route),
@@ -198,7 +202,7 @@ impl<P: Ports> Service<P> {
     }
 
     async fn ask(&self, processing: &Processing, meta: &MessageContext, prompt: &str) {
-        let Some(meta) = self.resolve_question_session(meta).await else {
+        let Some(meta) = self.handle.resolve_question_session(meta).await else {
             return;
         };
         let timeout = self.handle.options.ask_lock_timeout();
@@ -240,22 +244,6 @@ impl<P: Ports> Service<P> {
             deadline: tokio::time::Instant::now() + budget,
         };
         self.controllers.answer.ask(ask).await;
-    }
-
-    async fn resolve_question_session(&self, meta: &MessageContext) -> Option<MessageContext> {
-        let handle = &self.handle;
-        let _session = handle
-            .acquire_lock(meta, LockScope::Session, Duration::ZERO)
-            .await?;
-        let mut resolved = meta.clone();
-        let outcome = handle
-            .sessions
-            .resolve_question_session(&mut resolved)
-            .await;
-        handle
-            .session_resolved(&resolved, outcome)
-            .await
-            .then_some(resolved)
     }
 
     async fn draw(&self, processing: &Processing, meta: &MessageContext, route: DrawRoute<'_>) {

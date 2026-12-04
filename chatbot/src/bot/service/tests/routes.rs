@@ -2,7 +2,7 @@ use serde::Deserialize;
 
 use crate::bot::parse::Command;
 use crate::bot::service::dispatch::{
-    ChatRoute, CoreRoute, DrawRoute, ProfileRoute, QuestionRoute, Route, SessionRoute,
+    ChatRoute, CoreRoute, DrawRoute, ImageRoute, ProfileRoute, QuestionRoute, Route, SessionRoute,
 };
 
 const GOLDEN: &str = include_str!("../dispatch/testdata/routes.jsonl");
@@ -60,6 +60,8 @@ fn label(route: &Route<'_>) -> &'static str {
         Route::Question(QuestionRoute::Usage { text_only: false }) => "question.usage",
         Route::Question(QuestionRoute::Usage { text_only: true }) => "question.usage_text",
         Route::Core(core) => core_label(*core),
+        Route::Image(ImageRoute::Ask) => "image.ask",
+        Route::Image(ImageRoute::Usage) => "image.usage",
         Route::Draw(DrawRoute::Create(_)) => "draw.create",
         Route::Draw(DrawRoute::Usage) => "draw.usage",
         Route::Chat(ChatRoute::Summary) => "chat.summary",

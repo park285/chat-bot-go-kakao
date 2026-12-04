@@ -11,29 +11,20 @@ use crate::platform::observability::Event;
 use super::assembly::Service;
 use super::commands::longtext::{CommandShape, LongText, Restored};
 use super::dispatch::Dispatch;
-use super::offload::Offload;
+use super::images::{Attachment, Seen, Verdict, image_command, log_grounding, parse_off_runtime};
+use super::observation::AttachedImages;
 use super::ports::Ports;
 use super::referenced::{Reference, ReferencedReply};
 use super::routing::{Feed, Routed, observe_feed, route_job};
 use super::scope::Attribution;
-
-static REFERENCE_PARSES: Offload = Offload::new(4 << 10, 2);
-
-pub async fn parse_reference(message: &IncomingMessage) -> Option<ReferencedReply> {
-    if REFERENCE_PARSES.fits_inline(message.attachment.len()) {
-        return ReferencedReply::parse(message);
-    }
-    let owned = message.clone();
-    REFERENCE_PARSES
-        .run(move || ReferencedReply::parse(&owned))
-        .await
-}
 
 struct Incoming<'a> {
     message: &'a IncomingMessage,
     command: Option<Command<'a>>,
     question: String,
     reference: Option<ReferencedReply>,
+    images: AttachedImages,
+    grounded: bool,
 }
 
 impl Incoming<'_> {
@@ -105,22 +96,6 @@ fn log_incoming(incoming: &Incoming<'_>, meta: &MessageContext) {
     }
 }
 
-fn log_grounding(reference: &ReferencedReply) {
-    let kind = match reference.reference {
-        Reference::Explicit => "explicit",
-        Reference::Thread { .. } => "thread",
-    };
-    tracing::info!(
-        reference_kind = kind,
-        source_type = reference.source_type.map_or("", |source| source.code()),
-        image_count = reference.image_count(),
-        text_present = !reference.source_text.is_empty(),
-        visual_declared = reference.visual_declared,
-        truncated = reference.truncated,
-        "referenced_context_grounding"
-    );
-}
-
 impl<P: Ports> crate::inbox::Dispatcher for Service<P> {
     async fn dispatch(&self, job: Job) {
         let processing = job.processing.clone();
@@ -141,10 +116,14 @@ impl<P: Ports> Service<P> {
             Routed::Observer(message) => (message, false),
             Routed::Primary(message) => (message, true),
         };
-        if !self.mention_returned(&message).await || !primary {
+        if !self.mention_returned(&message).await {
             return;
         }
-        self.handle_incoming(processing, message).await;
+        if primary {
+            self.handle_incoming(processing, message).await;
+        } else {
+            self.observe_observer(&message).await;
+        }
     }
 
     async fn mention_returned(&self, message: &IncomingMessage) -> bool {
@@ -193,10 +172,13 @@ impl<P: Ports> Service<P> {
             .as_ref()
             .and_then(Command::prompt)
             .unwrap_or_default();
+        let Attachment { reference, images } = parse_off_runtime(message, Attachment::parse).await;
         let mut incoming = Incoming {
             message,
             question: own.to_owned(),
-            reference: parse_reference(message).await,
+            reference,
+            images,
+            grounded: false,
             command,
         };
         if incoming.question_kind().is_some()
@@ -240,6 +222,7 @@ impl<P: Ports> Service<P> {
         {
             return false;
         }
+        self.remember_attached(meta, &incoming.images).await.ok();
         log_incoming(incoming, meta);
         true
     }
@@ -247,7 +230,7 @@ impl<P: Ports> Service<P> {
     async fn prepared(
         &self,
         processing: &Processing,
-        incoming: Incoming<'_>,
+        mut incoming: Incoming<'_>,
         mut meta: MessageContext,
     ) {
         let shape = command_shape(incoming.command.as_ref());
@@ -259,12 +242,29 @@ impl<P: Ports> Service<P> {
             log_incoming(&incoming, &meta);
             return;
         }
+        if let Verdict::Stop { log } = self.claimed_images(processing, &mut incoming, &meta).await {
+            if log {
+                log_incoming(&incoming, &meta);
+            }
+            return;
+        }
         log_incoming(&incoming, &meta);
+        self.accepted(processing, incoming, meta).await;
+    }
+
+    async fn accepted(
+        &self,
+        processing: &Processing,
+        incoming: Incoming<'_>,
+        mut meta: MessageContext,
+    ) {
         if incoming.command.is_none() {
             self.handle.replies.metrics().count(Event::BotIgnored);
             return;
         }
-        if self.unavailable_thread_reference(&incoming, &meta).await {
+        if self.observed_image(processing, &incoming, &meta).await
+            || self.unavailable_thread_reference(&incoming, &meta).await
+        {
             return;
         }
         let Incoming {
@@ -283,6 +283,53 @@ impl<P: Ports> Service<P> {
         if !self.dispatch(dispatch, command).await {
             self.handle.replies.metrics().count(Event::BotIgnored);
         }
+    }
+
+    async fn claimed_images(
+        &self,
+        processing: &Processing,
+        incoming: &mut Incoming<'_>,
+        meta: &MessageContext,
+    ) -> Verdict {
+        let command = incoming
+            .command
+            .as_ref()
+            .map(|command| image_command(command, &incoming.question));
+        let seen = Seen {
+            processing,
+            message: incoming.message,
+            meta,
+            command: command.as_ref(),
+        };
+        let attached = self.attached_images(seen, &incoming.images).await;
+        if attached != Verdict::Continue {
+            return attached;
+        }
+        let referenced = self
+            .referenced_images(seen, incoming.reference.as_ref())
+            .await;
+        incoming.grounded = referenced.grounded;
+        referenced.verdict
+    }
+
+    async fn observed_image(
+        &self,
+        processing: &Processing,
+        incoming: &Incoming<'_>,
+        meta: &MessageContext,
+    ) -> bool {
+        let command = incoming
+            .command
+            .as_ref()
+            .map(|command| image_command(command, &incoming.question));
+        let seen = Seen {
+            processing,
+            message: incoming.message,
+            meta,
+            command: command.as_ref(),
+        };
+        self.observed_images(seen, incoming.reference.as_ref())
+            .await
     }
 
     async fn resumed_preparation(&self, incoming: &Incoming<'_>, meta: &MessageContext) -> bool {
@@ -324,7 +371,7 @@ impl<P: Ports> Service<P> {
             return false;
         }
         if matches && text_present {
-            if let Some(reference) = &incoming.reference {
+            if let Some(reference) = incoming.reference.as_ref().filter(|_| !incoming.grounded) {
                 log_grounding(reference);
             }
             return false;

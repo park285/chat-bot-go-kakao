@@ -1,4 +1,5 @@
 mod answer;
+mod image;
 mod jobs;
 
 use std::time::Duration;
@@ -7,7 +8,6 @@ use crate::admin::DependencySnapshot;
 use crate::admin::audit::{self, ListOptions, ListPage};
 use crate::admin::{AuditTrail, SessionTargets, StatusSource, Target, TargetError};
 use crate::bot::irisreply::DeliveryError;
-use crate::bot::media::DownloadLimit;
 use crate::bot::profile::MediaDownloader;
 use crate::bot::sessioncmd;
 use crate::bot::types::{
@@ -134,6 +134,20 @@ impl<P: Ports> Handle<P> {
             .await;
     }
 
+    pub async fn resolve_question_session(
+        &self,
+        context: &MessageContext,
+    ) -> Option<MessageContext> {
+        let _session = self
+            .acquire_lock(context, LockScope::Session, Duration::ZERO)
+            .await?;
+        let mut resolved = context.clone();
+        let outcome = self.sessions.resolve_question_session(&mut resolved).await;
+        self.session_resolved(&resolved, outcome)
+            .await
+            .then_some(resolved)
+    }
+
     pub async fn resolve_active_session(&self, context: &MessageContext) -> Option<MessageContext> {
         let _session = self
             .acquire_lock(context, LockScope::Session, Duration::ZERO)
@@ -172,14 +186,6 @@ impl<P: Ports> Handle<P> {
                 None
             }
         }
-    }
-
-    pub async fn download_image(
-        &self,
-        url: &str,
-    ) -> Result<ImageDownloadResult, <crate::bot::media::ImageDownloader as MediaDownloader>::Error>
-    {
-        self.media.download_image(url, DownloadLimit::DEFAULT).await
     }
 
     pub async fn answer_blocked(

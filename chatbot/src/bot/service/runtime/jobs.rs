@@ -2,7 +2,10 @@ use crate::bot::answer::Turn;
 use crate::bot::chatstats::{self, Failure};
 use crate::bot::draw;
 use crate::bot::irisreply::ReplyTransport;
-use crate::bot::media::ImageSource;
+use crate::bot::media::{
+    BatchBudget, DownloadLimit, ImageSource, InvalidImageSource, MAX_IMAGE_BYTES, MediaError,
+    MediaKind, MediaRef, validate_image_source_set,
+};
 use crate::bot::profile::MediaDownloader;
 use crate::bot::service::paidwork::{Limiter, Refusal};
 use crate::bot::service::queuefull::Notice;
@@ -44,17 +47,46 @@ impl<P: Ports> JobRuntime for Handle<P> {
 #[derive(Debug)]
 pub enum LoadError {
     Download(<crate::bot::media::ImageDownloader as MediaDownloader>::Error),
-    MediaUnavailable,
+    Source(InvalidImageSource),
+    Media(MediaError),
 }
 
 impl std::fmt::Display for LoadError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Download(error) => write!(formatter, "download image: {error}"),
-            Self::MediaUnavailable => {
-                formatter.write_str("download image: media capability fetch is not available")
-            }
+            Self::Source(error) => write!(formatter, "validate draw image source: {error}"),
+            Self::Media(error) => write!(formatter, "assemble draw image source: {error}"),
         }
+    }
+}
+
+impl<P: Ports> Handle<P> {
+    pub async fn assemble_draw_source(
+        &self,
+        media_ref: &MediaRef,
+    ) -> Result<ImageDownloadResult, MediaError> {
+        let media = match media_ref.kind() {
+            MediaKind::File => {
+                let media = self
+                    .assembler
+                    .assemble(media_ref, None, Some(MAX_IMAGE_BYTES))
+                    .await?;
+                media.validate_image()?;
+                media
+            }
+            MediaKind::MultiPhoto => {
+                let budget = BatchBudget::new(media_ref)?;
+                self.assembler
+                    .assemble(media_ref, Some(&budget), None)
+                    .await?
+            }
+            MediaKind::Photo => self.assembler.assemble(media_ref, None, None).await?,
+        };
+        Ok(ImageDownloadResult {
+            data: media.data,
+            mime_type: media.mime_type,
+        })
     }
 }
 
@@ -80,8 +112,18 @@ impl<P: Ports> draw::Runtime for Handle<P> {
         _context: &MessageContext,
         source: &ImageSource,
     ) -> Result<ImageDownloadResult, LoadError> {
-        let url = source.as_url().ok_or(LoadError::MediaUnavailable)?;
-        self.download_image(url).await.map_err(LoadError::Download)
+        validate_image_source_set(std::slice::from_ref(source)).map_err(LoadError::Source)?;
+        match source {
+            ImageSource::Url(url) => self
+                .media
+                .download_image(url, DownloadLimit::DEFAULT)
+                .await
+                .map_err(LoadError::Download),
+            ImageSource::Capability(media_ref) => self
+                .assemble_draw_source(media_ref)
+                .await
+                .map_err(LoadError::Media),
+        }
     }
 
     async fn send_mention(&self, context: &MessageContext) {

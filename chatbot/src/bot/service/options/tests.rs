@@ -260,7 +260,11 @@ fn option_sets_are_refused_with_the_previous_messages() {
     for (name, mutate, expected) in CASES {
         let mut options = baseline();
         mutate(&mut options);
-        assert_eq!(refusal(&options, Attached::default()), expected, "{name}");
+        let attached = Attached {
+            draw: true,
+            ..Attached::default()
+        };
+        assert_eq!(refusal(&options, attached), expected, "{name}");
     }
 }
 
@@ -277,11 +281,29 @@ fn mention_inbox_requires_its_repository() {
             &options,
             Attached {
                 mention_repository: true,
-                grounder: false
+                grounder: false,
+                draw: false,
             }
         ),
         ""
     );
+}
+
+#[test]
+fn enabled_draw_without_its_parts_is_refused_before_any_lane_starts() {
+    let mut options = baseline();
+    options.draw.enabled = true;
+    assert_eq!(
+        refusal(&options, Attached::default()),
+        "validate service options: validate draw options: image creator, state store and quota are required when draw is enabled"
+    );
+    let wired = Attached {
+        draw: true,
+        ..Attached::default()
+    };
+    assert_eq!(refusal(&options, wired), "");
+    options.draw.enabled = false;
+    assert_eq!(refusal(&options, Attached::default()), "");
 }
 
 #[test]
@@ -292,6 +314,7 @@ fn grounding_budget_counts_only_when_grounding_is_configured() {
     let grounded = Attached {
         mention_repository: false,
         grounder: true,
+        draw: false,
     };
     assert!(
         refusal(&options, grounded)
