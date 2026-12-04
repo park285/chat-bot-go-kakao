@@ -1,9 +1,7 @@
-use std::time::Duration;
-
 use serde::Serialize;
 
 use super::health::{DependencySnapshot, DependencyStatus};
-use crate::config::Config;
+use crate::config::{Config, duration_text};
 use crate::platform::observability::DrawCounters;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -111,41 +109,4 @@ impl StatusResponse {
             ..Self::default()
         }
     }
-}
-
-pub(super) fn duration_text(duration: Duration) -> String {
-    let nanos = duration.as_nanos();
-    match nanos {
-        0 => "0s".to_owned(),
-        1..1_000 => format!("{nanos}ns"),
-        1_000..1_000_000 => format!("{}\u{b5}s", decimal(nanos, 1_000)),
-        1_000_000..1_000_000_000 => format!("{}ms", decimal(nanos, 1_000_000)),
-        _ => clock(nanos),
-    }
-}
-
-fn clock(nanos: u128) -> String {
-    let seconds = nanos / 1_000_000_000;
-    let fraction = decimal(
-        seconds % 60 * 1_000_000_000 + nanos % 1_000_000_000,
-        1_000_000_000,
-    );
-    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
-    if hours > 0 {
-        format!("{hours}h{minutes}m{fraction}s")
-    } else if minutes > 0 {
-        format!("{minutes}m{fraction}s")
-    } else {
-        format!("{fraction}s")
-    }
-}
-
-fn decimal(value: u128, unit: u128) -> String {
-    let (whole, rest) = (value / unit, value % unit);
-    if rest == 0 {
-        return whole.to_string();
-    }
-    let width = unit.ilog10() as usize;
-    let digits = format!("{rest:0width$}");
-    format!("{whole}.{}", digits.trim_end_matches('0'))
 }

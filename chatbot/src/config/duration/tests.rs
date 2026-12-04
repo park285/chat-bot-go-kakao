@@ -1,4 +1,6 @@
-use super::parse;
+use std::time::Duration;
+
+use super::{parse, text};
 
 const SECOND: i64 = 1_000_000_000;
 
@@ -53,5 +55,21 @@ fn rejects_malformed_durations() {
         "99999999999999999999h",
     ] {
         assert_eq!(parse(text), None, "{text:?}");
+    }
+}
+
+#[test]
+fn durations_render_like_the_status_contract() {
+    for (duration, want) in [
+        (Duration::ZERO, "0s"),
+        (Duration::from_nanos(1), "1ns"),
+        (Duration::from_micros(1), "1\u{b5}s"),
+        (Duration::from_millis(500), "500ms"),
+        (Duration::from_millis(1500), "1.5s"),
+        (Duration::from_secs(90), "1m30s"),
+        (Duration::from_mins(2), "2m0s"),
+        (Duration::from_millis(7_384_500), "2h3m4.5s"),
+    ] {
+        assert_eq!(text(duration), want);
     }
 }

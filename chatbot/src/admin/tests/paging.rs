@@ -1,7 +1,6 @@
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::super::paging::utc_seconds;
-use super::super::runtime::duration_text;
 use super::super::{Paging, PagingError, Since};
 
 fn parse(pairs: &[(&str, &str)], default: usize, max: usize) -> Result<Paging, PagingError> {
@@ -77,20 +76,4 @@ fn utc_text_covers_years_outside_four_digits() {
     assert_eq!(utc_seconds(-62_167_222_800), "-0001-12-31T23:00:00Z");
     let late = Since::parse("9999-12-31T23:59:59-01:00").expect("late");
     assert_eq!(late.utc_text(), "10000-01-01T00:59:59Z");
-}
-
-#[test]
-fn durations_render_like_the_status_contract() {
-    for (duration, text) in [
-        (Duration::ZERO, "0s"),
-        (Duration::from_nanos(1), "1ns"),
-        (Duration::from_micros(1), "1\u{b5}s"),
-        (Duration::from_millis(500), "500ms"),
-        (Duration::from_millis(1500), "1.5s"),
-        (Duration::from_secs(90), "1m30s"),
-        (Duration::from_mins(2), "2m0s"),
-        (Duration::from_millis(7_384_500), "2h3m4.5s"),
-    ] {
-        assert_eq!(duration_text(duration), text);
-    }
 }

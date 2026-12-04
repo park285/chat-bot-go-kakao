@@ -1,5 +1,4 @@
 use std::fmt;
-use std::time::Duration;
 
 use base64ct::{Base64, Encoding};
 use serde_json::{Map, Value, json};
@@ -8,6 +7,7 @@ use crate::ai::{
     CompletionRequest, ConversationError, InlineImageError, InputImage, Role, Video, VideoClip,
     VideoProcessing, single_system_conversation,
 };
+use crate::config::duration_text;
 use crate::platform::jsonwrite;
 use crate::platform::plaintext;
 use crate::youtube;
@@ -431,41 +431,4 @@ fn clip_offsets(clip: VideoClip) -> Map<String, Value> {
         );
     }
     offsets
-}
-
-pub fn duration_text(duration: Duration) -> String {
-    let nanos = duration.as_nanos();
-    match nanos {
-        0 => "0s".to_owned(),
-        1..1_000 => format!("{nanos}ns"),
-        1_000..1_000_000 => format!("{}\u{b5}s", decimal(nanos, 1_000)),
-        1_000_000..1_000_000_000 => format!("{}ms", decimal(nanos, 1_000_000)),
-        _ => clock(nanos),
-    }
-}
-
-fn clock(nanos: u128) -> String {
-    let seconds = nanos / 1_000_000_000;
-    let fraction = decimal(
-        seconds % 60 * 1_000_000_000 + nanos % 1_000_000_000,
-        1_000_000_000,
-    );
-    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
-    if hours > 0 {
-        format!("{hours}h{minutes}m{fraction}s")
-    } else if minutes > 0 {
-        format!("{minutes}m{fraction}s")
-    } else {
-        format!("{fraction}s")
-    }
-}
-
-fn decimal(value: u128, unit: u128) -> String {
-    let (whole, rest) = (value / unit, value % unit);
-    if rest == 0 {
-        return whole.to_string();
-    }
-    let width = unit.ilog10() as usize;
-    let digits = format!("{rest:0width$}");
-    format!("{whole}.{}", digits.trim_end_matches('0'))
 }

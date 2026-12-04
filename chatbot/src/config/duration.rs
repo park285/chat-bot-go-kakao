@@ -103,3 +103,40 @@ fn leading_fraction(text: &str) -> (u64, u128, bool, &str) {
     }
     (value, scale, digits > 0, &text[digits..])
 }
+
+pub fn text(duration: std::time::Duration) -> String {
+    let nanos = duration.as_nanos();
+    match nanos {
+        0 => "0s".to_owned(),
+        1..1_000 => format!("{nanos}ns"),
+        1_000..1_000_000 => format!("{}\u{b5}s", decimal(nanos, 1_000)),
+        1_000_000..1_000_000_000 => format!("{}ms", decimal(nanos, 1_000_000)),
+        _ => clock(nanos),
+    }
+}
+
+fn clock(nanos: u128) -> String {
+    let seconds = nanos / 1_000_000_000;
+    let fraction = decimal(
+        seconds % 60 * 1_000_000_000 + nanos % 1_000_000_000,
+        1_000_000_000,
+    );
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    if hours > 0 {
+        format!("{hours}h{minutes}m{fraction}s")
+    } else if minutes > 0 {
+        format!("{minutes}m{fraction}s")
+    } else {
+        format!("{fraction}s")
+    }
+}
+
+fn decimal(value: u128, unit: u128) -> String {
+    let (whole, rest) = (value / unit, value % unit);
+    if rest == 0 {
+        return whole.to_string();
+    }
+    let width = unit.ilog10() as usize;
+    let digits = format!("{rest:0width$}");
+    format!("{whole}.{}", digits.trim_end_matches('0'))
+}
