@@ -1,5 +1,5 @@
-use crate::ai::TokenUsage;
 use crate::ai::attempt::Abandonment;
+use crate::ai::{CompletionResult, TokenUsage};
 use crate::platform::analytics::{Billing, Observation, Outcome, Recorder, Usage};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,6 +24,18 @@ impl Receipt {
         let model = model.trim();
         if !model.is_empty() {
             model.clone_into(&mut self.model);
+        }
+    }
+
+    pub fn completion(&self) -> CompletionResult {
+        CompletionResult {
+            usage: self.usage,
+            usage_reported: self.usage_reported,
+            billing: self.billing.clone(),
+            additional_cost_unknown: self.additional_cost_unknown,
+            model: self.model.clone(),
+            web_search_calls: self.search_requests,
+            ..CompletionResult::default()
         }
     }
 

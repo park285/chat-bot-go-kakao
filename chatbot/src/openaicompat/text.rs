@@ -132,17 +132,10 @@ impl<'r> TextStream<'r> {
             text = self.text.as_str().trim();
         }
         let text = validated(text, searched)?;
-        let receipt = &*self.receipt;
         Ok(CompletionResult {
             text,
-            usage: receipt.usage,
-            usage_reported: receipt.usage_reported,
-            billing: receipt.billing.clone(),
-            additional_cost_unknown: receipt.additional_cost_unknown,
-            model: receipt.model.clone(),
-            web_search_calls: receipt.search_requests,
             citations: self.citations,
-            ..CompletionResult::default()
+            ..self.receipt.completion()
         })
     }
 }

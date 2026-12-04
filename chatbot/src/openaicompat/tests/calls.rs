@@ -3,6 +3,7 @@ use std::time::Duration;
 use super::support::{
     API_KEY, Fixture, Reply, events, json, policy, response, stream, stream_headers,
 };
+use crate::ai::Generator;
 use crate::ai::llm::OutputError;
 use crate::ai::{
     CompletionRequest, Failure, ImageGenerationRequest, InputImage, Message, Role, WebSearch,
@@ -688,5 +689,27 @@ async fn a_stalled_error_body_still_reports_the_status() {
         started.elapsed() < Duration::from_secs(15),
         "{:?}",
         started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn generation_failure_keeps_the_partial_usage_and_search_calls() {
+    let failed = r#"{"type":"response.failed","response":{"model":"gpt-5.4-mini","status":"failed","usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15},"output":[{"type":"web_search_call","status":"completed","action":{"type":"search","query":"q"}}]}}"#;
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        policy(1, None),
+        vec![Reply::Full(stream(&events(&[("response.failed", failed)])))],
+    )
+    .await;
+    let error = Generator::generate(&fixture.client, &request(), deadline(), None)
+        .await
+        .expect_err("failed stream");
+    assert_eq!(
+        (
+            error.result.usage.input,
+            error.result.usage.output,
+            error.result.web_search_calls
+        ),
+        (10, 5, 1)
     );
 }

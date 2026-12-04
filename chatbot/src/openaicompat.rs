@@ -16,13 +16,14 @@ mod text;
 mod wire;
 
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use reqwest::header::HeaderValue;
 use tokio::time::Instant;
 
 use self::breaker::Breaker;
 use self::calls::{Exchange, JSON, Route};
+use self::meter::Receipt;
 use self::payload::Mode;
 use crate::ai::attempt::{self, Failed, Label, Policy, Probe};
 use crate::ai::llm::{
@@ -204,6 +205,17 @@ impl Client {
         request: &CompletionRequest,
         deadline: Instant,
     ) -> Result<CompletionResult, Error> {
+        self.complete_spent(label, request, deadline, &Mutex::default())
+            .await
+    }
+
+    async fn complete_spent(
+        &self,
+        label: Option<&str>,
+        request: &CompletionRequest,
+        deadline: Instant,
+        spent: &Mutex<Receipt>,
+    ) -> Result<CompletionResult, Error> {
         if !request.videos.is_empty() {
             return Err(Error::Unsupported(Unsupported::VideoInput));
         }
@@ -241,7 +253,7 @@ impl Client {
         };
         let exchange = &exchange;
         self.run(call, |probe| async move {
-            self.completion(exchange, &probe).await
+            self.completion(exchange, &probe, spent).await
         })
         .await
     }
@@ -397,9 +409,14 @@ impl Generator for Client {
         operation: Option<&'a str>,
     ) -> Generation<'a> {
         Box::pin(async move {
-            self.complete_labeled(operation, request, deadline)
-                .await
-                .map_err(|error| GenerationError::new(CompletionResult::default(), error))
+            let spent = Mutex::default();
+            let completed = self
+                .complete_spent(operation, request, deadline, &spent)
+                .await;
+            completed.map_err(|error| {
+                let spent: Receipt = spent.into_inner().unwrap_or_else(PoisonError::into_inner);
+                GenerationError::new(spent.completion(), error)
+            })
         })
     }
 

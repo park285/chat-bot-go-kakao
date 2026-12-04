@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::sync::{Mutex, PoisonError};
+
 use reqwest::Response;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use serde::Deserialize;
@@ -191,24 +193,39 @@ impl Client {
         &self,
         exchange: &Exchange<'_>,
         probe: &Probe,
+        spent: &Mutex<Receipt>,
     ) -> Result<CompletionResult, Error> {
         self.metered(exchange, probe, async |receipt: &mut Receipt| {
-            let mut events = Events::new(
-                self.open(exchange, probe).await?,
-                exchange.route.transport(),
-                probe,
-            );
-            if exchange.route == Route::Chat {
-                let mut stream = ChatStream::new(receipt);
-                chat_events(&mut events, &mut stream).await?;
-                return stream.finish();
-            }
-            let mut stream = TextStream::new(receipt);
-            let mut order = Order::default();
-            drive(&mut events, &mut order, &mut stream).await?;
-            stream.finish(order.terminal())
+            let result = self.stream_completion(exchange, probe, receipt).await;
+            spent
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone_from(receipt);
+            result
         })
         .await
+    }
+
+    async fn stream_completion(
+        &self,
+        exchange: &Exchange<'_>,
+        probe: &Probe,
+        receipt: &mut Receipt,
+    ) -> Result<CompletionResult, Error> {
+        let mut events = Events::new(
+            self.open(exchange, probe).await?,
+            exchange.route.transport(),
+            probe,
+        );
+        if exchange.route == Route::Chat {
+            let mut stream = ChatStream::new(receipt);
+            chat_events(&mut events, &mut stream).await?;
+            return stream.finish();
+        }
+        let mut stream = TextStream::new(receipt);
+        let mut order = Order::default();
+        drive(&mut events, &mut order, &mut stream).await?;
+        stream.finish(order.terminal())
     }
 
     pub(super) async fn image(
