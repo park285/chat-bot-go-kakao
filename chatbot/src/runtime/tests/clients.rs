@@ -87,6 +87,17 @@ async fn default_configuration_builds_every_boundary_client() {
 }
 
 #[tokio::test]
+async fn image_grounding_client_exists_only_for_enabled_draw() {
+    let metrics = Arc::new(Metrics::default());
+    let fixture = fixture();
+    let mut config = load(&fixture);
+    config.workers.draw.enabled = false;
+    let clients = build(&config, &metrics).await.expect("build clients");
+    assert!(clients.openai.is_some());
+    assert!(clients.image_grounding.is_none());
+}
+
+#[tokio::test]
 async fn web_search_follows_the_configured_mode() {
     let metrics = Arc::new(Metrics::default());
     let mut disabled = fixture();

@@ -155,7 +155,7 @@ impl<'a> Ai<'a> {
     }
 
     fn image_grounding(&self) -> Result<Option<Arc<openaicompat::Client>>, String> {
-        if !self.config.requires_openai_client() {
+        if !self.config.workers.draw.enabled {
             return Ok(None);
         }
         let image = &self.config.image;
