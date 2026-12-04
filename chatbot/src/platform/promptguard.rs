@@ -25,6 +25,7 @@ pub use blocking::BlockingGuard;
 pub use guard::{
     Config, DEFAULT_CACHE_MAX_SIZE, DEFAULT_CACHE_TTL, DEFAULT_MAX_INPUT_BYTES, Guard, OnEvaluation,
 };
+pub use segments::join_parts;
 pub use types::{
     Blocked, BlockedError, CheckError, CheckRequest, Decision, Enforcement, Evaluation,
     EvaluationEvent, LoadError, Match, Source,

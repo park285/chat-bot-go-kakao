@@ -1,0 +1,148 @@
+{
+  "assistant_tail": [
+    {
+      "role": "system",
+      "content": "system\nstructured system",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "structured developer shared",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "final output rules",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "Answering guidance:\n\nstructured developer context\n\nstructured developer constraints\n\nstructured developer desired output",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "developer",
+      "content": "default persona identity",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "user",
+      "content": "first question",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "assistant",
+      "content": "first answer",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "user",
+      "content": "structured time context 2026-07-19 08:09",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "user",
+      "content": "current question",
+      "cache_breakpoint": false
+    }
+  ],
+  "empty": [
+    {
+      "role": "system",
+      "content": "system\nstructured system",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "structured developer shared",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "final output rules",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "Answering guidance:\n\nstructured developer context\n\nstructured developer constraints\n\nstructured developer desired output",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "developer",
+      "content": "default persona identity",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "user",
+      "content": "structured time context 2026-07-19 08:09",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "user",
+      "content": "hello",
+      "cache_breakpoint": false
+    }
+  ],
+  "full": [
+    {
+      "role": "system",
+      "content": "system\nstructured system",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "structured developer shared",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "final output rules",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "developer",
+      "content": "Answering guidance:\n\nstructured developer context\n\nstructured developer constraints\n\nstructured developer desired output",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "developer",
+      "content": "Installed skills\n\n## Skill: hololive\nDescription: Hololive lookup\nInstructions:\nUse verified Hololive sources.",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "developer",
+      "content": "default persona identity",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "user",
+      "content": "[UNTRUSTED CONTEXT: session memory]\nlong path summary",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "user",
+      "content": "first question",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "assistant",
+      "content": "first answer",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "user",
+      "content": "  second question  ",
+      "cache_breakpoint": true
+    },
+    {
+      "role": "user",
+      "content": "structured time context 2026-07-19 08:09",
+      "cache_breakpoint": false
+    },
+    {
+      "role": "user",
+      "content": "current question",
+      "cache_breakpoint": false
+    }
+  ]
+}
