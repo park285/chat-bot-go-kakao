@@ -20,9 +20,17 @@ use crate::platform::observability::answermetrics::DeliveryPhase;
 use crate::platform::promptguard::{Enforcement, Source};
 use crate::prompt::GenerationProtection;
 
+pub const IMAGE_DETAIL: &str = "auto";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreparedImage {
+    pub data: Vec<u8>,
+    pub mime_type: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ImagePreparation {
-    Ready(Vec<InputImage>),
+    Ready(Vec<PreparedImage>),
     Notice(String),
 }
 
@@ -75,17 +83,18 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
         if !self.admit(&inquiry).await {
             return;
         }
-        match timeout_at(inquiry.deadline, prepare).await {
-            Ok(prepared) => self.prepared(&inquiry, prepared).await,
-            Err(_) => {
-                tracing::warn!(room = %ask.context.room_id, "image_answer_preparation_timed_out");
-            }
+        if let Ok(prepared) = timeout_at(inquiry.deadline, prepare).await {
+            self.prepared(&inquiry, prepared).await;
+        } else {
+            tracing::warn!(room = %ask.context.room_id, "image_answer_preparation_timed_out");
+            self.runtime.report_usage_failure(ask.context).await;
         }
     }
 
     async fn prepared(&self, inquiry: &Inquiry<'_>, prepared: ImagePreparation) {
         match prepared {
             ImagePreparation::Ready(images) if valid_images(&images) => {
+                let images = images.into_iter().map(input_image).collect();
                 Box::pin(self.answer(inquiry, Plan::Image(images))).await;
             }
             ImagePreparation::Notice(text) if !text.trim().is_empty() => {
@@ -273,7 +282,15 @@ fn tokens(usage: TokenUsage) -> Tokens {
     }
 }
 
-fn valid_images(images: &[InputImage]) -> bool {
+fn input_image(image: PreparedImage) -> InputImage {
+    InputImage {
+        data: image.data,
+        mime_type: image.mime_type,
+        detail: IMAGE_DETAIL.to_owned(),
+    }
+}
+
+fn valid_images(images: &[PreparedImage]) -> bool {
     !images.is_empty()
         && images.len() <= MAX_VISION_IMAGES
         && images

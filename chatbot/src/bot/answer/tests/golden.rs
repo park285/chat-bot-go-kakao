@@ -7,15 +7,18 @@ use crate::ai::{Citation, CompletionResult, Message, Role, Video, VideoProcessin
 use crate::bot::answer::context::insert_context;
 use crate::bot::answer::failure::status_reason;
 use crate::bot::answer::output::{
-    Output, apply_search_metadata, compact_casual_text, is_casual_prompt, validate,
+    Output, Presenter, apply_search_metadata, compact_casual_text, is_casual_prompt, validate,
 };
 use crate::bot::answer::progress::{NoticeTimes, sent_observation};
 use crate::bot::answer::promise::{CORRECTION_INSTRUCTION, promise_only, validate_corrected};
 use crate::bot::answer::prompt_cache_key;
 use crate::bot::answer::video::{clip_from_text, fitted_fps, fps_target, static_fps_cap};
-use crate::bot::response::{AssistantResponse, Mode, SearchStatus, Source};
+use crate::bot::parse::CommandKind;
+use crate::bot::response::{AssistantResponse, LabelCatalog, Mode, Renderer, SearchStatus, Source};
 use crate::bot::types::MessageContext;
 use crate::prompt::GenerationProtection;
+
+use super::support::{LABELS, RENDERER, fixed_clock};
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 const PROTECTED: [&str; 2] = [
@@ -29,6 +32,8 @@ type Pair = [String; 2];
 #[serde(default)]
 struct Case {
     kind: String,
+    prompt: String,
+    image: bool,
     text: String,
     pad: usize,
     tail: String,
@@ -91,6 +96,7 @@ impl Case {
             "casual" => json!(is_casual_prompt(&self.text)),
             "compact" => json!(compact_casual_text(&self.text)),
             "search" => self.search(),
+            "present" => self.present(),
             other => panic!("unknown golden kind {other}"),
         }
     }
@@ -172,6 +178,68 @@ impl Case {
         json!(validate(&protection(), &output).is_err())
     }
 
+    fn present(&self) -> Value {
+        let renderer =
+            Renderer::from_yaml(RENDERER, LabelCatalog::from_yaml(LABELS).expect("labels"))
+                .expect("renderer");
+        let context = MessageContext {
+            room_id: "room".to_owned(),
+            user_id: "42".to_owned(),
+            ..MessageContext::default()
+        };
+        let presenter = Presenter {
+            renderer: &renderer,
+            now: fixed_clock(),
+            context: &context,
+            prompt: &self.prompt,
+            kind: if self.image {
+                CommandKind::AskImage
+            } else {
+                CommandKind::Ask
+            },
+        };
+        let completion = CompletionResult {
+            text: self.text.clone(),
+            ..self.completion()
+        };
+        presenter.prepare(&completion).map_or_else(
+            |_| json!({"error": true}),
+            |output| {
+                let artifact = output.artifact.as_ref().map(|artifact| {
+                    json!([
+                        artifact.format().as_str(),
+                        artifact.file_name(),
+                        artifact.content_type(),
+                        String::from_utf8_lossy(artifact.content())
+                    ])
+                });
+                json!({
+                    "error": false,
+                    "reply": output.reply_text,
+                    "storage": output.storage_text,
+                    "artifact": artifact
+                })
+            },
+        )
+    }
+
+    fn completion(&self) -> CompletionResult {
+        CompletionResult {
+            web_search_calls: self.calls,
+            web_search_grounding_failed: self.failed,
+            input_video_urls: self.videos.clone(),
+            citations: self
+                .citations
+                .iter()
+                .map(|[title, url]| Citation {
+                    title: title.clone(),
+                    url: url.clone(),
+                })
+                .collect(),
+            ..CompletionResult::default()
+        }
+    }
+
     fn search(&self) -> Value {
         let mut response = AssistantResponse {
             response_mode: Mode::Answer,
@@ -188,21 +256,7 @@ impl Case {
                 .collect(),
             input_video_urls: Vec::new(),
         };
-        let completion = CompletionResult {
-            web_search_calls: self.calls,
-            web_search_grounding_failed: self.failed,
-            input_video_urls: self.videos.clone(),
-            citations: self
-                .citations
-                .iter()
-                .map(|[title, url]| Citation {
-                    title: title.clone(),
-                    url: url.clone(),
-                })
-                .collect(),
-            ..CompletionResult::default()
-        };
-        apply_search_metadata(&mut response, &completion);
+        apply_search_metadata(&mut response, &self.completion());
         let status = response.search_status.map_or("", SearchStatus::as_str);
         let sources: Vec<[&str; 2]> = response
             .sources
@@ -258,6 +312,12 @@ fn numeric(value: Value) -> Value {
     match value {
         Value::Number(number) => json!(number.as_f64()),
         Value::Array(items) => Value::Array(items.into_iter().map(numeric).collect()),
+        Value::Object(fields) => Value::Object(
+            fields
+                .into_iter()
+                .map(|(key, value)| (key, numeric(value)))
+                .collect(),
+        ),
         other => other,
     }
 }
@@ -268,6 +328,9 @@ fn golden_cases_keep_their_recorded_decisions() {
     for (number, line) in GOLDEN.lines().enumerate() {
         let case: Case =
             serde_json::from_str(line).unwrap_or_else(|error| panic!("line {number}: {error}"));
+        if case.kind == "request" {
+            continue;
+        }
         assert_eq!(
             numeric(case.evaluate()),
             numeric(case.expected.clone()),

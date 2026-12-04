@@ -3,6 +3,7 @@ use crate::ai::{
 };
 use crate::bot::answer::promise::CORRECTION_INSTRUCTION;
 use crate::bot::answer::{RESPONSE_FORMAT_NAME, SHARED_PROMPT_CACHE_KEY};
+use crate::bot::persona::PersonaId;
 
 use super::pipeline::ask;
 use super::support::{
@@ -311,4 +312,34 @@ async fn compaction_non_convergence_stops_generation() {
         harness.controller.runtime().replies(),
         [message("bot.errors.generation_failed")]
     );
+}
+
+async fn recomposed_messages(persona: PersonaId) -> Vec<Vec<crate::ai::Message>> {
+    let generator = FakeGenerator::default().counting(vec![Ok(5000), Ok(100)]);
+    let harness = plain(generator);
+    locked(&harness.memory.state).compact_script = [true, false].into();
+    let mut context = context();
+    context.persona_id = Some(persona.stored().to_owned());
+    harness.controller.ask(ask(&context, QUESTION)).await;
+    assert_eq!(locked(&harness.memory.state).compactions, [5000, 100]);
+    harness
+        .generator
+        .counted()
+        .into_iter()
+        .map(|request| request.messages)
+        .collect()
+}
+
+#[tokio::test]
+async fn recomposition_keeps_the_request_persona() {
+    let default = recomposed_messages(PersonaId::Default).await;
+    for persona in [PersonaId::Miku, PersonaId::Sosuke] {
+        let counted = recomposed_messages(persona).await;
+        assert!(counted.len() >= 2, "{persona:?}");
+        assert!(
+            counted.iter().all(|messages| *messages == counted[0]),
+            "{persona:?}"
+        );
+        assert_ne!(counted[0], default[0], "{persona:?}");
+    }
 }

@@ -41,7 +41,7 @@ use serde_json::{Map, Value};
 pub use cache::{SHARED_PROMPT_CACHE_KEY, prompt_cache_key};
 pub use finalize::Turn;
 pub use memory::{Memory, SessionMemory};
-pub use pipeline::{Ask, ImagePreparation};
+pub use pipeline::{Ask, IMAGE_DETAIL, ImagePreparation, PreparedImage};
 
 use crate::ai::{Generator, ResponseFormat};
 use crate::bot::irisreply::DeliveryOutcome;

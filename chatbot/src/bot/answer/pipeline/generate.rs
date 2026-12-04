@@ -216,7 +216,13 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         messages: Vec<Message>,
         images: Vec<InputImage>,
     ) -> Result<CompletionResult, GenerationFailure> {
-        let mut request = self.request(messages, &self.controller.settings.image_model);
+        let settings = &self.controller.settings;
+        let model = if settings.image_model.is_empty() {
+            &settings.chat_model
+        } else {
+            &settings.image_model
+        };
+        let mut request = self.request(messages, model);
         request.input_images = images;
         self.complete_question(&mut request, Vec::new(), Steps::default())
             .await

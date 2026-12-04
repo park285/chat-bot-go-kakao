@@ -421,6 +421,12 @@ impl Memory for FakeMemory {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stall {
+    Count,
+    Estimate,
+}
+
 pub type Results = VecDeque<Result<CompletionResult, GenerationError>>;
 pub type Counts = Mutex<VecDeque<Result<u64, BoxError>>>;
 pub type Estimate = Result<Vec<Duration>, BoxError>;
@@ -434,6 +440,7 @@ pub struct FakeGenerator {
     pub counted: Mutex<Vec<CompletionRequest>>,
     pub estimates: Option<Estimates>,
     pub hang: bool,
+    pub stall: Option<Stall>,
     pub delay: Duration,
     pub started: Notify,
 }
@@ -503,6 +510,9 @@ impl InputTokenCounter for FakeGenerator {
     ) -> Counting<'a> {
         Box::pin(async move {
             locked(&self.counted).push(request.clone());
+            if self.stall == Some(Stall::Count) {
+                std::future::pending::<()>().await;
+            }
             let next = self
                 .counts
                 .as_ref()
@@ -519,6 +529,9 @@ impl VideoEstimator for FakeGenerator {
         _deadline: Instant,
     ) -> Estimating<'a> {
         Box::pin(async move {
+            if self.stall == Some(Stall::Estimate) {
+                std::future::pending::<()>().await;
+            }
             let next = self
                 .estimates
                 .as_ref()
