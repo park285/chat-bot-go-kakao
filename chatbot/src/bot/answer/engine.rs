@@ -1,0 +1,226 @@
+mod budget;
+mod correction;
+pub mod grounding;
+mod media;
+
+use std::fmt;
+
+use tokio::time::{Instant, timeout_at};
+
+use super::context::insert_context;
+use super::failure::GenerationFailure;
+use super::memory::Memory;
+use super::{Controller, DEPENDENCY_TIMEOUT, Question, Runtime};
+use crate::ai::{
+    CompletionRequest, CompletionResult, Failure, Message, VideoProcessing, provider_failure,
+};
+use crate::bot::persona::PersonaId;
+use crate::bot::promptcomposer::ComposeError;
+use crate::session::{Session, StoreError};
+
+#[derive(Debug)]
+pub enum LoadError {
+    Store(StoreError),
+    Deadline,
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Store(source) => source.fmt(formatter),
+            Self::Deadline => formatter.write_str("context deadline exceeded"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Store(source) => Some(source),
+            Self::Deadline => Some(&crate::ai::DeadlineExceeded),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum ComposeFailure {
+    SessionLoad(LoadError),
+    Compose(ComposeError),
+}
+
+impl From<ComposeFailure> for GenerationFailure {
+    fn from(failure: ComposeFailure) -> Self {
+        match failure {
+            ComposeFailure::SessionLoad(source) => Self::SessionLoad(source),
+            ComposeFailure::Compose(source) => Self::Compose(source),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Steps {
+    pub correct_promise: bool,
+    pub fill_input_tokens: bool,
+}
+
+pub struct Engine<'a, R, M> {
+    pub controller: &'a Controller<R, M>,
+    pub question: Question<'a>,
+    pub deadline: Instant,
+}
+
+impl<R: Runtime, M: Memory> Engine<'_, R, M> {
+    pub fn dependency_deadline(&self) -> Instant {
+        let timeout = self
+            .controller
+            .settings
+            .generation_timeout
+            .min(DEPENDENCY_TIMEOUT);
+        self.deadline.min(Instant::now() + timeout)
+    }
+
+    pub async fn compose(&self) -> Result<Vec<Message>, ComposeFailure> {
+        let context = self.question.context;
+        let kind = self.question.kind;
+        let started = Instant::now();
+        let session = self
+            .load_session()
+            .await
+            .map_err(ComposeFailure::SessionLoad)?;
+        stage!(
+            debug,
+            context,
+            kind,
+            "prompt_inputs_loaded",
+            elapsed = ?started.elapsed(),
+            session_turns = session.turns.len()
+        );
+        let started = Instant::now();
+        let messages = self
+            .controller
+            .parts
+            .composer
+            .compose(self.persona(), &session, self.question.prompt)
+            .await
+            .map_err(ComposeFailure::Compose)?;
+        stage!(
+            debug,
+            context,
+            kind,
+            "prompt_composed",
+            elapsed = ?started.elapsed(),
+            message_count = messages.len()
+        );
+        Ok(messages)
+    }
+
+    async fn load_session(&self) -> Result<Session, LoadError> {
+        let deadline = self.dependency_deadline();
+        let session_id = &self.question.context.active_session_id;
+        timeout_at(deadline, self.controller.parts.memory.load(session_id))
+            .await
+            .map_err(|_| LoadError::Deadline)?
+            .map_err(LoadError::Store)
+    }
+
+    fn persona(&self) -> PersonaId {
+        let context = self.question.context;
+        let stored = context.persona_id.as_deref().unwrap_or_default();
+        PersonaId::from_stored(stored).unwrap_or_else(|| {
+            tracing::warn!(room = %context.room_id, persona = stored, "persona_prompt_missing");
+            PersonaId::Default
+        })
+    }
+
+    pub async fn generate(
+        &self,
+        request: &CompletionRequest,
+    ) -> Result<CompletionResult, GenerationFailure> {
+        let generator = &self.controller.parts.generator;
+        timeout_at(
+            self.deadline,
+            generator.generate(request, self.deadline, None),
+        )
+        .await
+        .map_err(|_| GenerationFailure::Deadline)?
+        .map_err(GenerationFailure::Provider)
+    }
+
+    pub async fn complete_question(
+        &self,
+        request: &mut CompletionRequest,
+        pinned: Vec<Message>,
+        steps: Steps,
+    ) -> Result<CompletionResult, GenerationFailure> {
+        let pinned = self.prepare_request(request, pinned).await?;
+        match self.complete(request, steps).await {
+            Err(GenerationFailure::Provider(error)) if agentic_rejected(request, &error) => {
+                request.video_fps = super::video::use_static_processing(&mut request.videos);
+                stage!(
+                    info,
+                    self.question.context,
+                    self.question.kind,
+                    "video_agentic_rejected_switched_to_static",
+                    model = %request.model,
+                    videos = request.videos.len(),
+                    video_fps = request.video_fps.unwrap_or_default()
+                );
+                self.prepare_messages(request, &pinned).await?;
+                self.complete(request, steps).await
+            }
+            other => other,
+        }
+    }
+
+    async fn prepare_request(
+        &self,
+        request: &mut CompletionRequest,
+        mut pinned: Vec<Message>,
+    ) -> Result<Vec<Message>, GenerationFailure> {
+        let inputs = self.video_inputs()?;
+        if inputs.is_none() && self.question.kind == crate::bot::parse::CommandKind::AskImage {
+            return Ok(pinned);
+        }
+        if let Some(inputs) = inputs {
+            request.videos = inputs.videos;
+            request.video_clip = inputs.clip;
+            request.disable_retries = true;
+            insert_context(
+                &mut request.messages,
+                std::slice::from_ref(&inputs.instruction),
+            );
+            pinned.push(inputs.instruction);
+            self.select_video_processing(request).await?;
+        }
+        self.prepare_messages(request, &pinned).await?;
+        Ok(pinned)
+    }
+
+    async fn complete(
+        &self,
+        request: &CompletionRequest,
+        steps: Steps,
+    ) -> Result<CompletionResult, GenerationFailure> {
+        let answer = self.generate(request).await?;
+        let (mut answer, corrected) = if steps.correct_promise {
+            self.correct_promise_only(request, answer).await?
+        } else {
+            (answer, None)
+        };
+        if steps.fill_input_tokens {
+            self.fill_missing_input_tokens(corrected.as_ref().unwrap_or(request), &mut answer)
+                .await;
+        }
+        Ok(answer)
+    }
+}
+
+fn agentic_rejected(request: &CompletionRequest, error: &crate::ai::GenerationError) -> bool {
+    provider_failure(error) == Some(Failure::AgenticVideoUnsupported)
+        && request
+            .videos
+            .iter()
+            .any(|video| video.processing == VideoProcessing::Agentic)
+        && error.result.usage == crate::ai::TokenUsage::default()
+        && error.result.text.is_empty()
+}
