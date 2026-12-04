@@ -3,23 +3,23 @@ use iris_client::webhook::MESSAGE_TYPE_REPLY;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use super::fixture::{Fixture, ROOM, Setup, gif, message, photo};
+use super::fixture::{ANSWER, Fixture, ROOM, Setup, gif, message, photo};
 use crate::bot::draw::{self, Base, Creator, ImageSettings, ImageState};
 use crate::bot::image::Runtime as _;
 use crate::bot::media::{DownloadError, UrlError};
 use crate::bot::media::{DownloadLimit, ImageSource, MediaRef, MediaRefParts};
 use crate::bot::service::access::AccessLists;
 use crate::bot::service::command::CommandStage;
+use crate::bot::service::images::{Attachment, parse_off_runtime};
 use crate::bot::service::scope::Attribution;
 use crate::bot::types::ImageDownloadResult;
 use crate::bot::types::{IncomingMessage, JobOutcome, MessageContext};
+use crate::inbox::{Dispatcher, Job, ProcessingTiming};
 use crate::inbox::{Outcome, Processing};
 use crate::openaicompat::Provider;
 use crate::openaicompat::tests::support::{self as provider, Reply, Server};
 use crate::platform::promptguard::CheckError;
 use crate::tests::support::logs::Logs;
-
-const ANSWER: &str = "고양이 사진입니다";
 
 async fn started() -> Fixture {
     Fixture::start(Setup::default()).await
@@ -422,4 +422,81 @@ async fn draws_and_previous_draw_lookups_reach_the_draw_controller() {
         .await;
     assert!(!fixture.bodies().contains(&text("bot.draw.unavailable")));
     fixture.close().await;
+}
+
+fn webhook(id: &str, fields: &str) -> Job {
+    let body = format!(
+        r#"{{"messageId":"message-{id}","sourceLogId":{id},"rawSourceLogId":2,"sourceGenerationId":3,"room":"505","sender":"보낸이","chatLogId":"{id}0","roomType":"DirectChat",{fields}}}"#
+    );
+    Job {
+        message: iris_client::webhook::decode_message(body.as_bytes()).expect("webhook body"),
+        message_id: format!("canonical-{id}"),
+        timing: ProcessingTiming {
+            admitted_at: SystemTime::UNIX_EPOCH,
+            started_at: SystemTime::UNIX_EPOCH,
+        },
+        processing: Processing::default(),
+    }
+}
+
+#[tokio::test]
+async fn observer_route_jobs_remember_photos_for_later_primary_questions() {
+    let fixture = started().await;
+    let attachment = serde_json::to_string(
+        r#"{"media":{"version":1,"type":"2","count":1,"items":[{"index":0}]}}"#,
+    )
+    .expect("attachment text");
+    let observed = webhook(
+        "41",
+        &format!(
+            r#""route":"chatbotgo-observer","userId":"7001","text":"","type":"2","attachment":{attachment}"#
+        ),
+    );
+    let processing = observed.processing.clone();
+    Box::pin(Dispatcher::dispatch(&fixture.service, observed)).await;
+    assert_eq!(processing.reported(), Outcome::Success);
+    assert_eq!(fixture.iris.chunks().len(), 0);
+    let question = webhook(
+        "42",
+        r#""route":"chatbotgo","userId":"12345","text":"!질문 이 사진 뭐야","type":"1","threadId":"410","threadScope":2"#,
+    );
+    Box::pin(Dispatcher::dispatch(&fixture.service, question)).await;
+    fixture
+        .until(|fixture| fixture.bodies().iter().any(|body| body.contains(ANSWER)))
+        .await;
+    let fetched: Vec<String> = fixture
+        .iris
+        .chunks()
+        .into_iter()
+        .map(|chunk| chunk.chat_log_id)
+        .collect();
+    assert_eq!(fetched, ["410"]);
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn oversized_attachments_parse_off_the_runtime_within_budget() {
+    let nested = "[".repeat(1 << 20);
+    let items: Vec<String> = (0..50_000)
+        .map(|index| format!(r#"{{"index":{index}}}"#))
+        .collect();
+    let crowded = format!(
+        r#"{{"media":{{"version":1,"type":"27","count":50000,"items":[{}]}}}}"#,
+        items.join(",")
+    );
+    let referenced = format!(
+        r#"{{"src_type":"27","srcLogId":"303","src_images":[{}]}}"#,
+        vec![r#""https://example.invalid/a.jpg""#; 50_000].join(",")
+    );
+    for (kind, attachment) in [("2", nested), ("27", crowded), ("26", referenced)] {
+        let message = IncomingMessage {
+            message_type: kind.to_owned(),
+            attachment,
+            ..message("991", "!질문 이거 뭐야")
+        };
+        let started = std::time::Instant::now();
+        let parsed = parse_off_runtime(&message, Attachment::parse).await;
+        assert!(started.elapsed() < Duration::from_secs(10), "{kind}");
+        drop(parsed);
+    }
 }

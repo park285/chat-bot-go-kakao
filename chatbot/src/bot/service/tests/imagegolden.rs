@@ -1,15 +1,18 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::task::JoinSet;
+use tracing::instrument::WithSubscriber;
 
-use super::fixture::{Fixture, IrisState, ROOM, Recorder, Setup, locked};
+use super::fixture::{ANSWER, Fixture, IrisState, ROOM, Recorder, Setup, locked};
 use crate::bot::service::access::AccessLists;
 use crate::bot::service::scope::Attribution;
 use crate::bot::types::IncomingMessage;
 use crate::inbox::Processing;
 use crate::platform::irisroute::OBSERVER;
 use crate::platform::observability::Metrics;
+use crate::tests::support::logs::Logs;
 
 const CASES: &str = include_str!("../testdata/images.jsonl");
 const BANNED_USER: &str = "666";
@@ -63,6 +66,8 @@ struct Observed {
     fetches: Vec<String>,
     ignored: u64,
     accepted: u64,
+    grounding: usize,
+    observer: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -71,6 +76,8 @@ struct Case {
     messages: Vec<Message>,
     #[serde(flatten)]
     expected: Observed,
+    previous: Option<Value>,
+    reason: Option<String>,
 }
 
 struct Probe {
@@ -88,7 +95,7 @@ impl Probe {
         }
     }
 
-    fn observed(&self, keys: &[String]) -> Observed {
+    fn observed(&self, keys: &[String], logs: &Logs, observer: Vec<String>) -> Observed {
         let catalog = super::catalog();
         let label = |body: String| {
             keys.iter()
@@ -120,6 +127,8 @@ impl Probe {
                 .collect(),
             ignored: super::counter(&self.metrics, "chat_bot_bot_ignored_total"),
             accepted: super::counter(&self.metrics, "chat_bot_bot_ask_accepted_total"),
+            grounding: logs.count("referenced_context_grounding"),
+            observer,
         }
     }
 }
@@ -127,35 +136,51 @@ impl Probe {
 fn answer_label(body: &str) -> &'static str {
     if body.starts_with(STATUS_CARD_PREFIX) {
         "status"
-    } else {
+    } else if body.contains(ANSWER) {
         "answer"
+    } else {
+        "raw"
     }
 }
 
+async fn deliver(fixture: &Fixture, messages: &[Message]) -> Vec<String> {
+    let mut observer = Vec::new();
+    for message in messages {
+        let incoming = message.incoming();
+        let processing = Processing::default();
+        if message.route == OBSERVER {
+            Attribution::Message(processing.clone())
+                .scope(fixture.service.observe_observer(&incoming))
+                .await;
+            observer.push(processing.reported().as_str().to_owned());
+        } else {
+            fixture.service.handle_incoming(&processing, incoming).await;
+        }
+    }
+    observer
+}
+
 async fn replay(case: Case, keys: Arc<Vec<String>>) -> Option<String> {
+    assert_eq!(
+        case.previous.is_some(),
+        case.reason.is_some(),
+        "{}",
+        case.name
+    );
     let none: [&str; 0] = [];
     let fixture = Fixture::start(Setup {
         access: AccessLists::new(&[BANNED_USER], &none, &none, &none),
         ..Setup::default()
     })
     .await;
-    for message in &case.messages {
-        let incoming = message.incoming();
-        if message.route == OBSERVER {
-            Attribution::Message(Processing::default())
-                .scope(fixture.service.observe_observer(&incoming))
-                .await;
-        } else {
-            fixture
-                .service
-                .handle_incoming(&Processing::default(), incoming)
-                .await;
-        }
-    }
+    let logs = Logs::default();
+    let outcomes = deliver(&fixture, &case.messages)
+        .with_subscriber(logs.clone())
+        .await;
     fixture.until(Fixture::idle).await;
     let probe = Probe::of(&fixture);
     fixture.close().await;
-    let observed = probe.observed(&keys);
+    let observed = probe.observed(&keys, &logs, outcomes);
     (observed != case.expected).then(|| {
         format!(
             "{}: expected {}, observed {}",
@@ -168,6 +193,7 @@ async fn replay(case: Case, keys: Arc<Vec<String>>) -> Option<String> {
 
 #[tokio::test]
 async fn image_dispatch_and_observation_follow_the_recorded_outcomes() {
+    let (_capture, _guard) = Logs::capture();
     let cases: Vec<Case> = CASES
         .lines()
         .map(|line| serde_json::from_str(line).expect("golden row"))

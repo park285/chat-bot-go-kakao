@@ -68,6 +68,7 @@ const LABELS: &str = include_str!("../../../../../configs/ui_labels.yml");
 const RENDERER: &str = include_str!("../../../../../configs/response_renderer.yml");
 const SCHEMA: &str = include_str!("../../../../../configs/schemas/bot.json");
 pub const IMAGE_MODEL: &str = "vision-model";
+pub const ANSWER: &str = "고양이 사진입니다";
 pub const ROOM: &str = "505";
 pub const USER: &str = "12345";
 const GIF: &str = "image/gif";
@@ -102,7 +103,7 @@ impl Generator for Recorder {
         _operation: Option<&'a str>,
     ) -> Generation<'a> {
         locked(&self.requests).push(request.clone());
-        let text = json!({"response_mode": "answer", "answer_body": "고양이 사진입니다"});
+        let text = json!({"response_mode": "answer", "answer_body": ANSWER});
         Box::pin(ready(Ok(CompletionResult {
             text: text.to_string(),
             model: IMAGE_MODEL.to_owned(),
