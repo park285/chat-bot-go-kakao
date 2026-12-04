@@ -50,9 +50,9 @@ async fn panicking_consumer_fails_the_runtime() {
         failure,
         "required inbox loop exited: webhook_inbox_consumer"
     );
-    let recovered = logs.lines("goroutine_panic_recovered");
+    let recovered = logs.lines("task_panic_recovered");
     assert_eq!(recovered.len(), 1);
-    assert_eq!(recovered[0].field("goroutine"), "webhook_inbox_consumer");
+    assert_eq!(recovered[0].field("task"), "webhook_inbox_consumer");
     assert_eq!(recovered[0].field("panic"), "claim failure");
 }
 
@@ -64,7 +64,7 @@ async fn panicking_maintenance_fails_the_runtime() {
         "required inbox loop exited: webhook_inbox_maintenance"
     );
     assert_eq!(
-        logs.lines("goroutine_panic_recovered")[0].field("panic"),
+        logs.lines("task_panic_recovered")[0].field("panic"),
         "recovery failure"
     );
 }
@@ -76,7 +76,7 @@ async fn returning_required_loop_fails_without_a_panic_log() {
         failure,
         "required inbox loop exited: webhook_inbox_maintenance"
     );
-    assert_eq!(logs.count("goroutine_panic_recovered"), 0);
+    assert_eq!(logs.count("task_panic_recovered"), 0);
 }
 
 #[tokio::test]
@@ -90,7 +90,7 @@ async fn sampler_panic_preserves_admission_and_consumer() {
     });
     let inbox = running.inbox.clone();
     super::wait_until("sampler panic log", || {
-        logs.count("goroutine_panic_recovered") == 1
+        logs.count("task_panic_recovered") == 1
     })
     .await;
     assert_eq!(admit(&inbox, "sampled").await, Ok(Admission::Accepted));

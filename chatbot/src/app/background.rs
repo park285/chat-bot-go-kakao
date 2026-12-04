@@ -25,9 +25,9 @@ impl BackgroundLoop {
                 && error.is_panic()
             {
                 tracing::error!(
-                    goroutine = name,
+                    task = name,
                     panic = %panic_message(error.into_panic()),
-                    "goroutine_panic_recovered"
+                    "task_panic_recovered"
                 );
             }
         });

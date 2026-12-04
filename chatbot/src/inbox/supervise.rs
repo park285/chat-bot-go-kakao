@@ -43,9 +43,9 @@ impl Shared {
             && error.is_panic()
         {
             tracing::error!(
-                goroutine = task.name(),
+                task = task.name(),
                 panic = %panic_message(error.into_panic()),
-                "goroutine_panic_recovered"
+                "task_panic_recovered"
             );
         }
         if task.required() && !self.loops.is_cancelled() {
