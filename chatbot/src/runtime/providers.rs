@@ -1,0 +1,78 @@
+use std::time::Duration;
+
+use reqwest::header::AUTHORIZATION;
+use reqwest::redirect::Policy;
+
+use crate::config::{ChatProvider, Config};
+use crate::openaicompat::{DEEPSEEK_BASE_URL, OPENAI_BASE_URL};
+use crate::platform::tls::install_ring_provider;
+
+const TIMEOUT: Duration = Duration::from_secs(5);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+
+pub(super) struct Endpoints<'a> {
+    pub openai: &'a str,
+    pub deepseek: &'a str,
+}
+
+pub(super) const PRODUCTION: Endpoints<'static> = Endpoints {
+    openai: OPENAI_BASE_URL,
+    deepseek: DEEPSEEK_BASE_URL,
+};
+
+struct Check<'a> {
+    name: &'static str,
+    base: &'a str,
+    key: &'a str,
+}
+
+pub(super) fn client() -> Result<reqwest::Client, String> {
+    install_ring_provider().map_err(|error| error.to_string())?;
+    reqwest::Client::builder()
+        .timeout(TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .redirect(Policy::none())
+        .pool_max_idle_per_host(0)
+        .build()
+        .map_err(|_| "AI readiness client could not be built".to_owned())
+}
+
+pub(super) async fn check(
+    config: &Config,
+    client: &reqwest::Client,
+    endpoints: &Endpoints<'_>,
+) -> Result<(), String> {
+    let checks = [
+        config.requires_openai_client().then_some(Check {
+            name: "OpenAI",
+            base: endpoints.openai,
+            key: config.ai.openai_api_key.expose(),
+        }),
+        matches!(config.chat.provider, ChatProvider::DeepSeek).then_some(Check {
+            name: "DeepSeek",
+            base: endpoints.deepseek,
+            key: config.ai.deepseek_api_key.expose(),
+        }),
+    ];
+    for check in checks.into_iter().flatten() {
+        probe(client, &check).await?;
+    }
+    Ok(())
+}
+
+async fn probe(client: &reqwest::Client, check: &Check<'_>) -> Result<(), String> {
+    let failed = || format!("{} authenticated readiness probe failed", check.name);
+    let response = client
+        .get(format!("{}/models", check.base))
+        .header(AUTHORIZATION, format!("Bearer {}", check.key))
+        .send()
+        .await
+        .map_err(|_| failed())?;
+    let status = response.status();
+    drop(response);
+    if status.is_success() {
+        Ok(())
+    } else {
+        Err(format!("{}: HTTP {}", failed(), status.as_u16()))
+    }
+}

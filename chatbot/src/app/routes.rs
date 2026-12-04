@@ -6,13 +6,18 @@ use iris_client::webhook::PATH_WEBHOOK;
 
 use super::settings::Settings;
 
+const ADMIN_TREE: &str = "/admin/";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Route {
     Webhook,
     Health,
     Ready,
     ReadyRuntime,
+    ReadyRuntimeAdmin,
     Metrics,
+    AdminMetrics,
+    Admin,
     Workers,
 }
 
@@ -28,13 +33,22 @@ pub(super) struct Table {
 }
 
 impl Table {
-    pub(super) fn ingress(settings: &Settings) -> Self {
+    pub(super) fn ingress(settings: &Settings, admin: bool) -> Self {
         let mut entries = vec![(PATH_WEBHOOK, Route::Webhook)];
         if settings.metrics.enabled && settings.metrics.public {
             entries.push(("/metrics", Route::Metrics));
         }
-        if settings.ready.runtime_public && !settings.ready_runtime_withheld {
+        if !settings.ready_runtime_withheld && settings.ready.runtime_public {
             entries.push(("/ready/runtime", Route::ReadyRuntime));
+        }
+        if admin {
+            if settings.ready_runtime_withheld {
+                entries.push(("/ready/runtime", Route::ReadyRuntimeAdmin));
+            }
+            if settings.metrics.enabled {
+                entries.push(("/admin/metrics", Route::AdminMetrics));
+            }
+            entries.push((ADMIN_TREE, Route::Admin));
         }
         entries.extend([("/health", Route::Health), ("/ready", Route::Ready)]);
         Self { entries }
@@ -57,11 +71,57 @@ impl Table {
                 return Target::Redirect(location(clean, uri.query()));
             }
         }
-        self.entries
+        if let Some((_, route)) = self
+            .entries
             .iter()
             .find(|(pattern, _)| matches(pattern, &escaped))
-            .map_or(Target::Missing, |(_, route)| Target::Route(*route))
+        {
+            return Target::Route(*route);
+        }
+        if let Some((_, route)) = self
+            .entries
+            .iter()
+            .find(|(pattern, _)| within(pattern, &escaped))
+        {
+            return Target::Route(*route);
+        }
+        let slashed = format!("{escaped}/");
+        if self
+            .entries
+            .iter()
+            .any(|(pattern, _)| is_tree(pattern) && matches(pattern, &slashed))
+        {
+            return Target::Redirect(location(slashed, uri.query()));
+        }
+        Target::Missing
     }
+}
+
+pub(super) fn decoded_path(path: &str) -> Option<String> {
+    let decoded = String::from_utf8(unescape(path).into_owned()).ok()?;
+    let representable = !decoded.contains(['?', '#']) && decoded.parse::<Uri>().is_ok();
+    (decoded != path && representable).then_some(decoded)
+}
+
+fn is_tree(pattern: &str) -> bool {
+    pattern.len() > 1 && pattern.ends_with('/')
+}
+
+fn within(pattern: &str, path: &str) -> bool {
+    let Some(parent) = pattern.strip_suffix('/').filter(|_| is_tree(pattern)) else {
+        return false;
+    };
+    let (Some(parent), Some(path)) = (parent.strip_prefix('/'), path.strip_prefix('/')) else {
+        return false;
+    };
+    let wanted = parent.split('/').count();
+    let mut segments = path.split('/');
+    let prefix_matches = segments
+        .by_ref()
+        .take(wanted)
+        .map(unescape)
+        .eq(parent.split('/').map(str::as_bytes));
+    prefix_matches && segments.next().is_some()
 }
 
 fn matches(pattern: &str, path: &str) -> bool {

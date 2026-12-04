@@ -1,0 +1,198 @@
+use std::io::Write;
+
+use tokio_util::sync::CancellationToken;
+
+use super::assembly::Assembly;
+use super::environment::{Environment, Loaded};
+use super::flags::{FlagSet, Kind, Parsed, Rejection, Spec};
+use super::providers::{self, Endpoints};
+use super::serve::{self, Failure, Logging};
+use super::{probe, report, resolve};
+use crate::config::Config;
+use crate::storage::statedb::StateDb;
+
+const DEFAULT_PROGRAM: &str = "chat-bot";
+const CHECK_WORKER_PROFILE: &str = "check-worker-profile";
+const CHECK_AI_PROVIDERS: &str = "check-ai-providers";
+const FRESH_INSTALL: &str = "fresh-install";
+const FRESH_INSTALL_REJECTED: &str = "fresh install configuration rejected";
+
+pub(super) const FLAGS: &[Spec] = &[
+    Spec {
+        name: CHECK_WORKER_PROFILE,
+        kind: Kind::Switch,
+        usage: "로컬 Stack Worker Profile을 실제 부팅 경로와 동일하게 검증하고 종료",
+    },
+    Spec {
+        name: CHECK_AI_PROVIDERS,
+        kind: Kind::Switch,
+        usage: "실제 부팅 설정과 필요한 AI 공급자의 인증 준비 상태를 검증하고 종료",
+    },
+    Spec {
+        name: FRESH_INSTALL,
+        kind: Kind::Switch,
+        usage: "빈 상태 DB에 fresh 원장을 기록하고 종료",
+    },
+];
+
+pub struct Invocation<'a> {
+    pub args: Vec<String>,
+    pub environment: Environment,
+    pub stdout: &'a mut (dyn Write + Send),
+    pub stderr: &'a mut (dyn Write + Send),
+    pub shutdown: CancellationToken,
+    pub logging: Logging,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Mode {
+    Serve,
+    Check { providers: bool },
+    FreshInstall,
+}
+
+impl Mode {
+    pub(super) fn from_flags(parsed: &Parsed) -> Option<Self> {
+        let profile = parsed.switch(CHECK_WORKER_PROFILE);
+        let providers = parsed.switch(CHECK_AI_PROVIDERS);
+        let fresh = parsed.switch(FRESH_INSTALL);
+        match (profile || providers, fresh) {
+            _ if !parsed.rest.is_empty() => None,
+            (true, true) => None,
+            (true, false) => Some(Self::Check { providers }),
+            (false, true) => Some(Self::FreshInstall),
+            (false, false) => Some(Self::Serve),
+        }
+    }
+}
+
+pub async fn execute<A: Assembly>(mut invocation: Invocation<'_>, assembly: A) -> u8 {
+    let args = std::mem::take(&mut invocation.args);
+    let program = args.first().map_or(DEFAULT_PROGRAM, String::as_str);
+    let rest = args.get(1..).unwrap_or_default();
+    match rest.split_first() {
+        Some((command, tail)) if command == resolve::COMMAND => {
+            Box::pin(resolve::run(tail, &mut invocation)).await
+        }
+        Some((command, tail)) if command == probe::COMMAND => {
+            Box::pin(probe::run(tail, &mut invocation)).await
+        }
+        _ => Box::pin(main_command(program, rest, &mut invocation, assembly)).await,
+    }
+}
+
+async fn main_command<A: Assembly>(
+    program: &str,
+    args: &[String],
+    invocation: &mut Invocation<'_>,
+    assembly: A,
+) -> u8 {
+    let set = FlagSet {
+        name: program,
+        specs: FLAGS,
+    };
+    let mode = match set.parse(args) {
+        Ok(parsed) => Mode::from_flags(&parsed),
+        Err(rejection) => {
+            let _ = invocation
+                .stderr
+                .write_all(set.report(&rejection).as_bytes());
+            return if rejection == Rejection::Help { 0 } else { 2 };
+        }
+    };
+    let Some(mode) = mode else {
+        let _ = invocation.stderr.write_all(set.usage().as_bytes());
+        return 2;
+    };
+    let loaded = match invocation.environment.load() {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            let error = if mode == Mode::FreshInstall {
+                FRESH_INSTALL_REJECTED.to_owned()
+            } else {
+                error.to_string()
+            };
+            report::stage(invocation.stderr, "load config", &error);
+            return 1;
+        }
+    };
+    match mode {
+        Mode::Check { providers } => {
+            let endpoints = providers.then_some(providers::PRODUCTION);
+            check(&loaded.config, endpoints.as_ref(), invocation).await
+        }
+        Mode::FreshInstall => fresh_install(&loaded.config, invocation).await,
+        Mode::Serve => serve(loaded, invocation, assembly).await,
+    }
+}
+
+async fn serve<A: Assembly>(loaded: Loaded, invocation: &mut Invocation<'_>, assembly: A) -> u8 {
+    let shutdown = invocation.shutdown.clone();
+    match serve::run(loaded, invocation.logging, shutdown, assembly).await {
+        Ok(()) => 0,
+        Err(Failure::Build(error)) => {
+            report::stage(invocation.stderr, "build app", &error);
+            1
+        }
+        Err(Failure::Run(error)) => {
+            report::failure(invocation.stderr, report::RUN_FAILED, &error);
+            1
+        }
+    }
+}
+
+pub(super) async fn check(
+    config: &Config,
+    endpoints: Option<&Endpoints<'_>>,
+    invocation: &mut Invocation<'_>,
+) -> u8 {
+    if let Some(endpoints) = endpoints {
+        let checked = match providers::client() {
+            Ok(client) => providers::check(config, &client, endpoints).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = checked {
+            report::failure(invocation.stderr, report::PROVIDER_CHECK_FAILED, &error);
+            return 1;
+        }
+    }
+    let summary = config.workers.profile.identity_summary();
+    match serde_json::to_vec_pretty(&summary) {
+        Ok(mut encoded) => {
+            encoded.push(b'\n');
+            let _ = invocation.stdout.write_all(&encoded);
+            0
+        }
+        Err(error) => {
+            report::stage(invocation.stderr, "encode worker profile", &error);
+            1
+        }
+    }
+}
+
+async fn fresh_install(config: &Config, invocation: &mut Invocation<'_>) -> u8 {
+    let db = match StateDb::open(config.state_db_path.clone()).await {
+        Ok(db) => db,
+        Err(error) => {
+            report::stage(invocation.stderr, "open state database", &error);
+            return 1;
+        }
+    };
+    let recorded = db
+        .record_fresh_origin()
+        .await
+        .map_err(|error| error.to_string());
+    let closed = db.close().await.map_err(|error| error.to_string());
+    match (recorded, closed) {
+        (Ok(()), Ok(())) => 0,
+        (Err(error), Ok(())) | (Ok(()), Err(error)) => {
+            report::stage(invocation.stderr, "record fresh state origin", &error);
+            1
+        }
+        (Err(first), Err(second)) => {
+            let joined = format!("{first}\n{second}");
+            report::stage(invocation.stderr, "record fresh state origin", &joined);
+            1
+        }
+    }
+}

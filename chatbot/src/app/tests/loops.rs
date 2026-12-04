@@ -5,7 +5,9 @@ use std::time::Duration;
 use sqlitedb::WriteOptions;
 use tokio_util::sync::CancellationToken;
 
-use super::super::loops::{Domain, Prune, expiry_domains, run_expiry, run_prune, run_warmer};
+use super::super::loops::{
+    Domain, Prune, Pruning, expiry_domains, run_expiry, run_prune, run_warmer,
+};
 use super::support::count;
 use crate::admin::audit::AuditLog;
 use crate::storage::statedb::{StateDb, Tx};
@@ -55,8 +57,12 @@ async fn analytics_prune_runs_at_start_and_on_each_interval() {
     let calls = Arc::new(AtomicUsize::new(0));
     let cancel = CancellationToken::new();
     let counted = Arc::clone(&calls);
+    let pruning = Pruning {
+        interval: INTERVAL,
+        failed: "admin_analytics_prune_failed",
+    };
     let task = tokio::spawn(run_prune(
-        INTERVAL,
+        pruning,
         move || {
             let call = counted.fetch_add(1, Ordering::SeqCst);
             std::future::ready(if call == 0 {

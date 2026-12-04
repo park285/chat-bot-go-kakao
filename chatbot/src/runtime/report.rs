@@ -1,0 +1,56 @@
+use std::io::Write;
+
+use serde::Serialize;
+use time::OffsetDateTime;
+
+use crate::platform::logging::redact_diagnostic;
+
+pub(super) const RUN_FAILED: &str = "app_run_failed";
+pub(super) const PROVIDER_CHECK_FAILED: &str = "ai_provider_check_failed";
+
+#[derive(Serialize)]
+struct Line<'a> {
+    time: String,
+    level: &'static str,
+    msg: &'a str,
+    error: &'a str,
+}
+
+pub(super) fn stage(out: &mut dyn Write, stage: &str, error: &dyn std::fmt::Display) {
+    failure(out, RUN_FAILED, &format!("{stage}: {error}"));
+}
+
+pub(super) fn failure(out: &mut dyn Write, event: &str, error: &str) {
+    let line = render(OffsetDateTime::now_utc(), event, error);
+    let _ = out.write_all(line.as_bytes());
+    let _ = out.flush();
+}
+
+pub(super) fn render(at: OffsetDateTime, event: &str, error: &str) -> String {
+    let line = Line {
+        time: timestamp(at),
+        level: "ERROR",
+        msg: event,
+        error: &redact_diagnostic(error),
+    };
+    let encoded = serde_json::to_string(&line).unwrap_or_default();
+    let mut text = encoded
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+    text.push('\n');
+    text
+}
+
+fn timestamp(at: OffsetDateTime) -> String {
+    let fraction = format!(".{:03}", at.millisecond());
+    let fraction = fraction.trim_end_matches('0').trim_end_matches('.');
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{fraction}Z",
+        at.year(),
+        u8::from(at.month()),
+        at.day(),
+        at.hour(),
+        at.minute(),
+        at.second()
+    )
+}
