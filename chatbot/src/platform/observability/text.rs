@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     Counter,
@@ -59,7 +57,7 @@ pub(super) fn header(out: &mut String, name: &str, help: &str, kind: Kind) {
         "# HELP ",
         name,
         " ",
-        &escape(help, false),
+        &workercontract::escape_help(help),
         "\n# TYPE ",
         name,
         " ",
@@ -88,7 +86,12 @@ pub(super) fn labels(pairs: &[(&str, &str)]) -> String {
         if position > 0 {
             rendered.push(',');
         }
-        for part in [*name, "=\"", &escape(value, true), "\""] {
+        for part in [
+            *name,
+            "=\"",
+            &workercontract::escape_label_value(value),
+            "\"",
+        ] {
             rendered.push_str(part);
         }
     }
@@ -112,22 +115,4 @@ pub(super) fn counter(out: &mut String, family: &Family, value: u64) {
 pub(super) fn gauge(out: &mut String, family: &Family, value: &str) {
     family.header(out);
     sample(out, family.name, "", value);
-}
-
-fn escape(text: &str, quotes: bool) -> Cow<'_, str> {
-    let special =
-        |character: char| matches!(character, '\\' | '\n') || (quotes && character == '"');
-    if !text.contains(special) {
-        return Cow::Borrowed(text);
-    }
-    let mut escaped = String::with_capacity(text.len() + 8);
-    for character in text.chars() {
-        match character {
-            '\\' => escaped.push_str("\\\\"),
-            '\n' => escaped.push_str("\\n"),
-            '"' if quotes => escaped.push_str("\\\""),
-            other => escaped.push(other),
-        }
-    }
-    Cow::Owned(escaped)
 }
