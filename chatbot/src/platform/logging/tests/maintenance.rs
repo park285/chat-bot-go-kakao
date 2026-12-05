@@ -1,7 +1,9 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
+use std::mem::DropGuard;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -14,9 +16,49 @@ use super::super::backup::Names;
 use super::super::maintenance::{Plan, compress};
 use super::{Sink, clock, config};
 
+const STALL_LIMIT: Duration = Duration::from_secs(10);
+
+struct Latch {
+    released: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl Latch {
+    const fn new() -> Self {
+        Self {
+            released: Mutex::new(false),
+            changed: Condvar::new(),
+        }
+    }
+
+    fn release(&self) {
+        *self.released.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.changed.notify_all();
+    }
+
+    fn wait(&self, limit: Duration) -> bool {
+        let released = self.released.lock().unwrap_or_else(PoisonError::into_inner);
+        let (released, _) = self
+            .changed
+            .wait_timeout_while(released, limit, |released| !*released)
+            .unwrap_or_else(PoisonError::into_inner);
+        *released
+    }
+}
+
+static STALLED_PASS_RESUMES: Latch = Latch::new();
+static STALLED_THREAD_EXITED: Latch = Latch::new();
+
+type ExitSignal = DropGuard<(), fn(())>;
+
+thread_local! {
+    static STALLED_THREAD_EXIT: ExitSignal = DropGuard::new((), |()| STALLED_THREAD_EXITED.release());
+}
+
 fn stalled_maintenance_clock() -> SystemTime {
     if thread::current().name() == Some("log-maintenance") {
-        thread::sleep(Duration::from_secs(10));
+        STALLED_THREAD_EXIT.with(|_| {});
+        STALLED_PASS_RESUMES.wait(STALL_LIMIT);
     }
     clock()
 }
@@ -32,11 +74,13 @@ fn closing_the_logger_does_not_wait_out_a_stalled_maintenance_pass() {
         .expect("logger builds");
     let closing = Instant::now();
     drop(guard);
+    let closed_in = closing.elapsed();
+    STALLED_PASS_RESUMES.release();
     assert!(
-        closing.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        closing.elapsed()
+        STALLED_THREAD_EXITED.wait(STALL_LIMIT),
+        "the stalled maintenance thread outlived the test"
     );
+    assert!(closed_in < Duration::from_secs(5), "{closed_in:?}");
 }
 
 fn stamp(ago: Duration) -> String {
