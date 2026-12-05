@@ -52,4 +52,5 @@ export CARGO_TARGET_${variable^^}_LINKER=${gnu}-gcc
 export CC_${variable}=${gnu}-gcc
 export AR_${variable}=${gnu}-ar
 export OBJCOPY=${gnu}-objcopy
+export READELF=${gnu}-readelf
 EOF

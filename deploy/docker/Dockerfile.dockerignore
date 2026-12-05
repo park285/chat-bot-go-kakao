@@ -7,3 +7,4 @@ chatbot/target/
 !tools/chatbot-tools/
 !configs/
 !deploy/docker/cross-toolchain.sh
+!deploy/docker/check-glibc.sh
