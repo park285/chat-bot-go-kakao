@@ -8,19 +8,12 @@ use super::summary::Summarizer;
 use super::volume::{member_stats_request, render_volume};
 use crate::bot::types::{JobRuntime, MessageContext, PolicyReplier, ReplyPolicy};
 use crate::messages::Catalog;
-use crate::platform::outputguard::Restricted;
 
 pub trait Runtime: PolicyReplier + JobRuntime {
     fn chat_analytics_failed(
         &self,
         meta: &MessageContext,
         failure: &Failure,
-    ) -> impl Future<Output = ()> + Send;
-
-    fn answer_blocked(
-        &self,
-        meta: &MessageContext,
-        restricted: &Restricted,
     ) -> impl Future<Output = ()> + Send;
 }
 

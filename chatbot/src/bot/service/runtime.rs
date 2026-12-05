@@ -16,7 +16,6 @@ use crate::bot::types::{
 };
 use crate::bot::userlock::LockGuard;
 use crate::platform::digest::log_ref;
-use crate::platform::observability::Event;
 use crate::session::Session;
 
 use super::core::Handle;
@@ -186,21 +185,5 @@ impl<P: Ports> Handle<P> {
                 None
             }
         }
-    }
-
-    pub async fn answer_blocked(
-        &self,
-        context: &MessageContext,
-        detail: &(dyn std::fmt::Display + Sync),
-    ) {
-        self.replies.metrics().count(Event::BotSafetyBlocked);
-        tracing::warn!(error = %detail, room = %context.room_id, "answer_output_blocked");
-        self.replies
-            .send_message(
-                context,
-                "bot.errors.answer_blocked",
-                "send_answer_blocked_message_failed",
-            )
-            .await;
     }
 }

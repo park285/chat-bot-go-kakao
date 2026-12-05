@@ -15,7 +15,6 @@ use crate::bot::types::{
     ChildJob, ExecutionLane, ImageDownloadResult, JobRuntime, MessageContext, PaidWork,
 };
 use crate::inbox::{Outcome, Processing};
-use crate::platform::outputguard::Restricted;
 use crate::platform::promptguard::CheckError;
 use crate::session::Session;
 
@@ -168,10 +167,6 @@ impl<P: Ports> chatstats::Runtime for Handle<P> {
                 "send_chat_analytics_error_failed",
             )
             .await;
-    }
-
-    async fn answer_blocked(&self, meta: &MessageContext, restricted: &Restricted) {
-        Self::answer_blocked(self, meta, restricted).await;
     }
 }
 

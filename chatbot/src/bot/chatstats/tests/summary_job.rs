@@ -499,7 +499,7 @@ async fn unavailable_guard_never_reaches_the_model() {
 }
 
 #[tokio::test]
-async fn protected_instruction_echo_is_blocked() {
+async fn protected_instruction_echo_fails_like_a_generation_error() {
     let state = TempState::open().await;
     let protected = "canonical summary instruction token ".repeat(12);
     let mut parts = Parts::new(state.db.clone());
@@ -512,7 +512,12 @@ async fn protected_instruction_echo_is_blocked() {
     parts.analytics.members = Some(Vec::new());
     let controller = parts.build();
     run(&controller, &meta("1", "7")).await;
-    assert_eq!(controller.runtime.blocked.load(Ordering::SeqCst), 1);
+    let failures = locked(&controller.runtime.failures).clone();
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].starts_with("generate chat summary answer: validate chat summary output: "),
+        "{failures:?}"
+    );
     assert_eq!(controller.runtime.texts(), [PROGRESS]);
     assert_eq!(stored(&state, &Scope::new("1", "7", "")).await, None);
 }

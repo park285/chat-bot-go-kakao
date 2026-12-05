@@ -25,7 +25,6 @@ use crate::bot::types::{
 use crate::inbox::{Outcome, Processing};
 use crate::messages::Catalog;
 use crate::platform::observability::{Metrics, Moment, Scrape};
-use crate::platform::outputguard::Restricted;
 use crate::platform::promptguard::{BlockingGuard, OnEvaluation, Source};
 use crate::prompt::Store;
 use crate::storage::statedb::StateDb;
@@ -293,7 +292,6 @@ impl Drop for LockProbe {
 pub struct FakeRuntime {
     pub replies: Mutex<Vec<SentReply>>,
     pub failures: Mutex<Vec<String>>,
-    pub blocked: AtomicUsize,
     pub jobs: Mutex<Vec<ChildJob>>,
     pub lanes: Mutex<Vec<ExecutionLane>>,
     pub reject_jobs: bool,
@@ -373,15 +371,6 @@ impl Runtime for FakeRuntime {
         failure: &Failure,
     ) -> impl Future<Output = ()> + Send {
         locked(&self.failures).push(failure.to_string());
-        ready(())
-    }
-
-    fn answer_blocked(
-        &self,
-        _: &MessageContext,
-        _: &Restricted,
-    ) -> impl Future<Output = ()> + Send {
-        self.blocked.fetch_add(1, Ordering::SeqCst);
         ready(())
     }
 }

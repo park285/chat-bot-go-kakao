@@ -6,7 +6,6 @@ use iris_client::RecentMessage;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use super::generate::Generated;
 use super::loader::{MessageFilter, SelectedMessages, recent_messages_request, select_messages};
 use super::prompt::{Candidate, newest_within_budget, source_messages};
 use super::render_summary_reply;
@@ -20,7 +19,6 @@ use crate::bot::profile::log_ref;
 use crate::bot::types::{ChildJob, ExecutionLane, JobOutcome, MessageContext, ReplyPolicy};
 use crate::config::SUMMARY;
 use crate::inbox::{Outcome, Processing};
-use crate::platform::outputguard::Restricted;
 use crate::storage::statedb::unix_ms;
 
 const PROGRESS_KEY: &str = "bot.chat_summary.progress";
@@ -30,7 +28,6 @@ const CURSOR_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 enum Phase {
     Done,
     Failed(SummaryError),
-    Blocked(Restricted),
     Delivered(CursorUpdate),
 }
 
@@ -121,7 +118,6 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         match phase {
             Phase::Done => {}
             Phase::Failed(error) => self.fail(meta, Failure::Summary(error)).await,
-            Phase::Blocked(restricted) => self.runtime.answer_blocked(meta, &restricted).await,
             Phase::Delivered(update) => self.store_cursor(meta, &update).await,
         }
     }
@@ -171,13 +167,8 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
             .summarizer
             .summarize(&update.scope, candidates, deadline)
             .await?;
-        Ok(match summary.generated {
-            Generated::Blocked(restricted) => Phase::Blocked(restricted),
-            Generated::Text(text) => {
-                let reply = render_summary_reply(summary.messages, &text);
-                self.deliver(meta, &reply, update).await
-            }
-        })
+        let reply = render_summary_reply(summary.messages, &summary.generated);
+        Ok(self.deliver(meta, &reply, update).await)
     }
 
     async fn candidates(

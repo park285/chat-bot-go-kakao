@@ -4,6 +4,7 @@ use std::fmt;
 use super::display::without_queries;
 use super::events::MissingEventTime;
 use crate::ai::GenerationError;
+use crate::platform::outputguard::Restricted;
 use crate::prompt::{PromptError, ProtectionError};
 
 pub type BoxError = Box<dyn Error + Send + Sync>;
@@ -40,6 +41,7 @@ pub enum SummaryError {
     Prompt(&'static str, PromptError),
     Protection(ProtectionError),
     Generation(GenerationError),
+    Restricted(Restricted),
     ValidationCanceled,
 }
 
@@ -66,6 +68,10 @@ impl fmt::Display for SummaryError {
             Self::Generation(source) => write!(
                 formatter,
                 "generate chat summary answer: generate chat summary: {source}"
+            ),
+            Self::Restricted(source) => write!(
+                formatter,
+                "generate chat summary answer: validate chat summary output: {source}"
             ),
             Self::ValidationCanceled => formatter
                 .write_str("generate chat summary answer: validate chat summary output: canceled"),

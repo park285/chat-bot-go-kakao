@@ -10,7 +10,6 @@ use crate::bot::chatstats::Scope;
 use crate::bot::chatstats::display::summary_text;
 use crate::bot::chatstats::failure::SummaryError;
 use crate::platform::observability::Event;
-use crate::platform::outputguard::Restricted;
 use crate::platform::promptguard::{CheckError, Enforcement, Source};
 use crate::prompt::GenerationProtection;
 
@@ -18,13 +17,8 @@ const SYSTEM_KEY: &str = "chat_summary.system";
 const DEVELOPER_KEY: &str = "chat_summary.developer";
 const USER_KEY: &str = "chat_summary.user";
 
-pub(super) enum Generated {
-    Text(String),
-    Blocked(Restricted),
-}
-
 pub(super) struct Summary {
-    pub(super) generated: Generated,
+    pub(super) generated: String,
     pub(super) messages: usize,
 }
 
@@ -145,17 +139,11 @@ impl Summarizer {
     }
 }
 
-async fn validated(
-    protection: GenerationProtection,
-    text: String,
-) -> Result<Generated, SummaryError> {
-    let checked = tokio::task::spawn_blocking(move || match protection.validate(&text) {
-        Ok(()) => Generated::Text(text),
-        Err(restricted) => Generated::Blocked(restricted),
-    })
-    .await;
+async fn validated(protection: GenerationProtection, text: String) -> Result<String, SummaryError> {
+    let checked =
+        tokio::task::spawn_blocking(move || protection.validate(&text).map(|()| text)).await;
     match checked {
-        Ok(generated) => Ok(generated),
+        Ok(validated) => validated.map_err(SummaryError::Restricted),
         Err(error) if error.is_panic() => panic::resume_unwind(error.into_panic()),
         Err(_) => Err(SummaryError::ValidationCanceled),
     }
