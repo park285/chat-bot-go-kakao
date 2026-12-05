@@ -11,7 +11,13 @@ fn label_strings_keep_the_metric_contract() {
             &PromiseCorrectionStatus::ALL,
             PromiseCorrectionStatus::as_str
         ),
-        ["success", "unavailable", "call_error", "still_promise"]
+        [
+            "success",
+            "unavailable",
+            "call_error",
+            "still_promise",
+            "restricted"
+        ]
     );
     assert_eq!(
         labels(&FirstProgressOutcome::ALL, FirstProgressOutcome::as_str),

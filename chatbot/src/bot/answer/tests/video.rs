@@ -236,3 +236,18 @@ async fn output_repeating_the_video_instruction_is_blocked() {
         [message("bot.errors.answer_blocked")]
     );
 }
+
+#[tokio::test]
+async fn unconverged_video_is_admitted_by_the_count_of_the_final_request() {
+    let limit = u64::try_from(LIMIT).unwrap();
+    for (last, admitted) in [(limit - 1, 1), (limit, 0)] {
+        let generator = FakeGenerator::default()
+            .counting(counts(&[100, 100, 100, last, 100]))
+            .estimating(vec![Ok(estimate(&[3]))]);
+        let harness = harness(generator, true);
+        locked(&harness.memory.state).compact_script = [true, true, true].into();
+        run(&harness, VIDEO).await;
+        assert_eq!(locked(&harness.memory.state).compactions.len(), 3);
+        assert_eq!(harness.generator.requests().len(), admitted, "{last}");
+    }
+}

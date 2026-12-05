@@ -10,14 +10,16 @@ pub enum PromiseCorrectionStatus {
     Unavailable,
     CallError,
     StillPromise,
+    Restricted,
 }
 
 impl PromiseCorrectionStatus {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Success,
         Self::Unavailable,
         Self::CallError,
         Self::StillPromise,
+        Self::Restricted,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -26,6 +28,7 @@ impl PromiseCorrectionStatus {
             Self::Unavailable => "unavailable",
             Self::CallError => "call_error",
             Self::StillPromise => "still_promise",
+            Self::Restricted => "restricted",
         }
     }
 }

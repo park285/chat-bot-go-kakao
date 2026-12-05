@@ -64,10 +64,10 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
                 Ok(())
             }
         });
-        let status = if checked.is_ok() {
-            PromiseCorrectionStatus::Success
-        } else {
-            PromiseCorrectionStatus::StillPromise
+        let status = match &checked {
+            Ok(()) => PromiseCorrectionStatus::Success,
+            Err(GenerationFailure::Restricted(_)) => PromiseCorrectionStatus::Restricted,
+            Err(_) => PromiseCorrectionStatus::StillPromise,
         };
         self.observe_correction(status, Some(duration));
         checked?;

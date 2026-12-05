@@ -163,7 +163,13 @@ impl Case {
         let invalid = validate_corrected(&protection, &self.text).is_err();
         let failed = invalid || promise_only(&self.text);
         json!([
-            if failed { "still_promise" } else { "success" },
+            if invalid {
+                "restricted"
+            } else if failed {
+                "still_promise"
+            } else {
+                "success"
+            },
             failed,
             invalid
         ])

@@ -220,6 +220,13 @@ async fn promise_correction_rejects_instruction_echo() {
         [message("bot.errors.answer_blocked")]
     );
     assert_eq!(appended(&harness), 0);
+    assert!(
+        metric_line(
+            &harness.metrics,
+            "chat_bot_answer_promise_correction_terminal_total{status=\"restricted\"}"
+        )
+        .is_some_and(|line| line.ends_with(" 1"))
+    );
 }
 
 #[tokio::test]
