@@ -601,7 +601,10 @@ impl Generator for Client {
         Box::pin(async move {
             self.complete(request, deadline, operation)
                 .await
-                .map_err(|error| GenerationError::new((*error.result).clone(), error))
+                .map_err(|mut error| {
+                    let result = std::mem::take(&mut *error.result);
+                    GenerationError::new(result, error)
+                })
         })
     }
 

@@ -43,6 +43,7 @@ impl Shared {
                 detail: outcome.as_str(),
                 available_at,
                 max_attempts: i64::from(self.settings.max_attempts),
+                terminal: outcome.dead_reason(),
             },
         }
     }

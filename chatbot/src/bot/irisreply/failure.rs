@@ -46,7 +46,6 @@ pub enum DeliveryError {
         delivery: String,
     },
     Status(TransportError),
-    StatusIdentityMismatch,
     StatusTimeout(ReplyKind),
 }
 
@@ -133,9 +132,6 @@ impl fmt::Display for DeliveryError {
                 kind.as_str()
             ),
             Self::Status(error) => write!(formatter, "get iris reply status: {error}"),
-            Self::StatusIdentityMismatch => formatter.write_str(
-                "get iris reply status: response identity does not match requested reply",
-            ),
             Self::StatusTimeout(kind) => write!(
                 formatter,
                 "wait for iris {} delivery: confirmation deadline exceeded",

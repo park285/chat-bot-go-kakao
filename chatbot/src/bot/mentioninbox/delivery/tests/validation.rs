@@ -4,7 +4,7 @@ use iris_client::EVENT_TYPE_MEMBER_NICKNAME_UPDATED;
 
 use super::super::validation::{ReturnTarget, return_candidate};
 use super::super::{Rejection, validate_envelope, validate_items, validate_ready};
-use super::{RETURN_LOG, ROOM, TARGET, returning, sample_claim, sample_item, year_one};
+use super::{RETURN_LOG, ROOM, TARGET, returning, sample_claim, sample_item};
 use crate::bot::mentioninbox::{
     Claim, Item, ItemState, MAX_CLAIM_ITEMS, MAX_MARKDOWN_CHARS, markdown_sha256,
 };
@@ -72,11 +72,7 @@ fn envelope_rejects_route_defects() {
 
 #[test]
 fn envelope_rejects_metadata_and_identity_defects() {
-    let cases: [(ClaimEdit, Rejection); 5] = [
-        (
-            |claim| claim.returned_at = year_one(),
-            Rejection::MetadataInvalid,
-        ),
+    let cases: [(ClaimEdit, Rejection); 4] = [
         (
             |claim| claim.remaining_count = -1,
             Rejection::MetadataInvalid,
@@ -155,7 +151,7 @@ fn items(edit: ItemEdit) -> Result<(), Rejection> {
 #[test]
 fn item_rejections_cover_identity_relation_state_and_timeline() {
     assert_eq!(items(|_| {}), Ok(()));
-    let cases: [(ItemEdit, Rejection); 11] = [
+    let cases: [(ItemEdit, Rejection); 10] = [
         (
             |item| item.room_id = "abc".to_owned(),
             Rejection::ItemIdentity,
@@ -182,10 +178,6 @@ fn item_rejections_cover_identity_relation_state_and_timeline() {
         ),
         (|item| item.state = ItemState::Pending, Rejection::ItemState),
         (|item| item.id = 0, Rejection::ItemTimeline),
-        (
-            |item| item.mentioned_at = year_one(),
-            Rejection::ItemTimeline,
-        ),
         (
             |item| item.mentioned_at += Duration::from_hours(1),
             Rejection::ItemTimeline,

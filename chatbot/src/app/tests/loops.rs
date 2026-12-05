@@ -11,6 +11,7 @@ use super::super::loops::{
 use super::support::count;
 use crate::admin::audit::AuditLog;
 use crate::storage::statedb::{StateDb, Tx};
+use crate::tests::support::logs::Logs;
 use crate::tests::support::{TempState, text};
 
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -91,7 +92,7 @@ fn recording(name: &'static str, journal: &Arc<Mutex<Vec<&'static str>>>, fails:
             .push(name);
         assert_eq!(limit, 512);
         if fails {
-            Err("prune failed".to_owned())
+            Err("prune failed".into())
         } else {
             Ok(0)
         }
@@ -101,6 +102,7 @@ fn recording(name: &'static str, journal: &Arc<Mutex<Vec<&'static str>>>, fails:
 
 #[tokio::test]
 async fn state_expiry_prunes_every_domain_even_after_a_failure() {
+    let (logs, _guard) = Logs::capture();
     let state = TempState::open().await;
     let journal = Arc::new(Mutex::new(Vec::new()));
     let domains = vec![
@@ -126,6 +128,13 @@ async fn state_expiry_prunes_every_domain_even_after_a_failure() {
     assert_eq!(
         *journal.lock().unwrap_or_else(PoisonError::into_inner),
         ["nonce", "abuse", "audit"]
+    );
+    let warned = logs.lines("state_expiry_failed");
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0].field("domain"), "nonce");
+    assert!(
+        warned[0].field("error").contains("prune failed"),
+        "{warned:?}"
     );
     state.close().await;
 }

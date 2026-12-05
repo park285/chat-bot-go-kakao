@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **Go 흉내 정리(만료 정리·정산·멘션 검증):** 상태 만료 정리가 실패하면 `state_expiry_failed` 로그에 원인(`error`)을 함께 남깁니다. webhook 수신함 정산은 결과 문자열을 다시 해석하지 않고 `Outcome`에서 정한 dead-letter 사유를 그대로 넘깁니다. 회신 상태 응답의 요청 ID 대조는 iris-client가 이미 하므로 봇 쪽 중복 검사와 도달할 수 없던 `StatusIdentityMismatch`를 지웠습니다. 멘션 수신함의 0001년(Go 영값) 검사는 그 값을 쓰는 경로가 없어 지웠고, Go 기록 golden 중 그 표기만 확인하던 4행도 뺐습니다. 생성 실패 때 부분 결과를 복사하지 않고 옮깁니다. Fallback delta: none.
 - **패닉과 멈춘 백그라운드 루프 처리:** H3 수신 태스크가 패닉으로 끝나도 수신 종료(`IngressStopped`)를 알려 봇이 수신 없이 계속 돌지 않게 하고, 종료 때 그 패닉을 `task_panic_recovered`로 남깁니다. 종료 기한 안에 멈추지 않은 백그라운드 루프는 이제 중단(abort)시킵니다. 로그와 오류 문구의 Go 표현(`context deadline exceeded`, `context canceled`, `overflows time.Duration`)을 `deadline exceeded`, `shutting down`, `exceeds the maximum duration`으로 바꾸고, 답변 실패 로그의 `request_ctx_err` 필드는 참·거짓 `request_deadline_passed`로 바꿨습니다. Fallback delta: none.
 - **음수 설정값 거절:** 개수와 기간 설정에 음수를 넣으면 0으로 조용히 바꾸던 동작을 없애고 `load <KEY>: must not be negative` 기동 오류로 알립니다. 판독기 오류 문구의 `envutil:` 접두어도 뺐습니다. Fallback delta: none.
 - **SSE 줄 복사 제거와 openaicompat 스트림 통합:** SSE 디코더가 줄마다 새 버퍼를 만들지 않고 수신 버퍼를 빌려 필드를 읽습니다. openaicompat 스트림은 따로 두던 수신 반복문 대신 공용 `EventStream`을 씁니다. 그래서 openaicompat 이벤트의 `event:` 이름 한도가 256바이트에서 64바이트로, 이벤트당 `data:` 줄 한도가 1024줄에서 64줄로 Claude·웹 검색과 같아지며, 넘으면 이전처럼 `EventTooLarge`로 실패합니다. 이벤트 크기 한도 10 MiB와 전체 크기 무제한은 그대로입니다. Fallback delta: none.
