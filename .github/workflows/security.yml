@@ -10,13 +10,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  GOPRIVATE: github.com/park285/*
-
 jobs:
   dependency-security:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -26,26 +23,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
+      - name: Rust toolchain
+        run: rustup toolchain install
 
-      - name: Setup Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: '3.15.0'
-
-      - name: Configure private module access
-        env:
-          MODULES_TOKEN: ${{ secrets.MODULES_TOKEN }}
+      - name: Install audit tools
         run: |
-          if [[ -z "${MODULES_TOKEN}" ]]; then
-            echo "::error::MODULES_TOKEN secret is required to fetch private modules under github.com/park285/*"
-            exit 1
-          fi
-          git config --global url."https://x-access-token:${MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
+          cargo install --locked cargo-audit --version 0.23.0
+          cargo install --locked cargo-deny --version 0.22.2
 
-      - name: govulncheck
-        run: bash scripts/ci/pre-push-gate.sh --govulncheck
+      - name: cargo audit and cargo deny
+        run: bash scripts/ci/pre-push-gate.sh --audit

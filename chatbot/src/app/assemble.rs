@@ -1,0 +1,471 @@
+use std::sync::Arc;
+
+use std::time::Duration;
+
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+use workercontract::{
+    ProfileFileChecker, QueueScope, QueueTarget, Registration, Registry, RegistryBuilder, Totals,
+};
+
+use super::auth::BearerToken;
+use super::background::BackgroundLoop;
+use super::close::{Budgets, Plan, Step, StepFuture};
+use super::console::{Mounted, Shared};
+use super::ingress::{self, Ingress, WebhookHandler};
+use super::inputs::{Drain, MentionPrune, Quiesce, Sampler};
+use super::listener::Diagnostics;
+use super::loops::{self, EXPIRY_INTERVAL, Pruning};
+use super::metrics::Exposition;
+use super::readiness::{self, Checks, Dependency, Readiness};
+use super::routes::Table;
+use super::serve::Servers;
+use super::{App, Parts, Settings, StartError};
+use crate::admin::audit::AuditLog;
+use crate::bot::parse::ordering_partition_key;
+use crate::inbox::{self, Dispatcher, Inbox};
+use crate::platform::analytics::{self, PRUNE_INTERVAL, Recorder};
+use crate::platform::observability::Metrics;
+use crate::storage::statedb::StateDb;
+use crate::storage::webhook_inbox::{InboxPolicy, Repository};
+
+struct Core {
+    db: Arc<StateDb>,
+    metrics: Arc<Metrics>,
+    inbox: Inbox,
+    handler: Arc<WebhookHandler>,
+    readiness: Arc<Readiness>,
+    exposition: Arc<Exposition>,
+    writer: Arc<analytics::Writer>,
+    clients: Clients,
+    budgets: Budgets,
+    runtime: CancellationToken,
+}
+
+struct Clients {
+    iris: Option<Arc<dyn Dependency>>,
+    valkey: Option<Arc<dyn Dependency>>,
+}
+
+struct Maintenance {
+    checker: Arc<ProfileFileChecker>,
+    analytics: Arc<analytics::Repository>,
+    audit: AuditLog,
+    sampler: Option<Sampler>,
+    mention_prune: Option<MentionPrune>,
+}
+
+impl Maintenance {
+    fn shared(&self, core: &Core) -> Shared {
+        Shared {
+            readiness: Arc::clone(&core.readiness),
+            audit: self.audit.clone(),
+            analytics: Arc::clone(&self.analytics),
+            metrics: Arc::clone(&core.metrics),
+        }
+    }
+}
+
+struct Extensions {
+    admin: Option<Mounted>,
+    drains: Vec<Drain>,
+}
+
+struct Loops {
+    profile: Arc<BackgroundLoop>,
+    maintenance: Vec<Arc<BackgroundLoop>>,
+}
+
+pub(super) async fn start<D: Dispatcher>(
+    parts: Parts<D>,
+    settings: Settings,
+) -> Result<App, StartError> {
+    let runtime = CancellationToken::new();
+    let budget = settings.worker_shutdown;
+    let inbox = match start_inbox(&parts, &settings, &runtime) {
+        Ok(inbox) => inbox,
+        Err(StartError(failure)) => {
+            return Err(StartError(abandon(parts.drains, failure, budget).await));
+        }
+    };
+    match assemble(parts, settings, inbox.clone(), runtime) {
+        Ok(app) => Ok(app),
+        Err(Abandoned { failure, drains }) => {
+            for drain in &drains {
+                drain.quiesce();
+            }
+            let failure = joined(failure, inbox.close(Instant::now() + budget).await);
+            let failure = abandon(drains, failure, budget).await;
+            let failure = joined(failure, inbox.settled(Instant::now() + budget).await);
+            Err(StartError(failure))
+        }
+    }
+}
+
+fn joined(failure: String, closed: Result<(), inbox::CloseError>) -> String {
+    match closed {
+        Ok(()) => failure,
+        Err(error) => format!("{failure}; {error}"),
+    }
+}
+
+struct Abandoned {
+    failure: String,
+    drains: Vec<Drain>,
+}
+
+async fn abandon(drains: Vec<Drain>, mut failure: String, budget: Duration) -> String {
+    let deadline = Instant::now() + budget;
+    for drain in drains {
+        if let Err(error) = drain.close(deadline).await {
+            failure = format!("{failure}; close {}: {error}", drain.name());
+        }
+    }
+    failure
+}
+
+fn start_inbox<D: Dispatcher>(
+    parts: &Parts<D>,
+    settings: &Settings,
+    runtime: &CancellationToken,
+) -> Result<Inbox, StartError> {
+    let policy = InboxPolicy {
+        lease: settings.inbox.processing_lease,
+        terminal_retention: settings.inbox.terminal_retention,
+    };
+    let mut repo = Repository::new(
+        Arc::clone(&parts.db),
+        policy,
+        Arc::clone(&parts.reconciler),
+        ordering_partition_key,
+    )
+    .map_err(|error| StartError(format!("create durable webhook inbox repository: {error}")))?;
+    if let Some(recorder) = &parts.admission {
+        repo = repo.with_admission_recorder(Arc::clone(recorder));
+    }
+    let analytics: Arc<dyn Recorder> = parts.writer.clone();
+    let inbox_parts = inbox::Parts {
+        repo: Arc::new(repo),
+        dispatcher: Arc::clone(&parts.dispatcher),
+        analytics,
+    };
+    Inbox::start(inbox_parts, inbox::Settings::from(&settings.inbox), runtime)
+        .map_err(|error| StartError(format!("create durable webhook inbox runtime: {error}")))
+}
+
+fn assemble<D>(
+    parts: Parts<D>,
+    settings: Settings,
+    inbox: Inbox,
+    runtime: CancellationToken,
+) -> Result<App, Abandoned> {
+    let Parts {
+        db,
+        analytics,
+        writer,
+        registry,
+        checker,
+        audit,
+        iris,
+        valkey,
+        metrics,
+        admin,
+        sampler,
+        mention_prune,
+        drains,
+        ..
+    } = parts;
+    let prepared = ingress::webhook_handler(inbox.clone(), Arc::clone(&db), &settings, &metrics)
+        .map_err(|error| format!("create iris webhook handler: {error}"))
+        .and_then(|handler| Ok((Arc::new(handler), Arc::new(seal(registry, &inbox)?))));
+    let (handler, registry) = match prepared {
+        Ok(prepared) => prepared,
+        Err(failure) => return Err(Abandoned { failure, drains }),
+    };
+    let clients = Clients { iris, valkey };
+    let core = Core {
+        readiness: Arc::new(readiness(&db, &clients, &inbox, &settings)),
+        exposition: Arc::new(exposition(Arc::clone(&metrics), &handler, &inbox, registry)),
+        db,
+        metrics,
+        inbox,
+        handler,
+        writer,
+        clients,
+        budgets: budgets(&settings),
+        runtime,
+    };
+    let maintenance = Maintenance {
+        checker,
+        analytics,
+        audit,
+        sampler,
+        mention_prune,
+    };
+    let extensions = Extensions {
+        admin: admin.map(|admin| admin.mount(maintenance.shared(&core))),
+        drains,
+    };
+    let loops = start_loops(&core, &settings, maintenance);
+    Ok(finish(&core, loops, settings, extensions))
+}
+
+const fn budgets(settings: &Settings) -> Budgets {
+    Budgets {
+        http: settings.http.shutdown,
+        workers: settings.worker_shutdown,
+    }
+}
+
+fn finish(core: &Core, loops: Loops, settings: Settings, extensions: Extensions) -> App {
+    let Extensions { admin, drains } = extensions;
+    let servers = Arc::new(Servers::default());
+    let plan = plan(core, loops, &servers, drains);
+    let ingress = Ingress {
+        table: Table::ingress(&settings, admin.is_some()),
+        handler: Arc::clone(&core.handler),
+        readiness: Arc::clone(&core.readiness),
+        exposition: Arc::clone(&core.exposition),
+        token: BearerToken::new(&settings.metrics.auth_token),
+        admin,
+    };
+    let diagnostics = Diagnostics {
+        table: Table::listener(),
+        exposition: Arc::clone(&core.exposition),
+        token: BearerToken::new(&settings.metrics.auth_token),
+    };
+    App {
+        settings,
+        ingress: Arc::new(ingress),
+        diagnostics: Arc::new(diagnostics),
+        servers,
+        inbox: core.inbox.clone(),
+        plan,
+        runtime: core.runtime.clone(),
+    }
+}
+
+fn readiness(
+    db: &Arc<StateDb>,
+    clients: &Clients,
+    inbox: &Inbox,
+    settings: &Settings,
+) -> Readiness {
+    let checks = Checks {
+        valkey: clients.valkey.clone(),
+        iris: clients.iris.clone(),
+        state: Checks::state(Arc::clone(db)),
+        runtime_failed: runtime_failure(inbox),
+    };
+    Readiness::new(checks, settings.ready.cache_ttl, settings.ready.timeout)
+}
+
+fn runtime_failure(inbox: &Inbox) -> readiness::RuntimeFailure {
+    let inbox = inbox.clone();
+    Box::new(move || inbox.failure().is_some())
+}
+
+fn seal(mut registry: RegistryBuilder, inbox: &Inbox) -> Result<Registry, String> {
+    let (executor, queue, totals) = (inbox.clone(), inbox.clone(), inbox.clone());
+    registry
+        .register(Registration {
+            worker_id: inbox::WORKER_KIND.to_owned(),
+            queue_target: QueueTarget::Sqlite(QueueScope::Shared),
+            per_job_deadline_validated: false,
+            executor: Some(Box::new(move || Some(executor.executor_snapshot()))),
+            queue: Some(Box::new(move || queue.queue_snapshot())),
+            totals: Totals::Snapshot(Box::new(move || totals.totals())),
+        })
+        .map_err(|error| format!("register webhook inbox worker: {error}"))?;
+    registry
+        .seal()
+        .map_err(|error| format!("seal stack worker registry: {error}"))
+}
+
+fn exposition(
+    metrics: Arc<Metrics>,
+    handler: &Arc<WebhookHandler>,
+    inbox: &Inbox,
+    registry: Arc<Registry>,
+) -> Exposition {
+    let (handler, inbox) = (Arc::clone(handler), inbox.clone());
+    Exposition {
+        webhook: metrics,
+        signatures: Box::new(move || handler.signature_version_diagnostics()),
+        inbox: Some(Box::new(move || inbox.diagnostics())),
+        registry: Some(registry),
+    }
+}
+
+fn start_loops(core: &Core, settings: &Settings, maintenance: Maintenance) -> Loops {
+    let Maintenance {
+        checker,
+        analytics,
+        audit,
+        sampler,
+        mention_prune,
+    } = maintenance;
+    let runtime = &core.runtime;
+    let profile = BackgroundLoop::start(runtime, "worker_profile_checker", |cancel| async move {
+        tokio::select! {
+            () = cancel.cancelled() => {}
+            () = checker.run() => {}
+        }
+    });
+    let db = Arc::clone(&core.db);
+    let domains = loops::expiry_domains(audit);
+    let expiry = BackgroundLoop::start(runtime, "state_expiry", |cancel| {
+        loops::run_expiry(db, domains, EXPIRY_INTERVAL, cancel)
+    });
+    let readiness = Arc::clone(&core.readiness);
+    let interval = readiness::warm_interval(settings.ready.cache_ttl);
+    let warmer = BackgroundLoop::start(runtime, "ready_cache_warmer", |cancel| async move {
+        loops::run_warmer(interval, || readiness.warm(), cancel).await;
+    });
+    let mut maintenance = vec![Arc::new(expiry), Arc::new(warmer)];
+    maintenance.extend(optional_loops(core, sampler, mention_prune));
+    let analytics_pruning = Pruning {
+        interval: PRUNE_INTERVAL,
+        failed: "admin_analytics_prune_failed",
+    };
+    let prune = BackgroundLoop::start(runtime, "analytics_prune_loop", |cancel| async move {
+        loops::run_prune(analytics_pruning, || analytics.prune(), cancel).await;
+    });
+    maintenance.push(Arc::new(prune));
+    Loops {
+        profile: Arc::new(profile),
+        maintenance,
+    }
+}
+
+fn optional_loops(
+    core: &Core,
+    sampler: Option<Sampler>,
+    mention_prune: Option<MentionPrune>,
+) -> Vec<Arc<BackgroundLoop>> {
+    let runtime = &core.runtime;
+    let metrics = Arc::clone(&core.metrics);
+    let sampler = sampler.map(|sampler| {
+        BackgroundLoop::start(runtime, "valkey_observation_sampler", |cancel| {
+            sampler.run(metrics, cancel)
+        })
+    });
+    let mention_prune = mention_prune.map(|prune| {
+        BackgroundLoop::start(runtime, "mention_inbox_prune_loop", |cancel| {
+            prune.run(cancel)
+        })
+    });
+    sampler
+        .into_iter()
+        .chain(mention_prune)
+        .map(Arc::new)
+        .collect()
+}
+
+fn plan(core: &Core, loops: Loops, servers: &Arc<Servers>, drains: Vec<Drain>) -> Plan {
+    let resources = resource_steps(core, servers);
+    Plan {
+        ingress: vec![Servers::h3_step(servers)],
+        admission: vec![step(
+            "webhook admission",
+            &core.handler,
+            |handler, deadline| async move {
+                let grace = deadline.saturating_duration_since(Instant::now());
+                handler
+                    .close_within(grace)
+                    .await
+                    .map_err(|error| error.to_string())
+            },
+        )],
+        profile: vec![loops.profile],
+        loops: loops.maintenance,
+        workers: worker_steps(core, drains),
+        resources,
+        budgets: core.budgets,
+        runtime: core.runtime.clone(),
+    }
+}
+
+fn resource_steps(core: &Core, servers: &Arc<Servers>) -> Vec<Step> {
+    let mut resources = Vec::with_capacity(4);
+    if let Some(iris) = &core.clients.iris {
+        resources.push(client_step("iris client", iris));
+    }
+    resources.push(step("state database", &core.db, |db, _| async move {
+        db.close().await.map_err(|error| error.to_string())
+    }));
+    resources.push(Servers::listener_step(servers));
+    if let Some(valkey) = &core.clients.valkey {
+        resources.push(client_step("valkey client", valkey));
+    }
+    resources
+}
+
+fn client_step(name: &'static str, client: &Arc<dyn Dependency>) -> Step {
+    step(name, client, |client, _| async move {
+        client.close().await;
+        Ok(())
+    })
+}
+
+fn worker_steps(core: &Core, drains: Vec<Drain>) -> Vec<Step> {
+    let inbox = Arc::new(core.inbox.clone());
+    let mut steps = Vec::with_capacity(drains.len() + 4);
+    let (quiesces, drains): (Vec<_>, Vec<_>) = drains.into_iter().map(Drain::into_parts).unzip();
+    let quiesces: Vec<Quiesce> = quiesces.into_iter().flatten().collect();
+    if !quiesces.is_empty() {
+        steps.push(Step::new(
+            "quiesce child jobs",
+            move |_deadline| -> StepFuture {
+                for quiesce in &quiesces {
+                    quiesce();
+                }
+                Box::pin(std::future::ready(Ok(())))
+            },
+        ));
+    }
+    steps.push(step(
+        "webhook inbox",
+        &inbox,
+        |inbox, deadline| async move {
+            inbox
+                .close(deadline)
+                .await
+                .map_err(|error| error.to_string())
+        },
+    ));
+    steps.extend(drains);
+    steps.push(step(
+        "webhook inbox settlements",
+        &inbox,
+        |inbox, deadline| async move {
+            inbox
+                .settled(deadline)
+                .await
+                .map_err(|error| error.to_string())
+        },
+    ));
+    steps.push(step(
+        "analytics writer",
+        &core.writer,
+        |writer, deadline| async move {
+            writer
+                .close(deadline)
+                .await
+                .map_err(|error| error.to_string())
+        },
+    ));
+    steps
+}
+
+fn step<T, F, R>(name: &'static str, target: &Arc<T>, close: F) -> Step
+where
+    T: ?Sized + Send + Sync + 'static,
+    F: Fn(Arc<T>, Instant) -> R + Send + Sync + 'static,
+    R: Future<Output = Result<(), String>> + Send + 'static,
+{
+    let target = Arc::clone(target);
+    Step::new(name, move |deadline| {
+        Box::pin(close(Arc::clone(&target), deadline))
+    })
+}

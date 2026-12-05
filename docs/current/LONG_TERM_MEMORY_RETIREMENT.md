@@ -28,7 +28,7 @@ ChatBotGo worker profile은 stack worker contract v1(`contract_version: 1`)과 `
 ## 검증
 
 ```bash
-./scripts/pre-commit-go-checks.sh
+bash scripts/ci/rust-gate.sh
 FULL_PRE_PUSH=true ./scripts/ci/pre-push-gate.sh
 ```
 

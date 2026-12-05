@@ -8,7 +8,7 @@
 
 ## 사용자 경로
 
-`!주식`, `!주식 삼성전자`, `!주식 IREN`. [파서](../../internal/bot/parse/parse.go) · [처리기](../../internal/bot/service_stock.go) · [종목 해석](../../internal/bot/stock/resolver.go).
+`!주식`, `!주식 삼성전자`, `!주식 IREN`. [파서](../../chatbot/src/bot/parse.rs) · [처리기](../../chatbot/src/bot/service/commands/stock.rs) · [종목 해석](../../chatbot/src/bot/stock/resolver.rs).
 
 ## verify 스크립트로 구동
 
@@ -20,4 +20,4 @@ scripts/verify/chatbotgo-runtime.sh message '!주식' '!주식 <종목명 또는
 
 ## 함정
 
-Toss 인증·종목 목록·시세·일봉 페이지 대역이 없어 실제 카드 경로는 미실행이다. 실 키, 외부 허용 IP, 실제 시세로 바꾸지 않는다. 개발용 `cmd/tossinvest-openapi-check -spec`은 명세 정합성 검사이지 시세 조회가 아니다.
+Toss 인증·종목 목록·시세·일봉 페이지 대역이 없어 실제 카드 경로는 미실행이다. 실 키, 외부 허용 IP, 실제 시세로 바꾸지 않는다. 개발용 `cargo run -p chat-bot --bin tossinvest-openapi-check -- -spec <file>`은 명세 정합성 검사이지 시세 조회가 아니다.

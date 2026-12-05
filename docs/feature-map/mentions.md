@@ -8,7 +8,7 @@
 
 ## 사용자 경로
 
-`chatbotgo` 또는 `chatbotgo-observer` 웹훅의 `mentions[].userId`로 대상을 식별한다. 이후 그 대상의 메시지가 같은 방에서 수락되면 복귀를 처리한다. 별도 `!` 명령이나 예약 발송 시각은 없다. [수락 정책](../../internal/bot/mentioninbox/admission.go) · [발송](../../internal/bot/mentioninbox/delivery/controller.go).
+`chatbotgo` 또는 `chatbotgo-observer` 웹훅의 `mentions[].userId`로 대상을 식별한다. 이후 그 대상의 메시지가 같은 방에서 수락되면 복귀를 처리한다. 별도 `!` 명령이나 예약 발송 시각은 없다. [수락 정책](../../chatbot/src/bot/mentioninbox/admission.rs) · [발송](../../chatbot/src/bot/mentioninbox/delivery/controller.rs).
 
 ## verify 스크립트로 구동
 

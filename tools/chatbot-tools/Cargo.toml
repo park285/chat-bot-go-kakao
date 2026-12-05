@@ -1,0 +1,43 @@
+[package]
+name = "chatbot-tools"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autotests = false
+
+[[bin]]
+name = "chatbot-tools"
+path = "src/main.rs"
+
+[[test]]
+name = "scripts"
+path = "tests/scripts/main.rs"
+
+[dependencies]
+bytes = "1.12.2"
+chat-bot = { path = "../../chatbot" }
+envutil = { git = "https://github.com/park285/shared-rs.git", rev = "f183ab113d3f41fff02b1e4ac229714f48ea74cc" }
+http = "1.5.0"
+http-body-util = "0.1.5"
+hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "479741e0190822bb8e88e4946b5dbdc521207f29" }
+iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "f183ab113d3f41fff02b1e4ac229714f48ea74cc" }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rustix = { version = "1.1.6", default-features = false, features = ["fs", "process", "std"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "f183ab113d3f41fff02b1e4ac229714f48ea74cc" }
+tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
+url = { version = "2.5.9", default-features = false }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

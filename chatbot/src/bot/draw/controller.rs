@@ -1,0 +1,206 @@
+mod admit;
+mod job;
+mod request;
+mod settle;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
+use std::fmt;
+use std::sync::Arc;
+use std::time::Duration;
+
+pub use request::{Base, Command};
+
+use super::creator::Creator;
+use super::state::{StateError, StateStore, has_reusable_scope};
+use crate::bot::media::ImageSource;
+use crate::bot::quota::Enforcer;
+use crate::bot::types::{
+    ImageDownloadResult, JobRuntime, Locker, MessageContext, PolicyReplier, ReplyPolicy,
+    ReplySender,
+};
+use crate::messages::Catalog;
+use crate::platform::observability::Metrics;
+use crate::platform::promptguard::{BlockingGuard, CheckError};
+use crate::prompt::{PromptError, Store};
+use crate::session::Session;
+
+pub const DEPENDENCY_TIMEOUT: Duration = Duration::from_secs(10);
+const SYSTEM_KEY: &str = "image_generation.system";
+const REFRESH_KEY: &str = "image_generation.edit_refresh_user";
+
+pub trait Runtime:
+    PolicyReplier + JobRuntime + Locker + ReplySender<Error: fmt::Display> + Send + Sync + 'static
+{
+    type LoadError: fmt::Display + Send;
+
+    fn resolve_session(
+        &self,
+        context: &MessageContext,
+    ) -> impl Future<Output = Option<MessageContext>> + Send;
+
+    fn guard_failure(
+        &self,
+        context: &MessageContext,
+        error: &CheckError,
+    ) -> impl Future<Output = ()> + Send;
+
+    fn session(&self, session_id: &str) -> impl Future<Output = Option<Session>> + Send;
+
+    fn load_image(
+        &self,
+        context: &MessageContext,
+        source: &ImageSource,
+    ) -> impl Future<Output = Result<ImageDownloadResult, Self::LoadError>> + Send;
+
+    fn send_mention(&self, context: &MessageContext) -> impl Future<Output = ()> + Send;
+
+    fn finalize_answer(
+        &self,
+        context: &MessageContext,
+        prompt: &str,
+        answer: &str,
+    ) -> impl Future<Output = bool> + Send;
+
+    fn notify_queue_full(
+        &self,
+        context: &MessageContext,
+        message_key: &'static str,
+        failure_log: &'static str,
+    ) -> impl Future<Output = ()> + Send;
+}
+
+pub struct Parts {
+    pub creator: Arc<Creator>,
+    pub states: StateStore,
+    pub quota: Arc<Enforcer>,
+    pub prompts: Arc<Store>,
+    pub guard: BlockingGuard,
+    pub messages: Arc<Catalog>,
+    pub metrics: Arc<Metrics>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
+    pub job_timeout: Duration,
+    pub max_queue_age: Duration,
+    pub quota_lease: Duration,
+    pub ask_lock_timeout: Duration,
+    pub image_lock_timeout: Duration,
+    pub primary_timeout: Duration,
+    pub cleanup_reserve: Duration,
+    pub exempt_rooms: HashSet<String>,
+    pub exempt_users: HashSet<String>,
+}
+
+#[derive(Debug)]
+pub enum SetupError {
+    Prompt(PromptError),
+    Timeout(&'static str),
+}
+
+impl fmt::Display for SetupError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Prompt(source) => write!(formatter, "draw prompt setup: {source}"),
+            Self::Timeout(name) => write!(formatter, "draw {name} must be positive"),
+        }
+    }
+}
+
+impl std::error::Error for SetupError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Prompt(source) => Some(source),
+            Self::Timeout(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Notice {
+    key: &'static str,
+    failure_log: &'static str,
+    phase: &'static str,
+}
+
+impl Notice {
+    const fn new(key: &'static str, failure_log: &'static str) -> Self {
+        Self {
+            key,
+            failure_log,
+            phase: "",
+        }
+    }
+
+    const fn policy(self) -> ReplyPolicy {
+        ReplyPolicy {
+            request_phase: self.phase,
+            failure_log: self.failure_log,
+            on_success: None,
+            on_failure: None,
+        }
+    }
+}
+
+const FAILED: Notice = Notice::new("bot.draw.failed", "send_draw_failure_message_failed");
+const USAGE: Notice = Notice::new("bot.draw.usage", "send_draw_usage_message_failed");
+
+pub struct Controller<R> {
+    parts: Parts,
+    system: String,
+    settings: Settings,
+    runtime: R,
+}
+
+impl<R: Runtime> Controller<R> {
+    pub fn new(parts: Parts, settings: Settings, runtime: R) -> Result<Self, SetupError> {
+        let system = parts
+            .prompts
+            .instruction(SYSTEM_KEY)
+            .map_err(SetupError::Prompt)?;
+        parts
+            .prompts
+            .require_variables(REFRESH_KEY, &["previous", "latest"])
+            .map_err(SetupError::Prompt)?;
+        for (name, value) in [
+            ("job timeout", settings.job_timeout),
+            ("queue age", settings.max_queue_age),
+            ("quota lease", settings.quota_lease),
+        ] {
+            if value.is_zero() {
+                return Err(SetupError::Timeout(name));
+            }
+        }
+        Ok(Self {
+            parts,
+            system: system.trim().to_owned(),
+            settings,
+            runtime,
+        })
+    }
+
+    pub async fn usage(&self, context: &MessageContext) {
+        self.say(context, USAGE).await;
+    }
+
+    pub async fn has_previous_state(&self, context: &MessageContext) -> Result<bool, StateError> {
+        if !has_reusable_scope(context) {
+            return Ok(false);
+        }
+        match self.parts.states.get(context).await {
+            Ok(state) => Ok(state.is_some()),
+            Err(StateError::NoValidCandidate(_)) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn say(&self, context: &MessageContext, notice: Notice) -> bool {
+        let message = self.parts.messages.get(notice.key, &[]);
+        self.runtime
+            .send_reply_with_policy(context, &message, notice.policy())
+            .await
+    }
+}

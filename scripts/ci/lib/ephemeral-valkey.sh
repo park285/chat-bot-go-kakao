@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+DEFAULT_VALKEY_TEST_IMAGE="docker.io/valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742"
 VALKEY_TEST_CONTAINER=""
 VALKEY_TEST_OWNER_SENTINEL_KEY="ci:ephemeral-valkey:owner-token"
 
@@ -31,7 +32,7 @@ ephemeral_valkey_trap_term() {
 }
 
 start_ephemeral_valkey() {
-  local image="$1"
+  local image="${1:-${DEFAULT_VALKEY_TEST_IMAGE}}"
   local container_prefix="$2"
   local ready_timeout="$3"
 

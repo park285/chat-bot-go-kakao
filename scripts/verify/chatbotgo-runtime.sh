@@ -21,7 +21,8 @@ Event fields override the synthetic DirectChat defaults (messageId is assigned).
 Use "expect":null to require silence up to completion of this inbox item.
 No dotenv, production services or published host ports. Fixed OpenAI response;
 Iris serves readiness, epoch, empty history/stats and reply acceptance. Requires local gate
-images, Podman, Go, openssl and jq. Run from a checkout with dependencies cached.
+images, Podman, openssl and jq. The bot and chatbot-tools are built as static musl binaries in a
+pinned Rust Alpine image; its Cargo registry and target caches persist in Podman volumes.
 USAGE
 }
 
@@ -42,6 +43,7 @@ work=$(mktemp -d /tmp/c1-chatbotgo-work.XXXXXXXX)
 prefix="c1-chatbotgo-$(openssl rand -hex 10)"
 network=''
 vk_image='docker.io/valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742'
+rust_image='docker.io/library/rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915'
 cleanup() {
   local rc=$? cleanup_rc=0 id kind file
   trap - EXIT INT TERM
@@ -89,37 +91,28 @@ dependency_refusal() (
   done >"$evidence/dependency-refusal.txt"
 )
 
-build() {
-  GOMAXPROCS=2 CGO_ENABLED=0 GOPROXY=off go build -p 2 -mod=readonly -o "$work/$1" "$2"
+build_static() {
+  local -a run=(podman run --rm --pull=missing --security-opt label=disable -v "$PWD:/src:ro" -w /src
+    -v chatbotgo-verify-cargo-registry:/usr/local/cargo/registry -v chatbotgo-verify-target:/target
+    -v "$work:/out" -e CARGO_TARGET_DIR=/target "$rust_image")
+  "${run[@]}" sh -ec 'cargo build --locked --release -p chat-bot --bin chat-bot -p chatbot-tools --bin chatbot-tools
+    install -m 0755 /target/release/chat-bot /out/bot
+    install -m 0755 /target/release/chatbot-tools /out/chatbot-tools
+    rustc -vV
+    sha256sum Cargo.lock' >"$evidence/build.txt" 2>"$evidence/build.log"
 }
 [[ -z ${CONTAINER_HOST:-}${CONTAINER_CONNECTION:-} ]] || { echo 'Local Podman is required' >&2; exit 1; }
 writer_identity_files() {
-  local name=$1 binary=$2 guest_arch=$3 host_arch interpreter flags binfmt
-  case $(uname -m) in x86_64) host_arch=amd64 ;; aarch64) host_arch=arm64 ;; *) return 1 ;; esac
-  if [[ $guest_arch == "$host_arch" ]]; then
-    stat -Lc '%d %i' "$work/$binary" >"$work/$name.executable"
-    printf '%s\0' "/work/$binary" >"$work/$name.argv"
-  else
-    [[ $host_arch == amd64 && $guest_arch == arm64 ]]
-    binfmt=/proc/sys/fs/binfmt_misc/qemu-aarch64
-    [[ $(head -n1 "$binfmt") == enabled ]]
-    interpreter=$(awk '$1=="interpreter"{print $2}' "$binfmt")
-    flags=$(awk '$1=="flags:"{print $2}' "$binfmt")
-    [[ $interpreter == /* && -x $interpreter && $flags =~ ^[POCF]*$ ]]
-    stat -Lc '%d %i' "$interpreter" >"$work/$name.executable"
-    printf '%s\0' "$interpreter" "/work/$binary" >"$work/$name.argv"
-    if [[ $flags == *P* ]]; then printf '%s\0' "/work/$binary" >>"$work/$name.argv"; fi
-  fi
+  local name=$1 binary=$2
+  stat -Lc '%d %i' "$work/$binary" >"$work/$name.executable"
+  printf '%s\0' "/work/$binary" >"$work/$name.argv"
 }
-build bot ./cmd/bot
-if [[ $mode == cold-start ]]; then writer_identity_files bot bot "$(go env GOARCH)"; fi
-build wire ./scripts/verify/wire
-build webhook scripts/http3-webhook-smoke.go
-sha256sum "$work/bot" >"$evidence/binaries.sha256"
-go version -m "$work/bot" >"$evidence/build.txt"
+build_static
+if [[ $mode == cold-start ]]; then writer_identity_files bot bot; fi
+sha256sum "$work/bot" "$work/chatbot-tools" >"$evidence/binaries.sha256"
 cp -R configs "$work/"
-cp internal/config/testdata/stack-worker-profile.json "$work/profile.json"
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=c1-fixture -addext 'subjectAltName=IP:127.0.0.1,DNS:api.openai.com' -keyout "$work/key.pem" -out "$work/cert.pem" >"$evidence/cert.log" 2>&1
+cp chatbot/src/config/testdata/stack-worker-profile.json "$work/profile.json"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=c1-fixture -addext 'subjectAltName=IP:127.0.0.1,DNS:api.openai.com' -addext 'basicConstraints=critical,CA:FALSE' -keyout "$work/key.pem" -out "$work/cert.pem" >"$evidence/cert.log" 2>&1
 admin=$(openssl rand -hex 32)
 printf %s "$admin" >"$work/admin.token"
 sign=$(openssl rand -hex 32)
@@ -160,11 +153,11 @@ until vcli ping | grep -qx PONG; do
 done
 openssl rand -hex 24 | tr -d '\n' >"$work/valkey-cache-password"
 configure_cache_acl
-podman exec -d "$sandbox" sh -c 'exec /work/wire iris >/work/replies.jsonl 2>/work/iris.log' >"$evidence/iris-exec.id"
-podman exec -d "$sandbox" sh -c 'exec /work/wire provider >/work/provider.log 2>&1' >"$evidence/provider-exec.id"
+podman exec -d "$sandbox" sh -c 'exec /work/chatbot-tools wire iris >/work/replies.jsonl 2>/work/iris.log' >"$evidence/iris-exec.id"
+podman exec -d "$sandbox" sh -c 'exec /work/chatbot-tools wire provider >/work/provider.log 2>&1' >"$evidence/provider-exec.id"
 mkdir -m 0700 "$work/state"
 state_db=/work/state/chatbotgo-state.db
-state_sql() { podman exec "$sandbox" /work/wire state-sql "$state_db" "$1"; }
+state_sql() { podman exec "$sandbox" /work/chatbot-tools wire state-sql "$state_db" "$1"; }
 bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e "STATE_DB_PATH=$state_db" -e LOG_DIR=/tmp/bot-logs -e VALKEY_URL=rediss://127.0.0.1:6379/0 -e VALKEY_TLS_CA_FILE=/work/cert.pem
   -e VALKEY_USERNAME=chatbotgo-cache -e VALKEY_PASSWORD_FILE=/work/valkey-cache-password
   -e CHAT_PROVIDER=openai -e CHAT_MODEL=gpt-5.6-terra
@@ -173,7 +166,7 @@ bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e "STA
   -e CHATBOTGO_H3_ADDR=127.0.0.1:31001 -e CHATBOTGO_H3_CERT_FILE=/work/cert.pem -e CHATBOTGO_H3_KEY_FILE=/work/key.pem
   -e HANGANG_API_URL=https://127.0.0.1/hangang -e IMAGE_QUOTA_DAILY=5
   -e MENTION_INBOX_RECENT_WINDOW=1ms
-  -e ADMIN_ENABLED=true -e ADMIN_TOKEN_FILE=/work/admin.token -e ADMIN_USER_IDS=42 -e ADMIN_ROOM_IDS=81 -e GOMAXPROCS=2)
+  -e ADMIN_ENABLED=true -e ADMIN_TOKEN_FILE=/work/admin.token -e ADMIN_USER_IDS=42 -e ADMIN_ROOM_IDS=81)
 deadline=$((SECONDS+10))
 until podman exec "$sandbox" awk '$2=="0100007F:01BB" && $4=="0A" {ready=1} END {exit !ready}' /proc/net/tcp; do
   if (( SECONDS >= deadline )); then echo 'TLS provider fixture did not bind' >&2; exit 1; fi
@@ -183,7 +176,7 @@ podman exec "${bot_env[@]}" "$sandbox" /work/bot --check-ai-providers >"$evidenc
 . scripts/verify/chatbotgo-cold-start.sh
 step=0
 post_webhook() {
-  podman exec -i -e "IRIS_WEBHOOK_TOKEN=$sign" "$sandbox" /work/webhook -url https://127.0.0.1:31001/webhook/iris -ca /work/cert.pem <"$1"
+  podman exec -i -e "IRIS_WEBHOOK_TOKEN=$sign" "$sandbox" /work/chatbot-tools http3-webhook-smoke -url https://127.0.0.1:31001/webhook/iris -ca /work/cert.pem <"$1"
 }
 drive_step() {
   local spec=$1 dir id lines deadline
@@ -218,7 +211,7 @@ start_bot() {
   podman exec -d "${bot_env[@]}" "$sandbox" sh -ec 'read -r stat </proc/$$/stat; set -- ${stat##*) }; printf "%s %s\n" "$$" "${20}" >/work/bot.process; exec /work/bot >>/work/bot.log 2>&1' >>"$evidence/bot-exec.id"
   local deadline=$((SECONDS+35))
   printf 'GET /admin/status\nX-Admin-User-Id: 42\n' >"$evidence/doctor-request.txt"
-  until podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/wire http GET /admin/status '' >"$evidence/doctor.json" 2>"$evidence/doctor.err" && grep -qx 'HTTP 200' "$evidence/doctor.err" && jq -e '.status=="ready" and .adminUserId=="42" and .adminRole=="admin" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/doctor.json" >/dev/null; do
+  until podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/chatbot-tools wire http GET /admin/status '' >"$evidence/doctor.json" 2>"$evidence/doctor.err" && grep -qx 'HTTP 200' "$evidence/doctor.err" && jq -e '.status=="ready" and .adminUserId=="42" and .adminRole=="admin" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/doctor.json" >/dev/null; do
     if (( SECONDS >= deadline )); then echo 'Authenticated admin/status did not become ready' >&2; exit 1; fi
     sleep 0.25
   done
@@ -237,7 +230,7 @@ if [[ $mode == cold-start ]]; then exit 0; fi
 if [[ $mode == api ]]; then
   printf '%s %s\n%s\n' "$2" "$3" "$4" >"$evidence/api-request.txt"
   printf '%s\n%s\n' "$5" "$6" >"$evidence/api-expected.txt"
-  podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/wire http "$2" "$3" "$4" >"$evidence/api-response.txt" 2>"$evidence/api-status.txt"
+  podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/chatbot-tools wire http "$2" "$3" "$4" >"$evidence/api-response.txt" 2>"$evidence/api-status.txt"
   grep -qx "HTTP $5" "$evidence/api-status.txt"
   grep -Fq -- "$6" "$evidence/api-response.txt"
   exit 0

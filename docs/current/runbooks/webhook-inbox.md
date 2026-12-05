@@ -4,17 +4,17 @@
 
 Execution lane, persisted partition encoding, paid-work admission, timeout, draw-state, and provider breaker invariants are defined in [`../architecture/execution-partitions.md`](../architecture/execution-partitions.md). Treat that document as a correctness contract, not a tuning guide.
 
-`POST /webhook/iris` returns `200 OK` only after the HMAC-verified original Iris webhook body is committed to the SQLite state database table `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is the unique idempotency key. The stored payload is the Iris body itself, not an SDK struct encoding; a claim restores it with iris-client-go `webhook.DecodeMessage`, and a row that cannot be restored goes to `manual_review` without retry.
+`POST /webhook/iris` returns `200 OK` only after the HMAC-verified original Iris webhook body is committed to the SQLite state database table `iris_webhook_inbox`. A commit failure returns `503`, so Iris keeps its existing outbox retry contract. `X-Iris-Message-Id` is the unique idempotency key. The stored payload is the Iris body itself, not an SDK struct encoding; a claim restores it with the Rust `iris-client` `webhook::decode_message`, and a row that cannot be restored goes to `manual_review` without retry.
 
-The runtime uses shared-go `sqlitestore` for all common inbox writes: admission, claims, transitions,
-recovery, and terminal pruning. Every write runs in one `BEGIN IMMEDIATE` transaction on the single
+The runtime keeps all common inbox writes (admission, claims, transitions, recovery, and terminal
+pruning) in `chatbot/src/storage/webhook_inbox/queries/`, byte-identical to the former shared-go `sqlitestore` SQL. Every write runs in one `BEGIN IMMEDIATE` transaction on the single
 writer connection. Bot-owned bounded recovery calls the required `RecoveryReconciler`
-(`quota.InboxDrawReconciler`) in the same transaction: it reads the candidates' `draw_operations`, expires
-lease-expired draws through `quota.ExpireDraws` (the single owner of the draw expiry transition and grouped
+(`quota::InboxDrawReconciler`) in the same transaction: it reads the candidates' `draw_operations`, expires
+lease-expired draws through the quota ledger `expire_draws` (the single owner of the draw expiry transition and grouped
 quota refunds), and returns pre-transition draw states. Inbox SQL only classifies with that evidence and skips
 candidates whose draw is still leased. It returns decisions
 with the exact inbox identity, attempt, claim-token, and lease snapshot to transaction-bound
-`ApplyInboxRecovery`, then updates bot metadata in at most five outcome groups. Any lost snapshot
+`apply_inbox_recovery.sql`, then updates bot metadata in at most five outcome groups. Any lost snapshot
 fence or missing metadata rolls back the inbox, draw, quota, and metadata changes together.
 The common table has four states:
 
@@ -28,7 +28,7 @@ Public transition labels remain `succeeded`, `retry`, `dead`, and `stale`. The m
 resolution. `retry_scheduled` distinguishes a scheduled retry from an unattempted queue return;
 it does not own claim eligibility. The core row owns status, identity, attempts, lease, and retention.
 
-Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local pool 포화가 실행 attempt를 소비하지 않습니다. `ordering_key`는 `<room/thread digest>:<user/lane partition digest>`입니다. 기존 두 digest의 입력과 encoding은 보존합니다. user identity가 없으면 기존 canonical builder의 room/thread partition을 사용합니다. 구 schema의 NULL partition 활성 행은 전환 전에 drain하며 새 runtime은 구 테이블을 읽지 않습니다. Queue rejection remains retryable so a durably admitted command is not lost. The overload notice says the command will be retried automatically; `queueFullNoticeSuppressWindow` suppresses repeated notices while the same durable row is retried. 억제 창은 Valkey `chatbot:queue-full-notice:{<room>}:<message key>`의 `SET NX PX 60000`이라 재시작과 writer 인계 뒤에도 이어지고, 안내 전송이 실패하면 `DELIFEQ`로 자기 창만 지워 다음 재시도가 다시 알립니다. 이 해제마저 Valkey 오류로 실패하면 `queue_full_notice_release_failed` 경고 로그를 남기고, 창이 60초 TTL로 만료될 때까지 같은 방·안내 종류의 재알림이 억제될 수 있습니다. 창 확인이 Valkey 오류로 실패하면 안내를 보내고(fail-open) `queue_full_notice_gate_failed` 경고 로그를 남기므로, 장애 중에는 재시도마다 안내가 중복될 수 있습니다. 오류여도 `SET NX`가 서버에 적용됐을 수 있으므로, 그 뒤 안내 전송이 실패하면 같은 token으로 `DELIFEQ`를 보내 그 창을 닫습니다. Command timeout은 cancellation-independent cleanup context로 실패 안내 전송에 성공하면 terminal 처리하고, 안내 전송도 실패한 경우에만 retry합니다. `command.ask_timeout_ms`는 항상 `AI_STREAM_TIMEOUT + command.cleanup_timeout_ms` 이상이어야 합니다. `command.image_timeout_ms`는 `30s cumulative referenced image download + IMAGE_VISION_TIMEOUT + 15s execution margin` 이상이어야 하며 cancellation-independent cleanup은 별도 processing lease 예산으로 계산합니다. Shutdown/panic/cancellation은 retryable입니다. A processing lease must be strictly greater than the full lifetime after claim: inbox queue age and handler execution, followed by the longest child command/draw/summary queue and execution path, its reserved finalizer queue and cleanup, and inbox database settlement. Finalizer wait uses the configured capacity and concurrency; parent cancellation does not end managed child work. The committed test profile has a 1875000ms upper bound and a 1920000ms processing lease. These are fixture values, not evidence of the active production profile. Prepare the operating profile explicitly and validate it with `--check-worker-profile` before deployment; invalid values are rejected without substitution. Draw cleanup must also cover the cancellation-independent 3000ms quota release. Expired claims are changed to `retry` on the next consumer maintenance pass, including after restart.
+Claim 수는 managed inbox queue의 실제 빈 slot로 제한하므로 local pool 포화가 실행 attempt를 소비하지 않습니다. `ordering_key`는 `<room/thread digest>:<user/lane partition digest>`입니다. 기존 두 digest의 입력과 encoding은 보존합니다. user identity가 없으면 기존 canonical builder의 room/thread partition을 사용합니다. 구 schema의 NULL partition 활성 행은 전환 전에 drain하며 새 runtime은 구 테이블을 읽지 않습니다. Queue rejection remains retryable so a durably admitted command is not lost. The overload notice says the command will be retried automatically; `queueFullNoticeSuppressWindow` suppresses repeated notices while the same durable row is retried. 억제 창은 Valkey `chatbot:queue-full-notice:{<room>}:<message key>`의 `SET NX PX 60000`이라 재시작과 writer 인계 뒤에도 이어지고, 안내 전송이 실패하면 `DELIFEQ`로 자기 창만 지워 다음 재시도가 다시 알립니다. 이 해제마저 Valkey 오류로 실패하면 `queue_full_notice_release_failed` 경고 로그를 남기고, 창이 60초 TTL로 만료될 때까지 같은 방·안내 종류의 재알림이 억제될 수 있습니다. 창 확인이 Valkey 오류로 실패하면 안내를 보내고(fail-open) `queue_full_notice_gate_failed` 경고 로그를 남기므로, 장애 중에는 재시도마다 안내가 중복될 수 있습니다. 오류여도 `SET NX`가 서버에 적용됐을 수 있으므로, 그 뒤 안내 전송이 실패하면 같은 token으로 `DELIFEQ`를 보내 그 창을 닫습니다. Command timeout은 cancellation-independent cleanup context로 실패 안내 전송에 성공하면 terminal 처리하고, 안내 전송도 실패한 경우에만 retry합니다. `command.ask_timeout_ms`는 항상 `AI_STREAM_TIMEOUT + command.cleanup_timeout_ms` 이상이어야 합니다. `command.image_timeout_ms`는 `30s cumulative referenced image download + IMAGE_VISION_TIMEOUT + 15s execution margin` 이상이어야 하며 cancellation-independent cleanup은 별도 processing lease 예산으로 계산합니다. Shutdown/panic/cancellation은 retryable입니다. A processing lease must be strictly greater than the full lifetime after claim: inbox queue age, handler execution and the inbox cleanup grace a timed-out or shut-down handler gets to finish before it is aborted, followed by the longest child command/draw/summary queue and execution path, its reserved finalizer queue and cleanup, and inbox database settlement. Finalizer wait uses the configured capacity and concurrency; parent cancellation does not end managed child work. The committed test profile has a 1890000ms upper bound and a 1920000ms processing lease. These are fixture values, not evidence of the active production profile. Prepare the operating profile explicitly and validate it with `--check-worker-profile` before deployment; invalid values are rejected without substitution. Draw cleanup must also cover the cancellation-independent 3000ms quota release. Expired claims are changed to `retry` on the next consumer maintenance pass, including after restart.
 
 이 계약은 message loss를 막는 at-least-once 처리입니다. 외부 reply나 상태 변경이 성공한 뒤 core `completed` 기록 전에 process가 종료되면 lease recovery 후 같은 message가 다시 실행될 수 있습니다. 따라서 `message_id`와 downstream `ClientRequestID` idempotency를 유지해야 하며, 모든 side effect가 원자적으로 묶였다는 별도 증거 없이 end-to-end exactly-once로 표현하지 않습니다.
 
@@ -103,18 +103,18 @@ hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에
 
 ## Markdown renderer retirement
 
-`!변환`의 구형 전처리기 퇴역과 shared-go 평문 렌더러의 서식 모사 제거는 같은 원문으로 만드는
+`!변환`의 구형 전처리기 퇴역과 평문 렌더러(`kakaoformat`)의 서식 모사 제거는 같은 원문으로 만드는
 최종 전송 본문을 바꿉니다. 저장 스키마나 요청 ID가 유지돼도 이미 전송한 요청을 새 렌더러로
 다시 만들면 같은 `clientRequestId`에 다른 본문을 보내는 충돌이 발생할 수 있습니다.
 
 - `!변환`은 durable inbox에 저장된 원본 webhook을 다시 처리합니다. 전처리기 교체는 오픈채팅의
   RichText 요청에도 영향을 줍니다.
 - 질문 답변과 첨부파일 설명의 outbox는 최종 평문이 아닌 Markdown 본문·`rich_text`·요청 ID를
-  저장합니다. `rich_text=false`이면 재전송할 때 현재 `kakaoformat.Render`를 호출합니다.
+  저장합니다. `rich_text=false`이면 재전송할 때 현재 `kakaoformat::render`를 호출합니다.
 - 멘션 digest도 Markdown과 그 해시를 저장하고, `rich_text=false`이면 전송할 때 평문을 만듭니다. 전송 실패 후 inbox가
   완료됐어도 claim은 `ready`로 남을 수 있으므로 inbox 건수만으로 전환 여부를 판단하지 않습니다.
 
-1. 상위 webhook 신규 전달을 중지하고 이전 바이너리와 이전 shared-go 버전으로 미완료 작업을
+1. 상위 webhook 신규 전달을 중지하고 이전 바이너리(이전 렌더러 버전)로 미완료 작업을
    기존 확인·복구 절차에 따라 처리합니다. 결과가 불명인 작업은 전달 여부를 확인하거나 기존
    manual-review·무재전송 종결 절차를 따릅니다.
 2. 다음 세 건수가 **각각 0**인지 상태 DB에서 확인합니다([조회 방법](#observation)). 본문을 조회할 필요는 없습니다.
@@ -197,6 +197,6 @@ sudo podman exec chatbotgo-bot /app/chat-bot resolve-webhook-inbox-dead -ids=101
 
 ## Shutdown and recovery
 
-Shutdown order is ingress, admission, maintenance loops, inbox consumer, command/draw/summary/capture pools, compaction, then Iris/DB/Valkey resources. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before the state DB closes. Signal cancellation뿐 아니라 listener failure도 동일한 staged shutdown을 실행합니다.
+Shutdown order is ingress, admission, maintenance loops, a quiesce step after which the command/draw/summary/capture pools start no queued or newly submitted job (each settles as shutdown, and running jobs continue), inbox consumer and parent handlers (a running parent gets the inbox cleanup grace to finish), command/draw/summary/capture pools, compaction, inbox settlement of rows whose parent handed work to a child pool, the analytics writer, then Iris/DB/Valkey resources. The inbox stage does not wait for child work; the pools cancel it, and the settlement stage records each such row before the state DB closes. `HTTP_SHUTDOWN_TIMEOUT` is HTTP-owned; the worker shutdown budget is owned only by `webhook_inbox.settings.shutdown_timeout_ms` in `STACK_WORKER_PROFILE_FILE`. Queued jobs are finalized and in-flight jobs are canceled before the state DB closes. Signal cancellation뿐 아니라 listener failure도 동일한 staged shutdown을 실행합니다.
 
 Do not manually change `processing` rows during an ordinary restart. Lease recovery applies the draw-aware classification above before requeueing safe abandoned claims. Manual row mutation, deployment, restart, and static-secret changes require their normal separate approval and owning ops-skill route.

@@ -34,8 +34,10 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
 5. tag를 만들기 전에 그 commit의 깨끗한 checkout에서 `scripts/chatbotgo-redeploy.sh`의 `build_chatbotgo_candidate_image`와
    같은 인자(`podman build --platform <대상 호스트 플랫폼> -f deploy/docker/Dockerfile --target bot`과 `VERSION`, 전체 commit SHA인
    `REVISION`, `git show -s --format=%ct`를 UTC `%Y-%m-%dT%H:%M:%SZ`로 바꾼 `CREATED` build-arg)로 운영 이미지를 빌드합니다.
-   `podman create`로 만든 컨테이너에서 `/app/chat-bot`을 꺼내 `go version -m`으로 읽고 `go.mod`·`go.sum`의 `github.com/park285/` 게시 모듈
-   버전·checksum과 일치하는지 확인합니다. 실패하면 같은 `VERSION`에서 고친 뒤 2단계부터 다시 진행합니다.
+   `podman create`로 만든 컨테이너에서 `/app/chat-bot`과 `/app/healthcheck`를 꺼내 각각
+   `python3 -I scripts/lib/chatbotgo-binary-provenance.py <바이너리> Cargo.lock`으로 검사합니다. 바이너리에 내장된
+   cargo-auditable 의존성 목록이 모두 `Cargo.lock`에 있고, 내장된 `Cargo.lock` SHA-256이 checkout과 같아야 합니다.
+   실패하면 같은 `VERSION`에서 고친 뒤 2단계부터 다시 진행합니다.
 6. tag 생성·push 승인을 받고 같은 이름의 tag가 로컬과 원격에 없는지 확인한 뒤, 4단계에서 기록한 `main`
    commit에 annotated tag `r<version>`을 만들어 승인된 publish 절차로 push합니다. 배포는 `r<VERSION>` tag가 가리키는 commit의 깨끗한 checkout에서만 합니다. 릴리즈 사이의 `main`은 직전 릴리즈의 `VERSION`을 그대로 가지므로 tag 없는 commit을 그 이름으로 배포하지 않습니다.
 
@@ -44,23 +46,19 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
 ## CI 검증 범위
 
 - `BASE_SHA`·`HEAD_SHA`는 활성 Git hook이 실제 push 범위로 전달합니다. 코드·설정·스크립트,
-  `go.mod`·`go.sum` 변경이 함께 있으면 전체 게이트를 실행합니다. `docs/` 안의 실행 파일도 같습니다.
+  `Cargo.toml`·`Cargo.lock` 변경이 함께 있으면 전체 게이트를 실행합니다. `docs/` 안의 실행 파일도 같습니다.
 - 범위가 없으면 전체 게이트를 실행하고, 잘못된 범위는 실패시킵니다. `FULL_PRE_PUSH=true`는
   경량 분류보다 우선합니다. 활성 stack hook의 tag 발행·ref 삭제 전체 검증 정책은 유지합니다.
-- 전체 게이트는 NilAway, lint, 배포 바이너리 빌드, 일반·race 테스트, 일회용 Valkey 통합
-  테스트, 모듈 정합성과 취약점 검사를 수행합니다. 상태 DB 테스트는 테스트마다 임시 SQLite 파일을
-  만들어 격리하므로 다른 패키지와 병렬로 실행하고, race 대상 패키지를 일반 테스트에서 다시
-  실행하지 않습니다.
-  모듈 정합성은 Valkey 기동·전체 분석 전에, 빌드 lint는 session race 전에 실행해 실패를 일찍
-  드러냅니다. 빌드 검증 시작 전 기존 바이너리를 제거하는 계약은 유지합니다.
-- 공용 lint 매트릭스는 빌드 구성별로 `GOCACHE` 아래에 Go 빌드 캐시와 golangci-lint 분석 캐시를 분리합니다.
+- 전체 게이트는 주석 금지 scan, 형식 검증, SQL 검사, Rust 게이트(rustfmt, clippy, 일회용 Valkey를 쓰는
+  workspace 테스트)와 `cargo audit`·`cargo deny`를 수행합니다. 상태 DB 테스트는 테스트마다 임시 SQLite 파일을
+  만들어 격리합니다.
 - GitHub Actions의 `ci`는 수동 실행에서만 돌며, 그 `fast-gate`는 `main` ruleset의 required check가 아닙니다.
-  `security`는 수동 실행 전용입니다. `ci`는 shell 구문·gofmt만 검사하므로 Go 의존성
-  캐시를 복원·저장하지 않습니다. shell 구문을 먼저 검사해 오류가 있으면 Go 준비 전에
-  중단합니다. `security`는 Go와 Python을 준비하고 로컬 pre-push와 같은 경로로 govulncheck를 실행합니다.
-- SQL 검사는 `go run ./scripts/check-sql.go` 한 경로에서 migration 번호·위험한 `SET NOT NULL`,
-  runtime SQL의 DDL·공유 inbox 직접 쓰기를 확인합니다. SQL 자산은 하위 디렉터리까지
-  순회하고, 인라인 Go 문자열·리터럴 연결은 표준 `go/parser`·`strconv.Unquote`로
+  `security`는 수동 실행 전용입니다. `ci`는 shell 구문을 먼저 검사한 뒤 rustfmt와 세션 테스트를 실행합니다.
+  `security`는 고정 버전의 cargo-audit·cargo-deny를 설치하고 로컬 pre-push와 같은 `--audit` 경로를 실행합니다.
+- SQL 검사는 `cargo run -q -p chatbot-tools --locked -- check-sql` 한 경로에서 migration 번호·위험한 `SET NOT NULL`,
+  runtime SQL의 DDL, 그리고 inbox 소유 구현
+  (`chatbot/src/storage/webhook_inbox/queries/`) 밖의 inbox 직접 쓰기를 확인합니다. SQL 자산은 하위 디렉터리까지
+  순회하고, 소스의 인라인 SQL 문자열 리터럴도
   읽습니다. SQL 식별자·문자열·중첩 주석을 구분하며 migration의 dollar 본문만 내부를 검사합니다.
   동적으로 조립되는 SQL 전체를 증명하는 검사기는 아니며, 실제 DB 계약 테스트는 유지합니다.
   테스트 fixture는 runtime 검사에서 제외합니다.

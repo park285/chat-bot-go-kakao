@@ -40,7 +40,7 @@ replace_valkey() {
 
 stop_writer() {
   local kind=$1 deadline
-  podman exec "$sandbox" /work/wire "$kind-stop" >"$evidence/$kind.stop"
+  podman exec "$sandbox" /work/chatbot-tools wire "$kind-stop" >"$evidence/$kind.stop"
   deadline=$((SECONDS+60))
   until podman exec "$sandbox" sh -ec 'read -r pid ticks <"/work/$1.process"; test -d "/proc/$pid" || exit 0; read -r stat <"/proc/$pid/stat"; set -- ${stat##*) }; test "${20}" != "$ticks"' sh "$kind"; do
     (( SECONDS < deadline )) || return 1
@@ -53,7 +53,7 @@ cold_event() {
 }
 
 session_readback() {
-  podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/wire http GET '/admin/sessions?roomId=81&userId=42&threadId=701' '' >"$evidence/session.$1.json" 2>"$evidence/session.$1.status"
+  podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/chatbot-tools wire http GET '/admin/sessions?roomId=81&userId=42&threadId=701' '' >"$evidence/session.$1.json" 2>"$evidence/session.$1.status"
   grep -qx 'HTTP 200' "$evidence/session.$1.status"
 }
 

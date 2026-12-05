@@ -1,0 +1,163 @@
+use std::fmt;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+use super::background::BackgroundLoop;
+
+pub(super) type StepFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+type CloseFn = Box<dyn Fn(Instant) -> StepFuture + Send + Sync>;
+
+pub(super) struct Step {
+    pub(super) name: &'static str,
+    done: AtomicBool,
+    close: CloseFn,
+}
+
+impl Step {
+    pub(super) fn new(
+        name: &'static str,
+        close: impl Fn(Instant) -> StepFuture + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            name,
+            done: AtomicBool::new(false),
+            close: Box::new(close),
+        }
+    }
+
+    async fn run(&self, deadline: Instant) -> Result<(), String> {
+        if self.done.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        match (self.close)(deadline).await {
+            Ok(()) => {
+                self.done.store(true, Ordering::Release);
+                Ok(())
+            }
+            Err(error) => {
+                tracing::error!(step = self.name, error = %error, "close step failed");
+                Err(format!("close {}: {error}", self.name))
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Budgets {
+    pub http: Duration,
+    pub workers: Duration,
+}
+
+pub(super) struct Plan {
+    pub ingress: Vec<Step>,
+    pub admission: Vec<Step>,
+    pub profile: Vec<Arc<BackgroundLoop>>,
+    pub loops: Vec<Arc<BackgroundLoop>>,
+    pub workers: Vec<Step>,
+    pub resources: Vec<Step>,
+    pub budgets: Budgets,
+    pub runtime: CancellationToken,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloseError {
+    failures: Vec<String>,
+}
+
+impl CloseError {
+    pub fn failures(&self) -> &[String] {
+        &self.failures
+    }
+}
+
+impl fmt::Display for CloseError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "close app: {}", self.failures.join("; "))
+    }
+}
+
+impl std::error::Error for CloseError {}
+
+impl Plan {
+    pub(super) async fn close(&self, deadline: Instant) -> Result<(), CloseError> {
+        let Budgets { http, workers } = self.budgets;
+        let mut failures = Vec::new();
+        stage(
+            &mut failures,
+            "stop ingress",
+            &self.ingress,
+            budget(deadline, http),
+        )
+        .await;
+        let admission = budget(deadline, workers);
+        stage(
+            &mut failures,
+            "stop webhook admission",
+            &self.admission,
+            admission,
+        )
+        .await;
+        let loops_stopped = self
+            .stop_maintenance(&mut failures, budget(deadline, workers))
+            .await;
+        let worker_budget = budget(deadline, workers);
+        let drained = stage(&mut failures, "stop workers", &self.workers, worker_budget).await;
+        if drained && loops_stopped {
+            let resources = budget(deadline, http);
+            stage(
+                &mut failures,
+                "close runtime resources",
+                &self.resources,
+                resources,
+            )
+            .await;
+        }
+        self.runtime.cancel();
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(CloseError { failures })
+        }
+    }
+
+    async fn stop_maintenance(&self, failures: &mut Vec<String>, deadline: Instant) -> bool {
+        failures.extend(stop_loops(&self.profile, deadline).await);
+        let stuck = stop_loops(&self.loops, deadline).await;
+        let stopped = stuck.is_empty();
+        failures.extend(stuck);
+        stopped
+    }
+}
+
+fn budget(deadline: Instant, timeout: Duration) -> Instant {
+    if timeout.is_zero() {
+        deadline
+    } else {
+        deadline.min(Instant::now() + timeout)
+    }
+}
+
+async fn stage(failures: &mut Vec<String>, label: &str, steps: &[Step], deadline: Instant) -> bool {
+    let before = failures.len();
+    for step in steps {
+        if let Err(error) = step.run(deadline).await {
+            failures.push(format!("{label}: {error}"));
+        }
+    }
+    failures.len() == before
+}
+
+async fn stop_loops(loops: &[Arc<BackgroundLoop>], deadline: Instant) -> Vec<String> {
+    let mut failures = Vec::new();
+    for background in loops {
+        if let Err(error) = background.stop(deadline).await {
+            failures.push(error);
+        }
+    }
+    failures
+}

@@ -1,0 +1,244 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use sqlitedb::WriteOptions;
+use tokio_util::sync::CancellationToken;
+
+use super::super::loops::{
+    Domain, Prune, Pruning, expiry_domains, run_expiry, run_prune, run_warmer,
+};
+use super::support::count;
+use crate::admin::audit::AuditLog;
+use crate::storage::statedb::{StateDb, Tx};
+use crate::tests::support::{TempState, text};
+
+const INTERVAL: Duration = Duration::from_secs(1);
+const NONCE_ROWS: &str = "SELECT count(*) FROM iris_nonce";
+const OBSERVED_ROWS: &str = "SELECT count(*) FROM observed_image_context";
+
+#[tokio::test(start_paused = true)]
+async fn warm_loop_warms_immediately_then_on_each_tick() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let cancel = CancellationToken::new();
+    let counted = Arc::clone(&calls);
+    let task = tokio::spawn(run_warmer(
+        INTERVAL,
+        move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(())
+        },
+        cancel.clone(),
+    ));
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    cancel.cancel();
+    task.await.expect("warm loop");
+}
+
+#[tokio::test]
+async fn warm_loop_warms_once_then_stops_on_a_cancelled_context() {
+    let calls = AtomicUsize::new(0);
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    run_warmer(
+        INTERVAL,
+        || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(())
+        },
+        cancel,
+    )
+    .await;
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn analytics_prune_runs_at_start_and_on_each_interval() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let cancel = CancellationToken::new();
+    let counted = Arc::clone(&calls);
+    let pruning = Pruning {
+        interval: INTERVAL,
+        failed: "admin_analytics_prune_failed",
+    };
+    let task = tokio::spawn(run_prune(
+        pruning,
+        move || {
+            let call = counted.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(if call == 0 {
+                Err("database is locked")
+            } else {
+                Ok(())
+            })
+        },
+        cancel.clone(),
+    ));
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    cancel.cancel();
+    task.await.expect("prune loop");
+}
+
+fn recording(name: &'static str, journal: &Arc<Mutex<Vec<&'static str>>>, fails: bool) -> Domain {
+    let journal = Arc::clone(journal);
+    let prune: Prune = Arc::new(move |_tx: &Tx<'_>, limit: usize| {
+        journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(name);
+        assert_eq!(limit, 512);
+        if fails {
+            Err("prune failed".to_owned())
+        } else {
+            Ok(0)
+        }
+    });
+    Domain { name, prune }
+}
+
+#[tokio::test]
+async fn state_expiry_prunes_every_domain_even_after_a_failure() {
+    let state = TempState::open().await;
+    let journal = Arc::new(Mutex::new(Vec::new()));
+    let domains = vec![
+        recording("nonce", &journal, true),
+        recording("abuse", &journal, false),
+        recording("audit", &journal, false),
+    ];
+    let cancel = CancellationToken::new();
+    let task = tokio::spawn(run_expiry(
+        Arc::clone(&state.db),
+        domains,
+        Duration::from_hours(1),
+        cancel.clone(),
+    ));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while tokio::time::Instant::now() < deadline
+        && journal.lock().unwrap_or_else(PoisonError::into_inner).len() < 3
+    {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    cancel.cancel();
+    task.await.expect("expiry loop");
+    assert_eq!(
+        *journal.lock().unwrap_or_else(PoisonError::into_inner),
+        ["nonce", "abuse", "audit"]
+    );
+    state.close().await;
+}
+
+async fn hold_writer(
+    db: Arc<StateDb>,
+) -> (tokio::task::JoinHandle<bool>, std::sync::mpsc::Sender<()>) {
+    let (started, started_signal) = std::sync::mpsc::channel::<()>();
+    let (release, release_signal) = std::sync::mpsc::channel::<()>();
+    let holder = tokio::spawn(async move {
+        db.write(WriteOptions::default(), move |_tx| {
+            let _ = started.send(());
+            let _ = release_signal.recv();
+            Ok::<(), sqlitedb::rusqlite::Error>(())
+        })
+        .await
+        .is_ok()
+    });
+    while started_signal.try_recv().is_err() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    (holder, release)
+}
+
+#[tokio::test]
+async fn state_expiry_gives_up_on_a_domain_stuck_behind_the_writer() {
+    let state = TempState::open().await;
+    let (holder, release) = hold_writer(Arc::clone(&state.db)).await;
+    let journal = Arc::new(Mutex::new(Vec::new()));
+    let cancel = CancellationToken::new();
+    let task = tokio::spawn(run_expiry(
+        Arc::clone(&state.db),
+        vec![
+            recording("nonce", &journal, false),
+            recording("abuse", &journal, false),
+        ],
+        Duration::from_millis(200),
+        cancel.clone(),
+    ));
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert!(!task.is_finished());
+    assert_eq!(
+        *journal.lock().unwrap_or_else(PoisonError::into_inner),
+        Vec::<&str>::new()
+    );
+    release.send(()).expect("release writer");
+    assert!(holder.await.expect("holder task"));
+    for _ in 0..400 {
+        if !journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    cancel.cancel();
+    task.await.expect("expiry loop");
+    assert_eq!(
+        journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .first(),
+        Some(&"abuse")
+    );
+    state.close().await;
+}
+
+#[tokio::test]
+async fn state_expiry_removes_expired_nonces_on_its_first_pass() {
+    let state = TempState::open().await;
+    state
+        .exec(
+            "INSERT INTO iris_nonce (scope, nonce_key, expires_at, created_at) VALUES (?1, ?2, 1, 0)",
+            vec![text("chatbotgo"), text(&"a".repeat(64))],
+        )
+        .await
+        .expect("insert expired nonce");
+    let audit = AuditLog::new(Arc::clone(&state.db), 500, Duration::from_hours(720));
+    let names: Vec<&str> = expiry_domains(audit.clone())
+        .iter()
+        .map(|domain| domain.name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "nonce", "catalog", "context", "draw", "observed", "abuse", "audit"
+        ]
+    );
+    state
+        .exec(
+            "INSERT INTO observed_image_context (scope_key, scope_id, payload, indexed_at_ms, stored_at, expires_at, valid_until) VALUES (X'00', ?1, X'00', 0, 0, 1, 1)",
+            vec![sqlitedb::rusqlite::types::Value::Blob(vec![7; 32])],
+        )
+        .await
+        .expect("insert expired observed image");
+    let cancel = CancellationToken::new();
+    let task = tokio::spawn(run_expiry(
+        Arc::clone(&state.db),
+        expiry_domains(audit),
+        Duration::from_hours(1),
+        cancel.clone(),
+    ));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while tokio::time::Instant::now() < deadline
+        && (count(&state.db, NONCE_ROWS).await != 0 || count(&state.db, OBSERVED_ROWS).await != 0)
+    {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    cancel.cancel();
+    task.await.expect("expiry loop");
+    assert_eq!(count(&state.db, NONCE_ROWS).await, 0);
+    assert_eq!(count(&state.db, OBSERVED_ROWS).await, 0);
+    state.close().await;
+}

@@ -1,0 +1,363 @@
+use std::fs::File;
+
+use crate::flow::{
+    BOT_SERVICE, FRESH_INSTALL, Flow, NEW_IMAGE, NO_BUILD, OLD_IMAGE, STATE_INIT, absent,
+    assert_order, count, image,
+};
+use crate::support::{read_text, write_file};
+
+fn sha(id: &str) -> String {
+    format!("sha256:{id}")
+}
+
+#[test]
+fn initializes_state_before_first_writer_start() {
+    let flow = Flow::new();
+    let old = sha(OLD_IMAGE);
+    let events = flow.must_deploy(&[&image(OLD_IMAGE)]);
+    assert_order(
+        &events,
+        &[
+            "quadlet -dryrun".to_owned(),
+            format!("systemctl mask {BOT_SERVICE} deployed="),
+            "systemctl daemon-reload".to_owned(),
+            format!(
+                "systemctl start chatbotgo-bot-preflight.service candidate={old} deployed={old}"
+            ),
+            format!("systemctl mask --now {BOT_SERVICE} deployed={old}"),
+            STATE_INIT.to_owned(),
+            format!("systemctl unmask {BOT_SERVICE}"),
+            format!("systemctl start {BOT_SERVICE} image={old}"),
+        ],
+    );
+    assert_eq!(
+        count(&events, &format!("systemctl start {BOT_SERVICE}")),
+        1,
+        "{}",
+        events.join("\n")
+    );
+    assert!(!flow.exists("bot-masked") && flow.state_db_exists());
+    assert!(absent(&flow.state_dir().join("state-cutover.pending")));
+}
+
+#[test]
+fn stops_writer_before_image_switch() {
+    let flow = Flow::new();
+    flow.must_deploy(&[&image(OLD_IMAGE)]);
+    let (old, new) = (sha(OLD_IMAGE), sha(NEW_IMAGE));
+    let events = flow.must_deploy(&[&image(NEW_IMAGE)]);
+    assert_order(
+        &events,
+        &[
+            "quadlet -dryrun".to_owned(),
+            "systemctl daemon-reload".to_owned(),
+            format!(
+                "systemctl start chatbotgo-bot-preflight.service candidate={new} deployed={old}"
+            ),
+            format!("systemctl mask --now {BOT_SERVICE} deployed={old}"),
+            format!("systemctl unmask {BOT_SERVICE}"),
+            format!("systemctl start {BOT_SERVICE} image={new}"),
+        ],
+    );
+    assert_eq!(
+        count(&events, STATE_INIT) + count(&events, "podman run"),
+        0,
+        "{}",
+        events.join("\n")
+    );
+    assert_eq!(count(&events, &format!("systemctl start {BOT_SERVICE}")), 1);
+    assert_eq!(flow.state_image(), new);
+    assert!(!flow.exists("bot-masked"));
+}
+
+#[test]
+fn verifies_candidate_binaries_before_install() {
+    let flow = Flow::new();
+    let events = flow.must_deploy(&[&image(OLD_IMAGE)]);
+    assert_order(
+        &events,
+        &[
+            format!("podman create --pull=never {}", sha(OLD_IMAGE)),
+            "provenance chat-bot".to_owned(),
+            "provenance healthcheck".to_owned(),
+            "podman rm -f probe".to_owned(),
+            "quadlet -dryrun".to_owned(),
+        ],
+    );
+}
+
+#[test]
+fn rejects_foreign_candidate_binary_before_side_effects() {
+    for binary in ["chat-bot", "healthcheck"] {
+        let flow = Flow::new();
+        flow.must_deploy(&[&image(OLD_IMAGE)]);
+        let state_before = flow.state();
+        let reject = format!("FAKE_PROVENANCE_REJECT={binary}");
+        let outcome = flow.deploy(&[&image(NEW_IMAGE), &reject]);
+        let events = flow.events();
+        assert!(
+            !outcome.ok()
+                && outcome.contains(&format!(
+                    "candidate /app/{binary} does not match the reviewed Cargo.lock"
+                ))
+                && flow.exists("bot-active")
+                && count(&events, "systemctl") == 0
+                && count(&events, "quadlet") == 0
+                && count(&events, "podman rm -f probe") == 1,
+            "{}\n{}",
+            outcome.output,
+            events.join("\n")
+        );
+        assert_eq!(flow.state(), state_before);
+    }
+}
+
+#[test]
+fn owns_checked_out_log_directory() {
+    let flow = Flow::new();
+    flow.must_deploy(&[&image(NEW_IMAGE)]);
+    assert_eq!(crate::support::mode(&flow.root.join("logs")), 0o750);
+}
+
+#[test]
+fn restores_previous_install_when_preflight_fails() {
+    let flow = Flow::new();
+    flow.must_deploy(&[&image(OLD_IMAGE)]);
+    let marker = flow.quadlet_dir.join("previous-install");
+    write_file(&marker, "", 0o600);
+    let state_before = flow.state();
+    let bot_env = flow.state_dir().join("bot-interpolated.env");
+    let bot_env_before = read_text(&bot_env);
+    let outcome = flow.deploy(&[
+        &image(NEW_IMAGE),
+        "FAKE_FAIL_UNIT=chatbotgo-bot-preflight.service",
+        "IMAGE_QUOTA_DAILY=25",
+    ]);
+    let events = flow.events();
+    assert!(
+        !outcome.ok()
+            && count(&events, "systemctl mask") == 0
+            && count(&events, "systemctl unmask") == 0
+            && flow.exists("bot-active"),
+        "{}\n{}",
+        outcome.output,
+        events.join("\n")
+    );
+    assert!(marker.exists());
+    assert_eq!(flow.state(), state_before);
+    assert_eq!(read_text(&bot_env), bot_env_before);
+    assert_eq!(
+        read_text(&flow.fake_state.join("live-env-at-preflight")),
+        bot_env_before
+    );
+    assert!(
+        read_text(&flow.fake_state.join("candidate-env-at-preflight"))
+            .contains("IMAGE_QUOTA_DAILY=25\n")
+    );
+    assert_order(
+        &events,
+        &[
+            format!(
+                "systemctl start chatbotgo-bot-preflight.service candidate={} deployed={}",
+                sha(NEW_IMAGE),
+                sha(OLD_IMAGE)
+            ),
+            "systemctl daemon-reload".to_owned(),
+        ],
+    );
+    flow.must_deploy(&[&image(NEW_IMAGE)]);
+    assert_eq!(
+        previous_copies(flow.state_dir()),
+        Vec::<std::path::PathBuf>::new()
+    );
+}
+
+fn previous_copies(dir: impl AsRef<std::path::Path>) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(dir)
+        .expect("state dir")
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(".previous"))
+        .map(|entry| entry.path())
+        .collect()
+}
+
+#[test]
+fn installs_nothing_when_dry_run_fails() {
+    let flow = Flow::new();
+    flow.must_deploy(&[&image(OLD_IMAGE)]);
+    let marker = flow.quadlet_dir.join("previous-install");
+    write_file(&marker, "", 0o600);
+    let state_before = flow.state();
+    let bot_env = flow.state_dir().join("bot-interpolated.env");
+    let bot_env_before = read_text(&bot_env);
+    let outcome = flow.deploy(&[
+        &image(NEW_IMAGE),
+        "FAKE_QUADLET_FAIL=1",
+        "IMAGE_QUOTA_DAILY=25",
+    ]);
+    assert!(
+        !outcome.ok() && outcome.contains("nothing was installed"),
+        "{}",
+        outcome.output
+    );
+    assert!(marker.exists());
+    assert_eq!(flow.state(), state_before);
+    assert_eq!(read_text(&bot_env), bot_env_before);
+    assert_eq!(count(&flow.events(), "systemctl"), 0);
+    flow.must_deploy(&[&image(NEW_IMAGE), "IMAGE_QUOTA_DAILY=25"]);
+    assert!(read_text(&bot_env).contains("IMAGE_QUOTA_DAILY=25\n"));
+}
+
+#[test]
+fn rejects_concurrent_state_owner() {
+    let flow = Flow::new();
+    crate::support::private_dir(flow.state_dir());
+    let lock = File::create(flow.state_dir().join(".redeploy.lock")).expect("lock file");
+    lock.try_lock().expect("hold lock");
+    let outcome = flow.deploy(&[]);
+    assert!(
+        !outcome.ok() && outcome.contains("another redeploy owns"),
+        "{}",
+        outcome.output
+    );
+    assert_eq!(flow.events().join("\n").trim(), "");
+    lock.unlock().expect("release lock");
+    flow.must_deploy(&[&image(OLD_IMAGE)]);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Disposition {
+    start: bool,
+    attempted: bool,
+    masked: bool,
+}
+
+struct Cutover {
+    result: &'static str,
+    fresh: bool,
+    state: bool,
+    expect: Disposition,
+}
+
+const fn cutover(result: &'static str, flags: [bool; 5]) -> Cutover {
+    let [fresh, state, start, attempted, masked] = flags;
+    Cutover {
+        result,
+        fresh,
+        state,
+        expect: Disposition {
+            start,
+            attempted,
+            masked,
+        },
+    }
+}
+
+#[test]
+fn state_cutover_disposition() {
+    let cases = [
+        cutover("", [false, false, false, false, true]),
+        cutover("", [false, true, true, false, false]),
+        cutover("", [true, false, true, true, false]),
+        cutover("", [true, true, false, false, false]),
+        cutover("missing-db", [true, false, false, true, true]),
+        cutover("failed", [true, false, false, true, true]),
+        cutover("unknown", [true, false, false, true, true]),
+        cutover("writer-returned", [true, false, false, true, true]),
+    ];
+    for case in cases {
+        run_cutover(&case);
+    }
+}
+
+fn run_cutover(case: &Cutover) {
+    let flow = Flow::new();
+    let args: &[&str] = if case.fresh {
+        &[NO_BUILD, FRESH_INSTALL]
+    } else {
+        &[NO_BUILD]
+    };
+    if case.state {
+        write_file(&flow.state_db_path(), "", 0o600);
+    }
+    let result = format!("FAKE_INIT_RESULT={}", case.result);
+    let env = [image(NEW_IMAGE), result];
+    let env: Vec<&str> = env.iter().map(String::as_str).collect();
+    let outcome = flow.deploy_with(args, &env);
+    flow.assert_no_secret_exposure(&outcome.output);
+    let events = flow.events();
+    let observed = Disposition {
+        start: outcome.ok(),
+        attempted: count(&events, STATE_INIT) == 1,
+        masked: flow.exists("bot-masked"),
+    };
+    assert_eq!(
+        observed,
+        case.expect,
+        "{}\n{}",
+        outcome.output,
+        events.join("\n")
+    );
+    assert_eq!(flow.exists("bot-active"), case.expect.start);
+    assert_followup(&flow, args, &env, case.expect);
+}
+
+fn assert_followup(flow: &Flow, args: &[&str], env: &[&str], expect: Disposition) {
+    if !expect.start && expect.attempted {
+        let retry = flow.deploy_with(args, env);
+        assert!(
+            !retry.ok() && count(&flow.events(), "systemctl") == 0,
+            "unresolved state initialization was retried"
+        );
+    }
+    if !expect.attempted {
+        assert!(absent(&flow.state_dir().join("state-cutover.pending")));
+    }
+}
+
+#[test]
+fn refuses_fresh_install_over_deployed_state() {
+    for id in [OLD_IMAGE, NEW_IMAGE] {
+        let flow = Flow::new();
+        flow.must_deploy(&[&image(OLD_IMAGE)]);
+        let state_before = flow.state();
+        let outcome = flow.deploy_with(&[NO_BUILD, FRESH_INSTALL], &[&image(id)]);
+        let events = flow.events();
+        assert!(
+            !outcome.ok()
+                && outcome.contains("기존 설치에는 신규 상태를 승인할 수 없습니다")
+                && flow.exists("bot-active")
+                && count(&events, "systemctl mask") == 0
+                && count(&events, STATE_INIT) == 0,
+            "{}\n{}",
+            outcome.output,
+            events.join("\n")
+        );
+        assert_eq!(flow.state(), state_before);
+    }
+}
+
+#[test]
+fn missing_state_db_keeps_running_writer() {
+    let flow = Flow::new();
+    flow.must_deploy(&[&image(OLD_IMAGE)]);
+    std::fs::remove_file(flow.state_db_path()).expect("remove state db");
+    let state_before = flow.state();
+    let unit = flow.quadlet_dir.join("chatbotgo-bot.container");
+    let unit_before = read_text(&unit);
+    let outcome = flow.deploy(&[&image(NEW_IMAGE)]);
+    let events = flow.events();
+    assert!(
+        !outcome.ok()
+            && outcome.contains("SQLite 상태 DB")
+            && flow.exists("bot-active")
+            && !flow.exists("bot-masked")
+            && count(&events, "systemctl mask") == 0
+            && count(&events, "systemctl unmask") == 0,
+        "{}\n{}",
+        outcome.output,
+        events.join("\n")
+    );
+    assert_eq!(flow.state(), state_before);
+    assert_eq!(read_text(&unit), unit_before);
+}

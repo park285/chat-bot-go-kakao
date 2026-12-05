@@ -10,7 +10,6 @@ out/
 .claude/
 .omc/
 **/.omc/
-.gocache/
 .tmp/
 .chatbotgo-state/
 .runlogs/
@@ -22,12 +21,10 @@ logs/*.tmp
 logs/.daily-rollup.lock
 logs/archive/
 !logs/.gitkeep
-/bot
 bin/
+!/chatbot/src/bin/
 dist/
 tmp/
-coverage.out
-*.coverprofile
 *.pprof
 *.prof
 .tools/
@@ -67,3 +64,4 @@ docs/hololive-admin-dashboard-go-migration.tar.gz
 .agents/
 .worktrees/
 vendor/
+/target/

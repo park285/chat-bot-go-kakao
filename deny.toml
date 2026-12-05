@@ -1,0 +1,91 @@
+[graph]
+all-features = true
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[advisories]
+ignore = []
+yanked = "deny"
+unmaintained = "all"
+unsound = "all"
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+exceptions = [
+    { crate = "arrayref", allow = ["BSD-2-Clause"] },
+    { crate = "jpeg-encoder", allow = ["IJG"] },
+    { crate = "xxhash-rust", allow = ["BSL-1.0"] },
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+skip = [
+    { crate = "getrandom@0.2.17", reason = "ring and the quinn/rustls QUIC stack remain on getrandom 0.2 while tempfile uses getrandom 0.4" },
+    { crate = "syn@2.0.119", reason = "x509-parser derives remain on syn 2 while the latest macro stack uses syn 3; remove when those chains converge" },
+    { crate = "miniz_oxide@0.8.9", reason = "png 0.18 under tiny-skia decodes with miniz_oxide 0.8 while flate2 already uses 0.9; remove when png moves" },
+    { crate = "synstructure@0.13.2", reason = "x509-parser's asn1-rs-derive remains on synstructure 0.13 while the icu stack under reqwest/url uses 0.14; remove when asn1-rs-derive moves" },
+]
+
+[bans.build]
+executables = "deny"
+interpreted = "deny"
+enable-builtin-globs = true
+include-dependencies = true
+include-archives = true
+allow-build-scripts = [
+    { crate = "aws-lc-rs" },
+    { crate = "aws-lc-sys" },
+    { crate = "crc32fast" },
+    { crate = "getrandom@0.4.3" },
+    { crate = "httparse" },
+    { crate = "icu_normalizer_data" },
+    { crate = "icu_properties_data" },
+    { crate = "libc" },
+    { crate = "libsqlite3-sys" },
+    { crate = "num-traits" },
+    { crate = "oid-registry" },
+    { crate = "parking_lot_core" },
+    { crate = "proc-macro2" },
+    { crate = "pulldown-cmark" },
+    { crate = "quinn" },
+    { crate = "quinn-udp" },
+    { crate = "quote" },
+    { crate = "ring" },
+    { crate = "rustix" },
+    { crate = "rustls" },
+    { crate = "rustversion" },
+    { crate = "serde" },
+    { crate = "serde_core" },
+    { crate = "serde_json" },
+    { crate = "thiserror" },
+    { crate = "web_atoms" },
+    { crate = "zmij" },
+]
+bypass = [
+    { crate = "aws-lc-rs", allow-globs = ["scripts/*.sh", "util/process-criterion-csv.rs"] },
+    { crate = "aws-lc-sys", allow-globs = ["aws-lc/crypto/**/*.pl", "aws-lc/crypto/err/err_data_generate.go", "builder/*.bat", "builder/*.sh"] },
+    { crate = "ring", allow-globs = ["crypto/**/*.pl"] },
+    { crate = "tracing", allow-globs = ["test-macros/bin/*.sh"] },
+    { crate = "untrusted", allow-globs = ["mk/*"] },
+    { crate = "vcpkg", allow-globs = ["*.sh", "tests/*.sh"] },
+]
+
+[bans.std-replacements]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = [
+    "https://github.com/park285/iris-client-go",
+    "https://github.com/park285/shared-rs",
+]

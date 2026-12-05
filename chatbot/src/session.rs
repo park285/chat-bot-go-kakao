@@ -1,0 +1,68 @@
+mod catalog;
+mod error;
+mod id;
+pub mod memoryv2;
+mod metadata;
+mod queries;
+mod store;
+mod thread_binding;
+mod turn_messages;
+
+#[cfg(test)]
+mod tests;
+
+use sqlitedb::WriteOptions;
+use tokio::time::Instant;
+
+use crate::storage::statedb::{StateDb, Tx};
+
+pub use catalog::{Catalog, SessionRef, delete_owned_session, owned_sessions, prune_expired};
+pub use error::SessionError;
+pub use id::{SessionIdError, new_session_id, validate_session_id};
+pub use metadata::{
+    MetadataRepo, SessionMetadata, TurnApplication, TurnCountApplyResult, allocate_seq,
+    insert_metadata, prune_turn_applications_before, reset_session_memory,
+};
+pub use store::{
+    COMPACTION_JOB_KIND, CloseError, CompactError, CompactionSettings, ConfigError, Exchange,
+    MemoryOptions, PreGeneration, Store, StoreError,
+};
+pub use thread_binding::{
+    THREAD_BINDINGS_PER_OWNER, ThreadBinding, ThreadResolution, ThreadResolutionSource,
+    bind_reply_thread,
+};
+pub use turn_messages::{Session, Turn, context_messages, normalize_turn_messages};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionOwner<'a> {
+    pub room_id: &'a str,
+    pub user_id: &'a str,
+}
+
+impl<'a> SessionOwner<'a> {
+    pub const fn new(room_id: &'a str, user_id: &'a str) -> Self {
+        Self { room_id, user_id }
+    }
+
+    fn trimmed(self) -> [String; 2] {
+        [self.room_id, self.user_id].map(|part| part.trim().to_owned())
+    }
+
+    fn owned(self) -> [String; 2] {
+        [self.room_id, self.user_id].map(str::to_owned)
+    }
+}
+
+async fn write<T, F>(db: &StateDb, deadline: Option<Instant>, apply: F) -> Result<T, SessionError>
+where
+    F: FnOnce(&Tx<'_>) -> Result<T, SessionError> + Send + 'static,
+    T: Send + 'static,
+{
+    let options = WriteOptions {
+        deadline,
+        ..WriteOptions::default()
+    };
+    db.write(options, apply)
+        .await
+        .map_err(SessionError::from_write)
+}

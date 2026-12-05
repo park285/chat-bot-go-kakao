@@ -1,0 +1,99 @@
+use std::fmt;
+use std::future::Future;
+
+use super::audit::{self, AuditLog, ListOptions, ListPage};
+use super::health::StatusSource;
+use crate::app::ProbeError;
+use crate::platform::analytics::{ReadError, Repository, Snapshot, Window};
+use crate::session::Session;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Target {
+    pub room_id: String,
+    pub thread_id: String,
+    pub user_id: String,
+}
+
+#[derive(Debug)]
+pub enum TargetError {
+    Busy,
+    Failed(ProbeError),
+}
+
+impl fmt::Display for TargetError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Busy => "session target busy",
+            Self::Failed(_) => "session target unavailable",
+        })
+    }
+}
+
+impl std::error::Error for TargetError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Busy => None,
+            Self::Failed(source) => Some(&**source),
+        }
+    }
+}
+
+pub trait SessionTargets: Send + Sync {
+    fn load_session_target(
+        &self,
+        target: &Target,
+    ) -> impl Future<Output = Result<Session, TargetError>> + Send;
+
+    fn reset_session_target(
+        &self,
+        target: &Target,
+    ) -> impl Future<Output = Result<(), TargetError>> + Send;
+}
+
+pub trait AuditTrail: Send + Sync {
+    fn append_audit(
+        &self,
+        event: audit::Event,
+    ) -> impl Future<Output = Result<(), audit::Error>> + Send;
+
+    fn list_audit(
+        &self,
+        options: ListOptions,
+    ) -> impl Future<Output = Result<ListPage, audit::Error>> + Send;
+}
+
+impl AuditTrail for AuditLog {
+    fn append_audit(
+        &self,
+        event: audit::Event,
+    ) -> impl Future<Output = Result<(), audit::Error>> + Send {
+        self.append(event)
+    }
+
+    fn list_audit(
+        &self,
+        options: ListOptions,
+    ) -> impl Future<Output = Result<ListPage, audit::Error>> + Send {
+        self.list(options)
+    }
+}
+
+pub trait AnalyticsSource: Send + Sync {
+    fn read_analytics(
+        &self,
+        window: Window,
+    ) -> impl Future<Output = Result<Snapshot, ReadError>> + Send;
+}
+
+impl AnalyticsSource for Repository {
+    fn read_analytics(
+        &self,
+        window: Window,
+    ) -> impl Future<Output = Result<Snapshot, ReadError>> + Send {
+        self.read(window)
+    }
+}
+
+pub trait Backend: StatusSource + SessionTargets + AuditTrail + AnalyticsSource {}
+
+impl<T> Backend for T where T: StatusSource + SessionTargets + AuditTrail + AnalyticsSource {}

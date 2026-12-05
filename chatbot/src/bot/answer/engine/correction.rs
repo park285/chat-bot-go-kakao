@@ -1,0 +1,92 @@
+use std::sync::Arc;
+
+use tokio::time::Instant;
+
+use super::Engine;
+use crate::ai::{CompletionRequest, CompletionResult, Message, Role, WebSearch};
+use crate::bot::answer::Runtime;
+use crate::bot::answer::context::insert_context;
+use crate::bot::answer::failure::GenerationFailure;
+use crate::bot::answer::guarded;
+use crate::bot::answer::memory::Memory;
+use crate::bot::answer::promise::{CORRECTION_INSTRUCTION, promise_only, validate_corrected};
+use crate::platform::observability::answermetrics::{
+    PromiseCorrectionObservation, PromiseCorrectionStatus,
+};
+use crate::prompt::GenerationProtection;
+
+pub type Corrected = (
+    CompletionResult,
+    Option<(CompletionRequest, Arc<GenerationProtection>)>,
+);
+
+impl<R: Runtime, M: Memory> Engine<'_, R, M> {
+    pub(super) async fn correct_promise_only(
+        &self,
+        request: &CompletionRequest,
+        answer: CompletionResult,
+    ) -> Result<Corrected, GenerationFailure> {
+        if !promise_only(&answer.text) {
+            return Ok((answer, None));
+        }
+        if request.web_search.allowed() || !request.videos.is_empty() {
+            self.observe_correction(PromiseCorrectionStatus::Unavailable, None);
+            return Err(GenerationFailure::PromiseOnly);
+        }
+        let mut corrected_request = request.clone();
+        insert_context(
+            &mut corrected_request.messages,
+            &[Message::new(Role::Developer, CORRECTION_INSTRUCTION)],
+        );
+        corrected_request.web_search = WebSearch::Disabled;
+        let protection = guarded::protect(&corrected_request.messages)
+            .await
+            .map_err(|error| {
+                self.observe_correction(PromiseCorrectionStatus::Unavailable, None);
+                GenerationFailure::Protection(error)
+            })?;
+        let started = Instant::now();
+        let generated = self.generate(&corrected_request).await;
+        let duration = started.elapsed();
+        let mut corrected = generated.inspect_err(|_| {
+            self.observe_correction(PromiseCorrectionStatus::CallError, Some(duration));
+        })?;
+        let text = corrected.text.clone();
+        let checked = guarded::check(&protection, move |protection| {
+            validate_corrected(protection, &text)
+        })
+        .await
+        .map_err(GenerationFailure::Restricted)
+        .and_then(|()| {
+            if promise_only(&corrected.text) {
+                Err(GenerationFailure::PromiseOnly)
+            } else {
+                Ok(())
+            }
+        });
+        let status = match &checked {
+            Ok(()) => PromiseCorrectionStatus::Success,
+            Err(GenerationFailure::Restricted(_)) => PromiseCorrectionStatus::Restricted,
+            Err(_) => PromiseCorrectionStatus::StillPromise,
+        };
+        self.observe_correction(status, Some(duration));
+        checked?;
+        corrected.usage = answer.usage + corrected.usage;
+        Ok((corrected, Some((corrected_request, protection))))
+    }
+
+    fn observe_correction(
+        &self,
+        status: PromiseCorrectionStatus,
+        called: Option<std::time::Duration>,
+    ) {
+        self.controller
+            .parts
+            .metrics
+            .observe_promise_correction(&PromiseCorrectionObservation {
+                status,
+                called: called.is_some(),
+                duration: called.unwrap_or_default(),
+            });
+    }
+}
