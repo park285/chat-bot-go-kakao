@@ -21,7 +21,7 @@ mod delivery;
 mod engine;
 pub mod failure;
 mod finalize;
-mod guarded;
+pub(crate) mod guarded;
 mod memory;
 pub mod output;
 mod pipeline;

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout_at};
 
 use super::Engine;
 use crate::ai::{CompletionRequest, CompletionResult, Message, Role, WebSearch};
@@ -39,11 +39,12 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
             &[Message::new(Role::Developer, CORRECTION_INSTRUCTION)],
         );
         corrected_request.web_search = WebSearch::Disabled;
-        let protection = guarded::protect(&corrected_request.messages)
+        let protection = timeout_at(self.deadline, guarded::protect(&corrected_request.messages))
             .await
-            .map_err(|error| {
+            .map_err(|_| GenerationFailure::Deadline)
+            .and_then(|protected| protected.map_err(GenerationFailure::Protection))
+            .inspect_err(|_| {
                 self.observe_correction(PromiseCorrectionStatus::Unavailable, None);
-                GenerationFailure::Protection(error)
             })?;
         let started = Instant::now();
         let generated = self.generate(&corrected_request).await;

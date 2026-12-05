@@ -48,7 +48,6 @@ pub enum SummaryError {
     Protection(ProtectionError),
     Generation(GenerationError),
     Restricted(Restricted),
-    ValidationCanceled,
 }
 
 impl fmt::Display for SummaryError {
@@ -83,8 +82,6 @@ impl fmt::Display for SummaryError {
                 "generate chat summary answer: validate chat summary output: {}",
                 Chain(source)
             ),
-            Self::ValidationCanceled => formatter
-                .write_str("generate chat summary answer: validate chat summary output: canceled"),
         }
     }
 }
