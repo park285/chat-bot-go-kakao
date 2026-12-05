@@ -27,3 +27,21 @@ pub fn truncate_i64(value: f64) -> Option<i64> {
         i64::try_from(magnitude).ok()
     }
 }
+
+pub fn saturating_i64(value: f64) -> i64 {
+    if value.is_nan() {
+        return 0;
+    }
+    truncate_i64(value).unwrap_or_else(|| {
+        if value.is_sign_negative() {
+            i64::MIN
+        } else {
+            i64::MAX
+        }
+    })
+}
+
+pub fn saturating_i32(value: f64) -> i32 {
+    let wide = saturating_i64(value);
+    i32::try_from(wide).unwrap_or(if wide < 0 { i32::MIN } else { i32::MAX })
+}

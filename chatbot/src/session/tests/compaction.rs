@@ -68,7 +68,7 @@ async fn history_above_the_trigger_is_compacted_with_the_request_contract() {
     let seen = fixture.generator.seen();
     let first = seen.first().expect("patch generation request");
     assert_eq!(first.operation.as_deref(), Some(PATCH_OPERATION));
-    assert_eq!(first.request.model, MODEL);
+    assert_eq!(first.request.model.as_deref(), Some(MODEL));
     let roles: Vec<Role> = first.request.messages.iter().map(|m| m.role).collect();
     assert_eq!(roles, [Role::System, Role::Developer, Role::User]);
     assert!(first.deadline <= tokio::time::Instant::now() + std::time::Duration::from_secs(5));

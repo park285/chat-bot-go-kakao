@@ -1,7 +1,7 @@
 use std::convert::Infallible;
-use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+use std::{fmt, io};
 
 use http::{Request, Response};
 use http_body_util::Full;
@@ -49,6 +49,32 @@ pub(super) async fn bind(listen: &str) -> io::Result<TcpListener> {
     TcpListener::bind(address::resolve(listen)?).await
 }
 
+#[derive(Debug)]
+pub(super) enum ShutdownError {
+    Accept(tokio::task::JoinError),
+    Deadline,
+}
+
+impl fmt::Display for ShutdownError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Accept(error) => write!(formatter, "shutdown metrics server: {error}"),
+            Self::Deadline => {
+                formatter.write_str("shutdown metrics server: context deadline exceeded")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ShutdownError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Accept(error) => Some(error),
+            Self::Deadline => None,
+        }
+    }
+}
+
 pub(super) struct Listening {
     stop: CancellationToken,
     connections: TaskTracker,
@@ -77,7 +103,7 @@ impl Listening {
         }
     }
 
-    pub(super) async fn shutdown(&self, deadline: Instant) -> Result<(), String> {
+    pub(super) async fn shutdown(&self, deadline: Instant) -> Result<(), ShutdownError> {
         self.stop.cancel();
         let accept = self
             .accept
@@ -85,14 +111,12 @@ impl Listening {
             .unwrap_or_else(PoisonError::into_inner)
             .take();
         if let Some(accept) = accept {
-            accept
-                .await
-                .map_err(|error| format!("shutdown metrics server: {error}"))?;
+            accept.await.map_err(ShutdownError::Accept)?;
         }
         self.connections.close();
         tokio::time::timeout_at(deadline, self.connections.wait())
             .await
-            .map_err(|_| "shutdown metrics server: context deadline exceeded".to_owned())
+            .map_err(|_| ShutdownError::Deadline)
     }
 }
 

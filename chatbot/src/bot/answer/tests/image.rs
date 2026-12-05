@@ -51,7 +51,7 @@ async fn ready_images_reach_the_vision_model_without_web_search() {
     let requests = harness.generator.requests();
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
-    assert_eq!(request.model, IMAGE_MODEL);
+    assert_eq!(request.model.as_deref(), Some(IMAGE_MODEL));
     assert_eq!(request.web_search, WebSearch::default());
     assert!(!request.disable_retries);
     assert!(request.response_format.is_some());
@@ -98,7 +98,10 @@ async fn empty_image_model_falls_back_to_the_chat_model() {
         ImagePreparation::Ready(vec![image("x", "image/png")]),
     )
     .await;
-    assert_eq!(harness.generator.requests()[0].model, CHAT_MODEL);
+    assert_eq!(
+        harness.generator.requests()[0].model.as_deref(),
+        Some(CHAT_MODEL)
+    );
 }
 
 #[tokio::test]

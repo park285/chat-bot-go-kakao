@@ -54,7 +54,11 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         &self,
         request: &CompletionRequest,
     ) -> Result<(), GenerationFailure> {
-        let limit = self.controller.parts.memory.admission_limit(&request.model);
+        let limit = self
+            .controller
+            .parts
+            .memory
+            .admission_limit(request.model.as_deref().unwrap_or_default());
         let counter = self
             .counter()
             .filter(|_| !request.videos.is_empty() && limit > 0);
@@ -127,7 +131,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         let started = Instant::now();
         let pre_generation = PreGeneration {
             session_id: &self.question.context.active_session_id,
-            model: &request.model,
+            model: request.model.as_deref().unwrap_or_default(),
             input_tokens: tokens,
             require_budget: !request.videos.is_empty(),
         };

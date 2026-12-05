@@ -25,6 +25,7 @@ pub use message::{Conversation, ConversationError, Message, Role, single_system_
 pub use request::{
     CompletionRequest, ImageGenerationRequest, InlineImageError, InputImage,
     REASONING_EFFORT_LOWEST, ResponseFormat, Video, VideoClip, VideoProcessing, WebSearch,
+    specified,
 };
 pub use response::{Citation, CompletionResult, ImageGenerationResult, TokenUsage};
 

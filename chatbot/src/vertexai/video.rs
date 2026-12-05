@@ -32,10 +32,7 @@ impl Client {
         request: &CompletionRequest,
         deadline: Instant,
     ) -> Result<Vec<Duration>, DurationError> {
-        let model = match request.model.trim() {
-            "" => self.model.as_str(),
-            chosen => chosen,
-        };
+        let model = request.model.as_deref().unwrap_or(self.model.as_str());
         if model.is_empty() {
             return Err(DurationError::ModelRequired);
         }

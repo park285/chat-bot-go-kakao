@@ -118,7 +118,7 @@ impl PatchGenerator {
             })
             .map_err(PatchGenerationError::Prompt)?;
         Ok(CompletionRequest {
-            model: self.model.clone(),
+            model: crate::ai::specified(&self.model),
             messages: vec![
                 Message::new(Role::System, PATCH_SYSTEM_PROMPT),
                 Message::new(Role::Developer, PATCH_DEVELOPER_PROMPT),
@@ -129,7 +129,7 @@ impl PatchGenerator {
                 schema: self.schema.clone(),
                 strict: true,
             }),
-            reasoning_effort: REASONING_EFFORT_LOWEST.to_owned(),
+            reasoning_effort: Some(REASONING_EFFORT_LOWEST.to_owned()),
             ..CompletionRequest::default()
         })
     }

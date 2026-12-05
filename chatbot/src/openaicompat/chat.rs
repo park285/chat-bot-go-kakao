@@ -130,7 +130,7 @@ pub fn estimate_input_tokens(preset: &Preset, request: &CompletionRequest) -> Re
     if request.response_format.is_some() {
         total += 128;
     }
-    if !request.reasoning_effort.trim().is_empty() {
+    if request.reasoning_effort.is_some() {
         total += 16;
     }
     Ok(total)

@@ -61,8 +61,9 @@ fn elf_header(table_offset: usize, count: usize) -> Vec<u8> {
     header.extend(64_u16.to_le_bytes());
     header.extend([0; 4]);
     header.extend(64_u16.to_le_bytes());
-    header.extend((count as u16).to_le_bytes());
-    header.extend(((count - 1) as u16).to_le_bytes());
+    let count = u16::try_from(count).expect("test ELF section count fits u16");
+    header.extend(count.to_le_bytes());
+    header.extend((count - 1).to_le_bytes());
     header
 }
 
@@ -85,7 +86,7 @@ fn elf(mut sections: Vec<Section>) -> Vec<u8> {
     let last = sections.len() - 1;
     let mut name_offsets = Vec::with_capacity(sections.len());
     for section in &sections {
-        name_offsets.push(names.len() as u32);
+        name_offsets.push(u32::try_from(names.len()).expect("test ELF name table fits u32"));
         names.extend(section.name.as_bytes());
         names.push(0);
     }

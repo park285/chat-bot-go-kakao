@@ -108,7 +108,11 @@ async fn close_retains_shared_resources_while_a_loop_keeps_running() {
     let plan = plan(&journal, Vec::new(), vec![Arc::new(background)]);
     let error = plan.close(far()).await.expect_err("loop deadline");
     assert_eq!(
-        error.failures(),
+        error
+            .failures()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
         ["stop state_expiry: context deadline exceeded"]
     );
     assert!(!entries(&journal).contains(&"state database"));

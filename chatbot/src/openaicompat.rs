@@ -104,21 +104,15 @@ struct Preset {
 
 impl Preset {
     fn model<'a>(&'a self, request: &'a CompletionRequest) -> &'a str {
-        let requested = request.model.trim();
-        if requested.is_empty() {
-            &self.model
-        } else {
-            requested
-        }
+        request.model.as_deref().unwrap_or(&self.model)
     }
 
     fn reasoning_effort<'a>(&'a self, request: &'a CompletionRequest) -> Option<&'a str> {
-        let requested = request.reasoning_effort.trim();
-        let effort = match requested {
-            REASONING_EFFORT_LOWEST if self.model(request) == "gpt-6.1-sol" => "low",
-            REASONING_EFFORT_LOWEST => "none",
-            "" => &self.reasoning_effort,
-            requested => requested,
+        let effort = match request.reasoning_effort.as_deref() {
+            Some(REASONING_EFFORT_LOWEST) if self.model(request) == "gpt-6.1-sol" => "low",
+            Some(REASONING_EFFORT_LOWEST) => "none",
+            None => &self.reasoning_effort,
+            Some(requested) => requested,
         };
         (!effort.is_empty()).then_some(effort)
     }
@@ -287,7 +281,7 @@ impl Client {
         if request.prompt.trim().is_empty() {
             return Err(Error::InvalidRequest(InvalidRequest::EmptyPrompt));
         }
-        let model = image::or_default(&request.model, &self.preset.model);
+        let model = request.model.as_deref().unwrap_or(&self.preset.model);
         let exchange = Exchange {
             route: Route::Image,
             body: encode(&image::body(request, model))?,
@@ -296,7 +290,7 @@ impl Client {
             operation: "image_generation",
             format: image::output_format(request),
             required_search: false,
-            exempt_bad_request: !request.input_fidelity.trim().is_empty(),
+            exempt_bad_request: request.input_fidelity.is_some(),
         };
         let call = Call {
             policy: self.policy.without_hedge(),
@@ -325,7 +319,7 @@ impl Client {
             route: Route::Edit,
             body: multipart.body,
             content_type: &multipart.content_type,
-            model: request.model.trim(),
+            model: request.model.as_deref().unwrap_or_default(),
             operation: "image_edit",
             format: image::output_format(request),
             required_search: false,

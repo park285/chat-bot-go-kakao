@@ -18,7 +18,7 @@ use super::metrics::Exposition;
 use super::readiness::{self, Readiness};
 use super::routes::{Route, Table, Target, decoded_path};
 use super::settings::Settings;
-use super::{address, response};
+use super::{BindError, address, response};
 use crate::admin::MAX_BODY_BYTES;
 use crate::inbox::Inbox;
 use crate::platform::observability::{Metrics, WebhookObserver};
@@ -46,9 +46,8 @@ pub(super) fn webhook_handler(
         .build()
 }
 
-pub(super) fn bind(settings: &Settings) -> Result<Server, String> {
-    let address = address::resolve(&settings.h3.addr)
-        .map_err(|error| format!("create h3 server: {error}"))?;
+pub(super) fn bind(settings: &Settings) -> Result<Server, BindError> {
+    let address = address::resolve(&settings.h3.addr).map_err(BindError::H3Address)?;
     let read = settings.http.read;
     Server::bind(&ServerOptions {
         address,
@@ -59,7 +58,7 @@ pub(super) fn bind(settings: &Settings) -> Result<Server, String> {
         header_read_timeout: H3_HEADER_READ_TIMEOUT,
         max_connections: None,
     })
-    .map_err(|error| format!("create h3 server: {error}"))
+    .map_err(BindError::H3Server)
 }
 
 pub(super) struct TimedBody(pub RequestBody);

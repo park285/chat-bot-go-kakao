@@ -64,7 +64,7 @@ async fn an_attached_photo_question_is_answered_through_the_whole_service() {
     let source = asked(&fixture, photo("101", "!질문 이 사진 설명해줘")).await;
     assert_eq!(source, "1010");
     let request = fixture.requests().pop().expect("generation request");
-    assert_eq!(request.model, super::fixture::IMAGE_MODEL);
+    assert_eq!(request.model.as_deref(), Some(super::fixture::IMAGE_MODEL));
     assert_eq!(request.input_images.len(), 1);
     assert_eq!(request.input_images[0].data, gif(101));
     assert!(fixture.bodies().iter().any(|body| body.contains(ANSWER)));

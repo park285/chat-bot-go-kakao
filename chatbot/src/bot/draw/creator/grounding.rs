@@ -49,7 +49,7 @@ impl Creator {
             ],
             web_search: WebSearch::Required,
             max_tool_calls: Some(NonZeroU32::MIN),
-            model: self.settings.model.clone(),
+            model: crate::ai::specified(&self.settings.model),
             response_format: Some(response_format()),
             ..CompletionRequest::default()
         };

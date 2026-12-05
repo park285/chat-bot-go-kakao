@@ -74,9 +74,9 @@ impl Creator {
     ) -> Result<GeneratedImage, CreateError> {
         let request = ImageGenerationRequest {
             prompt: prompt.as_str().to_owned(),
-            instructions: generate_instructions(system),
-            model: self.settings.model.clone(),
-            action: "generate".to_owned(),
+            instructions: crate::ai::specified(&generate_instructions(system)),
+            model: crate::ai::specified(&self.settings.model),
+            action: Some("generate".to_owned()),
             ..self.base_request()
         };
         generated(self.images.generate_image(&request, deadline).await)
@@ -93,8 +93,8 @@ impl Creator {
                 "{VISIBLE_TEXT_CONTRACT}\n\n{EDIT_INSTRUCTION}{}",
                 prompt.trim()
             ),
-            model: self.settings.edit_model.clone(),
-            action: "edit".to_owned(),
+            model: crate::ai::specified(&self.settings.edit_model),
+            action: Some("edit".to_owned()),
             input_images: vec![InputImage {
                 data: base.data.into(),
                 mime_type: base.mime_type,
@@ -107,10 +107,10 @@ impl Creator {
 
     fn base_request(&self) -> ImageGenerationRequest {
         ImageGenerationRequest {
-            size: self.settings.size.clone(),
-            quality: self.settings.quality.clone(),
-            moderation: self.settings.moderation.clone(),
-            output_format: OUTPUT_FORMAT.to_owned(),
+            size: crate::ai::specified(&self.settings.size),
+            quality: crate::ai::specified(&self.settings.quality),
+            moderation: crate::ai::specified(&self.settings.moderation),
+            output_format: Some(OUTPUT_FORMAT.to_owned()),
             ..ImageGenerationRequest::default()
         }
     }

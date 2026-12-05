@@ -1,9 +1,12 @@
+use flate2::Crc;
+
 const MAX_CODE_LEN: usize = 16;
 const MAX_NUM_LIT: usize = 286;
 const MAX_NUM_DIST: usize = 30;
 const NUM_CODES: usize = 19;
 const CHUNK_BITS: u32 = 9;
 const NUM_CHUNKS: usize = 1 << CHUNK_BITS;
+const CHUNK_MASK: u32 = (1 << CHUNK_BITS) - 1;
 const COUNT_MASK: u32 = 15;
 const VALUE_SHIFT: u32 = 4;
 const END_BLOCK: usize = 256;
@@ -16,7 +19,6 @@ const GZIP_FLAG_EXTRA: u8 = 1 << 2;
 const GZIP_FLAG_NAME: u8 = 1 << 3;
 const GZIP_FLAG_COMMENT: u8 = 1 << 4;
 const ADLER_MODULUS: u32 = 65_521;
-const CRC_TABLE: [u32; 256] = crc_table();
 
 #[derive(Debug)]
 struct Failure;
@@ -26,32 +28,6 @@ type Step<T = ()> = Result<T, Failure>;
 pub(super) struct Inflated {
     pub content: Vec<u8>,
     pub complete: bool,
-}
-
-const fn crc_table() -> [u32; 256] {
-    let mut table = [0u32; 256];
-    let mut index = 0;
-    while index < 256 {
-        let mut value = index as u32;
-        let mut bit = 0;
-        while bit < 8 {
-            value = if value & 1 == 1 {
-                0xedb8_8320 ^ (value >> 1)
-            } else {
-                value >> 1
-            };
-            bit += 1;
-        }
-        table[index] = value;
-        index += 1;
-    }
-    table
-}
-
-fn crc32_update(crc: u32, bytes: &[u8]) -> u32 {
-    !bytes.iter().fold(!crc, |value, &byte| {
-        CRC_TABLE[((value ^ u32::from(byte)) & 0xff) as usize] ^ (value >> 8)
-    })
 }
 
 fn adler32(bytes: &[u8]) -> u32 {
@@ -106,15 +82,15 @@ fn code_shape(lengths: &[usize]) -> Option<CodeShape> {
     })
 }
 
-const fn reverse_bits(code: usize, length: usize) -> usize {
-    ((code as u16).reverse_bits() >> (16 - length)) as usize
+fn reverse_bits(code: usize, length: usize) -> usize {
+    usize::from(u16::try_from(code).unwrap_or_default().reverse_bits() >> (16 - length))
 }
 
 impl Huffman {
     fn new(lengths: &[usize]) -> Option<Self> {
         let mut shape = code_shape(lengths)?;
         let mut huffman = Self {
-            min: shape.min as u32,
+            min: u32::try_from(shape.min).unwrap_or_default(),
             chunks: vec![0; NUM_CHUNKS],
             links: Vec::new(),
             link_mask: 0,
@@ -139,18 +115,19 @@ impl Huffman {
 
     fn allocate_links(&mut self, shape: &CodeShape) {
         let link_count = 1usize << (shape.max - CHUNK_BITS as usize);
-        self.link_mask = (link_count - 1) as u32;
+        self.link_mask = u32::try_from(link_count - 1).unwrap_or_default();
         let first = shape.next_code[CHUNK_BITS as usize + 1] >> 1;
         self.links = vec![vec![0; link_count]; NUM_CHUNKS - first];
         for index in first..NUM_CHUNKS {
             let reversed = reverse_bits(index, CHUNK_BITS as usize);
-            let offset = (index - first) as u32;
+            let offset = u32::try_from(index - first).unwrap_or_default();
             self.chunks[reversed] = offset << VALUE_SHIFT | (CHUNK_BITS + 1);
         }
     }
 
     fn place(&mut self, symbol: usize, length: usize, reversed: usize) {
-        let chunk = (symbol as u32) << VALUE_SHIFT | length as u32;
+        let chunk = u32::try_from(symbol).unwrap_or_default() << VALUE_SHIFT
+            | u32::try_from(length).unwrap_or_default();
         if length <= CHUNK_BITS as usize {
             for offset in (reversed..NUM_CHUNKS).step_by(1 << length) {
                 self.chunks[offset] = chunk;
@@ -227,7 +204,7 @@ impl Reader<'_> {
         let mut needed = huffman.min;
         loop {
             self.fill(needed)?;
-            let mut chunk = huffman.chunks[(self.bits & (NUM_CHUNKS as u32 - 1)) as usize];
+            let mut chunk = huffman.chunks[(self.bits & CHUNK_MASK) as usize];
             needed = chunk & COUNT_MASK;
             if needed > CHUNK_BITS {
                 let link = &huffman.links[(chunk >> VALUE_SHIFT) as usize];
@@ -289,11 +266,12 @@ impl Inflater<'_, '_> {
         self.reader.bits = 0;
         self.reader.bit_count = 0;
         let header = self.reader.take(4)?;
-        let length = usize::from(u16::from_le_bytes([header[0], header[1]]));
+        let length = u16::from_le_bytes([header[0], header[1]]);
         let complement = u16::from_le_bytes([header[2], header[3]]);
-        if complement != !(length as u16) {
+        if complement != !length {
             return Err(Failure);
         }
+        let length = usize::from(length);
         let available = self.reader.input.len() - self.reader.position;
         let copied = length.min(available);
         let start = self.reader.position;
@@ -313,7 +291,7 @@ impl Inflater<'_, '_> {
         loop {
             let symbol = self.reader.symbol(literals)?;
             match symbol {
-                0..=255 => self.output.push(symbol as u8),
+                0..=255 => self.output.push(u8::try_from(symbol).unwrap_or_default()),
                 END_BLOCK => return Ok(Flow::Continue),
                 _ => {
                     let length = self.copy_length(symbol)?;
@@ -343,13 +321,17 @@ impl Inflater<'_, '_> {
 
     fn copy_distance(&mut self, distances: Option<&Huffman>) -> Step<usize> {
         let code = match distances {
-            None => (((self.reader.bits(5)? << 3) as u8).reverse_bits()) as usize,
+            None => usize::from(
+                u8::try_from(self.reader.bits(5)? << 3)
+                    .unwrap_or_default()
+                    .reverse_bits(),
+            ),
             Some(table) => self.reader.symbol(table)?,
         };
         match code {
             0..=3 => Ok(code + 1),
             4..=29 => {
-                let extra_bits = ((code - 2) >> 1) as u32;
+                let extra_bits = u32::try_from((code - 2) >> 1).unwrap_or_default();
                 let extra = ((code & 1) << extra_bits) | self.reader.bits(extra_bits)? as usize;
                 Ok((1 << (extra_bits + 1)) + 1 + extra)
             }
@@ -389,7 +371,9 @@ impl Inflater<'_, '_> {
         let lengths = self.read_lengths(&code_table, literal_count + distance_count)?;
         let mut literals = Huffman::new(&lengths[..literal_count]).ok_or(Failure)?;
         let distances = Huffman::new(&lengths[literal_count..]).ok_or(Failure)?;
-        literals.min = literals.min.max(lengths[END_BLOCK] as u32);
+        literals.min = literals
+            .min
+            .max(u32::try_from(lengths[END_BLOCK]).unwrap_or_default());
         Ok((literals, distances))
     }
 
@@ -463,12 +447,12 @@ fn zlib_body(reader: &mut Reader<'_>, output: &mut Vec<u8>, limit: usize) -> Ste
     Ok(())
 }
 
-fn gzip_string(reader: &mut Reader<'_>, crc: &mut u32) -> Step {
+fn gzip_string(reader: &mut Reader<'_>, crc: &mut Crc) -> Step {
     for index in 0..GZIP_HEADER_STRING_MAX {
         let byte = reader.byte()?;
         if byte == 0 {
             let start = reader.position - index - 1;
-            *crc = crc32_update(*crc, &reader.input[start..reader.position]);
+            crc.update(&reader.input[start..reader.position]);
             return Ok(());
         }
     }
@@ -481,12 +465,13 @@ fn gzip_header(reader: &mut Reader<'_>) -> Step {
         return Err(Failure);
     }
     let flags = fixed[3];
-    let mut crc = crc32_update(0, fixed);
+    let mut crc = Crc::new();
+    crc.update(fixed);
     if flags & GZIP_FLAG_EXTRA != 0 {
         let size = reader.take(2)?;
-        crc = crc32_update(crc, size);
+        crc.update(size);
         let length = usize::from(u16::from_le_bytes([size[0], size[1]]));
-        crc = crc32_update(crc, reader.take(length)?);
+        crc.update(reader.take(length)?);
     }
     if flags & GZIP_FLAG_NAME != 0 {
         gzip_string(reader, &mut crc)?;
@@ -496,7 +481,7 @@ fn gzip_header(reader: &mut Reader<'_>) -> Step {
     }
     if flags & GZIP_FLAG_HEADER_CRC != 0 {
         let digest = reader.take(2)?;
-        if u16::from_le_bytes([digest[0], digest[1]]) != crc as u16 {
+        if digest[..] != crc.sum().to_le_bytes()[..2] {
             return Err(Failure);
         }
     }
@@ -512,8 +497,9 @@ fn gzip_body(reader: &mut Reader<'_>, output: &mut Vec<u8>, limit: usize) -> Ste
         let trailer = reader.take(8)?;
         let digest = u32::from_le_bytes([trailer[0], trailer[1], trailer[2], trailer[3]]);
         let size = u32::from_le_bytes([trailer[4], trailer[5], trailer[6], trailer[7]]);
-        let member = &output[member_start..];
-        if digest != crc32_update(0, member) || size != member.len() as u32 {
+        let mut crc = Crc::new();
+        crc.update(&output[member_start..]);
+        if digest != crc.sum() || size != crc.amount() {
             return Err(Failure);
         }
         if reader.position == reader.input.len() {

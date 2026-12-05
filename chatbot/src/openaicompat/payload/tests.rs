@@ -45,7 +45,7 @@ fn stream_body_matches_the_recorded_capture() {
             message(Role::User, "final", false),
         ],
         input_images: vec![image()],
-        cache_key: " key ".to_owned(),
+        cache_key: crate::ai::specified(" key "),
         web_search: WebSearch::Required,
         max_tool_calls: std::num::NonZeroU32::new(2),
         response_format: Some(ResponseFormat {
@@ -88,7 +88,7 @@ fn input_token_body_drops_stream_only_fields() {
             message(Role::User, "hi", true),
             message(Role::Assistant, "yo", false),
         ],
-        cache_key: "k".to_owned(),
+        cache_key: Some("k".to_owned()),
         web_search: WebSearch::Allowed,
         max_tool_calls: std::num::NonZeroU32::new(3),
         ..CompletionRequest::default()
@@ -125,7 +125,7 @@ fn reasoning_effort_resolution() {
     let effort = |model: &str, configured: &str, requested: &str| {
         let request = CompletionRequest {
             messages: vec![message(Role::User, "q", false)],
-            reasoning_effort: requested.to_owned(),
+            reasoning_effort: crate::ai::specified(requested),
             ..CompletionRequest::default()
         };
         responses_body(&preset(model, configured), &request, Mode::Stream).expect("body")["reasoning"]["effort"].clone()

@@ -157,5 +157,6 @@ pub(super) fn group(bytes: &[u8]) -> Option<[u8; 3]> {
     for &byte in bytes {
         value = value << 6 | digit(byte)?;
     }
-    Some([(value >> 16) as u8, (value >> 8) as u8, value as u8])
+    let [_, first, second, third] = value.to_be_bytes();
+    Some([first, second, third])
 }

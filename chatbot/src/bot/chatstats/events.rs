@@ -57,7 +57,7 @@ impl PeriodCounters {
 pub struct KstDay(i64);
 
 impl KstDay {
-    pub const fn of_unix_ms(unix_ms: i64) -> Self {
+    pub fn of_unix_ms(unix_ms: i64) -> Self {
         Self(KstClock::at(unix_ms).day)
     }
 }
@@ -70,13 +70,14 @@ struct KstClock {
 }
 
 impl KstClock {
-    const fn at(unix_ms: i64) -> Self {
+    fn at(unix_ms: i64) -> Self {
         let local = unix_ms.div_euclid(1000) + KST_OFFSET_SECONDS;
         let day = local.div_euclid(SECONDS_PER_DAY);
         Self {
             day,
-            hour: (local.rem_euclid(SECONDS_PER_DAY) / SECONDS_PER_HOUR).unsigned_abs() as usize,
-            weekday: (day + UNIX_EPOCH_WEEKDAY).rem_euclid(7).unsigned_abs() as usize,
+            hour: usize::try_from(local.rem_euclid(SECONDS_PER_DAY) / SECONDS_PER_HOUR)
+                .unwrap_or_default(),
+            weekday: usize::try_from((day + UNIX_EPOCH_WEEKDAY).rem_euclid(7)).unwrap_or_default(),
         }
     }
 }

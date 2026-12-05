@@ -184,7 +184,7 @@ async fn transport_error_hides_the_endpoint() {
 async fn accumulates_streamed_text() {
     let stub = Stub::start(vec![Reply::events(STREAM_BODY)]).await;
     let request = CompletionRequest {
-        reasoning_effort: "LOW".to_owned(),
+        reasoning_effort: Some("LOW".to_owned()),
         ..ask("q")
     };
     let result = client(&stub.url)
@@ -239,7 +239,7 @@ async fn unsupported_inputs_are_rejected_before_any_request() {
         ..ask("q")
     };
     let effort = CompletionRequest {
-        reasoning_effort: "minimal".to_owned(),
+        reasoning_effort: Some("minimal".to_owned()),
         ..ask("q")
     };
     let assistant_last = CompletionRequest {

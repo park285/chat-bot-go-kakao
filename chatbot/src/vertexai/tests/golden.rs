@@ -171,7 +171,7 @@ fn request(case: &Case) -> CompletionRequest {
             "required" => WebSearch::Required,
             _ => WebSearch::Disabled,
         },
-        model: case.model.clone(),
+        model: crate::ai::specified(&case.model),
         response_format: case.schema.clone().map(|schema| ResponseFormat {
             name: "answer".to_owned(),
             schema,

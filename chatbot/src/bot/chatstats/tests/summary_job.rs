@@ -203,8 +203,14 @@ async fn request_keeps_chat_data_in_the_user_layer() {
             .content
             .contains("SUMMARY_DATA_SENTINEL")
     );
-    assert_eq!(request.cache_key, Scope::new("1", "7", "42").cache_key());
-    assert_eq!((request.model.as_str(), operation), ("gpt-test", None));
+    assert_eq!(
+        request.cache_key,
+        Some(Scope::new("1", "7", "42").cache_key())
+    );
+    assert_eq!(
+        (request.model.as_deref().unwrap_or_default(), operation),
+        ("gpt-test", None)
+    );
     assert_eq!(stored(&state, &Scope::new("1", "7", "42")).await, Some(1));
 }
 

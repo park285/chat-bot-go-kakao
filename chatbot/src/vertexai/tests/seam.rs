@@ -169,7 +169,7 @@ async fn timed_out_after_usage() -> (CompleteError, Arc<Recorded>) {
     };
     let (client, recorded) = vertex(&setup, "");
     let mut request = ask("private prompt");
-    request.model = "gemini-other".to_owned();
+    request.model = Some("gemini-other".to_owned());
     request.web_search = WebSearch::Allowed;
     let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
     let error = client

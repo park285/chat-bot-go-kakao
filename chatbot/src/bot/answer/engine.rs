@@ -169,7 +169,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
                     self.question.context,
                     self.question.kind,
                     "video_agentic_rejected_switched_to_static",
-                    model = %request.model,
+                    model = request.model.as_deref().unwrap_or_default(),
                     videos = request.videos.len(),
                     video_fps = request.video_fps.unwrap_or_default()
                 );

@@ -4,6 +4,7 @@ mod auth;
 mod background;
 mod close;
 mod console;
+mod error;
 mod ingress;
 mod inputs;
 mod listener;
@@ -17,7 +18,6 @@ mod settings;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::fmt;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -32,8 +32,9 @@ use crate::platform::observability::Metrics;
 use crate::storage::statedb::StateDb;
 use crate::storage::webhook_inbox::{AdmissionRecorder, RecoveryReconciler};
 
-pub use close::CloseError;
+pub use close::{CloseError, CloseFailure};
 pub use console::Admin;
+pub use error::{BindError, CleanupFailure, RunError, RunFailure, StartError, StartFailure};
 pub use inputs::{Drain, DrainFuture, MentionPrune, Sampler};
 pub use readiness::{Dependency, DependencyFuture, Origin, ProbeError};
 pub use settings::{Metrics as MetricsSettings, Settings};
@@ -72,59 +73,6 @@ pub struct Addresses {
     pub h3: SocketAddr,
     pub metrics: Option<SocketAddr>,
 }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StartError(String);
-
-impl fmt::Display for StartError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for StartError {}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RunError {
-    failure: Option<String>,
-    close: Option<CloseError>,
-}
-
-impl RunError {
-    fn check(failure: Option<String>, close: Option<CloseError>) -> Result<(), Self> {
-        if failure.is_none() && close.is_none() {
-            Ok(())
-        } else {
-            Err(Self { failure, close })
-        }
-    }
-
-    pub fn failure(&self) -> Option<&str> {
-        self.failure.as_deref()
-    }
-
-    pub const fn close(&self) -> Option<&CloseError> {
-        self.close.as_ref()
-    }
-}
-
-impl fmt::Display for RunError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match (&self.failure, &self.close) {
-            (Some(failure), Some(close)) => {
-                write!(
-                    formatter,
-                    "{failure}; close app after runtime failure: {close}"
-                )
-            }
-            (Some(failure), None) => formatter.write_str(failure),
-            (None, Some(close)) => write!(formatter, "close app after run: {close}"),
-            (None, None) => formatter.write_str("app run failed"),
-        }
-    }
-}
-
-impl std::error::Error for RunError {}
 
 impl App {
     pub async fn start<D: Dispatcher>(

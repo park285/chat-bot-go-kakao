@@ -130,13 +130,9 @@ pub fn build(
         return Err(BuildError::VideoInputUnsupported);
     }
     let (system, messages) = messages(request)?;
-    let requested_model = request.model.trim();
-    let model = if requested_model.is_empty() {
-        model
-    } else {
-        requested_model
-    };
-    let effort = request_effort(&request.reasoning_effort, effort).map_err(BuildError::Effort)?;
+    let model = request.model.as_deref().unwrap_or(model);
+    let effort =
+        request_effort(request.reasoning_effort.as_deref(), effort).map_err(BuildError::Effort)?;
     let schema = request
         .response_format
         .as_ref()
@@ -152,11 +148,11 @@ pub fn build(
     })
 }
 
-fn request_effort(requested: &str, configured: Effort) -> Result<Effort, EffortError> {
-    match requested.trim() {
-        "" => Ok(configured),
-        REASONING_EFFORT_LOWEST => Ok(Effort::Low),
-        other => Effort::parse(other),
+fn request_effort(requested: Option<&str>, configured: Effort) -> Result<Effort, EffortError> {
+    match requested {
+        None => Ok(configured),
+        Some(REASONING_EFFORT_LOWEST) => Ok(Effort::Low),
+        Some(other) => Effort::parse(other),
     }
 }
 

@@ -10,6 +10,11 @@ use crate::platform::plaintext;
 
 pub const REASONING_EFFORT_LOWEST: &str = "lowest";
 
+pub fn specified(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
 const IMAGE_MIME_PREFIX: &str = "image/";
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,12 +24,12 @@ pub struct CompletionRequest {
     pub videos: Vec<Video>,
     pub video_fps: Option<f64>,
     pub video_clip: Option<VideoClip>,
-    pub cache_key: String,
+    pub cache_key: Option<String>,
     pub web_search: WebSearch,
     pub max_tool_calls: Option<NonZeroU32>,
     pub disable_retries: bool,
-    pub reasoning_effort: String,
-    pub model: String,
+    pub reasoning_effort: Option<String>,
+    pub model: Option<String>,
     pub response_format: Option<ResponseFormat>,
 }
 
@@ -168,13 +173,13 @@ impl InputImage {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImageGenerationRequest {
     pub prompt: String,
-    pub instructions: String,
-    pub model: String,
-    pub size: String,
-    pub quality: String,
-    pub moderation: String,
-    pub action: String,
-    pub output_format: String,
+    pub instructions: Option<String>,
+    pub model: Option<String>,
+    pub size: Option<String>,
+    pub quality: Option<String>,
+    pub moderation: Option<String>,
+    pub action: Option<String>,
+    pub output_format: Option<String>,
     pub input_images: Vec<InputImage>,
-    pub input_fidelity: String,
+    pub input_fidelity: Option<String>,
 }

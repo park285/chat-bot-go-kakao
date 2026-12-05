@@ -9,8 +9,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::close::Step;
 use super::ingress::{self, Ingress, TimedBody};
-use super::listener::{self, Diagnostics, Listening};
-use super::{Addresses, App, RunError};
+use super::listener::{self, Diagnostics, Listening, ShutdownError};
+use super::{Addresses, App, BindError, RunError, RunFailure};
 
 #[derive(Default)]
 pub(super) struct Servers {
@@ -63,7 +63,7 @@ impl Servers {
         let _ = task.await;
     }
 
-    async fn stop_listener(&self, deadline: Instant) -> Result<(), String> {
+    async fn stop_listener(&self, deadline: Instant) -> Result<(), ShutdownError> {
         let listening = lock(&self.listener).clone();
         match listening {
             Some(listening) => listening.shutdown(deadline).await,
@@ -86,7 +86,7 @@ impl Servers {
         let servers = Arc::clone(servers);
         Step::new("metrics server", move |deadline| {
             let servers = Arc::clone(&servers);
-            Box::pin(async move { servers.stop_listener(deadline).await })
+            Box::pin(async move { Ok(servers.stop_listener(deadline).await?) })
         })
     }
 }
@@ -96,24 +96,22 @@ pub(super) async fn listen(app: &App) -> Result<Addresses, RunError> {
         Ok(addresses) => Ok(addresses),
         Err(failure) => {
             let closed = app.close(app.close_deadline()).await.err();
-            Err(RunError {
-                failure: Some(failure),
-                close: closed,
-            })
+            Err(RunError::failed(RunFailure::Bind(failure), closed))
         }
     }
 }
 
-async fn bind(app: &App) -> Result<Addresses, String> {
+async fn bind(app: &App) -> Result<Addresses, BindError> {
     let server = ingress::bind(&app.settings)?;
-    let h3 = server
-        .local_addr()
-        .map_err(|error| format!("create h3 server: {error}"))?;
+    let h3 = server.local_addr().map_err(BindError::H3LocalAddress)?;
     let tcp = match app.settings.metrics_listen() {
         Some(listen) => Some(
             listener::bind(listen)
                 .await
-                .map_err(|error| format!("listen metrics server {listen}: {error}"))?,
+                .map_err(|error| BindError::Metrics {
+                    listen: listen.to_owned(),
+                    error,
+                })?,
         ),
         None => None,
     };
@@ -121,7 +119,7 @@ async fn bind(app: &App) -> Result<Addresses, String> {
         .as_ref()
         .map(TcpListener::local_addr)
         .transpose()
-        .map_err(|error| format!("listen metrics server: {error}"))?;
+        .map_err(BindError::MetricsLocalAddress)?;
     app.servers.start_h3(server, Arc::clone(&app.ingress));
     tracing::info!(addr = %app.settings.h3.addr, "bot_h3_server_started");
     if let Some(tcp) = tcp {
@@ -146,14 +144,11 @@ pub(super) async fn wait(
     let failure = tokio::select! {
         () = shutdown => None,
         () = app.servers.exited.cancelled() => {
-            Some("h3 ingress server stopped accepting connections".to_owned())
+            Some(RunFailure::IngressStopped)
         }
         () = app.inbox.failed() => {
             app.runtime.cancel();
-            Some(format!(
-                "durable inbox failed: {}",
-                app.inbox.failure().unwrap_or_default()
-            ))
+            Some(RunFailure::InboxFailed(app.inbox.failure().unwrap_or_default()))
         }
     };
     let closed = app.close(app.close_deadline()).await.err();

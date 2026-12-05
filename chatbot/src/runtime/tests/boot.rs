@@ -59,7 +59,7 @@ impl Generator for Answering {
         let text = json!({"response_mode": "answer", "answer_body": ANSWER});
         Box::pin(std::future::ready(Ok(CompletionResult {
             text: text.to_string(),
-            model: request.model.clone(),
+            model: request.model.clone().unwrap_or_default(),
             usage: TokenUsage {
                 input: 12,
                 output: 5,

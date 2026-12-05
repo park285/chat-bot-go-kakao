@@ -18,17 +18,8 @@ const IMAGE_CALL: &str = "image_generation_call";
 const MESSAGE: &str = "message";
 const COMPLETED: &str = "completed";
 
-pub fn or_default<'a>(value: &'a str, fallback: &'a str) -> &'a str {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        fallback
-    } else {
-        trimmed
-    }
-}
-
 pub fn output_format(request: &ImageGenerationRequest) -> &str {
-    or_default(&request.output_format, "png")
+    request.output_format.as_deref().unwrap_or("png")
 }
 
 pub fn mime_type(output_format: &str) -> &'static str {
@@ -46,20 +37,23 @@ pub fn body(request: &ImageGenerationRequest, model: &str) -> Value {
     tool.insert("type".into(), json!("image_generation"));
     tool.insert(
         "action".into(),
-        json!(or_default(&request.action, "generate")),
+        json!(request.action.as_deref().unwrap_or("generate")),
     );
     tool.insert("output_format".into(), json!(output_format(request)));
     tool.insert(
         "quality".into(),
-        json!(or_default(&request.quality, "high")),
+        json!(request.quality.as_deref().unwrap_or("high")),
     );
-    tool.insert("size".into(), json!(or_default(&request.size, "1024x1024")));
+    tool.insert(
+        "size".into(),
+        json!(request.size.as_deref().unwrap_or("1024x1024")),
+    );
     for (key, value) in [
         ("input_fidelity", &request.input_fidelity),
         ("moderation", &request.moderation),
     ] {
-        if !value.trim().is_empty() {
-            tool.insert(key.into(), json!(value.trim()));
+        if let Some(value) = value {
+            tool.insert(key.into(), json!(value));
         }
     }
     let mut body = Map::new();
@@ -73,8 +67,7 @@ pub fn body(request: &ImageGenerationRequest, model: &str) -> Value {
     );
     body.insert("tools".into(), json!([tool]));
     body.insert("tool_choice".into(), json!({ "type": "image_generation" }));
-    let instructions = request.instructions.trim();
-    if !instructions.is_empty() {
+    if let Some(instructions) = &request.instructions {
         body.insert("instructions".into(), json!(instructions));
     }
     Value::Object(body)

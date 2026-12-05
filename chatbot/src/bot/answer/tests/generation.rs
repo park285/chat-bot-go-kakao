@@ -50,8 +50,8 @@ async fn request_carries_canonical_roles_format_and_cache_key() {
     let requests = harness.generator.requests();
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
-    assert_eq!(request.model, CHAT_MODEL);
-    assert_eq!(request.cache_key, SHARED_PROMPT_CACHE_KEY);
+    assert_eq!(request.model.as_deref(), Some(CHAT_MODEL));
+    assert_eq!(request.cache_key.as_deref(), Some(SHARED_PROMPT_CACHE_KEY));
     assert_eq!(request.web_search, WebSearch::Disabled);
     assert!(!request.disable_retries);
     let format = request

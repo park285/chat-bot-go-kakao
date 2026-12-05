@@ -100,8 +100,8 @@ impl Summarizer {
                 Message::new(Role::Developer, developer),
                 Message::new(Role::User, user),
             ],
-            cache_key: scope.cache_key(),
-            model: self.model.trim().to_owned(),
+            cache_key: crate::ai::specified(&scope.cache_key()),
+            model: crate::ai::specified(&self.model),
             ..CompletionRequest::default()
         })
     }

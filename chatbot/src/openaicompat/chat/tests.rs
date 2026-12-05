@@ -50,7 +50,7 @@ fn body_uses_string_content_and_json_object_format() {
             Message::new(Role::User, " hi "),
         ],
         response_format: Some(format()),
-        reasoning_effort: "lowest".to_owned(),
+        reasoning_effort: Some("lowest".to_owned()),
         ..CompletionRequest::default()
     };
     let body = body(&preset(), &request).expect("body");
@@ -73,7 +73,7 @@ fn input_token_estimate_counts_bytes() {
             Message::new(Role::User, "abcd"),
             Message::new(Role::Assistant, "  "),
         ],
-        reasoning_effort: "high".to_owned(),
+        reasoning_effort: Some("high".to_owned()),
         ..CompletionRequest::default()
     };
     assert_eq!(
