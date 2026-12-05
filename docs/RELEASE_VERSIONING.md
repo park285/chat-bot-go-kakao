@@ -52,9 +52,10 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
 - 전체 게이트는 주석 금지 scan, 형식 검증, SQL 검사, Rust 게이트(rustfmt, clippy, 일회용 Valkey를 쓰는
   workspace 테스트)와 `cargo audit`·`cargo deny`를 수행합니다. 상태 DB 테스트는 테스트마다 임시 SQLite 파일을
   만들어 격리합니다.
-- GitHub Actions의 `ci`는 수동 실행에서만 돌며, 그 `fast-gate`는 `main` ruleset의 required check가 아닙니다.
-  `security`는 수동 실행 전용입니다. `ci`는 shell 구문을 먼저 검사한 뒤 rustfmt와 세션 테스트를 실행합니다.
-  `security`는 고정 버전의 cargo-audit·cargo-deny를 설치하고 로컬 pre-push와 같은 `--audit` 경로를 실행합니다.
+- GitHub Actions의 `ci`는 pull request, `main` push, 수동 실행에서 돕니다. `rust` 작업이 shell 구문을 검사한 뒤
+  로컬과 같은 `rust-gate.sh`(rustfmt, clippy, 일회용 Valkey를 쓰는 workspace 테스트)를 실행하고, `fast-gate`가 그 결과를
+  모읍니다. `security`는 `main` push, 매주, 수동 실행에서 고정 버전의 cargo-audit·cargo-deny를 설치하고 로컬
+  pre-push와 같은 `--audit` 경로를 실행합니다.
 - SQL 검사는 `cargo run -q -p chatbot-tools --locked -- check-sql` 한 경로에서 migration 번호·위험한 `SET NOT NULL`,
   runtime SQL의 DDL, 그리고 inbox 소유 구현
   (`chatbot/src/storage/webhook_inbox/queries/`) 밖의 inbox 직접 쓰기를 확인합니다. SQL 자산은 하위 디렉터리까지

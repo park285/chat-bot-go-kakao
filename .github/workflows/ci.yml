@@ -1,19 +1,24 @@
 name: ci
+run-name: ci · ${{ github.sha }}
 
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  fast-gate:
+  rust:
+    name: rust
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -21,16 +26,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Provision Rust gate prerequisites
+        run: |
+          rustup toolchain install
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
 
       - name: Shell syntax
         run: find scripts deploy -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
 
-      - name: Rust toolchain
-        run: rustup toolchain install
+      - name: Rust workspace gate
+        run: bash scripts/ci/rust-gate.sh
 
-      - name: rustfmt
-        run: cargo fmt --all -- --check
-
-      - name: Session tests
-        run: cargo test --locked -p chat-bot --lib 'session::'
+  fast-gate:
+    name: fast-gate
+    if: always()
+    needs: [rust]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require canonical verification
+        env:
+          RUST_RESULT: ${{ needs.rust.result }}
+        run: test "${RUST_RESULT}" = "success"
