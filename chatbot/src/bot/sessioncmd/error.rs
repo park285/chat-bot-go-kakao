@@ -29,7 +29,9 @@ impl Error {
             WriteError::NotStarted(sqlitedb::Error::Deadline) | WriteError::Expired => {
                 Self::Expired
             }
-            WriteError::NotStarted(source) => Self::Database(source),
+            WriteError::NotStarted(source) | WriteError::RolledBack(source) => {
+                Self::Database(source)
+            }
             WriteError::Aborted(source) => source,
             WriteError::CommitUnknown(source) => Self::CommitUnknown(source),
         }

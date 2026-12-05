@@ -13,7 +13,7 @@ use super::record;
 
 const ADDRESS: &str = "127.0.0.1:3001";
 const BODY_READ_TIMEOUT: Duration = Duration::from_secs(10);
-const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const ROUTES: [(&str, &str); 5] = [
     ("GET", "/auth/epoch"),
     ("GET", "/ready"),
@@ -32,7 +32,8 @@ pub async fn serve() -> Result<(), String> {
         key_file: PathBuf::from(super::KEY_FILE),
         reload_interval: iris_h3::DEFAULT_RELOAD_INTERVAL,
         body_read_timeout: Some(BODY_READ_TIMEOUT),
-        drain_timeout: DRAIN_TIMEOUT,
+        header_read_timeout: HEADER_READ_TIMEOUT,
+        max_connections: None,
     })
     .map_err(|error| format!("serve Iris fixture: {error}"))?;
     server.serve(handle, std::future::pending()).await;

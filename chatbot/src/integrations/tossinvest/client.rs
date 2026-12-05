@@ -28,7 +28,6 @@ use super::wire::{
 };
 use super::{MAX_CANDLE_COUNT, MAX_RESPONSE_BYTES, MAX_SYMBOLS_PER_REQUEST};
 use crate::platform::jsonstrict::JsonObject;
-use crate::platform::tls::install_aws_lc_provider;
 
 pub const DEFAULT_BASE_URL: &str = "https://openapi.tossinvest.com";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -114,7 +113,6 @@ impl Client {
         if timeout.is_zero() {
             return Err(ClientError::Timeout);
         }
-        install_aws_lc_provider().map_err(ClientError::Tls)?;
         let http = reqwest::Client::builder()
             .timeout(timeout)
             .redirect(redirect::Policy::none())

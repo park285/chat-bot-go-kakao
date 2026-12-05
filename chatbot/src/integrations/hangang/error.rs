@@ -4,12 +4,10 @@ use std::io;
 use reqwest::StatusCode;
 
 use super::MAX_RESPONSE_BYTES;
-use crate::platform::tls::ProviderError;
 
 #[derive(Debug)]
 pub enum ClientError {
     Timeout,
-    Tls(ProviderError),
     Http(reqwest::Error),
 }
 
@@ -17,7 +15,6 @@ impl fmt::Display for ClientError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Timeout => formatter.write_str("hangang client timeout must be > 0"),
-            Self::Tls(error) => write!(formatter, "install rustls crypto provider: {error}"),
             Self::Http(error) => write!(formatter, "build hangang http client: {error}"),
         }
     }

@@ -1,5 +1,6 @@
+use ::logging::stats;
+
 use super::text::{self, Family};
-use crate::platform::logging::stats;
 
 const STDOUT_DROPPED: Family = Family::counter(
     "iris_stack_logging_stdout_dropped_total",

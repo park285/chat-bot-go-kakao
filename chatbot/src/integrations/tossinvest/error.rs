@@ -5,7 +5,6 @@ use reqwest::StatusCode;
 
 use super::MAX_RESPONSE_BYTES;
 use super::limiter::Throttled;
-use crate::platform::tls::ProviderError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ErrorKind {
@@ -74,7 +73,6 @@ pub enum ClientError {
     MissingCredentials,
     InvalidBaseUrl,
     Timeout,
-    Tls(ProviderError),
     Http(reqwest::Error),
 }
 
@@ -86,7 +84,6 @@ impl fmt::Display for ClientError {
             }
             Self::InvalidBaseUrl => formatter.write_str("tossinvest base URL is invalid"),
             Self::Timeout => formatter.write_str("tossinvest client timeout must be > 0"),
-            Self::Tls(error) => write!(formatter, "install rustls crypto provider: {error}"),
             Self::Http(error) => write!(formatter, "build tossinvest http client: {error}"),
         }
     }

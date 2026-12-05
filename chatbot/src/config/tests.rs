@@ -9,11 +9,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use envutil::Env;
+use logging::LogLevel;
 use tempfile::TempDir;
-
 use workercontract::PROFILE_FILE_ENV;
 
-use super::{AdminRole, Config, Error, LogLevel, WebSearch};
+use super::{AdminRole, Config, Error, WebSearch};
 
 const PROFILE: &str = include_str!("testdata/stack-worker-profile.json");
 const ADMIN_TOKEN: &str = "0123456789abcdef0123456789abcdef";
@@ -211,7 +211,7 @@ fn loads_valid_environment() {
     assert_eq!(
         (
             config.log.level,
-            config.log.dir.to_str(),
+            config.log.dir.as_deref().and_then(Path::to_str),
             config.ready.cache_ttl
         ),
         (
@@ -299,7 +299,11 @@ fn log_and_timeout_defaults_apply_when_unset() {
     let config = defaults();
     let log = &config.log;
     assert_eq!(
-        (log.level, log.dir.to_str(), log.file.as_str()),
+        (
+            log.level,
+            log.dir.as_deref().and_then(Path::to_str),
+            log.file.as_str()
+        ),
         (LogLevel::Info, Some("logs"), "bot.log")
     );
     assert_eq!(

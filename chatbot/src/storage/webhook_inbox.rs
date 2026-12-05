@@ -156,10 +156,9 @@ impl Repository {
                 AdmissionResult::OutcomeUnknown,
                 Error::CommitUnknown(source),
             )),
-            Err(WriteError::NotStarted(source)) => Err(AdmitError::new(
-                AdmissionResult::Failed,
-                Error::not_started(source),
-            )),
+            Err(WriteError::NotStarted(source) | WriteError::RolledBack(source)) => Err(
+                AdmitError::new(AdmissionResult::Failed, Error::not_started(source)),
+            ),
             Err(WriteError::Expired) => {
                 Err(AdmitError::new(AdmissionResult::Failed, Error::Expired))
             }

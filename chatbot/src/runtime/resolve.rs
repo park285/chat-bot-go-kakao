@@ -97,8 +97,10 @@ pub(super) async fn run(args: &[String], invocation: &mut Invocation<'_>) -> u8 
     let path = invocation
         .environment
         .plain()
-        .string(STATE_DB_PATH, "")
-        .map_or_else(|_| PathBuf::new(), PathBuf::from);
+        .get(STATE_DB_PATH)
+        .ok()
+        .flatten()
+        .map_or_else(PathBuf::new, PathBuf::from);
     let db = match StateDb::attach(path).await {
         Ok(db) => db,
         Err(error) => {

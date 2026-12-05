@@ -2,6 +2,7 @@ use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use http::uri::PathAndQuery;
 use http::{Method, Request, Response, StatusCode, Uri};
@@ -27,6 +28,7 @@ use crate::storage::webhook_inbox::ReplayStore;
 pub(super) type WebhookHandler = Handler<Inbox, ReplayStore>;
 
 const HEALTH: &str = r#"{"status":"ok"}"#;
+const H3_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(super) fn webhook_handler(
     inbox: Inbox,
@@ -54,7 +56,8 @@ pub(super) fn bind(settings: &Settings) -> Result<Server, String> {
         key_file: settings.h3.key_file.clone(),
         reload_interval: DEFAULT_RELOAD_INTERVAL,
         body_read_timeout: (!read.is_zero()).then_some(read),
-        drain_timeout: settings.http.shutdown,
+        header_read_timeout: H3_HEADER_READ_TIMEOUT,
+        max_connections: None,
     })
     .map_err(|error| format!("create h3 server: {error}"))
 }

@@ -40,7 +40,7 @@ impl SessionError {
 
     pub fn from_write(error: WriteError<Self>) -> Self {
         match error {
-            WriteError::NotStarted(source) => Self::from(source),
+            WriteError::NotStarted(source) | WriteError::RolledBack(source) => Self::from(source),
             WriteError::Aborted(source) => source,
             WriteError::Expired => Self::Storage(ContextError::Expired),
             WriteError::CommitUnknown(source) => {

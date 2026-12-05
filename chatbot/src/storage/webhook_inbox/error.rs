@@ -44,7 +44,9 @@ impl Error {
 
     pub(super) fn from_write(error: WriteError<Self>) -> Self {
         match error {
-            WriteError::NotStarted(source) => Self::not_started(source),
+            WriteError::NotStarted(source) | WriteError::RolledBack(source) => {
+                Self::not_started(source)
+            }
             WriteError::Aborted(source) => source,
             WriteError::Expired => Self::Expired,
             WriteError::CommitUnknown(source) => Self::CommitUnknown(source),

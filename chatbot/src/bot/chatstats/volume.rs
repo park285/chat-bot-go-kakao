@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 use std::fmt::{self, Write as _};
+use std::num::NonZeroU32;
 
 use iris_client::{MemberStats, QueryMemberStatsRequest, StatsResponse};
 
@@ -15,8 +16,8 @@ pub fn member_stats_request(chat_id: i64) -> QueryMemberStatsRequest {
     QueryMemberStatsRequest {
         chat_id,
         period: Some(PERIOD.to_owned()),
-        limit: i64::try_from(TOP_MEMBERS).unwrap_or(i64::MAX),
-        min_messages: 0,
+        limit: NonZeroU32::new(u32::try_from(TOP_MEMBERS).unwrap_or(u32::MAX)),
+        min_messages: None,
     }
 }
 

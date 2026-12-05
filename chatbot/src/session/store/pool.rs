@@ -1,10 +1,9 @@
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::JoinError;
 use tokio::time::{Instant, sleep_until, timeout_at};
-use workercontract::{AdmissionResult, AttemptId, AttemptOutcome, DiscardReason};
+use workercontract::{AdmissionResult, AttemptOutcome, DiscardReason};
 
 use super::super::memoryv2::ContextError;
 use super::claims::{Admission, Claim, Front, after};
@@ -89,22 +88,8 @@ fn launch(shared: &Arc<Shared>, permit: OwnedSemaphorePermit) -> bool {
     true
 }
 
-struct Attempt<'a> {
-    shared: &'a Shared,
-    id: AttemptId,
-}
-
-impl Drop for Attempt<'_> {
-    fn drop(&mut self) {
-        self.shared.executor.end_attempt(self.id);
-    }
-}
-
 async fn attempt(shared: Arc<Shared>, claim: Claim, permit: OwnedSemaphorePermit) {
-    let started = Attempt {
-        shared: &shared,
-        id: shared.executor.begin_attempt(std::time::Instant::now()),
-    };
+    let started = shared.executor.begin_attempt(std::time::Instant::now());
     let deadline = after(Instant::now(), shared.compaction.job_timeout);
     let run = shared
         .tasks
@@ -172,11 +157,7 @@ pub(super) async fn close(shared: &Shared, deadline: Instant) -> Result<(), Clos
     }
     shared.stop.cancel();
     shared.tasks.close();
-    if !shared.stopped.swap(true, Ordering::AcqRel) {
-        shared
-            .executor
-            .stop_workers(count(shared.compaction.workers));
-    }
+    drop(shared.running().take());
     timeout_at(deadline, shared.tasks.wait())
         .await
         .map_err(|_| CloseError {

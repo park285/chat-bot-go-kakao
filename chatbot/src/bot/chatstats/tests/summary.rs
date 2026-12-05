@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use iris_client::RecentMessage;
@@ -44,7 +45,7 @@ fn rendered(sources: &[SourceMessage]) -> String {
 #[test]
 fn request_bounds_the_history_window() {
     let request = recent_messages_request(1, &Scope::new("1", "7", ""), 1_800_000_000);
-    assert_eq!(request.limit, 1000);
+    assert_eq!(request.limit, NonZeroU32::new(1000));
     assert_eq!(request.until_created_at, Some(1_800_000_000));
     assert_eq!(
         request.since_created_at,

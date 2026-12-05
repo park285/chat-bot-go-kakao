@@ -5,7 +5,6 @@ use std::time::{Duration, SystemTime};
 
 use tokio::sync::SemaphorePermit;
 use tokio::task::{JoinError, JoinHandle};
-use workercontract::{AttemptId, ExecutorTracker};
 
 use super::outcome::Outcome;
 use super::processing::{Dispatcher, Finish, Job, Processing, ProcessingTiming};
@@ -52,26 +51,6 @@ impl Drop for Slot {
     fn drop(&mut self) {
         self.dequeue();
         self.release();
-    }
-}
-
-struct Running<'a> {
-    executor: &'a ExecutorTracker,
-    attempt: AttemptId,
-}
-
-impl<'a> Running<'a> {
-    fn begin(executor: &'a ExecutorTracker) -> Self {
-        Self {
-            executor,
-            attempt: executor.begin_attempt(std::time::Instant::now()),
-        }
-    }
-}
-
-impl Drop for Running<'_> {
-    fn drop(&mut self) {
-        self.executor.end_attempt(self.attempt);
     }
 }
 
@@ -181,7 +160,7 @@ impl Shared {
         job: Job,
         permit: SemaphorePermit<'_>,
     ) -> Outcome {
-        let running = Running::begin(&self.executor);
+        let running = self.executor.begin_attempt(std::time::Instant::now());
         let mut handler = tokio::spawn(async move { dispatcher.dispatch(job).await });
         let stopped = tokio::select! {
             biased;

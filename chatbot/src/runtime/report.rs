@@ -1,9 +1,8 @@
 use std::io::Write;
 
+use logging::redact_diagnostic;
 use serde::Serialize;
 use time::OffsetDateTime;
-
-use crate::platform::logging::redact_diagnostic;
 
 pub(super) const RUN_FAILED: &str = "app_run_failed";
 pub(super) const PROVIDER_CHECK_FAILED: &str = "ai_provider_check_failed";

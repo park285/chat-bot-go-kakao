@@ -135,7 +135,8 @@ impl FakeIris {
             key_file: identity.key_file.clone(),
             reload_interval: iris_h3::DEFAULT_RELOAD_INTERVAL,
             body_read_timeout: Some(Duration::from_secs(10)),
-            drain_timeout: Duration::from_secs(1),
+            header_read_timeout: Duration::from_secs(10),
+            max_connections: None,
         })
         .expect("bind fake Iris");
         let address = server.local_addr().expect("fake Iris address");
@@ -148,7 +149,10 @@ impl FakeIris {
         let stopped = stop.clone();
         let task = tokio::spawn(async move {
             server
-                .serve(handler, async move { stopped.cancelled().await })
+                .serve(handler, async move {
+                    stopped.cancelled().await;
+                    tokio::time::Instant::now() + Duration::from_secs(1)
+                })
                 .await;
         });
         Self {

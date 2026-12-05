@@ -2,6 +2,8 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use logging::{LogLevel, Policy};
+
 use super::reader::Reader;
 use super::{Secret, at_least_one, failed, non_zero};
 
@@ -9,65 +11,48 @@ pub const MIN_TOKEN_BYTES: usize = 32;
 const DEFAULT_GUARD_CACHE_SIZE: usize = 10_000;
 const DEFAULT_GUARD_CACHE_TTL: Duration = Duration::from_hours(1);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LogLevel {
-    Debug,
-    Info,
-    Warn,
-    Error,
-}
+const LOG_POLICY: Policy = Policy {
+    privacy_keys: &["room", "thread_id", "session_thread_id"],
+    dotted_groups: false,
+};
 
-impl LogLevel {
-    fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_lowercase().as_str() {
-            "debug" => Some(Self::Debug),
-            "info" | "" => Some(Self::Info),
-            "warn" | "warning" => Some(Self::Warn),
-            "error" => Some(Self::Error),
-            _ => None,
-        }
+fn log_level(raw: &str) -> Option<LogLevel> {
+    match raw.trim().to_lowercase().as_str() {
+        "debug" => Some(LogLevel::Debug),
+        "info" | "" => Some(LogLevel::Info),
+        "warn" | "warning" => Some(LogLevel::Warn),
+        "error" => Some(LogLevel::Error),
+        _ => None,
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Log {
-    pub level: LogLevel,
-    pub dir: PathBuf,
-    pub file: String,
-    pub max_size_mb: u64,
-    pub max_backups: u64,
-    pub max_age_days: u64,
-    pub compress: bool,
-}
-
-impl Log {
-    pub(super) fn read(reader: &mut Reader<'_>) -> Self {
-        let raw_level = reader.string("LOG_LEVEL", "info");
-        let level = LogLevel::parse(&raw_level).unwrap_or_else(|| {
-            reader.fail("LOG_LEVEL", format!("invalid LOG_LEVEL {raw_level:?}"));
-            LogLevel::Info
-        });
-        if reader.string("LOG_FORMAT", "json") != "json" {
-            reader.problem("LOG_FORMAT must be json");
-        }
-        let log = Self {
-            level,
-            dir: reader.path("LOG_DIR", "logs"),
-            file: reader.string("LOG_FILE", "bot.log"),
-            max_size_mb: reader.count("LOG_MAX_SIZE_MB", 5),
-            max_backups: reader.count("LOG_MAX_BACKUPS", 5),
-            max_age_days: reader.count("LOG_MAX_AGE_DAYS", 30),
-            compress: reader.flag("LOG_COMPRESS", true),
-        };
-        for problem in at_least_one(&[
-            ("LOG_MAX_SIZE_MB", log.max_size_mb),
-            ("LOG_MAX_BACKUPS", log.max_backups),
-            ("LOG_MAX_AGE_DAYS", log.max_age_days),
-        ]) {
-            reader.problem(problem);
-        }
-        log
+pub(super) fn read_log(reader: &mut Reader<'_>) -> logging::Config {
+    let raw_level = reader.string("LOG_LEVEL", "info");
+    let level = log_level(&raw_level).unwrap_or_else(|| {
+        reader.fail("LOG_LEVEL", format!("invalid LOG_LEVEL {raw_level:?}"));
+        LogLevel::Info
+    });
+    if reader.string("LOG_FORMAT", "json") != "json" {
+        reader.problem("LOG_FORMAT must be json");
     }
+    let log = logging::Config {
+        level,
+        dir: Some(reader.path("LOG_DIR", "logs")),
+        file: reader.string("LOG_FILE", "bot.log"),
+        max_size_mb: reader.count("LOG_MAX_SIZE_MB", 5),
+        max_backups: reader.count("LOG_MAX_BACKUPS", 5),
+        max_age_days: reader.count("LOG_MAX_AGE_DAYS", 30),
+        compress: reader.flag("LOG_COMPRESS", true),
+        policy: LOG_POLICY,
+    };
+    for problem in at_least_one(&[
+        ("LOG_MAX_SIZE_MB", log.max_size_mb),
+        ("LOG_MAX_BACKUPS", log.max_backups),
+        ("LOG_MAX_AGE_DAYS", log.max_age_days),
+    ]) {
+        reader.problem(problem);
+    }
+    log
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

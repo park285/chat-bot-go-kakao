@@ -44,7 +44,9 @@ pub enum ResolveDeadError {
 impl ResolveDeadError {
     fn from_write(error: WriteError<Self>) -> Self {
         match error {
-            WriteError::NotStarted(source) => Self::Unavailable(source),
+            WriteError::NotStarted(source) | WriteError::RolledBack(source) => {
+                Self::Unavailable(source)
+            }
             WriteError::Aborted(source) => source,
             WriteError::Expired => Self::Unavailable(sqlitedb::Error::Deadline),
             WriteError::CommitUnknown(source) => Self::CommitUnknown(source),

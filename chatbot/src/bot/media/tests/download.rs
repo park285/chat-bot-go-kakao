@@ -7,10 +7,8 @@ use crate::bot::media::{
     ContentTypeError, DownloadError, DownloadLimit, ImageDownloader, MAX_IMAGE_BYTES, UrlError,
     download_with_client, image_content_type, image_http_client, validate_image_download_url,
 };
-use crate::platform::tls::install_aws_lc_provider;
 
 fn plain_client() -> Client {
-    install_aws_lc_provider().expect("aws-lc-rs provider");
     Client::builder()
         .timeout(Duration::from_secs(5))
         .build()
@@ -187,7 +185,6 @@ async fn slow_servers_hit_the_client_timeout() {
         ..Reply::ok("image/png", b"late")
     })
     .await;
-    install_aws_lc_provider().expect("aws-lc-rs provider");
     let client = Client::builder()
         .timeout(Duration::from_millis(50))
         .build()

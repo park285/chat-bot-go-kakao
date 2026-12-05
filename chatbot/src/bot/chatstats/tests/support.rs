@@ -155,7 +155,9 @@ impl FakeAnalytics {
     }
 
     fn recent_page(&self, request: &QueryRecentMessagesRequest) -> Option<RecentPage> {
-        let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
+        let limit = request.limit.map_or(usize::MAX, |limit| {
+            usize::try_from(limit.get()).unwrap_or(usize::MAX)
+        });
         match &self.recent {
             Recent::Empty => Some(Ok(Vec::new())),
             Recent::Fixed(messages) => Some(Ok(messages.clone())),

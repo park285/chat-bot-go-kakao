@@ -56,7 +56,10 @@ impl<'a> Reader<'a> {
     }
 
     pub fn string(&mut self, key: &str, default: &str) -> String {
-        let value = self.env.string(key, default);
+        let value = self
+            .env
+            .get(key)
+            .map(|value| value.unwrap_or_else(|| default.to_owned()));
         self.checked(key, value, String::new())
     }
 
@@ -69,7 +72,7 @@ impl<'a> Reader<'a> {
     }
 
     pub fn int(&mut self, key: &str, default: i64) -> i64 {
-        let value = self.env.int(key, default);
+        let value = self.env.int(key).map(|value| value.unwrap_or(default));
         self.checked(key, value, default)
     }
 
@@ -78,7 +81,7 @@ impl<'a> Reader<'a> {
     }
 
     pub fn flag(&mut self, key: &str, default: bool) -> bool {
-        let value = self.env.bool(key, default);
+        let value = self.env.bool(key).map(|value| value.unwrap_or(default));
         self.checked(key, value, default)
     }
 
@@ -104,9 +107,9 @@ impl<'a> Reader<'a> {
     }
 
     pub fn seconds(&mut self, key: &str, default: Duration) -> Duration {
-        let seconds = match self.env.string(key, "") {
-            Ok(raw) if raw.is_empty() => return default,
-            Ok(_) => self.env.int(key, 0),
+        let seconds = match self.env.int(key) {
+            Ok(None) => return default,
+            Ok(Some(seconds)) => Ok(seconds),
             Err(error) => Err(error),
         };
         let checked = match seconds {
@@ -124,7 +127,11 @@ impl<'a> Reader<'a> {
     }
 
     pub fn uint32(&mut self, key: &str, default: u32) -> u32 {
-        match self.env.int(key, i64::from(default)) {
+        match self
+            .env
+            .int(key)
+            .map(|value| value.unwrap_or(i64::from(default)))
+        {
             Ok(value) => u32::try_from(value).unwrap_or_else(|_| {
                 self.fail(key, format!("must be between 0 and {}", u32::MAX));
                 default
@@ -142,9 +149,9 @@ impl<'a> Reader<'a> {
     }
 
     pub fn file_only_secret(&mut self, key: &str) -> Secret {
-        match self.env.string(key, "") {
-            Ok(inline) if inline.is_empty() => {}
-            Ok(_) => {
+        match self.env.get(key) {
+            Ok(None) => {}
+            Ok(Some(_)) => {
                 self.fail(
                     key,
                     format!(
