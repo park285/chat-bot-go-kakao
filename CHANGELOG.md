@@ -6,6 +6,10 @@
 
 ## 미출시
 
+- **compaction 렌더 상한 시험의 간헐 실패 수정:** `a_prefix_over_the_render_cap_is_compacted_without_its_largest_content`는 따옴표 이스케이프로 렌더 상한을 넘는 내용을 debug 빌드에서 그리는 데 단독 실행 기준 약 1초가 걸립니다. 그런데 공용 기한 5초 안에 끝나야 해서, 부하가 걸리면 기준 커밋에서도 `Err(Timeout)`으로 실패했습니다(동시 44개 실행에서 132번 중 7번). 이 시험만 기한을 60초로 늘렸습니다. 기한 초과를 확인하는 다른 시험은 그대로입니다. 제품 동작은 바뀌지 않습니다. Fallback delta: none.
+- **쓰이지 않는 봇 내부 항목 정리:** 테스트만 쓰던 순서 보장 이미지 전송 trait과 요청 기한 잔여 시간 함수, 쓰이지 않던 `StateTracker`의 escalation `Tracker` 구현을 지우고, HTML 산출물의 이스케이프 함수를 HTML 정리 모듈로 옮겼습니다. 런타임 동작과 출력은 같습니다. Fallback delta: none.
+- **프롬프트 가드 다이제스트의 hex 인코더 통합:** 프롬프트 가드가 정책 다이제스트와 캐시 키를 만들 때 쓰던 자체 hex 인코더를 지우고 `platform::digest::sha256_hex`를 씁니다. 두 값 모두 SHA-256의 소문자 hex 64자로 이전과 같습니다. Fallback delta: none.
+
 ## r1.0.27 - 2026-12-05
 
 - **공용 crate pin 상향과 ring 제거:** shared-rs를 `a7778bc`, iris-client-go를 `e984281`로 올렸습니다. 봇이 Iris에 여는 H3 연결과 healthcheck가 봇에 여는 H3 연결도 aws-lc-rs 공급자를 써서 `X25519MLKEM768`을 먼저 제안하고, 빌드 대상 의존성 그래프에서 ring이 빠졌습니다(`Cargo.lock`에는 `quinn-proto`의 wasm 전용 의존성으로만 남음). rustls 공급자가 하나뿐이라 HTTPS 클라이언트를 만들 때마다 프로세스 기본 공급자를 설치하던 우회를 없앴고, reqwest가 aws-lc-rs 공급자를 직접 씁니다. 그 밖에 공용 crate에서 함께 바뀐 동작은 다음과 같습니다. Iris H3 연결은 이름 조회 결과에서 최대 4개 주소를 차례로 시도합니다. 닫은 Iris 클라이언트의 답장은 재시도하지 않습니다. dotenv 파일은 1 MiB를 넘으면 거절합니다. 닫는 중인 상태 DB에 들어온 쓰기는 바로 실패합니다. 커밋 전에 되돌린 쓰기(`RolledBack`)는 적용되지 않은 쓰기로 다룹니다. 작업자 지표의 실행 중 작업자 수는 lane이 닫히면 0이 되고, 취소되거나 패닉으로 끝난 시도는 실행 중 시도 수에 남지 않습니다. Fallback delta: none.

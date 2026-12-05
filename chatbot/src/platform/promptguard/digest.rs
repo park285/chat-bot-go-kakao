@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use aws_lc_rs::digest::{SHA256, digest};
+use crate::platform::digest::sha256_hex;
 
 use super::policy::CompiledPolicy;
 use super::rulepack::{CompiledRule, RULEPACK_VERSION};
@@ -26,16 +26,7 @@ pub fn policy_digest(policy: &CompiledPolicy, rules: &[CompiledRule]) -> String 
         push_rule(&mut document, rule);
     }
     document.push_str("]}");
-    hex(digest(&SHA256, document.as_bytes()).as_ref())
-}
-
-pub fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
-            let _ = write!(text, "{byte:02x}");
-            text
-        })
+    sha256_hex(document.as_bytes())
 }
 
 fn push_string(document: &mut String, value: &str) {

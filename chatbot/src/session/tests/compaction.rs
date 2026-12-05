@@ -118,7 +118,11 @@ async fn a_prefix_over_the_render_cap_is_compacted_without_its_largest_content()
         };
         fixture.seed_with(&seed).await;
     }
-    assert_eq!(compact(&fixture, sid).await, Ok(true));
+    let render_budget = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+    assert_eq!(
+        fixture.store.shared.maybe_compact(sid, render_budget).await,
+        Ok(true)
+    );
     let user = &fixture.generator.seen()[0].request.messages[2].content;
     assert!(user.len() <= MAX_RENDERED_BYTES);
     assert!(user.contains(OMITTED_CHAT_CONTENT) && user.contains("first question"));

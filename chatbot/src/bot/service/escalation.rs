@@ -26,18 +26,6 @@ pub trait Tracker: Sync {
     -> impl Future<Output = Result<abuse::Outcome, Self::Error>> + Send;
 }
 
-impl Tracker for StateTracker {
-    type Error = abuse::Error;
-
-    async fn muted(&self, key: &str) -> Result<bool, abuse::Error> {
-        Self::muted(self, key).await
-    }
-
-    async fn record(&self, key: &str) -> Result<abuse::Outcome, abuse::Error> {
-        Self::record(self, key).await
-    }
-}
-
 impl Tracker for Option<StateTracker> {
     type Error = abuse::Error;
 

@@ -8,7 +8,6 @@ use html5ever::{Attribute, ParseOpts, QualName, local_name, ns, parse_fragment};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 
 use self::href::safe_url;
-use super::text::escape_html;
 use super::{Error, MAX_STORED_BYTES};
 use crate::platform::plaintext;
 
@@ -237,4 +236,17 @@ fn write_attribute(output: &mut String, key: &str, value: &str) {
     output.push_str("=\"");
     escape_html(output, value);
     output.push('"');
+}
+
+fn escape_html(output: &mut String, text: &str) {
+    for character in text.chars() {
+        match character {
+            '&' => output.push_str("&amp;"),
+            '\'' => output.push_str("&#39;"),
+            '<' => output.push_str("&lt;"),
+            '>' => output.push_str("&gt;"),
+            '"' => output.push_str("&#34;"),
+            _ => output.push(character),
+        }
+    }
 }

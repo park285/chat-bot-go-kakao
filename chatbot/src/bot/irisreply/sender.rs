@@ -9,9 +9,7 @@ use super::policy::{PollPolicy, RetryPolicy};
 use super::reply::{TextReply, image_options, reply_options};
 use super::transport::{Payload, ReplyTransport};
 use crate::bot::answer::deliverylatency::Tracker;
-use crate::bot::types::{
-    FileReplyCommand, ImageReplyCommand, OrderedImageReplySender, ReplySender,
-};
+use crate::bot::types::{FileReplyCommand, ImageReplyCommand, ReplySender};
 
 #[derive(Clone, Debug)]
 pub struct Sender<T> {
@@ -161,16 +159,5 @@ impl<T: ReplyTransport> ReplySender for Sender<T> {
 
     async fn send_image_reply(&self, command: ImageReplyCommand) -> Result<(), DeliveryError> {
         self.send_image(&command, None).await
-    }
-}
-
-impl<T: ReplyTransport> OrderedImageReplySender for Sender<T> {
-    type Error = DeliveryError;
-
-    async fn send_image_replies(
-        &self,
-        commands: Vec<ImageReplyCommand>,
-    ) -> Result<(), DeliveryError> {
-        self.send_images(&commands, None).await
     }
 }
