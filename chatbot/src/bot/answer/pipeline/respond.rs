@@ -102,7 +102,7 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
             generation_timeout = ?timeout,
             question_length = question.prompt.trim().chars().count(),
             request_timeout_remaining = ?inquiry.deadline.saturating_duration_since(now),
-            request_ctx_err = (now >= inquiry.deadline).then_some("context deadline exceeded"),
+            request_deadline_passed = now >= inquiry.deadline,
             "generation_failed"
         );
         let notice = Notice {

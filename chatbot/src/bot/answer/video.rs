@@ -39,7 +39,7 @@ impl fmt::Display for VideoError {
             Self::PreflightRequired => formatter.write_str("video input requires token preflight"),
             Self::Estimate(source) => write!(formatter, "estimate video durations: {source}"),
             Self::EstimateDeadline => {
-                formatter.write_str("estimate video durations: context deadline exceeded")
+                formatter.write_str("estimate video durations: deadline exceeded")
             }
             Self::EstimateCount { estimates, videos } => write!(
                 formatter,

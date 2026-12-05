@@ -67,9 +67,8 @@ impl fmt::Display for CleanupError {
                 formatter,
                 "remove managed answer session idempotency marker: {source}"
             ),
-            Self::Deadline => formatter.write_str(
-                "remove managed answer session idempotency marker: context deadline exceeded",
-            ),
+            Self::Deadline => formatter
+                .write_str("remove managed answer session idempotency marker: deadline exceeded"),
         }
     }
 }
@@ -85,7 +84,7 @@ impl fmt::Display for AppendError {
         formatter.write_str("append managed answer session idempotently: ")?;
         match self {
             Self::Store(source) => source.fmt(formatter),
-            Self::Deadline => formatter.write_str("context deadline exceeded"),
+            Self::Deadline => formatter.write_str("deadline exceeded"),
         }
     }
 }
@@ -102,7 +101,7 @@ impl fmt::Display for TurnCountError {
         formatter.write_str("increment answer session turn count idempotently: ")?;
         match self {
             Self::Apply(source) => source.fmt(formatter),
-            Self::Deadline => formatter.write_str("context deadline exceeded"),
+            Self::Deadline => formatter.write_str("deadline exceeded"),
             Self::SessionMissing => formatter.write_str("session is missing"),
         }
     }

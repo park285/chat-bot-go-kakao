@@ -151,7 +151,7 @@ async fn deadline_reports_context_deadline_exceeded() {
     assert!(is_deadline_exceeded(&error));
     assert_eq!(
         error.to_string(),
-        "consume vertex ai stream: stream vertex ai content: context deadline exceeded"
+        "consume vertex ai stream: stream vertex ai content: deadline exceeded"
     );
     assert_eq!(error.result.model, super::MODEL);
     assert_eq!(recorded.outcomes(), [Outcome::Failed]);

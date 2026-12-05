@@ -59,9 +59,7 @@ impl fmt::Display for ShutdownError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Accept(error) => write!(formatter, "shutdown metrics server: {error}"),
-            Self::Deadline => {
-                formatter.write_str("shutdown metrics server: context deadline exceeded")
-            }
+            Self::Deadline => formatter.write_str("shutdown metrics server: deadline exceeded"),
         }
     }
 }

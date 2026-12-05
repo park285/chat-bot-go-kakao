@@ -11,6 +11,7 @@ use super::close::Step;
 use super::ingress::{self, Ingress, TimedBody};
 use super::listener::{self, Diagnostics, Listening, ShutdownError};
 use super::{Addresses, App, BindError, RunError, RunFailure};
+use crate::inbox::panic_message;
 
 #[derive(Default)]
 pub(super) struct Servers {
@@ -38,19 +39,19 @@ impl Servers {
             async move { ingress.respond(request.map(TimedBody)).await }
         };
         let task = tokio::spawn(async move {
+            let _exited = exited.drop_guard();
             if let Drained::Forced {
                 requests,
                 deliveries,
             } = server.serve(handler, shutdown).await
             {
                 tracing::info!(
-                    reason = "context deadline exceeded",
+                    reason = "deadline exceeded",
                     requests,
                     deliveries,
                     "h3_graceful_shutdown_forced_close"
                 );
             }
-            exited.cancel();
         });
         *lock(&self.h3) = Some(H3Task { stop, task });
     }
@@ -60,7 +61,15 @@ impl Servers {
             return;
         };
         stop.send(deadline).ok();
-        let _ = task.await;
+        if let Err(error) = task.await
+            && error.is_panic()
+        {
+            tracing::error!(
+                task = "h3_ingress",
+                panic = %panic_message(error.into_panic()),
+                "task_panic_recovered"
+            );
+        }
     }
 
     async fn stop_listener(&self, deadline: Instant) -> Result<(), ShutdownError> {

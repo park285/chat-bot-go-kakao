@@ -225,7 +225,7 @@ async fn ground_honors_the_caller_deadline() {
     assert!(matches!(error, Error::Deadline(_)), "{error:?}");
     assert_eq!(
         error.to_string(),
-        "do anthropic messages request: context deadline exceeded"
+        "do anthropic messages request: deadline exceeded"
     );
     assert!(started.elapsed() < Duration::from_secs(5));
 }
@@ -240,7 +240,7 @@ async fn ground_applies_the_configured_timeout() {
     assert_eq!(error.search_requests, 0);
     assert_eq!(
         error.to_string(),
-        "do anthropic messages request: context deadline exceeded"
+        "do anthropic messages request: deadline exceeded"
     );
 }
 
@@ -255,7 +255,7 @@ async fn ground_stops_at_the_callers_deadline() {
         .expect_err("deadline");
     assert_eq!(
         error.to_string(),
-        "do anthropic messages request: context deadline exceeded"
+        "do anthropic messages request: deadline exceeded"
     );
     assert!(started.elapsed() < Duration::from_secs(5));
 }

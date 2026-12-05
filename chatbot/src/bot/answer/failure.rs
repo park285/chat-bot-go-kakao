@@ -162,9 +162,7 @@ impl fmt::Display for GenerationFailure {
                 formatter,
                 "insufficient image vision budget: remaining={remaining:?} min={minimum:?}"
             ),
-            Self::Deadline => {
-                formatter.write_str("generation context done: context deadline exceeded")
-            }
+            Self::Deadline => formatter.write_str("generation deadline exceeded"),
             Self::Provider(source) => write!(formatter, "complete answer: {source}"),
             Self::Count { step, error } => write!(formatter, "{step}: {error}"),
             Self::Compaction(source) => write!(formatter, "compact before generation: {source}"),

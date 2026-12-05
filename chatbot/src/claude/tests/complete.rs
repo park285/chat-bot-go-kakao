@@ -367,7 +367,7 @@ async fn deadline_reports_context_deadline_exceeded() {
     ));
     assert_eq!(
         error.to_string(),
-        "stream claude message: context deadline exceeded"
+        "stream claude message: deadline exceeded"
     );
     assert_eq!(error.result.model, "claude-test-model");
 }

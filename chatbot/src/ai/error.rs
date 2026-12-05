@@ -142,7 +142,7 @@ pub struct DeadlineExceeded;
 
 impl fmt::Display for DeadlineExceeded {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("context deadline exceeded")
+        formatter.write_str("deadline exceeded")
     }
 }
 

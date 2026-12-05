@@ -35,7 +35,7 @@ fn blocking(journal: &Journal, name: &'static str, release: &Arc<Notify>) -> Ste
         Box::pin(async move {
             tokio::time::timeout_at(deadline, release.notified())
                 .await
-                .map_err(|_| "close blocked: context deadline exceeded".to_owned())?;
+                .map_err(|_| "close blocked: deadline exceeded".to_owned())?;
             journal
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -113,7 +113,7 @@ async fn close_retains_shared_resources_while_a_loop_keeps_running() {
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>(),
-        ["stop state_expiry: context deadline exceeded"]
+        ["stop state_expiry: deadline exceeded"]
     );
     assert!(!entries(&journal).contains(&"state database"));
     release.notify_one();
@@ -155,4 +155,23 @@ async fn background_loop_stop_reports_its_name_and_survives_panics() {
     });
     parent.cancel();
     cooperative.stop(far()).await.expect("cancelled loop stops");
+}
+
+#[tokio::test]
+async fn background_loop_timeout_aborts_the_stuck_loop() {
+    let parent = CancellationToken::new();
+    let dropped = CancellationToken::new();
+    let guard = dropped.clone().drop_guard();
+    let stuck = BackgroundLoop::start(&parent, "state_expiry", |_cancel| async move {
+        let _guard = guard;
+        std::future::pending::<()>().await;
+    });
+    stuck
+        .stop(Instant::now())
+        .await
+        .expect_err("deadline passed");
+    tokio::time::timeout(Duration::from_secs(1), dropped.cancelled())
+        .await
+        .expect("stuck loop is aborted");
+    stuck.stop(far()).await.expect("aborted loop is reaped");
 }

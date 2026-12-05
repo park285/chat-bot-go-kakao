@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **패닉과 멈춘 백그라운드 루프 처리:** H3 수신 태스크가 패닉으로 끝나도 수신 종료(`IngressStopped`)를 알려 봇이 수신 없이 계속 돌지 않게 하고, 종료 때 그 패닉을 `task_panic_recovered`로 남깁니다. 종료 기한 안에 멈추지 않은 백그라운드 루프는 이제 중단(abort)시킵니다. 로그와 오류 문구의 Go 표현(`context deadline exceeded`, `context canceled`, `overflows time.Duration`)을 `deadline exceeded`, `shutting down`, `exceeds the maximum duration`으로 바꾸고, 답변 실패 로그의 `request_ctx_err` 필드는 참·거짓 `request_deadline_passed`로 바꿨습니다. Fallback delta: none.
 - **음수 설정값 거절:** 개수와 기간 설정에 음수를 넣으면 0으로 조용히 바꾸던 동작을 없애고 `load <KEY>: must not be negative` 기동 오류로 알립니다. 판독기 오류 문구의 `envutil:` 접두어도 뺐습니다. Fallback delta: none.
 - **SSE 줄 복사 제거와 openaicompat 스트림 통합:** SSE 디코더가 줄마다 새 버퍼를 만들지 않고 수신 버퍼를 빌려 필드를 읽습니다. openaicompat 스트림은 따로 두던 수신 반복문 대신 공용 `EventStream`을 씁니다. 그래서 openaicompat 이벤트의 `event:` 이름 한도가 256바이트에서 64바이트로, 이벤트당 `data:` 줄 한도가 1024줄에서 64줄로 Claude·웹 검색과 같아지며, 넘으면 이전처럼 `EventTooLarge`로 실패합니다. 이벤트 크기 한도 10 MiB와 전체 크기 무제한은 그대로입니다. Fallback delta: none.
 - **provider 요청 본문을 serde_json으로 직렬화:** Vertex AI·Gemini 요청 본문은 대화와 생성 설정을 복사하지 않고 빌려 직렬화합니다. 그래서 이미지 질문 하나에 base64 사본이 세 벌까지 동시에 있던 것이 한 벌 줄고, AI 요청의 이미지 바이트는 공유 버퍼(`Bytes`)로 들고 있어 약속 교정 재요청이 이미지를 복사하지 않습니다. Claude 요청과 Vertex 서비스 계정 JWT는 Go `encoding/json`을 흉내 내던 글자 단위 인코더 대신 serde_json으로 문자열을 씁니다. 본문 바이트는 `<`·`>`·`&`·U+2028·U+2029를 그대로 쓰고, 실수는 Go 표기 대신 serde_json 표기(`1.0` 등)를 쓰며, Vertex 본문 끝의 개행이 없어집니다. JSON 값은 같습니다. Claude 구조화 출력 스키마의 정수 항목(`maxItems` 등)은 정수 리터럴만 받습니다. Fallback delta: none.

@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use tokio::task::JoinHandle;
+use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -14,14 +14,19 @@ pub struct LoopTimeout {
 
 impl fmt::Display for LoopTimeout {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "stop {}: context deadline exceeded", self.name)
+        write!(formatter, "stop {}: deadline exceeded", self.name)
     }
 }
 
 pub(super) struct BackgroundLoop {
     name: &'static str,
     cancel: CancellationToken,
-    task: Mutex<Option<JoinHandle<()>>>,
+    task: Mutex<Option<Running>>,
+}
+
+struct Running {
+    observer: JoinHandle<()>,
+    work: AbortHandle,
 }
 
 impl BackgroundLoop {
@@ -32,7 +37,8 @@ impl BackgroundLoop {
     {
         let cancel = parent.child_token();
         let inner = tokio::spawn(run(cancel.clone()));
-        let task = tokio::spawn(async move {
+        let work = inner.abort_handle();
+        let observer = tokio::spawn(async move {
             if let Err(error) = inner.await
                 && error.is_panic()
             {
@@ -46,23 +52,27 @@ impl BackgroundLoop {
         Self {
             name,
             cancel,
-            task: Mutex::new(Some(task)),
+            task: Mutex::new(Some(Running { observer, work })),
         }
     }
 
     pub(super) async fn stop(&self, deadline: Instant) -> Result<(), LoopTimeout> {
         self.cancel.cancel();
-        let Some(mut task) = self.lock().take() else {
+        let Some(mut running) = self.lock().take() else {
             return Ok(());
         };
-        if tokio::time::timeout_at(deadline, &mut task).await.is_ok() {
+        if tokio::time::timeout_at(deadline, &mut running.observer)
+            .await
+            .is_ok()
+        {
             return Ok(());
         }
-        *self.lock() = Some(task);
+        running.work.abort();
+        *self.lock() = Some(running);
         Err(LoopTimeout { name: self.name })
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<JoinHandle<()>>> {
+    fn lock(&self) -> MutexGuard<'_, Option<Running>> {
         self.task.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
