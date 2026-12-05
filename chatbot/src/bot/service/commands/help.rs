@@ -1,4 +1,3 @@
-use std::fmt;
 use std::future::Future;
 
 use crate::bot::irisreply::{ReplyTransport, client_request_id, image_reply_command};
@@ -14,7 +13,7 @@ use super::preferences::StatusBoard;
 const CARD_MIME_TYPE: &str = "image/png";
 
 pub trait CardGate: Sync {
-    type Error: fmt::Display + Send;
+    type Error: std::error::Error + Send + 'static;
 
     fn allow(
         &self,
@@ -118,7 +117,7 @@ impl<T: ReplyTransport, G: CardGate> QuestionHelp<'_, T, G> {
                 tracing::warn!(
                     room = %meta.room_id,
                     user_id = %log_ref(&meta.user_id),
-                    error = %error,
+                    error = &error as &(dyn std::error::Error + 'static),
                     "question_help_card_limit_failed"
                 );
                 false

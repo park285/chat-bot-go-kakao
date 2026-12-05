@@ -2,6 +2,8 @@ use regex_syntax::hir::{Class, ClassUnicode, ClassUnicodeRange, HirKind};
 
 use super::PatternError;
 
+use crate::platform::errorchain::Chain;
+
 pub const MAX_CHAR: u32 = 0x10_FFFF;
 pub const MIN_FOLD: u32 = 0x41;
 pub const MAX_FOLD: u32 = 0x1_E943;
@@ -158,7 +160,9 @@ pub fn class_set(text: &str) -> Result<CharSet, PatternError> {
     let hir = regex_syntax::ParserBuilder::new()
         .build()
         .parse(text)
-        .map_err(|error| PatternError::Unsupported(format!("class {text}: {error}")))?;
+        .map_err(|error| {
+            PatternError::Unsupported(format!("class {text}: {error}", error = Chain(&error)))
+        })?;
     match hir.kind() {
         HirKind::Class(Class::Unicode(class)) => Ok(CharSet::from_class(class)),
         HirKind::Class(Class::Bytes(class)) if class.ranges().is_empty() => Ok(CharSet::empty()),

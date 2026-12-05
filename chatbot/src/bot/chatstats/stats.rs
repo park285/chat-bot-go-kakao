@@ -12,6 +12,7 @@ use super::render::{ChatStatsReport, render_chat_stats};
 use crate::bot::mentions::targets_with_prompt_names;
 use crate::bot::profile::{HistoryEntry, Lookup, display_nickname, latest_nickname, log_ref};
 use crate::bot::types::{IncomingMentionTarget, MessageContext};
+use crate::platform::errorchain::Chain;
 use crate::storage::statedb::unix_ms;
 
 pub const NICKNAME_HISTORY_LIMIT: NonZeroUsize = match NonZeroUsize::new(50) {
@@ -205,7 +206,10 @@ impl<R: Runtime, A: Analytics, L: Lookup> Controller<R, A, L> {
         match self.sources.analytics.user_events_before(probe).await {
             Ok(page) => !page.is_empty(),
             Err(error) => {
-                let error = redacted(&format!("check room events before cap {oldest}: {error}"));
+                let error = redacted(&format!(
+                    "check room events before cap {oldest}: {error}",
+                    error = Chain(&error)
+                ));
                 tracing::warn!(room_id = %room, user_id = %log_ref(&user.to_string()), user_id_role = TARGET_ROLE, %error, "chat_stats_truncation_check_failed");
                 true
             }
@@ -225,7 +229,10 @@ impl<R: Runtime, A: Analytics, L: Lookup> Controller<R, A, L> {
                 history
             }
             Err(error) => {
-                let error = redacted(&format!("list profile nickname history: {error}"));
+                let error = redacted(&format!(
+                    "list profile nickname history: {error}",
+                    error = Chain(&error)
+                ));
                 tracing::warn!(room = %meta.room_id, user_id = %log_ref(user_id), %error, "chat_stats_nickname_history_lookup_failed");
                 Vec::new()
             }
@@ -236,7 +243,7 @@ impl<R: Runtime, A: Analytics, L: Lookup> Controller<R, A, L> {
         match self.sources.analytics.members(room).await {
             Ok(members) => resolved_member_nickname(&members, user),
             Err(error) => {
-                let error = redacted(&error);
+                let error = redacted(&Chain(&error));
                 tracing::warn!(room = %meta.room_id, user_id = %log_ref(&user.to_string()), user_id_role = TARGET_ROLE, %error, "chat_stats_member_lookup_failed");
                 String::new()
             }

@@ -141,7 +141,7 @@ impl Shared {
             Err(error) => {
                 tracing::warn!(
                     sid_ref = %log_ref(sid),
-                    error = %error,
+                    error = &error as &(dyn std::error::Error + 'static),
                     "session_memoryv2_compact_failed"
                 );
                 Err(error)

@@ -97,7 +97,7 @@ impl<T: ReplyTransport, G: StockCards> StockJob<'_, T, G> {
         match replies.sender().send_images(&[command], None).await {
             Ok(()) => Outcome::Success,
             Err(error) => {
-                tracing::warn!(error = %error, room = %meta.room_id, "stock_command_delivery_failed");
+                tracing::warn!(error = &error as &(dyn std::error::Error + 'static), room = %meta.room_id, "stock_command_delivery_failed");
                 Outcome::Unknown
             }
         }

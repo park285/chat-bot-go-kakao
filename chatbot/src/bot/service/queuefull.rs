@@ -1,4 +1,3 @@
-use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
@@ -16,7 +15,7 @@ pub const RELEASE_TIMEOUT: Duration = Duration::from_secs(1);
 const NOTICE_PHASE: &str = "queue-full";
 
 pub trait Windows: Sync {
-    type Error: fmt::Display + Send;
+    type Error: std::error::Error + Send + 'static;
 
     fn reserve(
         &self,
@@ -127,11 +126,11 @@ impl<W: Windows> Reservation<W> {
         match tokio::time::timeout(RELEASE_TIMEOUT, released).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => self.failed(&error),
-            Err(_) => self.failed(&"release deadline exceeded"),
+            Err(elapsed) => self.failed(&elapsed),
         }
     }
 
-    fn failed(&self, error: &dyn fmt::Display) {
+    fn failed(&self, error: &(dyn std::error::Error + 'static)) {
         warn(
             "queue_full_notice_release_failed",
             &self.room,
@@ -161,9 +160,12 @@ impl<W: Windows + Clone + Send + 'static> Drop for Held<W> {
         let Some(reservation) = self.0.take() else {
             return;
         };
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            reservation.failed(&"no runtime to release the window");
-            return;
+        let runtime = match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                reservation.failed(&error);
+                return;
+            }
         };
         runtime.spawn(async move {
             reservation.release().await;
@@ -179,6 +181,6 @@ fn notice_token() -> String {
     hex(&bytes)
 }
 
-fn warn(event: &str, room: &str, message_key: &str, error: &dyn fmt::Display) {
-    tracing::warn!(room, message_key, error = %error, "{event}");
+fn warn(event: &str, room: &str, message_key: &str, error: &(dyn std::error::Error + 'static)) {
+    tracing::warn!(room, message_key, error = error, "{event}");
 }

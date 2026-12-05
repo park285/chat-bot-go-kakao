@@ -106,7 +106,7 @@ pub enum Failed<E> {
 impl<E: fmt::Display> fmt::Display for Failed<E> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Provider(error) => error.fmt(formatter),
+            Self::Provider(_) => formatter.write_str("call provider"),
             Self::HeaderTimeout(after) => {
                 write!(
                     formatter,

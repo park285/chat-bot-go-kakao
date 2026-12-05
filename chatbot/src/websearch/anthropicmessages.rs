@@ -320,9 +320,7 @@ pub enum EndpointError {
 impl fmt::Display for EndpointError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Parse(source) => {
-                write!(formatter, "parse anthropic messages base url: {source}")
-            }
+            Self::Parse(_) => formatter.write_str("parse anthropic messages base url"),
             Self::NotAbsoluteHttp => {
                 formatter.write_str("anthropic messages base url must be an absolute http(s) url")
             }
@@ -356,9 +354,7 @@ pub enum ClientError {
 impl fmt::Display for ClientError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Endpoint(source) => {
-                write!(formatter, "resolve anthropic messages endpoint: {source}")
-            }
+            Self::Endpoint(_) => formatter.write_str("resolve anthropic messages endpoint"),
             Self::EmptyApiKey => formatter.write_str("anthropic messages api key is empty"),
             Self::InvalidApiKey => {
                 formatter.write_str("anthropic messages api key is not a valid header value")
@@ -402,18 +398,14 @@ impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptyQuery => formatter.write_str("anthropic messages grounding query is empty"),
-            Self::Transport(source) => write!(formatter, "do anthropic messages request: {source}"),
-            Self::Deadline(source) => write!(formatter, "do anthropic messages request: {source}"),
-            Self::Status(source) => source.fmt(formatter),
-            Self::NotEventStream => write!(
-                formatter,
-                "anthropic messages response is not an event stream: {}",
-                Failure::MalformedProviderEnvelope
-            ),
-            Self::Stream(source) => write!(formatter, "read anthropic messages stream: {source}"),
-            Self::Response(source) => {
-                write!(formatter, "parse anthropic messages response: {source}")
+            Self::Transport(_) | Self::Deadline(_) | Self::Status(_) => {
+                formatter.write_str("do anthropic messages request")
             }
+            Self::NotEventStream => {
+                formatter.write_str("anthropic messages response is not an event stream")
+            }
+            Self::Stream(_) => formatter.write_str("read anthropic messages stream"),
+            Self::Response(_) => formatter.write_str("parse anthropic messages response"),
         }
     }
 }

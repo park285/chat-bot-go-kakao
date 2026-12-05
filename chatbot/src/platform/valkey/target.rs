@@ -12,6 +12,7 @@ use rustls::pki_types::pem::PemObject;
 use url::{Host, ParseError, Url};
 
 use crate::config;
+use crate::platform::errorchain::Chain;
 use crate::platform::hostport;
 use crate::platform::weburl::{self, Authority, Rejection};
 
@@ -71,7 +72,7 @@ impl fmt::Display for ConfigError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("invalid valkey connection configuration: ")?;
         let reason = match self {
-            Self::ReadCaFile(error) => return write!(formatter, "read valkey CA file: {error}"),
+            Self::ReadCaFile(_) => "read valkey CA file",
             Self::InvalidCertificate(detail) => {
                 return write!(formatter, "valkey CA file is not usable: {detail}");
             }
@@ -210,7 +211,7 @@ impl Target {
         }
         let info = addr
             .into_connection_info()
-            .map_err(|error| ConfigError::Client(error.to_string()))?
+            .map_err(|error| ConfigError::Client(Chain(&error).to_string()))?
             .set_redis_settings(redis);
         match &self.trust {
             Some(Trust::Bundle(pem)) => {
@@ -221,13 +222,13 @@ impl Target {
                 Client::build_with_tls(info, certificates)
                     .map_err(|error| invalid_certificate(&error))
             }
-            _ => Client::open(info).map_err(|error| ConfigError::Client(error.to_string())),
+            _ => Client::open(info).map_err(|error| ConfigError::Client(Chain(&error).to_string())),
         }
     }
 }
 
 fn invalid_certificate(error: &RedisError) -> ConfigError {
-    ConfigError::InvalidCertificate(error.to_string())
+    ConfigError::InvalidCertificate(Chain(error).to_string())
 }
 
 fn credentials(settings: &Settings<'_>) -> Result<Option<Credentials>, ConfigError> {
@@ -347,11 +348,11 @@ fn read_bundle(path: &Path) -> Result<Vec<u8>, ConfigError> {
     }
     let mut roots = RootCertStore::empty();
     for certificate in CertificateDer::pem_slice_iter(&pem) {
-        let certificate =
-            certificate.map_err(|error| ConfigError::InvalidCertificate(error.to_string()))?;
+        let certificate = certificate
+            .map_err(|error| ConfigError::InvalidCertificate(Chain(&error).to_string()))?;
         roots
             .add(certificate)
-            .map_err(|error| ConfigError::InvalidCertificate(error.to_string()))?;
+            .map_err(|error| ConfigError::InvalidCertificate(Chain(&error).to_string()))?;
     }
     if roots.is_empty() {
         return Err(ConfigError::NoCertificates);

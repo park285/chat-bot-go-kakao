@@ -9,6 +9,7 @@ use crate::ai::attempt::Policy;
 use crate::ai::exchange::tests::support::{Reply, Stub, deadline, http};
 use crate::ai::{is_deadline_exceeded, provider_status, provider_transport};
 use crate::platform::analytics::Outcome;
+use crate::platform::errorchain::Chain;
 
 const ANSWER: &str = r#"{"stop_reason":"end_turn","content":[{"type":"text","text":"근거"}],"usage":{"input_tokens":3,"output_tokens":2}}"#;
 
@@ -73,8 +74,8 @@ async fn client_errors_are_not_retried() {
         Some(400)
     );
     assert_eq!(
-        error.to_string(),
-        "anthropic messages status 400 type=invalid_request_error"
+        Chain(&error).to_string(),
+        "do anthropic messages request: anthropic messages status 400 type=invalid_request_error"
     );
     assert_eq!(stub.captured().len(), 1);
     assert_eq!(recorded.outcomes(), [Outcome::Failed]);
@@ -97,7 +98,7 @@ async fn header_timeout_maps_to_a_timed_out_transport_error() {
     assert!(matches!(error, Error::Transport(_)), "{error:?}");
     assert!(provider_transport(&error).is_some_and(crate::ai::TransportError::is_timeout));
     assert_eq!(
-        error.to_string(),
+        Chain(&error).to_string(),
         "do anthropic messages request: anthropic messages transport failed"
     );
 }

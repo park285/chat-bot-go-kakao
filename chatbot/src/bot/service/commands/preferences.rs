@@ -6,6 +6,7 @@ use crate::bot::quota::Enforcer;
 use crate::bot::service::reply::Replies;
 use crate::bot::types::MessageContext;
 use crate::inbox::Outcome;
+use crate::platform::errorchain::Chain;
 use crate::storage::userprefs::{self, Store};
 
 const IMAGE_DISABLED: &str = "비활성";
@@ -36,7 +37,7 @@ impl Preferences {
         match looked_up {
             Ok(Ok(preferences)) => Some(preferences),
             Ok(Err(error)) => {
-                tracing::warn!(room = %meta.room_id, error = %error, "user_preference_lookup_failed");
+                tracing::warn!(room = %meta.room_id, error = &error as &(dyn std::error::Error + 'static), "user_preference_lookup_failed");
                 None
             }
             Err(_) => {
@@ -69,7 +70,7 @@ impl Preferences {
         .await;
         match written {
             Ok(Ok(())) => Ok(()),
-            Ok(Err(error)) => Err(error.to_string()),
+            Ok(Err(error)) => Err(Chain(&error).to_string()),
             Err(_) => Err("preference write deadline exceeded".to_owned()),
         }
     }

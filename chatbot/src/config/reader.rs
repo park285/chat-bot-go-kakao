@@ -7,6 +7,8 @@ use envutil::Env;
 
 use super::Secret;
 
+use crate::platform::errorchain::Chain;
+
 #[cfg(test)]
 mod tests;
 
@@ -50,7 +52,7 @@ impl<'a> Reader<'a> {
 
     fn checked<T>(&mut self, key: &str, result: Result<T, envutil::Error>, fallback: T) -> T {
         result.unwrap_or_else(|error| {
-            self.fail(key, error);
+            self.fail(key, Chain(&error));
             fallback
         })
     }
@@ -121,7 +123,7 @@ impl<'a> Reader<'a> {
             Err(error) => Err(error),
         };
         let checked = match seconds {
-            Err(error) => Err(format!("parse seconds: {error}")),
+            Err(error) => Err(format!("parse seconds: {error}", error = Chain(&error))),
             Ok(seconds) if seconds <= 0 => Err(format!("must be > 0 seconds, got {seconds}")),
             Ok(seconds) if seconds > MAX_SECONDS => {
                 Err(format!("must be <= {MAX_SECONDS} seconds, got {seconds}"))
@@ -142,7 +144,7 @@ impl<'a> Reader<'a> {
                 default
             }),
             Err(error) => {
-                self.fail(key, format!("parse uint32: {error}"));
+                self.fail(key, format!("parse uint32: {error}", error = Chain(&error)));
                 default
             }
         }
@@ -166,14 +168,17 @@ impl<'a> Reader<'a> {
                 return Secret::default();
             }
             Err(error) => {
-                self.fail(key, error);
+                self.fail(key, Chain(&error));
                 return Secret::default();
             }
         }
         match self.env.string_or_secret_file(key) {
             Ok(value) => Secret::new(value.unwrap_or_default()),
             Err(error) => {
-                self.fail(key, format!("resolve {key}_FILE: {error}"));
+                self.fail(
+                    key,
+                    format!("resolve {key}_FILE: {error}", error = Chain(&error)),
+                );
                 Secret::default()
             }
         }

@@ -190,8 +190,8 @@ pub fn api_error(raw: &[u8]) -> Option<ApiError> {
 
 #[derive(Debug)]
 pub enum ChunkFailure {
-    Json(serde_json::Error),
-    Shape(serde_json::Error),
+    Json,
+    Shape,
     Line,
     Api(ApiError),
 }
@@ -199,8 +199,8 @@ pub enum ChunkFailure {
 impl fmt::Display for ChunkFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Json(_) => "decode vertex ai stream chunk",
-            Self::Shape(_) => "vertex ai stream chunk has an unexpected shape",
+            Self::Json => "decode vertex ai stream chunk",
+            Self::Shape => "vertex ai stream chunk has an unexpected shape",
             Self::Line => "invalid vertex ai stream chunk",
             Self::Api(_) => "vertex ai stream reported an error",
         })
@@ -210,18 +210,17 @@ impl fmt::Display for ChunkFailure {
 impl std::error::Error for ChunkFailure {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Json(error) | Self::Shape(error) => Some(error),
-            Self::Line | Self::Api(_) => None,
+            Self::Json | Self::Shape | Self::Line | Self::Api(_) => None,
         }
     }
 }
 
 impl ChunkFailure {
-    fn decoding(error: serde_json::Error) -> Self {
+    fn decoding(error: &serde_json::Error) -> Self {
         if error.classify() == Category::Data {
-            Self::Shape(error)
+            Self::Shape
         } else {
-            Self::Json(error)
+            Self::Json
         }
     }
 }
@@ -236,7 +235,7 @@ pub fn decode(token: &[u8]) -> Result<Option<Chunk>, ChunkFailure> {
         return Err(api_error(token).map_or(ChunkFailure::Line, ChunkFailure::Api));
     }
     let chunk: Option<JsonObject<Chunk>> =
-        serde_json::from_slice(data).map_err(ChunkFailure::decoding)?;
+        serde_json::from_slice(data).map_err(|error| ChunkFailure::decoding(&error))?;
     let Some(JsonObject(mut chunk)) = chunk else {
         return Ok(Some(Chunk::default()));
     };

@@ -61,8 +61,8 @@ impl Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Url(error) => write!(formatter, "download image source URL: {error}"),
-            Self::Media(error) => write!(formatter, "assemble image source: {error}"),
+            Self::Url(_) => formatter.write_str("download image source URL"),
+            Self::Media(_) => formatter.write_str("assemble image source"),
             Self::FileUnsupported => formatter.write_str("file analysis unsupported"),
             Self::TooLarge => formatter.write_str("referenced images exceed cumulative byte limit"),
             Self::Empty => formatter.write_str("image download returned no data"),
@@ -71,7 +71,15 @@ impl fmt::Display for Failure {
     }
 }
 
-impl std::error::Error for Failure {}
+impl std::error::Error for Failure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Url(error) => Some(error),
+            Self::Media(error) => Some(error),
+            Self::FileUnsupported | Self::TooLarge | Self::Empty | Self::Expired => None,
+        }
+    }
+}
 
 fn url_reason(error: &DownloadError<ContentTypeError>) -> &'static str {
     match error {

@@ -214,7 +214,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
             reason,
             %error
         );
-        tracing::warn!(reason, %error, "{stage}");
+        tracing::warn!(reason, error = error.as_error(), "{stage}");
     }
 
     pub(super) async fn fill_missing_input_tokens(

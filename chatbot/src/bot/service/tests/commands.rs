@@ -34,10 +34,10 @@ async fn convert_sends_markdown_and_usage_counts_as_usage_reply() {
 struct Report(Result<&'static str, &'static str>);
 
 impl HangangReport for Report {
-    type Error = &'static str;
+    type Error = std::io::Error;
 
-    fn report(&self) -> impl Future<Output = Result<String, &'static str>> + Send {
-        ready(self.0.map(str::to_owned))
+    fn report(&self) -> impl Future<Output = Result<String, std::io::Error>> + Send {
+        ready(self.0.map(str::to_owned).map_err(std::io::Error::other))
     }
 }
 

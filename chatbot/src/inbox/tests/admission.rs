@@ -6,13 +6,14 @@ use workercontract::AdmissionTotals;
 
 use super::{Fixture, Row, body, message, next, recorder, settings};
 use crate::inbox::{Inbox, Settings};
+use crate::platform::errorchain::Chain;
 
 async fn admit(inbox: &Inbox, id: &str) -> Result<Admission, String> {
     let request = body(id, id);
     inbox
         .admit_message(&message(&request), &Bytes::from(request.clone()))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| Chain(&*error).to_string())
 }
 
 #[tokio::test]
@@ -99,7 +100,7 @@ async fn store_rejection_is_counted_as_rejected() {
         .await
         .expect_err("non UTF-8 body");
     assert_eq!(
-        error.to_string(),
+        Chain(&*error).to_string(),
         "durable webhook admission: admit webhook inbox message: webhook inbox message body is not UTF-8"
     );
     running.close().await;

@@ -77,23 +77,20 @@ pub enum BuildError {
 impl fmt::Display for BuildError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::VideoInputUnsupported => Failure::VideoInputUnsupported.fmt(formatter),
-            Self::Conversation(source) => {
-                write!(
-                    formatter,
-                    "build claude messages: normalize conversation: {source}"
-                )
+            Self::VideoInputUnsupported => formatter.write_str("build claude messages"),
+            Self::Conversation(_) => {
+                formatter.write_str("build claude messages: normalize conversation")
             }
             Self::CacheBreakpoints(count) => write!(
                 formatter,
                 "build claude messages: claude request has {count} cache breakpoints, limit is {MAX_CACHE_BREAKPOINTS}"
             ),
-            Self::Image { index, source } => write!(
+            Self::Image { index, .. } => write!(
                 formatter,
-                "build claude messages: append claude images: claude image input {index}: {source}"
+                "build claude messages: append claude images: claude image input {index}"
             ),
-            Self::Effort(source) => write!(formatter, "claude request effort: {source}"),
-            Self::Schema(source) => source.fmt(formatter),
+            Self::Effort(_) => formatter.write_str("claude request effort"),
+            Self::Schema(_) => formatter.write_str("build claude output schema"),
         }
     }
 }

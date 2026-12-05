@@ -98,10 +98,8 @@ impl fmt::Display for DeliveryError {
             Self::MixedImageBatch => {
                 formatter.write_str("iris image batch must target a single room and thread")
             }
-            Self::Admission(error) => write!(formatter, "send iris reply: {error}"),
-            Self::Conflict(error) => {
-                write!(formatter, "iris reply clientRequestId conflict: {error}")
-            }
+            Self::Admission(_) => formatter.write_str("send iris reply"),
+            Self::Conflict(_) => formatter.write_str("iris reply clientRequestId conflict"),
             Self::NotAccepted {
                 kind,
                 delivery,
@@ -131,7 +129,7 @@ impl fmt::Display for DeliveryError {
                 "confirm iris {} delivery: missing request_id for {delivery} delivery",
                 kind.as_str()
             ),
-            Self::Status(error) => write!(formatter, "get iris reply status: {error}"),
+            Self::Status(_) => formatter.write_str("get iris reply status"),
             Self::StatusTimeout(kind) => write!(
                 formatter,
                 "wait for iris {} delivery: confirmation deadline exceeded",

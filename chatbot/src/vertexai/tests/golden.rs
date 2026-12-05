@@ -14,6 +14,7 @@ use crate::ai::{
     VideoClip, VideoProcessing, WebSearch, provider_status, provider_transport,
 };
 use crate::platform::analytics::Observation;
+use crate::platform::errorchain::Chain;
 use crate::tests::support::json::canonical;
 use crate::vertexai::{
     Client, CountError, DurationError, GeminiSettings, Invalid, ProviderError, ServiceAccount,
@@ -372,7 +373,7 @@ async fn outcome(client: &Client, line: &Line) -> Want {
             .map(|error| Box::new(error) as Box<dyn Error>),
     };
     if let Some(error) = failure {
-        want.error = error.to_string();
+        want.error = Chain(&*error).to_string();
         want.classes = classes(error.as_ref());
     }
     want

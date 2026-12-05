@@ -14,9 +14,9 @@ pub enum SetupError {
 impl fmt::Display for SetupError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Prompt(source) => write!(formatter, "load composer prompt: {source}"),
+            Self::Prompt(_) => formatter.write_str("load composer prompt"),
             Self::Blank(key) => write!(formatter, "composer prompt {key:?} is blank"),
-            Self::Personas(source) => write!(formatter, "load persona developer prompts: {source}"),
+            Self::Personas(_) => formatter.write_str("load persona developer prompts"),
         }
     }
 }
@@ -41,8 +41,8 @@ pub enum ComposeError {
 impl fmt::Display for ComposeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Guard(source) => write!(formatter, "screen prompt bundle: {source}"),
-            Self::Template(source) => write!(formatter, "render time context: {source}"),
+            Self::Guard(_) => formatter.write_str("screen prompt bundle"),
+            Self::Template(_) => formatter.write_str("render time context"),
             Self::Clock => formatter.write_str("current time is outside the supported range"),
         }
     }

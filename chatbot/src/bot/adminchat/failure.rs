@@ -4,6 +4,7 @@ use crate::admin::TargetError;
 use crate::admin::audit;
 use crate::bot::parse::AdminAction;
 use crate::messages::Catalog;
+use crate::platform::errorchain::Chain;
 
 #[derive(Debug)]
 pub(super) enum Failure {
@@ -20,9 +21,20 @@ impl Failure {
         let detail = match self {
             Self::Invalid(reason) => format!("{reason}\n{}", invalid(messages)),
             Self::Forbidden => messages.get("bot.admin.errors.forbidden", &[]),
-            _ => self.to_string(),
+            _ => self.detail(),
         };
         format!("admin {} command: {detail}", action.as_str())
+    }
+
+    pub(super) fn detail(&self) -> String {
+        match self {
+            Self::AuditList(cause @ audit::Error::InvalidCursor(_)) => {
+                format!("{self}: {}", Chain(cause))
+            }
+            Self::AuditList(cause) => format!("{self}: {cause}"),
+            Self::SessionLoad(cause) | Self::SessionReset(cause) => format!("{self}: {cause}"),
+            Self::Invalid(_) | Self::UserRequired | Self::Forbidden => self.to_string(),
+        }
     }
 }
 
@@ -32,9 +44,9 @@ impl fmt::Display for Failure {
             Self::Invalid(reason) => formatter.write_str(reason),
             Self::UserRequired => formatter.write_str("userId is required"),
             Self::Forbidden => formatter.write_str("forbidden"),
-            Self::AuditList(source) => write!(formatter, "감사 로그 조회 실패: {source}"),
-            Self::SessionLoad(source) => write!(formatter, "세션 조회 실패: {source}"),
-            Self::SessionReset(source) => write!(formatter, "세션 리셋 실패: {source}"),
+            Self::AuditList(_) => formatter.write_str("감사 로그 조회 실패"),
+            Self::SessionLoad(_) => formatter.write_str("세션 조회 실패"),
+            Self::SessionReset(_) => formatter.write_str("세션 리셋 실패"),
         }
     }
 }

@@ -43,11 +43,8 @@ impl From<sqlitedb::Error> for Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidCursor(source) => {
-                write!(
-                    formatter,
-                    "normalize audit list: decode audit cursor: {source}"
-                )
+            Self::InvalidCursor(_) => {
+                formatter.write_str("normalize audit list: decode audit cursor")
             }
             Self::Unavailable(_) | Self::Sql(..) => {
                 formatter.write_str("admin audit log unavailable")

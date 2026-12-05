@@ -343,18 +343,19 @@ pub enum TokenError {
         unavailable: Option<TransportError>,
     },
     Body(BodyError),
-    Decode(serde_json::Error),
+    Decode,
     Missing,
 }
 
 impl fmt::Display for TokenError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Sign(error) => error.fmt(formatter),
-            Self::Transport(error) => error.fmt(formatter),
+            Self::Sign(_) | Self::Transport(_) => {
+                formatter.write_str("request vertex ai access token")
+            }
             Self::Status { status, .. } => status.fmt(formatter),
             Self::Body(_) => formatter.write_str("read vertex ai access token"),
-            Self::Decode(_) => formatter.write_str("decode vertex ai access token"),
+            Self::Decode => formatter.write_str("decode vertex ai access token"),
             Self::Missing => formatter.write_str("vertex ai access token is missing"),
         }
     }
@@ -369,8 +370,7 @@ impl std::error::Error for TokenError {
                 .as_ref()
                 .map(|error| error as &(dyn std::error::Error + 'static)),
             Self::Body(error) => Some(error),
-            Self::Decode(error) => Some(error),
-            Self::Missing => None,
+            Self::Decode | Self::Missing => None,
         }
     }
 }
@@ -489,7 +489,10 @@ impl Tokens {
         tokio::spawn(async move {
             match tokens.bounded_fetch(&http).await {
                 Ok(fresh) => tokens.store(fresh),
-                Err(error) => tracing::warn!(%error, "vertex_token_refresh_failed"),
+                Err(error) => tracing::warn!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "vertex_token_refresh_failed"
+                ),
             }
             tokens.refreshing.store(false, Ordering::Release);
         });
@@ -538,7 +541,7 @@ impl Tokens {
         let raw = read_limited(&mut response, MAX_TOKEN_BYTES, None)
             .await
             .map_err(TokenError::Body)?;
-        let granted: Granted = serde_json::from_slice(&raw).map_err(TokenError::Decode)?;
+        let granted: Granted = serde_json::from_slice(&raw).map_err(|_| TokenError::Decode)?;
         granted.cached(requested)
     }
 }

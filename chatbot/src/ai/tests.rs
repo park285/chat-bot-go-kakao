@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -187,7 +188,7 @@ fn single_system_conversation_rejects_invalid_shapes() {
     ];
     for (messages, want) in cases {
         let error = single_system_conversation(&messages).unwrap_err();
-        assert_eq!(error.to_string(), want);
+        assert_eq!(Chain(&error).to_string(), want);
     }
 }
 

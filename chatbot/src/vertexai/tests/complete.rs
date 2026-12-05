@@ -493,7 +493,7 @@ async fn fractional_or_out_of_range_token_counts_are_rejected() {
             matches!(
                 error.failure,
                 CompleteFailure::Stream(ProviderError::Request(RequestFailure::Chunk(
-                    ChunkFailure::Shape(_)
+                    ChunkFailure::Shape
                 )))
             ),
             "{prompt_tokens}: {error:?}"

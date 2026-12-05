@@ -89,7 +89,7 @@ impl<R: Runtime, L: Lookup> Controller<R, L> {
                 .map(|(user_id, nickname)| (user_id.to_owned(), nickname.to_owned()))
                 .collect(),
             Err(error) => {
-                tracing::warn!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), %error, "designated_list_lookup_failed");
+                tracing::warn!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), error = &error as &(dyn std::error::Error + 'static), "designated_list_lookup_failed");
                 HashMap::new()
             }
         }

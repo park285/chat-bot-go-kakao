@@ -4,6 +4,7 @@ use super::{ask, client, message_sse, recorded};
 use crate::ai::exchange::tests::support::{Reply, Stub, deadline};
 use crate::ai::{CompletionRequest, WebSearch, provider_status};
 use crate::claude::{AccumulateError, CompleteFailure, Invalid, ProviderError};
+use crate::platform::errorchain::Chain;
 
 const START: &str = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"m\",\"content\":[],\"usage\":{\"input_tokens\":4}}}\n\n";
 const TEXT: &str = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"hi\"}}\n\n";
@@ -15,7 +16,7 @@ async fn failed(body: String) -> (String, CompleteFailure) {
         .complete(&ask("q"), deadline(), None)
         .await
         .expect_err("failure");
-    (error.to_string(), error.failure)
+    (Chain(&error).to_string(), error.failure)
 }
 
 #[tokio::test]
@@ -30,8 +31,8 @@ async fn error_events_become_status_errors_that_are_not_retried() {
         .await
         .expect_err("error event");
     assert_eq!(
-        error.to_string(),
-        "stream claude message: claude status 200 type=overloaded_error request_id=req_9: claude provider request failed"
+        Chain(&error).to_string(),
+        "stream claude message: claude provider request failed: claude status 200 type=overloaded_error request_id=req_9"
     );
     assert_eq!(
         provider_status(&error).map(|status| status.status),
@@ -79,7 +80,7 @@ async fn malformed_events_fail_without_provider_detail() {
     ));
     assert_eq!(
         text,
-        "stream claude message: claude provider request failed"
+        "stream claude message: claude provider request failed: decode claude stream event"
     );
     let out_of_order = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\"}}\n\n";
     let (text, failure) = failed(format!("{START}{out_of_order}")).await;
@@ -87,7 +88,10 @@ async fn malformed_events_fail_without_provider_detail() {
         failure,
         CompleteFailure::Accumulate(AccumulateError::BlockOrder)
     ));
-    assert_eq!(text, "accumulate claude stream: claude response is invalid");
+    assert_eq!(
+        text,
+        "accumulate claude stream: claude response is invalid: content block started out of order"
+    );
 }
 
 #[tokio::test]

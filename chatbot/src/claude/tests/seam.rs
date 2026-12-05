@@ -10,6 +10,7 @@ use crate::ai::{
 };
 use crate::claude::{CountError, ProviderError};
 use crate::platform::analytics::Outcome;
+use crate::platform::errorchain::Chain;
 
 #[tokio::test]
 async fn retryable_status_is_retried_after_retry_after() {
@@ -74,8 +75,8 @@ async fn client_errors_are_not_retried() {
         Some(400)
     );
     assert_eq!(
-        error.to_string(),
-        "stream claude message: claude status 400 type=invalid_request_error request_id=req_1: claude provider request failed"
+        Chain(&error).to_string(),
+        "stream claude message: claude provider request failed: claude status 400 type=invalid_request_error request_id=req_1"
     );
     assert_eq!(stub.captured().len(), 1);
     assert_eq!(recorded.outcomes(), [Outcome::Failed]);

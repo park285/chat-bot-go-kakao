@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::platform::errorchain::Chain;
 use crate::platform::plaintext;
 use crate::platform::yamldoc::UniqueMap;
 
@@ -192,8 +193,12 @@ pub fn decode_file(path: &str, source: &str) -> Result<LoadedFile, String> {
     let Some(first) = documents.next() else {
         return Err(format!("load rulepack {path}: parse rulepack: EOF"));
     };
-    let raw = RawRulepack::deserialize(first)
-        .map_err(|error| format!("load rulepack {path}: parse rulepack: {error}"))?;
+    let raw = RawRulepack::deserialize(first).map_err(|error| {
+        format!(
+            "load rulepack {path}: parse rulepack: {error}",
+            error = Chain(&error)
+        )
+    })?;
     if documents.next().is_some() {
         return Err(format!(
             "load rulepack {path}: multiple YAML documents are unsupported"
@@ -268,14 +273,15 @@ fn is_rulepack_name(path: &Path) -> bool {
 }
 
 fn read_rulepack_file(path: &Path) -> Result<String, String> {
-    let metadata = fs::symlink_metadata(path).map_err(|error| format!("stat file: {error}"))?;
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("stat file: {error}", error = Chain(&error)))?;
     if metadata.file_type().is_symlink() {
         return Err(format!(
             "rulepack {:?} is a symlink",
             path.display().to_string()
         ));
     }
-    fs::read_to_string(path).map_err(|error| format!("read file: {error}"))
+    fs::read_to_string(path).map_err(|error| format!("read file: {error}", error = Chain(&error)))
 }
 
 pub fn compile_set(files: &[LoadedFile]) -> Result<CompiledRules, String> {

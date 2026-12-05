@@ -9,6 +9,7 @@ use crate::bot::stock::{
     ResolveError, SnapshotError, validate_query,
 };
 use crate::integrations::tossinvest::Market;
+use crate::platform::errorchain::Chain;
 
 const CATALOG_MARKETS: usize = 7;
 
@@ -187,7 +188,9 @@ async fn failed_market_never_publishes_a_partial_catalog() {
         .await
         .expect_err("catalog load fails");
     assert!(
-        error.to_string().contains("load KR_ETC stock catalog"),
+        Chain(&error)
+            .to_string()
+            .contains("load KR_ETC stock catalog"),
         "{error}"
     );
     stub.fail(None);

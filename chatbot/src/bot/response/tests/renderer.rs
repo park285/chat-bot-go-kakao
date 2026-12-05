@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 use std::path::Path;
 
 use super::super::{Error, LabelCatalog, Renderer, SearchStatus};
@@ -298,7 +299,7 @@ fn loads_repository_config_files() {
     assert!(
         LabelCatalog::load(&configs.join("missing.yml"))
             .err()
-            .map_or_default(|error| error.to_string())
+            .map_or_default(|error| Chain(&error).to_string())
             .starts_with("read label catalog: ")
     );
 }

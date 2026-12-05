@@ -4,6 +4,7 @@ use super::{ADMIN, Fixture, HOUR, MEMORY_DELETE, MINUTE, SESSION_RESET, actions,
 use crate::admin::audit::{
     Error, Event, InvalidCursor, ListOptions, ListPage, decode_cursor, encode_cursor, render_chat,
 };
+use crate::platform::errorchain::Chain;
 
 #[tokio::test]
 async fn since_filters_the_window_and_reports_more_pages() {
@@ -118,7 +119,7 @@ async fn an_invalid_cursor_is_reported_as_such() {
         "{error:?}"
     );
     assert_eq!(
-        error.to_string(),
+        Chain(&error).to_string(),
         "normalize audit list: decode audit cursor: invalid admin audit cursor"
     );
     fixture.close().await;

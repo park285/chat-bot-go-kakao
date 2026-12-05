@@ -30,7 +30,7 @@ impl fmt::Display for RenderError {
                 formatter,
                 "mention digest item count {count} exceeds limit {MAX_CLAIM_ITEMS}"
             ),
-            Self::Link(source) => write!(formatter, "build mention source link: {source}"),
+            Self::Link(_) => formatter.write_str("build mention source link"),
             Self::TooLong => write!(
                 formatter,
                 "mention digest body exceeds {MAX_MARKDOWN_CHARS} Unicode code points"

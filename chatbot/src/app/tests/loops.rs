@@ -6,7 +6,7 @@ use sqlitedb::WriteOptions;
 use tokio_util::sync::CancellationToken;
 
 use super::super::loops::{
-    Domain, Prune, Pruning, expiry_domains, run_expiry, run_prune, run_warmer,
+    Domain, Prune, PruneError, Pruning, expiry_domains, run_expiry, run_prune, run_warmer,
 };
 use super::support::count;
 use crate::admin::audit::AuditLog;
@@ -68,7 +68,7 @@ async fn analytics_prune_runs_at_start_and_on_each_interval() {
         move || {
             let call = counted.fetch_add(1, Ordering::SeqCst);
             std::future::ready(if call == 0 {
-                Err("database is locked")
+                Err(std::io::Error::other("database is locked"))
             } else {
                 Ok(())
             })
@@ -92,7 +92,7 @@ fn recording(name: &'static str, journal: &Arc<Mutex<Vec<&'static str>>>, fails:
             .push(name);
         assert_eq!(limit, 512);
         if fails {
-            Err("prune failed".into())
+            Err(PruneError("prune failed".into()))
         } else {
             Ok(0)
         }

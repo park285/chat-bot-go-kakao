@@ -40,12 +40,8 @@ impl fmt::Display for SchemaError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingDir => formatter.write_str("schema store dir is required"),
-            Self::Dir { dir, source } => {
-                write!(
-                    formatter,
-                    "stat schema store dir {}: {source}",
-                    dir.display()
-                )
+            Self::Dir { dir, .. } => {
+                write!(formatter, "stat schema store dir {}", dir.display())
             }
             Self::NotDir(dir) => write!(
                 formatter,
@@ -57,12 +53,12 @@ impl fmt::Display for SchemaError {
                 formatter,
                 "schema name {name:?} must not contain path separators"
             ),
-            Self::Read { name, source } => write!(formatter, "read schema {name:?}: {source}"),
+            Self::Read { name, .. } => write!(formatter, "read schema {name:?}"),
             Self::TooLarge(name) => write!(
                 formatter,
                 "schema {name:?} exceeds {MAX_SCHEMA_BYTES} bytes"
             ),
-            Self::Json { name, source } => write!(formatter, "unmarshal schema {name:?}: {source}"),
+            Self::Json { name, .. } => write!(formatter, "unmarshal schema {name:?}"),
             Self::Empty(name) => write!(formatter, "schema {name:?} is empty"),
         }
     }

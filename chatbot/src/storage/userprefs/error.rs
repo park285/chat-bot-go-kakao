@@ -39,16 +39,9 @@ impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingUserId => formatter.write_str("user id is required"),
-            Self::Unavailable(source) => {
-                write!(formatter, "user preference store unavailable: {source}")
-            }
-            Self::Sql(action, source) => write!(formatter, "{action}: {source}"),
-            Self::CommitUnknown(source) => {
-                write!(
-                    formatter,
-                    "user preference commit outcome unknown: {source}"
-                )
-            }
+            Self::Unavailable(_) => formatter.write_str("user preference store unavailable"),
+            Self::Sql(action, _) => formatter.write_str(action),
+            Self::CommitUnknown(_) => formatter.write_str("user preference commit outcome unknown"),
         }
     }
 }

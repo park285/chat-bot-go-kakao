@@ -12,6 +12,7 @@ use super::flags::FlagSet;
 use super::report;
 use crate::admin::{Authorizer, HEADER_ADMIN_TOKEN, HEADER_ADMIN_USER_ID};
 use crate::config::Config;
+use crate::platform::errorchain::Chain;
 use crate::platform::hostport;
 use crate::platform::jsonstrict::reject_duplicate_names;
 
@@ -86,7 +87,13 @@ impl Report {
                     .map(|object| Body::deserialize(Value::Object(object)))
                     .transpose()
             })
-            .map_err(|error| format!("decode {PATH} status {}: {error}", status.as_u16()))?
+            .map_err(|error| {
+                format!(
+                    "decode {PATH} status {}: {error}",
+                    status.as_u16(),
+                    error = Chain(&error)
+                )
+            })?
             .unwrap_or_default();
         Ok(Self {
             http_status: status.as_u16(),
@@ -140,7 +147,7 @@ impl Target {
     fn uri(&self) -> Result<Uri, String> {
         format!("https://{}{PATH}", hostport::join(&self.host, self.port))
             .parse::<Uri>()
-            .map_err(|error| format!("build request: {error}"))
+            .map_err(|error| format!("build request: {error}", error = Chain(&error)))
     }
 }
 
@@ -178,9 +185,9 @@ fn client(target: &Target, trust: &Trust) -> Result<Client, String> {
         return Err(format!("{CA_CERT_FILE_ENV} is required"));
     }
     let roots = iris_h3::load_roots(std::path::Path::new(&trust.ca_file))
-        .map_err(|error| error.to_string())?;
-    let config =
-        iris_h3::client_config(&roots, QuicSettings::STACK).map_err(|error| error.to_string())?;
+        .map_err(|error| Chain(&error).to_string())?;
+    let config = iris_h3::client_config(&roots, QuicSettings::STACK)
+        .map_err(|error| Chain(&error).to_string())?;
     Ok(Client::new(
         config,
         ClientOptions {
@@ -199,7 +206,8 @@ async fn exchange(client: &Client, target: &Target) -> Result<(StatusCode, Vec<u
     *request.uri_mut() = target.uri()?;
     if let Some(AdminHeaders { token, user }) = &target.admin {
         let header = |value: &str| {
-            HeaderValue::from_str(value).map_err(|error| format!("build request: {error}"))
+            HeaderValue::from_str(value)
+                .map_err(|error| format!("build request: {error}", error = Chain(&error)))
         };
         request
             .headers_mut()
@@ -212,9 +220,14 @@ async fn exchange(client: &Client, target: &Target) -> Result<(StatusCode, Vec<u
     let mut response = client
         .send(&request, &[])
         .await
-        .map_err(|error| failed(&error))?;
+        .map_err(|error| failed(&Chain(&error)))?;
     let mut body = BoundedBody::default();
-    while let Some(chunk) = response.body.next().await.map_err(|error| failed(&error))? {
+    while let Some(chunk) = response
+        .body
+        .next()
+        .await
+        .map_err(|error| failed(&Chain(&error)))?
+    {
         body.push(&chunk).map_err(|error| failed(&error))?;
     }
     Ok((response.head.status, body.0))
@@ -261,7 +274,7 @@ pub(super) async fn run(args: &[String], invocation: &mut Invocation<'_>) -> u8 
     let target = match Target::from_config(&loaded.config) {
         Ok(target) => target,
         Err(error) => {
-            report::stage(invocation.stderr, "resolve ready runtime target", &error);
+            report::stage_text(invocation.stderr, "resolve ready runtime target", &error);
             return 1;
         }
     };
@@ -286,7 +299,7 @@ fn emit(outcome: Result<Report, String>, invocation: &mut Invocation<'_>) -> u8 
     let report = match outcome {
         Ok(report) => report,
         Err(error) => {
-            report::stage(invocation.stderr, "probe ready runtime", &error);
+            report::stage_text(invocation.stderr, "probe ready runtime", &error);
             return 1;
         }
     };

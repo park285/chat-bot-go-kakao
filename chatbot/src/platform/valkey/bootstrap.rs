@@ -47,6 +47,15 @@ impl<E: fmt::Display> fmt::Display for Failure<E> {
     }
 }
 
+impl<E: std::error::Error + 'static> std::error::Error for Failure<E> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Error(error) => error.source(),
+            Self::TimedOut => None,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum BootstrapError<E = RedisError> {
     Config(ConfigError),
@@ -64,15 +73,23 @@ impl<E: fmt::Display> fmt::Display for BootstrapError<E> {
                     "valkey bootstrap canceled after {attempts} attempt(s)"
                 )
             }
-            Self::Exhausted { attempts, last } => write!(
+            Self::Exhausted { attempts, .. } => write!(
                 formatter,
-                "valkey bootstrap failed after {attempts} attempt(s): {last}"
+                "valkey bootstrap failed after {attempts} attempt(s)"
             ),
         }
     }
 }
 
-impl<E: fmt::Debug + fmt::Display> std::error::Error for BootstrapError<E> {}
+impl<E: std::error::Error + 'static> std::error::Error for BootstrapError<E> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Config(error) => std::error::Error::source(error),
+            Self::Exhausted { last, .. } => Some(last),
+            Self::Canceled { .. } => None,
+        }
+    }
+}
 
 enum Attempt<T, E> {
     Succeeded(T),
@@ -111,7 +128,10 @@ impl Budget {
         }
     }
 
-    fn retry_at<E: fmt::Display>(&self, failure: Failure<E>) -> Result<Instant, BootstrapError<E>> {
+    fn retry_at<E: std::error::Error + 'static>(
+        &self,
+        failure: Failure<E>,
+    ) -> Result<Instant, BootstrapError<E>> {
         let next = Instant::now() + self.retry.interval;
         let spent = self.attempts >= self.retry.max_attempts.get() || next >= self.deadline;
         if spent || matches!(failure, Failure::TimedOut) {
@@ -123,7 +143,7 @@ impl Budget {
         tracing::warn!(
             attempt = self.attempts,
             retry_in_ms = self.retry.interval.as_millis(),
-            error = %failure,
+            error = &failure as &(dyn std::error::Error + 'static),
             "valkey_bootstrap_retrying"
         );
         Ok(next)
@@ -147,7 +167,7 @@ impl Retry {
     where
         F: FnMut() -> Fut,
         Fut: Future<Output = Result<T, E>>,
-        E: fmt::Display,
+        E: std::error::Error + 'static,
     {
         let mut budget = Budget {
             retry: self,

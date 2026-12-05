@@ -9,6 +9,7 @@ use crate::ai::{
     Citation, CompletionRequest, Failure, Message, Role, TokenUsage, Video, WebSearch,
     provider_status, provider_transport,
 };
+use crate::platform::errorchain::Chain;
 
 const STREAM_BODY: &str = concat!(
     "event: message_start\n",
@@ -154,8 +155,8 @@ async fn provider_error_body_is_not_exposed() {
         .await
         .expect_err("rate limited");
     assert_eq!(
-        error.to_string(),
-        "stream claude message: claude status 429 type=rate_limit_error: claude provider request failed"
+        Chain(&error).to_string(),
+        "stream claude message: claude provider request failed: claude status 429 type=rate_limit_error"
     );
     assert_eq!(
         provider_status(&error).map(|status| status.status),
@@ -175,8 +176,8 @@ async fn transport_error_hides_the_endpoint() {
         .expect_err("refused");
     assert!(provider_transport(&error).is_some(), "{error:?}");
     assert_eq!(
-        error.to_string(),
-        "stream claude message: claude transport failed: claude provider request failed"
+        Chain(&error).to_string(),
+        "stream claude message: claude provider request failed: claude transport failed"
     );
 }
 
@@ -275,7 +276,10 @@ async fn unsupported_inputs_are_rejected_before_any_request() {
             .complete(&request, deadline(), None)
             .await
             .expect_err("rejected");
-        assert!(error.to_string().contains(&want), "{error} / {want}");
+        assert!(
+            Chain(&error).to_string().contains(&want),
+            "{error} / {want}"
+        );
         assert!(matches!(error.failure, CompleteFailure::Build(_)));
     }
     assert!(stub.captured().is_empty());
@@ -366,8 +370,8 @@ async fn deadline_reports_context_deadline_exceeded() {
         CompleteFailure::Stream(ProviderError::Deadline(_))
     ));
     assert_eq!(
-        error.to_string(),
-        "stream claude message: deadline exceeded"
+        Chain(&error).to_string(),
+        "stream claude message: claude provider request failed: deadline exceeded"
     );
     assert_eq!(error.result.model, "claude-test-model");
 }

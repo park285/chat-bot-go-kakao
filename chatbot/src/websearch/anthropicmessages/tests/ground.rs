@@ -15,6 +15,7 @@ use crate::ai::exchange::media;
 use crate::ai::exchange::tests::support::{Captured, Reply, Stub, deadline, http, policy};
 use crate::ai::{Failure, provider_status};
 use crate::platform::analytics::Provider;
+use crate::platform::errorchain::Chain;
 use crate::websearch::Grounder;
 
 const SUCCESS: &str = r#"{
@@ -151,7 +152,7 @@ async fn ground_tool_error_without_text_fails() {
         "{error:?}"
     );
     assert_eq!(
-        error.to_string(),
+        Chain(&error).to_string(),
         "parse anthropic messages response: anthropic messages web_search tool failed: error_code max_uses_exceeded"
     );
 }
@@ -177,17 +178,25 @@ async fn non_2xx_exposes_status_and_type_only() {
         (
             401,
             r#"{"type":"error","error":{"type":"authentication_error","message":"invalid key probe-key-value leaked"}}"#,
-            "anthropic messages status 401 type=authentication_error",
+            "do anthropic messages request: anthropic messages status 401 type=authentication_error",
         ),
-        (502, "gateway exploded", "anthropic messages status 502"),
-        (429, long_type.as_str(), "anthropic messages status 429"),
+        (
+            502,
+            "gateway exploded",
+            "do anthropic messages request: anthropic messages status 502",
+        ),
+        (
+            429,
+            long_type.as_str(),
+            "do anthropic messages request: anthropic messages status 429",
+        ),
     ] {
         let stub = Stub::start(vec![Reply::json(status, body)]).await;
         let error = client(&stub.url)
             .ground_until(QUERY, deadline())
             .await
             .expect_err("status");
-        let message = error.to_string();
+        let message = Chain(&error).to_string();
         assert_eq!(message, want);
         assert_eq!(
             provider_status(&error).map(|status| status.status),
@@ -224,7 +233,7 @@ async fn ground_honors_the_caller_deadline() {
         .expect_err("deadline");
     assert!(matches!(error, Error::Deadline(_)), "{error:?}");
     assert_eq!(
-        error.to_string(),
+        Chain(&error).to_string(),
         "do anthropic messages request: deadline exceeded"
     );
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -239,8 +248,8 @@ async fn ground_applies_the_configured_timeout() {
     let error = client.ground(QUERY, deadline()).await.expect_err("timeout");
     assert_eq!(error.search_requests, 0);
     assert_eq!(
-        error.to_string(),
-        "do anthropic messages request: deadline exceeded"
+        Chain(&error).to_string(),
+        "ground web search: do anthropic messages request: deadline exceeded"
     );
 }
 
@@ -254,8 +263,8 @@ async fn ground_stops_at_the_callers_deadline() {
         .await
         .expect_err("deadline");
     assert_eq!(
-        error.to_string(),
-        "do anthropic messages request: deadline exceeded"
+        Chain(&error).to_string(),
+        "ground web search: do anthropic messages request: deadline exceeded"
     );
     assert!(started.elapsed() < Duration::from_secs(5));
 }
@@ -395,7 +404,7 @@ async fn ground_rejects_non_stream_response() {
             .and_then(|source| source.downcast_ref::<Failure>()),
         Some(&Failure::MalformedProviderEnvelope)
     );
-    assert!(!error.to_string().contains("leaked"));
+    assert!(!Chain(&error).to_string().contains("leaked"));
 }
 
 #[test]

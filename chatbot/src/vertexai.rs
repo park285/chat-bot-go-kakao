@@ -390,7 +390,7 @@ impl Client {
         let raw = read_limited(&mut response, MAX_BODY_BYTES, Some(&probe))
             .await
             .map_err(|error| ProviderError::Request(RequestFailure::Body(error)))?;
-        let decode = |error| ProviderError::Request(RequestFailure::CountBody(error));
+        let decode = |_: serde_json::Error| ProviderError::Request(RequestFailure::CountBody);
         let counted: Option<JsonObject<CountBody>> =
             serde_json::from_slice(&raw).map_err(decode)?;
         Ok(counted.map_or(0, |JsonObject(counted)| counted.total_tokens.into()))

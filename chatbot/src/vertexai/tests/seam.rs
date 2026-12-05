@@ -7,6 +7,7 @@ use crate::ai::{
     Generator, TransportError, WebSearch, is_deadline_exceeded, provider_status, provider_transport,
 };
 use crate::platform::analytics::Outcome;
+use crate::platform::errorchain::Chain;
 use crate::vertexai::{CompleteError, CompleteFailure, CountError, ProviderError};
 
 #[tokio::test]
@@ -92,8 +93,8 @@ async fn client_errors_are_not_retried() {
         Some(400)
     );
     assert_eq!(
-        error.to_string(),
-        "consume vertex ai stream: stream vertex ai content: vertex ai status 400 type=INVALID_ARGUMENT: vertex ai provider request failed"
+        Chain(&error).to_string(),
+        "consume vertex ai stream: stream vertex ai content: vertex ai provider request failed: vertex ai status 400 type=INVALID_ARGUMENT"
     );
     assert_eq!(stub.captured().len(), 1);
     assert_eq!(recorded.outcomes(), [Outcome::Failed]);
@@ -150,8 +151,8 @@ async fn deadline_reports_context_deadline_exceeded() {
     ));
     assert!(is_deadline_exceeded(&error));
     assert_eq!(
-        error.to_string(),
-        "consume vertex ai stream: stream vertex ai content: deadline exceeded"
+        Chain(&error).to_string(),
+        "consume vertex ai stream: stream vertex ai content: vertex ai provider request failed: deadline exceeded"
     );
     assert_eq!(error.result.model, super::MODEL);
     assert_eq!(recorded.outcomes(), [Outcome::Failed]);
@@ -250,8 +251,8 @@ async fn missing_headers_time_out_and_reuse_the_cached_token() {
         "{error:?}"
     );
     assert_eq!(
-        error.to_string(),
-        "consume vertex ai stream: stream vertex ai content: vertex ai transport failed: vertex ai provider request failed"
+        Chain(&error).to_string(),
+        "consume vertex ai stream: stream vertex ai content: vertex ai provider request failed: vertex ai transport failed"
     );
     assert_eq!(stub.captured().len(), 2);
     assert_eq!(token.captured().len(), 1);

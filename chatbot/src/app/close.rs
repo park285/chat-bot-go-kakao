@@ -8,6 +8,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::background::{BackgroundLoop, LoopTimeout};
+use crate::platform::errorchain::Chain;
 
 pub(super) type StepError = Box<dyn std::error::Error + Send + Sync>;
 pub(super) type StepFuture = Pin<Box<dyn Future<Output = Result<(), StepError>> + Send>>;
@@ -41,7 +42,11 @@ impl Step {
                 Ok(())
             }
             Err(error) => {
-                tracing::error!(step = self.name, error = %error, "close step failed");
+                tracing::error!(
+                    step = self.name,
+                    error = &*error as &(dyn std::error::Error + 'static),
+                    "close step failed"
+                );
                 Err(error)
             }
         }
@@ -79,7 +84,11 @@ impl fmt::Display for CloseFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Step { stage, step, error } => {
-                write!(formatter, "{stage}: close {step}: {error}")
+                write!(
+                    formatter,
+                    "{stage}: close {step}: {}",
+                    Chain(error.as_ref())
+                )
             }
             Self::Loop(timeout) => write!(formatter, "{timeout}"),
         }

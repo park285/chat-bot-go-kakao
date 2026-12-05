@@ -4,6 +4,7 @@ use std::{fmt, io};
 use super::close::CloseError;
 use super::readiness::ProbeError;
 use crate::inbox;
+use crate::platform::errorchain::Chain;
 use crate::storage::webhook_inbox;
 
 #[derive(Debug)]
@@ -18,22 +19,13 @@ pub enum StartFailure {
 impl fmt::Display for StartFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InboxRepository(error) => {
-                write!(
-                    formatter,
-                    "create durable webhook inbox repository: {error}"
-                )
+            Self::InboxRepository(_) => {
+                formatter.write_str("create durable webhook inbox repository")
             }
-            Self::InboxRuntime(error) => {
-                write!(formatter, "create durable webhook inbox runtime: {error}")
-            }
-            Self::WebhookHandler(error) => {
-                write!(formatter, "create iris webhook handler: {error}")
-            }
-            Self::RegisterWorker(error) => {
-                write!(formatter, "register webhook inbox worker: {error}")
-            }
-            Self::SealRegistry(error) => write!(formatter, "seal stack worker registry: {error}"),
+            Self::InboxRuntime(_) => formatter.write_str("create durable webhook inbox runtime"),
+            Self::WebhookHandler(_) => formatter.write_str("create iris webhook handler"),
+            Self::RegisterWorker(_) => formatter.write_str("register webhook inbox worker"),
+            Self::SealRegistry(_) => formatter.write_str("seal stack worker registry"),
         }
     }
 }
@@ -61,8 +53,10 @@ pub enum CleanupFailure {
 impl fmt::Display for CleanupFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Inbox(error) => write!(formatter, "{error}"),
-            Self::Drain { name, error } => write!(formatter, "close {name}: {error}"),
+            Self::Inbox(error) => write!(formatter, "{}", Chain(error)),
+            Self::Drain { name, error } => {
+                write!(formatter, "close {name}: {}", Chain(error.as_ref()))
+            }
         }
     }
 }
@@ -88,7 +82,7 @@ impl StartError {
 
 impl fmt::Display for StartError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}", self.failure)?;
+        write!(formatter, "{}", Chain(self.failure.as_ref()))?;
         for failure in &self.cleanup {
             write!(formatter, "; {failure}")?;
         }
@@ -96,11 +90,7 @@ impl fmt::Display for StartError {
     }
 }
 
-impl Error for StartError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        Some(&*self.failure)
-    }
-}
+impl Error for StartError {}
 
 #[derive(Debug)]
 pub enum BindError {
@@ -114,14 +104,11 @@ pub enum BindError {
 impl fmt::Display for BindError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::H3Address(error) => write!(formatter, "create h3 server: {error}"),
-            Self::H3Server(error) | Self::H3LocalAddress(error) => {
-                write!(formatter, "create h3 server: {error}")
+            Self::H3Address(_) | Self::H3Server(_) | Self::H3LocalAddress(_) => {
+                formatter.write_str("create h3 server")
             }
-            Self::Metrics { listen, error } => {
-                write!(formatter, "listen metrics server {listen}: {error}")
-            }
-            Self::MetricsLocalAddress(error) => write!(formatter, "listen metrics server: {error}"),
+            Self::Metrics { listen, .. } => write!(formatter, "listen metrics server {listen}"),
+            Self::MetricsLocalAddress(_) => formatter.write_str("listen metrics server"),
         }
     }
 }
@@ -147,7 +134,7 @@ pub enum RunFailure {
 impl fmt::Display for RunFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Bind(error) => write!(formatter, "{error}"),
+            Self::Bind(error) => write!(formatter, "{}", Chain(error)),
             Self::IngressStopped => {
                 formatter.write_str("h3 ingress server stopped accepting connections")
             }
@@ -206,12 +193,4 @@ impl fmt::Display for RunError {
     }
 }
 
-impl Error for RunError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match (&self.failure, &self.close) {
-            (Some(RunFailure::Bind(error)), _) => Some(error),
-            (_, Some(close)) => Some(close),
-            _ => None,
-        }
-    }
-}
+impl Error for RunError {}

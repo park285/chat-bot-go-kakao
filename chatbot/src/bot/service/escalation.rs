@@ -1,4 +1,3 @@
-use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -18,7 +17,7 @@ const SAFETY_BLOCKED_KEY: &str = "bot.errors.safety_blocked";
 const TEMPLATE_FAILED_KEY: &str = "bot.errors.template_failed";
 
 pub trait Tracker: Sync {
-    type Error: fmt::Display + Send;
+    type Error: std::error::Error + Send + 'static;
 
     fn muted(&self, key: &str) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
@@ -100,7 +99,7 @@ impl<K: Tracker> Escalation<K> {
                 tracing::warn!(
                     room = %meta.room_id,
                     user_id = %log_ref(&meta.user_id),
-                    error = %error,
+                    error = &error as &(dyn std::error::Error + 'static),
                     "guard_escalation_check_failed"
                 );
                 false
@@ -126,7 +125,7 @@ impl<K: Tracker> Escalation<K> {
                 tracing::warn!(
                     room = %meta.room_id,
                     user_id = %log_ref(&meta.user_id),
-                    error = %error,
+                    error = &error as &(dyn std::error::Error + 'static),
                     "guard_escalation_record_failed"
                 );
             }

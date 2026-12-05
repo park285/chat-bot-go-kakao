@@ -8,6 +8,7 @@ use crate::ai::exchange::SharedRecorder;
 use crate::ai::exchange::tests::support::{Recorded, Reply, Stub, deadline, http, policy};
 use crate::ai::{Failure, provider_status};
 use crate::platform::analytics::Observation;
+use crate::platform::errorchain::Chain;
 use crate::websearch::Grounding;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
@@ -128,7 +129,7 @@ fn check_outcome(case: &Case, outcome: Result<Grounding, Error>) {
     match outcome {
         Ok(grounding) => assert_eq!(Some(result_of(grounding)), case.want.result, "{name}"),
         Err(error) => {
-            assert_eq!(error.to_string(), case.want.error, "{name}");
+            assert_eq!(Chain(&error).to_string(), case.want.error, "{name}");
             assert_eq!(classes(&error), case.want.classes, "{name}");
         }
     }

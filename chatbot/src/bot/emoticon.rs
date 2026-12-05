@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 mod cache;
 mod catalog;
 mod manifest;
@@ -95,7 +96,7 @@ pub enum Error {
 
 impl Error {
     fn io(context: &str, error: &std::io::Error) -> Self {
-        Self::Io(format!("{context}: {error}"))
+        Self::Io(format!("{context}: {error}", error = Chain(error)))
     }
 }
 

@@ -1,4 +1,3 @@
-use std::fmt;
 use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -77,7 +76,7 @@ impl CommandStage {
 }
 
 pub trait ReplyLedger: Sync {
-    type Error: fmt::Display + Send;
+    type Error: std::error::Error + Send + 'static;
 
     fn has_reply(
         &self,
@@ -126,7 +125,7 @@ impl<T: ReplyTransport, L: ReplyLedger> FailureNotice<'_, T, L> {
                 tracing::warn!(
                     command_kind,
                     room = %meta.room_id,
-                    error = %error,
+                    error = &error as &(dyn std::error::Error + 'static),
                     "command_timeout_reply_lookup_failed"
                 );
                 return outcome.into();

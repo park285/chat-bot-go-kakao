@@ -1,4 +1,3 @@
-use std::fmt::Display;
 use std::time::Duration;
 
 use tokio::time::{Instant, timeout_at};
@@ -53,7 +52,10 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
             }
             ComposeFailure::Compose(error) => {
                 self.parts.metrics.count(Event::BotTemplateFailure);
-                tracing::error!(%error, "prompt_build_failed");
+                tracing::error!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "prompt_build_failed"
+                );
                 self.notify(inquiry, TEMPLATE_FAILED).await;
             }
         }
@@ -64,16 +66,20 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
         tracing::warn!(
             room = %context.room_id,
             user_id = %log_ref(&context.user_id),
-            %error,
+            error = error as &(dyn std::error::Error + 'static),
             "answer_session_load_failed"
         );
         self.runtime.report_usage_failure(context).await;
     }
 
-    pub(super) async fn answer_blocked(&self, inquiry: &Inquiry<'_>, error: &(dyn Display + Sync)) {
+    pub(super) async fn answer_blocked(
+        &self,
+        inquiry: &Inquiry<'_>,
+        error: &(dyn std::error::Error + Sync + 'static),
+    ) {
         self.parts.metrics.count(Event::BotSafetyBlocked);
         tracing::warn!(
-            %error,
+            error = error as &(dyn std::error::Error + 'static),
             room = %inquiry.question.context.room_id,
             "answer_output_blocked"
         );
@@ -93,7 +99,7 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
         self.parts.metrics.observe_llm_generation_failure(reason);
         let now = Instant::now();
         tracing::error!(
-            error = %failure,
+            error = failure as &(dyn std::error::Error + 'static),
             room = %context.room_id,
             thread_id = %context.thread_id,
             session_thread_id = %context.session_thread_key(),

@@ -64,13 +64,8 @@ pub enum RegistryError {
 impl fmt::Display for RegistryError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Shared(source) => {
-                write!(
-                    formatter,
-                    "validate persona shared developer prompt: {source}"
-                )
-            }
-            Self::Keys(source) => write!(formatter, "validate persona keys: {source}"),
+            Self::Shared(_) => formatter.write_str("validate persona shared developer prompt"),
+            Self::Keys(_) => formatter.write_str("validate persona keys"),
             Self::PersonaKeys(keys) => write!(
                 formatter,
                 "validate persona keys: persona keys = {keys:?}, want {:?}",
@@ -80,7 +75,7 @@ impl fmt::Display for RegistryError {
                 formatter,
                 "validate persona keys: persona {persona:?} keys = {fields:?}, want [{ANCHOR_FIELD:?}]"
             ),
-            Self::Anchor(source) => write!(formatter, "load persona anchor: {source}"),
+            Self::Anchor(_) => formatter.write_str("load persona anchor"),
             Self::BlankAnchor(key) => {
                 write!(formatter, "load persona anchor {key:?}: anchor is empty")
             }

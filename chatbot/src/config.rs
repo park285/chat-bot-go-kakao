@@ -26,6 +26,8 @@ pub use self::shared::{
 };
 pub use self::workers::{Command, Draw, Inbox, Pool, SUMMARY, Workers, identity};
 
+use crate::platform::errorchain::Chain;
+
 pub const DEFAULT_CHAT_MODEL: &str = "gpt-5.6-terra";
 pub const DEFAULT_VERTEX_CHAT_MODEL: &str = "gemini-4-neon";
 pub const DOTENV_ENABLE_KEY: &str = "CHATBOTGO_LOAD_DOTENV";
@@ -121,8 +123,12 @@ impl Config {
     }
 
     pub fn load_profile(env: &Env) -> Result<LoadedProfile, Error> {
-        workercontract::load_profile_from(identity(), env)
-            .map_err(|failure| Error::Load(vec![format!("load stack worker profile: {failure}")]))
+        workercontract::load_profile_from(identity(), env).map_err(|failure| {
+            Error::Load(vec![format!(
+                "load stack worker profile: {failure}",
+                failure = Chain(&failure)
+            )])
+        })
     }
 
     fn read(reader: &mut Reader<'_>, workers: Workers) -> Self {

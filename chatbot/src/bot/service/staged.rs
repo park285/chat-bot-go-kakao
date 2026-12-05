@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::bot::answer::deliverylatency::Tracker;
 use crate::bot::artifact::{Format, Prepared};
 use crate::bot::irisreply::{
@@ -164,7 +166,7 @@ impl<T: ReplyTransport> Replies<T> {
                 room = %reply.room_id,
                 client_request_id = %reply.client_request_id,
                 delivery_outcome = outcome_label(&result),
-                error = %error,
+                error = error as &(dyn std::error::Error + 'static),
                 "send_question_notice_failed"
             );
         } else if delivery.is_err() {
@@ -217,21 +219,18 @@ impl<T: ReplyTransport> Replies<T> {
         command: &MarkdownReplyCommand,
         latency: Option<&Tracker>,
     ) -> Delivery {
-        let failure = |outcome: &str, error: &dyn std::fmt::Display| {
+        let failure = |outcome: &str, error: &(dyn std::error::Error + 'static)| {
             self.metrics().count(Event::BotReplyFailure);
             tracing::error!(
                 room = %command.room_id,
                 client_request_id = %command.client_request_id,
                 delivery_outcome = outcome,
-                error = %error,
+                error = error,
                 "send_answer_failed"
             );
         };
         if command.client_request_id.is_empty() {
-            failure(
-                "unknown",
-                &"reply part client request id requires a canonical message id",
-            );
+            failure("unknown", &PartFailure::MissingRequestId);
             return Err(Unconfirmed::Unknown);
         }
         let reply = match TextReply::render_markdown(command) {
@@ -245,7 +244,7 @@ impl<T: ReplyTransport> Replies<T> {
         let delivery = classify(&result);
         match (&result, delivery) {
             (Err(error), _) => failure(outcome_label(&result), error),
-            (Ok(_), Err(_)) => failure(outcome_label(&result), &"delivery was not confirmed"),
+            (Ok(_), Err(_)) => failure(outcome_label(&result), &PartFailure::NotConfirmed),
             (Ok(_), Ok(_)) => {}
         }
         delivery
@@ -340,3 +339,22 @@ fn companion_notice(reply: &Reply) -> Reply {
         content: Content::Notice,
     }
 }
+
+#[derive(Debug)]
+enum PartFailure {
+    MissingRequestId,
+    NotConfirmed,
+}
+
+impl fmt::Display for PartFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::MissingRequestId => {
+                "reply part client request id requires a canonical message id"
+            }
+            Self::NotConfirmed => "delivery was not confirmed",
+        })
+    }
+}
+
+impl std::error::Error for PartFailure {}

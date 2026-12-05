@@ -28,7 +28,7 @@ impl fmt::Display for Error {
             Self::IdentityRequired => formatter
                 .write_str("question reply requires canonical message, user and room identity"),
             Self::LookupExpired => formatter.write_str("question reply lookup deadline expired"),
-            Self::Usage(source) => write!(formatter, "question reply: {source}"),
+            Self::Usage(_) => formatter.write_str("question reply"),
         }
     }
 }

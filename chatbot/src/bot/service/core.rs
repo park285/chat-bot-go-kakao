@@ -115,16 +115,29 @@ impl std::fmt::Display for StartError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Options(error @ super::options::OptionsError::Lane(..)) => error.fmt(formatter),
-            Self::Options(error) => write!(formatter, "validate service options: {error}"),
-            Self::Answer(error) => write!(formatter, "create answer controller: {error}"),
-            Self::Draw(error) => write!(formatter, "create draw controller: {error}"),
-            Self::Image(error) => write!(formatter, "create image controller: {error}"),
+            Self::Options(_) => formatter.write_str("validate service options"),
+            Self::Answer(_) => formatter.write_str("create answer controller"),
+            Self::Draw(_) => formatter.write_str("create draw controller"),
+            Self::Image(_) => formatter.write_str("create image controller"),
             Self::LongText(error) => write!(formatter, "create long text resolver: {error}"),
         }
     }
 }
 
-impl std::error::Error for StartError {}
+impl std::error::Error for StartError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Options(error @ super::options::OptionsError::Lane(..)) => {
+                std::error::Error::source(error)
+            }
+            Self::Options(error) => Some(error),
+            Self::Answer(error) => Some(error),
+            Self::Draw(error) => Some(error),
+            Self::Image(error) => Some(error),
+            Self::LongText(_) => None,
+        }
+    }
+}
 
 impl<P: Ports> Handle<P> {
     pub fn start(wiring: Wiring<P>, options: Options, lanes: Lanes) -> Result<Self, StartError> {

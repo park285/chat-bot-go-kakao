@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,7 +18,20 @@ pub(super) const EXPIRY_INTERVAL: Duration = Duration::from_mins(1);
 const EXPIRY_BATCH: usize = 512;
 const EXPIRY_DOMAIN_TIMEOUT: Duration = Duration::from_secs(3);
 
-type PruneError = Box<dyn std::error::Error + Send + Sync>;
+#[derive(Debug)]
+pub(super) struct PruneError(pub Box<dyn std::error::Error + Send + Sync>);
+
+impl fmt::Display for PruneError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, formatter)
+    }
+}
+
+impl std::error::Error for PruneError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 
 pub(super) type Prune = Arc<dyn Fn(&Tx<'_>, usize) -> Result<usize, PruneError> + Send + Sync>;
 
@@ -34,7 +47,7 @@ fn domain<E: std::error::Error + Send + Sync + 'static>(
     Domain {
         name,
         prune: Arc::new(move |tx: &Tx<'_>, limit: usize| {
-            prune(tx, limit).map_err(PruneError::from)
+            prune(tx, limit).map_err(|error| PruneError(Box::new(error)))
         }),
     }
 }
@@ -91,7 +104,11 @@ async fn prune_domains(db: &StateDb, domains: &[Domain], cancel: &CancellationTo
             pruned = prune_domain(db, domain) => pruned,
         };
         if let Err(error) = pruned {
-            tracing::warn!(domain = domain.name, error = %error, "state_expiry_failed");
+            tracing::warn!(
+                domain = domain.name,
+                error = &error as &(dyn std::error::Error + 'static),
+                "state_expiry_failed"
+            );
         }
     }
 }
@@ -115,7 +132,7 @@ pub(super) async fn run_prune<F, R, T, E>(pruning: Pruning, prune: F, cancel: Ca
 where
     F: Fn() -> R + Send,
     R: Future<Output = Result<T, E>> + Send,
-    E: Display,
+    E: std::error::Error + 'static,
 {
     let mut ticks = ticker(pruning.interval);
     loop {
@@ -125,7 +142,11 @@ where
             pruned = prune() => pruned,
         };
         if let Err(error) = pruned {
-            tracing::warn!(error = %error, "{}", pruning.failed);
+            tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "{}",
+                pruning.failed
+            );
         }
         if !tick(&mut ticks, &cancel).await {
             return;

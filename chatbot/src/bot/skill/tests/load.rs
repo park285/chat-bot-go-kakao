@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 use std::fs;
 use std::os::unix::fs::symlink;
 
@@ -176,7 +177,7 @@ fn rejects_blank_skill_directory_arguments() {
         assert_eq!(
             Registry::load_dir(raw)
                 .err()
-                .map_or_default(|error| error.to_string()),
+                .map_or_default(|error| Chain(&error).to_string()),
             "skill directory is required"
         );
     }

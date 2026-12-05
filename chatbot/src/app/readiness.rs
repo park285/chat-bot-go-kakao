@@ -217,7 +217,10 @@ impl IrisState {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn record_failure(&self, error: &(dyn std::error::Error + Send + Sync)) -> bool {
+    pub(super) fn record_failure(
+        &self,
+        error: &(dyn std::error::Error + Send + Sync + 'static),
+    ) -> bool {
         let mut outage = self.lock();
         outage.failures += 1;
         if outage.failing {
@@ -225,7 +228,10 @@ impl IrisState {
         }
         outage.failing = true;
         drop(outage);
-        tracing::warn!(error = %error, "iris_ready_probe_failed");
+        tracing::warn!(
+            error = error as &(dyn std::error::Error + 'static),
+            "iris_ready_probe_failed"
+        );
         true
     }
 

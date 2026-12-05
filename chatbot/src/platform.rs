@@ -1,5 +1,6 @@
 pub mod analytics;
 pub mod digest;
+pub mod errorchain;
 pub mod guardtext;
 pub mod hostport;
 pub mod irisroute;

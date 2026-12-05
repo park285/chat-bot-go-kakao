@@ -1,4 +1,3 @@
-use std::fmt::Display;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +15,7 @@ use crate::bot::profile::log_ref;
 use crate::bot::quota::{self, DrawOperation, DrawRequest, DrawState};
 use crate::bot::types::{ImageDownloadResult, LockScope, MessageContext};
 use crate::inbox::{Outcome, Processing};
+use crate::platform::errorchain::Chain;
 use crate::platform::observability::Event;
 use crate::platform::promptguard::{CheckError, Enforcement, Source};
 use crate::prompt::ContextTitle;
@@ -165,9 +165,8 @@ impl<R: Runtime> Controller<R> {
                 self.generation_failed(context, &error).await;
                 None
             }
-            Err(_) => {
-                self.generation_failed(context, &"draw state lookup timed out")
-                    .await;
+            Err(elapsed) => {
+                self.generation_failed(context, &elapsed).await;
                 None
             }
         }
@@ -250,7 +249,7 @@ impl<R: Runtime> Controller<R> {
     ) -> Option<Request> {
         let image = match self.runtime.load_image(context, source).await {
             Ok(image) => checked_input(image),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(Chain(&error).to_string()),
         };
         match image {
             Ok(base) => Some(Request::Edit {
@@ -259,7 +258,7 @@ impl<R: Runtime> Controller<R> {
                 lineage: Lineage::Fresh,
             }),
             Err(error) => {
-                tracing::warn!(user_id = %log_ref(&context.user_id), %error, "draw_image_load_failed");
+                tracing::warn!(user_id = %log_ref(&context.user_id), error = %error, "draw_image_load_failed");
                 self.say(context, DOWNLOAD_FAILED).await;
                 None
             }
@@ -310,7 +309,10 @@ impl<R: Runtime> Controller<R> {
             | quota::Error::Store(_)
             | quota::Error::Expired
             | quota::Error::CommitUnknown(_) => {
-                tracing::warn!(%error, "draw_quota_unavailable");
+                tracing::warn!(
+                    error = error as &(dyn std::error::Error + 'static),
+                    "draw_quota_unavailable"
+                );
                 self.say(context, QUOTA_UNAVAILABLE).await;
             }
             error => self.generation_failed(context, error).await,
@@ -320,10 +322,10 @@ impl<R: Runtime> Controller<R> {
     pub(super) async fn generation_failed(
         &self,
         context: &MessageContext,
-        error: &(dyn Display + Sync),
+        error: &(dyn std::error::Error + Sync + 'static),
     ) {
         self.parts.metrics.count(Event::BotGenerationFailure);
-        tracing::error!(%error, room = %context.room_id, "draw_generation_failed");
+        tracing::error!(error = error as &(dyn std::error::Error + 'static), room = %context.room_id, "draw_generation_failed");
         self.say(context, FAILED).await;
     }
 }
@@ -332,6 +334,6 @@ fn checked_input(image: ImageDownloadResult) -> Result<ImageDownloadResult, Stri
     if image.data.is_empty() {
         return Err("image is empty".to_owned());
     }
-    check_image_size(image.data.len()).map_err(|error| error.to_string())?;
+    check_image_size(image.data.len()).map_err(|error| Chain(&error).to_string())?;
     Ok(image)
 }

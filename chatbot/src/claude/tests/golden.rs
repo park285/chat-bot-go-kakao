@@ -16,6 +16,7 @@ use crate::ai::{
     WebSearch, provider_status, provider_transport,
 };
 use crate::platform::analytics::Observation;
+use crate::platform::errorchain::Chain;
 use crate::tests::support::json::canonical;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
@@ -308,7 +309,7 @@ async fn complete(client: &Client, case: &Case) -> Outcome {
             count: 0,
         },
         Err(error) => Outcome {
-            error: error.to_string(),
+            error: Chain(&error).to_string(),
             classes: complete_classes(&error),
             result: Some(result_of(&error.result)),
             count: 0,
@@ -320,7 +321,7 @@ async fn count(client: &Client, case: &Case) -> Outcome {
     let (error, classes, count) = match client.count_input_tokens(&request(case), deadline()).await
     {
         Ok(count) => (String::new(), Vec::new(), count),
-        Err(error) => (error.to_string(), count_classes(&error), 0),
+        Err(error) => (Chain(&error).to_string(), count_classes(&error), 0),
     };
     Outcome {
         error,

@@ -27,7 +27,7 @@ pub enum ParseError {
 impl fmt::Display for ParseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Yaml(source) => write!(formatter, "unmarshal yaml failed: {source}"),
+            Self::Yaml(_) => formatter.write_str("unmarshal yaml failed"),
             Self::Root(kind) => write!(formatter, "unexpected yaml root type: {kind}"),
         }
     }
@@ -55,19 +55,16 @@ impl fmt::Display for LoadError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingPath => formatter.write_str("message template path is required"),
-            Self::Stat(source) => write!(formatter, "stat message template file: {source}"),
+            Self::Stat(_) => formatter.write_str("stat message template file"),
             Self::NotRegularFile(path) => {
                 write!(
                     formatter,
                     "message template path {path:?} is not a regular file"
                 )
             }
-            Self::Read(source) => write!(formatter, "read message template file: {source}"),
-            Self::Parse { path, source } => {
-                write!(
-                    formatter,
-                    "load message templates from path {path:?}: {source}"
-                )
+            Self::Read(_) => formatter.write_str("read message template file"),
+            Self::Parse { path, .. } => {
+                write!(formatter, "load message templates from path {path:?}")
             }
         }
     }

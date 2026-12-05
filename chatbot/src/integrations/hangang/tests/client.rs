@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 use std::time::Duration;
 
 use super::super::{Client, StationTemp};
@@ -114,7 +115,7 @@ async fn client_requires_timeout_and_applies_it() {
     assert_eq!(
         Client::new("http://hangang.invalid", Duration::ZERO)
             .err()
-            .map_or_default(|error| error.to_string()),
+            .map_or_default(|error| Chain(&error).to_string()),
         "hangang client timeout must be > 0"
     );
     let url = never_respond().await;
@@ -123,7 +124,7 @@ async fn client_requires_timeout_and_applies_it() {
         .fetch()
         .await
         .err()
-        .map_or_default(|error| error.to_string());
+        .map_or_default(|error| Chain(&error).to_string());
     assert!(
         error.starts_with("fetch hangang temperature: execute request: "),
         "{error}"

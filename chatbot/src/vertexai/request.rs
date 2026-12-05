@@ -73,19 +73,15 @@ impl fmt::Display for BuildError {
         const IMAGES: &str = "build vertex ai contents: append vertex ai inline images: ";
         const VIDEOS: &str = "build vertex ai video inputs: ";
         match self {
-            Self::Conversation(error) => {
-                write!(formatter, "{CONTENTS}normalize conversation: {error}")
-            }
+            Self::Conversation(_) => write!(formatter, "{CONTENTS}normalize conversation"),
             Self::ImageNeedsUser => write!(
                 formatter,
                 "{IMAGES}vertex ai image input requires a user message"
             ),
-            Self::Image { index, source } => {
-                write!(formatter, "{IMAGES}vertex ai image input {index}: {source}")
+            Self::Image { index, .. } => {
+                write!(formatter, "{IMAGES}vertex ai image input {index}")
             }
-            Self::Video { index, source } => {
-                write!(formatter, "{VIDEOS}video input {index}: {source}")
-            }
+            Self::Video { index, .. } => write!(formatter, "{VIDEOS}video input {index}"),
             Self::TooManyVideos => write!(formatter, "{VIDEOS}{}", youtube::Error::TooManyVideos),
             Self::ClipRange(clip) => write!(
                 formatter,

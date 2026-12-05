@@ -63,12 +63,20 @@ impl fmt::Display for CleanupError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::KeyRequired => formatter.write_str("session idempotency cleanup key is required"),
-            Self::Remove(source) => write!(
-                formatter,
-                "remove managed answer session idempotency marker: {source}"
-            ),
+            Self::Remove(_) => {
+                formatter.write_str("remove managed answer session idempotency marker")
+            }
             Self::Deadline => formatter
                 .write_str("remove managed answer session idempotency marker: deadline exceeded"),
+        }
+    }
+}
+
+impl std::error::Error for CleanupError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Remove(source) => Some(source),
+            Self::KeyRequired | Self::Deadline => None,
         }
     }
 }
@@ -81,10 +89,19 @@ enum AppendError {
 
 impl fmt::Display for AppendError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("append managed answer session idempotently: ")?;
+        formatter.write_str("append managed answer session idempotently")?;
         match self {
-            Self::Store(source) => source.fmt(formatter),
-            Self::Deadline => formatter.write_str("deadline exceeded"),
+            Self::Store(_) => Ok(()),
+            Self::Deadline => formatter.write_str(": deadline exceeded"),
+        }
+    }
+}
+
+impl std::error::Error for AppendError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Store(source) => Some(source),
+            Self::Deadline => None,
         }
     }
 }
@@ -98,11 +115,20 @@ enum TurnCountError {
 
 impl fmt::Display for TurnCountError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("increment answer session turn count idempotently: ")?;
+        formatter.write_str("increment answer session turn count idempotently")?;
         match self {
-            Self::Apply(source) => source.fmt(formatter),
-            Self::Deadline => formatter.write_str("deadline exceeded"),
-            Self::SessionMissing => formatter.write_str("session is missing"),
+            Self::Apply(_) => Ok(()),
+            Self::Deadline => formatter.write_str(": deadline exceeded"),
+            Self::SessionMissing => formatter.write_str(": session is missing"),
+        }
+    }
+}
+
+impl std::error::Error for TurnCountError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Apply(source) => Some(source),
+            Self::Deadline | Self::SessionMissing => None,
         }
     }
 }
@@ -135,12 +161,15 @@ impl<M: Memory> Finalizer<'_, M> {
         let deadline = Instant::now() + self.append_timeout;
         if let Err(error) = self.append(target, turn, deadline).await {
             self.metrics.count(Event::BotSessionAppendFailure);
-            tracing::warn!(%error, "session_append_failed");
+            tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "session_append_failed"
+            );
             return false;
         }
         if let Err(error) = self.count_turn(target, turn.prompt, deadline).await {
             tracing::warn!(
-                %error,
+                error = &error as &(dyn std::error::Error + 'static),
                 session_ref = %log_ref(target.session_id),
                 "session_metadata_incr_failed"
             );

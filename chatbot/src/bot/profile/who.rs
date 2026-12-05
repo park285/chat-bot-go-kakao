@@ -179,7 +179,7 @@ impl<R: Runtime, L: Lookup> Controller<R, L> {
     }
 
     async fn who_failed(&self, meta: &MessageContext, stage: WhoStage, error: &LookupError) {
-        tracing::warn!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), chat_log_id = %meta.chat_log_id, %stage, %error, "who_nickname_history_lookup_failed");
+        tracing::warn!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), chat_log_id = %meta.chat_log_id, %stage, error = error as &(dyn std::error::Error + 'static), "who_nickname_history_lookup_failed");
         self.reply_key(meta, "bot.who.lookup_failed", stage.failure_log())
             .await;
     }

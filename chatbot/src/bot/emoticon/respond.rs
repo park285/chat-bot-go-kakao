@@ -119,11 +119,11 @@ impl Emoticons {
         match error {
             Error::NotFound => self.unknown(request, query),
             Error::PackNotFound(_) => {
-                tracing::warn!(pack = request.pack, room = %request.room, error = %error, "emoticon_pack_not_found");
+                tracing::warn!(pack = request.pack, room = %request.room, error = error as &(dyn std::error::Error + 'static), "emoticon_pack_not_found");
                 text(NOT_READY, "send_emoticon_not_ready_failed")
             }
             _ => {
-                tracing::error!(pack = request.pack, room = %request.room, error = %error, "select_emoticon_failed");
+                tracing::error!(pack = request.pack, room = %request.room, error = error as &(dyn std::error::Error + 'static), "select_emoticon_failed");
                 text(LOAD_FAILED, "send_emoticon_load_error_failed")
             }
         }
@@ -161,7 +161,11 @@ impl Emoticons {
             }
             Err(_) if stop.load(Ordering::Acquire) => {}
             Err(error) => {
-                tracing::warn!(pack = PACK_PACKCON, error = %error, "emoticon_warmup_failed");
+                tracing::warn!(
+                    pack = PACK_PACKCON,
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "emoticon_warmup_failed"
+                );
             }
         }
     }

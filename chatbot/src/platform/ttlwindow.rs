@@ -52,8 +52,8 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Reserve(source) => write!(formatter, "reserve ttl window: {source}"),
-            Self::Release(source) => write!(formatter, "release ttl window: {source}"),
+            Self::Reserve(_) => formatter.write_str("reserve ttl window"),
+            Self::Release(_) => formatter.write_str("release ttl window"),
         }
     }
 }
