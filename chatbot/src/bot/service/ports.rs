@@ -39,6 +39,6 @@ pub trait Ports: Send + Sync + 'static {
     type Iris: Iris;
     type Hangang: HangangReport + Send + Sync + 'static;
     type Stock: StockCards + Send + Sync + 'static;
-    type Windows: Windows + Send + Sync + 'static;
+    type Windows: Windows + Clone + Send + Sync + 'static;
     type Cards: CardGate + Send + Sync + 'static;
 }

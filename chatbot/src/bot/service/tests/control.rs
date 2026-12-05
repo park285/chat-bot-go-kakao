@@ -1,9 +1,11 @@
 use std::collections::VecDeque;
 use std::future::{Future, pending, ready};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::bot::abuse;
+use crate::bot::irisreply::client_request_id;
 use crate::bot::service::access::{AccessLists, Banned};
 use crate::bot::service::command::{CommandStage, ReplyLedger, Settlement, TimeoutNotice};
 use crate::bot::service::escalation::{Escalation, Tracker, escalation_key};
@@ -220,6 +222,7 @@ async fn timeout_notice_stops_retries_only_after_a_delivered_notice() {
 struct FakeWindows {
     reserves: Mutex<VecDeque<Reserved>>,
     released: Mutex<Vec<Released>>,
+    stalled_releases: AtomicUsize,
 }
 
 type Reserved = Result<bool, &'static str>;
@@ -230,7 +233,7 @@ struct Released {
     token: String,
 }
 
-impl Windows for &FakeWindows {
+impl Windows for Arc<FakeWindows> {
     type Error = &'static str;
 
     fn reserve(
@@ -259,7 +262,18 @@ impl Windows for &FakeWindows {
                 key: key.to_owned(),
                 token: token.to_owned(),
             });
-        ready(Ok(()))
+        let stalled = self
+            .stalled_releases
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok();
+        async move {
+            if stalled {
+                pending::<()>().await;
+            }
+            Ok(())
+        }
     }
 }
 
@@ -268,17 +282,26 @@ const QUEUE_FULL: Notice = Notice {
     failure_log: "send_command_queue_full_failed",
 };
 
-fn windows(reserves: impl IntoIterator<Item = Result<bool, &'static str>>) -> FakeWindows {
-    FakeWindows {
+fn windows(reserves: impl IntoIterator<Item = Result<bool, &'static str>>) -> Arc<FakeWindows> {
+    Arc::new(FakeWindows {
         reserves: Mutex::new(reserves.into_iter().collect()),
         released: Mutex::default(),
-    }
+        stalled_releases: AtomicUsize::new(0),
+    })
+}
+
+fn released(windows: &FakeWindows) -> Vec<Released> {
+    windows
+        .released
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 #[tokio::test]
 async fn queue_full_notice_is_suppressed_inside_the_window() {
     let windows = windows([Ok(true), Ok(false)]);
-    let notices = QueueFullNotices::new(&windows);
+    let notices = QueueFullNotices::new(Arc::clone(&windows));
     let replies = replies(Transport::default());
     notices.notify(&replies, &meta(), QUEUE_FULL).await;
     notices.notify(&replies, &meta(), QUEUE_FULL).await;
@@ -292,14 +315,10 @@ async fn queue_full_notice_is_suppressed_inside_the_window() {
 async fn failed_queue_full_notice_reopens_the_window_and_gate_errors_fail_open() {
     let (logs, _guard) = Logs::capture();
     let windows = windows([Ok(true), Err("valkey down")]);
-    let notices = QueueFullNotices::new(&windows);
+    let notices = QueueFullNotices::new(Arc::clone(&windows));
     let replies = replies(Transport::failing([true]));
     notices.notify(&replies, &meta(), QUEUE_FULL).await;
-    let released = windows
-        .released
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
+    let released = released(&windows);
     assert_eq!(released.len(), 1);
     assert_eq!(
         released[0].key,
@@ -309,6 +328,66 @@ async fn failed_queue_full_notice_reopens_the_window_and_gate_errors_fail_open()
     notices.notify(&replies, &meta(), QUEUE_FULL).await;
     assert_eq!(bodies(&replies).len(), 2);
     assert_eq!(logs.count("queue_full_notice_gate_failed"), 1);
+}
+
+#[tokio::test]
+async fn aborted_queue_full_notice_releases_its_window() {
+    let windows = windows([Ok(true)]);
+    let notices = QueueFullNotices::new(Arc::clone(&windows));
+    let replies = replies(Transport::hanging());
+    let context = meta();
+    let mut notify = Box::pin(notices.notify(&replies, &context, QUEUE_FULL));
+    let stalled = tokio::time::timeout(Duration::from_millis(50), &mut notify).await;
+    assert!(stalled.is_err(), "the send must still be pending");
+    drop(notify);
+    let waited = tokio::time::timeout(Duration::from_secs(5), async {
+        while released(&windows).is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(
+        waited.is_ok(),
+        "the window must be released after the abort"
+    );
+    assert_eq!(
+        released(&windows)[0].key,
+        queue_full_notice_key("505", QUEUE_FULL.message_key)
+    );
+}
+
+#[tokio::test]
+async fn release_cut_short_by_an_abort_is_sent_again() {
+    let windows = windows([Ok(true)]);
+    windows.stalled_releases.store(1, Ordering::SeqCst);
+    let notices = QueueFullNotices::new(Arc::clone(&windows));
+    let replies = replies(Transport::failing([true]));
+    let context = meta();
+    let mut notify = Box::pin(notices.notify(&replies, &context, QUEUE_FULL));
+    let stalled = tokio::time::timeout(Duration::from_millis(50), &mut notify).await;
+    assert!(stalled.is_err(), "the first release must still be pending");
+    assert_eq!(released(&windows).len(), 1);
+    drop(notify);
+    let waited = tokio::time::timeout(Duration::from_secs(5), async {
+        while released(&windows).len() < 2 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "the abort must send the release again");
+    let released = released(&windows);
+    assert_eq!(released[0], released[1]);
+}
+
+#[tokio::test]
+async fn queue_full_notice_leaves_the_reply_request_id_to_the_command() {
+    let notices = QueueFullNotices::new(windows([Ok(true)]));
+    let replies = replies(Transport::default());
+    let context = meta();
+    notices.notify(&replies, &context, QUEUE_FULL).await;
+    let sent = super::sent(&replies);
+    assert_eq!(sent.len(), 1);
+    assert_ne!(sent[0].request_id, client_request_id(&context, "reply", 0));
 }
 
 struct FakeTracker {

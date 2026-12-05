@@ -258,6 +258,7 @@ impl RoomDirectory for FakeIris {
     }
 }
 
+#[derive(Clone)]
 pub struct Unused;
 
 impl HangangReport for Unused {

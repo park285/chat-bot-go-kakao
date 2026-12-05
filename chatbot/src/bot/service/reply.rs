@@ -195,11 +195,20 @@ impl<T: ReplyTransport> Replies<T> {
         key: &str,
         failure_log: &'static str,
     ) -> bool {
-        let message = self.message(key, &[]);
         let policy = ReplyPolicy {
             failure_log,
             ..ReplyPolicy::default()
         };
+        self.send_message_with_policy(meta, key, policy).await
+    }
+
+    pub async fn send_message_with_policy(
+        &self,
+        meta: &MessageContext,
+        key: &str,
+        policy: ReplyPolicy,
+    ) -> bool {
+        let message = self.message(key, &[]);
         let result = self.send_reply(meta, &message, policy.request_phase).await;
         self.settle(result, meta, policy)
     }

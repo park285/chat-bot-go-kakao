@@ -5,7 +5,7 @@ use std::time::Duration;
 use ring::rand::{SecureRandom, SystemRandom};
 
 use crate::bot::irisreply::ReplyTransport;
-use crate::bot::types::MessageContext;
+use crate::bot::types::{MessageContext, ReplyPolicy};
 use crate::platform::digest::hex;
 use crate::platform::ttlwindow::{self, ValkeyStore};
 
@@ -13,6 +13,7 @@ use super::reply::Replies;
 
 pub const SUPPRESS_WINDOW: Duration = Duration::from_mins(1);
 pub const RELEASE_TIMEOUT: Duration = Duration::from_secs(1);
+const NOTICE_PHASE: &str = "queue-full";
 
 pub trait Windows: Sync {
     type Error: fmt::Display + Send;
@@ -62,7 +63,7 @@ pub struct QueueFullNotices<W> {
     windows: W,
 }
 
-impl<W: Windows> QueueFullNotices<W> {
+impl<W: Windows + Clone + Send + 'static> QueueFullNotices<W> {
     pub const fn new(windows: W) -> Self {
         Self { windows }
     }
@@ -82,26 +83,91 @@ impl<W: Windows> QueueFullNotices<W> {
         match self.windows.reserve(&key, &token, SUPPRESS_WINDOW).await {
             Ok(false) => return,
             Ok(true) => {}
-            Err(error) => warn("queue_full_notice_gate_failed", meta, message_key, &error),
-        }
-        if replies.send_message(meta, message_key, failure_log).await {
-            return;
-        }
-        match tokio::time::timeout(RELEASE_TIMEOUT, self.windows.release(&key, &token)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => warn(
-                "queue_full_notice_release_failed",
-                meta,
+            Err(error) => warn(
+                "queue_full_notice_gate_failed",
+                &meta.room_id,
                 message_key,
                 &error,
             ),
-            Err(_) => warn(
-                "queue_full_notice_release_failed",
-                meta,
-                message_key,
-                &"release deadline exceeded",
-            ),
         }
+        let held = Held(Some(Reservation {
+            windows: self.windows.clone(),
+            key,
+            token,
+            room: meta.room_id.clone(),
+            message_key,
+        }));
+        let policy = ReplyPolicy {
+            request_phase: NOTICE_PHASE,
+            failure_log,
+            ..ReplyPolicy::default()
+        };
+        if replies
+            .send_message_with_policy(meta, message_key, policy)
+            .await
+        {
+            held.keep();
+            return;
+        }
+        held.release().await;
+    }
+}
+
+struct Reservation<W> {
+    windows: W,
+    key: String,
+    token: String,
+    room: String,
+    message_key: &'static str,
+}
+
+impl<W: Windows> Reservation<W> {
+    async fn release(&self) {
+        let released = self.windows.release(&self.key, &self.token);
+        match tokio::time::timeout(RELEASE_TIMEOUT, released).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => self.failed(&error),
+            Err(_) => self.failed(&"release deadline exceeded"),
+        }
+    }
+
+    fn failed(&self, error: &dyn fmt::Display) {
+        warn(
+            "queue_full_notice_release_failed",
+            &self.room,
+            self.message_key,
+            error,
+        );
+    }
+}
+
+struct Held<W: Windows + Clone + Send + 'static>(Option<Reservation<W>>);
+
+impl<W: Windows + Clone + Send + 'static> Held<W> {
+    fn keep(mut self) {
+        self.0 = None;
+    }
+
+    async fn release(mut self) {
+        if let Some(reservation) = &self.0 {
+            reservation.release().await;
+        }
+        self.0 = None;
+    }
+}
+
+impl<W: Windows + Clone + Send + 'static> Drop for Held<W> {
+    fn drop(&mut self) {
+        let Some(reservation) = self.0.take() else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            reservation.failed(&"no runtime to release the window");
+            return;
+        };
+        runtime.spawn(async move {
+            reservation.release().await;
+        });
     }
 }
 
@@ -113,6 +179,6 @@ fn notice_token() -> String {
     hex(&bytes)
 }
 
-fn warn(event: &str, meta: &MessageContext, message_key: &str, error: &dyn fmt::Display) {
-    tracing::warn!(room = %meta.room_id, message_key, error = %error, "{event}");
+fn warn(event: &str, room: &str, message_key: &str, error: &dyn fmt::Display) {
+    tracing::warn!(room, message_key, error = %error, "{event}");
 }

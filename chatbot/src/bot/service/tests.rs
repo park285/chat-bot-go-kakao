@@ -13,7 +13,7 @@ mod split;
 mod wiring;
 
 use std::collections::VecDeque;
-use std::future::{Future, ready};
+use std::future::{Future, pending};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use iris_client::webhook::SignatureVersionDiagnostics;
@@ -41,6 +41,7 @@ struct Sent {
 struct Script {
     failures: VecDeque<bool>,
     sent: Vec<Sent>,
+    hang: bool,
 }
 
 #[derive(Default)]
@@ -50,7 +51,14 @@ impl Transport {
     fn failing(pattern: impl IntoIterator<Item = bool>) -> Self {
         Self(Mutex::new(Script {
             failures: pattern.into_iter().collect(),
-            sent: Vec::new(),
+            ..Script::default()
+        }))
+    }
+
+    fn hanging() -> Self {
+        Self(Mutex::new(Script {
+            hang: true,
+            ..Script::default()
         }))
     }
 
@@ -94,7 +102,8 @@ impl ReplyTransport for Transport {
             mentions: options.mentions.len(),
         });
         let failed = script.failures.pop_front().unwrap_or(false);
-        ready(if failed {
+        let hang = script.hang;
+        let result = if failed {
             Err(rejection())
         } else {
             Ok(ReplyAcceptedResponse {
@@ -105,14 +114,20 @@ impl ReplyTransport for Transport {
                 kind: payload.kind().to_owned(),
                 duplicate: None,
             })
-        })
+        };
+        async move {
+            if hang {
+                pending::<()>().await;
+            }
+            result
+        }
     }
 
     fn reply_status(
         &self,
         _request_id: &str,
     ) -> impl Future<Output = Result<ReplyStatusSnapshot, TransportError>> + Send {
-        ready(Err(rejection()))
+        std::future::ready(Err(rejection()))
     }
 }
 
