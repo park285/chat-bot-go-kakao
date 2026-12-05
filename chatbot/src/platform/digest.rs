@@ -1,4 +1,4 @@
-use ring::digest::{SHA256, digest};
+use aws_lc_rs::digest::{SHA256, digest};
 
 const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 const LOG_REF_BYTES: usize = 8;

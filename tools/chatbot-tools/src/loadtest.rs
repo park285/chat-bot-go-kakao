@@ -183,7 +183,7 @@ fn transport(options: &LoadOptions, plan: &Plan) -> Result<Transport, String> {
 }
 
 fn http1(options: &LoadOptions, url: &str) -> Result<Transport, String> {
-    chatbot::platform::tls::install_ring_provider()
+    chatbot::platform::tls::install_aws_lc_provider()
         .map_err(|error| format!("install TLS provider: {error}"))?;
     let mut builder = reqwest::Client::builder().http1_only();
     if !options.ca.is_empty() {

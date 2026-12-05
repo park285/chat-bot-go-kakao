@@ -1,5 +1,5 @@
+use aws_lc_rs::digest::{Context, Digest, SHA256};
 use iris_client::validate_client_request_id;
-use ring::digest::{Context, Digest, SHA256};
 
 use crate::bot::artifact::Prepared;
 use crate::bot::types::{ImageReplyCommand, MessageContext};

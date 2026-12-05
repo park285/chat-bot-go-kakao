@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
+use aws_lc_rs::digest::{SHA256, digest};
 use http::header::{HeaderMap, HeaderValue, RETRY_AFTER};
 use http::{Response, StatusCode};
-use ring::digest::{SHA256, digest};
 use tokio_util::bytes::Bytes;
 
 use super::ratelimit::RateLimiter;

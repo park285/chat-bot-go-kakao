@@ -13,7 +13,7 @@ use url::{Host, ParseError, Url};
 
 use super::address::join_host_port;
 use crate::config;
-use crate::platform::tls::{ProviderError, install_ring_provider};
+use crate::platform::tls::{ProviderError, install_aws_lc_provider};
 use crate::platform::weburl::{self, Authority, Rejection};
 
 pub const DEFAULT_PORT: u16 = 6379;
@@ -199,7 +199,7 @@ impl Target {
 
     pub fn client(&self) -> Result<Client, ConfigError> {
         let addr = if self.uses_tls() {
-            install_ring_provider().map_err(ConfigError::TlsProvider)?;
+            install_aws_lc_provider().map_err(ConfigError::TlsProvider)?;
             ConnectionAddr::TcpTls {
                 host: self.host.clone(),
                 port: self.port,

@@ -13,9 +13,9 @@ use std::mem;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
 use iris_client::REPLY_ADMISSION_RETENTION;
 use iris_client::webhook::Message;
-use ring::rand::{SecureRandom, SystemRandom};
 use sqlitedb::{Priority, WriteError, WriteOptions};
 use tokio::time::Instant;
 use workercontract::AdmissionResult;

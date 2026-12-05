@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use ring::rand::{SecureRandom, SystemRandom};
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
 use sqlitedb::rusqlite::{OptionalExtension, Row, params};
 use sqlitedb::{Priority, WriteOptions};
 use tokio::time::Instant;

@@ -203,7 +203,7 @@ async fn capability_sources_round_trip_through_stored_rows() {
     );
     assert_eq!(
         scope_id,
-        ring::digest::digest(&ring::digest::SHA256, key.as_bytes()).as_ref()
+        aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, key.as_bytes()).as_ref()
     );
     assert_eq!(scope_len, 32);
     assert!(

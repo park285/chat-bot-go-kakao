@@ -8,7 +8,7 @@ mod tests;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ring::digest::{SHA256, digest};
+use aws_lc_rs::digest::{SHA256, digest};
 use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::{OptionalExtension, params};
 use time::OffsetDateTime;

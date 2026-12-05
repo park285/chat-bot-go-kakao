@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use ring::digest::{SHA256, digest};
+use aws_lc_rs::digest::{SHA256, digest};
 
 use super::policy::CompiledPolicy;
 use super::rulepack::{CompiledRule, RULEPACK_VERSION};

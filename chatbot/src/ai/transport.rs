@@ -1,7 +1,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use crate::platform::tls::{ProviderError, install_ring_provider};
+use crate::platform::tls::{ProviderError, install_aws_lc_provider};
 
 #[derive(Debug)]
 pub enum ClientError {
@@ -32,7 +32,7 @@ pub fn client(
     pool_idle_timeout: Duration,
     max_idle_per_host: usize,
 ) -> Result<reqwest::Client, ClientError> {
-    install_ring_provider().map_err(ClientError::Tls)?;
+    install_aws_lc_provider().map_err(ClientError::Tls)?;
     reqwest::Client::builder()
         .connect_timeout(connect_timeout)
         .pool_idle_timeout(pool_idle_timeout)

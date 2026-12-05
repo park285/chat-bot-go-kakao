@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
 use base64ct::{Base64, Encoding};
-use ring::rand::SystemRandom;
-use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+use rustls::crypto::SupportedKxGroup;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-use rustls::{ServerConfig, ServerConnection, StreamOwned};
+use rustls::{NamedGroup, ServerConfig, ServerConnection, StreamOwned};
 use tokio_util::sync::CancellationToken;
 
 use crate::platform::valkey::{BootstrapError, Retry, Settings, Target, connect};
@@ -63,9 +64,8 @@ impl Key {
         let random = SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &random)
             .expect("generate P-256 key");
-        let pair =
-            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &random)
-                .expect("load P-256 key");
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref())
+            .expect("load P-256 key");
         Self {
             pair,
             pkcs8: pkcs8.as_ref().to_vec(),
@@ -157,6 +157,7 @@ type Commands = Arc<Mutex<Vec<String>>>;
 struct Server {
     port: u16,
     commands: Commands,
+    key_exchange: Arc<Mutex<Option<NamedGroup>>>,
 }
 
 impl Server {
@@ -169,30 +170,36 @@ impl Server {
             key: &key,
             extension: extension(SUBJECT_ALT_NAME, false, &addresses),
         });
-        let config =
-            ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_protocol_versions(&[&rustls::version::TLS13])
-                .expect("TLS 1.3 server")
-                .with_no_client_auth()
-                .with_single_cert(
-                    vec![CertificateDer::from(leaf)],
-                    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.pkcs8)),
-                )
-                .expect("server certificate");
+        let config = ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .expect("TLS 1.3 server")
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(leaf)],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.pkcs8)),
+        )
+        .expect("server certificate");
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind TLS fixture");
         let port = listener.local_addr().expect("fixture address").port();
         let commands = Commands::default();
         let log = Arc::clone(&commands);
-        thread::spawn(move || {
-            if let Ok((stream, _)) = listener.accept() {
-                let connection = ServerConnection::new(Arc::new(config)).expect("TLS session");
-                respond(
-                    &mut BufReader::new(StreamOwned::new(connection, stream)),
-                    &log,
-                );
-            }
-        });
-        Self { port, commands }
+        let key_exchange: Arc<Mutex<Option<NamedGroup>>> = Arc::default();
+        let negotiated = Arc::clone(&key_exchange);
+        thread::spawn(move || serve(&listener, config, &log, &negotiated));
+        Self {
+            port,
+            commands,
+            key_exchange,
+        }
+    }
+
+    fn key_exchange(&self) -> Option<NamedGroup> {
+        *self
+            .key_exchange
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn commands(&self) -> Vec<String> {
@@ -201,6 +208,28 @@ impl Server {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+}
+
+fn serve(
+    listener: &TcpListener,
+    config: ServerConfig,
+    commands: &Mutex<Vec<String>>,
+    negotiated: &Mutex<Option<NamedGroup>>,
+) {
+    let Ok((mut stream, _)) = listener.accept() else {
+        return;
+    };
+    let mut connection = ServerConnection::new(Arc::new(config)).expect("TLS session");
+    if connection.complete_io(&mut stream).is_err() {
+        return;
+    }
+    *negotiated.lock().unwrap_or_else(PoisonError::into_inner) = connection
+        .negotiated_key_exchange_group()
+        .map(SupportedKxGroup::name);
+    respond(
+        &mut BufReader::new(StreamOwned::new(connection, stream)),
+        commands,
+    );
 }
 
 fn respond<S: Read + Write>(stream: &mut BufReader<S>, commands: &Mutex<Vec<String>>) {
@@ -278,6 +307,7 @@ async fn authenticates_over_tls_trusted_through_the_ca_bundle() {
         2,
         "{commands:?}"
     );
+    assert_eq!(server.key_exchange(), Some(NamedGroup::X25519MLKEM768));
 }
 
 #[tokio::test]

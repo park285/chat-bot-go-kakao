@@ -42,6 +42,8 @@ enable-builtin-globs = true
 include-dependencies = true
 include-archives = true
 allow-build-scripts = [
+    { crate = "aws-lc-rs" },
+    { crate = "aws-lc-sys" },
     { crate = "crc32fast" },
     { crate = "getrandom@0.4.3" },
     { crate = "httparse" },
@@ -69,6 +71,8 @@ allow-build-scripts = [
     { crate = "zmij" },
 ]
 bypass = [
+    { crate = "aws-lc-rs", allow-globs = ["scripts/*.sh", "util/process-criterion-csv.rs"] },
+    { crate = "aws-lc-sys", allow-globs = ["aws-lc/crypto/**/*.pl", "aws-lc/crypto/err/err_data_generate.go", "builder/*.bat", "builder/*.sh"] },
     { crate = "ring", allow-globs = ["crypto/**/*.pl"] },
     { crate = "tracing", allow-globs = ["test-macros/bin/*.sh"] },
     { crate = "untrusted", allow-globs = ["mk/*"] },

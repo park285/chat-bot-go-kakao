@@ -4,8 +4,8 @@ mod tests;
 use std::env;
 use std::fmt::Write as _;
 
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
 use redis::aio::ConnectionManager;
-use ring::rand::{SecureRandom, SystemRandom};
 
 const ADDR_ENV: &str = "TEST_VALKEY_ADDR";
 const OWNER_TOKEN_ENV: &str = "TEST_VALKEY_OWNER_TOKEN";

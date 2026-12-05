@@ -11,7 +11,7 @@ use url::{Host, ParseError};
 
 use super::MAX_IMAGE_BYTES;
 use crate::bot::types::ImageDownloadResult;
-use crate::platform::tls::{ProviderError, install_ring_provider};
+use crate::platform::tls::{ProviderError, install_aws_lc_provider};
 use crate::platform::weburl::{self, Authority};
 use crate::platform::workerbudget::REFERENCED_IMAGE_DOWNLOAD_TIMEOUT;
 
@@ -214,7 +214,7 @@ pub fn image_content_type(raw: &str, _data: &[u8]) -> Result<String, ContentType
 }
 
 pub fn media_http_client(redirect: Policy) -> Result<Client, ClientError> {
-    install_ring_provider().map_err(ClientError::Provider)?;
+    install_aws_lc_provider().map_err(ClientError::Provider)?;
     Client::builder()
         .timeout(IMAGE_DOWNLOAD_TIMEOUT)
         .redirect(redirect)

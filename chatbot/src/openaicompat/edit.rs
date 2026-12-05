@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use ring::rand::{SecureRandom, SystemRandom};
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
 use serde::Deserialize;
 use serde_json::Value;
 

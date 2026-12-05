@@ -1,6 +1,6 @@
+use aws_lc_rs::digest::{SHA256, digest};
 use http::HeaderMap;
 use http::header::AUTHORIZATION;
-use ring::digest::{SHA256, digest};
 
 pub(super) struct BearerToken {
     token: Option<Vec<u8>>,
