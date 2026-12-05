@@ -2,7 +2,12 @@ use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
-use base64ct::{Base64UrlUnpadded, Encoding};
+use aws_lc_rs::encoding::{AsDer, Pkcs8V1Der};
+use aws_lc_rs::rsa::KeySize;
+use aws_lc_rs::signature::{
+    KeyPair as _, RSA_PKCS1_2048_8192_SHA256, RsaKeyPair, UnparsedPublicKey,
+};
+use base64ct::{Base64, Base64UrlUnpadded, Encoding};
 use serde_json::Value;
 use tokio::time::Instant;
 
@@ -15,7 +20,7 @@ use crate::ai::{provider_status, provider_transport};
 use crate::platform::analytics::Outcome;
 use crate::vertexai::{
     CompleteFailure, Credentials, CredentialsError, ProviderError, RsaSigner, ServiceAccount,
-    Tokens,
+    Signer, Tokens,
 };
 
 async fn complete_twice(expires_in: u64) -> (Stub, Stub) {
@@ -182,6 +187,25 @@ fn credentials_must_name_a_service_account_with_a_usable_key() {
         Some(CredentialsError::PrivateKey)
     );
     assert!(RsaSigner::from_pem("not pem").is_err());
+}
+
+#[test]
+fn rsa_signer_makes_rs256_signatures_the_public_key_verifies() {
+    let key = RsaKeyPair::generate(KeySize::Rsa2048).expect("rsa key");
+    let pkcs8: Pkcs8V1Der<'_> = key.as_der().expect("pkcs8");
+    let label = "PRIVATE KEY";
+    let pem = format!(
+        "-----BEGIN {label}-----\n{}\n-----END {label}-----\n",
+        Base64::encode_string(pkcs8.as_ref())
+    );
+    let signature = RsaSigner::from_pem(&pem)
+        .expect("signer")
+        .sign(b"header.claims")
+        .expect("signature");
+    assert_eq!(signature.len(), 256);
+    UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, key.public_key().as_ref())
+        .verify(b"header.claims", &signature)
+        .expect("RS256 signature");
 }
 
 #[tokio::test]

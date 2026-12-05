@@ -1,5 +1,5 @@
 use rustls::NamedGroup;
-use rustls::crypto::CryptoProvider;
+use rustls::crypto::{CryptoProvider, aws_lc_rs};
 
 use super::{install_aws_lc_provider, is_aws_lc};
 
@@ -9,6 +9,19 @@ fn aws_lc_rs_becomes_the_process_provider_and_reinstalling_is_idempotent() {
     assert_eq!(install_aws_lc_provider(), Ok(()));
     let installed = CryptoProvider::get_default().expect("installed provider");
     assert!(is_aws_lc(installed));
+}
+
+#[test]
+fn a_provider_without_hybrid_key_exchange_is_not_taken_for_aws_lc_rs() {
+    let classical = CryptoProvider {
+        kx_groups: vec![
+            aws_lc_rs::kx_group::X25519,
+            aws_lc_rs::kx_group::SECP256R1,
+            aws_lc_rs::kx_group::SECP384R1,
+        ],
+        ..aws_lc_rs::default_provider()
+    };
+    assert!(!is_aws_lc(&classical));
 }
 
 #[test]
