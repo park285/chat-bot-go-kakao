@@ -1,7 +1,6 @@
 mod contract;
 mod csv;
 mod html;
-mod text;
 
 #[cfg(test)]
 mod tests;
