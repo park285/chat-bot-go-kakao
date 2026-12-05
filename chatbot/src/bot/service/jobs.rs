@@ -2,7 +2,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use crate::bot::parse::CommandKind;
-use crate::bot::service::command::{Settlement, TimeoutNotice};
+use crate::bot::service::command::{FailureNotice, Settlement};
 use crate::bot::service::scope::Attribution;
 use crate::bot::types::{ChildJob, ExecutionLane, JobOutcome, JobRuntime, MessageContext};
 use crate::inbox::{Outcome, Processing};
@@ -92,13 +92,13 @@ impl<P: Ports> Handle<P> {
         let stage = Attribution::stage().unwrap_or_default();
         match stage.settle(outcome) {
             Settlement::Settled(settled) => settled,
-            Settlement::TimedOutBeforeWork => {
-                let notice = TimeoutNotice {
+            Settlement::FailedBeforeWork => {
+                let notice = FailureNotice {
                     replies: self.replies.as_ref(),
                     ledger: &self.usage,
                     cleanup: notice_budget(self.options.command.cleanup_timeout),
                 };
-                notice.finalize(kind, meta).await
+                notice.finalize(kind, meta, outcome).await
             }
         }
     }

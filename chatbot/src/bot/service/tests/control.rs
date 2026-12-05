@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::bot::abuse;
 use crate::bot::irisreply::client_request_id;
 use crate::bot::service::access::{AccessLists, Banned};
-use crate::bot::service::command::{CommandStage, ReplyLedger, Settlement, TimeoutNotice};
+use crate::bot::service::command::{CommandStage, FailureNotice, ReplyLedger, Settlement};
 use crate::bot::service::escalation::{Escalation, Tracker, escalation_key};
 use crate::bot::service::paidwork::{Limiter, Limits, Refusal};
 use crate::bot::service::queuefull::{Notice, QueueFullNotices, Windows, queue_full_notice_key};
@@ -148,7 +148,11 @@ fn command_stage_settles_from_recorded_progress() {
     let stage = CommandStage::default();
     assert_eq!(
         stage.settle(JobOutcome::Timeout),
-        Settlement::TimedOutBeforeWork
+        Settlement::FailedBeforeWork
+    );
+    assert_eq!(
+        stage.settle(JobOutcome::Panic),
+        Settlement::FailedBeforeWork
     );
     assert_eq!(
         stage.settle(JobOutcome::Success),
@@ -158,6 +162,10 @@ fn command_stage_settles_from_recorded_progress() {
     assert_eq!(
         stage.settle(JobOutcome::Timeout),
         Settlement::Settled(Outcome::Unknown)
+    );
+    assert_eq!(
+        stage.settle(JobOutcome::Panic),
+        Settlement::Settled(Outcome::Panic)
     );
     stage.mark_reply_stage();
     stage.mark_side_effect();
@@ -186,14 +194,38 @@ impl ReplyLedger for Ledger {
 }
 
 async fn finalize(ledger: Result<bool, &'static str>, transport: Transport) -> (Outcome, usize) {
+    finalize_after(JobOutcome::Timeout, ledger, transport).await
+}
+
+async fn finalize_after(
+    outcome: JobOutcome,
+    ledger: Result<bool, &'static str>,
+    transport: Transport,
+) -> (Outcome, usize) {
     let replies = replies(transport);
-    let notice = TimeoutNotice {
+    let notice = FailureNotice {
         replies: &replies,
         ledger: &Ledger(ledger),
         cleanup: Duration::from_secs(5),
     };
-    let outcome = notice.finalize("ask", &meta()).await;
+    let outcome = notice.finalize("ask", &meta(), outcome).await;
     (outcome, bodies(&replies).len())
+}
+
+#[tokio::test]
+async fn panic_before_work_notifies_once_and_otherwise_keeps_retrying() {
+    assert_eq!(
+        finalize_after(JobOutcome::Panic, Ok(false), Transport::default()).await,
+        (Outcome::Permanent, 1)
+    );
+    assert_eq!(
+        finalize_after(JobOutcome::Panic, Ok(false), Transport::failing([true])).await,
+        (Outcome::Panic, 1)
+    );
+    assert_eq!(
+        finalize_after(JobOutcome::Panic, Ok(true), Transport::default()).await,
+        (Outcome::Panic, 0)
+    );
 }
 
 #[tokio::test]

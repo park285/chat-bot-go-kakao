@@ -33,7 +33,7 @@ pub struct CommandStage(Arc<Mutex<Recorded>>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Settlement {
     Settled(Outcome),
-    TimedOutBeforeWork,
+    FailedBeforeWork,
 }
 
 impl CommandStage {
@@ -66,7 +66,9 @@ impl CommandStage {
     pub fn settle(&self, outcome: JobOutcome) -> Settlement {
         let recorded = self.recorded();
         let settled = match (outcome, recorded.progress) {
-            (JobOutcome::Timeout, Progress::Idle) => return Settlement::TimedOutBeforeWork,
+            (JobOutcome::Timeout | JobOutcome::Panic, Progress::Idle) => {
+                return Settlement::FailedBeforeWork;
+            }
             (JobOutcome::Timeout, Progress::SideEffect) => Outcome::Unknown,
             (outcome, _) => outcome.into(),
         };
@@ -93,23 +95,33 @@ impl ReplyLedger for usage::Repository {
     }
 }
 
-pub struct TimeoutNotice<'a, T, L> {
+pub struct FailureNotice<'a, T, L> {
     pub replies: &'a Replies<T>,
     pub ledger: &'a L,
     pub cleanup: Duration,
 }
 
-impl<T: ReplyTransport, L: ReplyLedger> TimeoutNotice<'_, T, L> {
-    pub async fn finalize(&self, command_kind: &str, meta: &MessageContext) -> Outcome {
-        tokio::time::timeout(self.cleanup, self.notify(command_kind, meta))
+impl<T: ReplyTransport, L: ReplyLedger> FailureNotice<'_, T, L> {
+    pub async fn finalize(
+        &self,
+        command_kind: &str,
+        meta: &MessageContext,
+        outcome: JobOutcome,
+    ) -> Outcome {
+        tokio::time::timeout(self.cleanup, self.notify(command_kind, meta, outcome))
             .await
-            .unwrap_or(Outcome::Timeout)
+            .unwrap_or_else(|_| outcome.into())
     }
 
-    async fn notify(&self, command_kind: &str, meta: &MessageContext) -> Outcome {
+    async fn notify(
+        &self,
+        command_kind: &str,
+        meta: &MessageContext,
+        outcome: JobOutcome,
+    ) -> Outcome {
         match self.ledger.has_reply(meta).await {
             Ok(false) => {}
-            Ok(true) => return Outcome::Timeout,
+            Ok(true) => return outcome.into(),
             Err(error) => {
                 tracing::warn!(
                     command_kind,
@@ -117,7 +129,7 @@ impl<T: ReplyTransport, L: ReplyLedger> TimeoutNotice<'_, T, L> {
                     error = %error,
                     "command_timeout_reply_lookup_failed"
                 );
-                return Outcome::Timeout;
+                return outcome.into();
             }
         }
         let sent = self
@@ -129,10 +141,11 @@ impl<T: ReplyTransport, L: ReplyLedger> TimeoutNotice<'_, T, L> {
             )
             .await;
         if !sent {
-            return Outcome::Timeout;
+            return outcome.into();
         }
         tracing::warn!(
             command_kind,
+            outcome = outcome.as_str(),
             room = %meta.room_id,
             user_id = %log_ref(&meta.user_id),
             "command_timeout_finalized"
