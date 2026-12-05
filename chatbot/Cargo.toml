@@ -62,6 +62,7 @@ workercontract = { git = "https://github.com/park285/shared-rs.git", rev = "f183
 yaml_serde = "0.10.7"
 
 [dev-dependencies]
+socket2 = "0.6.5"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "test-util"] }
 
