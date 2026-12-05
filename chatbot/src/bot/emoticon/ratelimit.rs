@@ -8,8 +8,13 @@ use crate::platform::plaintext::fold_eq_ascii;
 pub const DEFAULT_RATE_LIMIT: NonZeroUsize = NonZeroUsize::new(2).expect("two is non-zero");
 pub const DEFAULT_RATE_WINDOW: Duration = Duration::from_secs(60);
 const MAX_TRACKED_SUBJECTS: usize = 4096;
+const FREED_PER_SWEEP: usize = MAX_TRACKED_SUBJECTS / 8;
 
-type History = HashMap<String, VecDeque<Instant>>;
+#[derive(Default)]
+struct History {
+    subjects: HashMap<String, VecDeque<Instant>>,
+    sweep_at: Option<Instant>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admission {
@@ -38,7 +43,7 @@ impl RateLimiter {
             } else {
                 window
             },
-            history: Mutex::new(HashMap::new()),
+            history: Mutex::new(History::default()),
         }
     }
 
@@ -49,11 +54,14 @@ impl RateLimiter {
     pub fn admit(&self, room: &str, user: &str, now: Instant) -> Admission {
         let subject = subject(room, user);
         let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
-        if !history.contains_key(&subject) && history.len() >= MAX_TRACKED_SUBJECTS {
-            self.sweep(&mut history, now);
+        if !history.subjects.contains_key(&subject)
+            && history.subjects.len() >= MAX_TRACKED_SUBJECTS
+            && let Some(retry_after) = self.make_room(&mut history, now)
+        {
+            return Admission::Limited { retry_after };
         }
         let window = self.window;
-        let entries = history.entry(subject).or_default();
+        let entries = history.subjects.entry(subject).or_default();
         while entries
             .front()
             .is_some_and(|sent| now.saturating_duration_since(*sent) >= window)
@@ -71,15 +79,32 @@ impl RateLimiter {
         }
     }
 
-    fn sweep(&self, history: &mut History, now: Instant) {
-        history.retain(|_, entries| {
+    fn make_room(&self, history: &mut History, now: Instant) -> Option<Duration> {
+        if let Some(sweep_at) = history.sweep_at
+            && now < sweep_at
+        {
+            return Some(sweep_at - now);
+        }
+        let window = self.window;
+        history.subjects.retain(|_, entries| {
             entries
                 .back()
-                .is_some_and(|latest| now.saturating_duration_since(*latest) < self.window)
+                .is_some_and(|latest| now.saturating_duration_since(*latest) < window)
         });
-        if history.len() >= MAX_TRACKED_SUBJECTS {
-            history.clear();
+        if history.subjects.len() < MAX_TRACKED_SUBJECTS {
+            history.sweep_at = None;
+            return None;
         }
+        let mut expiries: Vec<Instant> = history
+            .subjects
+            .values()
+            .filter_map(VecDeque::back)
+            .map(|latest| *latest + window)
+            .collect();
+        let (_, sweep_at, _) = expiries.select_nth_unstable(FREED_PER_SWEEP - 1);
+        let sweep_at = *sweep_at;
+        history.sweep_at = Some(sweep_at);
+        Some(sweep_at.saturating_duration_since(now))
     }
 
     #[cfg(test)]
@@ -87,6 +112,7 @@ impl RateLimiter {
         self.history
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+            .subjects
             .len()
     }
 }
