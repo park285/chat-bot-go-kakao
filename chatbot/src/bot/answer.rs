@@ -21,6 +21,7 @@ mod delivery;
 mod engine;
 pub mod failure;
 mod finalize;
+mod guarded;
 mod memory;
 pub mod output;
 mod pipeline;

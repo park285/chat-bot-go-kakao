@@ -4,11 +4,13 @@ pub mod grounding;
 mod media;
 
 use std::fmt;
+use std::sync::Arc;
 
 use tokio::time::{Instant, timeout_at};
 
 use super::context::insert_context;
 use super::failure::GenerationFailure;
+use super::guarded;
 use super::memory::Memory;
 use super::{Controller, DEPENDENCY_TIMEOUT, Question, Runtime};
 use crate::ai::{
@@ -16,6 +18,7 @@ use crate::ai::{
 };
 use crate::bot::persona::PersonaId;
 use crate::bot::promptcomposer::ComposeError;
+use crate::prompt::GenerationProtection;
 use crate::session::{Session, StoreError};
 
 #[derive(Debug)]
@@ -61,6 +64,11 @@ impl From<ComposeFailure> for GenerationFailure {
 pub struct Steps {
     pub correct_promise: bool,
     pub fill_input_tokens: bool,
+}
+
+pub struct Generated {
+    pub answer: CompletionResult,
+    pub protection: Arc<GenerationProtection>,
 }
 
 pub struct Engine<'a, R, M> {
@@ -151,7 +159,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         request: &mut CompletionRequest,
         pinned: Vec<Message>,
         steps: Steps,
-    ) -> Result<CompletionResult, GenerationFailure> {
+    ) -> Result<Generated, GenerationFailure> {
         let pinned = self.prepare_request(request, pinned).await?;
         match self.complete(request, steps).await {
             Err(GenerationFailure::Provider(error)) if agentic_rejected(request, &error) => {
@@ -196,11 +204,22 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         Ok(pinned)
     }
 
+    pub async fn protect(
+        &self,
+        messages: &[Message],
+    ) -> Result<Arc<GenerationProtection>, GenerationFailure> {
+        timeout_at(self.deadline, guarded::protect(messages))
+            .await
+            .map_err(|_| GenerationFailure::Deadline)?
+            .map_err(GenerationFailure::Unprotected)
+    }
+
     async fn complete(
         &self,
         request: &CompletionRequest,
         steps: Steps,
-    ) -> Result<CompletionResult, GenerationFailure> {
+    ) -> Result<Generated, GenerationFailure> {
+        let protection = self.protect(&request.messages).await?;
         let answer = self.generate(request).await?;
         let (mut answer, corrected) = if steps.correct_promise {
             self.correct_promise_only(request, answer).await?
@@ -208,10 +227,11 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
             (answer, None)
         };
         if steps.fill_input_tokens {
-            self.fill_missing_input_tokens(corrected.as_ref().unwrap_or(request), &mut answer)
-                .await;
+            let sent = corrected.as_ref().map_or(request, |(sent, _)| sent);
+            self.fill_missing_input_tokens(sent, &mut answer).await;
         }
-        Ok(answer)
+        let protection = corrected.map_or(protection, |(_, corrected)| corrected);
+        Ok(Generated { answer, protection })
     }
 }
 

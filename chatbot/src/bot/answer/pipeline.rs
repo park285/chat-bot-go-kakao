@@ -8,7 +8,8 @@ use tokio::time::{Instant, timeout_at};
 
 use super::delivery::should_mention;
 use super::deliverylatency::{Observer, Tracker};
-use super::engine::Engine;
+use super::engine::{Engine, Generated};
+use super::guarded;
 use super::memory::Memory;
 use super::output::{Output, OutputError, Presenter, validate};
 use super::{Controller, MAX_VISION_IMAGE_BYTES, MAX_VISION_IMAGES, Question, Runtime, Staging};
@@ -184,28 +185,19 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
             Ok(messages) => messages,
             Err(failure) => return self.compose_failed(inquiry, failure).await,
         };
-        let protection = match GenerationProtection::from_messages(&messages) {
-            Ok(protection) => protection,
-            Err(error) => {
-                let error = format!("create answer generation protection: {error}");
-                return self.answer_blocked(inquiry, &error).await;
-            }
-        };
-        if let Some(completion) = self.generate(inquiry, plan, messages).await {
-            self.publish(inquiry, &completion, &protection).await;
+        if let Some(generated) = self.generate(inquiry, plan, messages).await {
+            self.publish(inquiry, &generated).await;
         }
     }
 
-    async fn publish(
-        &self,
-        inquiry: &Inquiry<'_>,
-        completion: &CompletionResult,
-        protection: &GenerationProtection,
-    ) {
+    async fn publish(&self, inquiry: &Inquiry<'_>, generated: &Generated) {
+        let completion = &generated.answer;
         let observer: Arc<dyn Observer> = Arc::clone(&self.parts.metrics) as Arc<dyn Observer>;
         let latency = Tracker::start(observer);
         let started = Instant::now();
-        let output = self.output(inquiry.question, completion, protection).await;
+        let output = self
+            .output(inquiry.question, completion, &generated.protection)
+            .await;
         latency.since(DeliveryPhase::OutputPrepare, started);
         let output = match output {
             Ok(output) => output,
@@ -229,7 +221,7 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
         &self,
         question: Question<'_>,
         completion: &CompletionResult,
-        protection: &GenerationProtection,
+        protection: &Arc<GenerationProtection>,
     ) -> Result<Output, OutputError> {
         let presenter = Presenter {
             renderer: &self.parts.renderer,
@@ -238,8 +230,13 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
             prompt: question.prompt,
             kind: question.kind,
         };
-        let mut output = presenter.prepare(completion)?;
-        validate(protection, &output)?;
+        let output = presenter.prepare(completion)?;
+        let (mut output, checked) = guarded::check(protection, move |protection| {
+            let checked = validate(protection, &output);
+            (output, checked)
+        })
+        .await;
+        checked?;
         if should_mention(question.kind, true) && output.artifact.is_none() {
             output.reply_text = self
                 .runtime

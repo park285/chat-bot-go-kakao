@@ -370,7 +370,7 @@ async fn generation_error_replies_once_and_stages_nothing() {
 
 #[tokio::test]
 async fn output_repeating_protected_instructions_is_blocked() {
-    let system = super::support::composer(super::support::fixed_clock);
+    let system = super::support::composer(super::support::fixed_clock, "");
     drop(system);
     let leaked = crate::prompt::Store::from_yaml(super::support::PROMPTS)
         .expect("prompts")

@@ -11,7 +11,7 @@ use crate::websearch::{Grounder, Grounding, GroundingError, GroundingFuture};
 
 use super::pipeline::ask;
 use super::support::{
-    Build, FakeGenerator, Harness, QUESTION, answer, context, locked, metric_line,
+    Build, FakeGenerator, Harness, QUESTION, answer, context, locked, message, metric_line,
 };
 
 pub enum Script {
@@ -206,4 +206,55 @@ async fn grounding_context_stays_pinned_through_compaction() {
         );
     }
     assert_eq!(locked(&grounder.queries).len(), 1);
+}
+
+#[tokio::test]
+async fn instructions_that_cannot_be_protected_block_before_grounding() {
+    let grounder = FakeGrounder::new(Script::Found(evidence()));
+    let harness = Build {
+        grounder: Some(Arc::clone(&grounder) as Arc<dyn Grounder>),
+        skill: "short",
+        ..Build::default()
+    }
+    .harness();
+    let context = context();
+    harness.controller.ask(ask(&context, QUESTION)).await;
+    assert_eq!(
+        harness.controller.runtime().replies(),
+        [message("bot.errors.answer_blocked")]
+    );
+    assert_eq!(locked(&grounder.queries).len(), 0);
+    assert_eq!(harness.generator.requests().len(), 0);
+    assert_eq!(harness.controller.runtime().events(), ["load"]);
+}
+
+#[tokio::test]
+async fn answer_quoting_its_grounding_evidence_is_delivered() {
+    let grounder = FakeGrounder::new(Script::Found(evidence()));
+    let quoted = evidence().brief;
+    let generator = FakeGenerator::answering(vec![Ok(answer(&quoted))]);
+    let harness = grounded(generator, &grounder);
+    let context = context();
+    harness.controller.ask(ask(&context, QUESTION)).await;
+    let runtime = harness.controller.runtime();
+    assert_eq!(runtime.replies(), Vec::<String>::new());
+    let stored = runtime.stored().expect("staged answer");
+    assert!(
+        stored.reply.reply_text.contains(&quoted),
+        "{}",
+        stored.reply.reply_text
+    );
+}
+
+#[tokio::test]
+async fn output_repeating_the_grounding_instruction_is_blocked() {
+    let grounder = FakeGrounder::new(Script::Found(evidence()));
+    let generator = FakeGenerator::answering(vec![Ok(answer(GROUNDING_SUCCEEDED))]);
+    let harness = grounded(generator, &grounder);
+    let context = context();
+    harness.controller.ask(ask(&context, QUESTION)).await;
+    assert_eq!(
+        harness.controller.runtime().replies(),
+        [message("bot.errors.answer_blocked")]
+    );
 }

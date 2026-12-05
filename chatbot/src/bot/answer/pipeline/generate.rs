@@ -6,7 +6,7 @@ use tokio::time::Instant;
 use super::{Inquiry, Plan};
 use crate::ai::{CompletionRequest, CompletionResult, InputImage, Message, TokenUsage, WebSearch};
 use crate::bot::answer::cache::prompt_cache_key;
-use crate::bot::answer::engine::{Engine, Steps};
+use crate::bot::answer::engine::{Engine, Generated, Steps};
 use crate::bot::answer::failure::GenerationFailure;
 use crate::bot::answer::memory::Memory;
 use crate::bot::answer::progress::Notices;
@@ -47,7 +47,7 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
         inquiry: &Inquiry<'_>,
         plan: Plan,
         messages: Vec<Message>,
-    ) -> Option<CompletionResult> {
+    ) -> Option<Generated> {
         let question = inquiry.question;
         let timeout = self.generation_timeout(question.kind);
         let image_budget = (question.kind == CommandKind::AskImage)
@@ -103,24 +103,39 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
         &self,
         inquiry: &Inquiry<'_>,
         started: Instant,
-        generated: Result<CompletionResult, GenerationFailure>,
-    ) -> Option<CompletionResult> {
-        let question = inquiry.question;
+        generated: Result<Generated, GenerationFailure>,
+    ) -> Option<Generated> {
         let calls = generated
             .as_ref()
-            .map_or_else(GenerationFailure::partial_web_search_calls, |answer| {
-                answer.web_search_calls
+            .map_or_else(GenerationFailure::partial_web_search_calls, |generated| {
+                generated.answer.web_search_calls
             });
         self.parts
             .metrics
             .observe_web_search_calls(u64::try_from(calls).unwrap_or_default());
-        let failure = match generated {
-            Ok(answer) => {
-                self.generation_succeeded(inquiry, started, &answer);
-                return Some(answer);
+        match generated {
+            Ok(generated) => {
+                self.generation_succeeded(inquiry, started, &generated.answer);
+                Some(generated)
             }
-            Err(failure) => failure,
-        };
+            Err(failure @ GenerationFailure::Unprotected(_)) => {
+                self.answer_blocked(inquiry, &failure).await;
+                None
+            }
+            Err(failure) => {
+                self.unsettled(inquiry, started, &failure).await;
+                None
+            }
+        }
+    }
+
+    async fn unsettled(
+        &self,
+        inquiry: &Inquiry<'_>,
+        started: Instant,
+        failure: &GenerationFailure,
+    ) {
+        let question = inquiry.question;
         if failure.restricted() {
             stage!(
                 info, question.context, question.kind, "generation_blocked",
@@ -129,7 +144,7 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
             );
             let error = format!("validate generated answer: {failure}");
             self.answer_blocked(inquiry, &error).await;
-            return None;
+            return;
         }
         let usage = failure.partial_usage();
         stage!(
@@ -142,8 +157,7 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
             output_tokens = usage.output
         );
         let timeout = self.generation_timeout(question.kind);
-        self.generation_failed(inquiry, timeout, &failure).await;
-        None
+        self.generation_failed(inquiry, timeout, failure).await;
     }
 
     fn generation_succeeded(
@@ -174,7 +188,8 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         &self,
         plan: Plan,
         messages: Vec<Message>,
-    ) -> Result<CompletionResult, GenerationFailure> {
+    ) -> Result<Generated, GenerationFailure> {
+        self.protect(&messages).await?;
         match plan {
             Plan::Text => self.ask(messages).await,
             Plan::Image(images) => self.image(messages, images).await,
@@ -191,7 +206,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         }
     }
 
-    async fn ask(&self, messages: Vec<Message>) -> Result<CompletionResult, GenerationFailure> {
+    async fn ask(&self, messages: Vec<Message>) -> Result<Generated, GenerationFailure> {
         let settings = &self.controller.settings;
         let mut request = self.request(messages, &settings.chat_model);
         if settings.native_web_search {
@@ -204,18 +219,18 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
             correct_promise: true,
             fill_input_tokens: true,
         };
-        let mut answer = self
+        let mut generated = self
             .complete_question(&mut request, grounded.context_messages.clone(), steps)
             .await?;
-        grounded.overlay(&mut answer);
-        Ok(answer)
+        grounded.overlay(&mut generated.answer);
+        Ok(generated)
     }
 
     async fn image(
         &self,
         messages: Vec<Message>,
         images: Vec<InputImage>,
-    ) -> Result<CompletionResult, GenerationFailure> {
+    ) -> Result<Generated, GenerationFailure> {
         let settings = &self.controller.settings;
         let model = if settings.image_model.is_empty() {
             &settings.chat_model

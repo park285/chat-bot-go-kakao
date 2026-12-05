@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use tokio::time::Instant;
 
 use super::Engine;
@@ -5,6 +7,7 @@ use crate::ai::{CompletionRequest, CompletionResult, Message, Role, WebSearch};
 use crate::bot::answer::Runtime;
 use crate::bot::answer::context::insert_context;
 use crate::bot::answer::failure::GenerationFailure;
+use crate::bot::answer::guarded;
 use crate::bot::answer::memory::Memory;
 use crate::bot::answer::promise::{CORRECTION_INSTRUCTION, promise_only, validate_corrected};
 use crate::platform::observability::answermetrics::{
@@ -12,7 +15,10 @@ use crate::platform::observability::answermetrics::{
 };
 use crate::prompt::GenerationProtection;
 
-pub type Corrected = (CompletionResult, Option<CompletionRequest>);
+pub type Corrected = (
+    CompletionResult,
+    Option<(CompletionRequest, Arc<GenerationProtection>)>,
+);
 
 impl<R: Runtime, M: Memory> Engine<'_, R, M> {
     pub(super) async fn correct_promise_only(
@@ -33,8 +39,9 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
             &[Message::new(Role::Developer, CORRECTION_INSTRUCTION)],
         );
         corrected_request.web_search = WebSearch::Disabled;
-        let protection =
-            GenerationProtection::from_messages(&corrected_request.messages).map_err(|error| {
+        let protection = guarded::protect(&corrected_request.messages)
+            .await
+            .map_err(|error| {
                 self.observe_correction(PromiseCorrectionStatus::Unavailable, None);
                 GenerationFailure::Protection(error)
             })?;
@@ -44,15 +51,19 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         let mut corrected = generated.inspect_err(|_| {
             self.observe_correction(PromiseCorrectionStatus::CallError, Some(duration));
         })?;
-        let checked = validate_corrected(&protection, &corrected.text)
-            .map_err(GenerationFailure::Restricted)
-            .and_then(|()| {
-                if promise_only(&corrected.text) {
-                    Err(GenerationFailure::PromiseOnly)
-                } else {
-                    Ok(())
-                }
-            });
+        let text = corrected.text.clone();
+        let checked = guarded::check(&protection, move |protection| {
+            validate_corrected(protection, &text)
+        })
+        .await
+        .map_err(GenerationFailure::Restricted)
+        .and_then(|()| {
+            if promise_only(&corrected.text) {
+                Err(GenerationFailure::PromiseOnly)
+            } else {
+                Ok(())
+            }
+        });
         let status = if checked.is_ok() {
             PromiseCorrectionStatus::Success
         } else {
@@ -61,7 +72,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         self.observe_correction(status, Some(duration));
         checked?;
         corrected.usage = answer.usage + corrected.usage;
-        Ok((corrected, Some(corrected_request)))
+        Ok((corrected, Some((corrected_request, protection))))
     }
 
     fn observe_correction(

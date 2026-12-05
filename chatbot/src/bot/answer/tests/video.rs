@@ -221,3 +221,18 @@ async fn over_limit_agentic_video_switches_to_static_frame_fitting() {
     assert!(fps > 0.1 && fps < 1.0, "{fps}");
     assert_eq!(locked(&harness.memory.state).compactions, [900_000]);
 }
+
+#[tokio::test]
+async fn output_repeating_the_video_instruction_is_blocked() {
+    let generator = FakeGenerator::answering(vec![Ok(answer(
+        crate::bot::answer::video::VIDEO_INSTRUCTION,
+    ))])
+    .counting(counts(&[100, 100]))
+    .estimating(vec![Ok(estimate(&[3]))]);
+    let harness = harness(generator, true);
+    run(&harness, VIDEO).await;
+    assert_eq!(
+        harness.controller.runtime().replies(),
+        [message("bot.errors.answer_blocked")]
+    );
+}

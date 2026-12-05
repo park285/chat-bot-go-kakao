@@ -97,6 +97,7 @@ pub enum GenerationFailure {
     PromiseOnly,
     Restricted(Restricted),
     Protection(ProtectionError),
+    Unprotected(ProtectionError),
     SessionLoad(LoadError),
     Compose(ComposeError),
 }
@@ -176,6 +177,9 @@ impl fmt::Display for GenerationFailure {
             Self::Protection(source) => {
                 write!(formatter, "protect corrective answer request: {source}")
             }
+            Self::Unprotected(source) => {
+                write!(formatter, "create answer generation protection: {source}")
+            }
             Self::SessionLoad(source) => write!(formatter, "answer session load failed: {source}"),
             Self::Compose(source) => write!(formatter, "recompose answer messages: {source}"),
         }
@@ -192,7 +196,7 @@ impl Error for GenerationFailure {
             Self::SessionLoad(source) => Some(source),
             Self::Video(source) => Some(source),
             Self::Restricted(source) => Some(source),
-            Self::Protection(source) => Some(source),
+            Self::Protection(source) | Self::Unprotected(source) => Some(source),
             Self::Compose(source) => Some(source),
             Self::Budget { .. } | Self::NotConverged | Self::PromiseOnly => None,
         }

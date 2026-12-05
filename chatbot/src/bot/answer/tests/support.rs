@@ -567,10 +567,10 @@ pub fn fixed_clock() -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(1_784_416_141)
 }
 
-pub fn composer(clock: fn() -> SystemTime) -> Arc<Composer> {
+pub fn composer(clock: fn() -> SystemTime, skill: &str) -> Arc<Composer> {
     let prompts = Arc::new(Store::from_yaml(PROMPTS).expect("prompts"));
     let personas = Store::from_yaml(PERSONAS).expect("personas");
-    let composer = Composer::new(prompts, &personas, "", guard(true, None)).expect("composer");
+    let composer = Composer::new(prompts, &personas, skill, guard(true, None)).expect("composer");
     Arc::new(composer.with_clock(clock))
 }
 
@@ -586,6 +586,7 @@ pub struct Build {
     pub settings: Settings,
     pub grounder: Option<Arc<dyn crate::websearch::Grounder>>,
     pub composer_clock: fn() -> SystemTime,
+    pub skill: &'static str,
 }
 
 impl Default for Build {
@@ -595,6 +596,7 @@ impl Default for Build {
             settings: settings(),
             grounder: None,
             composer_clock: fixed_clock,
+            skill: "",
         }
     }
 }
@@ -604,7 +606,7 @@ pub fn parts<M>(generator: &Arc<FakeGenerator>, memory: M, metrics: &Arc<Metrics
         .expect("renderer");
     Parts {
         generator: Arc::clone(generator) as Arc<dyn Generator>,
-        composer: composer(fixed_clock),
+        composer: composer(fixed_clock, ""),
         guard: guard(true, None),
         memory,
         renderer: Arc::new(renderer),
@@ -621,7 +623,7 @@ impl Build {
         let memory = Arc::new(FakeMemory::default());
         let metrics = Arc::new(Metrics::default());
         let parts = Parts {
-            composer: composer(self.composer_clock),
+            composer: composer(self.composer_clock, self.skill),
             grounder: self.grounder,
             ..parts(&generator, Arc::clone(&memory), &metrics)
         };
