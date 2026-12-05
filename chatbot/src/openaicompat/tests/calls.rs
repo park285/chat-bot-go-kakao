@@ -293,7 +293,7 @@ async fn input_token_body_is_bounded_at_four_kibibytes() {
 fn edit_request() -> ImageGenerationRequest {
     ImageGenerationRequest {
         prompt: " redraw ".to_owned(),
-        model: "gpt-image-2".to_owned(),
+        model: Some("gpt-image-2".to_owned()),
         input_images: vec![InputImage {
             data: PNG.to_vec(),
             mime_type: String::new(),
@@ -449,7 +449,7 @@ async fn image_generation_returns_final_image() {
     .await;
     let image = ImageGenerationRequest {
         prompt: "cat".to_owned(),
-        output_format: "jpeg".to_owned(),
+        output_format: Some("jpeg".to_owned()),
         ..ImageGenerationRequest::default()
     };
     let result = fixture

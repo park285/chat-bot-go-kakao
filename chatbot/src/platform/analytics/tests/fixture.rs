@@ -265,9 +265,9 @@ fn edge_rows() -> Vec<Row> {
 fn normalized(value: Json) -> Json {
     match value {
         Json::Number(number) => match number.as_f64() {
-            Some(float) if number.is_f64() && float.fract() == 0.0 => {
-                Json::Number(Number::from(float as i64))
-            }
+            Some(float) if number.is_f64() && float.fract() == 0.0 => Json::Number(Number::from(
+                crate::platform::numeric::saturating_i64(float),
+            )),
             _ => Json::Number(number),
         },
         Json::Array(items) => Json::Array(items.into_iter().map(normalized).collect()),

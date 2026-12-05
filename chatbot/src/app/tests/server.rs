@@ -5,6 +5,7 @@ use http::{Method, Request, StatusCode, header};
 use tokio::time::Instant;
 
 use super::super::close::Step;
+use super::super::{BindError, RunFailure};
 use super::support::{Harness, METRICS_TOKEN, PATIENCE, body, get, h3_client, http1, send, signed};
 
 const INBOX_ROWS: &str = "SELECT count(*) FROM iris_webhook_inbox";
@@ -224,9 +225,13 @@ async fn inbox_failure_cancels_runtime_work_and_ends_the_run() {
         .expect("run ends")
         .expect("run task")
         .expect_err("inbox failure ends the run");
-    assert_eq!(
-        error.failure(),
-        Some("durable inbox failed: required inbox loop exited: webhook_inbox_consumer")
+    assert!(
+        matches!(
+            error.failure(),
+            Some(RunFailure::InboxFailed(reason))
+                if reason == "required inbox loop exited: webhook_inbox_consumer"
+        ),
+        "{error}"
     );
     assert!(error.close().is_none(), "{error}");
     assert!(harness.app.runtime.is_cancelled());
@@ -245,9 +250,9 @@ async fn h3_server_stopping_on_its_own_fails_the_run() {
         .expect("run ends")
         .expect("run task")
         .expect_err("an h3 server that stops by itself ends the run with a failure");
-    assert_eq!(
-        error.failure(),
-        Some("h3 ingress server stopped accepting connections")
+    assert!(
+        matches!(error.failure(), Some(RunFailure::IngressStopped)),
+        "{error}"
     );
     assert!(error.close().is_none(), "{error}");
     assert!(harness.clients.iris.closed.load(Ordering::SeqCst));
@@ -332,9 +337,11 @@ async fn listener_failure_closes_workers_and_resources() {
     .await;
     let error = harness.app.listen().await.expect_err("listener must fail");
     assert!(
-        error
-            .failure()
-            .is_some_and(|failure| failure.contains("listen metrics server"))
+        matches!(
+            error.failure(),
+            Some(RunFailure::Bind(BindError::Metrics { .. }))
+        ),
+        "{error}"
     );
     assert!(error.close().is_none(), "{error}");
     assert!(harness.clients.iris.closed.load(Ordering::SeqCst));

@@ -299,7 +299,7 @@ fn set_pinned(
 }
 
 fn session_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRef> {
-    let activity = row.get::<_, f64>(1)? as i64;
+    let activity = crate::platform::numeric::saturating_i64(row.get::<_, f64>(1)?);
     Ok(SessionRef {
         session_id: row.get(0)?,
         last_activity: Timestamp::from_unix_seconds(activity)

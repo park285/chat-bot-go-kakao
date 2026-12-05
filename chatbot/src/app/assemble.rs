@@ -10,7 +10,7 @@ use workercontract::{
 
 use super::auth::BearerToken;
 use super::background::BackgroundLoop;
-use super::close::{Budgets, Plan, Step, StepFuture};
+use super::close::{Budgets, Plan, Step, StepError, StepFuture};
 use super::console::{Mounted, Shared};
 use super::ingress::{self, Ingress, WebhookHandler};
 use super::inputs::{Drain, MentionPrune, Quiesce, Sampler};
@@ -20,7 +20,7 @@ use super::metrics::Exposition;
 use super::readiness::{self, Checks, Dependency, Readiness};
 use super::routes::Table;
 use super::serve::Servers;
-use super::{App, Parts, Settings, StartError};
+use super::{App, CleanupFailure, Parts, Settings, StartError, StartFailure};
 use crate::admin::audit::AuditLog;
 use crate::bot::parse::ordering_partition_key;
 use crate::inbox::{self, Dispatcher, Inbox};
@@ -84,51 +84,64 @@ pub(super) async fn start<D: Dispatcher>(
     let budget = settings.worker_shutdown;
     let inbox = match start_inbox(&parts, &settings, &runtime) {
         Ok(inbox) => inbox,
-        Err(StartError(failure)) => {
-            return Err(StartError(abandon(parts.drains, failure, budget).await));
+        Err(failure) => {
+            let mut error = StartError::new(failure);
+            abandon(parts.drains, &mut error, budget).await;
+            return Err(error);
         }
     };
     match assemble(parts, settings, inbox.clone(), runtime) {
         Ok(app) => Ok(app),
-        Err(Abandoned { failure, drains }) => {
-            for drain in &drains {
-                drain.quiesce();
-            }
-            let failure = joined(failure, inbox.close(Instant::now() + budget).await);
-            let failure = abandon(drains, failure, budget).await;
-            let failure = joined(failure, inbox.settled(Instant::now() + budget).await);
-            Err(StartError(failure))
-        }
+        Err(abandoned) => Err(unwind(&inbox, abandoned, budget).await),
     }
 }
 
-fn joined(failure: String, closed: Result<(), inbox::CloseError>) -> String {
-    match closed {
-        Ok(()) => failure,
-        Err(error) => format!("{failure}; {error}"),
+async fn unwind(inbox: &Inbox, abandoned: Abandoned, budget: Duration) -> StartError {
+    let Abandoned { mut error, drains } = abandoned;
+    for drain in &drains {
+        drain.quiesce();
     }
+    if let Err(closed) = inbox.close(Instant::now() + budget).await {
+        error.cleanup(CleanupFailure::Inbox(closed));
+    }
+    abandon(drains, &mut error, budget).await;
+    if let Err(settled) = inbox.settled(Instant::now() + budget).await {
+        error.cleanup(CleanupFailure::Inbox(settled));
+    }
+    error
 }
 
 struct Abandoned {
-    failure: String,
+    error: StartError,
     drains: Vec<Drain>,
 }
 
-async fn abandon(drains: Vec<Drain>, mut failure: String, budget: Duration) -> String {
-    let deadline = Instant::now() + budget;
-    for drain in drains {
-        if let Err(error) = drain.close(deadline).await {
-            failure = format!("{failure}; close {}: {error}", drain.name());
+impl Abandoned {
+    fn new(failure: StartFailure, drains: Vec<Drain>) -> Self {
+        Self {
+            error: StartError::new(failure),
+            drains,
         }
     }
-    failure
+}
+
+async fn abandon(drains: Vec<Drain>, error: &mut StartError, budget: Duration) {
+    let deadline = Instant::now() + budget;
+    for drain in drains {
+        if let Err(closed) = drain.close(deadline).await {
+            error.cleanup(CleanupFailure::Drain {
+                name: drain.name(),
+                error: closed,
+            });
+        }
+    }
 }
 
 fn start_inbox<D: Dispatcher>(
     parts: &Parts<D>,
     settings: &Settings,
     runtime: &CancellationToken,
-) -> Result<Inbox, StartError> {
+) -> Result<Inbox, StartFailure> {
     let policy = InboxPolicy {
         lease: settings.inbox.processing_lease,
         terminal_retention: settings.inbox.terminal_retention,
@@ -139,7 +152,7 @@ fn start_inbox<D: Dispatcher>(
         Arc::clone(&parts.reconciler),
         ordering_partition_key,
     )
-    .map_err(|error| StartError(format!("create durable webhook inbox repository: {error}")))?;
+    .map_err(StartFailure::InboxRepository)?;
     if let Some(recorder) = &parts.admission {
         repo = repo.with_admission_recorder(Arc::clone(recorder));
     }
@@ -150,7 +163,7 @@ fn start_inbox<D: Dispatcher>(
         analytics,
     };
     Inbox::start(inbox_parts, inbox::Settings::from(&settings.inbox), runtime)
-        .map_err(|error| StartError(format!("create durable webhook inbox runtime: {error}")))
+        .map_err(StartFailure::InboxRuntime)
 }
 
 fn assemble<D>(
@@ -176,11 +189,11 @@ fn assemble<D>(
         ..
     } = parts;
     let prepared = ingress::webhook_handler(inbox.clone(), Arc::clone(&db), &settings, &metrics)
-        .map_err(|error| format!("create iris webhook handler: {error}"))
+        .map_err(StartFailure::WebhookHandler)
         .and_then(|handler| Ok((Arc::new(handler), Arc::new(seal(registry, &inbox)?))));
     let (handler, registry) = match prepared {
         Ok(prepared) => prepared,
-        Err(failure) => return Err(Abandoned { failure, drains }),
+        Err(failure) => return Err(Abandoned::new(failure, drains)),
     };
     let clients = Clients { iris, valkey };
     let core = Core {
@@ -265,7 +278,7 @@ fn runtime_failure(inbox: &Inbox) -> readiness::RuntimeFailure {
     Box::new(move || inbox.failure().is_some())
 }
 
-fn seal(mut registry: RegistryBuilder, inbox: &Inbox) -> Result<Registry, String> {
+fn seal(mut registry: RegistryBuilder, inbox: &Inbox) -> Result<Registry, StartFailure> {
     let (executor, queue, totals) = (inbox.clone(), inbox.clone(), inbox.clone());
     registry
         .register(Registration {
@@ -276,10 +289,8 @@ fn seal(mut registry: RegistryBuilder, inbox: &Inbox) -> Result<Registry, String
             queue: Some(Box::new(move || queue.queue_snapshot())),
             totals: Totals::Snapshot(Box::new(move || totals.totals())),
         })
-        .map_err(|error| format!("register webhook inbox worker: {error}"))?;
-    registry
-        .seal()
-        .map_err(|error| format!("seal stack worker registry: {error}"))
+        .map_err(StartFailure::RegisterWorker)?;
+    registry.seal().map_err(StartFailure::SealRegistry)
 }
 
 fn exposition(
@@ -371,10 +382,7 @@ fn plan(core: &Core, loops: Loops, servers: &Arc<Servers>, drains: Vec<Drain>) -
             &core.handler,
             |handler, deadline| async move {
                 let grace = deadline.saturating_duration_since(Instant::now());
-                handler
-                    .close_within(grace)
-                    .await
-                    .map_err(|error| error.to_string())
+                handler.close_within(grace).await.map_err(StepError::from)
             },
         )],
         profile: vec![loops.profile],
@@ -392,7 +400,7 @@ fn resource_steps(core: &Core, servers: &Arc<Servers>) -> Vec<Step> {
         resources.push(client_step("iris client", iris));
     }
     resources.push(step("state database", &core.db, |db, _| async move {
-        db.close().await.map_err(|error| error.to_string())
+        db.close().await.map_err(StepError::from)
     }));
     resources.push(Servers::listener_step(servers));
     if let Some(valkey) = &core.clients.valkey {
@@ -427,33 +435,18 @@ fn worker_steps(core: &Core, drains: Vec<Drain>) -> Vec<Step> {
     steps.push(step(
         "webhook inbox",
         &inbox,
-        |inbox, deadline| async move {
-            inbox
-                .close(deadline)
-                .await
-                .map_err(|error| error.to_string())
-        },
+        |inbox, deadline| async move { inbox.close(deadline).await.map_err(StepError::from) },
     ));
     steps.extend(drains);
     steps.push(step(
         "webhook inbox settlements",
         &inbox,
-        |inbox, deadline| async move {
-            inbox
-                .settled(deadline)
-                .await
-                .map_err(|error| error.to_string())
-        },
+        |inbox, deadline| async move { inbox.settled(deadline).await.map_err(StepError::from) },
     ));
     steps.push(step(
         "analytics writer",
         &core.writer,
-        |writer, deadline| async move {
-            writer
-                .close(deadline)
-                .await
-                .map_err(|error| error.to_string())
-        },
+        |writer, deadline| async move { writer.close(deadline).await.map_err(StepError::from) },
     ));
     steps
 }
@@ -462,7 +455,7 @@ fn step<T, F, R>(name: &'static str, target: &Arc<T>, close: F) -> Step
 where
     T: ?Sized + Send + Sync + 'static,
     F: Fn(Arc<T>, Instant) -> R + Send + Sync + 'static,
-    R: Future<Output = Result<(), String>> + Send + 'static,
+    R: Future<Output = Result<(), StepError>> + Send + 'static,
 {
     let target = Arc::clone(target);
     Step::new(name, move |deadline| {

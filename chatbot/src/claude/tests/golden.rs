@@ -152,8 +152,8 @@ fn request(case: &Case) -> CompletionRequest {
         max_tool_calls: u32::try_from(case.max_tool_calls)
             .ok()
             .and_then(NonZeroU32::new),
-        reasoning_effort: case.effort.clone(),
-        model: case.model.clone(),
+        reasoning_effort: crate::ai::specified(&case.effort),
+        model: crate::ai::specified(&case.model),
         response_format: case.schema.clone().map(|schema| ResponseFormat {
             name: "answer".to_owned(),
             schema,

@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::error::{Error, InvalidRequest, Malformed};
-use super::image::{decode_base64, mime_type, or_default, output_format};
+use super::image::{decode_base64, mime_type, output_format};
 use super::meter::Receipt;
 use super::payload::sniff_image;
 use super::stream::{Envelope, Handler, parse, refusal_code};
@@ -31,7 +31,7 @@ pub fn validate(request: &ImageGenerationRequest) -> Result<&InputImage, Error> 
     if image.data.is_empty() {
         return Err(Error::InvalidRequest(InvalidRequest::EditImageCount));
     }
-    if request.model.trim().is_empty() {
+    if request.model.is_none() {
         return Err(Error::InvalidRequest(InvalidRequest::EditModelEmpty));
     }
     Ok(image)
@@ -67,11 +67,14 @@ pub fn multipart(request: &ImageGenerationRequest, image: &InputImage) -> Result
             boundary
         });
     let fields = [
-        ("model", request.model.trim()),
+        ("model", request.model.as_deref().unwrap_or_default()),
         ("prompt", request.prompt.trim()),
-        ("size", or_default(&request.size, "1024x1024")),
-        ("quality", or_default(&request.quality, "high")),
-        ("moderation", request.moderation.trim()),
+        ("size", request.size.as_deref().unwrap_or("1024x1024")),
+        ("quality", request.quality.as_deref().unwrap_or("high")),
+        (
+            "moderation",
+            request.moderation.as_deref().unwrap_or_default(),
+        ),
         ("output_format", output_format(request)),
         ("stream", "true"),
     ];

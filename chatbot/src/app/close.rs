@@ -7,9 +7,10 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use super::background::BackgroundLoop;
+use super::background::{BackgroundLoop, LoopTimeout};
 
-pub(super) type StepFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+pub(super) type StepError = Box<dyn std::error::Error + Send + Sync>;
+pub(super) type StepFuture = Pin<Box<dyn Future<Output = Result<(), StepError>> + Send>>;
 type CloseFn = Box<dyn Fn(Instant) -> StepFuture + Send + Sync>;
 
 pub(super) struct Step {
@@ -30,7 +31,7 @@ impl Step {
         }
     }
 
-    async fn run(&self, deadline: Instant) -> Result<(), String> {
+    async fn run(&self, deadline: Instant) -> Result<(), StepError> {
         if self.done.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -41,7 +42,7 @@ impl Step {
             }
             Err(error) => {
                 tracing::error!(step = self.name, error = %error, "close step failed");
-                Err(format!("close {}: {error}", self.name))
+                Err(error)
             }
         }
     }
@@ -64,20 +65,48 @@ pub(super) struct Plan {
     pub runtime: CancellationToken,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
+pub enum CloseFailure {
+    Step {
+        stage: &'static str,
+        step: &'static str,
+        error: StepError,
+    },
+    Loop(LoopTimeout),
+}
+
+impl fmt::Display for CloseFailure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Step { stage, step, error } => {
+                write!(formatter, "{stage}: close {step}: {error}")
+            }
+            Self::Loop(timeout) => write!(formatter, "{timeout}"),
+        }
+    }
+}
+
+#[derive(Debug)]
 pub struct CloseError {
-    failures: Vec<String>,
+    failures: Vec<CloseFailure>,
 }
 
 impl CloseError {
-    pub fn failures(&self) -> &[String] {
+    pub fn failures(&self) -> &[CloseFailure] {
         &self.failures
     }
 }
 
 impl fmt::Display for CloseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "close app: {}", self.failures.join("; "))
+        formatter.write_str("close app: ")?;
+        for (index, failure) in self.failures.iter().enumerate() {
+            if index > 0 {
+                formatter.write_str("; ")?;
+            }
+            write!(formatter, "{failure}")?;
+        }
+        Ok(())
     }
 }
 
@@ -125,7 +154,7 @@ impl Plan {
         }
     }
 
-    async fn stop_maintenance(&self, failures: &mut Vec<String>, deadline: Instant) -> bool {
+    async fn stop_maintenance(&self, failures: &mut Vec<CloseFailure>, deadline: Instant) -> bool {
         failures.extend(stop_loops(&self.profile, deadline).await);
         let stuck = stop_loops(&self.loops, deadline).await;
         let stopped = stuck.is_empty();
@@ -142,21 +171,30 @@ fn budget(deadline: Instant, timeout: Duration) -> Instant {
     }
 }
 
-async fn stage(failures: &mut Vec<String>, label: &str, steps: &[Step], deadline: Instant) -> bool {
+async fn stage(
+    failures: &mut Vec<CloseFailure>,
+    label: &'static str,
+    steps: &[Step],
+    deadline: Instant,
+) -> bool {
     let before = failures.len();
     for step in steps {
         if let Err(error) = step.run(deadline).await {
-            failures.push(format!("{label}: {error}"));
+            failures.push(CloseFailure::Step {
+                stage: label,
+                step: step.name,
+                error,
+            });
         }
     }
     failures.len() == before
 }
 
-async fn stop_loops(loops: &[Arc<BackgroundLoop>], deadline: Instant) -> Vec<String> {
+async fn stop_loops(loops: &[Arc<BackgroundLoop>], deadline: Instant) -> Vec<CloseFailure> {
     let mut failures = Vec::new();
     for background in loops {
         if let Err(error) = background.stop(deadline).await {
-            failures.push(error);
+            failures.push(CloseFailure::Loop(error));
         }
     }
     failures

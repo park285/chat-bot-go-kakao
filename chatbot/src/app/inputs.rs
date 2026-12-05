@@ -62,7 +62,7 @@ impl Drain {
         } = self;
         let step = Step::new(name, move |deadline| -> StepFuture {
             let closing = close(deadline);
-            Box::pin(async move { closing.await.map_err(|error| error.to_string()) })
+            Box::pin(closing)
         });
         (quiesce, step)
     }

@@ -62,7 +62,9 @@ impl BudgetPolicy {
         let hard = context_window
             .wrapping_sub(reserve)
             .wrapping_sub(self.safety_margin);
-        let scaled = (exact_f64(context_window) * self.soft_budget_ratio) as i64;
+        let scaled = crate::platform::numeric::saturating_i64(
+            exact_f64(context_window) * self.soft_budget_ratio,
+        );
         Thresholds {
             hard,
             soft: scaled.min(hard.wrapping_sub(self.soft_headroom)),

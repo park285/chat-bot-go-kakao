@@ -27,10 +27,12 @@ const LOOPBACK: [u8; 4] = [127, 0, 0, 1];
 fn tlv(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
     let body = parts.concat();
     let mut encoded = vec![tag];
-    match body.len() {
-        length @ 0..0x80 => encoded.push(length as u8),
-        length @ 0x80..0x100 => encoded.extend([0x81, length as u8]),
-        length => encoded.extend([0x82, (length >> 8) as u8, length as u8]),
+    let length = u16::try_from(body.len()).expect("test DER value fits two length bytes");
+    let [high, low] = length.to_be_bytes();
+    match length {
+        0..0x80 => encoded.push(low),
+        0x80..0x100 => encoded.extend([0x81, low]),
+        _ => encoded.extend([0x82, high, low]),
     }
     encoded.extend(body);
     encoded

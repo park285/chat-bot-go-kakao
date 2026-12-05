@@ -129,7 +129,9 @@ impl Writer<'_> {
         let text_width = line.width();
         let width = BADGE_MINIMUM_WIDTH.max(text_width + BADGE_PADDING * 2);
         let left = RIGHT - width;
-        let text_height = (f64::from(style.points) * 96.0 / 72.0).ceil() as i32;
+        let text_height = crate::platform::numeric::saturating_i32(
+            (f64::from(style.points) * 96.0 / 72.0).ceil(),
+        );
         self.ops.push(Op::Rect(
             Bounds {
                 left,

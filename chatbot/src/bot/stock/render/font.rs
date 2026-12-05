@@ -74,7 +74,7 @@ impl Face {
     pub(super) fn scale(&self, points: f64) -> Scale {
         let fixed = (points * PIXELS_PER_POINT * 64.0).round();
         Scale {
-            fixed: fixed.clamp(0.0, MAX_FIXED_SCALE) as i32,
+            fixed: crate::platform::numeric::saturating_i32(fixed.clamp(0.0, MAX_FIXED_SCALE)),
             units_per_em: self.units_per_em,
         }
     }
@@ -145,12 +145,15 @@ impl Face {
     }
 }
 
-const fn font_units(units: f32) -> i32 {
-    units.round() as i32
+fn font_units(units: f32) -> i32 {
+    crate::platform::numeric::saturating_i32(f64::from(units.round()))
 }
 
 fn fixed_to_pixels(value: i32) -> f32 {
-    (f64::from(value) / 64.0) as f32
+    let [high0, high1, low0, low1] = value.to_be_bytes();
+    let high = f32::from(i16::from_be_bytes([high0, high1]));
+    let low = f32::from(u16::from_be_bytes([low0, low1]));
+    high.mul_add(65_536.0, low) / 64.0
 }
 
 #[derive(Clone)]

@@ -326,8 +326,9 @@ impl Accumulator {
 fn percentile(sorted: &[u32]) -> Option<f64> {
     let position = PERCENTILE * exact_f64(sorted.len().checked_sub(1)?);
     let first = position.floor();
-    let first_index = usize::try_from(first as i64).ok()?;
-    let second_index = usize::try_from(position.ceil() as i64).ok()?;
+    let first_index = usize::try_from(crate::platform::numeric::saturating_i64(first)).ok()?;
+    let second_index =
+        usize::try_from(crate::platform::numeric::saturating_i64(position.ceil())).ok()?;
     let low = f64::from(*sorted.get(first_index)?);
     if first_index == second_index {
         return Some(low);
@@ -339,6 +340,7 @@ fn percentile(sorted: &[u32]) -> Option<f64> {
 
 fn exact_f64(value: usize) -> f64 {
     let wide = value as u64;
-    let high = f64::from((wide >> 32) as u32) * TWO_POW_32;
-    high + f64::from(wide as u32)
+    let [high, low] = [wide >> 32, wide & 0xffff_ffff]
+        .map(|half| f64::from(u32::try_from(half).unwrap_or_default()));
+    high.mul_add(TWO_POW_32, low)
 }

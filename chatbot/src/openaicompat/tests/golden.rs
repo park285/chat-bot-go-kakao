@@ -89,15 +89,15 @@ fn completion(value: &Value) -> CompletionRequest {
             .flatten()
             .map(|url| Video::new(url.as_str().unwrap_or_default()))
             .collect(),
-        cache_key: text(value, "cache_key"),
+        cache_key: crate::ai::specified(&text(value, "cache_key")),
         web_search: web_search(&text(value, "web_search")),
         max_tool_calls: value["max_tool_calls"]
             .as_u64()
             .and_then(|count| u32::try_from(count).ok())
             .and_then(NonZeroU32::new),
         disable_retries: true,
-        reasoning_effort: text(value, "effort"),
-        model: text(value, "model"),
+        reasoning_effort: crate::ai::specified(&text(value, "effort")),
+        model: crate::ai::specified(&text(value, "model")),
         response_format: format,
         ..CompletionRequest::default()
     }
@@ -106,15 +106,15 @@ fn completion(value: &Value) -> CompletionRequest {
 fn image_request(value: &Value) -> ImageGenerationRequest {
     ImageGenerationRequest {
         prompt: text(value, "prompt"),
-        instructions: text(value, "instructions"),
-        model: text(value, "model"),
-        size: text(value, "size"),
-        quality: text(value, "quality"),
-        moderation: text(value, "moderation"),
-        action: text(value, "action"),
-        output_format: text(value, "output_format"),
+        instructions: crate::ai::specified(&text(value, "instructions")),
+        model: crate::ai::specified(&text(value, "model")),
+        size: crate::ai::specified(&text(value, "size")),
+        quality: crate::ai::specified(&text(value, "quality")),
+        moderation: crate::ai::specified(&text(value, "moderation")),
+        action: crate::ai::specified(&text(value, "action")),
+        output_format: crate::ai::specified(&text(value, "output_format")),
         input_images: images(&value["images"]),
-        input_fidelity: text(value, "input_fidelity"),
+        input_fidelity: crate::ai::specified(&text(value, "input_fidelity")),
     }
 }
 

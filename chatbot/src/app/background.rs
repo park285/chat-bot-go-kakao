@@ -1,3 +1,4 @@
+use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tokio::task::JoinHandle;
@@ -5,6 +6,17 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::inbox::panic_message;
+
+#[derive(Debug)]
+pub struct LoopTimeout {
+    name: &'static str,
+}
+
+impl fmt::Display for LoopTimeout {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "stop {}: context deadline exceeded", self.name)
+    }
+}
 
 pub(super) struct BackgroundLoop {
     name: &'static str,
@@ -38,7 +50,7 @@ impl BackgroundLoop {
         }
     }
 
-    pub(super) async fn stop(&self, deadline: Instant) -> Result<(), String> {
+    pub(super) async fn stop(&self, deadline: Instant) -> Result<(), LoopTimeout> {
         self.cancel.cancel();
         let Some(mut task) = self.lock().take() else {
             return Ok(());
@@ -47,7 +59,7 @@ impl BackgroundLoop {
             return Ok(());
         }
         *self.lock() = Some(task);
-        Err(format!("stop {}: context deadline exceeded", self.name))
+        Err(LoopTimeout { name: self.name })
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<JoinHandle<()>>> {

@@ -199,8 +199,8 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
     fn request(&self, messages: Vec<Message>, model: &str) -> CompletionRequest {
         CompletionRequest {
             messages,
-            cache_key: prompt_cache_key(self.question.context).to_owned(),
-            model: model.to_owned(),
+            cache_key: crate::ai::specified(prompt_cache_key(self.question.context)),
+            model: crate::ai::specified(model),
             response_format: Some(self.controller.response_format.clone()),
             ..CompletionRequest::default()
         }

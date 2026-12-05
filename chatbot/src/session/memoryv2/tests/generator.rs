@@ -51,8 +51,11 @@ async fn request_matches_the_structured_output_contract() {
     assert_eq!((patch.patch_schema_version, patch.merge_version), (1, 1));
     let (seen, deadline, operation) = stub.take().unwrap();
     assert_eq!(seen, request);
-    assert_eq!(seen.model, MODEL);
-    assert_eq!(seen.reasoning_effort, REASONING_EFFORT_LOWEST);
+    assert_eq!(seen.model.as_deref(), Some(MODEL));
+    assert_eq!(
+        seen.reasoning_effort.as_deref(),
+        Some(REASONING_EFFORT_LOWEST)
+    );
     let format = seen.response_format.unwrap();
     assert!(format.strict);
     assert_eq!(format.name, PATCH_RESPONSE_FORMAT);

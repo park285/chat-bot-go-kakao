@@ -104,5 +104,5 @@ fn texts(values: Option<Vec<Option<String>>>) -> Vec<String> {
 }
 
 fn random_index(len: usize) -> usize {
-    (RandomState::new().hash_one(len) % len as u64) as usize
+    usize::try_from(RandomState::new().hash_one(len) % len as u64).unwrap_or_default()
 }

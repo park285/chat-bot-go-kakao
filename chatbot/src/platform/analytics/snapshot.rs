@@ -138,7 +138,7 @@ impl Serialize for Millis {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let Self(number) = *self;
         if number.fract() == 0.0 && (-I64_BOUND..I64_BOUND).contains(&number) {
-            serializer.serialize_i64(number as i64)
+            serializer.serialize_i64(crate::platform::numeric::saturating_i64(number))
         } else {
             serializer.serialize_f64(number)
         }

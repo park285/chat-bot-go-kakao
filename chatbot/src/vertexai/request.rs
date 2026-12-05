@@ -158,10 +158,7 @@ pub fn build(
         mut contents,
     } = contents(request)?;
     let videos = append_videos(&mut contents, request)?;
-    let model = match request.model.trim() {
-        "" => model.trim(),
-        chosen => chosen,
-    };
+    let model = request.model.as_deref().unwrap_or_else(|| model.trim());
     if model.is_empty() {
         return Err(BuildError::ModelRequired);
     }

@@ -20,7 +20,8 @@ pub(super) fn range_bar(bar: Bounds, low: f64, high: f64, price: f64) -> [Op; 2]
     } else {
         0.0
     };
-    let filled = (f64::from(bar.right - bar.left) * ratio).round() as i32;
+    let filled =
+        crate::platform::numeric::saturating_i32((f64::from(bar.right - bar.left) * ratio).round());
     [
         Op::Rect(bar, RANGE_TRACK),
         Op::Rect(
@@ -52,7 +53,7 @@ fn map_y(value: f64, (minimum, maximum): (f64, f64), height: i32) -> i32 {
         return height / 2;
     }
     let ratio = ((value - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
-    height - (ratio * f64::from(height)).round() as i32
+    height - crate::platform::numeric::saturating_i32((ratio * f64::from(height)).round())
 }
 
 fn count_as_f64(count: usize) -> f64 {
@@ -68,7 +69,9 @@ pub(in crate::bot::stock) fn plot(candles: &[CandlePoint]) -> Vec<Point> {
         .iter()
         .enumerate()
         .map(|(index, candle)| Point {
-            x: (count_as_f64(index) / last * f64::from(width)).round() as i32,
+            x: crate::platform::numeric::saturating_i32(
+                (count_as_f64(index) / last * f64::from(width)).round(),
+            ),
             y: map_y(candle.close, range, height),
         })
         .collect()
@@ -173,7 +176,10 @@ fn segments(candles: &[CandlePoint], points: &[Point]) -> Vec<Op> {
         if previous < 0.0 && current > 0.0 || previous > 0.0 && current < 0.0 {
             let ratio = -previous / (current - previous);
             let crossing = Point {
-                x: pair[0].x + (ratio * f64::from(pair[1].x - pair[0].x)).round() as i32,
+                x: pair[0].x
+                    + crate::platform::numeric::saturating_i32(
+                        (ratio * f64::from(pair[1].x - pair[0].x)).round(),
+                    ),
                 y: baseline,
             };
             segments.current.push(crossing);

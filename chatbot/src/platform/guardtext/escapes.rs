@@ -294,7 +294,10 @@ pub(super) fn decode_percent_runs(input: &str) -> Option<String> {
 }
 
 fn hex_nibble(byte: u8) -> u8 {
-    char::from(byte).to_digit(16).map_or(0, |digit| digit as u8)
+    char::from(byte)
+        .to_digit(16)
+        .and_then(|digit| u8::try_from(digit).ok())
+        .unwrap_or_default()
 }
 
 fn hex_byte(high: u8, low: u8) -> u8 {

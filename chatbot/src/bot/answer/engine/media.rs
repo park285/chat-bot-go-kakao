@@ -1,7 +1,7 @@
 use tokio::time::{Instant, timeout_at};
 
 use super::Engine;
-use crate::ai::{CompletionRequest, InputTokenCounter, VideoProcessing};
+use crate::ai::{CompletionRequest, InputTokenCounter};
 use crate::bot::answer::Runtime;
 use crate::bot::answer::failure::{CountError, GenerationFailure};
 use crate::bot::answer::memory::Memory;
@@ -116,16 +116,13 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         if request.videos.is_empty() {
             return Ok(default_tokens);
         }
-        let limit = self.controller.parts.memory.admission_limit(&request.model);
+        let model = request.model.as_deref().unwrap_or_default();
+        let limit = self.controller.parts.memory.admission_limit(model);
         if limit <= 0 || default_tokens < limit {
             return Ok(default_tokens);
         }
         let mut default_tokens = default_tokens;
-        if request
-            .videos
-            .iter()
-            .any(|video| video.processing == VideoProcessing::Agentic)
-        {
+        if request.has_agentic_video() {
             let static_tokens = self
                 .switch_to_static(counter, request, default_tokens)
                 .await?;
@@ -169,7 +166,8 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         request: &mut CompletionRequest,
         agentic_tokens: i64,
     ) -> Result<i64, GenerationFailure> {
-        let limit = self.controller.parts.memory.admission_limit(&request.model);
+        let model = request.model.as_deref().unwrap_or_default();
+        let limit = self.controller.parts.memory.admission_limit(model);
         request.video_fps = use_static_processing(&mut request.videos);
         let static_tokens = self
             .counted(

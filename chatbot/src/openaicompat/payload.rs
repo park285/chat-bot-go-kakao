@@ -72,8 +72,9 @@ pub fn responses_body(
     if let Some(effort) = preset.reasoning_effort(request) {
         body.insert("reasoning".into(), json!({ "effort": effort }));
     }
-    let cache_key = request.cache_key.trim();
-    if mode == Mode::Stream && !cache_key.is_empty() {
+    if mode == Mode::Stream
+        && let Some(cache_key) = request.cache_key.as_deref()
+    {
         body.insert("prompt_cache_key".into(), json!(cache_key));
     }
     if cacheable {
