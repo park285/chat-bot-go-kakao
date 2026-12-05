@@ -21,6 +21,7 @@ use super::{address, response};
 use crate::admin::MAX_BODY_BYTES;
 use crate::inbox::Inbox;
 use crate::platform::observability::{Metrics, WebhookObserver};
+use crate::storage::statedb::StateDb;
 use crate::storage::webhook_inbox::ReplayStore;
 
 pub(super) type WebhookHandler = Handler<Inbox, ReplayStore>;
@@ -29,14 +30,15 @@ const HEALTH: &str = r#"{"status":"ok"}"#;
 
 pub(super) fn webhook_handler(
     inbox: Inbox,
-    replay: ReplayStore,
+    db: Arc<StateDb>,
     settings: &Settings,
     metrics: &Arc<Metrics>,
 ) -> Result<WebhookHandler, iris_client::Error> {
-    Handler::builder(inbox, replay)
+    let nonce_timeout = settings.inbox.dedup_timeout;
+    Handler::builder(inbox, ReplayStore::new(db, nonce_timeout))
         .token(settings.webhook_token.trim())
         .metrics(WebhookObserver(Arc::clone(metrics)))
-        .nonce_timeout(settings.inbox.dedup_timeout)
+        .nonce_timeout(nonce_timeout)
         .max_body_bytes(settings.inbox.max_body_bytes)
         .admit_timeout(settings.inbox.admit_timeout)
         .build()

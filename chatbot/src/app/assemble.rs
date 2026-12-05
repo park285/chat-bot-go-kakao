@@ -27,7 +27,7 @@ use crate::inbox::{self, Dispatcher, Inbox};
 use crate::platform::analytics::{self, PRUNE_INTERVAL, Recorder};
 use crate::platform::observability::Metrics;
 use crate::storage::statedb::StateDb;
-use crate::storage::webhook_inbox::{InboxPolicy, ReplayStore, Repository};
+use crate::storage::webhook_inbox::{InboxPolicy, Repository};
 
 struct Core {
     db: Arc<StateDb>,
@@ -175,8 +175,7 @@ fn assemble<D>(
         drains,
         ..
     } = parts;
-    let replay = ReplayStore::new(Arc::clone(&db));
-    let prepared = ingress::webhook_handler(inbox.clone(), replay, &settings, &metrics)
+    let prepared = ingress::webhook_handler(inbox.clone(), Arc::clone(&db), &settings, &metrics)
         .map_err(|error| format!("create iris webhook handler: {error}"))
         .and_then(|handler| Ok((Arc::new(handler), Arc::new(seal(registry, &inbox)?))));
     let (handler, registry) = match prepared {

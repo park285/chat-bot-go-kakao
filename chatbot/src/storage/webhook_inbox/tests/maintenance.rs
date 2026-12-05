@@ -63,7 +63,7 @@ async fn prune_removes_expired_terminal_rows_only() {
 #[tokio::test]
 async fn replay_store_records_a_digest_once_until_it_expires() {
     let fixture = Fixture::open().await;
-    let store = ReplayStore::new(Arc::clone(&fixture.state.db));
+    let store = ReplayStore::new(Arc::clone(&fixture.state.db), MINUTE);
     assert!(!store.is_duplicate("k", MINUTE).await.expect("first nonce"));
     assert!(
         store
@@ -94,9 +94,26 @@ async fn replay_store_records_a_digest_once_until_it_expires() {
 }
 
 #[tokio::test]
+async fn replay_store_gives_up_at_its_timeout_without_recording_the_nonce() {
+    let fixture = Fixture::open().await;
+    let store = ReplayStore::new(Arc::clone(&fixture.state.db), Duration::from_millis(50));
+    let release = fixture.state.hold_writer().await;
+    let checked =
+        tokio::time::timeout(Duration::from_secs(10), store.is_duplicate("k", MINUTE)).await;
+    release.send(()).expect("release the held writer");
+    assert!(
+        checked
+            .expect("the nonce check ends at its own timeout")
+            .is_err()
+    );
+    assert_eq!(fixture.count("SELECT count(*) FROM iris_nonce").await, 0);
+    fixture.close().await;
+}
+
+#[tokio::test]
 async fn nonce_prune_removes_expired_keys() {
     let fixture = Fixture::open().await;
-    let store = ReplayStore::new(Arc::clone(&fixture.state.db));
+    let store = ReplayStore::new(Arc::clone(&fixture.state.db), MINUTE);
     for key in ["a", "b"] {
         store.is_duplicate(key, MINUTE).await.expect("record nonce");
     }
