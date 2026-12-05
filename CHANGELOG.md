@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.26 - 2026-12-05
+
 - **TLS 키 교환을 post-quantum 하이브리드로 전환:** rustls 공급자를 ring에서 aws-lc-rs로 바꿨습니다. 봇이 직접 여는 HTTPS 연결(AI 공급자, 토스증권, 한강, 미디어 다운로드)과 Valkey TLS 연결은 이제 `X25519MLKEM768`을 먼저 제안하고, 상대가 지원하면 하이브리드 키 교환을 씁니다. 다이제스트, 난수, Vertex 서비스 계정의 RS256 서명도 aws-lc-rs로 옮겼습니다. RS256은 결정적이라 같은 키로 만든 서명 바이트는 그대로입니다. 봇이 Iris에 여는 H3 연결과, Iris와 healthcheck가 봇의 webhook·관리·`/health` 수신 포트에 여는 H3 연결은 공용 crate `iris-h3`와 `iris-client`가 ring 공급자를 직접 써서 아직 고전 키 교환입니다. 함께 올라간 rustls 0.23.48이 ring의 기본 키 교환 순서를 바꿔, 봇과 healthcheck가 여는 H3 연결은 X25519 대신 secp384r1을 먼저 제안합니다. 공용 crate pin을 올리면 함께 바뀝니다. 인증서 서명 알고리즘은 바뀌지 않습니다. Fallback delta: none.
 - **프롬프트 가드 단일 실행과 캐시 축출:** 같은 입력을 한 번만 검사하도록 잡아 두는 진행 중 표시가 검사 중 패닉이 나면 지워지지 않고 남았고, 캐시가 가득 찬 뒤에는 새 항목마다 전체 항목을 훑고 임의의 항목을 버렸습니다(Go도 같음). 이제 진행 중 표시는 패닉에도 풀리고, 캐시는 삽입 순서를 따로 들고 있어 만료된 항목과 가장 오래된 항목부터 상수 시간에 버립니다. Fallback delta: none.
 - **Valkey 클라이언트 생성 오류 분류:** 연결 정보 변환이나 TLS를 쓰지 않는 클라이언트 생성에서 난 오류도 `valkey CA file is not usable`로 보고했습니다. 이제 이런 오류는 `build valkey client`로 보고하고, CA 묶음으로 TLS 클라이언트를 만들 때만 인증서 오류로 봅니다. Fallback delta: none.
@@ -28,8 +30,3 @@
 ## r1.0.24 - 2026-12-04
 
 - **`!팩콘` 이미지 캐시·동시성·I/O·관측성 개선:** `internal/bot/emoticon`의 인메모리 캐시를 `container/list`에서 침습형 이중 연결 리스트 기반 O(1) LRU로 교체하고, 바이트 상한(32 MiB)과 항목 수 상한(512건)을 함께 적용하며 구조체 키(`imageCacheKey`)로 조회 시 0-alloc을 달성했습니다. `Prepare`+`SelectPrepared` 통합과 `CategorySummary.Command`로 명령당 중복 `os.Stat`·후보 해석·`Catalog()` 호출을 제거하고 운영 조립에 2초 `stat` 점검 주기(`WithStatCheckInterval`)를 적용해 캐시 히트 조회 지연과 할당을 크게 줄였습니다. 팩 읽기(`packsMu`)·리로드/삭제 직렬화(`reloadMu` + 동일 파일 디스크립터 `file.Stat()`)·직전 선택 기록(`lastPickedMu`, 무할당 2-pass 선택) 락을 분리해 리로드·선택 경합과 삭제 팩 부활/stale 덮어쓰기를 막고, `WarmPack`의 `os.OpenRoot` 단일 재사용·대용량 스킵 후 후속 워밍, `inflight` 대기의 `ctx.Done()` 존중, PNG→JPEG 변환용 상한 2 MiB `sync.Pool` 버퍼 재사용을 도입했습니다. `observability.Metrics`에 `chat_bot_emoticon_cache_requests_total{path="request|prewarm",result="hit|miss"}` 등 `!팩콘` 전용 Prometheus 지표를 추가했습니다. Fallback delta: none.
-
-## r1.0.23 - 2026-12-03
-
-- **`!팩콘` 응답을 방 루트로 전송:** `handleEmoticonCommand`가 이식된 `ThreadID`나 기존 쓰레드 문맥을 복사본에서 제거한 뒤 이미지와 안내 텍스트(목록·카테고리·미등록 키·레이트 리미트·오류)를 전송하도록 변경하고, `!팩콘` 명령의 불필요한 쓰레드 응답 설정 조회를 건너뛰도록 했습니다. 호출자의 원본 `MessageContext`는 변경하지 않습니다. Fallback delta: none.
-- **이모티콘 이미지 불투명도 검사 nil 방어:** `internal/bot/emoticon/optimize.go`의 `isOpaqueImage` 픽셀 순회 경로에서 `img.At(x, y)`가 `nil`을 반환할 때 역참조하지 않도록 가드를 추가했습니다. Fallback delta: none.
