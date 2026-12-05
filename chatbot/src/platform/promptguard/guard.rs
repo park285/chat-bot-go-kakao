@@ -191,29 +191,20 @@ impl Active {
     }
 
     fn detect_once(&self, key: &str, input: &str) -> Evaluation {
-        let cell = {
-            let mut inflight = self.inflight.lock().unwrap_or_else(PoisonError::into_inner);
-            Arc::clone(inflight.entry(key.to_owned()).or_default())
-        };
-        let evaluation = cell
-            .get_or_init(|| {
-                if let Some(cached) = self.cache.get(key, Instant::now()) {
-                    return cached;
-                }
-                let evaluation = self.engine.evaluate(input);
-                self.cache
-                    .set(key.to_owned(), evaluation.clone(), Instant::now());
-                evaluation
-            })
-            .clone();
-        let mut inflight = self.inflight.lock().unwrap_or_else(PoisonError::into_inner);
-        if inflight
-            .get(key)
-            .is_some_and(|current| Arc::ptr_eq(current, &cell))
-        {
-            inflight.remove(key);
-        }
-        evaluation
+        self.single_flight(key, || {
+            if let Some(cached) = self.cache.get(key, Instant::now()) {
+                return cached;
+            }
+            let evaluation = self.engine.evaluate(input);
+            self.cache
+                .set(key.to_owned(), evaluation.clone(), Instant::now());
+            evaluation
+        })
+    }
+
+    fn single_flight(&self, key: &str, detect: impl FnOnce() -> Evaluation) -> Evaluation {
+        let claim = Claim::join(&self.inflight, key);
+        claim.cell.get_or_init(detect).clone()
     }
 
     fn oversize_evaluation(&self, source: Source, size: usize) -> Evaluation {
@@ -257,6 +248,38 @@ impl Active {
             input_bytes,
             decode_incomplete: evaluation.decode_incomplete,
         });
+    }
+}
+
+struct Claim<'a> {
+    inflight: &'a Inflight,
+    key: &'a str,
+    cell: Arc<OnceLock<Evaluation>>,
+}
+
+impl<'a> Claim<'a> {
+    fn join(inflight: &'a Inflight, key: &'a str) -> Self {
+        let cell = {
+            let mut slots = inflight.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(slots.entry(key.to_owned()).or_default())
+        };
+        Self {
+            inflight,
+            key,
+            cell,
+        }
+    }
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let mut slots = self.inflight.lock().unwrap_or_else(PoisonError::into_inner);
+        if slots
+            .get(self.key)
+            .is_some_and(|current| Arc::ptr_eq(current, &self.cell))
+        {
+            slots.remove(self.key);
+        }
     }
 }
 

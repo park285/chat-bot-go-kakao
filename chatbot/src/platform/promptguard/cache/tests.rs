@@ -59,3 +59,31 @@ fn expired_entries_are_evicted_before_live_ones() {
     assert_eq!(score_of(&cache, "new", later), Some(3.0));
     assert_eq!(cache.entry_count(), 2);
 }
+
+#[test]
+fn overwritten_key_is_not_evicted_by_its_earlier_insertion() {
+    let now = Instant::now();
+    let cache = TtlCache::new(2, Duration::from_mins(1));
+    cache.set("a".to_owned(), scored(1.0), now);
+    cache.set("b".to_owned(), scored(2.0), now);
+    cache.set("a".to_owned(), scored(3.0), now);
+    cache.set("c".to_owned(), scored(4.0), now);
+    assert_eq!(score_of(&cache, "a", now), Some(3.0));
+    assert_eq!(score_of(&cache, "b", now), None);
+    assert_eq!(score_of(&cache, "c", now), Some(4.0));
+}
+
+#[test]
+fn full_cache_evicts_the_oldest_entries_first() {
+    let start = Instant::now();
+    let cache = TtlCache::new(32, Duration::from_mins(1));
+    for index in 0_u32..64 {
+        let at = start + Duration::from_millis(u64::from(index));
+        cache.set(index.to_string(), scored(f64::from(index)), at);
+    }
+    let now = start + Duration::from_millis(64);
+    let kept: Vec<u32> = (0_u32..64)
+        .filter(|index| score_of(&cache, &index.to_string(), now).is_some())
+        .collect();
+    assert_eq!(kept, (32_u32..64).collect::<Vec<_>>());
+}

@@ -641,3 +641,18 @@ fn invalid_rulepack_sets_are_rejected() {
         assert!(load_dir(&borrowed, false).is_err(), "{files:?}");
     }
 }
+
+#[test]
+fn panicking_detection_releases_its_inflight_slot() {
+    let guard = embedded_guard(None);
+    let active = guard.active.as_ref().expect("enabled guard");
+    let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        active.single_flight("key", || panic!("detector failed"))
+    }));
+    assert!(unwound.is_err());
+    let inflight = active
+        .inflight
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    assert!(inflight.is_empty());
+}
