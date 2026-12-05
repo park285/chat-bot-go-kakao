@@ -399,7 +399,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 [[package]]
 name = "envutil"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 dependencies = [
  "rustix",
 ]
@@ -632,7 +632,7 @@ dependencies = [
 [[package]]
 name = "gotext"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 
 [[package]]
 name = "h3"
@@ -683,7 +683,7 @@ dependencies = [
 [[package]]
 name = "healthprobe"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 dependencies = [
  "bytes",
  "envutil",
@@ -755,7 +755,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 [[package]]
 name = "httputil"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -946,7 +946,7 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 [[package]]
 name = "iris-client"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=ee0830c9ef6de7e593a5a73b21c0bba9931cbafc#ee0830c9ef6de7e593a5a73b21c0bba9931cbafc"
+source = "git+https://github.com/park285/iris-client-go.git?rev=a7596d1ae71f716d2af9d9c34460982984d3775f#a7596d1ae71f716d2af9d9c34460982984d3775f"
 dependencies = [
  "aws-lc-rs",
  "base64ct",
@@ -969,7 +969,7 @@ dependencies = [
 [[package]]
 name = "iris-h3"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 dependencies = [
  "bytes",
  "h3",
@@ -1070,12 +1070,12 @@ dependencies = [
 [[package]]
 name = "jsonv"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 
 [[package]]
 name = "kakaoformat"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 dependencies = [
  "pulldown-cmark",
 ]
@@ -1139,7 +1139,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "logging"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 dependencies = [
  "flate2",
  "gotext",
@@ -2007,7 +2007,7 @@ dependencies = [
 [[package]]
 name = "sqlitedb"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 dependencies = [
  "aws-lc-rs",
  "gotext",
@@ -2663,7 +2663,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "workercontract"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=56b432febf52ab816e79ebbfdf36ae809218ccbd#56b432febf52ab816e79ebbfdf36ae809218ccbd"
+source = "git+https://github.com/park285/shared-rs.git?rev=49a47ddeb7d6593a30d2b6eb6495a497de45bd6f#49a47ddeb7d6593a30d2b6eb6495a497de45bd6f"
 dependencies = [
  "aws-lc-rs",
  "bytes",

@@ -19,20 +19,20 @@ path = "tests/scripts/main.rs"
 [dependencies]
 bytes = "1.12.2"
 chat-bot = { path = "../../chatbot" }
-envutil = { git = "https://github.com/park285/shared-rs.git", rev = "56b432febf52ab816e79ebbfdf36ae809218ccbd" }
-gotext = { git = "https://github.com/park285/shared-rs.git", rev = "56b432febf52ab816e79ebbfdf36ae809218ccbd" }
+envutil = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
+gotext = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 http = "1.5.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
-iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "ee0830c9ef6de7e593a5a73b21c0bba9931cbafc" }
-iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "56b432febf52ab816e79ebbfdf36ae809218ccbd" }
+iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "a7596d1ae71f716d2af9d9c34460982984d3775f" }
+iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 rustix = { version = "1.1.6", default-features = false, features = ["fs", "process", "std"] }
 rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "56b432febf52ab816e79ebbfdf36ae809218ccbd" }
+sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 url = { version = "2.5.9", default-features = false }
