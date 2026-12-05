@@ -168,7 +168,7 @@ impl<R: Runtime, F: ChunkFetcher + Send + Sync + 'static> Batch<'_, R, F> {
             .map_err(|_| Failure::Expired)?
             .map_err(Failure::Url)?;
         Ok(PreparedImage {
-            data: downloaded.data,
+            data: downloaded.data.into(),
             mime_type: downloaded.mime_type,
         })
     }

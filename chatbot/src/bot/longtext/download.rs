@@ -80,7 +80,7 @@ pub async fn fetch_text(
     )
     .await;
     match downloaded {
-        Ok(result) => String::from_utf8(result.data).map_err(|_| LongTextError::Content),
+        Ok(result) => String::from_utf8(result.data.into()).map_err(|_| LongTextError::Content),
         Err(DownloadError::ContentType(ContentInvalid)) => Err(LongTextError::Content),
         Err(_) => Err(LongTextError::Download),
     }

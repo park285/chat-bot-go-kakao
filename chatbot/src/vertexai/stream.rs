@@ -3,9 +3,12 @@ use std::fmt;
 use reqwest::Response;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
+use serde_json::error::Category;
 use serde_json::{Map, Number, Value};
 
 use crate::ai::exchange::nullable;
+use crate::platform::jsonstrict::JsonObject;
+use crate::platform::numeric::truncate_i64;
 
 const EVENT_BYTES: usize = 8 << 20;
 const TOTAL_BYTES: usize = 64 << 20;
@@ -23,6 +26,8 @@ pub struct Chunk {
     pub model_version: String,
     pub prompt_feedback: Option<PromptFeedback>,
     pub usage_metadata: Option<UsageMetadata>,
+    #[serde(deserialize_with = "reported_error")]
+    error: Option<ApiError>,
 }
 
 #[derive(Deserialize, Default, Debug)]
@@ -165,9 +170,18 @@ fn int32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
         Some(integer) => i32::try_from(integer).ok(),
         None => number
             .as_f64()
-            .and_then(|float| float.to_string().parse().ok()),
+            .filter(|float| float.fract() == 0.0)
+            .and_then(truncate_i64)
+            .and_then(|integer| i32::try_from(integer).ok()),
     };
     whole.ok_or_else(|| D::Error::custom(format_args!("{number} is not an int32 token count")))
+}
+
+fn reported_error<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<ApiError>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok().flatten())
 }
 
 pub fn api_error(raw: &[u8]) -> Option<ApiError> {
@@ -202,6 +216,16 @@ impl std::error::Error for ChunkFailure {
     }
 }
 
+impl ChunkFailure {
+    fn decoding(error: serde_json::Error) -> Self {
+        if error.classify() == Category::Data {
+            Self::Shape(error)
+        } else {
+            Self::Json(error)
+        }
+    }
+}
+
 pub fn decode(token: &[u8]) -> Result<Option<Chunk>, ChunkFailure> {
     if token.is_empty() {
         return Ok(None);
@@ -211,19 +235,15 @@ pub fn decode(token: &[u8]) -> Result<Option<Chunk>, ChunkFailure> {
     if prefix != b"data" {
         return Err(api_error(token).map_or(ChunkFailure::Line, ChunkFailure::Api));
     }
-    let raw: Option<Map<String, Value>> =
-        serde_json::from_slice(data).map_err(ChunkFailure::Json)?;
-    let Some(raw) = raw else {
+    let chunk: Option<JsonObject<Chunk>> =
+        serde_json::from_slice(data).map_err(ChunkFailure::decoding)?;
+    let Some(JsonObject(mut chunk)) = chunk else {
         return Ok(Some(Chunk::default()));
     };
-    if raw.get("error").is_some_and(|error| !error.is_null())
-        && let Some(error) = api_error(data)
-    {
+    if let Some(error) = chunk.error.take() {
         return Err(ChunkFailure::Api(error));
     }
-    serde_json::from_value(Value::Object(raw))
-        .map(Some)
-        .map_err(ChunkFailure::Shape)
+    Ok(Some(chunk))
 }
 
 #[derive(Debug)]

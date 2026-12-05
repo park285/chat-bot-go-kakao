@@ -214,7 +214,7 @@ impl MediaDownloader for Runtime {
             Err(io::Error::other("download failed"))
         } else {
             Ok(ImageDownloadResult {
-                data: vec![0; size],
+                data: vec![0; size].into(),
                 mime_type: text(&self.case, "mime").to_owned(),
             })
         })

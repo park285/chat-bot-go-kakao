@@ -79,7 +79,7 @@ pub(super) fn encode(
         prompt: truncate_prompt(&state.prompt),
         image: RecordImage {
             mime_type: state.image.mime_type.trim().to_owned(),
-            data: state.image.data,
+            data: state.image.data.into(),
         },
         edit_count: state.edit_count,
         meta: RecordMeta::from(meta),
@@ -100,7 +100,7 @@ pub(super) fn decode(raw: &[u8], now: SystemTime) -> Result<Decoded, StateError>
             "stored time is missing or in the future",
         ))?;
     let image = ImageDownloadResult {
-        data: record.image.data,
+        data: record.image.data.into(),
         mime_type: record.image.mime_type,
     };
     check_image(&image)?;

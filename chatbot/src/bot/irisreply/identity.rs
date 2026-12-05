@@ -1,5 +1,6 @@
 use aws_lc_rs::digest::{Context, Digest, SHA256};
 use iris_client::validate_client_request_id;
+use tokio_util::bytes::Bytes;
 
 use crate::bot::artifact::Prepared;
 use crate::bot::types::{ImageReplyCommand, MessageContext};
@@ -95,7 +96,7 @@ pub fn image_client_request_id(meta: &MessageContext, image_data: &[u8]) -> Stri
 
 pub fn image_reply_command(
     meta: &MessageContext,
-    image_data: Vec<u8>,
+    image_data: Bytes,
     mime_type: String,
 ) -> ImageReplyCommand {
     ImageReplyCommand {

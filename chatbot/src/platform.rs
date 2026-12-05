@@ -5,6 +5,7 @@ pub mod irisroute;
 pub mod jsonstrict;
 pub mod jsonwrite;
 pub mod mediatype;
+pub mod numeric;
 pub mod observability;
 pub mod outputguard;
 pub mod plaintext;

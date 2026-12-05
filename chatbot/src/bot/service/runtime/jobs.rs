@@ -86,7 +86,7 @@ impl<P: Ports> Handle<P> {
             MediaKind::Photo => self.assembler.assemble(media_ref, None, None).await?,
         };
         Ok(ImageDownloadResult {
-            data: media.data,
+            data: media.data.into(),
             mime_type: media.mime_type,
         })
     }

@@ -31,7 +31,7 @@ fn image_state(prompt: &str, data: Vec<u8>) -> ImageState {
     ImageState {
         prompt: prompt.to_owned(),
         image: ImageDownloadResult {
-            data,
+            data: data.into(),
             mime_type: " image/png ".to_owned(),
         },
         edit_count: 1,

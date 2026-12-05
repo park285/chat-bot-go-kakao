@@ -97,7 +97,7 @@ fn records_are_read_and_written_in_the_shared_format() {
     let rust = decode(golden.rust_record.as_bytes(), later).expect("rust record");
     assert_eq!(previous.state, rust.state);
     assert_eq!(previous.state.stored_at, probe_time());
-    assert_eq!(previous.state.image.data, PNG);
+    assert_eq!(previous.state.image.data, &PNG[..]);
     assert_eq!(previous.state.image.mime_type, "image/png");
     assert_eq!(previous.meta, rust.meta);
 }

@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 use super::Progress;
 use crate::ai::attempt::Probe;
 use crate::ai::exchange::{EventStream, StreamError};
+use crate::platform::numeric::truncate_i64;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Message {
@@ -122,17 +123,13 @@ pub fn lenient_integer(value: &Value) -> Option<i64> {
     match value {
         Value::Number(number) => number
             .as_i64()
-            .or_else(|| number.as_f64().and_then(truncated)),
+            .or_else(|| number.as_f64().and_then(truncate_i64)),
         Value::String(text) => text
             .parse()
             .ok()
-            .or_else(|| text.parse().ok().and_then(truncated)),
+            .or_else(|| text.parse().ok().and_then(truncate_i64)),
         _ => None,
     }
-}
-
-fn truncated(value: f64) -> Option<i64> {
-    format!("{:.0}", value.trunc()).parse().ok()
 }
 
 fn object<'a>(members: &'a Map<String, Value>, name: &str) -> Option<&'a Map<String, Value>> {

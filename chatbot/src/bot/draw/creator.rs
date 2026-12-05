@@ -96,7 +96,7 @@ impl Creator {
             model: self.settings.edit_model.clone(),
             action: "edit".to_owned(),
             input_images: vec![InputImage {
-                data: base.data,
+                data: base.data.into(),
                 mime_type: base.mime_type,
                 detail: EDIT_DETAIL.to_owned(),
             }],
@@ -164,7 +164,7 @@ fn generated(outcome: Result<ImageGenerationResult, Error>) -> Result<GeneratedI
     Ok(GeneratedImage {
         text: result.text,
         image: ImageDownloadResult {
-            data: result.image_data,
+            data: result.image_data.into(),
             mime_type: result.mime_type,
         },
     })

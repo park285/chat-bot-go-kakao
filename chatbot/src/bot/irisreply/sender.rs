@@ -1,4 +1,5 @@
 use iris_client::ReplyFile;
+use tokio_util::bytes::Bytes;
 
 use super::DeliveryOutcome;
 use super::delivery::Delivery;
@@ -137,9 +138,9 @@ impl<T: ReplyTransport> Sender<T> {
         if !rest.iter().all(same_target) {
             return Err(DeliveryError::MixedImageBatch);
         }
-        let images: Vec<&[u8]> = commands
+        let images: Vec<Bytes> = commands
             .iter()
-            .map(|command| command.image_data.as_slice())
+            .map(|command| command.image_data.clone())
             .collect();
         let options = image_options(&first.thread_id, &batch_client_request_id(commands), "");
         let delivery = Delivery {

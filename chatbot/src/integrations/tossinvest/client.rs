@@ -6,6 +6,7 @@ use reqwest::header::{
 };
 use reqwest::{Method, StatusCode, Url, redirect};
 use std::fmt::Write as _;
+use std::sync::{MutexGuard, PoisonError};
 
 use time::OffsetDateTime;
 use tokio::sync::Mutex;
@@ -47,7 +48,8 @@ pub struct Client {
     http: reqwest::Client,
     token_form: String,
     limiters: Limiters,
-    token: Mutex<Option<AccessToken>>,
+    token: std::sync::Mutex<Option<AccessToken>>,
+    fetching: Mutex<()>,
 }
 
 impl fmt::Debug for Client {
@@ -128,7 +130,8 @@ impl Client {
             http,
             token_form,
             limiters: Limiters::official(),
-            token: Mutex::new(None),
+            token: std::sync::Mutex::new(None),
+            fetching: Mutex::new(()),
         })
     }
 
@@ -218,7 +221,7 @@ impl Client {
         let token = self.token(name).await?;
         let mut response = self.read(operation, query.as_deref(), &token).await?;
         if response.status == StatusCode::UNAUTHORIZED {
-            self.invalidate(&token).await;
+            self.invalidate(&token);
             let token = self.token(name).await?;
             response = self.read(operation, query.as_deref(), &token).await?;
         }
@@ -260,23 +263,36 @@ impl Client {
     }
 
     async fn token(&self, operation: &'static str) -> Result<String, Error> {
-        let mut cached = self.token.lock().await;
-        if let Some(token) = cached.as_ref()
-            && Instant::now() < token.expires_at
-        {
-            return Ok(token.value.clone());
+        if let Some(value) = self.current_token() {
+            return Ok(value);
+        }
+        let _fetching = self.fetching.lock().await;
+        if let Some(value) = self.current_token() {
+            return Ok(value);
         }
         let fresh = self
             .fetch_token()
             .await
             .map_err(|source| Error::Token { operation, source })?;
         let value = fresh.value.clone();
-        *cached = Some(fresh);
+        *self.cached_token() = Some(fresh);
         Ok(value)
     }
 
-    async fn invalidate(&self, used: &str) {
-        let mut cached = self.token.lock().await;
+    fn current_token(&self) -> Option<String> {
+        let now = Instant::now();
+        self.cached_token()
+            .as_ref()
+            .filter(|token| now < token.expires_at)
+            .map(|token| token.value.clone())
+    }
+
+    fn cached_token(&self) -> MutexGuard<'_, Option<AccessToken>> {
+        self.token.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn invalidate(&self, used: &str) {
+        let mut cached = self.cached_token();
         if cached.as_ref().is_some_and(|token| token.value == used) {
             *cached = None;
         }

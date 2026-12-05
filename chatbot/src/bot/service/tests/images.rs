@@ -398,7 +398,7 @@ async fn draws_and_previous_draw_lookups_reach_the_draw_controller() {
     let state = ImageState {
         prompt: "고양이".to_owned(),
         image: ImageDownloadResult {
-            data: gif(7),
+            data: gif(7).into(),
             mime_type: "image/gif".to_owned(),
         },
         edit_count: 0,
