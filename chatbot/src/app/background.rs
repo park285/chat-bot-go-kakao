@@ -58,18 +58,31 @@ impl BackgroundLoop {
 
     pub(super) async fn stop(&self, deadline: Instant) -> Result<(), LoopTimeout> {
         self.cancel.cancel();
-        let Some(mut running) = self.lock().take() else {
+        if self.ended(deadline).await {
             return Ok(());
+        }
+        if let Some(running) = self.lock().as_ref() {
+            running.work.abort();
+        }
+        Err(LoopTimeout { name: self.name })
+    }
+
+    pub(super) fn cancel(&self) {
+        self.cancel.cancel();
+    }
+
+    pub(super) async fn ended(&self, deadline: Instant) -> bool {
+        let Some(mut running) = self.lock().take() else {
+            return true;
         };
         if tokio::time::timeout_at(deadline, &mut running.observer)
             .await
             .is_ok()
         {
-            return Ok(());
+            return true;
         }
-        running.work.abort();
         *self.lock() = Some(running);
-        Err(LoopTimeout { name: self.name })
+        false
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Running>> {

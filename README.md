@@ -316,9 +316,9 @@ Valkey가 비워져도 사라져도 되는 상태는 **질문 도움말 카드�
 
 `job`/`instance`는 기존 scrape 라벨을 유지합니다. 두 counter는 `valkey_endpoint`별로 누적합니다. 최신 조회 실패, 필수 섹션·필드 누락, 잘못된 값 또는 32초 초과 정체 시 success는 0이고 현재 메모리·counter·정책·node·AOF 값은 **생략**합니다. 마지막 성공 시각만 보존하며 새 정상 조회가 오면 복원합니다. `aof_enabled`는 필수지만 AOF off에서는 마지막 쓰기·rewrite 상태가 없어도 정상입니다. 원문 INFO와 서버 오류 문자열은 로그에 남기지 않습니다. Errorstats 섹션이 있을 때만 OOM 행 부재를 0건으로 해석하며, 섹션 누락·비활성 통계는 정상 0으로 바꾸지 않습니다.
 
-sampler는 기동 성공 조건·readiness 의미·worker attempt/outcome 계상과 독립적입니다. 종료 시 취소 후 join하고 공유 Valkey client를 닫습니다. join이 종료 예산 안에 끝나지 않으면 오류를 반환하고 해당 client를 보존합니다. 종료된 sampler는 현재 관측을 unavailable로 전환합니다.
+sampler는 기동 성공 조건·readiness 의미·worker attempt/outcome 계상과 독립적입니다. 종료 시 취소 후 join하고 공유 Valkey client를 닫습니다. join이 종료 예산 안에 끝나지 않으면 sampler를 중단하고 오류를 반환하며, 중단한 sampler가 끝나지 않으면 client를 보존합니다. 종료된 sampler는 현재 관측을 unavailable로 전환합니다.
 
-상태 DB 만료 정리·ready cache warmer·Valkey sampler·mention inbox prune·analytics prune 중 하나라도 종료 예산 안에 멈추지 않으면 Close는 오류를 반환하고 해당 goroutine이 쓸 수 있는 자원을 닫지 않습니다. durable inbox의 queue sampler도 CloseContext에서 join합니다.
+종료는 worker profile 확인·상태 DB 만료 정리·ready cache warmer·Valkey sampler·mention inbox prune·analytics prune 루프를 모두 먼저 취소한 뒤 같은 종료 예산 안에서 기다립니다. 예산 안에 멈추지 않은 루프는 중단(abort)하고 종료는 `stop <루프>: deadline exceeded` 오류를 반환합니다. 중단한 루프가 HTTP 종료 예산 안에 끝나면 자원을 닫고, 동기 작업에 묶여 끝나지 않으면 그 루프가 쓸 수 있는 자원을 닫지 않습니다. 중단한 루프가 이미 시작한 상태 DB 쓰기는 끝까지 진행되고, 상태 DB 닫기는 그 쓰기가 끝난 뒤 checkpoint합니다. durable inbox의 queue sampler도 종료 때 join합니다.
 
 사용량 비율은 양수인 maxmemory에서만 계산합니다. RSS/컨테이너 한도는 `valkey_endpoint`가 같은 노드끼리만 결합하며, 다른 호스트나 봇 컨테이너의 한도를 차용하지 않습니다. high-memory, OOM 쓰기 거절, 예상 밖 eviction, AOF 활성화, missing/stale 관측을 구분합니다. 소스 준비·격리 검증은 운영 활성화·메모리 여유·실제 알림 전달의 증명이 아닙니다.
 

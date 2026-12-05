@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -97,13 +98,69 @@ async fn close_runs_stages_in_order_and_cancels_runtime_work() {
 }
 
 #[tokio::test]
-async fn close_retains_shared_resources_while_a_loop_keeps_running() {
+async fn close_cancels_every_loop_before_waiting_on_any() {
     let journal = Journal::default();
     let release = Arc::new(Notify::new());
     let parent = CancellationToken::new();
     let stubborn = Arc::clone(&release);
-    let background = BackgroundLoop::start(&parent, "state_expiry", |_cancel| async move {
+    let stuck = BackgroundLoop::start(&parent, "state_expiry", |_cancel| async move {
         stubborn.notified().await;
+    });
+    let healthy_journal = Arc::clone(&journal);
+    let healthy = BackgroundLoop::start(&parent, "usage_prune", |cancel| async move {
+        cancel.cancelled().await;
+        healthy_journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push("usage_prune stopped");
+    });
+    let plan = plan(
+        &journal,
+        Vec::new(),
+        vec![Arc::new(stuck), Arc::new(healthy)],
+    );
+    let error = plan.close(far()).await.expect_err("stuck loop deadline");
+    assert_eq!(
+        error
+            .failures()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["stop state_expiry: deadline exceeded"]
+    );
+    assert!(entries(&journal).contains(&"usage_prune stopped"));
+}
+
+#[tokio::test]
+async fn close_closes_resources_once_an_aborted_loop_has_ended() {
+    let journal = Journal::default();
+    let parent = CancellationToken::new();
+    let background = BackgroundLoop::start(&parent, "state_expiry", |_cancel| {
+        std::future::pending::<()>()
+    });
+    let plan = plan(&journal, Vec::new(), vec![Arc::new(background)]);
+    let error = plan.close(far()).await.expect_err("loop deadline");
+    assert_eq!(
+        error
+            .failures()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["stop state_expiry: deadline exceeded"]
+    );
+    assert!(entries(&journal).ends_with(&["iris client", "state database"]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_retains_shared_resources_while_a_loop_keeps_running() {
+    let journal = Journal::default();
+    let released = Arc::new(AtomicBool::new(false));
+    let parent = CancellationToken::new();
+    let stubborn = Arc::clone(&released);
+    let background = BackgroundLoop::start(&parent, "state_expiry", |_cancel| async move {
+        while !stubborn.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     });
     let plan = plan(&journal, Vec::new(), vec![Arc::new(background)]);
     let error = plan.close(far()).await.expect_err("loop deadline");
@@ -116,7 +173,7 @@ async fn close_retains_shared_resources_while_a_loop_keeps_running() {
         ["stop state_expiry: deadline exceeded"]
     );
     assert!(!entries(&journal).contains(&"state database"));
-    release.notify_one();
+    released.store(true, Ordering::Release);
     plan.close(far()).await.expect("retry closes resources");
     assert!(entries(&journal).ends_with(&["iris client", "state database"]));
 }
