@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use super::super::{Error, Format, MAX_SOURCE_BYTES, MAX_STORED_BYTES};
 use super::{html, html_body, try_prepare};
 
@@ -149,4 +151,22 @@ fn max_source_fits_stored_limit() {
     assert!(output.len() <= MAX_STORED_BYTES);
     let paragraphs = html(&"<p>bounded artifact content</p>".repeat(3800));
     assert!(paragraphs.ends_with("<p>bounded artifact content</p></body></html>"));
+}
+
+#[test]
+fn maximal_nesting_is_rejected_before_the_whole_source_is_parsed() {
+    let source = "<ul><li>".repeat(MAX_SOURCE_BYTES / "<ul><li>".len());
+    let started = Instant::now();
+    let rejected = try_prepare(Format::Html, "x.html", "", &source).err();
+    let elapsed = started.elapsed();
+    assert_eq!(rejected, Some(Error::TooManyOpenElements));
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+}
+
+#[test]
+fn tags_and_characters_split_across_parse_chunks_are_kept() {
+    for lead in ["", "xx"] {
+        let source = format!("{lead}{}<b>굵게</b>", "가".repeat(1365));
+        assert_eq!(html_body(&source), source, "{lead:?}");
+    }
 }
