@@ -257,7 +257,7 @@ mute 중 해당 명령은 다운로드·모델 호출·안내 전송·outbox 변
 bash scripts/ci/rust-gate.sh
 ```
 
-전체 pre-push(`scripts/ci/pre-push-gate.sh`)는 주석 금지 검사(`verify-tools.sh scan`), 형식 검증(`verify-tools.sh formal`), `chatbot-tools check-sql`, Rust 게이트, `cargo audit`·`cargo deny` 순서로 실행합니다. Rust 게이트는 자체 일회용 Valkey를 띄우므로 pre-push는 상속된 `TEST_VALKEY_ADDR`를 거절합니다. 수동 실행하는 secret-free `fast-gate`는 shell 구문, `cargo fmt --check`, 세션 테스트를 30분 제한 안에서 실행하고, 수동 보안 워크플로는 `pre-push-gate.sh --audit`를 실행합니다. 전체 제품 검사와 보안 검사의 정본은 계속 로컬 pre-push입니다.
+전체 pre-push(`scripts/ci/pre-push-gate.sh`)는 주석 금지 검사(`verify-tools.sh scan`), 형식 검증(`verify-tools.sh formal`), `chatbot-tools check-sql`, Rust 게이트, `cargo audit`·`cargo deny` 순서로 실행합니다. Rust 게이트는 자체 일회용 Valkey를 띄우므로 pre-push는 상속된 `TEST_VALKEY_ADDR`를 거절합니다. GitHub Actions의 `ci`는 pull request, `main` push, 수동 실행에서 shell 구문과 Rust 게이트(`rust-gate.sh`)를 비밀 값 없이 돌리고, `fast-gate`가 그 결과를 모읍니다. `security`는 `main` push, 매주, 수동 실행에서 `pre-push-gate.sh --audit`를 실행합니다. 형식 검증과 SQL 검사를 포함한 전체 검사의 정본은 계속 로컬 pre-push입니다.
 
 ```bash
 # 운영 이미지가 담는 두 바이너리 빌드

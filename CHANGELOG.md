@@ -7,6 +7,7 @@
 ## 미출시
 
 - **공용 crate pin 상향:** shared-rs를 `f6e9e72`(#12), iris-client-go를 `7f54fdf`(#111·#112)로 올렸습니다. 봇이 Iris에 여는 H3 연결과 healthcheck H3 연결은 첫 후보 주소의 서버가 QUIC `CONNECTION_REFUSED`로 거절하면 다음 후보를 바로 시도하고, 클라이언트를 닫으면 응답 본문이 아직 쥔 연결까지 닫습니다. 로그 시간대 조회는 첫 후보 디렉터리의 파일이 TZif가 아니면 Go처럼 다음 디렉터리로 넘어갑니다. healthcheck 대상 표시는 `?`·`#`·앞뒤 공백이 있어도 userinfo를 가립니다. Iris webhook의 `Content-Type`이 UTF-8이 아니면 없는 값으로 보고 415를 돌려줍니다. Iris 응답의 redirect `Location`이 ASCII가 아니어도 redirect 거부 전송 오류로 끝납니다. 오류 원인 사슬에 같은 문구가 두 번 이어 나오지 않습니다. Fallback delta: none.
+- **GitHub Actions를 자동 실행으로 전환:** `ci`가 pull request와 `main` push에서도 돌며, 세션 테스트만 돌리던 수동 `fast-gate` 대신 로컬과 같은 `rust-gate.sh`를 실행하고 `fast-gate`가 그 결과를 모읍니다. `security`도 `main` push와 매주 실행합니다. 배포 산출물은 바뀌지 않습니다. Fallback delta: none.
 - **compaction 렌더 상한 시험의 간헐 실패 수정:** `a_prefix_over_the_render_cap_is_compacted_without_its_largest_content`는 따옴표 이스케이프로 렌더 상한을 넘는 내용을 debug 빌드에서 그리는 데 단독 실행 기준 약 1초가 걸립니다. 그런데 공용 기한 5초 안에 끝나야 해서, 부하가 걸리면 기준 커밋에서도 `Err(Timeout)`으로 실패했습니다(동시 44개 실행에서 132번 중 7번). 이 시험만 기한을 60초로 늘렸습니다. 기한 초과를 확인하는 다른 시험은 그대로입니다. 제품 동작은 바뀌지 않습니다. Fallback delta: none.
 - **쓰이지 않는 봇 내부 항목 정리:** 테스트만 쓰던 순서 보장 이미지 전송 trait과 요청 기한 잔여 시간 함수, 쓰이지 않던 `StateTracker`의 escalation `Tracker` 구현을 지우고, HTML 산출물의 이스케이프 함수를 HTML 정리 모듈로 옮겼습니다. 런타임 동작과 출력은 같습니다. Fallback delta: none.
 - **프롬프트 가드 다이제스트의 hex 인코더 통합:** 프롬프트 가드가 정책 다이제스트와 캐시 키를 만들 때 쓰던 자체 hex 인코더를 지우고 `platform::digest::sha256_hex`를 씁니다. 두 값 모두 SHA-256의 소문자 hex 64자로 이전과 같습니다. Fallback delta: none.
