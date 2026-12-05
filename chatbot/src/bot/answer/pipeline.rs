@@ -15,6 +15,7 @@ use super::output::{Output, OutputError, Presenter, validate};
 use super::{Controller, MAX_VISION_IMAGE_BYTES, MAX_VISION_IMAGES, Question, Runtime, Staging};
 use crate::ai::{CompletionResult, InputImage, TokenUsage};
 use crate::bot::parse::CommandKind;
+use crate::bot::service::offload::Offload;
 use crate::bot::types::{MessageContext, resolve_stored_model};
 use crate::bot::usage::{Answer, Content, StoredReply, Tokens};
 use crate::platform::observability::answermetrics::DeliveryPhase;
@@ -22,6 +23,8 @@ use crate::platform::promptguard::{Enforcement, Source};
 use crate::prompt::GenerationProtection;
 
 pub const IMAGE_DETAIL: &str = "auto";
+
+static PRESENTATION: Offload = Offload::new(16 << 10, 2);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreparedImage {
@@ -217,20 +220,48 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
         }
     }
 
+    async fn present(
+        &self,
+        question: &Question<'_>,
+        completion: &CompletionResult,
+    ) -> Result<Output, OutputError> {
+        let now = (self.parts.clock)();
+        let kind = question.kind;
+        if PRESENTATION.fits_inline(completion.text.len()) {
+            let presenter = Presenter {
+                renderer: &self.parts.renderer,
+                now,
+                context: question.context,
+                prompt: question.prompt,
+                kind,
+            };
+            return presenter.prepare(completion);
+        }
+        let renderer = Arc::clone(&self.parts.renderer);
+        let context = question.context.clone();
+        let prompt = question.prompt.to_owned();
+        let completion = completion.clone();
+        PRESENTATION
+            .run(move || {
+                let presenter = Presenter {
+                    renderer: &renderer,
+                    now,
+                    context: &context,
+                    prompt: &prompt,
+                    kind,
+                };
+                presenter.prepare(&completion)
+            })
+            .await
+    }
+
     async fn output(
         &self,
         question: Question<'_>,
         completion: &CompletionResult,
         protection: &Arc<GenerationProtection>,
     ) -> Result<Output, OutputError> {
-        let presenter = Presenter {
-            renderer: &self.parts.renderer,
-            now: (self.parts.clock)(),
-            context: question.context,
-            prompt: question.prompt,
-            kind: question.kind,
-        };
-        let output = presenter.prepare(completion)?;
+        let output = self.present(&question, completion).await?;
         let (mut output, checked) = guarded::check(protection, move |protection| {
             let checked = validate(protection, &output);
             (output, checked)

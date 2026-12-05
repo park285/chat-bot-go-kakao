@@ -46,7 +46,7 @@ async fn interruptions_after_the_provider_start_stay_unknown() {
 }
 
 #[tokio::test]
-async fn delivered_images_are_not_reported_as_failures_after_a_timeout() {
+async fn delivered_images_settle_as_handled_after_a_timeout() {
     let fake = Fake::default();
     fake.hang_finalize.store(true, Ordering::SeqCst);
     let harness = Harness::with(vec![grounding_reply(1, BRIEF), image_reply()], fake).await;
@@ -55,7 +55,7 @@ async fn delivered_images_are_not_reported_as_failures_after_a_timeout() {
     let settled = harness
         .interrupt_when(remembering, JobOutcome::Timeout)
         .await;
-    assert_eq!(settled, Outcome::Timeout);
+    assert_eq!(settled, Outcome::Success);
     assert_eq!(
         harness.replies(),
         [

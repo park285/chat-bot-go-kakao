@@ -65,7 +65,7 @@ impl Provider {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Settings<'a> {
     pub provider: Provider,
     pub base_url: &'a str,

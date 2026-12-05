@@ -2,7 +2,7 @@ mod href;
 
 use std::cell::RefCell;
 
-use html5ever::tendril::TendrilSink;
+use html5ever::tendril::{StrTendril, TendrilSink};
 use html5ever::tokenizer::TokenizerOpts;
 use html5ever::{Attribute, ParseOpts, QualName, local_name, ns, parse_fragment};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
@@ -15,6 +15,7 @@ use crate::platform::plaintext;
 const PREFIX: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https: 'unsafe-inline'; style-src https: 'unsafe-inline'; img-src https:; font-src https:; media-src https:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><style>body{max-width:960px;margin:40px auto;padding:0 20px;color:#1f2937;font:16px/1.65 system-ui,sans-serif}pre,code{font-family:ui-monospace,monospace}pre{overflow:auto;padding:16px;background:#f3f4f6;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d1d5db;padding:8px;text-align:left}blockquote{margin-left:0;padding-left:16px;border-left:4px solid #d1d5db}a{color:#1d4ed8}</style></head><body>"#;
 const SUFFIX: &str = "</body></html>";
 const MAX_OPEN_ELEMENTS: usize = 512;
+const PARSE_CHUNK_BYTES: usize = 4096;
 
 const DROPPED_SUBTREES: [&str; 11] = [
     "base", "button", "embed", "form", "iframe", "input", "meta", "object", "option", "select",
@@ -35,18 +36,7 @@ struct AttributeView<'a> {
 }
 
 pub(super) fn sanitize(source: &str) -> Result<Vec<u8>, Error> {
-    let context = QualName::new(None, ns!(html), local_name!("div"));
-    let options = ParseOpts {
-        tokenizer: TokenizerOpts {
-            discard_bom: false,
-            ..TokenizerOpts::default()
-        },
-        ..ParseOpts::default()
-    };
-    let dom = parse_fragment(RcDom::default(), options, context, Vec::new(), true).one(source);
-    if exceeds_open_elements(&dom.document) {
-        return Err(Error::TooManyOpenElements);
-    }
+    let dom = parse(source)?;
     let mut output = String::with_capacity(source.len() + PREFIX.len() + 32);
     output.push_str(PREFIX);
     for root in dom.document.children.borrow().iter() {
@@ -57,6 +47,32 @@ pub(super) fn sanitize(source: &str) -> Result<Vec<u8>, Error> {
         return Err(Error::SanitizedTooLarge);
     }
     Ok(output.into_bytes())
+}
+
+fn parse(source: &str) -> Result<RcDom, Error> {
+    let context = QualName::new(None, ns!(html), local_name!("div"));
+    let options = ParseOpts {
+        tokenizer: TokenizerOpts {
+            discard_bom: false,
+            ..TokenizerOpts::default()
+        },
+        ..ParseOpts::default()
+    };
+    let mut parser = parse_fragment(RcDom::default(), options, context, Vec::new(), true);
+    let mut rest = source;
+    while !rest.is_empty() {
+        let (chunk, tail) = rest.split_at(rest.floor_char_boundary(PARSE_CHUNK_BYTES));
+        parser.process(StrTendril::from_slice(chunk));
+        if exceeds_open_elements(&parser.tokenizer.sink.sink.document) {
+            return Err(Error::TooManyOpenElements);
+        }
+        rest = tail;
+    }
+    let dom = parser.finish();
+    if exceeds_open_elements(&dom.document) {
+        return Err(Error::TooManyOpenElements);
+    }
+    Ok(dom)
 }
 
 fn child_nodes(node: &Handle) -> Vec<Handle> {

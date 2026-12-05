@@ -356,7 +356,7 @@ impl Shared {
         match timeout_at(deadline, &mut handle).await {
             Ok(Ok(settled)) => settled,
             Ok(Err(error)) => {
-                tracing::error!(kind = settling.kind, outcome = settling.outcome.as_str(), panic = %crate::inbox::panic_message(error.into_panic()), "managed_worker_finalize_panicked");
+                report_failed_settle(&settling, error);
                 Outcome::Unknown
             }
             Err(_) => {
@@ -369,6 +369,18 @@ impl Shared {
                 Outcome::Unknown
             }
         }
+    }
+}
+
+fn report_failed_settle(settling: &Settling, error: tokio::task::JoinError) {
+    if let Ok(panic) = error.try_into_panic() {
+        tracing::error!(kind = settling.kind, outcome = settling.outcome.as_str(), panic = %crate::inbox::panic_message(panic), "managed_worker_finalize_panicked");
+    } else {
+        tracing::warn!(
+            kind = settling.kind,
+            outcome = settling.outcome.as_str(),
+            "managed_worker_finalize_canceled"
+        );
     }
 }
 

@@ -2,7 +2,7 @@ use std::fmt;
 use std::time::Duration;
 
 use reqwest::header::{
-    ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE, HeaderMap, USER_AGENT,
+    ACCEPT, ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE, HeaderMap, USER_AGENT,
 };
 use reqwest::{Method, StatusCode, Url, redirect};
 use std::fmt::Write as _;
@@ -354,7 +354,7 @@ impl Client {
                 .body(self.token_form.clone());
         }
         if let Some(token) = exchange.bearer {
-            builder = builder.header(AUTHORIZATION, format!("Bearer {token}"));
+            builder = builder.bearer_auth(token);
         }
         builder.build()
     }

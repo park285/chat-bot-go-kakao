@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use reqwest::header::AUTHORIZATION;
 use reqwest::redirect::Policy;
 
 use super::clients::vertex_credentials;
@@ -71,7 +70,7 @@ async fn probe(client: &reqwest::Client, check: &Check<'_>) -> Result<(), String
     let failed = || format!("{} authenticated readiness probe failed", check.name);
     let response = client
         .get(format!("{}/models", check.base))
-        .header(AUTHORIZATION, format!("Bearer {}", check.key))
+        .bearer_auth(check.key)
         .send()
         .await
         .map_err(|_| failed())?;
