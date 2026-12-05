@@ -444,30 +444,36 @@ async fn compose_clock_failure_replies_template_failure() {
 
 #[tokio::test]
 async fn artifact_answer_sends_separate_mention() {
-    let text = serde_json::json!({
-        "response_mode": "artifact",
-        "answer_body": "표를 첨부했습니다.",
-        "artifact": {"format": "csv", "file_name": "table.csv", "language": "", "content": "a,b\n1,2\n"}
-    })
-    .to_string();
-    let generated = CompletionResult {
-        text,
-        ..CompletionResult::default()
-    };
-    let harness = Build {
-        generator: super::support::FakeGenerator::answering(vec![Ok(generated)]),
-        ..Build::default()
+    for content in [
+        "a,b\n1,2\n".to_owned(),
+        format!("a,b\n{}", "1,2\n".repeat(4000)),
+    ] {
+        let text = serde_json::json!({
+            "response_mode": "artifact",
+            "answer_body": "표를 첨부했습니다.",
+            "artifact": {"format": "csv", "file_name": "table.csv", "language": "", "content": content}
+        })
+        .to_string();
+        let generated = CompletionResult {
+            text,
+            ..CompletionResult::default()
+        };
+        let harness = Build {
+            generator: super::support::FakeGenerator::answering(vec![Ok(generated)]),
+            ..Build::default()
+        }
+        .harness();
+        let context = context();
+        harness.controller.ask(ask(&context, QUESTION)).await;
+        let runtime = harness.controller.runtime();
+        assert_eq!(
+            runtime.events(),
+            ["load", "stage", "send_mention", "send", "mark", "clear"]
+        );
+        let state = locked(&runtime.state);
+        let staged = state.sent[0].0.reply.content.answer().expect("answer");
+        let artifact = staged.artifact.as_ref().expect("artifact");
+        assert_eq!(artifact.content(), content.as_bytes());
+        assert_eq!(staged.storage_text, "표를 첨부했습니다.");
     }
-    .harness();
-    let context = context();
-    harness.controller.ask(ask(&context, QUESTION)).await;
-    let runtime = harness.controller.runtime();
-    assert_eq!(
-        runtime.events(),
-        ["load", "stage", "send_mention", "send", "mark", "clear"]
-    );
-    let state = locked(&runtime.state);
-    let staged = state.sent[0].0.reply.content.answer().expect("answer");
-    assert!(staged.artifact.is_some());
-    assert_eq!(staged.storage_text, "표를 첨부했습니다.");
 }
