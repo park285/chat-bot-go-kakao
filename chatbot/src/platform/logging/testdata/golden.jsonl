@@ -46,7 +46,7 @@
 {"shape":"redact","t":0,"ns":0,"o":0,"l":0,"m":"","s":null,"i":null,"u":null,"f":null,"b":null,"file":null,"stdout":null,"redact":["password: raw","password: ***REDACTED***"]}
 {"shape":"redact","t":0,"ns":0,"o":0,"l":0,"m":"","s":null,"i":null,"u":null,"f":null,"b":null,"file":null,"stdout":null,"redact":["{\"api_key\":\"x\"}","{\"api_key\":***REDACTED***}"]}
 {"shape":"redact","t":0,"ns":0,"o":0,"l":0,"m":"","s":null,"i":null,"u":null,"f":null,"b":null,"file":null,"stdout":null,"redact":["url=https://x.test?token=secret123&Bearer foo.bar","url=https://x.test?token=***REDACTED***&Bearer ***REDACTED***"]}
-{"shape":"redact","t":0,"ns":0,"o":0,"l":0,"m":"","s":null,"i":null,"u":null,"f":null,"b":null,"file":null,"stdout":null,"redact":["host=db;password=p4ssw0rd;db=app","host=db;password=***REDACTED***"]}
+{"shape":"redact","t":0,"ns":0,"o":0,"l":0,"m":"","s":null,"i":null,"u":null,"f":null,"b":null,"file":null,"stdout":null,"redact":["host=db;password=redactme;db=app","host=db;password=***REDACTED***"]}
 {"shape":"redact","t":0,"ns":0,"o":0,"l":0,"m":"","s":null,"i":null,"u":null,"f":null,"b":null,"file":null,"stdout":null,"redact":["https://x.test?key=visible&api_key=secret","https://x.test?key=***REDACTED***&api_key=***REDACTED***"]}
 {"shape":"redact","t":0,"ns":0,"o":0,"l":0,"m":"","s":null,"i":null,"u":null,"f":null,"b":null,"file":null,"stdout":null,"redact":["api_key=secret","api_key=***REDACTED***"]}
 {"shape":"redact","t":0,"ns":0,"o":0,"l":0,"m":"","s":null,"i":null,"u":null,"f":null,"b":null,"file":null,"stdout":null,"redact":["connecting host=db;password=topsecret;sslmode=require","connecting host=db;password=***REDACTED***"]}
