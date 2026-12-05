@@ -37,6 +37,13 @@ fn footer_rules_with_a_fixed_offset_resolve() {
 }
 
 #[test]
+fn footer_offsets_with_signed_fields_are_rejected() {
+    assert_eq!(footer_offset(&tzif("<+0830>-9:-30")), None);
+    assert_eq!(footer_offset(&tzif("XXX+-9")), None);
+    assert_eq!(footer_offset(&tzif("XXX-9:+30")), None);
+}
+
+#[test]
 fn named_zones_resolve_without_reading_files() {
     let empty: [&str; 0] = [];
     let missing = Path::new("/nonexistent/localtime");

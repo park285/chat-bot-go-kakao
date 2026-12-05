@@ -144,13 +144,20 @@ fn posix_offset(rule: &str) -> Option<UtcOffset> {
         b'+' => (true, &rest[1..]),
         _ => (true, rest),
     };
-    let mut parts = clock.split(':').map(str::parse::<i32>);
-    let hours = parts.next()?.ok()?;
-    let minutes = parts.next().transpose().ok()?.unwrap_or(0);
-    let seconds = parts.next().transpose().ok()?.unwrap_or(0);
+    let mut parts = clock.split(':').map(clock_field);
+    let hours = parts.next()??;
+    let minutes = parts.next().unwrap_or(Some(0))?;
+    let seconds = parts.next().unwrap_or(Some(0))?;
     if parts.next().is_some() || hours > 24 || minutes > 59 || seconds > 59 {
         return None;
     }
     let total = hours * 3600 + minutes * 60 + seconds;
     UtcOffset::from_whole_seconds(if west { -total } else { total }).ok()
+}
+
+fn clock_field(field: &str) -> Option<i32> {
+    if field.is_empty() || !field.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    field.parse().ok()
 }
