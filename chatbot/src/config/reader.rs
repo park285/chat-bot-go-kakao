@@ -127,12 +127,9 @@ impl<'a> Reader<'a> {
     }
 
     pub fn uint32(&mut self, key: &str, default: u32) -> u32 {
-        match self
-            .env
-            .int(key)
-            .map(|value| value.unwrap_or(i64::from(default)))
-        {
-            Ok(value) => u32::try_from(value).unwrap_or_else(|_| {
+        match self.env.int(key) {
+            Ok(None) => default,
+            Ok(Some(value)) => u32::try_from(value).unwrap_or_else(|_| {
                 self.fail(key, format!("must be between 0 and {}", u32::MAX));
                 default
             }),
