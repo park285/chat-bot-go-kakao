@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use iris_client::RecentMessage;
@@ -29,6 +30,7 @@ enum Phase {
     Done,
     Failed(SummaryError),
     Delivered(CursorUpdate),
+    Sending,
 }
 
 fn cursor_update(scope: Scope, selected: &SelectedMessages) -> CursorUpdate {
@@ -41,6 +43,13 @@ fn cursor_update(scope: Scope, selected: &SelectedMessages) -> CursorUpdate {
             CursorWrite::Advance
         },
     }
+}
+
+fn ended(phase: &mut oneshot::Receiver<Phase>, delivering: &AtomicBool) -> Option<Phase> {
+    phase
+        .try_recv()
+        .ok()
+        .or_else(|| delivering.load(Ordering::Acquire).then_some(Phase::Sending))
 }
 
 const fn interrupted(outcome: JobOutcome) -> Option<Failure> {
@@ -75,6 +84,8 @@ where
 
     fn summary_job(self: &Arc<Self>, lock: impl Send + 'static) -> ChildJob {
         let (finished, mut phase) = oneshot::channel();
+        let delivering = Arc::new(AtomicBool::new(false));
+        let started_delivery = Arc::clone(&delivering);
         let worker = Arc::clone(self);
         let settler = Arc::clone(self);
         let limits = self.summarizer.limits;
@@ -83,11 +94,12 @@ where
             timeout: limits.timeout(),
             max_queue_age: limits.max_queue_age(),
             paid_work: None,
-            run: Box::new(move |meta| Box::pin(worker.run(meta, finished))),
+            run: Box::new(move |meta| Box::pin(worker.run(meta, finished, started_delivery))),
             settle: Box::new(move |meta, outcome| {
                 Box::pin(async move {
                     let _lock = lock;
-                    settler.settle(&meta, phase.try_recv().ok(), outcome).await;
+                    let phase = ended(&mut phase, &delivering);
+                    settler.settle(&meta, phase, outcome).await;
                     Outcome::from(outcome)
                 })
             }),
@@ -96,8 +108,13 @@ where
 }
 
 impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
-    async fn run(self: Arc<Self>, meta: MessageContext, finished: oneshot::Sender<Phase>) {
-        let done = self.summary_phase(&meta).await;
+    async fn run(
+        self: Arc<Self>,
+        meta: MessageContext,
+        finished: oneshot::Sender<Phase>,
+        delivering: Arc<AtomicBool>,
+    ) {
+        let done = self.summary_phase(&meta, &delivering).await;
         if finished.send(done).is_err() {
             tracing::warn!(room = %meta.room_id, "chat_summary_settle_dropped");
         }
@@ -119,10 +136,13 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
             Phase::Done => {}
             Phase::Failed(error) => self.fail(meta, Failure::Summary(error)).await,
             Phase::Delivered(update) => self.store_cursor(meta, &update).await,
+            Phase::Sending => {
+                tracing::warn!(room = %meta.room_id, "chat_summary_final_send_interrupted");
+            }
         }
     }
 
-    async fn summary_phase(&self, meta: &MessageContext) -> Phase {
+    async fn summary_phase(&self, meta: &MessageContext, delivering: &AtomicBool) -> Phase {
         let deadline = Instant::now() + self.summarizer.limits.generation_budget();
         let paid_work = self
             .runtime
@@ -142,7 +162,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         if !sent {
             return Phase::Done;
         }
-        self.summarize_room(meta, deadline)
+        self.summarize_room(meta, deadline, delivering)
             .await
             .unwrap_or_else(Phase::Failed)
     }
@@ -151,6 +171,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         &self,
         meta: &MessageContext,
         deadline: Instant,
+        delivering: &AtomicBool,
     ) -> Result<Phase, SummaryError> {
         let room = chat_id(&meta.room_id).ok_or(SummaryError::InvalidRoomId)?;
         let scope = Scope::from_meta(meta);
@@ -168,6 +189,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
             .summarize(&update.scope, candidates, deadline)
             .await?;
         let reply = render_summary_reply(summary.messages, &summary.generated);
+        delivering.store(true, Ordering::Release);
         Ok(self.deliver(meta, &reply, update).await)
     }
 
@@ -190,8 +212,13 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
     }
 
     async fn deliver(&self, meta: &MessageContext, reply: &str, update: CursorUpdate) -> Phase {
+        let summary = ReplyPolicy {
+            request_phase: "summary",
+            ..policy("send_chat_summary_final_failed")
+        };
         if self
-            .reply(meta, reply, "send_chat_summary_final_failed")
+            .runtime
+            .send_reply_with_policy(meta, reply, summary)
             .await
         {
             Phase::Delivered(update)

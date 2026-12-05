@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt;
 use std::future::{Future, pending, ready};
 use std::num::NonZeroUsize;
@@ -299,10 +300,22 @@ pub struct FakeRuntime {
     pub paid_active: Arc<AtomicUsize>,
     pub paid_granted: AtomicUsize,
     pub undelivered: Vec<&'static str>,
+    pub stalled: Vec<&'static str>,
     pub trace: Trace,
+    pub idempotent: bool,
+    pub receipts: Mutex<HashMap<&'static str, String>>,
 }
 
 impl FakeRuntime {
+    fn accepts(&self, phase: &'static str, body: &str) -> bool {
+        if !self.idempotent {
+            return true;
+        }
+        let key = if phase.is_empty() { "reply" } else { phase };
+        let mut receipts = locked(&self.receipts);
+        receipts.entry(key).or_insert_with(|| body.to_owned()) == body
+    }
+
     pub fn texts(&self) -> Vec<String> {
         locked(&self.replies)
             .iter()
@@ -336,7 +349,15 @@ impl PolicyReplier for FakeRuntime {
             failure_log: policy.failure_log,
             request_phase: policy.request_phase,
         });
-        ready(!self.undelivered.contains(&policy.failure_log))
+        let accepted = self.accepts(policy.request_phase, message);
+        let delivered = accepted && !self.undelivered.contains(&policy.failure_log);
+        let stalled = self.stalled.contains(&policy.failure_log);
+        async move {
+            if stalled {
+                pending::<()>().await;
+            }
+            delivered
+        }
     }
 }
 
@@ -371,6 +392,7 @@ impl Runtime for FakeRuntime {
         failure: &Failure,
     ) -> impl Future<Output = ()> + Send {
         locked(&self.failures).push(failure.to_string());
+        self.accepts("", "bot.errors.generation_failed");
         ready(())
     }
 }

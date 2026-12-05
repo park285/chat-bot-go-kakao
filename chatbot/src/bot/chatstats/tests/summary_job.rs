@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -64,6 +65,19 @@ async fn seed_cursor(state: &TempState, scope: &Scope, cursor: i64) {
         .expect("seed cursor");
 }
 
+async fn run_until(
+    running: &mut (impl Future<Output = ()> + Unpin),
+    reached: impl Fn() -> bool,
+) -> bool {
+    while !reached() {
+        let step = tokio::time::timeout(Duration::from_millis(5), &mut *running);
+        if step.await.is_ok() {
+            return false;
+        }
+    }
+    true
+}
+
 fn user_prompt(generator: &FakeGenerator) -> String {
     generator.request().messages[2].content.clone()
 }
@@ -102,13 +116,56 @@ async fn delivered_summary_advances_the_cursor_after_the_final_reply() {
             (
                 "✅ 채팅 3건의 요약 완료\n\n════════════════════\n\n\nsummary\n\n════════════════════",
                 "send_chat_summary_final_failed",
-                ""
+                "summary"
             ),
         ]
     );
     assert_eq!(stored(&state, &Scope::new("1", "7", "")).await, Some(3));
     assert!(user_prompt(&generator).contains("\"speaker\": \"춘식\""));
     assert_eq!(controller.runtime.paid_active.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn summary_retried_after_a_failure_notice_is_still_delivered() {
+    let state = TempState::open().await;
+    let mut parts = Parts::new(state.db.clone());
+    parts.analytics.recent = Recent::Fixed(recent(3, "안녕하세요 여러분"));
+    parts.analytics.members = Some(Vec::new());
+    parts.runtime.idempotent = true;
+    let controller = parts.build();
+    let target = meta("1", "7");
+    enqueue(&controller, &target).await;
+    let interrupted = controller.runtime.take_job();
+    let first = (interrupted.settle)(target.clone(), JobOutcome::Timeout).await;
+    let (second, _) = run(&controller, &target).await;
+    assert_eq!((first, second), (Outcome::Timeout, Outcome::Success));
+    assert_eq!(
+        controller.runtime.failures(),
+        ["chat summary job timed out"]
+    );
+    assert_eq!(stored(&state, &Scope::new("1", "7", "")).await, Some(3));
+}
+
+#[tokio::test]
+async fn summary_cut_off_while_sending_the_result_sends_no_failure_notice() {
+    let state = TempState::open().await;
+    let mut parts = Parts::new(state.db.clone());
+    parts.analytics.recent = Recent::Fixed(recent(3, "안녕하세요 여러분"));
+    parts.analytics.members = Some(Vec::new());
+    parts.runtime.stalled = vec!["send_chat_summary_final_failed"];
+    let controller = parts.build();
+    let target = meta("1", "7");
+    enqueue(&controller, &target).await;
+    let ChildJob { run, settle, .. } = controller.runtime.take_job();
+    let mut running = run(target.clone());
+    let final_send = || controller.runtime.texts().len() == 2;
+    let reached = tokio::time::timeout(Duration::from_secs(5), run_until(&mut running, final_send));
+    assert_eq!(reached.await, Ok(true), "the final send must be in flight");
+    drop(running);
+    let outcome = settle(target.clone(), JobOutcome::Timeout).await;
+    assert_eq!(outcome, Outcome::Timeout);
+    assert_eq!(controller.runtime.failures(), Vec::<String>::new());
+    assert_eq!(controller.runtime.texts().len(), 2);
 }
 
 #[tokio::test]
