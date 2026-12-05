@@ -12,8 +12,8 @@ use super::flags::FlagSet;
 use super::report;
 use crate::admin::{Authorizer, HEADER_ADMIN_TOKEN, HEADER_ADMIN_USER_ID};
 use crate::config::Config;
+use crate::platform::hostport;
 use crate::platform::jsonstrict::reject_duplicate_names;
-use crate::platform::valkey::{join_host_port, split_host_port};
 
 pub(super) const COMMAND: &str = "probe-ready-runtime";
 const PATH: &str = "/ready/runtime";
@@ -121,7 +121,7 @@ pub(super) struct Target {
 impl Target {
     pub(super) fn from_config(config: &Config) -> Result<Self, String> {
         let invalid = |error: &dyn std::fmt::Debug| format!("CHATBOTGO_H3_ADDR: {error:?}");
-        let (host, port) = split_host_port(&config.h3.addr).map_err(|error| invalid(&error))?;
+        let (host, port) = hostport::split(&config.h3.addr).map_err(|error| invalid(&error))?;
         let port = port.parse::<u16>().map_err(|error| invalid(&error))?;
         let unspecified = host.parse::<IpAddr>().is_ok_and(|ip| ip.is_unspecified());
         let host = if host.is_empty() || unspecified {
@@ -138,7 +138,7 @@ impl Target {
     }
 
     fn uri(&self) -> Result<Uri, String> {
-        format!("https://{}{PATH}", join_host_port(&self.host, self.port))
+        format!("https://{}{PATH}", hostport::join(&self.host, self.port))
             .parse::<Uri>()
             .map_err(|error| format!("build request: {error}"))
     }

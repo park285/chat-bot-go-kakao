@@ -1,4 +1,3 @@
-mod address;
 mod bootstrap;
 mod sampler;
 mod target;
@@ -12,7 +11,6 @@ use redis::aio::ConnectionManager;
 
 use crate::app::{Dependency, DependencyFuture, ProbeError};
 
-pub use address::{SplitError, join_host_port, split_host_port};
 pub use bootstrap::{
     BootstrapError, CONNECTION_TIMEOUT, Failure, RESPONSE_TIMEOUT, Retry, connect,
 };

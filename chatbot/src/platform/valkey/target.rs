@@ -11,8 +11,8 @@ use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
 use url::{Host, ParseError, Url};
 
-use super::address::join_host_port;
 use crate::config;
+use crate::platform::hostport;
 use crate::platform::weburl::{self, Authority, Rejection};
 
 pub const DEFAULT_PORT: u16 = 6379;
@@ -172,7 +172,7 @@ impl Target {
     }
 
     pub fn endpoint(&self) -> String {
-        join_host_port(&self.host, self.port)
+        hostport::join(&self.host, self.port)
     }
 
     pub fn server_name(&self) -> Option<&str> {

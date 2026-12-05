@@ -1,6 +1,7 @@
 pub mod analytics;
 pub mod digest;
 pub mod guardtext;
+pub mod hostport;
 pub mod irisroute;
 pub mod jsonstrict;
 pub mod jsonwrite;

@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **`host:port` 분리 위치와 Go 문구 정리:** `host:port` 분리는 Valkey 모듈에서 `platform::hostport`로 옮기고 Go `net.SplitHostPort`의 오류 분류 대신 오류 하나를 씁니다. 미디어 타입 오류 문구의 `mime:` 접두어를 뺐습니다. 매개변수 문법 검사는 admin API·이미지 편집·프로필 미디어의 거절 동작이라 그대로 둡니다. Fallback delta: none.
 - **Go 흉내 정리(만료 정리·정산·멘션 검증):** 상태 만료 정리가 실패하면 `state_expiry_failed` 로그에 원인(`error`)을 함께 남깁니다. webhook 수신함 정산은 결과 문자열을 다시 해석하지 않고 `Outcome`에서 정한 dead-letter 사유를 그대로 넘깁니다. 회신 상태 응답의 요청 ID 대조는 iris-client가 이미 하므로 봇 쪽 중복 검사와 도달할 수 없던 `StatusIdentityMismatch`를 지웠습니다. 멘션 수신함의 0001년(Go 영값) 검사는 그 값을 쓰는 경로가 없어 지웠고, Go 기록 golden 중 그 표기만 확인하던 4행도 뺐습니다. 생성 실패 때 부분 결과를 복사하지 않고 옮깁니다. Fallback delta: none.
 - **패닉과 멈춘 백그라운드 루프 처리:** H3 수신 태스크가 패닉으로 끝나도 수신 종료(`IngressStopped`)를 알려 봇이 수신 없이 계속 돌지 않게 하고, 종료 때 그 패닉을 `task_panic_recovered`로 남깁니다. 종료 기한 안에 멈추지 않은 백그라운드 루프는 이제 중단(abort)시킵니다. 로그와 오류 문구의 Go 표현(`context deadline exceeded`, `context canceled`, `overflows time.Duration`)을 `deadline exceeded`, `shutting down`, `exceeds the maximum duration`으로 바꾸고, 답변 실패 로그의 `request_ctx_err` 필드는 참·거짓 `request_deadline_passed`로 바꿨습니다. Fallback delta: none.
 - **음수 설정값 거절:** 개수와 기간 설정에 음수를 넣으면 0으로 조용히 바꾸던 동작을 없애고 `load <KEY>: must not be negative` 기동 오류로 알립니다. 판독기 오류 문구의 `envutil:` 접두어도 뺐습니다. Fallback delta: none.
