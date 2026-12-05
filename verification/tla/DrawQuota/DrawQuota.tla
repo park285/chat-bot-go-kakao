@@ -16,11 +16,11 @@ Leased == {"reserved", "provider_started"}
 Phases == {"idle", "reserved", "started", "generated", "sending", "settle", "done"}
 Results == {"", "released", "failed", "handoff_completed", "outcome_unknown"}
 
-VARIABLES limit, day, usage, rowSt, rowTok, rowDate, rowLive, pc, result, attempted, starts, delivered, pruned
+VARIABLES limit, day, usage, rowSt, rowTok, rowDate, rowLive, pc, result, attempted, calls, delivered, pruned
 
-vars == <<limit, day, usage, rowSt, rowTok, rowDate, rowLive, pc, result, attempted, starts, delivered, pruned>>
+vars == <<limit, day, usage, rowSt, rowTok, rowDate, rowLive, pc, result, attempted, calls, delivered, pruned>>
 rowVars == <<rowSt, rowTok, rowDate, rowLive>>
-ghostVars == <<starts, delivered, pruned>>
+ghostVars == <<calls, delivered, pruned>>
 
 Init ==
     /\ limit \in Limits
@@ -33,7 +33,7 @@ Init ==
     /\ pc = [a \in Attempts |-> "idle"]
     /\ result = [a \in Attempts |-> ""]
     /\ attempted = [a \in Attempts |-> FALSE]
-    /\ starts = [m \in Msgs |-> 0]
+    /\ calls = [m \in Msgs |-> 0]
     /\ delivered = [m \in Msgs |-> FALSE]
     /\ pruned = [d \in Days |-> FALSE]
 
@@ -95,24 +95,25 @@ Start(a) ==
     /\ pc[a] = "reserved"
     /\ IF rowTok[m] = a /\ rowSt[m] = "reserved" /\ rowLive[m]
           THEN /\ rowSt' = [rowSt EXCEPT ![m] = "provider_started"]
-               /\ starts' = [starts EXCEPT ![m] = @ + 1]
                /\ attempted' = [attempted EXCEPT ![a] = TRUE]
                /\ pc' = [pc EXCEPT ![a] = "started"]
                /\ UNCHANGED result
           ELSE /\ result' = [result EXCEPT ![a] = "outcome_unknown"]
                /\ pc' = [pc EXCEPT ![a] = "settle"]
-               /\ UNCHANGED <<rowSt, starts, attempted>>
-    /\ UNCHANGED <<limit, day, usage, rowTok, rowDate, rowLive, delivered, pruned>>
+               /\ UNCHANGED <<rowSt, attempted>>
+    /\ UNCHANGED <<limit, day, usage, rowTok, rowDate, rowLive, ghostVars>>
 
 Generate(a) ==
+    LET m == a[1] IN
     /\ pc[a] = "started"
-    /\ \E r \in {"failed", "outcome_unknown", "image"} :
-          IF r = "image"
-             THEN /\ pc' = [pc EXCEPT ![a] = "generated"]
-                  /\ UNCHANGED result
-             ELSE /\ result' = [result EXCEPT ![a] = r]
-                  /\ pc' = [pc EXCEPT ![a] = "settle"]
-    /\ UNCHANGED <<limit, day, usage, rowVars, attempted, ghostVars>>
+    /\ \E r \in {"unsent", "failed", "outcome_unknown", "image"} :
+          /\ calls' = IF r = "unsent" THEN calls ELSE [calls EXCEPT ![m] = @ + 1]
+          /\ IF r = "image"
+                THEN /\ pc' = [pc EXCEPT ![a] = "generated"]
+                     /\ UNCHANGED result
+                ELSE /\ result' = [result EXCEPT ![a] = IF r = "unsent" THEN "released" ELSE r]
+                     /\ pc' = [pc EXCEPT ![a] = "settle"]
+    /\ UNCHANGED <<limit, day, usage, rowVars, attempted, delivered, pruned>>
 
 CheckClaim(a) ==
     LET m == a[1] IN
@@ -131,7 +132,7 @@ SendImage(a) ==
           /\ delivered' = [delivered EXCEPT ![m] = TRUE]
           /\ result' = [result EXCEPT ![a] = IF sent THEN "handoff_completed" ELSE "outcome_unknown"]
     /\ pc' = [pc EXCEPT ![a] = "settle"]
-    /\ UNCHANGED <<limit, day, usage, rowVars, attempted, starts, pruned>>
+    /\ UNCHANGED <<limit, day, usage, rowVars, attempted, calls, pruned>>
 
 Final(a) ==
     IF result[a] # "" THEN result[a]
@@ -142,7 +143,7 @@ Applies(m, a, res) ==
     /\ \/ rowSt[m] = "reserved" /\ res = "released"
        \/ rowSt[m] = "reserved" /\ res = "outcome_unknown"
        \/ rowSt[m] = "provider_started" /\ res = "outcome_unknown"
-       \/ rowSt[m] = "provider_started" /\ res \in {"handoff_completed", "failed"} /\ rowLive[m]
+       \/ rowSt[m] = "provider_started" /\ res \in {"handoff_completed", "failed", "released"} /\ rowLive[m]
 
 Finish(a) ==
     LET m == a[1]
@@ -180,7 +181,7 @@ PruneUsage(d) ==
     /\ \A m \in Msgs : ~(rowDate[m] = d /\ rowSt[m] \in Active)
     /\ usage' = [usage EXCEPT ![d] = NoRow]
     /\ pruned' = [pruned EXCEPT ![d] = TRUE]
-    /\ UNCHANGED <<limit, day, rowVars, pc, result, attempted, starts, delivered>>
+    /\ UNCHANGED <<limit, day, rowVars, pc, result, attempted, calls, delivered>>
 
 Next ==
     \/ \E a \in Attempts : Reserve(a) \/ SkipStart(a) \/ Start(a) \/ Generate(a) \/ CheckClaim(a) \/ SendImage(a) \/ Finish(a)
@@ -201,7 +202,7 @@ TypeOK ==
     /\ pc \in [Attempts -> Phases]
     /\ result \in [Attempts -> Results]
     /\ attempted \in [Attempts -> BOOLEAN]
-    /\ starts \in [Msgs -> 0..2]
+    /\ calls \in [Msgs -> 0..2]
     /\ delivered \in [Msgs -> BOOLEAN]
     /\ pruned \in [Days -> BOOLEAN]
 
@@ -214,7 +215,7 @@ UsageMatchesLedger ==
 
 WithinLimit == \A d \in Days : ChargedOn(d) <= limit
 
-SingleProviderStart == \A m \in Msgs : starts[m] <= 1
+SingleProviderCall == \A m \in Msgs : calls[m] <= 1
 
 DeliveredStaysCharged ==
     \A m \in Msgs : delivered[m] => rowSt[m] \in {"provider_started", "handoff_completed", "outcome_unknown"}
