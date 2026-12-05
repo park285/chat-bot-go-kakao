@@ -116,10 +116,10 @@ impl<R: Runtime> Controller<R> {
             self.say(meta, notice).await;
         }
         self.remaining(meta, remaining).await;
-        if unknown {
-            Outcome::Unknown
-        } else {
-            Outcome::from(outcome)
+        match stage {
+            _ if unknown => Outcome::Unknown,
+            Stage::Done(_) => Outcome::Success,
+            Stage::Queued | Stage::Started | Stage::ProviderRequested => Outcome::from(outcome),
         }
     }
 
