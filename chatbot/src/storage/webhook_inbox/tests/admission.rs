@@ -197,6 +197,29 @@ async fn recorder_runs_once_with_the_durable_admission_time() {
 }
 
 #[tokio::test]
+async fn unknown_admission_commit_reports_outcome_unknown_and_redelivery_admits_once() {
+    let recorder = Arc::new(Recorder::default());
+    let shared = Arc::clone(&recorder);
+    let fixture = Fixture::configured(move |repo| repo.with_admission_recorder(shared)).await;
+    fixture.fail_commits_after("INSERT").await;
+    let failed = fixture
+        .admit(&request("mid-1", ""))
+        .await
+        .expect_err("admission commit must fail");
+    assert_eq!(failed.result(), AdmissionResult::OutcomeUnknown);
+    let rows = fixture.count("SELECT (SELECT count(*) FROM iris_webhook_inbox) + (SELECT count(*) FROM chatbot_webhook_inbox_metadata)").await;
+    assert_eq!((rows, recorder.committed.load(Ordering::SeqCst)), (0, 0));
+    fixture.allow_commits().await;
+    fixture.admit_in("mid-1", "").await;
+    assert_eq!(
+        fixture.admit(&request("mid-1", "")).await.ok(),
+        Some(Admitted::Duplicate)
+    );
+    assert_eq!(recorder.committed.load(Ordering::SeqCst), 1);
+    fixture.close().await;
+}
+
+#[tokio::test]
 async fn recorder_failure_rolls_back_the_webhook_row() {
     let recorder = Arc::new(Recorder {
         fail: true,
