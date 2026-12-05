@@ -38,7 +38,6 @@ use crate::inbox::Diagnostics;
 
 pub use self::attempts::{MAX_OPERATION_BYTES, MAX_OPERATIONS, bounded_operation};
 pub use self::counters::{DrawCounters, DrawOutcome, Event};
-pub use self::text::format_float;
 pub use self::valkeyinfo::{
     InfoError, MAX_INFO_BYTES, Moment, NodeInfo, OBSERVATION_MAX_AGE, bounded_endpoint, parse_info,
 };

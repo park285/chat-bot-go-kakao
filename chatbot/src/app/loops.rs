@@ -10,7 +10,6 @@ use crate::admin::audit::AuditLog;
 use crate::bot::image::observed;
 use crate::bot::mentioninbox::{PruneSettings, StateRepository};
 use crate::bot::{abuse, draw};
-use crate::config::duration_text;
 use crate::session::{self, memoryv2};
 use crate::storage::statedb::{StateDb, Tx};
 use crate::storage::webhook_inbox::prune_nonce;
@@ -140,7 +139,7 @@ pub(super) async fn run_mention_prune(
     cancel: CancellationToken,
 ) {
     tracing::info!(
-        interval = duration_text(settings.interval()),
+        interval = gotext::duration::format(settings.interval()),
         "mention_inbox_prune_started"
     );
     let pruning = Pruning {

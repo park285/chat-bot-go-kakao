@@ -14,7 +14,7 @@ use crate::platform::observability::labels::{
     ArtifactFormat, ArtifactStatus, CacheHit, GuardDecision, GuardSource,
 };
 use crate::platform::observability::text;
-use crate::platform::observability::{Metrics, Moment, Scrape, WebhookObserver, format_float};
+use crate::platform::observability::{Metrics, Moment, Scrape, WebhookObserver};
 use crate::storage::webhook_inbox::DeadReason;
 
 const INFO: &str = "# Memory\r\nused_memory:1\r\nused_memory_rss:2\r\nmaxmemory:3\r\nmaxmemory_policy:noeviction\r\n# Stats\r\nevicted_keys:4\r\n# Persistence\r\naof_enabled:0\r\n# Errorstats\r\nerrorstat_OOM:count=5\r\n";
@@ -209,8 +209,6 @@ fn label_text_escapes_prometheus_specials_and_keys_are_length_prefixed() {
         r#"a="x\"y",b="back\\slash\nline""#
     );
     assert_eq!(canonical_key(&[("ab", "c"), ("d", "")]), "2:ab=1:c;1:d=0:;");
-    assert_eq!(format_float(0.005), "0.005");
-    assert_eq!(format_float(1_000_000.0), "1e+06");
 }
 
 #[test]

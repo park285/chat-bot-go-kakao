@@ -42,21 +42,6 @@ fn push_string(document: &mut String, value: &str) {
     document.push_str(&serde_json::to_string(value).unwrap_or_default());
 }
 
-pub fn policy_float(value: f64) -> String {
-    let magnitude = value.abs();
-    if magnitude == 0.0 || (1e-6..1e21).contains(&magnitude) {
-        return format!("{value}");
-    }
-    let text = format!("{value:e}");
-    match text.split_once('e') {
-        Some((mantissa, exponent)) if exponent.starts_with('-') => {
-            format!("{mantissa}e-{}", &exponent[1..])
-        }
-        Some((mantissa, exponent)) => format!("{mantissa}e+{exponent}"),
-        None => text,
-    }
-}
-
 fn push_entries(document: &mut String, entries: &[(&str, f64)]) {
     document.push('[');
     for (index, (name, value)) in entries.iter().enumerate() {
@@ -65,7 +50,11 @@ fn push_entries(document: &mut String, entries: &[(&str, f64)]) {
         }
         document.push_str("{\"name\":");
         push_string(document, name);
-        let _ = write!(document, ",\"value\":{}}}", policy_float(*value));
+        let _ = write!(
+            document,
+            ",\"value\":{}}}",
+            gotext::float::format_json(*value).unwrap_or_default()
+        );
     }
     document.push(']');
 }
@@ -74,8 +63,8 @@ fn push_policy(document: &mut String, policy: &CompiledPolicy) {
     let _ = write!(
         document,
         "{{\"review_threshold\":{},\"block_threshold\":{},\"min_block_families\":{},\"segment_multipliers\":",
-        policy_float(policy.review_threshold),
-        policy_float(policy.block_threshold),
+        gotext::float::format_json(policy.review_threshold).unwrap_or_default(),
+        gotext::float::format_json(policy.block_threshold).unwrap_or_default(),
         policy.min_block_families
     );
     push_entries(document, &policy.segment_entries());
@@ -128,7 +117,11 @@ fn push_rule(document: &mut String, rule: &CompiledRule) {
         document.push_str(",\"phrases\":");
         push_strings(document, &phrases);
     }
-    let _ = write!(document, ",\"weight\":{}", policy_float(rule.weight));
+    let _ = write!(
+        document,
+        ",\"weight\":{}",
+        gotext::float::format_json(rule.weight).unwrap_or_default()
+    );
     if !rule.match_mode.as_str().is_empty() {
         push_field(document, "match_mode", rule.match_mode.as_str());
     }

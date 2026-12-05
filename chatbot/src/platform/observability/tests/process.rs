@@ -1,6 +1,6 @@
 use super::render;
+use crate::platform::observability::Metrics;
 use crate::platform::observability::process::{cpu_seconds, resident_bytes};
-use crate::platform::observability::{Metrics, format_float};
 
 #[test]
 fn resident_memory_reads_vmrss_in_kibibytes() {
@@ -18,15 +18,21 @@ fn cpu_seconds_sum_user_and_system_ticks_after_the_command_name() {
     assert_eq!(cpu_seconds(stat), Some(4.0));
     let ticks = |user: u64| format!("1 (a) S 1 2 3 4 5 6 7 8 9 10 {user} 0");
     assert_eq!(
-        cpu_seconds(&ticks(401)).map(format_float).as_deref(),
+        cpu_seconds(&ticks(401))
+            .map(gotext::float::format_g)
+            .as_deref(),
         Some("4.01")
     );
     assert_eq!(
-        cpu_seconds(&ticks(7)).map(format_float).as_deref(),
+        cpu_seconds(&ticks(7))
+            .map(gotext::float::format_g)
+            .as_deref(),
         Some("0.07")
     );
     assert_eq!(
-        cpu_seconds(&ticks(1 << 53)).map(format_float).as_deref(),
+        cpu_seconds(&ticks(1 << 53))
+            .map(gotext::float::format_g)
+            .as_deref(),
         Some("9.007199254740992e+13")
     );
     assert_eq!(cpu_seconds("4242 chat S 1 2"), None);

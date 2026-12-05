@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use aws_lc_rs::digest::{SHA256, digest};
 use http::header::{HeaderMap, HeaderValue, RETRY_AFTER};
 use http::{Response, StatusCode};
 use tokio_util::bytes::Bytes;
@@ -118,7 +117,7 @@ impl Authorizer {
         let presented = headers
             .get(HEADER_ADMIN_TOKEN)
             .map_or(&b""[..], HeaderValue::as_bytes);
-        if !constant_time_eq(presented, token) {
+        if !httputil::constant_time_eq(presented, token) {
             return Err(Denial::Unauthenticated);
         }
         let user_id = headers
@@ -185,16 +184,4 @@ impl Authorizer {
             role,
         })
     }
-}
-
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    let (left_digest, right_digest) = (digest(&SHA256, left), digest(&SHA256, right));
-    let difference = left_digest
-        .as_ref()
-        .iter()
-        .zip(right_digest.as_ref())
-        .fold(0_u8, |difference, (left, right)| {
-            difference | (left ^ right)
-        });
-    difference == 0 && left.len() == right.len()
 }

@@ -4,8 +4,6 @@ use std::path::PathBuf;
 use chatbot::storage::statedb::StateDb;
 use sqlitedb::rusqlite::types::ValueRef;
 
-use crate::floats::general;
-
 const OUTPUT_LIMIT: usize = 64 << 20;
 
 #[derive(Debug)]
@@ -87,7 +85,9 @@ fn append(output: &mut Vec<u8>, value: ValueRef<'_>) {
     match value {
         ValueRef::Null => {}
         ValueRef::Integer(number) => output.extend_from_slice(number.to_string().as_bytes()),
-        ValueRef::Real(number) => output.extend_from_slice(general(number).as_bytes()),
+        ValueRef::Real(number) => {
+            output.extend_from_slice(gotext::float::format_g(number).as_bytes());
+        }
         ValueRef::Text(bytes) | ValueRef::Blob(bytes) => output.extend_from_slice(bytes),
     }
 }

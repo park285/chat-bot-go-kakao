@@ -47,7 +47,7 @@ pub(super) fn write(out: &mut String, diagnostics: &Diagnostics) {
         let labels = text::labels(&[("reason", reason.as_str())]);
         text::sample(out, DEAD.name, &labels, &count.to_string());
     }
-    let seconds = |age: Duration| text::format_float(age.as_secs_f64());
+    let seconds = |age: Duration| gotext::float::format_g(age.as_secs_f64());
     for (family, value) in [
         (&LOCAL_DEPTH, diagnostics.local_buffered_depth.to_string()),
         (&LOCAL_AGE, seconds(diagnostics.oldest_local_buffered_age)),

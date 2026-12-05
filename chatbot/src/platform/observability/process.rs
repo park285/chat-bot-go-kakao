@@ -26,7 +26,7 @@ pub(super) fn write(out: &mut String) {
         .and_then(|stat| cpu_seconds(&stat))
     {
         CPU.header(out);
-        text::sample(out, CPU.name, "", &text::format_float(seconds));
+        text::sample(out, CPU.name, "", &gotext::float::format_g(seconds));
     }
 }
 

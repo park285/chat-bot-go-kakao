@@ -29,7 +29,7 @@ fn verb(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Bool(flag) => flag.to_string(),
-        Value::Number(number) => jsonwrite::float_text(number.as_f64().unwrap_or_default()),
+        Value::Number(number) => gotext::float::format_g(number.as_f64().unwrap_or_default()),
         other => jsonwrite::encode(other),
     }
 }

@@ -1,6 +1,5 @@
 mod access;
 mod ai;
-mod duration;
 mod reader;
 mod runtime;
 mod shared;
@@ -17,7 +16,6 @@ use workercontract::LoadedProfile;
 
 pub use self::access::{Access, Admin, AdminRole};
 pub use self::ai::{Ai, Anthropic, Breaker, Chat, ChatProvider, Gemini, Vertex};
-pub use self::duration::{parse as parse_duration, text as duration_text};
 use self::reader::Reader;
 pub use self::runtime::{
     AiUsage, AnthropicSearch, H3Server, Hangang, Image, ImageQuota, Iris, IrisClient, MentionInbox,

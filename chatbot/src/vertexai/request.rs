@@ -7,7 +7,6 @@ use crate::ai::{
     CompletionRequest, ConversationError, InlineImageError, InputImage, Role, Video, VideoClip,
     VideoProcessing, single_system_conversation,
 };
-use crate::config::duration_text;
 use crate::platform::jsonwrite;
 use crate::platform::plaintext;
 use crate::youtube;
@@ -91,8 +90,8 @@ impl fmt::Display for BuildError {
             Self::ClipRange(clip) => write!(
                 formatter,
                 "{VIDEOS}video clip {}-{} is not a forward range",
-                duration_text(clip.start()),
-                duration_text(clip.end())
+                gotext::duration::format(clip.start()),
+                gotext::duration::format(clip.end())
             ),
             Self::ClipInputs => write!(
                 formatter,

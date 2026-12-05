@@ -278,7 +278,7 @@ async fn measure(transport: &Transport, timeout: Duration) -> Result<Measurement
         .unwrap_or_else(|_| {
             Err(format!(
                 "request timed out after {}",
-                chatbot::config::duration_text(timeout)
+                gotext::duration::format(timeout)
             ))
         })
 }
