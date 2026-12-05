@@ -65,6 +65,7 @@ pub enum ConfigError {
     CaFileTooLarge,
     NoCertificates,
     InvalidCertificate(String),
+    Client(String),
     TlsProvider(ProviderError),
 }
 
@@ -76,6 +77,7 @@ impl fmt::Display for ConfigError {
             Self::InvalidCertificate(detail) => {
                 return write!(formatter, "valkey CA file is not usable: {detail}");
             }
+            Self::Client(detail) => return write!(formatter, "build valkey client: {detail}"),
             Self::TlsProvider(error) => {
                 return write!(formatter, "install rustls crypto provider: {error}");
             }
@@ -215,7 +217,7 @@ impl Target {
         }
         let info = addr
             .into_connection_info()
-            .map_err(|error| invalid_certificate(&error))?
+            .map_err(|error| ConfigError::Client(error.to_string()))?
             .set_redis_settings(redis);
         match &self.trust {
             Some(Trust::Bundle(pem)) => {
@@ -226,7 +228,7 @@ impl Target {
                 Client::build_with_tls(info, certificates)
                     .map_err(|error| invalid_certificate(&error))
             }
-            _ => Client::open(info).map_err(|error| invalid_certificate(&error)),
+            _ => Client::open(info).map_err(|error| ConfigError::Client(error.to_string())),
         }
     }
 }
