@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aws_lc_rs::rand::SystemRandom;
@@ -402,7 +402,8 @@ struct Cached {
 
 pub struct Tokens {
     credentials: Credentials,
-    cached: Mutex<Option<Cached>>,
+    cached: RwLock<Option<Cached>>,
+    fetching: Mutex<()>,
     refreshing: AtomicBool,
     fetch_timeout: Duration,
 }
@@ -411,7 +412,8 @@ impl Tokens {
     pub fn new(credentials: impl Into<Credentials>) -> Self {
         Self {
             credentials: credentials.into(),
-            cached: Mutex::new(None),
+            cached: RwLock::new(None),
+            fetching: Mutex::new(()),
             refreshing: AtomicBool::new(false),
             fetch_timeout: FETCH_TIMEOUT,
         }
@@ -434,18 +436,34 @@ impl Tokens {
         self: &Arc<Self>,
         http: &reqwest::Client,
     ) -> Result<HeaderValue, TokenError> {
-        let mut cached = self.cached.lock().await;
-        let now = Instant::now();
-        if let Some(current) = cached.as_ref().filter(|current| now < current.expires_at) {
-            if now >= current.refresh_at {
-                self.refresh_in_background(http);
-            }
-            return Ok(current.authorization.clone());
+        if let Some(authorization) = self.valid(http) {
+            return Ok(authorization);
+        }
+        let _fetching = self.fetching.lock().await;
+        if let Some(authorization) = self.valid(http) {
+            return Ok(authorization);
         }
         let fresh = self.bounded_fetch(http).await?;
         let authorization = fresh.authorization.clone();
-        *cached = Some(fresh);
+        self.store(fresh);
         Ok(authorization)
+    }
+
+    fn valid(self: &Arc<Self>, http: &reqwest::Client) -> Option<HeaderValue> {
+        let now = Instant::now();
+        let (authorization, stale) = {
+            let cached = self.cached.read().unwrap_or_else(PoisonError::into_inner);
+            let current = cached.as_ref().filter(|current| now < current.expires_at)?;
+            (current.authorization.clone(), now >= current.refresh_at)
+        };
+        if stale {
+            self.refresh_in_background(http);
+        }
+        Some(authorization)
+    }
+
+    fn store(&self, fresh: Cached) {
+        *self.cached.write().unwrap_or_else(PoisonError::into_inner) = Some(fresh);
     }
 
     fn refresh_in_background(self: &Arc<Self>, http: &reqwest::Client) {
@@ -456,7 +474,7 @@ impl Tokens {
         let http = http.clone();
         tokio::spawn(async move {
             match tokens.bounded_fetch(&http).await {
-                Ok(fresh) => *tokens.cached.lock().await = Some(fresh),
+                Ok(fresh) => tokens.store(fresh),
                 Err(error) => tracing::warn!(%error, "vertex_token_refresh_failed"),
             }
             tokens.refreshing.store(false, Ordering::Release);
