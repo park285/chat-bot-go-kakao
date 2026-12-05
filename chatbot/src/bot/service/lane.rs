@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use workercontract::{
     AdmissionResult, AttemptOutcome, Counters, DiscardReason, ExecutorSnapshot, ExecutorTracker,
-    QueueSnapshot, QueueValues, WorkerTotals,
+    QueueSnapshot, QueueValues, WorkerTotals, Workers,
 };
 
 use crate::bot::types::{
@@ -66,6 +66,7 @@ struct Shared {
     draining: CancellationToken,
     tasks: TaskTracker,
     executor: ExecutorTracker,
+    running: Mutex<Option<Workers>>,
     totals: Counters,
 }
 
@@ -110,7 +111,7 @@ impl Lane {
 
     fn build(name: &'static str, settings: LaneSettings) -> Self {
         let executor = ExecutorTracker::default();
-        executor.start_workers(u64::try_from(settings.workers).unwrap_or(u64::MAX));
+        let running = executor.start_workers(u64::try_from(settings.workers).unwrap_or(u64::MAX));
         let stop = CancellationToken::new();
         let draining = stop.child_token();
         Self(Arc::new(Shared {
@@ -123,6 +124,7 @@ impl Lane {
             draining,
             tasks: TaskTracker::new(),
             executor,
+            running: Mutex::new(Some(running)),
             totals: Counters::default(),
         }))
     }
@@ -216,6 +218,13 @@ impl Lane {
         self.0.board().close();
         self.0.stop.cancel();
         self.0.tasks.close();
+        drop(
+            self.0
+                .running
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take(),
+        );
     }
 
     pub async fn drained(&self, deadline: Instant) -> Result<(), CloseError> {
@@ -284,10 +293,10 @@ impl Shared {
             return self.discard(DiscardReason::Stale);
         }
         self.board().leave_queue(attempt.ticket);
-        let id = self.executor.begin_attempt(std::time::Instant::now());
+        let running = self.executor.begin_attempt(std::time::Instant::now());
         let deadline = (!attempt.timeout.is_zero()).then(|| Instant::now() + attempt.timeout);
         let outcome = self.run(spawn_run(run, meta), deadline).await;
-        self.executor.end_attempt(id);
+        drop(running);
         self.totals.record_attempt(attempt_outcome(outcome));
         drop(permit);
         outcome

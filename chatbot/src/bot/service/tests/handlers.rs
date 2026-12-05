@@ -483,7 +483,6 @@ impl ReplyLedger for NoReply {
 
 #[tokio::test]
 async fn long_text_that_cannot_be_restored_is_answered_once_and_not_retried() {
-    crate::platform::tls::install_aws_lc_provider().expect("aws-lc-rs provider");
     let state = TempState::open().await;
     let preferences = preferences(&state);
     let replies = replies(Transport::default());

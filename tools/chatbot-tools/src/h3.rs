@@ -54,13 +54,13 @@ impl Target {
         config: &ClientConfig,
         server_name: &str,
     ) -> Result<Arc<iris_h3::Connection>, iris_h3::Error> {
-        let address = iris_h3::resolve(&self.host, self.port, self.host.contains(':')).await?;
+        let addresses = iris_h3::resolve(&self.host, self.port, self.host.contains(':')).await?;
         let name = if server_name.is_empty() {
             self.host.as_str()
         } else {
             server_name
         };
-        iris_h3::connect(config, address, name, Some(HANDSHAKE_TIMEOUT))
+        iris_h3::connect(config, &addresses, name, Some(HANDSHAKE_TIMEOUT))
             .await
             .map(Arc::new)
     }

@@ -8,6 +8,7 @@ use iris_client::{
     HTTP_ERROR_CODE_CLIENT_REQUEST_ID_PAYLOAD_MISMATCH, ReplyAcceptedResponse, ReplyFile,
     ReplyStatusSnapshot, SendOptions,
 };
+use tokio_util::bytes::Bytes;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Payload<'a> {
@@ -54,8 +55,11 @@ impl ReplyTransport for Client {
             Payload::RichText(markdown) => self.send_rich_text(room, markdown, options).await,
             Payload::Image(image) => self.send_image(room, image.to_vec(), options).await,
             Payload::Images(images) => {
-                let images = images.iter().map(|image| image.to_vec().into()).collect();
-                self.send_multiple_images(room, images, options).await
+                let images: Vec<Bytes> = images
+                    .iter()
+                    .map(|image| Bytes::copy_from_slice(image))
+                    .collect();
+                self.send_multiple_images(room, &images, options).await
             }
             Payload::File(file) => self.send_file(room, file, options).await,
         }
@@ -152,7 +156,8 @@ impl From<iris_client::Error> for TransportError {
                 .and_then(ConflictCode::parse),
             retry_after: error
                 .http_error()
-                .map_or(Duration::ZERO, |http| http.retry_after),
+                .and_then(|http| http.retry_after)
+                .unwrap_or_default(),
         };
         Self::new(class, error.to_string())
     }

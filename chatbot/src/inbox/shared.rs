@@ -1,7 +1,7 @@
 use std::error::Error as StdError;
 use std::fmt;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -9,7 +9,7 @@ use tokio::sync::{Notify, Semaphore};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use workercontract::{Counters, ExecutorTracker, QueueSampler, QueueValues};
+use workercontract::{Counters, ExecutorTracker, QueueSampler, QueueValues, Workers};
 
 use super::diagnostics::Ledger;
 use super::settings::Settings;
@@ -43,7 +43,7 @@ pub(super) struct Shared {
     pub(super) failed: CancellationToken,
     pub(super) sampler: QueueSampler<ReadySource>,
     ledger: Mutex<Ledger>,
-    stopped: AtomicBool,
+    running: Mutex<Option<Workers>>,
 }
 
 #[derive(Debug, Default)]
@@ -90,7 +90,7 @@ impl Shared {
             failure: OnceLock::new(),
             failed: CancellationToken::new(),
             ledger: Mutex::default(),
-            stopped: AtomicBool::new(false),
+            running: Mutex::default(),
             settings,
         })
     }
@@ -108,7 +108,11 @@ impl Shared {
     }
 
     pub(super) fn start_workers(&self) {
-        self.executor.start_workers(count(self.settings.workers));
+        *self.running() = Some(self.executor.start_workers(count(self.settings.workers)));
+    }
+
+    fn running(&self) -> MutexGuard<'_, Option<Workers>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn fail(&self, name: &str) {
@@ -126,9 +130,7 @@ impl Shared {
         self.loops.cancel();
         self.jobs.cancel();
         self.tasks.close();
-        if !self.stopped.swap(true, Ordering::AcqRel) {
-            self.executor.stop_workers(count(self.settings.workers));
-        }
+        drop(self.running().take());
         let waited = tokio::time::timeout_at(deadline, self.tasks.wait()).await;
         if waited.is_err() {
             self.forced.cancel();

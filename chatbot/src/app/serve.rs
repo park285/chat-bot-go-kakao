@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use iris_h3::Server;
+use iris_h3::{Drained, Server};
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -19,7 +20,7 @@ pub(super) struct Servers {
 }
 
 struct H3Task {
-    stop: CancellationToken,
+    stop: oneshot::Sender<Instant>,
     task: JoinHandle<()>,
 }
 
@@ -29,34 +30,37 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Servers {
     fn start_h3(&self, server: Server, ingress: Arc<Ingress>) {
-        let stop = CancellationToken::new();
-        let shutdown = stop.clone().cancelled_owned();
+        let (stop, deadline) = oneshot::channel();
+        let shutdown = async move { deadline.await.unwrap_or_else(|_| Instant::now()) };
         let exited = self.exited.clone();
         let handler = move |request: http::Request<iris_h3::RequestBody>| {
             let ingress = Arc::clone(&ingress);
             async move { ingress.respond(request.map(TimedBody)).await }
         };
         let task = tokio::spawn(async move {
-            server.serve(handler, shutdown).await;
+            if let Drained::Forced {
+                requests,
+                deliveries,
+            } = server.serve(handler, shutdown).await
+            {
+                tracing::info!(
+                    reason = "context deadline exceeded",
+                    requests,
+                    deliveries,
+                    "h3_graceful_shutdown_forced_close"
+                );
+            }
             exited.cancel();
         });
         *lock(&self.h3) = Some(H3Task { stop, task });
     }
 
     async fn stop_h3(&self, deadline: Instant) {
-        let Some(H3Task { stop, mut task }) = lock(&self.h3).take() else {
+        let Some(H3Task { stop, task }) = lock(&self.h3).take() else {
             return;
         };
-        stop.cancel();
-        if tokio::time::timeout_at(deadline, &mut task).await.is_ok() {
-            return;
-        }
-        task.abort();
+        stop.send(deadline).ok();
         let _ = task.await;
-        tracing::info!(
-            reason = "context deadline exceeded",
-            "h3_graceful_shutdown_forced_close"
-        );
     }
 
     async fn stop_listener(&self, deadline: Instant) -> Result<(), String> {

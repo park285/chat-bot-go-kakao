@@ -29,7 +29,6 @@ multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
 skip = [
-    { crate = "getrandom@0.2.17", reason = "ring and the quinn/rustls QUIC stack remain on getrandom 0.2 while tempfile uses getrandom 0.4" },
     { crate = "syn@2.0.119", reason = "x509-parser derives remain on syn 2 while the latest macro stack uses syn 3; remove when those chains converge" },
     { crate = "miniz_oxide@0.8.9", reason = "png 0.18 under tiny-skia decodes with miniz_oxide 0.8 while flate2 already uses 0.9; remove when png moves" },
     { crate = "synstructure@0.13.2", reason = "x509-parser's asn1-rs-derive remains on synstructure 0.13 while the icu stack under reqwest/url uses 0.14; remove when asn1-rs-derive moves" },
@@ -59,7 +58,6 @@ allow-build-scripts = [
     { crate = "quinn" },
     { crate = "quinn-udp" },
     { crate = "quote" },
-    { crate = "ring" },
     { crate = "rustix" },
     { crate = "rustls" },
     { crate = "rustversion" },
@@ -73,7 +71,6 @@ allow-build-scripts = [
 bypass = [
     { crate = "aws-lc-rs", allow-globs = ["scripts/*.sh", "util/process-criterion-csv.rs"] },
     { crate = "aws-lc-sys", allow-globs = ["aws-lc/crypto/**/*.pl", "aws-lc/crypto/err/err_data_generate.go", "builder/*.bat", "builder/*.sh"] },
-    { crate = "ring", allow-globs = ["crypto/**/*.pl"] },
     { crate = "tracing", allow-globs = ["test-macros/bin/*.sh"] },
     { crate = "untrusted", allow-globs = ["mk/*"] },
     { crate = "vcpkg", allow-globs = ["*.sh", "tests/*.sh"] },

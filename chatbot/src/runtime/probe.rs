@@ -266,8 +266,18 @@ pub(super) async fn run(args: &[String], invocation: &mut Invocation<'_>) -> u8 
         }
     };
     let trust = Trust {
-        ca_file: loaded.env.string(CA_CERT_FILE_ENV, "").unwrap_or_default(),
-        server_name: loaded.env.string(SERVER_NAME_ENV, "").unwrap_or_default(),
+        ca_file: loaded
+            .env
+            .get(CA_CERT_FILE_ENV)
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
+        server_name: loaded
+            .env
+            .get(SERVER_NAME_ENV)
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
     };
     emit(fetch(&target, &trust).await, invocation)
 }

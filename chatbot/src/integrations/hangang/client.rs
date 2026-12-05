@@ -7,7 +7,6 @@ use serde::Deserialize;
 use super::{ClientError, FetchError, MAX_RESPONSE_BYTES, Report, StationTemp};
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
 use crate::platform::plaintext::fold_eq_ascii;
-use crate::platform::tls::install_aws_lc_provider;
 
 const HANGANG_USER_AGENT: &str = "Go-http-client/1.1";
 const STATION_ORDER: [&str; 5] = ["선유", "노량진", "안양천", "중랑천", "탄천"];
@@ -53,7 +52,6 @@ impl Client {
         if timeout.is_zero() {
             return Err(ClientError::Timeout);
         }
-        install_aws_lc_provider().map_err(ClientError::Tls)?;
         let http = reqwest::Client::builder()
             .timeout(timeout)
             .user_agent(HANGANG_USER_AGENT)

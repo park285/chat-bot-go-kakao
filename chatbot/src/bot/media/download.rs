@@ -11,7 +11,6 @@ use url::{Host, ParseError};
 
 use super::MAX_IMAGE_BYTES;
 use crate::bot::types::ImageDownloadResult;
-use crate::platform::tls::{ProviderError, install_aws_lc_provider};
 use crate::platform::weburl::{self, Authority};
 use crate::platform::workerbudget::REFERENCED_IMAGE_DOWNLOAD_TIMEOUT;
 
@@ -85,17 +84,11 @@ impl fmt::Display for ContentTypeError {
 impl std::error::Error for ContentTypeError {}
 
 #[derive(Debug)]
-pub enum ClientError {
-    Provider(ProviderError),
-    Build(reqwest::Error),
-}
+pub struct ClientError(reqwest::Error);
 
 impl fmt::Display for ClientError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Provider(source) => write!(formatter, "install TLS provider: {source}"),
-            Self::Build(source) => write!(formatter, "build media HTTP client: {source}"),
-        }
+        write!(formatter, "build media HTTP client: {}", self.0)
     }
 }
 
@@ -214,13 +207,12 @@ pub fn image_content_type(raw: &str, _data: &[u8]) -> Result<String, ContentType
 }
 
 pub fn media_http_client(redirect: Policy) -> Result<Client, ClientError> {
-    install_aws_lc_provider().map_err(ClientError::Provider)?;
     Client::builder()
         .timeout(IMAGE_DOWNLOAD_TIMEOUT)
         .redirect(redirect)
         .user_agent(DOWNLOAD_USER_AGENT)
         .build()
-        .map_err(ClientError::Build)
+        .map_err(ClientError)
 }
 
 pub fn image_http_client() -> Result<Client, ClientError> {

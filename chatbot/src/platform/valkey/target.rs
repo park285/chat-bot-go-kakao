@@ -13,7 +13,6 @@ use url::{Host, ParseError, Url};
 
 use super::address::join_host_port;
 use crate::config;
-use crate::platform::tls::{ProviderError, install_aws_lc_provider};
 use crate::platform::weburl::{self, Authority, Rejection};
 
 pub const DEFAULT_PORT: u16 = 6379;
@@ -66,7 +65,6 @@ pub enum ConfigError {
     NoCertificates,
     InvalidCertificate(String),
     Client(String),
-    TlsProvider(ProviderError),
 }
 
 impl fmt::Display for ConfigError {
@@ -78,9 +76,6 @@ impl fmt::Display for ConfigError {
                 return write!(formatter, "valkey CA file is not usable: {detail}");
             }
             Self::Client(detail) => return write!(formatter, "build valkey client: {detail}"),
-            Self::TlsProvider(error) => {
-                return write!(formatter, "install rustls crypto provider: {error}");
-            }
             Self::MissingUrl => "VALKEY_URL is required",
             Self::IncompleteCredentials => {
                 "VALKEY_USERNAME and VALKEY_PASSWORD_FILE must be configured together"
@@ -107,7 +102,6 @@ impl std::error::Error for ConfigError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::ReadCaFile(error) => Some(error),
-            Self::TlsProvider(error) => Some(error),
             _ => None,
         }
     }
@@ -199,7 +193,6 @@ impl Target {
 
     pub fn client(&self) -> Result<Client, ConfigError> {
         let addr = if self.uses_tls() {
-            install_aws_lc_provider().map_err(ConfigError::TlsProvider)?;
             ConnectionAddr::TcpTls {
                 host: self.host.clone(),
                 port: self.port,

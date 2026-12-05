@@ -24,7 +24,7 @@ pub use self::runtime::{
     Session, StreamNotify, TossInvest, WebSearch,
 };
 pub use self::shared::{
-    Assets, Guard, GuardEscalation, HttpTimeouts, Listener, Log, LogLevel, Metrics, Ready, Valkey,
+    Assets, Guard, GuardEscalation, HttpTimeouts, Listener, Metrics, Ready, Valkey,
 };
 pub use self::workers::{Command, Draw, Inbox, Pool, SUMMARY, Workers, identity};
 
@@ -83,7 +83,7 @@ impl std::error::Error for Error {}
 
 #[derive(Clone, Debug)]
 pub struct Config {
-    pub log: Log,
+    pub log: logging::Config,
     pub metrics: Metrics,
     pub pprof: Option<Listener>,
     pub ready: Ready,
@@ -132,7 +132,7 @@ impl Config {
         let chat = Chat::read(reader);
         let ai = Ai::read(reader, chat.provider);
         Self {
-            log: Log::read(reader),
+            log: shared::read_log(reader),
             metrics: Metrics::read(reader),
             pprof: Listener::read(
                 reader,

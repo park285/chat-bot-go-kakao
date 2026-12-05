@@ -1,3 +1,5 @@
+use std::num::NonZeroU32;
+
 use iris_client::{QueryRecentMessagesRequest, RecentMessage};
 
 use super::REPLY_HEADING;
@@ -15,7 +17,7 @@ pub fn recent_messages_request(
     let thread = scope.thread_id();
     QueryRecentMessagesRequest {
         chat_id,
-        limit: i64::try_from(PAGE_LIMIT).unwrap_or(i64::MAX),
+        limit: NonZeroU32::new(u32::try_from(PAGE_LIMIT).unwrap_or(u32::MAX)),
         since_created_at: Some(now_unix.saturating_sub(MAX_LOOKBACK_SECONDS)),
         until_created_at: Some(now_unix),
         thread_id: (!thread.is_empty()).then(|| thread.to_owned()),

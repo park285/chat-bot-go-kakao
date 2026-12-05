@@ -242,6 +242,7 @@ dependencies = [
  "iris-h3",
  "jpeg-encoder",
  "kakaoformat",
+ "logging",
  "markup5ever_rcdom",
  "redis",
  "regex",
@@ -260,7 +261,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
- "tracing-subscriber",
  "url",
  "uuid",
  "workercontract",
@@ -395,7 +395,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 [[package]]
 name = "envutil"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
 dependencies = [
  "rustix",
 ]
@@ -626,6 +626,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "gotext"
+version = "0.1.0"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
+
+[[package]]
 name = "h3"
 version = "0.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -674,7 +679,7 @@ dependencies = [
 [[package]]
 name = "healthprobe"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
 dependencies = [
  "bytes",
  "envutil",
@@ -746,12 +751,12 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 [[package]]
 name = "httputil"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
 dependencies = [
+ "aws-lc-rs",
  "bytes",
  "http-body",
  "http-body-util",
- "ring",
  "subtle",
 ]
 
@@ -937,8 +942,9 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 [[package]]
 name = "iris-client"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=479741e0190822bb8e88e4946b5dbdc521207f29#479741e0190822bb8e88e4946b5dbdc521207f29"
+source = "git+https://github.com/park285/iris-client-go.git?rev=e9842814b86d46c062d85db4a5f4226dd0e900b9#e9842814b86d46c062d85db4a5f4226dd0e900b9"
 dependencies = [
+ "aws-lc-rs",
  "base64ct",
  "bytes",
  "http",
@@ -950,7 +956,6 @@ dependencies = [
  "hyper-util",
  "iris-h3",
  "jsonv",
- "ring",
  "serde",
  "serde_json",
  "tokio",
@@ -960,7 +965,7 @@ dependencies = [
 [[package]]
 name = "iris-h3"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
 dependencies = [
  "bytes",
  "h3",
@@ -1061,12 +1066,12 @@ dependencies = [
 [[package]]
 name = "jsonv"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
 
 [[package]]
 name = "kakaoformat"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
 dependencies = [
  "pulldown-cmark",
 ]
@@ -1126,6 +1131,19 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "logging"
+version = "0.1.0"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
+dependencies = [
+ "flate2",
+ "gotext",
+ "regex",
+ "time",
+ "tracing",
+ "tracing-subscriber",
+]
 
 [[package]]
 name = "lru-slab"
@@ -1437,6 +1455,7 @@ version = "0.11.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
+ "aws-lc-rs",
  "bytes",
  "getrandom 0.4.3",
  "lru-slab",
@@ -1608,6 +1627,7 @@ dependencies = [
  "log",
  "percent-encoding",
  "pin-project-lite",
+ "quinn",
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
@@ -1707,7 +1727,6 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -1984,9 +2003,10 @@ dependencies = [
 [[package]]
 name = "sqlitedb"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
 dependencies = [
- "ring",
+ "aws-lc-rs",
+ "gotext",
  "rusqlite",
  "rustix",
  "tokio",
@@ -2639,13 +2659,14 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "workercontract"
 version = "0.1.0"
-source = "git+https://github.com/park285/shared-rs.git?rev=f183ab113d3f41fff02b1e4ac229714f48ea74cc#f183ab113d3f41fff02b1e4ac229714f48ea74cc"
+source = "git+https://github.com/park285/shared-rs.git?rev=a7778bc2b6a333f9d923c1fac72324c2d66713de#a7778bc2b6a333f9d923c1fac72324c2d66713de"
 dependencies = [
+ "aws-lc-rs",
  "bytes",
  "envutil",
+ "gotext",
  "http",
  "jsonv",
- "ring",
  "rustix",
  "serde",
  "serde_json",

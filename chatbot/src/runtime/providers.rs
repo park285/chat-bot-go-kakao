@@ -6,7 +6,6 @@ use reqwest::redirect::Policy;
 use super::clients::vertex_credentials;
 use crate::config::{ChatProvider, Config};
 use crate::openaicompat::{DEEPSEEK_BASE_URL, OPENAI_BASE_URL};
-use crate::platform::tls::install_aws_lc_provider;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -28,7 +27,6 @@ struct Check<'a> {
 }
 
 pub(super) fn client() -> Result<reqwest::Client, String> {
-    install_aws_lc_provider().map_err(|error| error.to_string())?;
     reqwest::Client::builder()
         .timeout(TIMEOUT)
         .connect_timeout(CONNECT_TIMEOUT)

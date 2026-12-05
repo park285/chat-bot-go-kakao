@@ -6,7 +6,6 @@ mod pre_generation;
 mod settings;
 mod stages;
 
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -15,7 +14,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use workercontract::{
-    Counters, ExecutorSnapshot, ExecutorTracker, QueueSnapshot, QueueValues, WorkerTotals,
+    Counters, ExecutorSnapshot, ExecutorTracker, QueueSnapshot, QueueValues, WorkerTotals, Workers,
 };
 
 use super::memoryv2::memtypes::{BudgetPolicy, RequestUsage};
@@ -70,7 +69,7 @@ pub(in crate::session) struct Shared {
     cpu: Arc<Semaphore>,
     executor: ExecutorTracker,
     totals: Counters,
-    stopped: AtomicBool,
+    running: Mutex<Option<Workers>>,
 }
 
 impl Store {
@@ -90,9 +89,11 @@ impl Store {
     ) -> Result<Self, ConfigError> {
         let parts = options.into_parts()?;
         let shared = Arc::new(Shared::new(db, ttl, parts, policy));
-        shared
-            .executor
-            .start_workers(pool::count(shared.compaction.workers));
+        *shared.running() = Some(
+            shared
+                .executor
+                .start_workers(pool::count(shared.compaction.workers)),
+        );
         shared.tasks.spawn(pool::dispatch(Arc::clone(&shared)));
         Ok(Self { shared })
     }
@@ -199,12 +200,16 @@ impl Shared {
             cpu: Arc::new(Semaphore::new(workers)),
             executor: ExecutorTracker::default(),
             totals: Counters::default(),
-            stopped: AtomicBool::new(false),
+            running: Mutex::default(),
         }
     }
 
     fn claims(&self) -> MutexGuard<'_, Claims> {
         self.claims.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn running(&self) -> MutexGuard<'_, Option<Workers>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     const fn budget(&self) -> Budget<'_> {

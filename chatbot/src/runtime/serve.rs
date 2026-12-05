@@ -13,7 +13,6 @@ use super::workers;
 use crate::app::{App, Dependency, MentionPrune, Parts, Sampler, Settings};
 use crate::bot::mentioninbox::{self, AdmissionMetrics, MAX_CLAIM_ITEMS, Policy, PruneSettings};
 use crate::config::Config;
-use crate::platform::logging;
 use crate::platform::observability::Metrics;
 use crate::platform::valkey::{self, Retry, Target};
 use crate::storage::statedb::StateDb;
