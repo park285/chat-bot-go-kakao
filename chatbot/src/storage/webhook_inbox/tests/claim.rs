@@ -2,7 +2,7 @@ use std::task::Poll;
 use std::time::Duration;
 
 use super::{Fixture, Row, body, message, request};
-use crate::storage::webhook_inbox::{ClaimResult, Settlement};
+use crate::storage::webhook_inbox::{ClaimResult, Error, Settlement};
 
 const DECODE_FAILURE: &str = "webhook inbox payload decode failed";
 const RELEASED_AFTER_CLAIM: &str = "SELECT count(*) FROM iris_webhook_inbox WHERE status = 'pending' AND attempts = 0 AND claim_token IS NULL AND updated_at > created_at";
@@ -70,6 +70,37 @@ async fn undecodable_payload_is_dead_lettered_inside_the_claim() {
         Row::terminal("manual_review", Some(DECODE_FAILURE), 1, DECODE_FAILURE)
     );
     assert_eq!(fixture.claim_one().await.message_id, "message:next");
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn unknown_claim_commit_leaves_the_row_claimable_once() {
+    let fixture = Fixture::open().await;
+    fixture.admit_in("unknown", "").await;
+    let admitted = fixture.row("unknown").await;
+    fixture.fail_commits_after("UPDATE").await;
+    let failed = fixture
+        .repo
+        .claim(10)
+        .await
+        .expect_err("claim commit must fail");
+    assert!(
+        matches!(failed, Error::ClaimUnknown { release: None, .. }),
+        "{failed:?}"
+    );
+    assert_eq!(fixture.row("unknown").await, admitted);
+    assert_eq!(
+        fixture
+            .count("SELECT count(*) FROM iris_webhook_inbox WHERE claim_token IS NOT NULL")
+            .await,
+        0
+    );
+    fixture.allow_commits().await;
+    let item = fixture.claim_one().await;
+    assert_eq!(
+        (item.message_id.as_str(), item.attempts),
+        ("message:unknown", 1)
+    );
     fixture.close().await;
 }
 

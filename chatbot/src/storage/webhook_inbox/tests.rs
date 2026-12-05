@@ -213,6 +213,28 @@ impl Fixture {
             .expect("execute test statement")
     }
 
+    async fn fail_commits_after(&self, event: &str) {
+        self.exec(
+            "CREATE TABLE commit_probe_parent (id INTEGER PRIMARY KEY)",
+            Vec::new(),
+        )
+        .await;
+        self.exec(
+            "CREATE TABLE commit_probe (parent_id INTEGER REFERENCES commit_probe_parent (id) DEFERRABLE INITIALLY DEFERRED)",
+            Vec::new(),
+        )
+        .await;
+        let trigger = format!(
+            "CREATE TRIGGER commit_probe_trigger AFTER {event} ON iris_webhook_inbox BEGIN INSERT INTO commit_probe (parent_id) VALUES (1); END"
+        );
+        self.exec(&trigger, Vec::new()).await;
+    }
+
+    async fn allow_commits(&self) {
+        self.exec("DROP TRIGGER commit_probe_trigger", Vec::new())
+            .await;
+    }
+
     async fn shift(&self, column: &str, by_ms: i64) {
         let sql = format!("UPDATE iris_webhook_inbox SET {column} = ?1 WHERE {column} IS NOT NULL");
         self.exec(&sql, vec![Value::Integer(now_ms() - by_ms)])
