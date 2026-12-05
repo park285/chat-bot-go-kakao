@@ -16,6 +16,7 @@ mod text;
 mod wire;
 
 use std::future::Future;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use reqwest::header::HeaderValue;
@@ -383,7 +384,7 @@ impl Client {
         .await
     }
 
-    async fn run<T, F, Fut>(&self, call: Call, start: F) -> Result<T, Error>
+    async fn run<T, F, Fut>(&self, call: Call, mut start: F) -> Result<T, Error>
     where
         F: FnMut(Probe) -> Fut,
         Fut: Future<Output = Result<T, Error>>,
@@ -392,9 +393,17 @@ impl Client {
             provider: self.preset.provider.analytics(),
             operation: call.operation,
         };
-        attempt::run(call.policy, call.deadline, label, start)
+        let launched = AtomicU32::new(0);
+        let counted = |probe| {
+            launched.fetch_add(1, Ordering::Relaxed);
+            start(probe)
+        };
+        attempt::run(call.policy, call.deadline, label, counted)
             .await
             .map_err(|failed| match failed {
+                Failed::Provider(Error::BreakerOpen) if launched.load(Ordering::Relaxed) > 1 => {
+                    Error::BreakerOpenAfterAttempt
+                }
                 Failed::Provider(error) => error,
                 Failed::HeaderTimeout(_) => {
                     Error::Transport(TransportError::new(call.route.transport(), true))

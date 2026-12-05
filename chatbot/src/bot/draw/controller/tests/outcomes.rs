@@ -3,7 +3,8 @@ use std::sync::atomic::Ordering;
 use super::{Fake, Harness, LIMIT, PROMPT, context, locked, settings};
 use crate::bot::draw::controller::Base;
 use crate::bot::draw::tests::support::{BRIEF, empty_image_reply, grounding_reply, image_reply};
-use crate::bot::types::JobOutcome;
+use crate::bot::media::ImageSource;
+use crate::bot::types::{ImageDownloadResult, JobOutcome};
 use crate::inbox::Outcome;
 use crate::openaicompat::tests::support::{Reply, json};
 
@@ -92,6 +93,30 @@ async fn provider_failures_leave_the_outcome_unknown() {
         ]
     );
     assert_eq!(harness.used().await, 1);
+    harness.close().await;
+}
+
+#[tokio::test]
+async fn errors_raised_before_the_provider_call_are_refunded() {
+    let fake = Fake::default();
+    *locked(&fake.upload) = Some(Ok(ImageDownloadResult {
+        data: b"GIF89a".to_vec(),
+        mime_type: "image/gif".to_owned(),
+    }));
+    let harness = Harness::with(Vec::new(), fake).await;
+    let source = ImageSource::url("https://example.invalid/a.gif").expect("source");
+    harness.submit(Base::Upload(source)).await;
+    assert_eq!(harness.complete().await, Outcome::Success);
+    assert_eq!(
+        harness.replies(),
+        [
+            "edit accepted",
+            "failed",
+            &format!("remaining {LIMIT}/{LIMIT}")
+        ]
+    );
+    assert_eq!(harness.used().await, 0);
+    assert!(harness.server.requests().is_empty());
     harness.close().await;
 }
 

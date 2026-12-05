@@ -63,7 +63,7 @@ async fn open_breaker_records_failure_without_retry() {
         .complete(&request(), deadline())
         .await
         .expect_err("breaker open");
-    assert!(matches!(error, Error::BreakerOpen));
+    assert!(matches!(error, Error::BreakerOpenAfterAttempt), "{error:?}");
     assert_eq!(fixture.server.requests().len(), 1);
     assert_eq!(
         fixture.observed.outcomes(),

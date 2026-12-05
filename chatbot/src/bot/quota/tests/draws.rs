@@ -153,6 +153,42 @@ async fn expired_claim_after_provider_becomes_unknown_without_repeating() {
 }
 
 #[tokio::test]
+async fn started_draw_released_with_a_live_claim_is_refunded_once() {
+    let fixture = Fixture::open(5).await;
+    let operation = reserved(&fixture, "unsent").await;
+    fixture
+        .enforcer
+        .start_draw(&operation, None)
+        .await
+        .expect("start draw");
+    fixture
+        .enforcer
+        .finish_draw(&operation, DrawOutcome::Released, None)
+        .await
+        .expect("release draw");
+    let again = fixture
+        .enforcer
+        .finish_draw(&operation, DrawOutcome::Released, None)
+        .await;
+    assert!(lost(&again), "{again:?}");
+    assert_eq!(fixture.usage().await, 0);
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn started_draw_with_an_expired_claim_is_not_released() {
+    let fixture = Fixture::open(5).await;
+    let operation = crash(&fixture, true).await;
+    let released = fixture
+        .enforcer
+        .finish_draw(&operation, DrawOutcome::Released, None)
+        .await;
+    assert!(lost(&released), "{released:?}");
+    assert_eq!(fixture.usage().await, 1);
+    fixture.close().await;
+}
+
+#[tokio::test]
 async fn missing_identity_and_denied_quota_write_nothing() {
     let fixture = Fixture::open(1).await;
     fixture.set_usage(1).await;

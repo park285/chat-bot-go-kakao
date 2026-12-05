@@ -72,7 +72,7 @@ bot은 `<경로>.lock` 파일에 flock을 잡은 뒤 쓰기 연결 하나와 `qu
 
 `draw_operations`는 canonical message별 실행 identity·owner·session·outbound target·quota 예약·claim token을 보존합니다. quota 예약과 operation 생성은 같은 상태 DB transaction이며, 같은 메시지의 재처리로 추가 차감하지 않습니다. quota 비활성·면제 사용자도 무과금 실행 영수증은 남깁니다. 새 prompt·이미지 원본 저장은 추가하지 않습니다.
 
-provider 진입 전에 `provider_started`를 확정합니다. 그 이후 timeout·shutdown·crash 또는 claim 회수로 결과가 불명확하면 `outcome_unknown`과 inbox `manual_review`로 보존하며, 자동 재생성·재전송·환불하지 않습니다. provider가 확정적으로 이미지를 만들지 못한 결과는 `failed`이지만 기존 provider 시도 과금은 유지합니다. provider 미진입을 영속 상태로 증명한 예약만 한 번 해제하고, 기존 inbox retry가 같은 canonical operation을 새 fence로 재예약할 수 있습니다.
+provider 진입 전에 `provider_started`를 확정합니다. 그 이후 timeout·shutdown·crash 또는 claim 회수로 결과가 불명확하면 `outcome_unknown`과 inbox `manual_review`로 보존하며, 자동 재생성·재전송·환불하지 않습니다. provider가 확정적으로 이미지를 만들지 못한 결과는 `failed`이지만 기존 provider 시도 과금은 유지합니다. 요청을 provider에 보내기 전에 난 오류(차단기 열림, 잘못된 요청, 미지원, 지시문 오류)는 claim이 살아 있을 때 `provider_started`에서 `released`로 정산하고 환불합니다. 앞 시도를 보낸 뒤 재시도가 차단기에 막힌 경우는 provider가 요청을 받았을 수 있으므로 `outcome_unknown`입니다. provider 미진입을 영속 상태로 증명한 예약만 한 번 해제하고, 기존 inbox retry가 같은 canonical operation을 새 fence로 재예약할 수 있습니다.
 
 lease가 지난 `reserved`의 `released`(charged면 환불)와 `provider_started`의 `outcome_unknown` 전이는 `chatbot/src/bot/quota/ledger.rs`의 `expire_draws` 하나가 소유하며, inbox 회수(`quota::InboxDrawReconciler` 주입), 주기 정리, 같은 메시지 재예약이 모두 이 정본을 같은 transaction에서 호출합니다. 미해결 `outcome_unknown`은 자동 만료하지 않습니다. 확정 terminal operation도 `AI_USAGE_RETENTION_DAYS`가 지나고 같은 canonical inbox 행이 없어야 정리합니다. 결과 불명 상태를 임의로 삭제하거나 새 메시지로 재시도하면 별도 실행·과금이 될 수 있으므로 운영자가 증거를 확인해야 합니다.
 

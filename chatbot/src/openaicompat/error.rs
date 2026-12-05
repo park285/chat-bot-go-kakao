@@ -52,6 +52,7 @@ pub enum Error {
     ImageStreamIncomplete,
     WebSearchNotObserved,
     BreakerOpen,
+    BreakerOpenAfterAttempt,
     Deadline,
 }
 
@@ -150,7 +151,9 @@ impl fmt::Display for Error {
             Self::WebSearchNotObserved => {
                 formatter.write_str("openaicompat required web_search was not observed")
             }
-            Self::BreakerOpen => formatter.write_str("openaicompat response breaker open"),
+            Self::BreakerOpen | Self::BreakerOpenAfterAttempt => {
+                formatter.write_str("openaicompat response breaker open")
+            }
             Self::Deadline => formatter.write_str("provider call deadline exceeded"),
             Self::OutputTooLarge
             | Self::StreamIncomplete

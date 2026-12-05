@@ -204,7 +204,7 @@ impl<R: Runtime> Controller<R> {
             }
             CreateError::Provider(source) if never_sent(source) => {
                 tracing::error!(%error, %room, "draw_generation_failed");
-                Finish::failed(FAILED)
+                Finish::refunded()
             }
             CreateError::TooLarge(_) => {
                 tracing::error!(%error, %room, "draw_generation_failed");
