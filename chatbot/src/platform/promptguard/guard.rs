@@ -4,11 +4,11 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use aws_lc_rs::digest::{SHA256, digest};
+use crate::platform::digest::sha256_hex;
 
 use super::DEFAULT_RULEPACKS;
 use super::cache::TtlCache;
-use super::digest::{hex, policy_digest};
+use super::digest::policy_digest;
 use super::engine::Engine;
 use super::evaluation::{
     decode_incomplete_rules, distinct_positive_families, matched_rule_ids, rejection_rules,
@@ -168,7 +168,7 @@ fn blocked_error(evaluation: &Evaluation) -> BlockedError {
 }
 
 fn cache_key(input: &str) -> String {
-    hex(digest(&SHA256, input.as_bytes()).as_ref())
+    sha256_hex(input.as_bytes())
 }
 
 impl Active {
