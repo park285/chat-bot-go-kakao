@@ -2,9 +2,9 @@
 
 **결과:** 같은 실행 파티션의 두 메시지에 대해 네 불변식이 모두 통과했다. 네 불변식은 영속 수락, 메타데이터, HTTP 응답, 처리권 단일성이다. DB 수락 시각이 역행해도, 먼저 수락한 행이 `processing`이면 후속 행은 처리권을 얻지 못한다.
 
-동기화 커밋: 653fe9110aef3a9986877e79e735076e8b5f0036
+동기화 커밋: 12b579927a822a2bb838fcdba2b032fc93a11503
 
-검사 대상은 두 가지다. 하나는 `shared-rs`의 `sqlitedb` 단일 writer와 `chatbot/src/storage/webhook_inbox/queries/`의 inbox SQL이고, 다른 하나는 `iris-client-go` 저장소의 Rust `iris-client` webhook 처리기다. 공통 inbox SQL 14개는 이전 `shared-go/sqlite` `v1.0.3` `sqlitestore`의 파일과 바이트 단위로 같다. 검토한 코드는 r1.0.26 릴리스 트리(main `653fe9110`)의 Rust 구현과 고정 의존성 `shared-rs` `f183ab1`, `iris-client-go` `479741e`이다. Go에서 옮긴 inbox SQL과 마이그레이션은 위치만 바뀌었고 내용은 바이트 단위로 같다. 실행 파티션은 `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 정의한다.
+검사 대상은 두 가지다. 하나는 `shared-rs`의 `sqlitedb` 단일 writer와 `chatbot/src/storage/webhook_inbox/queries/`의 inbox SQL이고, 다른 하나는 `iris-client-go` 저장소의 Rust `iris-client` webhook 처리기다. 공통 inbox SQL 14개는 이전 `shared-go/sqlite` `v1.0.3` `sqlitestore`의 파일과 바이트 단위로 같다. 검토한 코드는 main `12b579927` 트리의 Rust 구현과 고정 의존성 `shared-rs` `a7778bc`, `iris-client-go` `e984281`이다. Go에서 옮긴 inbox SQL과 마이그레이션은 위치만 바뀌었고 내용은 바이트 단위로 같다. 실행 파티션은 `README.md`의 Durable webhook admission 절과 `docs/current/runbooks/webhook-inbox.md`가 정의한다.
 
 상태 DB는 `chatbot/src/storage/statedb/migrations/0001_baseline.sql`의 `iris_webhook_inbox`(`id INTEGER PRIMARY KEY AUTOINCREMENT`, `UNIQUE (scope, message_id)`)와 `chatbot_webhook_inbox_metadata`를 쓴다. 쓰기는 모두 `chatbot/src/storage/statedb.rs`의 `StateDb::write`를 거쳐 `sqlitedb`의 단일 writer 연결에서 `BEGIN IMMEDIATE` 트랜잭션(`writer.rs`의 `TransactionBehavior::Immediate`)으로 실행된다. writer gate는 한 번에 한 보유자만 들인다. 그래서 수락 트랜잭션이 열려 있는 동안에는 다른 수락, claim, 성공 정산이 실행되지 않는다. 모델은 이를 `HoldingWriter = {}` 가드로 나타낸다. 마이그레이션 러너와 nonce 구현은 이 모델로 검증하지 않았다.
 
@@ -16,7 +16,7 @@
 TLC_WORKERS=2 bash scripts/ci/verify-tools.sh formal
 ```
 
-고정 `tla2tools` 1.7.4(TLC 2.19)와 작업자 2개로 탐색했다. 생성 상태 29,599개, 고유 상태 12,190개, 깊이 22, 남은 상태 0개, 종료 코드 0이다(2026-12-05, r1.0.26 동기화). PostgreSQL 기준 모델은 claim과 성공 정산이 열린 수락 트랜잭션과 교차할 수 있어 상태 31,087개를 생성했다. 고유 상태 수는 같다.
+고정 `tla2tools` 1.7.4(TLC 2.19)와 작업자 2개로 탐색했다. 생성 상태 29,599개, 고유 상태 12,190개, 깊이 22, 남은 상태 0개, 종료 코드 0이다(2026-12-05, main `12b579927` 동기화). PostgreSQL 기준 모델은 claim과 성공 정산이 열린 수락 트랜잭션과 교차할 수 있어 상태 31,087개를 생성했다. 고유 상태 수는 같다.
 
 ## 규칙과 위반 시 피해
 
@@ -41,7 +41,7 @@ HTTP 상태는 서버의 `WriteHeader` 호출이지, 발신자가 응답을 읽�
 | `InsertMetadata` | 같은 트랜잭션에서 `store.rs:admit`이 `insert_metadata.sql` 문 하나로 메타데이터를 넣고 `created_at`을 돌려받은 뒤 recorder를 부른다. 운영 조립에서는 `chatbot/src/app/assemble.rs`가 `with_admission_recorder`로 recorder를 넣는다. recorder 내부 자료는 관찰하지 않는다. 메타데이터 문이나 recorder의 오류는 `AdmitAbort::Failed`가 되어 이후 rollback으로 나타난다. |
 | `Commit` | `sqlitedb` `writer.rs`의 `transaction.commit()`이 WAL에 확정되는 순간 inbox와 메타데이터가 함께 보이고 writer가 풀린다(`connect.rs`의 `journal_mode = wal`, `synchronous = full`). 식별자 유일성은 `uq_iris_webhook_inbox_identity UNIQUE (scope, message_id)`가 보장한다. 마감을 넘긴 쓰기는 커밋하지 않고 되돌리며(`WriteError::Expired`), 모델에서는 `Rollback`의 실패 분기다. |
 | `CommitResult` | 같은 COMMIT 호출이 돌려준 결과로, 서버 확정과 분리했다. 커밋 오류는 `WriteError::CommitUnknown`이고 `Repository::admit`이 `AdmissionResult::OutcomeUnknown`으로 바꾸며, `chatbot/src/inbox/admission.rs:Shared::admit`의 오류가 되어 503이 된다. 확정된 행에 실패 결과가 돌아오는 경우도 모델이 허용한다. |
-| `Rollback` | 미확정 트랜잭션의 rollback 완료다(`writer.rs`가 닫는 쪽 오류에 rollback한다). 새 행의 준비 값은 사라진다. 중복 경로는 `store.rs:admit`이 비공개 sentinel `AdmitAbort::Duplicate`로 트랜잭션을 되돌리고, `Repository::admit`이 이를 `Admitted::Duplicate`로, `Shared::admit`이 `Admission::AlreadyAdmitted`로 돌려준다. |
+| `Rollback` | 미확정 트랜잭션의 rollback 완료다(`writer.rs`가 닫는 쪽 오류에 rollback한다). 새 행의 준비 값은 사라진다. 커밋 직전 busy wait 설정을 되돌리지 못하면 `writer.rs`가 커밋하지 않고 rollback한 뒤 `WriteError::RolledBack`을 돌려주고, `Repository::admit`이 이를 `AdmissionResult::Failed`(503)로 바꾼다. 이 경우도 이 분기의 실패 결과다. 중복 경로는 `store.rs:admit`이 비공개 sentinel `AdmitAbort::Duplicate`로 트랜잭션을 되돌리고, `Repository::admit`이 이를 `Admitted::Duplicate`로, `Shared::admit`이 `Admission::AlreadyAdmitted`로 돌려준다. |
 | `WriteHeader` | `iris-client` `webhook/handler.rs`의 `admission_status`다. `Admission::Accepted`와 `Admission::AlreadyAdmitted`는 200, 오류·시간 초과·종료는 모두 503이다. 정확한 수락 결과는 `inbox/admission.rs`가 지표로 따로 남긴다. `acknowledged`와 `wrongResponse`는 결과를 관찰하는 이력일 뿐 제품의 저장 필드가 아니다. |
 | `Redelivery` | 같은 canonical ID의 유효한 새 요청이 admission 경계에 도착한다. 발신자가 200을 못 읽었거나 503을 받았어도 다시 도착할 수 있다. nonce 재사용은 수락 전에 `handler.rs`의 `check_nonce`가 거절하므로 새 서명이어야 한다. |
 | `ProcessLoss` / `StartProcess` | 각각 프로세스 소실과 새 프로세스 기동이다. 소실 자체가 DB를 지우지는 않는다. 소실 순간 진행 중이던 COMMIT은 WAL 복구에서 확정되거나 버려진다. 모델은 이를 기동 전의 `Commit` 또는 `Rollback`으로 나타낸다. 기동할 때 이전 HTTP 결과는 쓰지 않는다. claim 토큰은 claim마다 새로 만든 16바이트 난수(`webhook_inbox.rs:claim_token`)라 기존 `processing`의 토큰은 새 프로세스의 소유가 아니다. |
@@ -63,7 +63,7 @@ Go 구현과 비교해 아래가 달라졌다. 모두 모델의 동작 안에 �
 
 ## 검출력 확인
 
-아래 변이는 모두 저장소 밖 사본에서 SQLite 기준 모델에 하나씩 넣어 확인했다. 변이를 넣지 않은 사본은 다시 통과했다(29,599개 생성, 종료 0). Rust 코드로 대응을 다시 쓴 뒤(2026-12-04) 네 변이를 다시 넣어 모두 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다. r1.0.26 동기화(2026-12-05)에서 네 변이를 다시 넣어 모두 표와 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다.
+아래 변이는 모두 저장소 밖 사본에서 SQLite 기준 모델에 하나씩 넣어 확인했다. 변이를 넣지 않은 사본은 다시 통과했다(29,599개 생성, 종료 0). Rust 코드로 대응을 다시 쓴 뒤(2026-12-04) 네 변이를 다시 넣어 모두 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다. r1.0.26 동기화(2026-12-05)에서 네 변이를 다시 넣어 모두 표와 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다. main `12b579927` 동기화(2026-12-05)에서도 네 변이를 다시 넣어 모두 표와 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다.
 
 | 규칙 | 망가뜨린 경계 | 관찰한 결과 |
 |---|---|---|
