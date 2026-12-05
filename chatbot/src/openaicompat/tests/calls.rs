@@ -295,7 +295,7 @@ fn edit_request() -> ImageGenerationRequest {
         prompt: " redraw ".to_owned(),
         model: Some("gpt-image-2".to_owned()),
         input_images: vec![InputImage {
-            data: PNG.to_vec(),
+            data: PNG.to_vec().into(),
             mime_type: String::new(),
             detail: String::new(),
         }],

@@ -208,7 +208,7 @@ fn late_instruction_reports_its_sequence_violation() {
 #[test]
 fn inline_image_mime_type_is_trimmed_and_validated() {
     let image = |data: &[u8], mime: &str| InputImage {
-        data: data.to_vec(),
+        data: data.to_vec().into(),
         mime_type: mime.to_owned(),
         detail: String::new(),
     };

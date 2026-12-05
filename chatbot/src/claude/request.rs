@@ -1,6 +1,5 @@
 use std::fmt;
 
-use base64ct::{Base64, Encoding};
 use serde_json::{Map, Value};
 
 use super::schema::{self, SchemaError};
@@ -223,7 +222,7 @@ fn append_images(blocks: &mut Vec<String>, request: &CompletionRequest) -> Resul
         let mut out = String::new();
         let mut block = Object::open(&mut out);
         let mut source = Object::open(block.key("source"));
-        source.string("data", &Base64::encode_string(&image.data));
+        source.base64("data", &image.data);
         source.string("media_type", &plaintext::lower(mime_type));
         source.string("type", "base64");
         source.close();

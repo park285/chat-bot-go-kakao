@@ -114,7 +114,7 @@ async fn streamed_tool_input_is_echoed_on_continuation() {
         .expect("complete");
     let second = String::from_utf8(stub.captured()[1].body.clone()).expect("utf8");
     assert!(
-        second.contains(r#"{"content":[{"id":"srv","input":{"query":"\u003cb\u003e"},"name":"web_search","type":"server_tool_use"}],"role":"assistant"}"#),
+        second.contains(r#"{"content":[{"id":"srv","input":{"query":"<b>"},"name":"web_search","type":"server_tool_use"}],"role":"assistant"}"#),
         "{second}"
     );
     assert_eq!(

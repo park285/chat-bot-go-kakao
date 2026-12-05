@@ -60,7 +60,7 @@ async fn ready_images_reach_the_vision_model_without_web_search() {
         .iter()
         .map(|image| {
             (
-                image.data.as_slice(),
+                image.data.as_ref(),
                 image.mime_type.as_str(),
                 image.detail.as_str(),
             )

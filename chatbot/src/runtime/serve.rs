@@ -72,9 +72,6 @@ async fn foundation(
     env: &Env,
     shutdown: &CancellationToken,
 ) -> Result<Foundation, String> {
-    if config.pprof.is_some() {
-        tracing::warn!("pprof_listener_unsupported");
-    }
     let config = Arc::new(config);
     let valkey = bootstrap_valkey(&config, shutdown).await?;
     let assets =

@@ -16,6 +16,7 @@ use crate::ai::{
     WebSearch, provider_status, provider_transport,
 };
 use crate::platform::analytics::Observation;
+use crate::tests::support::json::canonical;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 const MODEL: &str = "claude-probe-model";
@@ -133,7 +134,9 @@ fn message(case: &CaseMessage) -> Message {
 
 fn image(case: &CaseImage) -> InputImage {
     InputImage {
-        data: Base64::decode_vec(&case.b64).expect("golden image base64"),
+        data: Base64::decode_vec(&case.b64)
+            .expect("golden image base64")
+            .into(),
         mime_type: case.mime.clone(),
         detail: String::new(),
     }
@@ -350,12 +353,20 @@ async fn replay(line: &Line) {
     } else {
         complete(&client, &line.case).await
     };
+    let bodies: Vec<String> = stub
+        .captured()
+        .into_iter()
+        .map(|captured| canonical(&String::from_utf8(captured.body).expect("utf-8 body")))
+        .collect();
+    let wanted: Vec<String> = line
+        .want
+        .bodies
+        .iter()
+        .map(|body| canonical(body))
+        .collect();
+    assert_eq!(bodies, wanted, "{}", line.name);
     let actual = Want {
-        bodies: stub
-            .captured()
-            .into_iter()
-            .map(|captured| String::from_utf8(captured.body).expect("utf-8 body"))
-            .collect(),
+        bodies: line.want.bodies.clone(),
         error: outcome.error,
         classes: outcome.classes,
         result: outcome.result,

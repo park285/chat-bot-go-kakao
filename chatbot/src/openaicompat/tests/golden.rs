@@ -39,7 +39,9 @@ fn images(value: &Value) -> Vec<InputImage> {
         .into_iter()
         .flatten()
         .map(|image| InputImage {
-            data: Base64::decode_vec(&text(image, "data_b64")).unwrap_or_default(),
+            data: Base64::decode_vec(&text(image, "data_b64"))
+                .unwrap_or_default()
+                .into(),
             mime_type: text(image, "mime"),
             detail: text(image, "detail"),
         })

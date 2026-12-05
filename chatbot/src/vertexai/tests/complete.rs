@@ -70,7 +70,7 @@ async fn gemini_counts_contents_only() {
     );
     assert_eq!(
         String::from_utf8_lossy(&request.body),
-        "{\"contents\":[{\"parts\":[{\"text\":\"[APPLICATION INVARIANTS]\\nrules\"}],\"role\":\"user\"},{\"parts\":[{\"text\":\"question\"}],\"role\":\"user\"}]}\n"
+        "{\"contents\":[{\"parts\":[{\"text\":\"[APPLICATION INVARIANTS]\\nrules\"}],\"role\":\"user\"},{\"parts\":[{\"text\":\"question\"}],\"role\":\"user\"}]}"
     );
     assert!(recorded.observations().is_empty());
 }

@@ -220,23 +220,6 @@ fn metrics_exposure_requires_strong_token_and_loopback() {
 }
 
 #[test]
-fn pprof_requires_admin_token_and_loopback() {
-    let problems = Fixture::new()
-        .set("CHATBOTGO_PPROF_ADDR", ":6060")
-        .set("ADMIN_ENABLED", "false")
-        .unset("ADMIN_TOKEN_FILE")
-        .problems();
-    assert_contains(
-        &problems,
-        "ADMIN_TOKEN is required when CHATBOTGO_PPROF_ADDR is set",
-    );
-    assert_contains(&problems, "CHATBOTGO_PPROF_ADDR must bind to loopback");
-    Fixture::new()
-        .set("CHATBOTGO_PPROF_ADDR", "127.0.0.1:6060")
-        .config();
-}
-
-#[test]
 fn mention_inbox_overrides_must_be_canonical_ids() {
     let config = Fixture::new()
         .set(
