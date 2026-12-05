@@ -83,6 +83,14 @@ impl Processing {
         self.lock().outcome
     }
 
+    #[cfg(test)]
+    pub async fn settled(&self) -> Outcome {
+        match self.finish_parent(Outcome::Success) {
+            Finish::Done(outcome) => outcome,
+            Finish::Join(children) => self.join(children).await,
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, Tracker> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }

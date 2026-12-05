@@ -376,31 +376,49 @@ fn stalled(release: &CancellationToken, settled: &Settled) -> ChildJob {
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn refusals_past_the_finalizer_reservations_settle_before_submit_returns() {
-    let long = Duration::from_secs(60);
+const LONG: Duration = Duration::from_secs(60);
+
+async fn saturated(settled: &Settled) -> Lane {
     let settings = LaneSettings {
-        cleanup_timeout: long,
+        cleanup_timeout: LONG,
         finalize_concurrency: 1,
         finalize_capacity: 3,
         ..settings(1, 1)
     };
     let lane = Lane::start("test", settings).unwrap_or_else(|error| panic!("{error}"));
     let (running, gate) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
-    let release = CancellationToken::new();
-    let (tx, mut rx) = mpsc::unbounded_channel();
     let (processing, meta) = (Processing::default(), MessageContext::default());
     assert!(
-        lane.submit(&processing, &meta, job(entered(&running, &gate), &tx, long))
-            .await
+        lane.submit(
+            &processing,
+            &meta,
+            job(entered(&running, &gate), settled, LONG)
+        )
+        .await
     );
     running.notified().await;
     assert!(
-        lane.submit(&processing, &meta, job(blocked(&gate), &tx, long))
+        lane.submit(&processing, &meta, job(blocked(&gate), settled, LONG))
             .await
     );
+    lane
+}
+
+#[tokio::test(start_paused = true)]
+async fn refusals_past_the_finalizer_reservations_settle_before_submit_returns() {
+    let release = CancellationToken::new();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let lane = saturated(&tx).await;
+    let (processing, meta) = (Processing::default(), MessageContext::default());
     let queue_full = lane.submit(&processing, &meta, stalled(&release, &tx));
     assert_eq!(timeout(SECOND, queue_full).await, Ok(false));
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    let settled_without_a_permit = lane.submit(&processing, &meta, job(instant(), &tx, LONG));
+    assert_eq!(timeout(SECOND, settled_without_a_permit).await, Ok(false));
+    assert_eq!(
+        rx.try_recv().map(|(outcome, _)| outcome),
+        Ok(JobOutcome::Rejected)
+    );
     let over_capacity = lane.submit(&processing, &meta, stalled(&release, &tx));
     tokio::pin!(over_capacity);
     assert!(timeout(SECOND, &mut over_capacity).await.is_err());
@@ -413,4 +431,67 @@ async fn refusals_past_the_finalizer_reservations_settle_before_submit_returns()
         );
     }
     assert_eq!(lane.close(Instant::now() + SECOND).await, Ok(()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn settled_queue_full_refusals_return_their_finalizer_reservation() {
+    let release = CancellationToken::new();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let lane = saturated(&tx).await;
+    let (processing, meta) = (Processing::default(), MessageContext::default());
+    assert!(
+        !lane
+            .submit(&processing, &meta, job(instant(), &tx, LONG))
+            .await
+    );
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Rejected)
+    );
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    let queue_full = lane.submit(&processing, &meta, stalled(&release, &tx));
+    assert_eq!(timeout(SECOND, queue_full).await, Ok(false));
+    release.cancel();
+    assert_eq!(
+        rx.recv().await.map(|(outcome, _)| outcome),
+        Some(JobOutcome::Rejected)
+    );
+    assert_eq!(lane.close(Instant::now() + SECOND).await, Ok(()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_settle_finishes_after_the_submitting_handler_is_aborted() {
+    let lane = Lane::start(
+        "test",
+        LaneSettings {
+            cleanup_timeout: LONG,
+            ..settings(1, 4)
+        },
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    lane.shut();
+    let release = CancellationToken::new();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let processing = Processing::default();
+    let (submitter, registered, job) = (lane.clone(), processing.clone(), stalled(&release, &tx));
+    let submitting = tokio::spawn(async move {
+        submitter
+            .submit(&registered, &MessageContext::default(), job)
+            .await
+    });
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    submitting.abort();
+    assert!(submitting.await.is_err_and(|error| error.is_cancelled()));
+    release.cancel();
+    assert_eq!(
+        timeout(SECOND, rx.recv())
+            .await
+            .map(|settled| settled.map(|(outcome, _)| outcome)),
+        Ok(Some(JobOutcome::Rejected))
+    );
+    assert_eq!(
+        timeout(SECOND, processing.settled()).await,
+        Ok(Outcome::Rejected)
+    );
+    assert_eq!(lane.drained(Instant::now() + SECOND).await, Ok(()));
 }
