@@ -106,11 +106,11 @@ struct Accepting {
 
 async fn accept(state: Accepting) {
     let mut backoff = ACCEPT_BACKOFF_FLOOR;
-    loop {
-        let accepted = tokio::select! {
-            () = state.stop.cancelled() => return,
-            accepted = state.listener.accept() => accepted,
-        };
+    while let Some(accepted) = state
+        .stop
+        .run_until_cancelled(state.listener.accept())
+        .await
+    {
         match accepted {
             Ok((stream, _)) => {
                 backoff = ACCEPT_BACKOFF_FLOOR;
@@ -123,9 +123,12 @@ async fn accept(state: Accepting) {
             }
             Err(error) => {
                 tracing::warn!(error = %error, retry_in_ms = backoff.as_millis(), "bot_metrics_server_accept_failed");
-                tokio::select! {
-                    () = state.stop.cancelled() => return,
-                    () = tokio::time::sleep(backoff) => {}
+                let slept = state
+                    .stop
+                    .run_until_cancelled(tokio::time::sleep(backoff))
+                    .await;
+                if slept.is_none() {
+                    return;
                 }
                 backoff = (backoff * 2).min(ACCEPT_BACKOFF_CEILING);
             }
