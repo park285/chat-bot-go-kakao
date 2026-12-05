@@ -308,7 +308,17 @@ impl<P: Ports> Service<P> {
                 service.run_stock(&meta, &query).await;
             },
         };
-        self.submit_command(processing, &meta, job);
+        if self.submit_command(processing, &meta, job) {
+            return;
+        }
+        let notice = Notice {
+            message_key: "bot.errors.queue_full",
+            failure_log: "send_stock_queue_full_message_failed",
+        };
+        self.handle
+            .notices
+            .notify(&self.handle.replies, &meta, notice)
+            .await;
     }
 
     async fn run_stock(&self, meta: &MessageContext, query: &str) {

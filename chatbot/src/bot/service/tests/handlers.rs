@@ -526,3 +526,23 @@ async fn long_text_that_cannot_be_restored_is_answered_once_and_not_retried() {
     );
     state.close().await;
 }
+
+#[tokio::test]
+async fn stock_command_turned_away_by_the_queue_is_announced() {
+    let setup = super::fixture::Setup {
+        stock: true,
+        ..super::fixture::Setup::default()
+    };
+    let fixture = super::fixture::Fixture::start(setup).await;
+    let stock = crate::bot::service::jobs::STOCK;
+    fixture.service.handle.pools.for_kind(stock).shut();
+    let message = super::fixture::message("901", "!주식 삼성전자");
+    fixture
+        .service
+        .handle_incoming(&Processing::default(), message)
+        .await;
+    assert_eq!(
+        fixture.bodies(),
+        [super::catalog().get("bot.errors.queue_full", &[])]
+    );
+}

@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::future::{Future, ready};
 use std::io;
+use std::mem;
 use std::num::NonZeroUsize;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -541,10 +542,10 @@ impl Common {
         }
     }
 
-    fn parts(&self, creator: Option<Creator>, emoticon_dir: &Path) -> Parts<TestPorts> {
+    fn parts(&self, setup: &mut Setup) -> Parts<TestPorts> {
         Parts {
             answer: self.answer(),
-            draw: creator.map(|creator| self.drawing(creator)),
+            draw: setup.creator.take().map(|creator| self.drawing(creator)),
             observed: Arc::new(observed::StateStore::new(self.db(), observed::TTL)),
             summarizer: self.summarizer(),
             roster: Arc::default(),
@@ -555,11 +556,11 @@ impl Common {
             extras: Extras {
                 hangang: None,
                 emoticons: Arc::new(Emoticons::open(
-                    emoticon_dir,
+                    &setup.emoticon_dir,
                     EmoticonSettings::default(),
                     None,
                 )),
-                stock: None,
+                stock: setup.stock.then_some(Unused),
                 help: None,
                 help_text: String::new(),
             },
@@ -572,6 +573,7 @@ pub struct Setup {
     pub access: AccessLists,
     pub creator: Option<Creator>,
     pub emoticon_dir: PathBuf,
+    pub stock: bool,
 }
 
 impl Default for Setup {
@@ -581,6 +583,7 @@ impl Default for Setup {
             access: AccessLists::default(),
             creator: None,
             emoticon_dir: PathBuf::from("/nonexistent/emoticons"),
+            stock: false,
         }
     }
 }
@@ -594,10 +597,10 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    pub async fn start(setup: Setup) -> Self {
+    pub async fn start(mut setup: Setup) -> Self {
         let common = Common::open().await;
-        let wiring = common.wiring(setup.access);
-        let parts = common.parts(setup.creator, &setup.emoticon_dir);
+        let wiring = common.wiring(mem::take(&mut setup.access));
+        let parts = common.parts(&mut setup);
         let service = Service::start(wiring, parts, setup.options).expect("service starts");
         Self {
             service,
