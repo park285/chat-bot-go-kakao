@@ -123,7 +123,10 @@ async fn accept(state: Accepting) {
             }
             Err(error) => {
                 tracing::warn!(error = %error, retry_in_ms = backoff.as_millis(), "bot_metrics_server_accept_failed");
-                tokio::time::sleep(backoff).await;
+                tokio::select! {
+                    () = state.stop.cancelled() => return,
+                    () = tokio::time::sleep(backoff) => {}
+                }
                 backoff = (backoff * 2).min(ACCEPT_BACKOFF_CEILING);
             }
         }
