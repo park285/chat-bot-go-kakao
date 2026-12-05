@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **쓰이지 않는 봇 내부 항목 정리:** 테스트만 쓰던 순서 보장 이미지 전송 trait과 요청 기한 잔여 시간 함수, 쓰이지 않던 `StateTracker`의 escalation `Tracker` 구현을 지우고, HTML 산출물의 이스케이프 함수를 HTML 정리 모듈로 옮겼습니다. 런타임 동작과 출력은 같습니다. Fallback delta: none.
 - **프롬프트 가드 다이제스트의 hex 인코더 통합:** 프롬프트 가드가 정책 다이제스트와 캐시 키를 만들 때 쓰던 자체 hex 인코더를 지우고 `platform::digest::sha256_hex`를 씁니다. 두 값 모두 SHA-256의 소문자 hex 64자로 이전과 같습니다. Fallback delta: none.
 
 ## r1.0.27 - 2026-12-05
