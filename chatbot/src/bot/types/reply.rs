@@ -58,15 +58,6 @@ pub trait ReplySender: Sync {
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
-pub trait OrderedImageReplySender: Sync {
-    type Error;
-
-    fn send_image_replies(
-        &self,
-        commands: Vec<ImageReplyCommand>,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ReplyMetric {
     UsageReply,

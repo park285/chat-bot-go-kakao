@@ -5,7 +5,7 @@ use crate::bot::irisreply::{
     ConflictCode, DeliveryError, InvalidPollPolicy, PollPolicy, ReplyKind, Sender,
     batch_client_request_id,
 };
-use crate::bot::types::{ImageReplyCommand, OrderedImageReplySender as _, ReplySender as _};
+use crate::bot::types::{ImageReplyCommand, ReplySender as _};
 
 fn image(id: &str, data: &str) -> ImageReplyCommand {
     ImageReplyCommand {
@@ -24,7 +24,7 @@ async fn single_image_sends_mime_and_raw_thread() {
         [],
     ));
     sender
-        .send_image_replies(vec![image("chatbotgo:img:0001", "png")])
+        .send_images(&[image("chatbotgo:img:0001", "png")], None)
         .await
         .expect("delivered");
     let sent = sender.transport().sent();
@@ -48,7 +48,7 @@ async fn batch_uses_a_derived_identity_and_no_mime() {
     ];
     let expected = batch_client_request_id(&commands);
     sender
-        .send_image_replies(commands)
+        .send_images(&commands, None)
         .await
         .expect("delivered");
     let sent = sender.transport().sent();

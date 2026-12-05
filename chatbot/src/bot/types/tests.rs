@@ -1,13 +1,11 @@
 use std::collections::HashSet;
-use std::time::Duration;
 
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time};
-use tokio::time::Instant;
 
 use super::{
     ExecutionLane, ExecutionPartition, IncomingMentionTarget, IncomingMessage, JobOutcome, KST,
     LockScope, MessageContext, ReplyMetric, ReplyObserver, ReplyPolicy, date_only, kst_date,
-    normalize_string_set, request_timeout_remaining, resolve_stored_model,
+    normalize_string_set, resolve_stored_model,
 };
 
 fn utc(year: i32, month: Month, day: u8, hms: (u8, u8, u8)) -> OffsetDateTime {
@@ -120,14 +118,6 @@ fn open_chat_is_detected_by_room_type_prefix_or_link() {
         };
         assert_eq!(context.is_open_chat(), want, "{room_type:?} {link:?}");
     }
-}
-
-#[tokio::test(start_paused = true)]
-async fn timeout_remaining_reads_the_explicit_deadline() {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    assert_eq!(request_timeout_remaining(deadline), Duration::from_secs(10));
-    tokio::time::advance(Duration::from_secs(11)).await;
-    assert_eq!(request_timeout_remaining(deadline), Duration::ZERO);
 }
 
 #[test]
