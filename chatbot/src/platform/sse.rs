@@ -62,28 +62,35 @@ enum State {
 
 #[derive(Debug)]
 pub struct Decoder {
-    limits: Limits,
     buffer: Vec<u8>,
     cursor: usize,
     searched: usize,
+    state: State,
+    fields: Fields,
+}
+
+#[derive(Debug)]
+struct Fields {
+    limits: Limits,
     pending: Event,
     data_lines: usize,
-    state: State,
 }
 
 impl Decoder {
     pub const fn new(limits: Limits) -> Self {
         Self {
-            limits,
             buffer: Vec::new(),
             cursor: 0,
             searched: 0,
-            pending: Event {
-                event_type: Vec::new(),
-                data: Vec::new(),
-            },
-            data_lines: 0,
             state: State::Open,
+            fields: Fields {
+                limits,
+                pending: Event {
+                    event_type: Vec::new(),
+                    data: Vec::new(),
+                },
+                data_lines: 0,
+            },
         }
     }
 
@@ -115,10 +122,10 @@ impl Decoder {
 
     fn scan(&mut self) -> Result<Option<Event>, Error> {
         while let Some(end) = self.next_line_end()? {
-            let line = take_line(&self.buffer, self.cursor, end);
+            let start = self.cursor;
             self.cursor = end + 1;
             self.searched = self.cursor;
-            if let Some(event) = self.apply(&line)? {
+            if let Some(event) = self.fields.apply(line(&self.buffer[start..end]))? {
                 return Ok(Some(event));
             }
         }
@@ -126,17 +133,18 @@ impl Decoder {
             return Ok(None);
         }
         self.state = State::Done;
-        let unterminated = self.cursor < self.buffer.len();
-        let line = take_line(&self.buffer, self.cursor, self.buffer.len());
+        let start = self.cursor;
         self.cursor = self.buffer.len();
-        if unterminated && let Some(event) = self.apply(&line)? {
+        if start < self.buffer.len()
+            && let Some(event) = self.fields.apply(line(&self.buffer[start..]))?
+        {
             return Ok(Some(event));
         }
-        Ok(self.take())
+        Ok(self.fields.take())
     }
 
     fn next_line_end(&mut self) -> Result<Option<usize>, Error> {
-        let limit = self.limits.event_bytes;
+        let limit = self.fields.limits.event_bytes;
         let window_end = self.buffer.len().min(self.cursor + limit);
         if let Some(offset) = self.buffer[self.searched..window_end]
             .iter()
@@ -151,6 +159,16 @@ impl Decoder {
         Ok(None)
     }
 
+    fn compact(&mut self) {
+        if self.cursor > 0 {
+            self.buffer.drain(..self.cursor);
+            self.searched -= self.cursor;
+            self.cursor = 0;
+        }
+    }
+}
+
+impl Fields {
     fn apply(&mut self, line: &[u8]) -> Result<Option<Event>, Error> {
         if line.is_empty() {
             return Ok(self.take());
@@ -205,17 +223,8 @@ impl Decoder {
         self.data_lines = 0;
         had_data.then_some(event)
     }
-
-    fn compact(&mut self) {
-        if self.cursor > 0 {
-            self.buffer.drain(..self.cursor);
-            self.searched -= self.cursor;
-            self.cursor = 0;
-        }
-    }
 }
 
-fn take_line(buffer: &[u8], start: usize, end: usize) -> Vec<u8> {
-    let line = &buffer[start..end];
-    line.strip_suffix(b"\r").unwrap_or(line).to_vec()
+fn line(raw: &[u8]) -> &[u8] {
+    raw.strip_suffix(b"\r").unwrap_or(raw)
 }
