@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use tokio_util::bytes::Bytes;
+
 use crate::bot::emoticon::{Emoticons, Request, Response, SelectedImage};
 use crate::bot::irisreply::{ReplyTransport, image_reply_command};
 use crate::bot::parse::EmoticonCommand;
@@ -63,7 +65,8 @@ async fn send_image<T>(replies: &Replies<T>, meta: &MessageContext, image: &Sele
 where
     T: ReplyTransport + Send + Sync,
 {
-    let command = image_reply_command(meta, image.data.to_vec(), image.content_type.to_owned());
+    let data = Bytes::from_owner(Arc::clone(&image.data));
+    let command = image_reply_command(meta, data, image.content_type.to_owned());
     let Err(error) = replies.sender().send_image(&command, None).await else {
         return true;
     };

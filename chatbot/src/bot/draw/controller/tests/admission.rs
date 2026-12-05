@@ -29,7 +29,7 @@ fn grounded_user_text(captured: &Captured) -> String {
 
 fn image(data: &[u8]) -> ImageDownloadResult {
     ImageDownloadResult {
-        data: data.to_vec(),
+        data: data.to_vec().into(),
         mime_type: "image/png".to_owned(),
     }
 }

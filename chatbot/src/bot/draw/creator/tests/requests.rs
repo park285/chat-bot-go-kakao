@@ -69,7 +69,7 @@ async fn generation_requests_match_the_shared_contract() {
         .generate(&grounded, "  System rules.  ", deadline())
         .await
         .expect("image");
-    assert_eq!(image.image.data, b"hello");
+    assert_eq!(image.image.data, &b"hello"[..]);
     let golden = golden();
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
@@ -83,14 +83,14 @@ async fn generation_requests_match_the_shared_contract() {
 async fn edit_requests_match_the_shared_contract() {
     let (server, creator) = fixture(1, vec![edit_reply()]).await;
     let base = ImageDownloadResult {
-        data: b"PNGDATA".to_vec(),
+        data: b"PNGDATA".to_vec().into(),
         mime_type: "image/png".to_owned(),
     };
     let image = creator
         .edit("  모자 추가  ", base, deadline())
         .await
         .expect("edited");
-    assert_eq!(image.image.data, b"hello");
+    assert_eq!(image.image.data, &b"hello"[..]);
     let requests = server.requests();
     assert_eq!(requests.len(), 1);
     assert!(requests[0].request_line().contains("/v1/images/edits"));

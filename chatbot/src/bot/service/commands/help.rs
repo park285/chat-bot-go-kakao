@@ -144,7 +144,7 @@ impl<T: ReplyTransport, G: CardGate> QuestionHelp<'_, T, G> {
             .iter()
             .map(|card| crate::bot::types::ImageReplyCommand {
                 client_request_id: help_client_request_id(meta, &card.id),
-                ..image_reply_command(meta, card.data.to_vec(), CARD_MIME_TYPE.to_owned())
+                ..image_reply_command(meta, card.data.into(), CARD_MIME_TYPE.to_owned())
             })
             .collect();
         self.replies

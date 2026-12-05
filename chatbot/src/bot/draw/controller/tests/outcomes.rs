@@ -28,7 +28,7 @@ async fn generated_images_are_delivered_remembered_and_charged() {
     );
     let images = locked(&harness.fake().images).clone();
     assert_eq!(images.len(), 1);
-    assert_eq!(images[0].image_data, b"hello");
+    assert_eq!(images[0].image_data, &b"hello"[..]);
     assert_eq!(images[0].thread_id, "thread-1");
     assert!(images[0].client_request_id.contains(":image:"));
     assert_eq!(
@@ -100,7 +100,7 @@ async fn provider_failures_leave_the_outcome_unknown() {
 async fn errors_raised_before_the_provider_call_are_refunded() {
     let fake = Fake::default();
     *locked(&fake.upload) = Some(Ok(ImageDownloadResult {
-        data: b"GIF89a".to_vec(),
+        data: b"GIF89a".to_vec().into(),
         mime_type: "image/gif".to_owned(),
     }));
     let harness = Harness::with(Vec::new(), fake).await;

@@ -92,7 +92,7 @@ impl<T: ReplyTransport, G: StockCards> StockJob<'_, T, G> {
             Ok(image) => image,
             Err(error) => return reply_failure(replies, meta, &error).await,
         };
-        let command = image_reply_command(meta, image, CARD_MIME_TYPE.to_owned());
+        let command = image_reply_command(meta, image.into(), CARD_MIME_TYPE.to_owned());
         stage.mark_side_effect();
         match replies.sender().send_images(&[command], None).await {
             Ok(()) => Outcome::Success,

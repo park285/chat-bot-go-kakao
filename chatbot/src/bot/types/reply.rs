@@ -1,5 +1,7 @@
 use std::future::Future;
 
+use tokio_util::bytes::Bytes;
+
 use super::MessageContext;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -31,7 +33,7 @@ pub struct MarkdownReplyCommand {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImageReplyCommand {
     pub room_id: String,
-    pub image_data: Vec<u8>,
+    pub image_data: Bytes,
     pub mime_type: String,
     pub client_request_id: String,
     pub thread_id: String,

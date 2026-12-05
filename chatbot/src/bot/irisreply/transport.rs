@@ -14,8 +14,8 @@ use tokio_util::bytes::Bytes;
 pub enum Payload<'a> {
     Text(&'a str),
     RichText(&'a str),
-    Image(&'a [u8]),
-    Images(&'a [&'a [u8]]),
+    Image(&'a Bytes),
+    Images(&'a [Bytes]),
     File(&'a ReplyFile),
 }
 
@@ -53,14 +53,8 @@ impl ReplyTransport for Client {
         match payload {
             Payload::Text(text) => self.send_message(room, text, options).await,
             Payload::RichText(markdown) => self.send_rich_text(room, markdown, options).await,
-            Payload::Image(image) => self.send_image(room, image.to_vec(), options).await,
-            Payload::Images(images) => {
-                let images: Vec<Bytes> = images
-                    .iter()
-                    .map(|image| Bytes::copy_from_slice(image))
-                    .collect();
-                self.send_multiple_images(room, &images, options).await
-            }
+            Payload::Image(image) => self.send_image(room, image.clone(), options).await,
+            Payload::Images(images) => self.send_multiple_images(room, images, options).await,
             Payload::File(file) => self.send_file(room, file, options).await,
         }
         .map_err(TransportError::from)

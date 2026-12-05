@@ -131,7 +131,7 @@ async fn image_content_types_are_returned_verbatim() {
     .await
     .expect("download");
     assert_eq!(
-        (result.mime_type.as_str(), result.data.as_slice()),
+        (result.mime_type.as_str(), &result.data[..]),
         ("image/png", &b"fake-png-data"[..])
     );
 }
@@ -155,7 +155,7 @@ async fn byte_limits_cap_the_body() {
         image_content_type,
     )
     .await;
-    assert_eq!(exact.expect("exact limit").data, b"123456");
+    assert_eq!(exact.expect("exact limit").data, &b"123456"[..]);
 }
 
 #[tokio::test]

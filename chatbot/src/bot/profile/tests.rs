@@ -185,7 +185,7 @@ impl MediaDownloader for Replies {
             match media {
                 Media::Hang => pending().await,
                 Media::Bytes(length) => Ok(ImageDownloadResult {
-                    data: vec![0; length],
+                    data: vec![0; length].into(),
                     mime_type: "image/png".to_owned(),
                 }),
             }

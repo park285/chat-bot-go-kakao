@@ -169,10 +169,13 @@ impl Fake {
         let served = locked(&self.served).get(url).cloned();
         match served {
             None => Ok(ImageDownloadResult {
-                data: DEFAULT_IMAGE.to_vec(),
+                data: DEFAULT_IMAGE.into(),
                 mime_type: DEFAULT_MIME.to_owned(),
             }),
-            Some(Served::Image(data, mime_type)) => Ok(ImageDownloadResult { data, mime_type }),
+            Some(Served::Image(data, mime_type)) => Ok(ImageDownloadResult {
+                data: data.into(),
+                mime_type,
+            }),
             Some(Served::Status(status)) => Err(DownloadError::Status(status)),
         }
     }

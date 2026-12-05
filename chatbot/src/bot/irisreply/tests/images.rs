@@ -10,7 +10,7 @@ use crate::bot::types::{ImageReplyCommand, OrderedImageReplySender as _, ReplySe
 fn image(id: &str, data: &str) -> ImageReplyCommand {
     ImageReplyCommand {
         room_id: "100".to_owned(),
-        image_data: data.as_bytes().to_vec(),
+        image_data: data.as_bytes().to_vec().into(),
         mime_type: " image/png ".to_owned(),
         client_request_id: id.to_owned(),
         thread_id: " 300 ".to_owned(),

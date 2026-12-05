@@ -282,7 +282,10 @@ async fn fetch<E>(
         });
     let data = read_limited(&mut response, limit.bytes()).await?;
     let mime_type = resolve(&content_type, &data).map_err(DownloadError::ContentType)?;
-    Ok(ImageDownloadResult { data, mime_type })
+    Ok(ImageDownloadResult {
+        data: data.into(),
+        mime_type,
+    })
 }
 
 async fn read_limited<E>(
