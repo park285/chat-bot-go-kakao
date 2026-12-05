@@ -371,3 +371,37 @@ async fn deadline_reports_context_deadline_exceeded() {
     );
     assert_eq!(error.result.model, "claude-test-model");
 }
+
+#[tokio::test]
+async fn deadline_keeps_the_usage_streamed_before_it() {
+    let started = concat!(
+        "event: message_start\n",
+        r#"data: {"type":"message_start","message":{"id":"m2","type":"message","role":"assistant","model":"m","content":[],"stop_reason":null,"usage":{"input_tokens":20,"output_tokens":1,"server_tool_use":{"web_search_requests":1,"web_fetch_requests":0}}}}"#,
+        "\n\n",
+    );
+    let stub = Stub::start(vec![
+        Reply::events(paused_turn()),
+        Reply::stall_after(started),
+    ])
+    .await;
+    let error = client(&stub.url)
+        .complete(
+            &ask("q"),
+            tokio::time::Instant::now() + Duration::from_secs(1),
+            None,
+        )
+        .await
+        .expect_err("deadline");
+    assert!(matches!(
+        error.failure,
+        CompleteFailure::Stream(ProviderError::Deadline(_))
+    ));
+    assert_eq!(
+        (
+            error.result.usage.input,
+            error.result.usage.output,
+            error.result.web_search_calls
+        ),
+        (30, 3, 11)
+    );
+}

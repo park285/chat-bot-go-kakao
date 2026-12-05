@@ -275,11 +275,40 @@ pub fn settle(
     Ok(result)
 }
 
+pub fn interrupted(
+    request: &CompletionRequest,
+    streamed: Streamed,
+    error: ProviderError,
+) -> CompleteError {
+    let Streamed {
+        mut result,
+        text,
+        search,
+        ..
+    } = streamed;
+    text.trim().clone_into(&mut result.text);
+    count_searches(request, &mut result, &search);
+    CompleteError::new(result, CompleteFailure::Stream(error))
+}
+
 fn validate(text: &str, finish: &str) -> Option<Invalid> {
     if finish != FINISH_STOP {
         return Some(Invalid::FinishReason(finish.to_owned()));
     }
     text.is_empty().then_some(Invalid::EmptyText)
+}
+
+fn count_searches(
+    request: &CompletionRequest,
+    result: &mut CompletionResult,
+    search: &Search,
+) -> bool {
+    let allowed = request.web_search.allowed();
+    if allowed {
+        result.web_search_calls = search.calls();
+        result.additional_cost_unknown = result.web_search_calls > 0;
+    }
+    allowed
 }
 
 fn ground(
@@ -288,12 +317,7 @@ fn ground(
     search: &Search,
     failure: Option<CompleteFailure>,
 ) -> Option<CompleteFailure> {
-    if !request.web_search.allowed() {
-        return failure;
-    }
-    result.web_search_calls = search.calls();
-    result.additional_cost_unknown = result.web_search_calls > 0;
-    if failure.is_some() {
+    if !count_searches(request, result, search) || failure.is_some() {
         return failure;
     }
     if request.web_search.required() && result.web_search_calls == 0 {

@@ -7,7 +7,9 @@ mod stream;
 #[cfg(test)]
 mod tests;
 
+use std::mem::{self, DropGuard};
 use std::num::NonZeroUsize;
+use std::sync::{Mutex, PoisonError};
 
 use hyper::body::Bytes;
 use reqwest::Response;
@@ -92,6 +94,7 @@ struct Call<'a> {
     turn: Option<&'a Message>,
     last: bool,
     operation: &'a str,
+    abandoned: &'a Mutex<Message>,
 }
 
 enum Step {
@@ -158,6 +161,7 @@ impl Client {
         let mut turn: Option<Message> = None;
         let mut continuation = 0;
         loop {
+            let abandoned = Mutex::default();
             let call = Call {
                 request,
                 params: &params,
@@ -165,6 +169,7 @@ impl Client {
                 turn: turn.as_ref(),
                 last: continuation == MAX_PAUSE_CONTINUATIONS,
                 operation,
+                abandoned: &abandoned,
             };
             let step = attempt::run(
                 request.attempt_policy(self.policy),
@@ -173,7 +178,7 @@ impl Client {
                 |probe| self.attempt(&call, probe),
             )
             .await
-            .map_err(|failed| unfinished(failed, call.turn, &params.model))?;
+            .map_err(|failed| unfinished(failed, call.turn, &take(&abandoned), &params.model))?;
             match step {
                 Step::Done(result) => return Ok(*result),
                 Step::Paused(message) => {
@@ -210,15 +215,19 @@ impl Client {
 
     async fn attempt(&self, call: &Call<'_>, probe: Probe) -> Result<Step, CompleteError> {
         let model = call.params.model.as_str();
-        let mut progress = Progress {
-            meter: Meter::start(
-                self.recorder.as_ref(),
-                Observation::start(Provider::Anthropic, model, "", call.operation),
-                probe.abandonment(),
-            ),
-            message: Message::default(),
-        };
+        let mut progress = DropGuard::new(
+            Progress {
+                meter: Meter::start(
+                    self.recorder.as_ref(),
+                    Observation::start(Provider::Anthropic, model, "", call.operation),
+                    probe.abandonment(),
+                ),
+                message: Message::default(),
+            },
+            |progress: Progress| keep(call.abandoned, progress.message),
+        );
         let streamed = self.stream(call.body.clone(), &probe, &mut progress).await;
+        let mut progress = DropGuard::dismiss(progress);
         progress.record();
         let Progress { meter, message } = progress;
         trace_attempt(model, &message);
@@ -376,19 +385,26 @@ fn timed_out() -> ProviderError {
     ProviderError::Transport(TransportError::new(OPERATION, true))
 }
 
-fn unfinished(failed: Failed<CompleteError>, turn: Option<&Message>, model: &str) -> CompleteError {
+fn keep(slot: &Mutex<Message>, message: Message) {
+    *slot.lock().unwrap_or_else(PoisonError::into_inner) = message;
+}
+
+fn take(slot: &Mutex<Message>) -> Message {
+    mem::take(&mut *slot.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+fn unfinished(
+    failed: Failed<CompleteError>,
+    turn: Option<&Message>,
+    abandoned: &Message,
+    model: &str,
+) -> CompleteError {
     let failure = match failed {
         Failed::Provider(error) => return error,
         Failed::HeaderTimeout(_) => timed_out(),
         Failed::Deadline => ProviderError::Deadline(DeadlineExceeded),
     };
-    let partial = turn.map_or_else(
-        || CompletionResult {
-            model: model.to_owned(),
-            ..CompletionResult::default()
-        },
-        |turn| response::partial(turn, model),
-    );
+    let partial = response::partial(&response::merge(turn, abandoned), model);
     CompleteError::new(partial, CompleteFailure::Stream(failure))
 }
 

@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::mem::DropGuard;
 use std::sync::{Mutex, PoisonError};
 
 use reqwest::Response;
@@ -197,9 +198,8 @@ impl Client {
     ) -> Result<CompletionResult, Error> {
         keep(spent, &Receipt::default());
         self.metered(exchange, probe, async |receipt: &mut Receipt| {
-            let result = self.stream_completion(exchange, probe, receipt).await;
-            keep(spent, receipt);
-            result
+            let mut receipt = DropGuard::new(receipt, |receipt| keep(spent, receipt));
+            self.stream_completion(exchange, probe, &mut receipt).await
         })
         .await
     }

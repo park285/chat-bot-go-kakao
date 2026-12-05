@@ -1,12 +1,13 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::{OK_CHUNK, Setup, ask, events, token_reply, vertex, vertex_with_policy};
-use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient};
+use crate::ai::exchange::tests::support::{Recorded, Reply, Stub, deadline, impatient};
 use crate::ai::{
-    Generator, TransportError, is_deadline_exceeded, provider_status, provider_transport,
+    Generator, TransportError, WebSearch, is_deadline_exceeded, provider_status, provider_transport,
 };
 use crate::platform::analytics::Outcome;
-use crate::vertexai::{CompleteFailure, CountError, ProviderError};
+use crate::vertexai::{CompleteError, CompleteFailure, CountError, ProviderError};
 
 #[tokio::test]
 async fn retryable_status_is_retried_after_retry_after() {
@@ -156,8 +157,7 @@ async fn deadline_reports_context_deadline_exceeded() {
     assert_eq!(recorded.outcomes(), [Outcome::Failed]);
 }
 
-#[tokio::test]
-async fn timed_out_attempts_keep_partial_usage_and_the_requested_model() {
+async fn timed_out_after_usage() -> (CompleteError, Arc<Recorded>) {
     let token = Stub::start(vec![token_reply(3599)]).await;
     let usage = r#"{"candidates":[{"content":{"parts":[{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{"queries":["a","b"]}}}]}}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":7,"thoughtsTokenCount":13,"cachedContentTokenCount":3,"trafficType":"ON_DEMAND_PRIORITY"}}"#;
     let stub = Stub::start(vec![Reply::stall_after(super::framed(&[usage]))]).await;
@@ -170,11 +170,39 @@ async fn timed_out_attempts_keep_partial_usage_and_the_requested_model() {
     let (client, recorded) = vertex(&setup, "");
     let mut request = ask("private prompt");
     request.model = "gemini-other".to_owned();
+    request.web_search = WebSearch::Allowed;
     let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
-    client
+    let error = client
         .complete(&request, deadline, Some("context_memory"))
         .await
         .expect_err("deadline");
+    (error, recorded)
+}
+
+#[tokio::test]
+async fn timed_out_attempts_report_the_partial_result_in_the_error() {
+    let (error, _) = timed_out_after_usage().await;
+    assert!(matches!(
+        error.failure,
+        CompleteFailure::Stream(ProviderError::Deadline(_))
+    ));
+    assert_eq!(
+        (
+            error.result.usage.input,
+            error.result.usage.output,
+            error.result.usage.reasoning_output,
+            error.result.usage.cached_input,
+            error.result.web_search_calls,
+            error.result.additional_cost_unknown
+        ),
+        (11, 7, 13, 3, 2, true)
+    );
+    assert_eq!(error.result.billing.service_tier, "priority");
+}
+
+#[tokio::test]
+async fn timed_out_attempts_keep_partial_usage_and_the_requested_model() {
+    let (_, recorded) = timed_out_after_usage().await;
     let observation = recorded.observations().pop().expect("observation");
     assert_eq!(observation.outcome, Some(Outcome::Failed));
     assert_eq!(

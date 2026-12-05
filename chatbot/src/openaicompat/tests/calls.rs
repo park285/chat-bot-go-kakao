@@ -715,6 +715,35 @@ async fn generation_failure_keeps_the_partial_usage_and_search_calls() {
 }
 
 #[tokio::test]
+async fn generation_past_the_deadline_keeps_the_usage_already_received() {
+    let completed = r#"{"type":"response.completed","response":{"model":"gpt-5.4-mini","status":"completed","usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15},"output":[{"type":"web_search_call","status":"completed","action":{"type":"search","query":"q"}}]}}"#;
+    let unfinished = [
+        stream_headers(),
+        events(&[("response.completed", completed)]).into_bytes(),
+    ]
+    .concat();
+    let fixture = Fixture::new(
+        Provider::OpenAiResponses,
+        policy(1, None),
+        vec![Reply::Stall(unfinished)],
+    )
+    .await;
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
+    let error = Generator::generate(&fixture.client, &request(), deadline, None)
+        .await
+        .expect_err("deadline");
+    assert!(crate::ai::is_deadline_exceeded(&error), "{error}");
+    assert_eq!(
+        (
+            error.result.usage.input,
+            error.result.usage.output,
+            error.result.web_search_calls
+        ),
+        (10, 5, 1)
+    );
+}
+
+#[tokio::test]
 async fn generation_failure_before_any_attempt_runs_carries_no_earlier_receipt() {
     let fixture = Fixture::with_breaker(
         Provider::OpenAiResponses,

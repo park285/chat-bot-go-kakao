@@ -7,7 +7,8 @@ mod stream;
 mod tests;
 mod video;
 
-use std::sync::Arc;
+use std::mem::DropGuard;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use hyper::body::Bytes;
 use reqwest::Response;
@@ -127,6 +128,7 @@ struct Call<'a> {
     body: Bytes,
     deadline: Instant,
     operation: &'a str,
+    abandoned: &'a Mutex<Option<Streamed>>,
 }
 
 #[derive(Clone)]
@@ -231,12 +233,14 @@ impl Client {
             request::build(request, &self.model, self.thinking, self.kind).map_err(|source| {
                 CompleteError::new(CompletionResult::default(), CompleteFailure::Build(source))
             })?;
+        let abandoned = Mutex::default();
         let call = Call {
             request,
             built: &built,
             body: Bytes::from(built.generation_body()),
             deadline,
             operation: analytics::operation(operation, GENERATION),
+            abandoned: &abandoned,
         };
         let policy = request.attempt_policy(self.policy);
         attempt::run(policy, deadline, self.label(GENERATION), |probe| {
@@ -245,13 +249,14 @@ impl Client {
         .await
         .map_err(|failed| match failed {
             Failed::Provider(error) => error,
-            unfinished => CompleteError::new(
-                CompletionResult {
-                    model: built.model.clone(),
-                    ..CompletionResult::default()
-                },
-                CompleteFailure::Stream(unfinished_provider(&unfinished)),
-            ),
+            unfinished => {
+                let streamed = abandoned
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take()
+                    .unwrap_or_else(|| Streamed::new(&built.model));
+                response::interrupted(request, streamed, unfinished_provider(&unfinished))
+            }
         })
     }
 
@@ -291,24 +296,32 @@ impl Client {
         call: &Call<'_>,
         probe: Probe,
     ) -> Result<CompletionResult, CompleteError> {
-        let mut progress = Progress {
-            meter: Meter::start(
-                self.recorder.as_ref(),
-                Observation::start(
-                    self.provider(),
-                    &call.built.model,
-                    &self.region,
-                    call.operation,
+        let mut progress = DropGuard::new(
+            Progress {
+                meter: Meter::start(
+                    self.recorder.as_ref(),
+                    Observation::start(
+                        self.provider(),
+                        &call.built.model,
+                        &self.region,
+                        call.operation,
+                    ),
+                    probe.abandonment(),
                 ),
-                probe.abandonment(),
-            ),
-            streamed: Streamed::new(&call.built.model),
-        };
+                streamed: Streamed::new(&call.built.model),
+            },
+            |progress: Progress| {
+                *call
+                    .abandoned
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(progress.streamed);
+            },
+        );
         let read = self.stream(call, &probe, &mut progress).await;
         let Progress {
             mut meter,
             streamed,
-        } = progress;
+        } = DropGuard::dismiss(progress);
         let usage_reported = streamed.usage_reported;
         let settled = response::settle(call.request, &call.built.videos, streamed, read);
         let result = match &settled {
