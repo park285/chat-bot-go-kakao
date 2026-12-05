@@ -276,7 +276,7 @@ impl Scanner {
 
     pub async fn next(&mut self) -> Result<Option<Vec<u8>>, ScanError> {
         loop {
-            if let Some(token) = self.split() {
+            if let Some(token) = self.split()? {
                 return Ok(Some(token));
             }
             if self.done {
@@ -337,13 +337,18 @@ impl Scanner {
         }
     }
 
-    fn split(&mut self) -> Option<Vec<u8>> {
-        let (at, width) = self.separator()?;
+    fn split(&mut self) -> Result<Option<Vec<u8>>, ScanError> {
+        let Some((at, width)) = self.separator() else {
+            return Ok(None);
+        };
+        if at - self.start > EVENT_BYTES {
+            return Err(ScanError::TooLarge);
+        }
         let token = drop_cr(&self.buffer[self.start..at]).to_vec();
         self.start = at + width;
         self.lf_from = self.lf_from.max(self.start);
         self.crlf_from = self.crlf_from.max(self.start);
-        Some(token)
+        Ok(Some(token))
     }
 
     fn finish(&mut self) -> Option<Vec<u8>> {

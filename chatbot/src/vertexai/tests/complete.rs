@@ -259,6 +259,25 @@ async fn oversized_stream_events_fail_without_buffering_the_rest() {
     ));
 }
 
+#[tokio::test]
+async fn a_terminated_stream_event_over_the_limit_fails() {
+    let body = format!("data: {}\n\n", "x".repeat(8 << 20));
+    let stub = Stub::start(vec![Reply::events(body)]).await;
+    let (client, _) = gemini(&stub.url);
+    let error = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect_err("too large");
+    assert!(
+        matches!(
+            error.failure,
+            CompleteFailure::Stream(ProviderError::Request(RequestFailure::StreamTooLarge))
+        ),
+        "{:?}",
+        error.failure
+    );
+}
+
 fn vertex_failure(thinking_level: &str, service_tier: &str, project: &str) -> Option<String> {
     let settings = VertexSettings {
         base_url: "",
