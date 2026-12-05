@@ -41,6 +41,6 @@ pub use repository::{
     touch_session_catalog,
 };
 pub use validate::{
-    MAX_PATCH_ITEMS_PER_SECTION, MAX_PATCH_SUMMARY_BYTES, MAX_PATCH_TEXT_BYTES, PatchError,
-    validate_patch,
+    MAX_EVIDENCE_TURN_IDS, MAX_PATCH_ITEMS_PER_SECTION, MAX_PATCH_SUMMARY_BYTES,
+    MAX_PATCH_TEXT_BYTES, PatchError, drop_oversized, validate_patch,
 };

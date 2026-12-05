@@ -1,7 +1,7 @@
-use super::super::memoryv2::memtypes::{Patch, PatchItem, Snapshot};
+use super::super::memoryv2::memtypes::{Patch, PatchArtifact, PatchItem, Snapshot};
 use super::super::memoryv2::{
-    ContextError, GuardSource, OMITTED_CHAT_CONTENT, PATCH_OPERATION, PatchError, STATUS_ACTIVE,
-    TriggerDecision, encode,
+    ContextError, GuardSource, MAX_PATCH_TEXT_BYTES, OMITTED_CHAT_CONTENT, PATCH_OPERATION,
+    PatchError, STATUS_ACTIVE, TriggerDecision, encode,
 };
 use super::super::{CompactError, PreGeneration, StoreError};
 use super::fakes::{MODEL, Script, Seed, Setup, StoreFixture, TestGuard, padded, windows};
@@ -224,6 +224,66 @@ async fn invalid_patch_errors_do_not_echo_model_output() {
         assert!(!shown.contains(SENTINEL));
     }
     logs.assert_absent(&[SENTINEL]);
+    fixture.close().await;
+}
+
+fn oversized_artifact(evidence: i64) -> PatchArtifact {
+    PatchArtifact {
+        item: fact("긴 코드 조각", "normal", evidence),
+        name: "snippet".to_owned(),
+        kind: "code".to_owned(),
+        value: "가".repeat(MAX_PATCH_TEXT_BYTES / 3 + 1),
+    }
+}
+
+#[tokio::test]
+async fn oversized_upserts_are_dropped_and_the_rest_of_the_patch_is_committed() {
+    let (logs, _guard) = Logs::capture();
+    let fixture = seeded(Setup::compacting(), "sid-oversized-field", 13_000).await;
+    let evidence = fixture.snapshot("sid-oversized-field").await.recent[0].turn_id;
+    let patch = Patch {
+        patch_schema_version: 1,
+        merge_version: 1,
+        segment_summary: "summary".to_owned(),
+        upsert_facts: vec![fact("남길 사실", "normal", evidence)],
+        upsert_artifacts: vec![oversized_artifact(evidence)],
+        ..Patch::default()
+    };
+    fixture
+        .generator
+        .reply(&encode(&patch).expect("encode patch"));
+    assert_eq!(compact(&fixture, "sid-oversized-field").await, Ok(true));
+    let state = fixture.snapshot("sid-oversized-field").await.state;
+    let facts: Vec<&str> = state.facts.iter().map(|item| item.text.as_str()).collect();
+    assert_eq!(
+        (facts.as_slice(), state.artifacts.len()),
+        (["남길 사실"].as_slice(), 0)
+    );
+    let omitted = logs.lines("session_memoryv2_patch_content_omitted");
+    assert_eq!(
+        omitted[0].fields.get("oversized_items").map(String::as_str),
+        Some("1")
+    );
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn patch_whose_only_upsert_is_oversized_still_compacts() {
+    let fixture = seeded(Setup::compacting(), "sid-oversized-only", 13_000).await;
+    let evidence = fixture.snapshot("sid-oversized-only").await.recent[0].turn_id;
+    let patch = Patch {
+        patch_schema_version: 1,
+        merge_version: 1,
+        segment_summary: "summary".to_owned(),
+        upsert_artifacts: vec![oversized_artifact(evidence)],
+        ..Patch::default()
+    };
+    fixture
+        .generator
+        .reply(&encode(&patch).expect("encode patch"));
+    assert_eq!(compact(&fixture, "sid-oversized-only").await, Ok(true));
+    let state = fixture.snapshot("sid-oversized-only").await.state;
+    assert_eq!(state.artifacts.len(), 0);
     fixture.close().await;
 }
 

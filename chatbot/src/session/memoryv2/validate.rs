@@ -12,6 +12,7 @@ pub const PATCH_MERGE_VERSION: i64 = 1;
 pub const MAX_PATCH_TEXT_BYTES: usize = 4000;
 pub const MAX_PATCH_SUMMARY_BYTES: usize = 6000;
 pub const MAX_PATCH_ITEMS_PER_SECTION: usize = 64;
+pub const MAX_EVIDENCE_TURN_IDS: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PatchError {
@@ -51,6 +52,31 @@ pub fn validate_patch(
     }
 }
 
+pub fn drop_oversized(patch: &mut Patch) -> usize {
+    let before = bounded_upserts(patch);
+    let oversized_goal = patch
+        .set_session_goal
+        .as_ref()
+        .and_then(|goal| goal.text.as_deref())
+        .is_some_and(|text| !bounded(text));
+    if oversized_goal {
+        patch.set_session_goal = None;
+    }
+    patch
+        .upsert_decisions
+        .retain(|entry| bounded(&entry.decision) && bounded(&entry.topic));
+    patch
+        .upsert_artifacts
+        .retain(|entry| bounded(&entry.kind) && bounded(&entry.name) && bounded(&entry.value));
+    before - bounded_upserts(patch)
+}
+
+fn bounded_upserts(patch: &Patch) -> usize {
+    usize::from(patch.set_session_goal.is_some())
+        + patch.upsert_decisions.len()
+        + patch.upsert_artifacts.len()
+}
+
 fn schema_valid(patch: &Patch) -> bool {
     header_valid(patch)
         && patch.set_session_goal.as_ref().is_none_or(goal_valid)
@@ -81,7 +107,7 @@ fn header_valid(patch: &Patch) -> bool {
     ];
     patch.patch_schema_version == PATCH_SCHEMA_VERSION
         && patch.merge_version == PATCH_MERGE_VERSION
-        && patch.segment_summary.trim().len() <= MAX_PATCH_SUMMARY_BYTES
+        && patch.segment_summary.len() <= MAX_PATCH_SUMMARY_BYTES
         && sections
             .iter()
             .all(|&count| count <= MAX_PATCH_ITEMS_PER_SECTION)
@@ -95,10 +121,13 @@ fn goal_valid(goal: &GoalPatch) -> bool {
         && valid_priority(&goal.priority)
 }
 
+const fn bounded(text: &str) -> bool {
+    text.len() <= MAX_PATCH_TEXT_BYTES
+}
+
 fn item_valid(item: &PatchItem) -> bool {
-    let text = item.text.trim();
-    !text.is_empty()
-        && text.len() <= MAX_PATCH_TEXT_BYTES
+    !item.text.trim().is_empty()
+        && bounded(&item.text)
         && valid_status(&item.status)
         && valid_priority(&item.priority)
         && !item.evidence_turn_ids.is_empty()

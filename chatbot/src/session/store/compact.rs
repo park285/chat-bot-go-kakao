@@ -171,6 +171,7 @@ fn settle_finish(finished: Finished) -> Result<stages::Params, CompactError> {
             rejected_fields = omitted.rejected_fields,
             rejected_items = omitted.rejected_items,
             aggregate_fallback = omitted.aggregate_fallback,
+            oversized_items = omitted.oversized_items,
             "session_memoryv2_patch_content_omitted"
         );
     }

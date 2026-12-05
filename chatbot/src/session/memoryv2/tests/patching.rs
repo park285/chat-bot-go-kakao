@@ -2,8 +2,9 @@ use serde_json::json;
 
 use super::super::memtypes::{CanonicalState, Item, Patch, StateMeta, Turn};
 use super::super::{
-    CommitParams, CompactedBatch, ContextError, PatchError, SEGMENTS_MAX_LEN, build_existing_index,
-    decode, encode, encode_state, merge_patch, render_brief, validate_patch,
+    CommitParams, CompactedBatch, ContextError, MAX_EVIDENCE_TURN_IDS, MAX_PATCH_SUMMARY_BYTES,
+    MAX_PATCH_TEXT_BYTES, PatchError, SEGMENTS_MAX_LEN, build_existing_index, decode,
+    drop_oversized, encode, encode_state, merge_patch, render_brief, validate_patch,
 };
 use super::turn;
 
@@ -42,6 +43,80 @@ fn versioned(sections: &serde_json::Value) -> Patch {
         target.extend(extra.clone());
     }
     patch(&value)
+}
+
+fn entry(extra: &serde_json::Value) -> serde_json::Value {
+    let mut value =
+        json!({"text": "t", "status": "active", "priority": "normal", "evidence_turn_ids": [1]});
+    if let (Some(target), Some(fields)) = (value.as_object_mut(), extra.as_object()) {
+        target.extend(fields.clone());
+    }
+    value
+}
+
+#[test]
+fn patch_text_fields_are_bounded_by_their_raw_bytes() {
+    let long = "x".repeat(MAX_PATCH_TEXT_BYTES + 1);
+    let padded = format!("x{}", " ".repeat(MAX_PATCH_TEXT_BYTES));
+    let rejected = [
+        json!({"segment_summary": format!("s{}", " ".repeat(MAX_PATCH_SUMMARY_BYTES))}),
+        json!({"upsert_facts": [entry(&json!({"text": padded}))]}),
+    ];
+    for sections in rejected {
+        let checked = validate_patch(
+            &versioned(&sections),
+            &CanonicalState::default(),
+            &one_turn(),
+        );
+        assert_eq!(checked, Err(PatchError::Schema), "{sections}");
+    }
+    let dropped = [
+        json!({"set_session_goal": {"text": long, "priority": "normal", "evidence_turn_ids": [1]}}),
+        json!({"upsert_decisions": [entry(&json!({"topic": "t", "decision": long}))]}),
+        json!({"upsert_decisions": [entry(&json!({"topic": long, "decision": "d"}))]}),
+        json!({"upsert_artifacts": [entry(&json!({"kind": long, "value": "v"}))]}),
+        json!({"upsert_artifacts": [entry(&json!({"kind": "k", "name": long, "value": "v"}))]}),
+        json!({"upsert_artifacts": [entry(&json!({"kind": "k", "value": long}))]}),
+    ];
+    for sections in dropped {
+        let mut patch = versioned(&sections);
+        assert_eq!(drop_oversized(&mut patch), 1, "{sections}");
+        assert_eq!(patch, versioned(&json!({})), "{sections}");
+    }
+    let fitting =
+        json!({"upsert_facts": [entry(&json!({"text": "x".repeat(MAX_PATCH_TEXT_BYTES)}))]});
+    let checked = validate_patch(
+        &versioned(&fitting),
+        &CanonicalState::default(),
+        &one_turn(),
+    );
+    assert_eq!(checked, Ok(()));
+}
+
+#[test]
+fn evidence_keeps_only_the_most_recent_turns() {
+    let last = i64::try_from(MAX_EVIDENCE_TURN_IDS).unwrap() + 10;
+    let mut merged = CanonicalState::default();
+    for turn_id in 1..=last {
+        let update = versioned(&json!({
+            "set_session_goal": {"text": "목표", "priority": "normal", "evidence_turn_ids": [turn_id]},
+            "upsert_facts": [entry(&json!({"text": "같은 사실", "evidence_turn_ids": [turn_id]}))],
+        }));
+        merged = merge_patch(&merged, &update);
+    }
+    let recent: Vec<i64> = (11..=last).collect();
+    let goal = merged.session_goal.as_ref().unwrap();
+    assert_eq!(
+        (goal.evidence_turn_ids.as_slice(), goal.updated_turn_id),
+        (recent.as_slice(), last)
+    );
+    assert_eq!(
+        (
+            merged.facts.len(),
+            merged.facts[0].evidence_turn_ids.as_slice()
+        ),
+        (1, recent.as_slice())
+    );
 }
 
 #[test]

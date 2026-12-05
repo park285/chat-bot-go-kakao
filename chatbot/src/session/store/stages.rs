@@ -1,8 +1,8 @@
 use super::super::memoryv2::memtypes::{Patch, Snapshot, Turn};
 use super::super::memoryv2::{
     CommitParams, CompactPrefix, CompactedBatch, OMITTED_CHAT_CONTENT, OMITTED_SEGMENT_SUMMARY,
-    PatchGenerationError, PatchInput, build_existing_index, filter_chat_log, filter_patch,
-    merge_patch, prune_state, validate_patch,
+    PatchGenerationError, PatchInput, build_existing_index, drop_oversized, filter_chat_log,
+    filter_patch, merge_patch, prune_state, validate_patch,
 };
 use super::Shared;
 use super::error::CompactError;
@@ -29,11 +29,12 @@ pub(super) struct Omitted {
     pub(super) rejected_fields: usize,
     pub(super) rejected_items: usize,
     pub(super) aggregate_fallback: bool,
+    pub(super) oversized_items: usize,
 }
 
 impl Omitted {
     pub(super) const fn reportable(&self) -> bool {
-        self.rejected_fields > 0 || self.aggregate_fallback
+        self.rejected_fields > 0 || self.aggregate_fallback || self.oversized_items > 0
     }
 }
 
@@ -114,10 +115,11 @@ fn persistable(
     omitted: &mut Option<Omitted>,
 ) -> Result<Patch, CompactError> {
     let patcher = shared.patcher.as_ref().ok_or(CompactError::Generation)?;
-    let patch = patcher.parse(text).map_err(|error| match error {
+    let mut patch = patcher.parse(text).map_err(|error| match error {
         PatchGenerationError::Restricted => CompactError::Restricted,
         _ => CompactError::Decode,
     })?;
+    let oversized_items = drop_oversized(&mut patch);
     validate_patch(&patch, &batch.snapshot.state, &batch.prefix.turns)
         .map_err(CompactError::Invalid)?;
     let filter =
@@ -126,6 +128,7 @@ fn persistable(
         rejected_fields: filter.rejected_fields,
         rejected_items: filter.rejected_items,
         aggregate_fallback: filter.aggregate_fallback,
+        oversized_items,
     });
     if carries_content(&patch) && !carries_content(&filter.patch) {
         return Err(CompactError::FullyOmitted);

@@ -3,6 +3,7 @@ use super::memtypes::{
     Item, OpenItem, Patch, PatchArtifact, PatchDecision, PatchItem, PatchOpenItem,
 };
 use super::rank::{Ranked, STATUS_ACTIVE};
+use super::validate::MAX_EVIDENCE_TURN_IDS;
 use crate::platform::plaintext;
 
 pub fn normalize_key(value: &str) -> String {
@@ -142,6 +143,8 @@ fn union(left: &[i64], right: &[i64]) -> Vec<i64> {
     let mut merged = [left, right].concat();
     merged.sort_unstable();
     merged.dedup();
+    let older = merged.len().saturating_sub(MAX_EVIDENCE_TURN_IDS);
+    merged.drain(..older);
     merged
 }
 
