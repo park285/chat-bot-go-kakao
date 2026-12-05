@@ -6,6 +6,8 @@
 
 ## 미출시
 
+## r1.0.27 - 2026-12-05
+
 - **공용 crate pin 상향과 ring 제거:** shared-rs를 `a7778bc`, iris-client-go를 `e984281`로 올렸습니다. 봇이 Iris에 여는 H3 연결과 healthcheck가 봇에 여는 H3 연결도 aws-lc-rs 공급자를 써서 `X25519MLKEM768`을 먼저 제안하고, 빌드 대상 의존성 그래프에서 ring이 빠졌습니다(`Cargo.lock`에는 `quinn-proto`의 wasm 전용 의존성으로만 남음). rustls 공급자가 하나뿐이라 HTTPS 클라이언트를 만들 때마다 프로세스 기본 공급자를 설치하던 우회를 없앴고, reqwest가 aws-lc-rs 공급자를 직접 씁니다. 그 밖에 공용 crate에서 함께 바뀐 동작은 다음과 같습니다. Iris H3 연결은 이름 조회 결과에서 최대 4개 주소를 차례로 시도합니다. 닫은 Iris 클라이언트의 답장은 재시도하지 않습니다. dotenv 파일은 1 MiB를 넘으면 거절합니다. 닫는 중인 상태 DB에 들어온 쓰기는 바로 실패합니다. 커밋 전에 되돌린 쓰기(`RolledBack`)는 적용되지 않은 쓰기로 다룹니다. 작업자 지표의 실행 중 작업자 수는 lane이 닫히면 0이 되고, 취소되거나 패닉으로 끝난 시도는 실행 중 시도 수에 남지 않습니다. Fallback delta: none.
 - **로거를 shared-rs `logging`으로 교체:** `chatbot/src/platform/logging`의 사본을 지우고 shared-rs `logging` 크레이트를 씁니다. JSON 필드·가림 규칙·회전·보관 정리·`iris_stack_logging_*` 지표는 같습니다. 파일 쓰기와 회전은 전용 스레드가 맡아, 로그를 남기는 Tokio 작업자가 파일 쓰기와 회전을 직접 하지 않고 파일 대기열(256줄)이 찼을 때만 기다립니다. 종료할 때는 대기열에 남은 줄을 모두 쓴 뒤 끝냅니다. 로거를 만들지 못했을 때의 오류 문구는 `logging: enable file logging with stdout: <원인>` 형식이 되고 원인 오류를 이어 붙입니다. Fallback delta: none.
 - **H3 수신 서버 헤더 기한과 종료:** 봇의 H3 수신 서버가 요청 헤더를 10초 안에 다 받지 못한 스트림을 끊습니다(Go에는 없던 기한). 종료할 때는 HTTP 종료 단계의 기한 하나로 진행 중인 요청을 기다리고, 기한이 지나 강제로 닫으면 `h3_graceful_shutdown_forced_close` 로그에 남은 요청·응답 수를 함께 남깁니다. 응답을 끝내지 못하고 버리는 요청 스트림은 FIN 대신 reset으로 닫습니다. Fallback delta: none.
@@ -35,7 +37,3 @@
 ## r1.0.25 - 2026-12-05
 
 - **분석 비용 문자열을 정확한 10진 표기로 변경:** `GET /admin/analytics`의 `estimatedCostUsd`가 PostgreSQL 나눗셈의 표시 자릿수(유효숫자 16자리, 소수 최대 28자리)를 흉내 내지 않고, 비용 합계의 정확한 값을 끝자리 0 없이 씁니다(0은 `"0"`, 소수 최대 10자리). 비용 합이 0이거나 1.1e-8 USD 미만인 구간이 소수 28자리로 나가 Iris Console이 30일 조회를 `UPSTREAM_INVALID_RESPONSE`로 거절하던 문제를 고쳤습니다. PostgreSQL 비교 fixture의 비용 기대값은 같은 수치의 새 표기로 옮겼으며 값이 바뀐 항목은 없습니다. Fallback delta: none.
-
-## r1.0.24 - 2026-12-04
-
-- **`!팩콘` 이미지 캐시·동시성·I/O·관측성 개선:** `internal/bot/emoticon`의 인메모리 캐시를 `container/list`에서 침습형 이중 연결 리스트 기반 O(1) LRU로 교체하고, 바이트 상한(32 MiB)과 항목 수 상한(512건)을 함께 적용하며 구조체 키(`imageCacheKey`)로 조회 시 0-alloc을 달성했습니다. `Prepare`+`SelectPrepared` 통합과 `CategorySummary.Command`로 명령당 중복 `os.Stat`·후보 해석·`Catalog()` 호출을 제거하고 운영 조립에 2초 `stat` 점검 주기(`WithStatCheckInterval`)를 적용해 캐시 히트 조회 지연과 할당을 크게 줄였습니다. 팩 읽기(`packsMu`)·리로드/삭제 직렬화(`reloadMu` + 동일 파일 디스크립터 `file.Stat()`)·직전 선택 기록(`lastPickedMu`, 무할당 2-pass 선택) 락을 분리해 리로드·선택 경합과 삭제 팩 부활/stale 덮어쓰기를 막고, `WarmPack`의 `os.OpenRoot` 단일 재사용·대용량 스킵 후 후속 워밍, `inflight` 대기의 `ctx.Done()` 존중, PNG→JPEG 변환용 상한 2 MiB `sync.Pool` 버퍼 재사용을 도입했습니다. `observability.Metrics`에 `chat_bot_emoticon_cache_requests_total{path="request|prewarm",result="hit|miss"}` 등 `!팩콘` 전용 Prometheus 지표를 추가했습니다. Fallback delta: none.
