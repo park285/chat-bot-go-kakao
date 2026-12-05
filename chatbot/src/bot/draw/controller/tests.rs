@@ -108,9 +108,14 @@ impl JobRuntime for Fake {
         ready(Some(PaidWork::new(())))
     }
 
-    fn enqueue(&self, _processing: &Processing, _meta: &MessageContext, job: ChildJob) -> bool {
+    fn enqueue(
+        &self,
+        _processing: &Processing,
+        _meta: &MessageContext,
+        job: ChildJob,
+    ) -> impl Future<Output = bool> + Send {
         locked(&self.jobs).push(job);
-        !self.reject.load(Ordering::SeqCst)
+        ready(!self.reject.load(Ordering::SeqCst))
     }
 }
 

@@ -226,7 +226,7 @@ impl<P: Ports> Service<P> {
                 service.answer_ask(&meta, &prompt, budget).await;
             },
         };
-        if self.submit_command(processing, &meta, job) {
+        if self.submit_command(processing, &meta, job).await {
             self.handle.replies.metrics().count(Event::BotAskAccepted);
             return;
         }
@@ -308,7 +308,7 @@ impl<P: Ports> Service<P> {
                 service.run_stock(&meta, &query).await;
             },
         };
-        if self.submit_command(processing, &meta, job) {
+        if self.submit_command(processing, &meta, job).await {
             return;
         }
         let notice = Notice {

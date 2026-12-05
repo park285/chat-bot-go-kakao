@@ -96,5 +96,10 @@ pub trait JobRuntime: Sync {
         lane: ExecutionLane,
     ) -> impl Future<Output = Option<PaidWork>> + Send;
 
-    fn enqueue(&self, processing: &Processing, meta: &MessageContext, job: ChildJob) -> bool;
+    fn enqueue(
+        &self,
+        processing: &Processing,
+        meta: &MessageContext,
+        job: ChildJob,
+    ) -> impl Future<Output = bool> + Send;
 }

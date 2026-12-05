@@ -376,12 +376,16 @@ impl JobRuntime for FakeRuntime {
         ready(granted)
     }
 
-    fn enqueue(&self, _: &Processing, _: &MessageContext, job: ChildJob) -> bool {
-        if self.reject_jobs {
-            return false;
+    fn enqueue(
+        &self,
+        _: &Processing,
+        _: &MessageContext,
+        job: ChildJob,
+    ) -> impl Future<Output = bool> + Send {
+        if !self.reject_jobs {
+            locked(&self.jobs).push(job);
         }
-        locked(&self.jobs).push(job);
-        true
+        ready(!self.reject_jobs)
     }
 }
 

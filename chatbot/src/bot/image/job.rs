@@ -86,6 +86,7 @@ impl<R: Runtime, F: ChunkFetcher + Send + Sync + 'static> Controller<R, F> {
         if self
             .runtime
             .enqueue(incoming.processing, &context, self.job(question, locks))
+            .await
         {
             self.parts.metrics.count(Event::BotAskAccepted);
         } else {

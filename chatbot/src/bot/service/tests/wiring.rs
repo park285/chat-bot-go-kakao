@@ -403,11 +403,14 @@ async fn paid_work_refusals_reach_the_lane_settlement() {
     let lane = single_worker_lane();
     let (tx, mut rx) = mpsc::unbounded_channel();
     for context in [on_another_lane(meta("paid-2")), meta("paid-3")] {
-        assert!(lane.submit(
-            &Processing::default(),
-            &context,
-            paid_job(Arc::clone(&paid), &tx)
-        ));
+        assert!(
+            lane.submit(
+                &Processing::default(),
+                &context,
+                paid_job(Arc::clone(&paid), &tx)
+            )
+            .await
+        );
     }
     let outcomes = [rx.recv().await, rx.recv().await];
     assert_eq!(

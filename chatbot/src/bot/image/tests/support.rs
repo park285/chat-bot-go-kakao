@@ -127,12 +127,17 @@ impl JobRuntime for Fake {
         ready(Some(PaidWork::new(())))
     }
 
-    fn enqueue(&self, _processing: &Processing, meta: &MessageContext, job: ChildJob) -> bool {
-        if self.reject.load(Ordering::SeqCst) {
-            return false;
+    fn enqueue(
+        &self,
+        _processing: &Processing,
+        meta: &MessageContext,
+        job: ChildJob,
+    ) -> impl Future<Output = bool> + Send {
+        let rejected = self.reject.load(Ordering::SeqCst);
+        if !rejected {
+            locked(&self.jobs).push((meta.clone(), job));
         }
-        locked(&self.jobs).push((meta.clone(), job));
-        true
+        ready(!rejected)
     }
 }
 

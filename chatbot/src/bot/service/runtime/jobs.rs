@@ -38,8 +38,11 @@ impl<P: Ports> JobRuntime for Handle<P> {
         admit_reported(&self.paid, &self.replies, meta, lane).await
     }
 
-    fn enqueue(&self, processing: &Processing, meta: &MessageContext, job: ChildJob) -> bool {
-        self.pools.for_kind(job.kind).submit(processing, meta, job)
+    async fn enqueue(&self, processing: &Processing, meta: &MessageContext, job: ChildJob) -> bool {
+        self.pools
+            .for_kind(job.kind)
+            .submit(processing, meta, job)
+            .await
     }
 }
 

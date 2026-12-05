@@ -24,7 +24,7 @@ pub struct CommandJob<G, F> {
 }
 
 impl<P: Ports> Service<P> {
-    pub fn submit_command<G, F, Fut>(
+    pub async fn submit_command<G, F, Fut>(
         &self,
         processing: &Processing,
         meta: &MessageContext,
@@ -60,7 +60,7 @@ impl<P: Ports> Service<P> {
                 })
             }),
         };
-        self.handle.enqueue(processing, meta, child)
+        self.handle.enqueue(processing, meta, child).await
     }
 
     async fn paid_run<F, Fut>(self, meta: MessageContext, run: F)

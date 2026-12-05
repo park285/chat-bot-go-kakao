@@ -71,6 +71,7 @@ impl<R: Runtime> Controller<R> {
         if !self
             .runtime
             .enqueue(processing, &context, self.job(admitted, lock))
+            .await
         {
             self.runtime
                 .notify_queue_full(&context, QUEUE_FULL_KEY, QUEUE_FULL_LOG)

@@ -77,6 +77,7 @@ where
         if !self
             .runtime
             .enqueue(processing, meta, self.summary_job(lock))
+            .await
         {
             self.fail(meta, Failure::QueueFull).await;
         }

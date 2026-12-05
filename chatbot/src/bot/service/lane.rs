@@ -20,7 +20,7 @@ use crate::bot::types::{
     ChildJob, JobFuture, JobOutcome, JobRun, JobSettle, MessageContext, PaidWork,
 };
 use crate::inbox::{Outcome, Processing};
-use admission::{Board, Ticket};
+use admission::{Board, Refusal, Ticket};
 
 use super::command::CommandStage;
 use super::scope::Attribution;
@@ -90,6 +90,18 @@ struct Attempt {
     max_queue_age: Duration,
 }
 
+#[derive(Clone, Copy)]
+enum Finalizer {
+    Reserved,
+    Caller,
+}
+
+struct Settling {
+    kind: &'static str,
+    outcome: JobOutcome,
+    permit: Option<OwnedSemaphorePermit>,
+}
+
 impl Lane {
     pub fn start(name: &'static str, settings: LaneSettings) -> Result<Self, SettingsError> {
         settings.validate()?;
@@ -115,10 +127,14 @@ impl Lane {
         }))
     }
 
-    pub fn submit(&self, processing: &Processing, meta: &MessageContext, job: ChildJob) -> bool {
+    pub async fn submit(
+        &self,
+        processing: &Processing,
+        meta: &MessageContext,
+        job: ChildJob,
+    ) -> bool {
         let (settled, child) = oneshot::channel();
         processing.defer(child);
-        let shared = Arc::clone(&self.0);
         let admitted = self.0.board().admit(Instant::now());
         let ChildJob {
             kind,
@@ -129,40 +145,54 @@ impl Lane {
             settle,
         } = job;
         let recorder = CommandStage::default();
-        let run = attributed(run, recorder.clone());
         let child = Child {
             kind,
             meta: meta.clone(),
             paid_work,
             settle,
             settled,
-            recorder,
+            recorder: recorder.clone(),
         };
         match admitted {
             Ok(ticket) => {
-                shared.totals.record_admission(AdmissionResult::Accepted);
+                self.0.totals.record_admission(AdmissionResult::Accepted);
                 let attempt = Attempt {
                     ticket,
                     timeout,
                     max_queue_age,
                 };
+                let run = attributed(run, recorder);
+                let shared = Arc::clone(&self.0);
                 self.0.tasks.spawn(shared.execute(attempt, run, child));
                 true
             }
             Err(refusal) => {
-                tracing::warn!(
-                    kind,
-                    lane = self.0.name,
-                    reason = refusal.as_str(),
-                    "managed_worker_job_rejected"
-                );
-                shared.totals.record_admission(AdmissionResult::Rejected);
-                self.0
-                    .tasks
-                    .spawn(async move { shared.finalize(child, JobOutcome::Rejected).await });
+                drop(run);
+                self.reject(refusal, child).await;
                 false
             }
         }
+    }
+
+    async fn reject(&self, refusal: Refusal, child: Child) {
+        tracing::warn!(
+            kind = child.kind,
+            lane = self.0.name,
+            reason = refusal.as_str(),
+            "managed_worker_job_rejected"
+        );
+        self.0.totals.record_admission(AdmissionResult::Rejected);
+        let shared = Arc::clone(&self.0);
+        if refusal.holds_reservation() {
+            self.0.tasks.spawn(shared.finish_refused(child));
+            return;
+        }
+        let refused = self.0.tasks.spawn(async move {
+            shared
+                .finalize(child, JobOutcome::Rejected, Finalizer::Caller)
+                .await;
+        });
+        drop(refused.await);
     }
 
     pub fn disabled(name: &'static str, cleanup_timeout: Duration) -> Self {
@@ -229,7 +259,13 @@ impl Shared {
     async fn execute(self: Arc<Self>, attempt: Attempt, run: JobRun, child: Child) {
         let outcome = self.attempt(&attempt, child.meta.clone(), run).await;
         self.board().leave_queue(attempt.ticket);
-        self.finalize(child, outcome).await;
+        self.finalize(child, outcome, Finalizer::Reserved).await;
+        self.board().release_reservation();
+    }
+
+    async fn finish_refused(self: Arc<Self>, child: Child) {
+        self.finalize(child, JobOutcome::Rejected, Finalizer::Reserved)
+            .await;
         self.board().release_reservation();
     }
 
@@ -287,7 +323,7 @@ impl Shared {
         outcome
     }
 
-    async fn finalize(&self, child: Child, outcome: JobOutcome) {
+    async fn finalize(&self, child: Child, outcome: JobOutcome, finalizer: Finalizer) {
         let Child {
             kind,
             meta,
@@ -296,57 +332,55 @@ impl Shared {
             settled,
             recorder,
         } = child;
-        let settling = Box::pin(Attribution::Job(recorder.clone()).scope(settle(meta, outcome)));
+        let future = Box::pin(Attribution::Job(recorder.clone()).scope(settle(meta, outcome)));
+        let permit = match finalizer {
+            Finalizer::Reserved => Arc::clone(&self.finalizers).acquire_owned().await.ok(),
+            Finalizer::Caller => None,
+        };
+        let settling = Settling {
+            kind,
+            outcome,
+            permit,
+        };
         let reported = self
-            .settle(kind, settling, outcome)
+            .settle(settling, future)
             .await
             .combine(recorder.reported());
         drop(paid_work);
         settled.send(reported).ok();
     }
 
-    async fn settle(
-        &self,
-        kind: &'static str,
-        settle: JobFuture<Outcome>,
-        outcome: JobOutcome,
-    ) -> Outcome {
-        let permit = Arc::clone(&self.finalizers).acquire_owned().await.ok();
+    async fn settle(&self, settling: Settling, settle: JobFuture<Outcome>) -> Outcome {
         let deadline = Instant::now() + self.cleanup_timeout;
         let mut handle = tokio::spawn(settle);
         match timeout_at(deadline, &mut handle).await {
             Ok(Ok(settled)) => settled,
             Ok(Err(error)) => {
-                tracing::error!(kind, outcome = outcome.as_str(), panic = %crate::inbox::panic_message(error.into_panic()), "managed_worker_finalize_panicked");
+                tracing::error!(kind = settling.kind, outcome = settling.outcome.as_str(), panic = %crate::inbox::panic_message(error.into_panic()), "managed_worker_finalize_panicked");
                 Outcome::Unknown
             }
             Err(_) => {
                 tracing::warn!(
-                    kind,
-                    outcome = outcome.as_str(),
+                    kind = settling.kind,
+                    outcome = settling.outcome.as_str(),
                     "managed_worker_finalize_timed_out"
                 );
-                self.tasks.spawn(finish_late(kind, outcome, handle, permit));
+                self.tasks.spawn(finish_late(settling, handle));
                 Outcome::Unknown
             }
         }
     }
 }
 
-async fn finish_late(
-    kind: &'static str,
-    outcome: JobOutcome,
-    handle: JoinHandle<Outcome>,
-    permit: Option<OwnedSemaphorePermit>,
-) {
+async fn finish_late(settling: Settling, handle: JoinHandle<Outcome>) {
     if handle.await.is_ok() {
         tracing::warn!(
-            kind,
-            outcome = outcome.as_str(),
+            kind = settling.kind,
+            outcome = settling.outcome.as_str(),
             "managed_worker_finalize_completed_late"
         );
     }
-    drop(permit);
+    drop(settling.permit);
 }
 
 fn attributed(run: JobRun, recorder: CommandStage) -> JobRun {

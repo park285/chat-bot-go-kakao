@@ -71,6 +71,10 @@ impl Refusal {
             Self::QueueFull => "queue_full",
         }
     }
+
+    pub const fn holds_reservation(self) -> bool {
+        matches!(self, Self::QueueFull)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,11 +111,11 @@ impl Board {
         if self.reserved >= self.finalize_capacity {
             return Err(Refusal::FinalizerCapacity);
         }
+        self.reserved += 1;
         if self.queued.len() >= self.queue_capacity {
             return Err(Refusal::QueueFull);
         }
         self.next += 1;
-        self.reserved += 1;
         self.queued.insert(self.next, now);
         Ok(Ticket {
             id: self.next,
