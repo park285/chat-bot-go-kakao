@@ -28,16 +28,19 @@ aws-lc-rs = { version = "1.18.1", default-features = false, features = ["aws-lc-
 base64ct = { version = "1.8.3", features = ["alloc"] }
 envutil = { git = "https://github.com/park285/shared-rs.git", rev = "a7778bc2b6a333f9d923c1fac72324c2d66713de" }
 flate2 = "1.1.11"
+gotext = { git = "https://github.com/park285/shared-rs.git", rev = "a7778bc2b6a333f9d923c1fac72324c2d66713de" }
 healthprobe = { git = "https://github.com/park285/shared-rs.git", rev = "a7778bc2b6a333f9d923c1fac72324c2d66713de" }
 html5ever = "0.40.1"
 http = "1.5.0"
 http-body-util = "0.1.5"
+httputil = { git = "https://github.com/park285/shared-rs.git", rev = "a7778bc2b6a333f9d923c1fac72324c2d66713de" }
 hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "e9842814b86d46c062d85db4a5f4226dd0e900b9" }
 iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "a7778bc2b6a333f9d923c1fac72324c2d66713de" }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
+jsonv = { git = "https://github.com/park285/shared-rs.git", rev = "a7778bc2b6a333f9d923c1fac72324c2d66713de" }
 kakaoformat = { git = "https://github.com/park285/shared-rs.git", rev = "a7778bc2b6a333f9d923c1fac72324c2d66713de" }
 logging = { git = "https://github.com/park285/shared-rs.git", rev = "a7778bc2b6a333f9d923c1fac72324c2d66713de" }
 markup5ever_rcdom = "0.40.1"

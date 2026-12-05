@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use envutil::Env;
 
-use super::{Secret, duration};
+use super::Secret;
 
 #[cfg(test)]
 mod tests;
@@ -90,7 +90,7 @@ impl<'a> Reader<'a> {
         if raw.is_empty() {
             return Some(i64::try_from(default.as_nanos()).unwrap_or(i64::MAX));
         }
-        let parsed = duration::parse(&raw);
+        let parsed = gotext::duration::parse(&raw);
         if parsed.is_none() {
             self.fail(
                 key,

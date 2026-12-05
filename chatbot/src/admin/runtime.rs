@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use super::health::{DependencySnapshot, DependencyStatus};
-use crate::config::{Config, duration_text};
+use crate::config::Config;
 use crate::platform::observability::DrawCounters;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -65,9 +65,9 @@ impl RuntimeSummary {
                 profile_id: profile.profile().profile_id.clone(),
                 profile_hash: profile.hash().to_owned(),
             }),
-            handler_timeout: duration_text(workers.inbox.attempt_timeout),
-            shutdown_timeout: duration_text(config.http.shutdown),
-            worker_shutdown_timeout: duration_text(workers.shutdown_timeout),
+            handler_timeout: gotext::duration::format(workers.inbox.attempt_timeout),
+            shutdown_timeout: gotext::duration::format(config.http.shutdown),
+            worker_shutdown_timeout: gotext::duration::format(workers.shutdown_timeout),
             transport: config.iris.client.transport.as_str().to_owned(),
             draw_pool: (draw.workers != 0 || draw.queue_capacity != 0).then_some(DrawPoolSummary {
                 workers_configured: draw.workers,

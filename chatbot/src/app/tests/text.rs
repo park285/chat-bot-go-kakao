@@ -8,47 +8,8 @@ use iris_client::webhook::{Metrics as _, SignatureVersionDiagnostics};
 use super::super::auth::BearerToken;
 use super::super::metrics::Exposition;
 use crate::inbox::{Diagnostics, TransitionLabel};
-use crate::platform::observability::{Metrics, WebhookObserver, format_float};
+use crate::platform::observability::{Metrics, WebhookObserver};
 use crate::storage::webhook_inbox::DeadReason;
-
-#[test]
-fn floats_use_the_shortest_general_formatting() {
-    let cases = [
-        (0.0, "0"),
-        (-0.0, "-0"),
-        (1.0, "1"),
-        (0.5, "0.5"),
-        (0.005, "0.005"),
-        (0.0001, "0.0001"),
-        (0.00001, "1e-05"),
-        (1.5e-7, "1.5e-07"),
-        (2.5, "2.5"),
-        (3600.0, "3600"),
-        (123_456.0, "123456"),
-        (999_999.5, "999999.5"),
-        (1_000_000.0, "1e+06"),
-        (1_209_600.0, "1.2096e+06"),
-        (1_234_567.0, "1.234567e+06"),
-        (1e21, "1e+21"),
-        (1e100, "1e+100"),
-        (5e-324, "5e-324"),
-        (-42.125, "-42.125"),
-        (
-            f64::from_bits(0x431b_bbdc_e4e7_5825),
-            "1.9515954446883932e+15",
-        ),
-        (
-            f64::from_bits(0x42d6_0f2b_fd16_61e8),
-            "9.701767330855162e+13",
-        ),
-        (f64::INFINITY, "+Inf"),
-        (f64::NEG_INFINITY, "-Inf"),
-        (f64::NAN, "NaN"),
-    ];
-    for (value, want) in cases {
-        assert_eq!(format_float(value), want, "{value:e}");
-    }
-}
 
 fn diagnostics() -> Diagnostics {
     let counts = [3, 1, 2, 0, 0, 4, 0];

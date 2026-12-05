@@ -1,7 +1,6 @@
 mod checksql;
 mod control_smoke;
 mod flags;
-mod floats;
 mod h3;
 mod loadtest;
 mod profile_media_smoke;

@@ -62,7 +62,7 @@ pub async fn request(method: &str, path: &str, body: &str) -> Result<(), String>
         .map_err(|_| {
             format!(
                 "request local route: timed out after {}",
-                chatbot::config::duration_text(TIMEOUT)
+                gotext::duration::format(TIMEOUT)
             )
         })?
         .map_err(|error| format!("request local route: {error}"))?;

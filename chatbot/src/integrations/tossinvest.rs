@@ -22,6 +22,6 @@ pub use types::{
     SecurityType, Session, StockInfo, StockStatus, UsMarketCalendar, UsMarketDay,
 };
 
-const MAX_RESPONSE_BYTES: usize = 16 << 20;
+const MAX_RESPONSE_BYTES: u64 = 16 << 20;
 const MAX_CANDLE_COUNT: u16 = 200;
 const MAX_SYMBOLS_PER_REQUEST: usize = 200;

@@ -36,12 +36,6 @@ impl Case {
                 Ok(id) => json!({ "ok": id }),
                 Err(error) => json!({ "error": error }),
             },
-            "duration" => {
-                chatbot::config::parse_duration(&self.input).map_or(Value::Null, Value::from)
-            }
-            "float" => Value::String(crate::floats::general(
-                self.input.parse().expect("float input"),
-            )),
             other => panic!("unknown golden kind {other}"),
         }
     }

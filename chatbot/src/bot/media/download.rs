@@ -7,6 +7,7 @@ use std::time::Duration;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode, Url};
+use tokio_util::bytes::Bytes;
 use url::{Host, ParseError};
 
 use super::MAX_IMAGE_BYTES;
@@ -264,7 +265,7 @@ async fn fetch<E>(
     limit: DownloadLimit,
     resolve: impl FnOnce(&str, &[u8]) -> Result<String, E>,
 ) -> Result<ImageDownloadResult, DownloadError<E>> {
-    let mut response = client.get(url).send().await.map_err(|error| {
+    let response = client.get(url).send().await.map_err(|error| {
         if error.is_redirect() {
             DownloadError::Redirect
         } else {
@@ -280,28 +281,22 @@ async fn fetch<E>(
         .map_or_else(String::new, |value| {
             String::from_utf8_lossy(value.as_bytes()).into_owned()
         });
-    let data = read_limited(&mut response, limit.bytes()).await?;
+    let data = read_limited(response, limit.bytes()).await?;
     let mime_type = resolve(&content_type, &data).map_err(DownloadError::ContentType)?;
-    Ok(ImageDownloadResult {
-        data: data.into(),
-        mime_type,
-    })
+    Ok(ImageDownloadResult { data, mime_type })
 }
 
 async fn read_limited<E>(
-    response: &mut reqwest::Response,
+    response: reqwest::Response,
     limit: usize,
-) -> Result<Vec<u8>, DownloadError<E>> {
-    let mut data = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| DownloadError::Body(error.without_url()))?
-    {
-        if data.len().saturating_add(chunk.len()) > limit {
-            return Err(DownloadError::TooLarge { limit });
-        }
-        data.extend_from_slice(&chunk);
-    }
-    Ok(data)
+) -> Result<Bytes, DownloadError<E>> {
+    httputil::read_limited(
+        http::Response::from(response).into_body(),
+        u64::try_from(limit).unwrap_or(u64::MAX),
+    )
+    .await
+    .map_err(|error| match error {
+        httputil::ReadError::TooLarge { .. } => DownloadError::TooLarge { limit },
+        httputil::ReadError::Body(error) => DownloadError::Body(error.without_url()),
+    })
 }

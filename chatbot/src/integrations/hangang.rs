@@ -11,4 +11,4 @@ pub use comment::CommentPicker;
 pub use error::{ClientError, CommentsError, FetchError, ReportError};
 pub use report::{Report, Reporter, StationTemp};
 
-const MAX_RESPONSE_BYTES: usize = 2 << 20;
+const MAX_RESPONSE_BYTES: u64 = 2 << 20;

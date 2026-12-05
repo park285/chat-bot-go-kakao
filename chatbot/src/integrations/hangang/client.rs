@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use reqwest::StatusCode;
 use serde::Deserialize;
+use tokio_util::bytes::Bytes;
 
 use super::{ClientError, FetchError, MAX_RESPONSE_BYTES, Report, StationTemp};
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
@@ -85,7 +86,7 @@ impl Client {
         Ok(Report { stations })
     }
 
-    async fn fetch_body(&self) -> Result<Vec<u8>, FetchError> {
+    async fn fetch_body(&self) -> Result<Bytes, FetchError> {
         let request = self
             .http
             .get(&self.endpoint)
@@ -105,15 +106,16 @@ impl Client {
     }
 }
 
-async fn read_limited(mut response: reqwest::Response) -> Result<Vec<u8>, FetchError> {
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(FetchError::ReadBody)? {
-        body.extend_from_slice(&chunk);
-        if body.len() > MAX_RESPONSE_BYTES {
-            return Err(FetchError::BodyTooLarge);
-        }
-    }
-    Ok(body)
+async fn read_limited(response: reqwest::Response) -> Result<Bytes, FetchError> {
+    httputil::read_limited(
+        http::Response::from(response).into_body(),
+        MAX_RESPONSE_BYTES,
+    )
+    .await
+    .map_err(|error| match error {
+        httputil::ReadError::TooLarge { .. } => FetchError::BodyTooLarge,
+        httputil::ReadError::Body(error) => FetchError::ReadBody(error),
+    })
 }
 
 fn decode(body: &[u8]) -> Result<ApiResponse, serde_json::Error> {

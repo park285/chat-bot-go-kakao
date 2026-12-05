@@ -11,6 +11,7 @@ use std::sync::{MutexGuard, PoisonError};
 use time::OffsetDateTime;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
+use tokio_util::bytes::Bytes;
 
 use super::error::{
     ApiError, ClientError, DecodeError, Error, ErrorKind, InvalidRequest, TokenError,
@@ -97,7 +98,7 @@ struct Exchange<'a> {
 struct RawResponse {
     status: StatusCode,
     headers: HeaderMap,
-    body: Vec<u8>,
+    body: Bytes,
 }
 
 impl Client {
@@ -332,7 +333,7 @@ impl Client {
                 if status == StatusCode::OK {
                     return Err(TransportError::UnsupportedEncoding(encoding.to_owned()));
                 }
-                Vec::new()
+                Bytes::new()
             }
             _ => read_limited(response).await?,
         };
@@ -390,15 +391,16 @@ fn base_url(raw: Option<&str>) -> Result<Url, ClientError> {
     Ok(url)
 }
 
-async fn read_limited(mut response: reqwest::Response) -> Result<Vec<u8>, TransportError> {
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(TransportError::ReadBody)? {
-        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
-            return Err(TransportError::BodyTooLarge);
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+async fn read_limited(response: reqwest::Response) -> Result<Bytes, TransportError> {
+    httputil::read_limited(
+        http::Response::from(response).into_body(),
+        MAX_RESPONSE_BYTES,
+    )
+    .await
+    .map_err(|error| match error {
+        httputil::ReadError::TooLarge { .. } => TransportError::BodyTooLarge,
+        httputil::ReadError::Body(error) => TransportError::ReadBody(error),
+    })
 }
 
 fn access_token(decoded: Option<TokenResponse>, now: Instant) -> Result<AccessToken, &'static str> {

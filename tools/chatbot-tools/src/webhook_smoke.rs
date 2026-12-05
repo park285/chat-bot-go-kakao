@@ -127,7 +127,7 @@ async fn run(options: WebhookOptions) -> Result<(), String> {
     .map_err(|_| {
         format!(
             "POST webhook over HTTP/3: timed out after {}",
-            chatbot::config::duration_text(timeout)
+            gotext::duration::format(timeout)
         )
     })??;
     report(&message_id, outcome)
