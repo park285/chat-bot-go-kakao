@@ -15,7 +15,7 @@ use super::{Addresses, App, RunError};
 pub(super) struct Servers {
     h3: Mutex<Option<H3Task>>,
     listener: Mutex<Option<Arc<Listening>>>,
-    exited: CancellationToken,
+    pub(super) exited: CancellationToken,
 }
 
 struct H3Task {
@@ -141,7 +141,9 @@ pub(super) async fn wait(
 ) -> Result<(), RunError> {
     let failure = tokio::select! {
         () = shutdown => None,
-        () = app.servers.exited.cancelled() => None,
+        () = app.servers.exited.cancelled() => {
+            Some("h3 ingress server stopped accepting connections".to_owned())
+        }
         () = app.inbox.failed() => {
             app.runtime.cancel();
             Some(format!(

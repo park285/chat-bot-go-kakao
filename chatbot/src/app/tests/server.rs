@@ -234,6 +234,26 @@ async fn inbox_failure_cancels_runtime_work_and_ends_the_run() {
 }
 
 #[tokio::test]
+async fn h3_server_stopping_on_its_own_fails_the_run() {
+    let harness = Harness::start(|_| {}).await;
+    harness.app.listen().await.expect("listen");
+    let app = std::sync::Arc::clone(&harness.app);
+    let running = tokio::spawn(async move { app.wait(std::future::pending::<()>()).await });
+    harness.app.servers.exited.cancel();
+    let error = tokio::time::timeout(PATIENCE, running)
+        .await
+        .expect("run ends")
+        .expect("run task")
+        .expect_err("an h3 server that stops by itself ends the run with a failure");
+    assert_eq!(
+        error.failure(),
+        Some("h3 ingress server stopped accepting connections")
+    );
+    assert!(error.close().is_none(), "{error}");
+    assert!(harness.clients.iris.closed.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
 async fn metrics_require_the_bearer_token_on_both_listeners() {
     let harness = Harness::start(|_| {}).await;
     let addresses = harness.app.listen().await.expect("listen");
