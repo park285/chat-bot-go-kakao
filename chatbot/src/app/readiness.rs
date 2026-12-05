@@ -1,4 +1,3 @@
-use std::fmt;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -8,12 +7,9 @@ use tokio::time::Instant;
 use tokio_util::bytes::Bytes;
 
 use super::response;
-use crate::admin::DependencySnapshot;
+use crate::admin::{DependencySnapshot, log_iris_failure, probe_dependencies};
 use crate::storage::statedb::StateDb;
 
-pub(super) const VALKEY: &str = "valkey";
-pub(super) const IRIS: &str = "iris";
-pub(super) const STATE_DB: &str = "state-db";
 pub(super) const WEBHOOK_INBOX: &str = "webhook-inbox";
 pub(super) const READY_CACHE: &str = "ready-cache";
 
@@ -56,17 +52,6 @@ impl Dependency for Origin {
     }
 }
 
-#[derive(Debug)]
-struct Expired;
-
-impl fmt::Display for Expired {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("ready probe deadline exceeded")
-    }
-}
-
-impl std::error::Error for Expired {}
-
 pub(super) struct Checks {
     pub valkey: Option<Arc<dyn Dependency>>,
     pub iris: Option<Arc<dyn Dependency>>,
@@ -99,20 +84,24 @@ impl Readiness {
 
     pub(super) async fn evaluate(&self) -> Problems {
         let deadline = Instant::now() + self.timeout;
-        let mut problems = Problems::with_capacity(4);
-        if check(deadline, self.checks.valkey.as_deref())
-            .await
-            .is_err()
-        {
-            problems.push(VALKEY);
+        let probed = probe_dependencies(
+            deadline,
+            self.checks.valkey.as_deref(),
+            self.checks.iris.as_deref(),
+            &*self.checks.state,
+        )
+        .await;
+        if self.checks.iris.is_some() {
+            match &probed.iris {
+                Ok(()) => {
+                    self.iris.record_success();
+                }
+                Err(error) => {
+                    self.iris.record_failure(&**error);
+                }
+            }
         }
-        if !self.iris_ready(deadline).await {
-            problems.push(IRIS);
-        }
-        if check(deadline, Some(&*self.checks.state)).await.is_err() {
-            problems.push(STATE_DB);
-        }
-        self.with_runtime(problems)
+        self.with_runtime(probed.problems())
     }
 
     pub(super) async fn cached(&self) -> Problems {
@@ -121,7 +110,7 @@ impl Readiness {
             problems
         } else {
             let problems = self.evaluate().await;
-            self.cache.store(now, &problems);
+            self.cache.store(Instant::now(), &problems);
             problems
         };
         self.with_runtime(problems)
@@ -148,34 +137,6 @@ impl Readiness {
         }
         problems
     }
-
-    async fn iris_ready(&self, deadline: Instant) -> bool {
-        let Some(iris) = self.checks.iris.as_deref() else {
-            return false;
-        };
-        match check(deadline, Some(iris)).await {
-            Ok(()) => {
-                self.iris.record_success();
-                true
-            }
-            Err(error) => {
-                self.iris.record_failure(&*error);
-                false
-            }
-        }
-    }
-}
-
-async fn check(deadline: Instant, dependency: Option<&dyn Dependency>) -> Result<(), ProbeError> {
-    let Some(dependency) = dependency else {
-        return Err(ProbeError::from(Expired));
-    };
-    if Instant::now() >= deadline {
-        return Err(ProbeError::from(Expired));
-    }
-    tokio::time::timeout_at(deadline, dependency.ping())
-        .await
-        .unwrap_or_else(|_| Err(ProbeError::from(Expired)))
 }
 
 pub(super) const fn status_text(problems: &[&str]) -> &'static str {
@@ -228,10 +189,7 @@ impl IrisState {
         }
         outage.failing = true;
         drop(outage);
-        tracing::warn!(
-            error = error as &(dyn std::error::Error + 'static),
-            "iris_ready_probe_failed"
-        );
+        log_iris_failure(error);
         true
     }
 
