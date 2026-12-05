@@ -13,7 +13,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use hyper::body::Bytes;
 use reqwest::Response;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue};
-use serde_json::{Map, Value};
 use tokio::time::Instant;
 
 use crate::ai::DeadlineExceeded;
@@ -27,6 +26,7 @@ use crate::ai::{
 };
 use crate::config::{Gemini, Vertex};
 use crate::platform::analytics::{self, Observation, Provider};
+use crate::platform::jsonstrict::JsonObject;
 use crate::platform::weburl;
 use request::{Built, Kind};
 use response::{StreamFailure, Streamed};
@@ -391,12 +391,9 @@ impl Client {
             .await
             .map_err(|error| ProviderError::Request(RequestFailure::Body(error)))?;
         let decode = |error| ProviderError::Request(RequestFailure::CountBody(error));
-        let counted: Option<Map<String, Value>> = serde_json::from_slice(&raw).map_err(decode)?;
-        let counted: Option<CountBody> = counted
-            .map(|members| serde_json::from_value(Value::Object(members)))
-            .transpose()
-            .map_err(decode)?;
-        Ok(counted.map_or(0, |counted| counted.total_tokens.into()))
+        let counted: Option<JsonObject<CountBody>> =
+            serde_json::from_slice(&raw).map_err(decode)?;
+        Ok(counted.map_or(0, |JsonObject(counted)| counted.total_tokens.into()))
     }
 
     fn url(&self, model: &str, method: &str, agentic: bool) -> Result<String, RequestFailure> {
