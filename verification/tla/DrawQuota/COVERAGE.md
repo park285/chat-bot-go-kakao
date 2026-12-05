@@ -2,9 +2,9 @@
 
 **결과:** 같은 사용자의 메시지 2개, 메시지마다 겹칠 수 있는 처리 시도 2개, 날짜 2개, 한도 1과 2에서 다섯 불변식이 모두 통과했다. 사용량 행은 과금 뒤 환불되지 않은 draw 수와 항상 같고, 한 메시지의 공급자 호출은 한 번만 일어나며, 이미지를 보냈을 수 있는 draw는 환불되지 않는다.
 
-동기화 커밋: 9eaa6114aa536cb8f62a12ca8b41b9bec6b505d9
+동기화 커밋: 653fe9110aef3a9986877e79e735076e8b5f0036
 
-검사 대상은 `chatbot/src/bot/quota`(`draws.rs`, `ledger.rs`, `retention.rs`, `reconciler.rs`)의 draw 원장과 사용량 SQL, 이를 부르는 `chatbot/src/bot/draw/controller`(`admit.rs`, `job.rs`, `settle.rs`), 작업 실행과 정산 순서를 정하는 `chatbot/src/bot/service/lane.rs`와 `chatbot/src/bot/types/job.rs`의 `ChildJob`, 그리고 만료·정리 로직인 `chatbot/src/bot/quota/retention.rs`(정리 대상 목록은 `chatbot/src/bot/question/targets.rs`)다. 쓰기는 모두 `chatbot/src/storage/statedb.rs`의 `StateDb::write`가 `shared-rs` `sqlitedb`의 단일 writer 트랜잭션으로 실행하므로, 아래 동작 하나는 트랜잭션 하나다. 검토한 코드는 이 정리 브랜치의 기준 `ab259e560`의 Rust 구현과 고정 의존성 `shared-rs` `c703cf4`, `iris-client-go` `9251a09`이다. 이 브랜치는 SQL 파일의 위치만 바꿨고 내용은 바이트 단위로 같다.
+검사 대상은 `chatbot/src/bot/quota`(`draws.rs`, `ledger.rs`, `retention.rs`, `reconciler.rs`)의 draw 원장과 사용량 SQL, 이를 부르는 `chatbot/src/bot/draw/controller`(`admit.rs`, `job.rs`, `settle.rs`), 작업 실행과 정산 순서를 정하는 `chatbot/src/bot/service/lane.rs`(거절 정산을 누가 맡는지는 `lane/admission.rs`의 `Refusal::holds_reservation`이 정한다)와 `chatbot/src/bot/types/job.rs`의 `ChildJob`, 그리고 만료·정리 로직인 `chatbot/src/bot/quota/retention.rs`(정리 대상 목록은 `chatbot/src/bot/question/targets.rs`)다. 쓰기는 모두 `chatbot/src/storage/statedb.rs`의 `StateDb::write`가 `shared-rs` `sqlitedb`의 단일 writer 트랜잭션으로 실행하므로, 아래 동작 하나는 트랜잭션 하나다. 검토한 코드는 r1.0.26 릴리스 트리(main `653fe9110`)의 Rust 구현과 고정 의존성 `shared-rs` `f183ab1`, `iris-client-go` `479741e`이다. Go에서 옮긴 SQL 파일은 `chatbot/src/bot/quota/queries/`에 있고, 내용이 바뀐 파일은 처리권이 살아 있는 `provider_started` → `released` 전이를 더한 `transition_draw.sql` 하나다.
 
 ## 실행
 
@@ -14,7 +14,7 @@
 TLC_WORKERS=2 bash scripts/ci/verify-tools.sh tlc verification/tla/DrawQuota/DrawQuota.tla
 ```
 
-`TLC_WORKERS=2 bash scripts/ci/verify-tools.sh formal`도 이 모델을 함께 실행한다. 고정 `tla2tools` 1.7.4(TLC 2.19)와 작업자 4개로 생성 상태 23,306,400개, 고유 상태 5,245,636개, 깊이 27, 남은 상태 0개, 종료 코드 0이었다(2026-12-05, 공급자에 보내지 않은 오류의 환불 반영 뒤). 약 25초 걸린다.
+`TLC_WORKERS=2 bash scripts/ci/verify-tools.sh formal`도 이 모델을 함께 실행한다. 고정 `tla2tools` 1.7.4(TLC 2.19)와 작업자 4개로 생성 상태 23,306,400개, 고유 상태 5,245,636개, 깊이 27, 남은 상태 0개, 종료 코드 0이었다(2026-12-05, r1.0.26 동기화). 약 25초 걸린다.
 
 ## 규칙과 위반 시 피해
 
@@ -33,12 +33,12 @@ TLC_WORKERS=2 bash scripts/ci/verify-tools.sh tlc verification/tla/DrawQuota/Dra
 | 동작 | 한 단계에 해당하는 소스 지점 |
 |---|---|
 | `Reserve` | `quota/draws.rs:Enforcer::reserve_draw`의 `StateDb::write` 트랜잭션 하나다. 새 행이면 `insert_draw.sql`과 사용량 과금(`reserve_usage.sql`, `set_draw_remaining.sql`)을 실행한다. 기존 행이면 `replay`가 `quota/ledger.rs:expire_draw`(`expire_draws.sql`, `refund_usage.sql`)로 만료분을 먼저 정산하고 `read_draw.sql`로 상태를 읽는다. `released`이면 `reclaim_draw.sql`로 새 토큰과 현재 날짜를 넣고 그 날짜에 다시 과금한다. `released`가 아니면 새 예약이 아님을 돌려주고, `draw/controller/admit.rs`의 `reserve`는 작업을 만들지 않는다. 한도 초과(`Exceeded`)면 트랜잭션 오류로 삽입·만료 정산·회수가 모두 rollback된다. |
-| `SkipStart` | 공급자 시작 전에 정산으로 가는 경우다. `service/lane.rs`의 거절·큐 대기 만료·종료, `draw/controller/job.rs`의 유료 작업 슬롯 거절, 시작 전 grounding 실패가 해당한다. 단계 기록이 `Queued`나 `Started`이므로 `draw/controller/settle.rs`의 `settled`는 `released`를 요청한다. 아래 `Start`에서 시작 전이가 커밋되지 않은 실패도 같은 결과다. |
+| `SkipStart` | 공급자 시작 전에 정산으로 가는 경우다. `service/lane.rs`의 거절·큐 대기 만료·종료, `draw/controller/job.rs`의 유료 작업 슬롯 거절, 시작 전 grounding 실패가 해당한다. 대기열 포화 거절은 정산 예약을 잡은 `finish_refused` task가, 정산 예약 한도 초과·닫힌 lane 거절은 `submit`이 끝까지 기다리는 별도 task가 정산 세마포어 없이 `settle`을 부른다. 종료 단계의 `quiesce` 뒤에는 대기 중인 작업이 시작하지 않고 `Shutdown`으로 정산된다. 단계 기록이 `Queued`나 `Started`이므로 `draw/controller/settle.rs`의 `settled`는 `released`를 요청한다. 아래 `Start`에서 시작 전이가 커밋되지 않은 실패도 같은 결과다. |
 | `Start` | `draw/controller/job.rs:Controller::start` → `quota/draws.rs:start_draw` → `transition_draw.sql`의 `reserved` → `provider_started`다. 토큰이 같고 `claim_expires_at > Tx::now_ms()`일 때만 적용된다. 커밋 결과가 불명(`CommitUnknown`)이면 `outcome_unknown`으로 정산한다. 그 밖의 실패(적용 행 없음, 마감 초과, 저장 오류)는 시작이 커밋되지 않은 경우라 `released`로 정산하고 환불한다. |
-| `Generate` | `draw/controller/job.rs`의 `generation_finish`다. 공급자에 보내지 않은 오류(`never_sent`: 차단기 열림, 잘못된 요청, 미지원, 지시문 오류)는 `released`(`unsent`)라 호출로 세지 않는다. 거절·이미지 없음·크기 초과는 `failed`, 그 밖의 오류는 `outcome_unknown`이고, 이미지가 있으면 발송 단계로 간다. 이 셋과 이미지는 호출로 센다. |
+| `Generate` | `draw/controller/job.rs`의 `generation_finish`다. 공급자에 보내지 않은 오류(`never_sent`: 차단기 열림, 잘못된 요청, 미지원, 지시문 오류)는 `released`(`unsent`)라 호출로 세지 않는다. 재시도 중 앞 시도를 보낸 뒤 열린 차단기는 `openaicompat`이 `BreakerOpenAfterAttempt`로 구분하므로 `never_sent`가 아니고 `outcome_unknown`이다. 거절·이미지 없음·크기 초과는 `failed`, 그 밖의 오류는 `outcome_unknown`이고, 이미지가 있으면 발송 단계로 간다. 이 셋과 이미지는 호출로 센다. |
 | `CheckClaim` | `quota/draws.rs:check_draw`(`check_draw.sql`, reader 연결, 벽시계)다. 실패하면 보내지 않고 `outcome_unknown`으로 정산한다. |
 | `SendImage` | `draw/controller/job.rs`의 `send_mention`과 `send_image_reply`다. 확인과 발송 사이에 만료·정리가 끼어들 수 있다. 발송 오류여도 이미 전달됐을 수 있어 `delivered`를 참으로 둔다. 성공이면 `handoff_completed`, 실패면 `outcome_unknown`이다. 성공 기록은 대화 상태 저장 전에 단계 기록에 남으므로 그 뒤 시간 초과가 나도 `handoff_completed`로 정산한다. |
-| `Finish` | `draw/controller/settle.rs:finish_operation` → `quota/draws.rs:finish_draw` → `transition`이 한 트랜잭션(`Priority::High`)에서 `transition_draw.sql`과, 결과가 `released`이고 과금된 draw면 `refund_usage.sql`을 실행한다. `transition_draw.sql`은 `provider_started`에서 `handoff_completed`·`failed`·`released`로 갈 때 처리권이 살아 있어야 한다(`claim_expires_at > ?4`, 모델의 `rowLive`). 적용되지 않으면 `ClaimLost`이고 행은 그대로다. `service/lane.rs`는 실행 task가 끝나거나 시간 초과·종료로 중단된 task의 종료를 기다린 뒤에만(또는 실행하지 않고) `ChildJob`의 `settle`을 한 번 부르므로 정산은 실행 단계 뒤에 온다. |
+| `Finish` | `draw/controller/settle.rs:finish_operation` → `quota/draws.rs:finish_draw` → `transition`이 한 트랜잭션(`Priority::High`)에서 `transition_draw.sql`과, 결과가 `released`이고 과금된 draw면 `refund_usage.sql`을 실행한다. `transition_draw.sql`은 `provider_started`에서 `handoff_completed`·`failed`·`released`로 갈 때 처리권이 살아 있어야 한다(`claim_expires_at > ?4`, 모델의 `rowLive`). 적용되지 않으면 `ClaimLost`이고 행은 그대로다. `service/lane.rs`는 실행 task가 끝나거나 시간 초과·종료로 중단된 task의 종료를 기다린 뒤에만(또는 실행하지 않고) `ChildJob`의 `settle`을 한 번 부르므로 정산은 실행 단계 뒤에 온다. 거절된 작업은 `run`을 실행하지 않고 버린 뒤 `settle`만 한 번 부른다. |
 | `LeaseExpires` | 벽시계가 그 행의 `claim_expires_at`을 지난다. 행마다 따로 일어나므로 만료 순서를 모두 허용한다. |
 | `Sweep` | `quota/retention.rs:expire_due_draw_claims`(`select_due_draws.sql` → `ledger.rs:expire_draws`)와 inbox 복구가 부르는 `quota/reconciler.rs:InboxDrawReconciler::reconcile_inbox_draws`다. 만료된 `reserved`는 `released`와 환불, 만료된 `provider_started`는 `outcome_unknown`이 된다. |
 | `NextDay` | KST 날짜가 바뀐다. |
@@ -54,7 +54,7 @@ TLC_WORKERS=2 bash scripts/ci/verify-tools.sh tlc verification/tla/DrawQuota/Dra
 
 ## 검출력 확인
 
-아래 변이는 저장소 밖 사본에 하나씩 넣었다. 다른 불변식이 먼저 위반되는 변이는 대상 불변식만 둔 설정으로 다시 실행했다. 변이 없는 원본은 위 결과대로 통과했다. Rust 코드로 대응을 다시 쓴 뒤(2026-12-04) 다섯 변이를 다시 넣어 모두 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다. 공급자에 보내지 않은 오류의 환불을 반영한 뒤(2026-12-05) 다섯 변이와 새 분류 변이를 다시 넣어 모두 종료 12와 표의 불변식 위반을 확인했다. 깊이가 바뀐 행에는 날짜를 적었다.
+아래 변이는 저장소 밖 사본에 하나씩 넣었다. 다른 불변식이 먼저 위반되는 변이는 대상 불변식만 둔 설정으로 다시 실행했다. 변이 없는 원본은 위 결과대로 통과했다. Rust 코드로 대응을 다시 쓴 뒤(2026-12-04) 다섯 변이를 다시 넣어 모두 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다. 공급자에 보내지 않은 오류의 환불을 반영한 뒤(2026-12-05) 다섯 변이와 새 분류 변이를 다시 넣어 모두 종료 12와 표의 불변식 위반을 확인했다. 깊이가 바뀐 행에는 날짜를 적었다. r1.0.26 동기화(2026-12-05)에서 여섯 변이를 다시 넣어 모두 표와 같은 깊이에서 종료 12와 표의 불변식 위반을 확인했다.
 
 | 규칙 | 망가뜨린 경계 | 관찰한 결과 |
 |---|---|---|
