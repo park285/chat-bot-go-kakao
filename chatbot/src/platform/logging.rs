@@ -364,6 +364,7 @@ pub struct Guard {
     file: Arc<FileLane>,
     trigger: Arc<Trigger>,
     maintenance: Option<JoinHandle<()>>,
+    maintained: Stopped,
     counters: Arc<Counters>,
     stamp: Stamp,
 }
@@ -388,6 +389,7 @@ impl Guard {
             file,
             trigger: worker.trigger,
             maintenance: Some(worker.handle),
+            maintained: worker.stopped,
             counters,
             stamp,
         })
@@ -417,6 +419,13 @@ impl Drop for Guard {
             self.file.write(&line);
         }
         self.trigger.close();
+        if !self.maintained.wait(CLOSE_TIMEOUT) {
+            eprintln!(
+                "log maintenance warning: path={} err=still running at shutdown",
+                self.file.path().display()
+            );
+            return;
+        }
         if let Some(handle) = self.maintenance.take() {
             handle.join().ok();
         }

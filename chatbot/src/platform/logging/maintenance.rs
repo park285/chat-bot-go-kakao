@@ -15,6 +15,7 @@ use time::OffsetDateTime;
 
 use super::backup::Names;
 use super::file::base_name;
+use super::stdout::Stopped;
 use super::{COMPRESS_SUFFIX, archive, dir_of, lock};
 
 pub(super) const PERIOD: Duration = Duration::from_hours(1);
@@ -49,19 +50,25 @@ pub(super) struct Plan {
 pub(super) struct Worker {
     pub(super) trigger: Arc<Trigger>,
     pub(super) handle: JoinHandle<()>,
+    pub(super) stopped: Stopped,
 }
 
 pub(super) fn spawn(plan: Plan) -> io::Result<Worker> {
     let (sender, receiver) = mpsc::sync_channel(1);
+    let (finished, stopped) = Stopped::channel();
     let handle = thread::Builder::new()
         .name("log-maintenance".to_owned())
-        .spawn(move || run(&receiver, &plan))?;
+        .spawn(move || {
+            run(&receiver, &plan);
+            finished.send(()).ok();
+        })?;
     let trigger = Trigger {
         sender: Mutex::new(Some(sender)),
     };
     Ok(Worker {
         trigger: Arc::new(trigger),
         handle,
+        stopped,
     })
 }
 

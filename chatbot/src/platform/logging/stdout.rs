@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 use std::sync::atomic::Ordering;
-use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -55,8 +55,13 @@ pub(super) struct StdoutLane {
 pub(super) struct Stopped(Receiver<()>);
 
 impl Stopped {
+    pub(super) fn channel() -> (SyncSender<()>, Self) {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        (sender, Self(receiver))
+    }
+
     pub(super) fn wait(&self, timeout: Duration) -> bool {
-        self.0.recv_timeout(timeout).is_ok()
+        !matches!(self.0.recv_timeout(timeout), Err(RecvTimeoutError::Timeout))
     }
 }
 
@@ -67,7 +72,7 @@ impl StdoutLane {
         stamp: Stamp,
     ) -> io::Result<(Self, Stopped)> {
         let (sender, receiver) = mpsc::sync_channel(QUEUE_DEPTH);
-        let (stopped, waiter) = mpsc::sync_channel(1);
+        let (stopped, waiter) = Stopped::channel();
         let writer = Writer {
             target,
             counters: Arc::clone(&counters),
@@ -80,7 +85,7 @@ impl StdoutLane {
             sender: Mutex::new(Some(sender)),
             counters,
         };
-        Ok((lane, Stopped(waiter)))
+        Ok((lane, waiter))
     }
 
     pub(super) fn send(&self, line: Queued) {

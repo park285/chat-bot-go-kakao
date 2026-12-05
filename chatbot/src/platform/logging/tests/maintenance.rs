@@ -2,15 +2,42 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 use flate2::read::GzDecoder;
-use time::OffsetDateTime;
+use time::{OffsetDateTime, UtcOffset};
 
+use super::super::Builder;
 use super::super::archive::move_and_prune;
 use super::super::backup::Names;
 use super::super::maintenance::{Plan, compress};
-use super::clock;
+use super::{Sink, clock, config};
+
+fn stalled_maintenance_clock() -> SystemTime {
+    if thread::current().name() == Some("log-maintenance") {
+        thread::sleep(Duration::from_secs(10));
+    }
+    clock()
+}
+
+#[test]
+fn closing_the_logger_does_not_wait_out_a_stalled_maintenance_pass() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (_subscriber, guard) = Builder::new(&config(dir.path()))
+        .stdout(Sink::default())
+        .clock(stalled_maintenance_clock)
+        .offset(UtcOffset::UTC)
+        .build()
+        .expect("logger builds");
+    let closing = Instant::now();
+    drop(guard);
+    assert!(
+        closing.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        closing.elapsed()
+    );
+}
 
 fn stamp(ago: Duration) -> String {
     Names::of("bot.log").backup(OffsetDateTime::from(clock() - ago))
