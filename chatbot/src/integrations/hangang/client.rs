@@ -9,7 +9,7 @@ use super::{ClientError, FetchError, MAX_RESPONSE_BYTES, Report, StationTemp};
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
 use crate::platform::plaintext::fold_eq_ascii;
 
-const HANGANG_USER_AGENT: &str = "Go-http-client/1.1";
+const HANGANG_USER_AGENT: &str = "chat-bot-go-kakao/hangang";
 const STATION_ORDER: [&str; 5] = ["선유", "노량진", "안양천", "중랑천", "탄천"];
 
 #[derive(Default, Deserialize)]

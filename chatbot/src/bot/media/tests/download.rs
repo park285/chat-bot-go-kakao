@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use reqwest::Client;
 
-use super::support::{Reply, serve};
+use super::support::{Reply, serve, serve_recording};
 use crate::bot::media::{
     ContentTypeError, DownloadError, DownloadLimit, ImageDownloader, MAX_IMAGE_BYTES, UrlError,
     download_with_client, image_content_type, image_http_client, validate_image_download_url,
@@ -133,6 +133,28 @@ async fn image_content_types_are_returned_verbatim() {
     assert_eq!(
         (result.mime_type.as_str(), &result.data[..]),
         ("image/png", &b"fake-png-data"[..])
+    );
+}
+
+#[tokio::test]
+async fn image_downloads_identify_the_bot_as_their_user_agent() {
+    let (base, heads) = serve_recording(Reply::ok("image/png", b"fake-png-data")).await;
+    download_with_client(
+        &image_http_client().expect("client"),
+        &format!("{base}/img.png"),
+        DownloadLimit::DEFAULT,
+        image_content_type,
+    )
+    .await
+    .expect("download");
+    let head = heads
+        .lock()
+        .expect("request heads")
+        .concat()
+        .to_ascii_lowercase();
+    assert!(
+        head.contains("\r\nuser-agent: chat-bot-go-kakao/media\r\n"),
+        "{head}"
     );
 }
 

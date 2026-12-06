@@ -39,7 +39,7 @@ async fn fetch_sorts_known_stations_first_and_sends_the_expected_request() {
         "{request}"
     );
     assert!(
-        lowered.contains("\r\nuser-agent: go-http-client/1.1\r\n"),
+        lowered.contains("\r\nuser-agent: chat-bot-go-kakao/hangang\r\n"),
         "{request}"
     );
     assert!(!lowered.contains("accept-encoding"), "{request}");
