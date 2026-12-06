@@ -116,10 +116,10 @@ impl Booted {
             .set("IRIS_H3_SERVER_NAME", "localhost")
             .set("WEB_SEARCH_MODE", "disabled")
             .set("MENTION_INBOX_ENABLED", "true")
-            .set("CHATBOTGO_H3_ADDR", &format!("127.0.0.1:{port}"))
-            .set("CHATBOTGO_H3_CERT_FILE", cert)
+            .set("CHATBOTRS_H3_ADDR", &format!("127.0.0.1:{port}"))
+            .set("CHATBOTRS_H3_CERT_FILE", cert)
             .set(
-                "CHATBOTGO_H3_KEY_FILE",
+                "CHATBOTRS_H3_KEY_FILE",
                 identity.key_file.to_str().expect("key path"),
             );
         let db = StateDb::open(fixture.state_db_path().into())
@@ -241,7 +241,7 @@ fn unique_user() -> String {
 impl Booted {
     fn event(&self, id: &str, text: &str, log: i64) -> WebhookRequest {
         WebhookRequest {
-            route: "chatbotgo".to_owned(),
+            route: "chatbotrs".to_owned(),
             message_id: id.to_owned(),
             text: text.to_owned(),
             room: ROOM.to_owned(),

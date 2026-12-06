@@ -1,6 +1,6 @@
 # 장기기억 제거 계약
 
-ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되었습니다. SQLite 상태 DB의 세션 단위 대화 맥락과 `user_preferences`의 쓰레드 답장 설정·persona 선택은 별도 계약으로 유지합니다.
+ChatBotRs의 사용자 장기기억 저장·검색·추출 기능은 제거되었습니다. SQLite 상태 DB의 세션 단위 대화 맥락과 `user_preferences`의 쓰레드 답장 설정·persona 선택은 별도 계약으로 유지합니다.
 
 ## 제거 범위
 
@@ -11,7 +11,7 @@ ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되�
 - `question_reply_outbox.capture_thread_id`, `question_reply_outbox.memory_enabled`
 - 장기기억 전용 `pg_trgm` extension
 
-ChatBotGo worker profile은 stack worker contract v1(`contract_version: 1`)과 `config::identity()`가 정한 worker 집합(command·compaction·draw·summary·webhook_inbox)으로 검증합니다. 집합 밖 lane인 제거된 `capture_pool`은 시작 검증에서 거부되어 조용히 복원되지 않습니다.
+ChatBotRs worker profile은 stack worker contract v1(`contract_version: 1`)과 `config::identity()`가 정한 worker 집합(command·compaction·draw·summary·webhook_inbox)으로 검증합니다. 집합 밖 lane인 제거된 `capture_pool`은 시작 검증에서 거부되어 조용히 복원되지 않습니다.
 
 ## 보존하는 invariant
 
@@ -23,7 +23,7 @@ ChatBotGo worker profile은 stack worker contract v1(`contract_version: 1`)과 `
 - 상태 DB 파일의 flock으로 단일 writer를 유지합니다. 잠금을 얻지 못한 프로세스는 기동하지 않습니다.
 - 현 세션의 문맥·고정·만료 시각을 보존합니다. 세션을 넘어선 장기기억 추출이나 recall은 하지 않습니다.
 - thread 이미지는 Iris graft 경로로 thread를 보존해 보냅니다. 운영에서 `true`로 운용하던 `IMAGE_THREAD_GRAFT_READY` rollout flag는 삭제했고 더 이상 읽지 않습니다.
-- `/etc/stack-secrets/chatbotgo` production static-secret 경로
+- `/etc/stack-secrets/chatbotrs` production static-secret 경로
 
 ## 검증
 
@@ -38,7 +38,7 @@ FULL_PRE_PUSH=true ./scripts/ci/pre-push-gate.sh
 
 1. 기존 서비스를 중지합니다.
 2. production DB 백업을 생성하고 복원 가능성을 확인합니다.
-3. `chatbotgo-ops`가 지정한 static-secret master에서 worker profile을 `version: 2`로 교체하고 `capture_pool`, `fallback_reserve_ms` 및 장기기억 환경 변수를 제거합니다.
+3. `chatbotrs-ops`가 지정한 static-secret master에서 worker profile을 `version: 2`로 교체하고 `capture_pool`, `fallback_reserve_ms` 및 장기기억 환경 변수를 제거합니다.
 4. migration을 적용합니다. 이 단계는 PostgreSQL 시절의 기록이며, 현재 SQLite 상태 DB에는 장기기억 스키마가 없습니다.
 5. 새 바이너리를 기동합니다.
 6. readiness, metrics, 로그를 확인합니다.

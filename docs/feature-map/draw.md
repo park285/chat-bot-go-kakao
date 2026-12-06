@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!그림' '이미지 생성/수정 명령어'
+scripts/verify/chatbotrs-runtime.sh message '!그림' '이미지 생성/수정 명령어'
 ```
 
 빈 명령의 실제 사용 안내를 검사한다.

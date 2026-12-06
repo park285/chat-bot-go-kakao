@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!도움 질문 텍스트' '!질문'
+scripts/verify/chatbotrs-runtime.sh message '!도움 질문 텍스트' '!질문'
 ```
 
 `step-1/replies.jsonl`에서 사용법이 담긴 실제 발송 본문을 읽는다.

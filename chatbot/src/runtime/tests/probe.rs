@@ -78,7 +78,7 @@ fn unreadable_admin_identity_and_malformed_listener_are_rejected() {
         "{error}"
     );
     let error = Target::from_config(&admin_config("31001")).expect_err("no port");
-    assert!(error.contains("CHATBOTG"), "{error}");
+    assert!(error.contains("CHATBOTRS"), "{error}");
 }
 
 #[test]
@@ -172,7 +172,7 @@ async fn probe_reads_the_admin_ready_runtime_over_http3() {
     let profile = ready.stack_worker_profile.expect("worker profile");
     assert_eq!(
         (profile.contract_version, profile.profile_id.as_str()),
-        (1, "chatbotgo-test")
+        (1, "chatbotrs-test")
     );
 }
 

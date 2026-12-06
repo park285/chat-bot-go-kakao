@@ -5,9 +5,9 @@ use crate::support::{read_text, write_file};
 fn refuses_state_without_deployed_bot_image() {
     for image_line in [
         "",
-        "CHATBOTGO_IMAGE=",
-        "CHATBOTGO_IMAGE= ",
-        &format!("CHATBOTGO_IMAGE=\"{OLD_IMAGE}\""),
+        "CHATBOTRS_IMAGE=",
+        "CHATBOTRS_IMAGE= ",
+        &format!("CHATBOTRS_IMAGE=\"{OLD_IMAGE}\""),
     ] {
         let flow = Flow::new();
         flow.must_deploy(&[&image(OLD_IMAGE)]);
@@ -15,7 +15,7 @@ fn refuses_state_without_deployed_bot_image() {
         let mut kept: Vec<&str> = state
             .trim_end_matches('\n')
             .split('\n')
-            .filter(|line| !line.starts_with("CHATBOTGO_IMAGE="))
+            .filter(|line| !line.starts_with("CHATBOTRS_IMAGE="))
             .collect();
         if !image_line.is_empty() {
             kept.push(image_line);
@@ -24,7 +24,7 @@ fn refuses_state_without_deployed_bot_image() {
         let outcome = flow.deploy(&[&image(NEW_IMAGE)]);
         let events = flow.events();
         assert!(
-            !outcome.ok() && outcome.contains("CHATBOTGO_IMAGE is unreadable"),
+            !outcome.ok() && outcome.contains("CHATBOTRS_IMAGE is unreadable"),
             "{image_line:?}: {}",
             outcome.output
         );
@@ -41,11 +41,11 @@ fn refuses_state_without_deployed_bot_image() {
 fn requires_host_mcs_policy_before_install() {
     let flow = Flow::new();
     flow.must_deploy(&[&image(OLD_IMAGE)]);
-    std::fs::remove_dir_all(flow.mcs_policy_dir("chatbotgo-bot-preflight")).expect("remove policy");
+    std::fs::remove_dir_all(flow.mcs_policy_dir("chatbotrs-bot-preflight")).expect("remove policy");
     let state_before = flow.state();
     let outcome = flow.deploy(&[&image(NEW_IMAGE)]);
     assert!(
-        !outcome.ok() && outcome.contains("chatbotgo-bot-preflight has no host MCS policy"),
+        !outcome.ok() && outcome.contains("chatbotrs-bot-preflight has no host MCS policy"),
         "{}",
         outcome.output
     );
@@ -86,20 +86,20 @@ fn retires_postgres_era_install() {
     let flow = Flow::new();
     flow.must_deploy(&[&image(OLD_IMAGE)]);
     let legacy = format!(
-        "POSTGRES_IMAGE=sha256:085329dbeb20e68f3eb57a46c47b3b38f9bf912163897e64d1a6dd6fab9c31d0\nCHATBOTGO_POSTGRES_CONFIG_DIGEST={}\n",
+        "POSTGRES_IMAGE=sha256:085329dbeb20e68f3eb57a46c47b3b38f9bf912163897e64d1a6dd6fab9c31d0\nCHATBOTRS_POSTGRES_CONFIG_DIGEST={}\n",
         "d".repeat(64)
     );
     write_file(&flow.state_file, &(flow.state() + &legacy), 0o600);
     let retired = [
-        "chatbotgo-postgres.container",
-        "chatbotgo-pgdata19.volume",
-        "chatbotgo-db-migrate.container",
+        "chatbotrs-postgres.container",
+        "chatbotrs-pgdata19.volume",
+        "chatbotrs-db-migrate.container",
     ];
     for unit in retired {
         write_file(&flow.quadlet_dir.join(unit), "[Unit]\n", 0o644);
     }
     let policy = flow
-        .mcs_policy_dir("chatbotgo-postgres")
+        .mcs_policy_dir("chatbotrs-postgres")
         .join("50-mcs-level.conf");
     write_file(
         &policy,
@@ -111,7 +111,7 @@ fn retires_postgres_era_install() {
     assert!(policy.is_file());
     assert!(
         read_text(&flow.state_dir().join("quadlet.env.rollback"))
-            .contains("CHATBOTGO_POSTGRES_CONFIG_DIGEST=")
+            .contains("CHATBOTRS_POSTGRES_CONFIG_DIGEST=")
     );
 }
 

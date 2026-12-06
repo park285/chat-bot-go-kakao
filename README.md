@@ -1,4 +1,4 @@
-# chat-bot-go-kakao
+# chat-bot-rs
 
 ## 공통 라이브러리 경계
 
@@ -12,7 +12,7 @@
 
 기존 `markdown` 카드 전송과 `PLAINTEXT_RENDER_ENABLED` 설정은 복구하지 않습니다. 실패 시 평문이나 구형 Markdown으로 다시 보내는 fallback도 없습니다. 평문 전송은 오픈채팅이 아닌 방의 새 답변과, 아래 저장 형식에 따라 `rich_text=false`로 저장된 기존 답변의 재생에만 씁니다.
 
-현행 writer는 rich-text 열을 포함한 완료 스키마에서만 기동합니다(구 릴리스에서는 `0048_reply_rich_text.sql`에서 도입). `question_reply_outbox`와 `mention_digest_claims`의 `rich_text`는 기존 행에서 `false`이며, 새 답변 staging·새 digest 준비 때 오픈채팅이면 `true`, 그 밖의 방이면 `false`를 기록합니다. 재시작·중복 staging은 저장된 Markdown 본문·형식·ID를 재사용합니다. `rich_text=false` 평문 본문은 전송할 때 `kakaoformat::render`로 만들므로 렌더러 버전 전환까지 같은 요청 본문을 보장하지는 않습니다. 평문 전송은 일반채팅의 현행 경로이므로 제거 대상이 아닙니다.
+현행 writer는 rich-text 열을 포함한 완료 스키마에서만 기동합니다(구 릴리스에서는 `0048_reply_rich_text.sql`에서 도입). `question_reply_outbox`와 `mention_digest_claims`의 `rich_text`는 기존 행에서 `false`이며, 새 답변 staging·새 digest 준비 때 오픈채팅이면 `true`, 그 밖의 방이면 `false`를 기록합니다. 재시작·중복 staging은 저장된 Markdown 본문·형식·ID를 재사용합니다. `rich_text=false` 평문 본문은 전송할 때 `kakaoformat::render`로 만들며 평문 전송은 일반채팅의 현행 경로로 유지합니다.
 
 `!변환`도 durable inbox의 원본 webhook을 다시 처리하므로 전처리기 교체 전후에 같은 `clientRequestId`의 본문이 달라질 수 있습니다. 이번 전처리기 퇴역과 평문 렌더러(`kakaoformat`)의 새 버전 적용·롤백은 [렌더러 전환 절차](docs/current/runbooks/webhook-inbox.md#markdown-renderer-retirement)에 따라 기존 inbox·답변 outbox·멘션 claim을 이전 버전으로 처리한 뒤 진행합니다.
 
@@ -58,7 +58,7 @@ HTTP 관리자·adminchat·사용자 reset은 같은 관리형 session target re
 
 ### SQLite 상태 DB
 
-bot의 영속 상태는 `STATE_DB_PATH`가 가리키는 SQLite 파일 하나가 정본입니다. 웹훅 inbox·nonce, 세션·thread binding, 답변 outbox·사용량 원장, 이미지 quota·draw 원장, 멘션 inbox, 감사·제재, 분석 관측, 사용자 설정이 모두 이 파일에 있습니다. 운영 경로는 컨테이너의 `/app/state/chatbotgo-state.db`(호스트 `/var/lib/chat-bot-go-kakao/state/`)입니다. 드라이버는 SQLite를 함께 빌드하는 `rusqlite`이고, 연결과 단일 writer는 `shared-rs`의 `sqlitedb`가 소유합니다.
+bot의 영속 상태는 `STATE_DB_PATH`가 가리키는 SQLite 파일 하나가 정본입니다. 웹훅 inbox·nonce, 세션·thread binding, 답변 outbox·사용량 원장, 이미지 quota·draw 원장, 멘션 inbox, 감사·제재, 분석 관측, 사용자 설정이 모두 이 파일에 있습니다. 운영 경로는 컨테이너의 `/app/state/chatbotrs-state.db`(호스트 `/var/lib/chat-bot-rs/state/`)입니다. 드라이버는 SQLite를 함께 빌드하는 `rusqlite`이고, 연결과 단일 writer는 `shared-rs`의 `sqlitedb`가 소유합니다.
 
 bot은 `<경로>.lock` 파일에 flock을 잡은 뒤 쓰기 연결 하나와 `query_only` 읽기 연결 풀을 엽니다. 모든 쓰기는 `BEGIN IMMEDIATE` transaction으로 직렬 실행됩니다. 설정은 WAL, `synchronous=FULL`, `foreign_keys=ON`, busy timeout 5초입니다. 상태 디렉터리는 소유자 전용이어야 하며, 그룹·기타 권한이 있으면 기동을 거절합니다. 다른 bot 프로세스는 같은 파일을 열 수 없으므로 writer 프로세스는 항상 하나이며 HA 구성은 지원하지 않습니다. 운영 명령 `resolve-webhook-inbox-dead`는 잠금 파일 없이 붙고, 쓰기는 SQLite 파일 잠금과 busy timeout으로 bot과 직렬화됩니다. 쓰기 처리량은 이 단일 연결이 상한입니다.
 
@@ -89,7 +89,7 @@ Iris 웹훅(Webhook) 기반의 카카오톡 챗봇 애플리케이션입니다.
 
 `0030_session_thread_bindings.sql`은 `session_thread_bindings` table과 자동 reply binding 기반을 추가합니다. `0032_session_binding_provenance.sql`은 기존 행을 삭제하지 않고 `implicit_reply`로 분류하고, 사용자가 `!세션`으로 불러온 alias만 `explicit_load`로 승격합니다. runtime resolution은 exact `(room_id, user_id, thread_id)` metadata를 우선하고, 같은 owner의 `explicit_load`와 `implicit_reply`를 그 다음으로 사용합니다.
 
-* **Rollout:** 표준 경로는 `scripts/chatbotgo-redeploy.sh`입니다. `binding_kind`는 SQLite 상태 DB 스키마에 포함되며 bot이 기동할 때 적용됩니다.
+* **Rollout:** 표준 경로는 `scripts/chatbotrs-redeploy.sh`입니다. `binding_kind`는 SQLite 상태 DB 스키마에 포함되며 bot이 기동할 때 적용됩니다.
 * **Rollback:** 질문 root를 `room + user` 활성 포인터로 재사용하는 이전 binary는 독립 질문을 다시 합치므로 이 격리 계약을 보존하는 rollback 대상이 아닙니다. 0032 이전 binary도 현행 binding provenance 계약을 만족하지 않으므로 새 binary와 schema로 roll-forward합니다. 같은 owner의 `implicit_reply` 조회 자체는 현재도 스레드 연속성을 위해 유지합니다.
 * **Roll-forward (schema repair):** 기존 원장을 삭제하거나 과거 SQL을 재생하지 않습니다. 검증된 백업을 복원하거나 별도 승인된 새 정방향 변경에서 현재 제약과 데이터를 함께 복구합니다.
 * **Cap:** binding은 owner(`room_id` + `user_id`)당 최대 200개입니다. 자동 outbox 행은 `implicit_reply`로 남고, 같은 owner가 그 thread에서 후속 `!질문`을 보내면 해당 세션을 이어갑니다. 명시적 load는 같은 thread의 기존 implicit row를 사용자가 선택한 session의 `explicit_load`로 대체합니다. cap 도달 시 가장 오래된 binding을 축출하며, 소유 session 삭제 시 FK cascade로 capacity를 회수합니다.
@@ -134,23 +134,23 @@ cp .env.example .env
 # 운영 static-secret mirror는 로컬 dependency provider가 아님
 
 # 빈 SQLite 상태 DB를 한 번 초기화
-CHATBOTGO_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot -- --fresh-install
+CHATBOTRS_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot -- --fresh-install
 
 # 챗봇 서버 실행
-CHATBOTGO_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot
+CHATBOTRS_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot
 ```
 
 ### 2. 운영 Quadlet 배포 구성
 
-운영 host는 rootful Podman과 Quadlet을 사용합니다. `sudo scripts/chatbotgo-redeploy.sh`가 `deploy/quadlet/chat-bot-go-kakao/` 정의를 dry-run한 뒤 `/etc/containers/systemd/chat-bot-go-kakao/`에 설치합니다. bot은 호스트 `/var/lib/chat-bot-go-kakao/state`를 `/app/state`에 마운트한 SQLite 상태 DB를 쓰고 중앙 TLS Valkey에 연결합니다. 호스트 값과 이미지 ID는 `/var/lib/chat-bot-go-kakao/quadlet.env`, 보간 값은 `bot-interpolated.env`에 두며 두 파일은 0600입니다. `common.env`를 컨테이너에 전달하지 않습니다. 기존 writer를 멈출 때와 첫 설치 전 모두 writer를 mask합니다. 상태 초기화 결과가 불명이면 mask를 유지합니다. `quadlet.env`가 손상됐을 때 삭제하여 새 설치로 처리하지 않습니다. 후보 사전 검사는 후보 env를 사용하며, 현재 env는 기존 writer 정지 후에만 교체합니다. 정지 전 거절 및 설치 복구 절차는 [배포 계약](deploy/README.md)을 따릅니다.
+운영 host는 rootful Podman과 Quadlet을 사용합니다. `sudo scripts/chatbotrs-redeploy.sh`가 `deploy/quadlet/chat-bot-rs/` 정의를 dry-run한 뒤 `/etc/containers/systemd/chat-bot-rs/`에 설치합니다. bot은 호스트 `/var/lib/chat-bot-rs/state`를 `/app/state`에 마운트한 SQLite 상태 DB를 쓰고 중앙 TLS Valkey에 연결합니다. 호스트 값과 이미지 ID는 `/var/lib/chat-bot-rs/quadlet.env`, 보간 값은 `bot-interpolated.env`에 두며 두 파일은 0600입니다. `common.env`를 컨테이너에 전달하지 않습니다. 기존 writer를 멈출 때와 첫 설치 전 모두 writer를 mask합니다. 상태 초기화 결과가 불명이면 mask를 유지합니다. `quadlet.env`가 손상됐을 때 삭제하여 새 설치로 처리하지 않습니다. 후보 사전 검사는 후보 env를 사용하며, 현재 env는 기존 writer 정지 후에만 교체합니다. 정지 전 거절 및 설치 복구 절차는 [배포 계약](deploy/README.md)을 따릅니다.
 
-### 3. chatbotgo 전용 레이닝 스크립트 실행
+### 3. chatbotrs 전용 재배포 스크립트 실행
 
 ```bash
 # 아래 명령은 control/runtime host의 운영 static env를 사용하며 별도 승인이 필요
-./scripts/chatbotgo-redeploy.sh              # 빌드 + 재배포 + 헬스체크 수행
-./scripts/chatbotgo-redeploy.sh --no-build   # 빌드 제외 후 재시작만 수행
-./scripts/chatbotgo-redeploy.sh --follow-logs # 로그 모니터링 연계
+./scripts/chatbotrs-redeploy.sh              # 빌드 + 재배포 + 헬스체크 수행
+./scripts/chatbotrs-redeploy.sh --no-build   # 빌드 제외 후 재시작만 수행
+./scripts/chatbotrs-redeploy.sh --follow-logs # 로그 모니터링 연계
 ```
 
 ---
@@ -167,17 +167,17 @@ CHATBOTGO_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot
 * **Gemini API 직접 연동:** `CHAT_PROVIDER=gemini`는 OpenAI 호환 endpoint 없이 Vertex와 같은 요청·응답 경로(`chatbot/src/vertexai`)로 Gemini API(`generativelanguage.googleapis.com`, `v1beta`)를 호출합니다. Gemini API는 `v1`에서 암묵적 캐시가 적중하지 않고 Vertex는 `v1`을 유지합니다([조사 기록](docs/current/reviews/2026-10-20-gemini-implicit-cache.md)). `GEMINI_API_KEY` 또는 `GEMINI_API_KEY_FILE`과 `CHAT_MODEL`이 필수이고 기본 모델은 없으며, `GEMINI_THINKING_LEVEL=low|medium|high`(기본 `low`)를 씁니다. 공식 endpoint는 코드에 고정되어 환경 변수로 바뀌지 않으므로 키가 다른 호스트로 가지 않습니다. Vertex와 차이는 인증(API 키 대 ADC·service account), region·데이터 위치 지정과 Vertex 요금표·quota가 없다는 점, 그리고 token preflight입니다. Gemini API `countTokens`는 systemInstruction·tools·generationConfig를 받지 않아 system 지시문을 맨 앞 user content로 세고 google_search tool·응답 스키마는 세지 않습니다. 운영 요청 기준 실측 오차는 약 840 tokens(Vertex `CountTokens`도 같은 이유로 약 620 tokens 적게 셈)이며 300k 이상 압축 기준에는 영향이 미미합니다. Google Search grounding, JSON schema, 이미지, 전체 YouTube 영상 입력은 Vertex와 같습니다. analytics provider는 `gemini_api`입니다. `gemini-4-argon` 비용은 Gemini API·Vertex global 공통 Standard 단가(입력 $2, 캐시 $0.1, thinking 포함 출력 $10 / 1M tokens, 2026-12-01 UTC부터 각각 두 배)로 계산하며 검색 grounding 요금은 월 무료 할당 때문에 요청 단위로 계산하지 않아 비용 미완료로 표시합니다. `gemini-4-carbon`은 Gemini API에서 같은 단가로 계산하고, Vertex 가격표에는 아직 없어(2026-11-11 확인) Vertex 관측은 `unpriced`로 둡니다. `gemini-4-neon`은 2026-11-18 UTC부터 Gemini API·Vertex global 공통 Standard 단가(입력 $3, 캐시 $0.15, thinking 포함 출력 $15 / 1M tokens)로 계산합니다. **검색 관측:** Gemini API는 최종 답에 grounding 근거가 붙지 않으면 검색을 실행했어도 `groundingMetadata`를 통째로 생략합니다. 그래서 검색 tool을 붙일 때 `toolConfig.includeServerSideToolInvocations=true`를 보내 응답 part의 `GOOGLE_SEARCH_WEB` toolCall 검색어로 검색 실행을 세고(grounding 검색어 수와 큰 쪽), 출처는 grounding이 있을 때만 씁니다. 이 옵션은 Vertex가 지원하지 않아 Gemini API에만 보냅니다(2026-10-15 품질 E2E 10문항 계약 실패: 수정 전 5~9건, 수정 후 0건). 실호출 검증은 `bash scripts/ci/manual-smokes.sh gemini-live`와 `vertex-live`입니다.
 * **생성 호출 단일 경로:** 모든 대화 provider는 `Complete` 하나만 제공하고 내부에서 스트림으로 받습니다. 봇은 부분 응답을 보내지 않으므로 별도 스트림 interface나 첫 token callback이 없고, `!질문` 진행 안내는 타이머로 보냅니다. OpenAI·DeepSeek 전송은 공급자가 생성을 시작하지 않았다고 확정되는 실패, 즉 요청 전송 전 dial 실패와 공급자가 보낸 408·409·429·5xx 응답만 최대 2회 재전송합니다(`Retry-After` 반영, 60초 초과 요구는 재전송하지 않음). 재전송마다 `openaicompat_completion_retry`를 남기고 `DisableRetries`는 이를 끕니다. 헤더 대기 timeout·전송 뒤 연결 끊김·본문 수신 뒤 실패는 결과 불명이라 재전송하지 않고 실패로 반환하며, SDK 자체 재시도는 이 경우도 다시 보내므로 생성 client에서는 끕니다. 오류 응답 본문은 64KiB까지만 읽어 정제된 code·type·param·request ID를 남깁니다. 이미지 생성 스트림의 비200 응답과 OpenAI 입력 토큰 집계(`/responses/input_tokens`)의 비2xx 응답도 같게 정제하며, 전체 timeout이 없는 스트림 client라 본문 읽기를 5초로 제한합니다. 직접 API client timeout은 SSE 본문까지 포함한 요청 전체 상한이고, 주 client는 `AI_TIMEOUT`·`IMAGE_VISION_TIMEOUT`·`AI_STREAM_TIMEOUT` 중 가장 긴 값, 이미지 조사 client는 `IMAGE_GENERATION_GROUNDING_TIMEOUT`을 씁니다. Vertex·Gemini API client는 생성 때 HTTP 재시도를 시도 1회로 고정하고 Claude client도 자동 재시도를 끄므로, 세 provider는 생성·token 집계 요청을 재전송하지 않습니다. 영상 agentic 거절 시 생성 엔진이 static 요청으로 한 번 다시 생성하는 예외는 아래 YouTube 영상 질문 항목에 있습니다. **promise-only 교정:** 답변 본문이 미래 행동 약속뿐이면 교정 지시를 덧붙여 생성을 정확히 1회 더 호출하고, 교정 결과도 약속뿐이면 실패로 끝냅니다. web search를 허용한 요청과 영상 입력 요청은 교정 호출 없이 실패로 끝냅니다. 교정 호출의 사용량은 첫 호출과 필드별로 합산해 staged usage·일일 사용량·session turn에 기록하며, 공급자가 입력 토큰을 보고하지 않으면 실제로 마지막에 보낸 교정 요청으로 셉니다.
 * **Structured output 단일 경로:** 질문 답변(`!질문`, 이미지 질문)과 memoryv2 patch는 JSON schema structured output 한 경로만 씁니다. chat generator가 strict(`json_schema`)나 prompt-schema(DeepSeek) 구조화 출력을 지원하지 않으면 기동을 거절하며, 구조화 출력을 끄고 계속하는 경로는 없습니다. `RESPONSE_SCHEMA_DIR`·`UI_LABELS_PATH`·`RESPONSE_RENDERER_PATH`는 항상 필수이고, 이를 끄던 `PROMPTS_STRUCTURED_OUTPUTS`는 퇴역했습니다.
-* **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTGO_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
-* **Toss 주식 카드:** `TOSSINVEST_ENABLED=true`일 때 `TOSSINVEST_CLIENT_ID`와 `TOSSINVEST_CLIENT_SECRET` 또는 각각의 `*_FILE`을 모두 설정합니다. 운영 파일은 `/run/chatbotgo/secrets`의 read-only mount를 사용하고, 현재 실행 호스트의 공인 egress IPv4를 Toss WTS 허용 목록에 먼저 등록해야 합니다. 로컬 `toss.env`는 추적하지 않으며 `Client Id` 같은 표시명이 아니라 위 canonical 환경 변수 이름을 사용합니다.
+* **환경 변수 파일 수동 로드:** 로컬 개발 환경에서 `.env` 파일을 읽으려면 `CHATBOTRS_LOAD_DOTENV=true`를 반드시 명시적으로 전달해야 합니다.
+* **Toss 주식 카드:** `TOSSINVEST_ENABLED=true`일 때 `TOSSINVEST_CLIENT_ID`와 `TOSSINVEST_CLIENT_SECRET` 또는 각각의 `*_FILE`을 모두 설정합니다. 운영 파일은 `/run/chatbotrs/secrets`의 read-only mount를 사용하고, 현재 실행 호스트의 공인 egress IPv4를 Toss WTS 허용 목록에 먼저 등록해야 합니다. 로컬 `toss.env`는 추적하지 않으며 `Client Id` 같은 표시명이 아니라 위 canonical 환경 변수 이름을 사용합니다.
 * **스킬 확장:** `SKILLS_DIR`(기본값 `configs/skills`) 아래의 검증된 `SKILL.md`를 시작 시 로드해 모든 `!질문`에 선택 적용합니다. 사용자용 스킬 선택 명령은 없으며, 자산 형식과 실행 경계는 [`docs/current/SKILLS.md`](docs/current/SKILLS.md)를 참조하십시오.
-* **운영 환경 설정:** 운영 secret의 위치와 권한은 별도 배포 절차와 host manifest가 소유합니다. Quadlet unit은 bot 전용 `bot.env`와 helper가 `common.env`에서 렌더링한 `bot-interpolated.env`만 bot에 넘기고, 공통 설정 전체를 bot에 전달하지 않습니다. H3·health·metrics, logging·HTTP·session·guard, image quota, 공급자별 API 키 참조 등 필요한 runtime 설정만 선택 전달하며 `common.env`의 다른 비밀번호와 legacy Gemini key는 제외합니다. 재배포 helper는 `CHATBOTGO_CHAT_PROVIDER`·`CHATBOTGO_CHAT_MODEL`을 한 쌍으로 받아 `CHAT_PROVIDER`·`CHAT_MODEL`을 설정하며 소스 기본값은 `vertex`·`gemini-4-neon`입니다. `VERTEX_SERVICE_TIER`도 `common.env`에서 받아 전달하며 기본값은 `standard`입니다. **현재 hololive-seoul 운영값(2026-11-27 적용)은 `vertex`·`gemini-4-neon`이며**, `VERTEX_SERVICE_TIER=standard`, `VERTEX_THINKING_LEVEL=low`, `GOOGLE_CLOUD_LOCATION=global`과 `/run/chatbotgo/vertex/adc.json` service account로 Vertex를 호출합니다. 새 GCP 프로젝트는 Vertex AI 서비스 에이전트(`gcp-sa-aiplatform`, `roles/aiplatform.serviceAgent`)가 없으면 YouTube 영상 입력만 `500 INTERNAL`로 실패하므로 먼저 `gcloud beta services identity create --service=aiplatform.googleapis.com`으로 만듭니다. Gemini API 설정(`GEMINI_*`)은 되돌림용으로 남아 있습니다. 실제 적용값은 정적 파일의 기본값이 아니라 실행 컨테이너 환경으로 확인합니다. `WEB_SEARCH_MODE`의 기본값은 `native`이며 DeepSeek에서는 `disabled` 또는 `anthropic_messages`를 지정합니다. `GOOGLE_CLOUD_LOCATION=global`은 고정합니다. 기존 `CHAT_*` env 값은 이 구성을 덮어쓰지 않습니다. 인증서와 ADC는 container에 read-only로 mount하며 Gemini API 대화 인증에는 ADC를 사용하지 않습니다. `.runlogs/*`는 진단용 보조 출력이므로 설정 소유자로 사용하지 마십시오.
+* **운영 환경 설정:** 운영 secret의 위치와 권한은 별도 배포 절차와 host manifest가 소유합니다. Quadlet unit은 bot 전용 `bot.env`와 helper가 `common.env`에서 렌더링한 `bot-interpolated.env`만 bot에 넘기고, 공통 설정 전체를 bot에 전달하지 않습니다. H3·health·metrics, logging·HTTP·session·guard, image quota, 공급자별 API 키 참조 등 필요한 runtime 설정만 선택 전달하며 `common.env`의 다른 비밀번호와 legacy Gemini key는 제외합니다. 재배포 helper는 `CHATBOTRS_CHAT_PROVIDER`·`CHATBOTRS_CHAT_MODEL`을 한 쌍으로 받아 `CHAT_PROVIDER`·`CHAT_MODEL`을 설정하며 소스 기본값은 `vertex`·`gemini-4-neon`입니다. `VERTEX_SERVICE_TIER`도 `common.env`에서 받아 전달하며 기본값은 `standard`입니다. **현재 hololive-seoul 운영값(2026-11-27 적용)은 `vertex`·`gemini-4-neon`이며**, `VERTEX_SERVICE_TIER=standard`, `VERTEX_THINKING_LEVEL=low`, `GOOGLE_CLOUD_LOCATION=global`과 `/run/chatbotrs/vertex/adc.json` service account로 Vertex를 호출합니다. 새 GCP 프로젝트는 Vertex AI 서비스 에이전트(`gcp-sa-aiplatform`, `roles/aiplatform.serviceAgent`)가 없으면 YouTube 영상 입력만 `500 INTERNAL`로 실패하므로 먼저 `gcloud beta services identity create --service=aiplatform.googleapis.com`으로 만듭니다. Gemini API 설정(`GEMINI_*`)은 되돌림용으로 남아 있습니다. 실제 적용값은 정적 파일의 기본값이 아니라 실행 컨테이너 환경으로 확인합니다. `WEB_SEARCH_MODE`의 기본값은 `native`이며 DeepSeek에서는 `disabled` 또는 `anthropic_messages`를 지정합니다. `GOOGLE_CLOUD_LOCATION=global`은 고정합니다. 기존 `CHAT_*` env 값은 이 구성을 덮어쓰지 않습니다. 인증서와 ADC는 container에 read-only로 mount하며 Gemini API 대화 인증에는 ADC를 사용하지 않습니다. `.runlogs/*`는 진단용 보조 출력이므로 설정 소유자로 사용하지 마십시오.
 * **Iris client 설정:** `iris-client`는 `IRIS_*` env를 읽지 않으므로 bot config가 `IRIS_BASE_URL`·`IRIS_BOT_TOKEN`·`IRIS_TRANSPORT`·`IRIS_H3_CA_FILE`·`IRIS_H3_SERVER_NAME`·`IRIS_HTTP_TIMEOUT_SECONDS`·`IRIS_WEBHOOK_TOKEN`을 읽어 클라이언트 옵션으로 넘깁니다. `IRIS_TRANSPORT`는 `h3`(기본)와 `http1`만 허용하고 그 밖의 값은 기동 검증에서 거절합니다. `http1`은 loopback `GET /health`·`/ready` 진단 전용이고 h3는 `https` base URL과 Iris CA 파일이 필수입니다. H3 dial guard는 기동 시 base URL host를 해석하지 못하면 기동을 거절합니다. readiness의 Iris 확인은 `/ready`를 한 번만 호출하고 다음 readiness 갱신에서 다시 확인합니다. 갱신 주기 확인은 성공에서 실패로 바뀔 때 실패 원인을 `iris_ready_probe_failed`로 한 번 남기고, 회복하면 실패한 확인 횟수를 담은 `iris_ready_probe_recovered`를 남깁니다(관리 채팅의 수동 상태 조회는 매 실패를 남깁니다). inbound listener는 HTTP/3 하나이며 webhook은 handler의 HMAC 검증이 보호합니다.
 * **Iris 기동 epoch 인증:** Rust `iris-client`는 보호 호출 전 같은 H3/TLS 대상의 공개 `GET /auth/epoch`를 조회·검증·캐시합니다. bootstrap이 실패하면 보호 요청을 보내지 않고 구형 인증으로 대체하지 않습니다. `401`과 검증된 `AUTH_EPOCH_MISMATCH`가 함께 온 경우만 원래 deadline·본문·`ClientRequestID`를 유지해 논리 호출당 최대 한 번 epoch를 갱신하고 재서명합니다. 일반 401·5xx·전송 오류는 이 인증 복구 경로로 재시도하지 않으며 앱의 기존 재시도·결과 불명·webhook v3·inbox 계약은 그대로입니다. 새 Iris와 소비자를 같은 배포 창에서 교체하고 롤백도 인증 호환 조합으로 수행해야 합니다. SDK는 `Cargo.toml`의 고정 git revision과 `Cargo.lock`으로만 빌드하며, 원격에 게시되지 않은 revision으로는 운영 빌드·배포하지 않습니다.
 * **Secret 입력:** 같은 키의 평문 값과 `<KEY>_FILE`을 함께 설정하면 어느 쪽도 고르지 않고 기동을 거절합니다.
 * **로그 식별자:** `platform::logging`은 `room`·`thread_id`·`session_thread_id`를 privacy 키로 받아 값을 가립니다. `user_id`는 상관관계를 위해 원문 대신 `platform::digest::log_ref` 해시(SHA-256 앞 8바이트 hex)로 남깁니다.
 * **로그 값 경계:** aggregate 원문 대신 같은 키 아래 최소 scalar/group·개수를 투영합니다. 미지원 객체·LogValuer 해소 실패·8단계 초과 group은 공통 sink에서 고정 사유로 차단합니다. PrivacyKeys와 error 정제를 유지하며, 무표식 문자열 비밀의 완전 탐지는 보장하지 않습니다.
 * **출력 미완료:** strict JSON/schema 검사 후의 표시 필드도 보안 decode가 미완료이면 발송·outbox·artifact/session 저장을 거부합니다. rule hit가 없다는 이유로 `decode_incomplete`를 허용하지 않습니다. Responses의 terminal refusal은 empty/refusal sentinel 모두와 일치하며, 선행 delta는 반환하지 않고 breaker 실패 집계에서도 제외합니다.
-* **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 반드시 별도의 값으로 명시하여 관리할 것을 강력히 권장합니다. `IRIS_BOT_TOKEN`은 `iris-client`의 bot-control 서명에만 넘깁니다. `iris-client`는 Iris `/config*`(Inbound 역할) API를 제공하지 않으므로 이 토큰이 그 서명에 쓰이지 않습니다.
+* **인바운드/아웃바운드 토큰 분리:** 안전한 호출 제어를 위해 `IRIS_WEBHOOK_TOKEN`(인바운드 웹훅 검증용)과 `IRIS_BOT_TOKEN`(아웃바운드 `/reply` 서명용)은 별도의 값으로 분리해 관리하십시오. `IRIS_BOT_TOKEN`은 `iris-client`의 bot-control 서명에만 넘깁니다. `iris-client`는 Iris `/config*`(Inbound 역할) API를 제공하지 않으므로 이 토큰이 그 서명에 쓰이지 않습니다.
 * **Webhook HMAC 필수 계약:** Iris webhook은 항상 HMAC 서명을 요구합니다.
 * **H3 본문 수신 예산:** webhook은 기존 `HTTP_READ_TIMEOUT`을 총 본문 수신 제한으로도 사용합니다. FIN을 보류하거나 조금씩 보내도 예산은 연장되지 않으며, 본문 완료 뒤 응답 쓰기·요청 context의 수명은 제한하지 않습니다.
 * **발송 형식:** thread 이미지는 항상 Iris graft 경로로 thread를 보존해 보내고, 새 Markdown 답변은 오픈채팅이면 RichText, 그 밖의 방이면 평문으로 발송하며, 질문 답변은 structured output만 씁니다. 구형 저장 답변은 기존 평문 형식을 유지합니다.
@@ -191,7 +191,7 @@ CHATBOTGO_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot
 * **Prompt guard v3:** baseline policy와 한/영/일 rule은 `chatbot/src/platform/promptguard/rulepacks/`에서 바이너리에 embedded됩니다. `GUARD_RULEPACKS_DIR`은 비워 두는 것이 기본이며, 지정할 경우 policy가 없는 v3 `kind: rules` overlay만 허용됩니다. 시작 로그의 `prompt_guard_policy_loaded.policy_digest`로 최종 유효 policy를 확인할 수 있습니다. 다른 rulepack version과 이전 guard API/config는 지원하지 않습니다.
 * **Persistent enforcement:** session patch처럼 저장 또는 재사용되는 데이터는 `EnforcementPersistent`로 검사합니다. `Review`, `Block`, oversize 또는 guard unavailable이면 해당 쓰기/재사용을 fail closed로 중단합니다.
 * **web search:** `WEB_SEARCH_MODE`는 `native`(기본값), `anthropic_messages`, `disabled`를 지원합니다. Vertex의 `native`는 같은 요청에 `GoogleSearch` tool과 기존 bot JSON schema를 전달해 검색·답변을 한 stream에서 처리합니다. OpenAI Responses의 `native`도 단일 completion 내 `web_search` 경로를 사용합니다. Native 요청은 SDK 재시도나 검색 없는 두 번째 답변을 만들지 않으며, provider 오류·불완전한 종료·timeout은 해당 답변 요청의 실패입니다. `anthropic_messages`만 별도 검색 근거를 최종 답변 앞에 주입하는 2단계 모드이며, grounding 실패 시 같은 primary provider로 답변하되 외부 근거 검증 실패를 명시합니다. 검색 결과와 사용자 입력은 untrusted data로 취급합니다. 상세 계약은 [`docs/native-web-search.md`](docs/native-web-search.md)를 참조하십시오.
-* **YouTube 영상 질문:** 현재 `!질문`에 포함된 지원 YouTube 링크는 Vertex에 실제 영상 입력으로 전달합니다. 영상별 static 토큰 집계로 길이를 추정해 5분 이상 영상은 모델 목록 없이 먼저 모델이 필요한 구간을 골라 보는 agentic 처리(Vertex는 해당 요청만 `v1beta1`)로, 5분 미만은 기본 static 처리로 보냅니다. agentic을 지원하지 않는 모델은 생성 요청을 출력 전에 `400 INVALID_ARGUMENT`(`Agentic video processing is not enabled`)로 거절하므로, 이때만 모든 영상을 static·프레임 상한으로 바꾸고 입력 예산을 다시 맞춘 뒤 같은 질문을 한 번 더 생성합니다(`video_agentic_rejected_switched_to_static`). 영상이 하나이고 질문에 `1:20:00~1:35:00` 같은 구간이 정확히 하나 있으면 그 구간만 static으로 보냅니다. 모든 영상이 static이면 총 추정 길이로 5,400프레임을 목표로 추출 빈도를 처음 집계 전부터 낮춥니다. 전체 입력을 토큰 사전 계산에 포함하고, 입력 허용 한도를 넘으면 agentic 영상을 static으로 바꾼 뒤(Vertex는 agentic 영상도 static 전체 크기로 집계) 프레임 상한과 최저 0.1fps의 입력 한도 맞춤을 적용합니다(`docs/native-web-search.md`). 정상 종료와 처리 방식별 영상 처리 증거가 확인된 URL만 웹 출처와 별도의 `입력 영상`으로 표시합니다. 실패 안내는 재질문과 선택적인 구간 지정 예시를 문단으로 나눠 보여 줍니다. 이 문구 개선은 영상 정책과 독립이며 아직 운영에 반영하지 않았습니다. 질문에 적힌 구간 밖의 임의 자르기·검색 결과로 영상 대체는 없고, 위 agentic 거절 외의 자동 재호출도 없습니다. 파일 답변도 파일과 함께 요약·출처 문구를 전달하고 두 전송을 확인한 뒤 완료합니다.
+* **YouTube 영상 질문:** 현재 `!질문`에 포함된 지원 YouTube 링크는 Vertex에 실제 영상 입력으로 전달합니다. 영상별 static 토큰 집계로 길이를 추정해 5분 이상 영상은 모델 목록 없이 먼저 모델이 필요한 구간을 골라 보는 agentic 처리(Vertex는 해당 요청만 `v1beta1`)로, 5분 미만은 기본 static 처리로 보냅니다. agentic을 지원하지 않는 모델은 생성 요청을 출력 전에 `400 INVALID_ARGUMENT`(`Agentic video processing is not enabled`)로 거절하므로, 이때만 모든 영상을 static·프레임 상한으로 바꾸고 입력 예산을 다시 맞춘 뒤 같은 질문을 한 번 더 생성합니다(`video_agentic_rejected_switched_to_static`). 영상이 하나이고 질문에 `1:20:00~1:35:00` 같은 구간이 정확히 하나 있으면 그 구간만 static으로 보냅니다. 모든 영상이 static이면 총 추정 길이로 5,400프레임을 목표로 추출 빈도를 처음 집계 전부터 낮춥니다. 전체 입력을 토큰 사전 계산에 포함하고, 입력 허용 한도를 넘으면 agentic 영상을 static으로 바꾼 뒤(Vertex는 agentic 영상도 static 전체 크기로 집계) 프레임 상한과 최저 0.1fps의 입력 한도 맞춤을 적용합니다(`docs/native-web-search.md`). 정상 종료와 처리 방식별 영상 처리 증거가 확인된 URL만 웹 출처와 별도의 `입력 영상`으로 표시합니다. 실패 안내는 재질문과 선택적인 구간 지정 예시를 문단으로 나눠 보여 줍니다. 질문에 적힌 구간 밖의 임의 자르기·검색 결과로 영상 대체는 없고, 위 agentic 거절 외의 자동 재호출도 없습니다. 파일 답변도 파일과 함께 요약·출처 문구를 전달하고 두 전송을 확인한 뒤 완료합니다.
 * **Gemini 4 입력 예산:** `gemini-4-argon`·`gemini-4-carbon`·`gemini-4-neon`의 대화 압축 기준 272,000 tokens와 공급자 입력 한도를 분리합니다. 입력 한도는 Argon 1,048,576 tokens이고, Carbon·Neon은 입력·출력(thinking 포함) 통합 1,048,576 tokens에서 스트리밍 한 구간의 최대 출력 65,536을 뺀 983,040 tokens입니다. 압축할 과거 대화가 없는 큰 영상·텍스트도 기본 안전 여유를 뺀 Argon 1,030,480, Carbon·Neon 964,944 tokens 미만이면 처리합니다. 영상만으로 압축 기준을 넘는 요청은 생성 전 대화 압축 3회 뒤에도 기준 아래로 내려가지 않으므로, 마지막 집계가 입력 허용 한도 안이면 압축된 대화로 생성합니다(`pre_generation_compaction_unconverged_video_admitted` 로그). 영상이 없는 요청의 미수렴은 계속 실패입니다. 과거 대화 압축은 기존 기준을 유지하며 `AI_MODEL_CONTEXT_WINDOWS`로 명시한 제한은 우선합니다. 큰 입력 처리에는 그만큼의 API 비용이 발생합니다.
 
 ### 직접 API 설정 일괄 전환
@@ -212,7 +212,7 @@ OpenAI와 DeepSeek endpoint는 각각 `https://api.openai.com/v1`, `https://api.
 
 재배포 사전 검사는 bot 중지 전에 immutable 후보 이미지의 `--check-ai-providers`를 실행합니다. bot과 같은 unit 설정(env-file·고정 env·secret mount)을 정본 설정 로더로 읽고, worker profile의 draw 활성 상태와 선택한 일반 답변 공급자로 필요한 공식 API만 검사합니다. 호스트에서 소스를 컴파일하지 않으므로 `--no-build`가 호스트 Cargo 캐시에 의존하지 않습니다. podman `--env-file`은 따옴표·인라인 주석·변수 보간을 해석하지 않으므로 `bot.env`에 그런 줄이 있으면 helper가 변경 전에 거부합니다. native-only·draw 비활성은 OpenAI·DeepSeek 키와 해당 readiness를 요구하지 않습니다.
 
-기존 모델명은 유지하지만, 로컬 전송 스모크는 공식 API에서 그 모델을 사용할 권한이나 가용성을 증명하지 않습니다. 운영 전환 전 공급자 키·모델·비용을 별도로 확인해야 하며 코드 변경만으로 운영 설정이 바뀌지는 않습니다.
+기존 모델명은 유지하며, 운영 전환 전에는 공급자 키·모델·비용을 별도로 확인해야 합니다.
 
 ---
 
@@ -237,7 +237,7 @@ mute 중 해당 명령은 다운로드·모델 호출·안내 전송·outbox 변
 
 `!주식`은 Toss의 인증 및 조회 전용 API만 사용합니다. 국내 KOSPI·KOSDAQ·KR_ETC와 미국 NYSE·NASDAQ·AMEX·US_ETC를 지원하며, 미국 종목은 USD로 표시하고 환율 변환은 하지 않습니다.
 
-검색은 심볼·공식명·내장 별칭을 함께 사용합니다. 내장 심볼과 한글 별칭은 바로 해석하고, 등록되지 않은 심볼 형태의 입력은 활성 종목 목록에서 실제 심볼을 먼저 확인한 뒤 이름·별칭으로 찾습니다. 따라서 `PKC` 같은 영문 회사명을 잘못된 심볼로 보내지 않고, `KT`·`HP`처럼 실제 심볼과 다른 회사의 별칭이 겹치면 심볼을 우선합니다. 한국 `GS`는 `지에스` 또는 `GS지주`로 조회합니다. `chatbot/src/bot/stock/assets/aliases.json`은 국내외 회사와 상장상품의 공식명 및 `하이닉스`, `삼전`, `마소`, `속슬`, `코루`, `타이거 미국S&P500` 같은 통용 별칭을 담는 단일 내장 룰팩입니다.
+검색은 심볼·공식명·내장 별칭을 함께 사용합니다. 내장 심볼과 한글 별칭은 바로 해석하고, 등록되지 않은 심볼 형태의 입력은 활성 종목 목록에서 실제 심볼을 먼저 확인한 뒤 이름·별칭으로 찾습니다. 그래서 `PKC` 같은 영문 회사명을 잘못된 심볼로 보내지 않고 `KT`·`HP`처럼 실제 심볼과 다른 회사의 별칭이 겹치면 심볼을 우선합니다. 한국 `GS`는 `지에스` 또는 `GS지주`로 조회합니다. `chatbot/src/bot/stock/assets/aliases.json`은 국내외 회사와 상장상품의 공식명 및 `하이닉스`, `삼전`, `마소`, `속슬`, `코루`, `타이거 미국S&P500` 같은 통용 별칭을 담는 단일 내장 룰팩입니다.
 
 대소문자·공백·묶음 괄호·전각 ASCII 표기 차이를 정규화하고, `2배`와 `2X`는 같은 배수로 읽되 음수 부호와 주식 종류·환헤지 등의 구분은 유지합니다. 실제 심볼에 구분자가 있는 경우 `BRK.B`·`BRK-B`·`BRK/B`·`BRK B`도 조회할 수 있으며, 여러 실제 심볼이 같은 표기로 합쳐지면 후보를 안내합니다. 정확한 이름을 우선하고 없으면 두 글자 이상의 부분 이름 또는 여러 검색어의 교집합으로 검색합니다. 이름에 붙인 거래소·상품 구분은 `(KOSPI)`, `(NASDAQ)`, `(ETF)`, `(ETN)`, `(리츠)`, `(인프라펀드)`, `(신주인수권)`, `(보통주)`, `(우선주)`, `(주식)`, `(외국주식)`, `(DR)`, `(ADR)`처럼 지정할 수 있습니다. 예를 들어 `STX (KOSPI)`, `삼전(우선주)`, `코루ETF`, `2배 테슬라 ETF`, `ADR 하닉`을 지원합니다. 필터는 공급자의 상품 유형·주식 종류와 공식명에 별도 단어나 괄호로 명시된 상품 구분으로 판정합니다. 회사명 접미사만으로 상품 유형을 추정하지 않습니다. 이름에만 우선주·워런트 등이 명시되고 유형은 일반 주식으로 내려오는 경우에도 그 구분을 유지합니다. 공식명 자체에 포함된 `우선주`·`나스닥` 같은 투자 대상 표현은 별도의 검색 조건으로 오인하지 않습니다. 메타데이터와 공식명 어느 쪽에도 없는 상품 분류는 추정하지 않습니다.
 
@@ -283,7 +283,7 @@ bash scripts/ci/manual-smokes.sh --help
 | GET | `/ready/runtime` | 챗봇 백엔드의 전반적인 기동 및 자원 상태 진단 |
 | GET | `/metrics` | Prometheus 포맷 기반의 서비스 성능 카운터 메트릭 |
 
-관리 API(`/admin/*`, `/ready/runtime`, `/admin/metrics`)는 인증·권한·한도 거절에 `{"status":"error","error":"<HTTP status text>"}` JSON 본문을 씁니다. `X-Admin-User-Id`별 한도(`ADMIN_RATE_LIMIT`/`ADMIN_RATE_WINDOW`, 기본 분당 60회)를 넘으면 429와 `Retry-After`(초, window 길이 올림)를 냅니다. 이 한도는 관리 API와 채팅 관리 명령(사용자 ID 기준)이 계수기 하나를 함께 쓰고, 관리 감사 로그도 HTTP와 채팅이 같은 기록기를 씁니다. `GET /admin/status`는 `/ready/runtime`과 같은 ready cache(`READY_CACHE_TTL`)와 `READY_TIMEOUT` 시간 예산을 써서, 의존성 하나가 멈춰도 예산 안에 degraded snapshot으로 응답합니다. Valkey·Iris·상태 DB는 이 예산 안에서 동시에 확인하므로 멈춘 의존성 하나가 다른 의존성의 결과를 바꾸지 않고, 캐시 유효 기간은 확인이 끝난 시각부터 셉니다. `READY_TIMEOUT`은 0보다 커야 하며 0 이하이면 기동을 거절합니다. 운영 호스트에서는 HTTP/3 client 없이 `sudo podman exec chatbotgo-bot /app/chat-bot probe-ready-runtime`으로 `/ready/runtime`을 확인합니다. 이 명령은 컨테이너의 봇 설정을 읽어 loopback의 `CHATBOTGO_H3_ADDR` port로 요청하고, TLS 신뢰는 `HEALTHCHECK_CA_CERT_FILE`·`HEALTHCHECK_SERVER_NAME`을 씁니다. 관리 API가 켜져 있으면 `ADMIN_TOKEN`과, 읽기 권한이 있는 관리자 ID 가운데 사전순으로 가장 작은 ID를 header로 보냅니다. 이 요청은 그 ID의 관리 API 한도를 한 번 씁니다. 출력은 HTTP 상태, `status`, `error`, `dependencies`, `stackWorkerProfile`만 담은 JSON 한 줄이고 관리자 ID와 토큰은 출력하지 않습니다. 200과 `ready`면 0, 그 밖의 응답이나 요청 실패는 1, 인자 오류는 2로 끝납니다. `GET /admin/audit`는 쓰기 명령을 보내지 않고 보존 기간 밖 항목을 목록에서 거를 뿐이며, 만료 항목 정리는 감사 기록(`Append`) 뒤에만 하고 그 정리 실패는 기록 성공을 바꾸지 않습니다(`admin_audit_prune_failed` 경고).
+관리 API(`/admin/*`, `/ready/runtime`, `/admin/metrics`)는 인증·권한·한도 거절에 `{"status":"error","error":"<HTTP status text>"}` JSON 본문을 씁니다. `X-Admin-User-Id`별 한도(`ADMIN_RATE_LIMIT`/`ADMIN_RATE_WINDOW`, 기본 분당 60회)를 넘으면 429와 `Retry-After`(초, window 길이 올림)를 냅니다. 이 한도는 관리 API와 채팅 관리 명령(사용자 ID 기준)이 계수기 하나를 함께 쓰고, 관리 감사 로그도 HTTP와 채팅이 같은 기록기를 씁니다. `GET /admin/status`는 `/ready/runtime`과 같은 ready cache(`READY_CACHE_TTL`)와 `READY_TIMEOUT` 시간 예산을 써서, 의존성 하나가 멈춰도 예산 안에 degraded snapshot으로 응답합니다. Valkey·Iris·상태 DB는 이 예산 안에서 동시에 확인하므로 멈춘 의존성 하나가 다른 의존성의 결과를 바꾸지 않고, 캐시 유효 기간은 확인이 끝난 시각부터 셉니다. `READY_TIMEOUT`은 0보다 커야 하며 0 이하이면 기동을 거절합니다. 운영 호스트에서는 HTTP/3 client 없이 `sudo podman exec chatbotrs-bot /app/chat-bot probe-ready-runtime`으로 `/ready/runtime`을 확인합니다. 이 명령은 컨테이너의 봇 설정을 읽어 loopback의 `CHATBOTRS_H3_ADDR` port로 요청하고, TLS 신뢰는 `HEALTHCHECK_CA_CERT_FILE`·`HEALTHCHECK_SERVER_NAME`을 씁니다. 관리 API가 켜져 있으면 `ADMIN_TOKEN`과, 읽기 권한이 있는 관리자 ID 가운데 사전순으로 가장 작은 ID를 header로 보냅니다. 이 요청은 그 ID의 관리 API 한도를 한 번 씁니다. 출력은 HTTP 상태, `status`, `error`, `dependencies`, `stackWorkerProfile`만 담은 JSON 한 줄이고 관리자 ID와 토큰은 출력하지 않습니다. 200과 `ready`면 0, 그 밖의 응답이나 요청 실패는 1, 인자 오류는 2로 끝납니다. `GET /admin/audit`는 쓰기 명령을 보내지 않고 보존 기간 밖 항목을 목록에서 거를 뿐이며, 만료 항목 정리는 감사 기록(`Append`) 뒤에만 하고 그 정리 실패는 기록 성공을 바꾸지 않습니다(`admin_audit_prune_failed` 경고).
 
 `GET /admin/analytics?window=24h|7d|30d`의 `groups[].provider`는 `chatbot/src/platform/analytics/observation.rs`의 `Provider` 닫힌 집합 `openai`·`deepseek`·`vertex`·`gemini_api`·`anthropic`·`anthropic_compatible`이 정본입니다. webhook 요청 관측의 `chatbot`은 `operation=request`에만 쓰고 `requests`·`requestSeries`로만 집계하므로 `groups`에 나오지 않습니다. 집합 밖 이름이나 `chatbot`이 아닌 `request` 관측은 저장하지 않고 `recordingErrors`로 셉니다. 소비자(Iris Console)는 provider·model·operation의 형식(`[A-Za-z0-9._-]{1,128}`)만 검사합니다. 이름을 추가할 때는 이 집합·adapter·README를 함께 바꾸고, 제거할 때는 `admin_ai_observations` 30일 보존 범위에 그 이름의 행이 0건인지 먼저 확인합니다.
 
@@ -295,11 +295,11 @@ Valkey가 비워져도 사라져도 되는 상태는 **질문 도움말 카드�
 
 대화 문맥·고정·활성 세션, 그림 편집 및 관찰 이미지 참조, 감사·제재, 웹훅 nonce는 SQLite 상태 DB가 정본입니다. 상태 DB를 읽지 못했다고 빈 대화로 처리하지 않습니다. 과금·inbox/outbox·결과 불명의 기존 원장도 그대로 옮겨 유지합니다. 단일 writer는 상태 파일의 flock이 보장하며 Valkey lease를 쓰지 않습니다.
 
-구 Valkey 상태의 PostgreSQL 이관은 끝났습니다. PostgreSQL 상태는 writer가 차단된 동안 SQLite로 한 번 옮겼고 PostgreSQL은 퇴역했습니다. writer는 상태 DB의 origin 영수증 없이 시작하지 않습니다. 최종 캐시는 `noeviction`, AOF off, 자동 RDB 저장 off입니다. PostgreSQL 볼륨을 지운 뒤에는 PostgreSQL을 쓰던 이전 릴리스로 되돌릴 수 없습니다.
+SQLite 상태 DB는 이전 PostgreSQL 상태를 이관해 `imported` 영수증을 받았으며, writer는 origin 영수증 없이 시작하지 않습니다. 최종 Valkey 캐시는 `noeviction`, AOF off, 자동 RDB 저장 off로 운영합니다.
 
 ### Valkey 메모리·영속성 관측
 
-기존 인증된 `/metrics`에 Valkey 숫자 관측을 함께 노출합니다. App이 소유한 sampler는 시작 직후 비동기 1회, 이후 15초마다 `VALKEY_URL`이 가리키는 단일 노드의 공유 연결로 `INFO memory stats errorstats persistence`를 읽습니다. 각 조회 제한은 2초이며 공유 node wrapper를 닫지 않습니다. scrape는 숫자 캐시만 읽고 별도 조회·인증 변경·exporter·포트·의존성을 만들지 않습니다.
+기존 인증된 `/metrics`에 Valkey 숫자 관측을 함께 노출합니다. App이 소유한 sampler는 시작 직후 비동기 1회, 이후 15초마다 `VALKEY_URL`이 가리키는 단일 노드의 공유 연결로 `INFO memory stats errorstats persistence`를 읽습니다. 각 조회 제한은 2초이며 공유 node wrapper를 닫지 않습니다. scrape는 숫자 캐시만 읽습니다.
 
 | 메트릭 | 의미 |
 |---|---|
@@ -320,5 +320,5 @@ sampler는 기동 성공 조건·readiness 의미·worker attempt/outcome 계상
 
 종료는 worker profile 확인·상태 DB 만료 정리·ready cache warmer·Valkey sampler·mention inbox prune·analytics prune 루프를 모두 먼저 취소한 뒤 같은 종료 예산 안에서 기다립니다. 예산 안에 멈추지 않은 루프는 중단(abort)하고 종료는 `stop <루프>: deadline exceeded` 오류를 반환합니다. 중단한 루프가 HTTP 종료 예산 안에 끝나면 자원을 닫고, 동기 작업에 묶여 끝나지 않으면 그 루프가 쓸 수 있는 자원을 닫지 않습니다. 중단한 루프가 이미 시작한 상태 DB 쓰기는 끝까지 진행되고, 상태 DB 닫기는 그 쓰기가 끝난 뒤 checkpoint합니다. durable inbox의 queue sampler도 종료 때 join합니다.
 
-사용량 비율은 양수인 maxmemory에서만 계산합니다. RSS/컨테이너 한도는 `valkey_endpoint`가 같은 노드끼리만 결합하며, 다른 호스트나 봇 컨테이너의 한도를 차용하지 않습니다. high-memory, OOM 쓰기 거절, 예상 밖 eviction, AOF 활성화, missing/stale 관측을 구분합니다. 소스 준비·격리 검증은 운영 활성화·메모리 여유·실제 알림 전달의 증명이 아닙니다.
+사용량 비율은 양수인 maxmemory에서만 계산합니다. RSS/컨테이너 한도는 `valkey_endpoint`가 같은 노드끼리만 결합하며, 다른 호스트나 봇 컨테이너의 한도를 차용하지 않습니다. high-memory, OOM 쓰기 거절, 예상 밖 eviction, AOF 활성화, missing/stale 관측을 구분합니다.
 

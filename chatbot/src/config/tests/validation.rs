@@ -107,13 +107,13 @@ fn structured_output_assets_must_exist() {
 #[test]
 fn h3_listener_requires_certificate_and_key() {
     let problems = Fixture::new()
-        .unset("CHATBOTGO_H3_CERT_FILE")
-        .set("CHATBOTGO_H3_KEY_FILE", "   ")
+        .unset("CHATBOTRS_H3_CERT_FILE")
+        .set("CHATBOTRS_H3_KEY_FILE", "   ")
         .problems();
-    assert_contains(&problems, "CHATBOTGO_H3_CERT_FILE is required");
-    assert_contains(&problems, "CHATBOTGO_H3_KEY_FILE is required");
+    assert_contains(&problems, "CHATBOTRS_H3_CERT_FILE is required");
+    assert_contains(&problems, "CHATBOTRS_H3_KEY_FILE is required");
     let config = Fixture::new()
-        .set("CHATBOTGO_H3_CERT_FILE", "  /run/cert.pem  ")
+        .set("CHATBOTRS_H3_CERT_FILE", "  /run/cert.pem  ")
         .config();
     assert_eq!(config.h3.cert_file.to_str(), Some("/run/cert.pem"));
 }
@@ -195,11 +195,11 @@ fn metrics_exposure_requires_strong_token_and_loopback() {
     let mut fixture = Fixture::new();
     let short = fixture.secret_file("short-metrics", "short", 0o600);
     let problems = fixture
-        .set("CHATBOTGO_METRICS_AUTH_TOKEN_FILE", &short)
-        .set("CHATBOTGO_METRICS_ADDR", "0.0.0.0:9090")
+        .set("CHATBOTRS_METRICS_AUTH_TOKEN_FILE", &short)
+        .set("CHATBOTRS_METRICS_ADDR", "0.0.0.0:9090")
         .problems();
-    assert_contains(&problems, "CHATBOTGO_METRICS_ADDR must bind to loopback");
-    assert_contains(&problems, "when CHATBOTGO_METRICS_ADDR is set");
+    assert_contains(&problems, "CHATBOTRS_METRICS_ADDR must bind to loopback");
+    assert_contains(&problems, "when CHATBOTRS_METRICS_ADDR is set");
     assert_contains(&problems, "when METRICS_PUBLIC_ENABLED=true");
     for addr in [
         "127.0.0.1:9090",
@@ -207,15 +207,15 @@ fn metrics_exposure_requires_strong_token_and_loopback() {
         "localhost:9090",
         "[::ffff:127.0.0.1]:9090",
     ] {
-        Fixture::new().set("CHATBOTGO_METRICS_ADDR", addr).config();
+        Fixture::new().set("CHATBOTRS_METRICS_ADDR", addr).config();
     }
     Fixture::new()
-        .set("CHATBOTGO_METRICS_ADDR", "0.0.0.0:9090")
-        .set("CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK", "true")
+        .set("CHATBOTRS_METRICS_ADDR", "0.0.0.0:9090")
+        .set("CHATBOTRS_METRICS_ALLOW_NON_LOOPBACK", "true")
         .config();
     Fixture::new()
         .set("METRICS_ENABLED", "false")
-        .unset("CHATBOTGO_METRICS_AUTH_TOKEN_FILE")
+        .unset("CHATBOTRS_METRICS_AUTH_TOKEN_FILE")
         .config();
 }
 

@@ -8,7 +8,7 @@ use tempfile::TempDir;
 use crate::support::{Outcome, bash, combined, script, temp_dir, write_file};
 
 const CONFIGURE: &str =
-    "\nset -euo pipefail\n. \"$LIB\"\nconfigure_chatbotgo_build_metadata \"$ROOT\"\n";
+    "\nset -euo pipefail\n. \"$LIB\"\nconfigure_chatbotrs_build_metadata \"$ROOT\"\n";
 
 struct Checkout {
     _dir: TempDir,
@@ -48,7 +48,7 @@ fn checkout(name: &str) -> Checkout {
 fn configure(body: &str, root: &Path, env: &[(&str, &Path)]) -> Outcome {
     let mut command = bash(body);
     command
-        .env("LIB", script("scripts/lib/chatbotgo-build-metadata.sh"))
+        .env("LIB", script("scripts/lib/chatbotrs-build-metadata.sh"))
         .env("ROOT", root);
     for (key, value) in env {
         command.env(key, value);
@@ -58,7 +58,7 @@ fn configure(body: &str, root: &Path, env: &[(&str, &Path)]) -> Outcome {
 
 #[test]
 fn uses_clean_application_revision() {
-    let repo = checkout("chatbotgo");
+    let repo = checkout("chatbotrs");
     let outcome = configure(
         &format!("{CONFIGURE}printf '%s\\n' \"$VERSION\" \"$REVISION\" \"$CREATED\"\n"),
         &repo.path,
@@ -78,7 +78,7 @@ fn uses_clean_application_revision() {
 
 #[test]
 fn does_not_rewrite_index() {
-    let repo = checkout("chatbotgo");
+    let repo = checkout("chatbotrs");
     let stale = SystemTime::now() - Duration::from_secs(3600);
     std::fs::File::options()
         .write(true)
@@ -110,10 +110,10 @@ fn does_not_rewrite_index() {
 #[test]
 fn rejects_version_and_created_overrides() {
     for (key, value) in [("VERSION", "9.9.9"), ("CREATED", "2000-01-01T00:00:00Z")] {
-        let repo = checkout("chatbotgo");
+        let repo = checkout("chatbotrs");
         let mut command = bash(CONFIGURE);
         command
-            .env("LIB", script("scripts/lib/chatbotgo-build-metadata.sh"))
+            .env("LIB", script("scripts/lib/chatbotrs-build-metadata.sh"))
             .env("ROOT", &repo.path)
             .env(key, value);
         let outcome = combined(command);

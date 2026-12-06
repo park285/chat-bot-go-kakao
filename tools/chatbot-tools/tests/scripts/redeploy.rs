@@ -22,7 +22,7 @@ fn initializes_state_before_first_writer_start() {
             format!("systemctl mask {BOT_SERVICE} deployed="),
             "systemctl daemon-reload".to_owned(),
             format!(
-                "systemctl start chatbotgo-bot-preflight.service candidate={old} deployed={old}"
+                "systemctl start chatbotrs-bot-preflight.service candidate={old} deployed={old}"
             ),
             format!("systemctl mask --now {BOT_SERVICE} deployed={old}"),
             STATE_INIT.to_owned(),
@@ -52,7 +52,7 @@ fn stops_writer_before_image_switch() {
             "quadlet -dryrun".to_owned(),
             "systemctl daemon-reload".to_owned(),
             format!(
-                "systemctl start chatbotgo-bot-preflight.service candidate={new} deployed={old}"
+                "systemctl start chatbotrs-bot-preflight.service candidate={new} deployed={old}"
             ),
             format!("systemctl mask --now {BOT_SERVICE} deployed={old}"),
             format!("systemctl unmask {BOT_SERVICE}"),
@@ -130,7 +130,7 @@ fn restores_previous_install_when_preflight_fails() {
     let bot_env_before = read_text(&bot_env);
     let outcome = flow.deploy(&[
         &image(NEW_IMAGE),
-        "FAKE_FAIL_UNIT=chatbotgo-bot-preflight.service",
+        "FAKE_FAIL_UNIT=chatbotrs-bot-preflight.service",
         "IMAGE_QUOTA_DAILY=25",
     ]);
     let events = flow.events();
@@ -158,7 +158,7 @@ fn restores_previous_install_when_preflight_fails() {
         &events,
         &[
             format!(
-                "systemctl start chatbotgo-bot-preflight.service candidate={} deployed={}",
+                "systemctl start chatbotrs-bot-preflight.service candidate={} deployed={}",
                 sha(NEW_IMAGE),
                 sha(OLD_IMAGE)
             ),
@@ -343,7 +343,7 @@ fn missing_state_db_keeps_running_writer() {
     flow.must_deploy(&[&image(OLD_IMAGE)]);
     std::fs::remove_file(flow.state_db_path()).expect("remove state db");
     let state_before = flow.state();
-    let unit = flow.quadlet_dir.join("chatbotgo-bot.container");
+    let unit = flow.quadlet_dir.join("chatbotrs-bot.container");
     let unit_before = read_text(&unit);
     let outcome = flow.deploy(&[&image(NEW_IMAGE)]);
     let events = flow.events();

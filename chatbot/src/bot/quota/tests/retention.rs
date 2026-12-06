@@ -93,7 +93,7 @@ async fn terminal_draws_are_pruned_unless_the_inbox_still_references_them() {
         .await;
     fixture
         .exec(
-            "INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, attempts, available_at, created_at, updated_at) VALUES ('chatbotgo', 'referenced', 'k', '{}', 'pending', 0, ?1, ?1, ?1)",
+            "INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, status, attempts, available_at, created_at, updated_at) VALUES ('chatbotrs', 'referenced', 'k', '{}', 'pending', 0, ?1, ?1, ?1)",
             vec![Value::Integer(now_ms())],
         )
         .await;

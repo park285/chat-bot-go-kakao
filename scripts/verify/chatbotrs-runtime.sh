@@ -3,11 +3,11 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/verify/chatbotgo-runtime.sh preference|cold-start
-       scripts/verify/chatbotgo-runtime.sh message 'CHAT COMMAND' 'EXPECTED REPLY SUBSTRING'
-       scripts/verify/chatbotgo-runtime.sh scenario < synthetic-events.jsonl
-       scripts/verify/chatbotgo-runtime.sh api GET|POST /local-route 'BODY' STATUS 'EXPECTED SUBSTRING'
-       scripts/verify/chatbotgo-runtime.sh --help
+Usage: scripts/verify/chatbotrs-runtime.sh preference|cold-start
+       scripts/verify/chatbotrs-runtime.sh message 'CHAT COMMAND' 'EXPECTED REPLY SUBSTRING'
+       scripts/verify/chatbotrs-runtime.sh scenario < synthetic-events.jsonl
+       scripts/verify/chatbotrs-runtime.sh api GET|POST /local-route 'BODY' STATUS 'EXPECTED SUBSTRING'
+       scripts/verify/chatbotrs-runtime.sh --help
 
 Every mode starts a new SQLite state DB. cold-start pins a real conversation, replaces the
 writer and its Valkey with an empty authenticated instance, and resends an event.
@@ -38,9 +38,9 @@ esac
 mode=$1
 cd "$(dirname "$0")/../.."
 umask 077
-evidence=$(mktemp -d /tmp/c1-chatbotgo-evidence.XXXXXXXX)
-work=$(mktemp -d /tmp/c1-chatbotgo-work.XXXXXXXX)
-prefix="c1-chatbotgo-$(openssl rand -hex 10)"
+evidence=$(mktemp -d /tmp/c1-chatbotrs-evidence.XXXXXXXX)
+work=$(mktemp -d /tmp/c1-chatbotrs-work.XXXXXXXX)
+prefix="c1-chatbotrs-$(openssl rand -hex 10)"
 network=''
 vk_image='docker.io/valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742'
 rust_image='docker.io/library/rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915'
@@ -93,7 +93,7 @@ dependency_refusal() (
 
 build_static() {
   local -a run=(podman run --rm --pull=missing --security-opt label=disable -v "$PWD:/src:ro" -w /src
-    -v chatbotgo-verify-cargo-registry:/usr/local/cargo/registry -v chatbotgo-verify-target:/target
+    -v chatbotrs-verify-cargo-registry:/usr/local/cargo/registry -v chatbotrs-verify-target:/target
     -v "$work:/out" -e CARGO_TARGET_DIR=/target "$rust_image")
   "${run[@]}" sh -ec 'cargo build --locked --release -p chat-bot --bin chat-bot -p chatbot-tools --bin chatbot-tools
     install -m 0755 /target/release/chat-bot /out/bot
@@ -142,7 +142,7 @@ vcli() { VALKEYCLI_AUTH=$vk_auth podman exec -e VALKEYCLI_AUTH "$vk" "${valkey_c
 configure_cache_acl() {
   local digest
   digest=$(sha256sum "$work/valkey-cache-password")
-  vcli acl setuser chatbotgo-cache on "#${digest%% *}" '~chatbot:question-help-cards:*' '~chatbot:queue-full-notice:*' \
+  vcli acl setuser chatbotrs-cache on "#${digest%% *}" '~chatbot:question-help-cards:*' '~chatbot:queue-full-notice:*' \
     +auth +hello +ping +select +role '+client|setinfo' '+client|tracking' +set +delifeq +info >/dev/null
 }
 start_valkey no
@@ -156,14 +156,14 @@ configure_cache_acl
 podman exec -d "$sandbox" sh -c 'exec /work/chatbot-tools wire iris >/work/replies.jsonl 2>/work/iris.log' >"$evidence/iris-exec.id"
 podman exec -d "$sandbox" sh -c 'exec /work/chatbot-tools wire provider >/work/provider.log 2>&1' >"$evidence/provider-exec.id"
 mkdir -m 0700 "$work/state"
-state_db=/work/state/chatbotgo-state.db
+state_db=/work/state/chatbotrs-state.db
 state_sql() { podman exec "$sandbox" /work/chatbot-tools wire state-sql "$state_db" "$1"; }
 bot_env=(--workdir /work -e STACK_WORKER_PROFILE_FILE=/work/profile.json -e "STATE_DB_PATH=$state_db" -e LOG_DIR=/tmp/bot-logs -e VALKEY_URL=rediss://127.0.0.1:6379/0 -e VALKEY_TLS_CA_FILE=/work/cert.pem
-  -e VALKEY_USERNAME=chatbotgo-cache -e VALKEY_PASSWORD_FILE=/work/valkey-cache-password
+  -e VALKEY_USERNAME=chatbotrs-cache -e VALKEY_PASSWORD_FILE=/work/valkey-cache-password
   -e CHAT_PROVIDER=openai -e CHAT_MODEL=gpt-5.6-terra
   -e "OPENAI_API_KEY=$(openssl rand -hex 20)" -e SSL_CERT_FILE=/work/cert.pem -e WEB_SEARCH_MODE=disabled -e IRIS_BASE_URL=https://127.0.0.1:3001
   -e IRIS_TRANSPORT=h3 -e IRIS_H3_CA_FILE=/work/cert.pem -e "IRIS_WEBHOOK_TOKEN=$sign" -e "IRIS_BOT_TOKEN=$(openssl rand -hex 32)"
-  -e CHATBOTGO_H3_ADDR=127.0.0.1:31001 -e CHATBOTGO_H3_CERT_FILE=/work/cert.pem -e CHATBOTGO_H3_KEY_FILE=/work/key.pem
+  -e CHATBOTRS_H3_ADDR=127.0.0.1:31001 -e CHATBOTRS_H3_CERT_FILE=/work/cert.pem -e CHATBOTRS_H3_KEY_FILE=/work/key.pem
   -e HANGANG_API_URL=https://127.0.0.1/hangang -e IMAGE_QUOTA_DAILY=5
   -e MENTION_INBOX_RECENT_WINDOW=1ms
   -e ADMIN_ENABLED=true -e ADMIN_TOKEN_FILE=/work/admin.token -e ADMIN_USER_IDS=42 -e ADMIN_ROOM_IDS=81)
@@ -173,7 +173,7 @@ until podman exec "$sandbox" awk '$2=="0100007F:01BB" && $4=="0A" {ready=1} END 
   sleep 0.1
 done
 podman exec "${bot_env[@]}" "$sandbox" /work/bot --check-ai-providers >"$evidence/provider-check.json" 2>"$evidence/preflight.log"
-. scripts/verify/chatbotgo-cold-start.sh
+. scripts/verify/chatbotrs-cold-start.sh
 step=0
 post_webhook() {
   podman exec -i -e "IRIS_WEBHOOK_TOKEN=$sign" "$sandbox" /work/chatbot-tools http3-webhook-smoke -url https://127.0.0.1:31001/webhook/iris -ca /work/cert.pem <"$1"
@@ -184,7 +184,7 @@ drive_step() {
   dir="$evidence/step-$step"
   mkdir "$dir"
   id="c1-journey-$step"
-  jq -c --arg id "$id" --arg log "$((910+step))" '{route:"chatbotgo",room:"81",userId:"42",chatLogId:$log,roomType:"DirectChat",type:"1",sender:"검증"} + .event + {messageId:$id}' <<<"$spec" >"$dir/webhook.json"
+  jq -c --arg id "$id" --arg log "$((910+step))" '{route:"chatbotrs",room:"81",userId:"42",chatLogId:$log,roomType:"DirectChat",type:"1",sender:"검증"} + .event + {messageId:$id}' <<<"$spec" >"$dir/webhook.json"
   jq '.expect' <<<"$spec" >"$dir/expected.json"
   lines=$(wc -l <"$work/replies.jsonl")
   post_webhook "$dir/webhook.json" >"$dir/admission.txt" 2>&1
@@ -211,7 +211,7 @@ start_bot() {
   podman exec -d "${bot_env[@]}" "$sandbox" sh -ec 'read -r stat </proc/$$/stat; set -- ${stat##*) }; printf "%s %s\n" "$$" "${20}" >/work/bot.process; exec /work/bot >>/work/bot.log 2>&1' >>"$evidence/bot-exec.id"
   local deadline=$((SECONDS+35))
   printf 'GET /admin/status\nX-Admin-User-Id: 42\n' >"$evidence/doctor-request.txt"
-  until podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/chatbot-tools wire http GET /admin/status '' >"$evidence/doctor.json" 2>"$evidence/doctor.err" && grep -qx 'HTTP 200' "$evidence/doctor.err" && jq -e '.status=="ready" and .adminUserId=="42" and .adminRole=="admin" and .runtime.stackWorkerProfile.profileId=="chatbotgo-test"' "$evidence/doctor.json" >/dev/null; do
+  until podman exec -e "ADMIN_TOKEN=$admin" "$sandbox" /work/chatbot-tools wire http GET /admin/status '' >"$evidence/doctor.json" 2>"$evidence/doctor.err" && grep -qx 'HTTP 200' "$evidence/doctor.err" && jq -e '.status=="ready" and .adminUserId=="42" and .adminRole=="admin" and .runtime.stackWorkerProfile.profileId=="chatbotrs-test"' "$evidence/doctor.json" >/dev/null; do
     if (( SECONDS >= deadline )); then echo 'Authenticated admin/status did not become ready' >&2; exit 1; fi
     sleep 0.25
   done

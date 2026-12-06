@@ -110,10 +110,10 @@ impl Metrics {
             public: reader.flag("METRICS_PUBLIC_ENABLED", false),
             listener: Listener::read(
                 reader,
-                "CHATBOTGO_METRICS_ADDR",
-                "CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK",
+                "CHATBOTRS_METRICS_ADDR",
+                "CHATBOTRS_METRICS_ALLOW_NON_LOOPBACK",
             ),
-            auth_token: reader.file_only_secret("CHATBOTGO_METRICS_AUTH_TOKEN"),
+            auth_token: reader.file_only_secret("CHATBOTRS_METRICS_AUTH_TOKEN"),
         }
     }
 
@@ -126,15 +126,15 @@ impl Metrics {
         failed(&[
             (
                 listener.is_none_or(Listener::permitted),
-                "CHATBOTGO_METRICS_ADDR must bind to loopback (set CHATBOTGO_METRICS_ALLOW_NON_LOOPBACK=true to override)",
+                "CHATBOTRS_METRICS_ADDR must bind to loopback (set CHATBOTRS_METRICS_ALLOW_NON_LOOPBACK=true to override)",
             ),
             (
                 listener.is_none() || strong,
-                "CHATBOTGO_METRICS_AUTH_TOKEN must contain at least 32 bytes when CHATBOTGO_METRICS_ADDR is set (/metrics is served on the dedicated metrics listener, loopback included)",
+                "CHATBOTRS_METRICS_AUTH_TOKEN must contain at least 32 bytes when CHATBOTRS_METRICS_ADDR is set (/metrics is served on the dedicated metrics listener, loopback included)",
             ),
             (
                 !self.public || strong,
-                "CHATBOTGO_METRICS_AUTH_TOKEN must contain at least 32 bytes when METRICS_PUBLIC_ENABLED=true (/metrics is served on the public webhook listener)",
+                "CHATBOTRS_METRICS_AUTH_TOKEN must contain at least 32 bytes when METRICS_PUBLIC_ENABLED=true (/metrics is served on the public webhook listener)",
             ),
         ])
     }

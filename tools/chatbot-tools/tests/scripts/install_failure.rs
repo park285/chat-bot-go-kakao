@@ -12,7 +12,7 @@ fn restores_units_when_publication_fails() {
     flow.fake_bin(
         "mv",
         &format!(
-            "#!/usr/bin/env bash\nset -euo pipefail\nif [[ \"${{2:-}}\" == */.chatbotgo-quadlet.* && \"${{2:-}}\" != */.chatbotgo-quadlet.previous ]]; then\n  echo 'injected unit publication failure' >&2\n  exit 73\nfi\nexec {} \"$@\"\n",
+            "#!/usr/bin/env bash\nset -euo pipefail\nif [[ \"${{2:-}}\" == */.chatbotrs-quadlet.* && \"${{2:-}}\" != */.chatbotrs-quadlet.previous ]]; then\n  echo 'injected unit publication failure' >&2\n  exit 73\nfi\nexec {} \"$@\"\n",
             quote_path(&look_path("mv"))
         ),
     );
@@ -70,6 +70,6 @@ fn publishes_no_units_when_initial_mask_fails() {
         "{}",
         outcome.output
     );
-    assert!(absent(&flow.quadlet_dir.join("chatbotgo-bot.container")));
+    assert!(absent(&flow.quadlet_dir.join("chatbotrs-bot.container")));
     assert!(absent(&flow.state_file));
 }

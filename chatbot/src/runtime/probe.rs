@@ -127,7 +127,7 @@ pub(super) struct Target {
 
 impl Target {
     pub(super) fn from_config(config: &Config) -> Result<Self, String> {
-        let invalid = |error: &dyn std::fmt::Debug| format!("CHATBOTGO_H3_ADDR: {error:?}");
+        let invalid = |error: &dyn std::fmt::Debug| format!("CHATBOTRS_H3_ADDR: {error:?}");
         let (host, port) = hostport::split(&config.h3.addr).map_err(|error| invalid(&error))?;
         let port = port.parse::<u16>().map_err(|error| invalid(&error))?;
         let unspecified = host.parse::<IpAddr>().is_ok_and(|ip| ip.is_unspecified());

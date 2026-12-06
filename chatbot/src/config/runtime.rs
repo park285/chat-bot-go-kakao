@@ -31,9 +31,9 @@ pub struct H3Server {
 impl H3Server {
     pub(super) fn read(reader: &mut Reader<'_>) -> Self {
         Self {
-            addr: reader.string("CHATBOTGO_H3_ADDR", ":31001"),
-            cert_file: reader.path("CHATBOTGO_H3_CERT_FILE", ""),
-            key_file: reader.path("CHATBOTGO_H3_KEY_FILE", ""),
+            addr: reader.string("CHATBOTRS_H3_ADDR", ":31001"),
+            cert_file: reader.path("CHATBOTRS_H3_CERT_FILE", ""),
+            key_file: reader.path("CHATBOTRS_H3_KEY_FILE", ""),
         }
     }
 
@@ -41,11 +41,11 @@ impl H3Server {
         failed(&[
             (
                 !self.cert_file.as_os_str().is_empty(),
-                "CHATBOTGO_H3_CERT_FILE is required",
+                "CHATBOTRS_H3_CERT_FILE is required",
             ),
             (
                 !self.key_file.as_os_str().is_empty(),
-                "CHATBOTGO_H3_KEY_FILE is required",
+                "CHATBOTRS_H3_KEY_FILE is required",
             ),
         ])
     }

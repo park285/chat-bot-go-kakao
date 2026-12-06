@@ -150,7 +150,7 @@ async fn inbox_resolution_requires_manual_review() {
     let state = TempState::open().await;
     state
         .exec(
-            "INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, available_at, created_at, updated_at) VALUES ('chatbotgo', 'm1', 'room', '{\"k\":1}', 0, 0, 0)",
+            "INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, available_at, created_at, updated_at) VALUES ('chatbotrs', 'm1', 'room', '{\"k\":1}', 0, 0, 0)",
             vec![],
         )
         .await
@@ -228,4 +228,126 @@ async fn close_waits_for_reads_whose_callers_stopped_waiting() {
         closed.is_ok() && waited >= HELD / 3,
         "{closed:?} after {waited:?}"
     );
+}
+
+async fn seed_legacy_chatbotgo_state(path: &Path) {
+    let pre_rename: Vec<_> = migrations()
+        .into_iter()
+        .filter(|migration| migration.name != "0003_rename_scope_chatbotrs.sql")
+        .collect();
+    assert_eq!(pre_rename.len(), 2);
+
+    let db = sqlitedb::Db::open(super::options(path.to_path_buf()))
+        .await
+        .expect("open pre-rename database");
+    db.migrate(pre_rename)
+        .await
+        .expect("apply baseline and 0002 migrations");
+    db.write(sqlitedb::WriteOptions::default(), |tx| {
+        tx.execute_batch(
+            "INSERT INTO iris_webhook_inbox (id, scope, message_id, ordering_key, payload, status, attempts, available_at, created_at, updated_at)
+             VALUES (1, 'chatbotgo', 'm-pending', 'room-1', '{\"k\":1}', 'pending', 0, 10, 10, 10);
+             INSERT INTO iris_webhook_inbox (id, scope, message_id, ordering_key, payload, status, attempts, available_at, claim_token, lease_until, created_at, updated_at)
+             VALUES (2, 'chatbotgo', 'm-proc', 'room-2', '{\"k\":2}', 'processing', 1, 10, 'tok-1', 99, 10, 10);
+             INSERT INTO iris_webhook_inbox (id, scope, message_id, ordering_key, payload, status, attempts, available_at, terminal_at, terminal_reason, created_at, updated_at)
+             VALUES (3, 'chatbotgo', 'm-dead', 'room-3', '{}', 'manual_review', 6, 10, 20, 'dead', 10, 20);
+             INSERT INTO iris_webhook_inbox (id, scope, message_id, ordering_key, payload, status, attempts, available_at, terminal_at, created_at, updated_at)
+             VALUES (4, 'chatbotgo', 'm-temp', 'room-4', '{}', 'completed', 1, 10, 20, 10, 20);
+             DELETE FROM iris_webhook_inbox WHERE id = 4;
+             INSERT INTO chatbot_webhook_inbox_metadata (inbox_id, last_error, retry_scheduled, resolved_at, resolved_by, resolution_disposition)
+             VALUES (3, 'boom', 1, 30, 'operator', 'closed_without_replay');",
+        )
+    })
+    .await
+    .expect("seed legacy chatbotgo rows");
+    db.close().await.expect("close pre-rename database");
+}
+
+async fn inspect_migrated_chatbotrs_state(
+    upgraded: &super::StateDb,
+) -> (
+    Vec<(i64, String, String)>,
+    (i64, String, i64, String),
+    i64,
+    i64,
+) {
+    upgraded
+        .read(|connection| {
+            let scopes: Vec<(i64, String, String)> = {
+                let mut stmt = connection
+                    .prepare("SELECT id, scope, message_id FROM iris_webhook_inbox ORDER BY id")?;
+                let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+                rows.collect::<Result<Vec<_>, _>>()?
+            };
+            let meta = connection.query_row(
+                "SELECT inbox_id, last_error, resolved_at, resolved_by FROM chatbot_webhook_inbox_metadata WHERE inbox_id = 3",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )?;
+            let seq = connection.query_row(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'iris_webhook_inbox'",
+                [],
+                |row| row.get(0),
+            )?;
+            let fk_violations = connection.query_row(
+                "SELECT count(*) FROM pragma_foreign_key_check",
+                [],
+                |row| row.get(0),
+            )?;
+            Ok::<_, sqlitedb::Error>((scopes, meta, seq, fk_violations))
+        })
+        .await
+        .expect("inspect upgraded state")
+}
+
+#[tokio::test]
+async fn migration_0003_renames_inbox_scope_without_data_loss() {
+    let directory = tempfile::tempdir().expect("create temporary directory");
+    let path = directory.path().join("state").join("chatbotrs-state.db");
+    seed_legacy_chatbotgo_state(&path).await;
+
+    let upgraded = super::StateDb::open(path)
+        .await
+        .expect("apply 0003 migration");
+    let summary = inspect_migrated_chatbotrs_state(&upgraded).await;
+    assert_eq!(
+        summary.0,
+        vec![
+            (1, "chatbotrs".to_owned(), "m-pending".to_owned()),
+            (2, "chatbotrs".to_owned(), "m-proc".to_owned()),
+            (3, "chatbotrs".to_owned(), "m-dead".to_owned()),
+        ]
+    );
+    assert_eq!(summary.1, (3, "boom".to_owned(), 30, "operator".to_owned()));
+    assert_eq!(summary.2, 4);
+    assert_eq!(summary.3, 0);
+
+    let legacy_err = upgraded
+        .write(sqlitedb::WriteOptions::default(), |tx| {
+            tx.execute(
+                "INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, available_at, created_at, updated_at)
+                 VALUES ('chatbotgo', 'm-legacy', 'room-5', '{\"k\":5}', 0, 0, 0)",
+                [],
+            )
+        })
+        .await
+        .expect_err("legacy chatbotgo scope must be rejected");
+    assert!(matches!(
+        legacy_err,
+        sqlitedb::WriteError::Aborted(ref error) if is_constraint(error)
+    ));
+
+    let next_id = upgraded
+        .write(sqlitedb::WriteOptions::default(), |tx| {
+            tx.execute(
+                "INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, available_at, created_at, updated_at)
+                 VALUES ('chatbotrs', 'm-new', 'room-5', '{\"k\":5}', 0, 0, 0)",
+                [],
+            )?;
+            Ok::<_, sqlitedb::rusqlite::Error>(tx.last_insert_rowid())
+        })
+        .await
+        .expect("new chatbotrs scope must succeed");
+    assert_eq!(next_id, 5);
+    upgraded.close().await.expect("close upgraded database");
 }

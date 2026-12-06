@@ -20,7 +20,7 @@ fn rollup(dir: &Path) -> Outcome {
 #[test]
 fn rollup_keeps_long_lived_writer_visible() {
     let dir = temp_dir();
-    let log = dir.path().join("logs/bot-chatbotgo.log");
+    let log = dir.path().join("logs/bot-chatbotrs.log");
     fs::create_dir_all(dir.path().join("logs/archive")).expect("archive dir");
     write_file(&log, "before-rollup\n", 0o600);
     let mut held = OpenOptions::new().append(true).open(&log).expect("held fd");
@@ -31,7 +31,7 @@ fn rollup_keeps_long_lived_writer_visible() {
     assert!(read_text(&log).contains("held-after\n"));
     assert!(exists(
         &dir.path()
-            .join("logs/archive/bot-chatbotgo-2026-06-20.log.tar.gz")
+            .join("logs/archive/bot-chatbotrs-2026-06-20.log.tar.gz")
     ));
 }
 

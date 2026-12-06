@@ -48,12 +48,12 @@ const FIXED_VARS: [(&str, &str); 51] = [
     ("IRIS_BASE_URL", "https://iris.example"),
     ("IRIS_TRANSPORT", "h3"),
     (
-        "CHATBOTGO_H3_CERT_FILE",
-        "/run/chatbotgo/certs/chatbotgo-h3.crt",
+        "CHATBOTRS_H3_CERT_FILE",
+        "/run/chatbotrs/certs/chatbotrs-h3.crt",
     ),
     (
-        "CHATBOTGO_H3_KEY_FILE",
-        "/run/chatbotgo/certs/chatbotgo-h3.key",
+        "CHATBOTRS_H3_KEY_FILE",
+        "/run/chatbotrs/certs/chatbotrs-h3.key",
     ),
     ("IRIS_WEBHOOK_TOKEN", "test-webhook-token"),
     ("IRIS_BOT_TOKEN", "test-bot-token"),
@@ -81,7 +81,7 @@ const FIXED_VARS: [(&str, &str); 51] = [
     ("SESSION_MAX_COUNT", "40"),
     ("SESSION_MAX_PINNED", "8"),
     ("SESSION_MAX_LIST_SIZE", "15"),
-    ("STATE_DB_PATH", "/var/lib/chatbotgo/state/chatbot.db"),
+    ("STATE_DB_PATH", "/var/lib/chatbotrs/state/chatbot.db"),
     ("MESSAGES_PATH", "messages.yml"),
     ("PROMPTS_PATH", "prompts.yml"),
     ("GUARD_RULEPACKS_DIR", "rules//packs/./"),
@@ -117,7 +117,7 @@ impl Fixture {
         let admin = fixture.secret_file("admin-token", ADMIN_TOKEN, 0o600);
         let metrics = fixture.secret_file("metrics-token", &"m".repeat(32), 0o600);
         fixture.set("ADMIN_TOKEN_FILE", &admin);
-        fixture.set("CHATBOTGO_METRICS_AUTH_TOKEN_FILE", &metrics);
+        fixture.set("CHATBOTRS_METRICS_AUTH_TOKEN_FILE", &metrics);
         fixture
     }
 
@@ -363,7 +363,7 @@ fn feature_defaults_apply_when_unset() {
     );
     assert_eq!(
         config.state_db_path.to_str(),
-        Some("/var/lib/chatbotgo/state/chatbot.db")
+        Some("/var/lib/chatbotrs/state/chatbot.db")
     );
 }
 

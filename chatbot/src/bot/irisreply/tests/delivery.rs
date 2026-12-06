@@ -288,7 +288,7 @@ async fn file_reply_validates_thread_and_settles_conflicts() {
         file_name: "a.txt".to_owned(),
         content_type: "text/plain".to_owned(),
         data: b"body".to_vec(),
-        client_request_id: "chatbotgo:file:0001".to_owned(),
+        client_request_id: "chatbotrs:file:0001".to_owned(),
         thread_id: "12a".to_owned(),
     };
     let first = sender.send_file(command.clone(), None).await;

@@ -9,7 +9,7 @@ use crate::bot::usage::{
 use crate::tests::support::text;
 
 const REPLY: &str = "INSERT INTO question_reply_outbox (canonical_message_id, user_id, room_id, thread_id, thread_scope, client_request_id, reply_text, storage_text, input_tokens, output_tokens, total_tokens, cached_input_tokens, reasoning_output_tokens, model, state, created_at, delivered_at, terminal_at) VALUES (?1, 'user-1', 'room-1', '', 0, 'request-' || ?1, 'reply', '', 0, 0, 0, 0, 0, '', ?2, ?3, ?4, ?5)";
-const BUSY: &str = "INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, available_at, created_at, updated_at) VALUES ('chatbotgo', ?1, 'room-1', '{\"kind\":\"message\"}', 0, 0, 0)";
+const BUSY: &str = "INSERT INTO iris_webhook_inbox (scope, message_id, ordering_key, payload, available_at, created_at, updated_at) VALUES ('chatbotrs', ?1, 'room-1', '{\"kind\":\"message\"}', 0, 0, 0)";
 const REMAINING: &str =
     "SELECT canonical_message_id FROM question_reply_outbox ORDER BY canonical_message_id";
 const TOMBSTONES: &str = "SELECT session_id FROM session_deletion_tombstones ORDER BY session_id";

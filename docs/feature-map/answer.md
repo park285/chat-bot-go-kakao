@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!질문 짧은 답을 주세요' 'C1 고정 답변'
+scripts/verify/chatbotrs-runtime.sh message '!질문 짧은 답을 주세요' 'C1 고정 답변'
 ```
 
 `provider.log`의 토큰 집계·생성 호출과 `step-1/replies.jsonl`의 답을 대조한다.

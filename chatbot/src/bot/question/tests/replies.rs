@@ -110,7 +110,7 @@ async fn staging_derives_identity_from_the_message() {
         .expect("stage notice");
     assert_eq!(
         notice.reply.client_request_id,
-        "chatbotgo:v1:message:notice:reply:0"
+        "chatbotrs:v1:message:notice:reply:0"
     );
     assert_eq!(
         (notice.reply.thread_id.as_str(), notice.reply.thread_scope),
@@ -128,7 +128,7 @@ async fn staging_derives_identity_from_the_message() {
         .expect("stage answer");
     assert_eq!(
         stored.reply.client_request_id,
-        "chatbotgo:v1:message:answer:answer:0"
+        "chatbotrs:v1:message:answer:answer:0"
     );
     assert_eq!(
         (stored.reply.thread_id.as_str(), stored.reply.thread_scope),

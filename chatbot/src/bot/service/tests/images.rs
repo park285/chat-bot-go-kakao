@@ -450,7 +450,7 @@ async fn observer_route_jobs_remember_photos_for_later_primary_questions() {
     let observed = webhook(
         "41",
         &format!(
-            r#""route":"chatbotgo-observer","userId":"7001","text":"","type":"2","attachment":{attachment}"#
+            r#""route":"chatbotrs-observer","userId":"7001","text":"","type":"2","attachment":{attachment}"#
         ),
     );
     let processing = observed.processing.clone();
@@ -459,7 +459,7 @@ async fn observer_route_jobs_remember_photos_for_later_primary_questions() {
     assert_eq!(fixture.iris.chunks().len(), 0);
     let question = webhook(
         "42",
-        r#""route":"chatbotgo","userId":"12345","text":"!질문 이 사진 뭐야","type":"1","threadId":"410","threadScope":2"#,
+        r#""route":"chatbotrs","userId":"12345","text":"!질문 이 사진 뭐야","type":"1","threadId":"410","threadScope":2"#,
     );
     Box::pin(Dispatcher::dispatch(&fixture.service, question)).await;
     fixture

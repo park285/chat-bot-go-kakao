@@ -13,8 +13,8 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!세션' '세션이 없습니다'
-scripts/verify/chatbotgo-runtime.sh cold-start
+scripts/verify/chatbotrs-runtime.sh message '!세션' '세션이 없습니다'
+scripts/verify/chatbotrs-runtime.sh cold-start
 ```
 
 새 DB·Valkey에서 빈 목록을 확인한다. 여러 조작이 필요하면 `scenario`에 서로 다른 수신 순서로 넣어 같은 인스턴스에서 처리한다.

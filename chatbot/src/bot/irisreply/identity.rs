@@ -44,7 +44,7 @@ pub fn client_request_id(meta: &MessageContext, phase: &str, ordinal: usize) -> 
     let Some(message_id) = canonical_message_id(meta) else {
         return String::new();
     };
-    let candidate = format!("chatbotgo:v1:{message_id}:{phase}:{ordinal}");
+    let candidate = format!("chatbotrs:v1:{message_id}:{phase}:{ordinal}");
     if validate_client_request_id(&candidate).is_ok() {
         candidate
     } else {
@@ -68,7 +68,7 @@ pub fn artifact_client_request_id(meta: &MessageContext, prepared: &Prepared) ->
         prepared.content(),
     ]);
     format!(
-        "chatbotgo:{}:artifact:{}",
+        "chatbotrs:{}:artifact:{}",
         truncated_log_hash(&seed),
         hex(&digest.as_ref()[..ARTIFACT_DIGEST_BYTES])
     )
@@ -77,7 +77,7 @@ pub fn artifact_client_request_id(meta: &MessageContext, prepared: &Prepared) ->
 pub fn draw_image_client_request_id(meta: &MessageContext, payload: &str) -> String {
     canonical_message_id(meta).map_or_else(String::new, |seed| {
         format!(
-            "chatbotgo:{}:image:{}",
+            "chatbotrs:{}:image:{}",
             truncated_hash(seed),
             truncated_hash(payload)
         )
@@ -87,7 +87,7 @@ pub fn draw_image_client_request_id(meta: &MessageContext, payload: &str) -> Str
 pub fn image_client_request_id(meta: &MessageContext, image_data: &[u8]) -> String {
     content_reply_identity(meta).map_or_else(String::new, |seed| {
         format!(
-            "chatbotgo:{}:image:{}",
+            "chatbotrs:{}:image:{}",
             truncated_log_hash(&seed),
             truncated_log_hash(&sha256_hex(image_data))
         )

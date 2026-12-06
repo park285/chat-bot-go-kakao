@@ -210,7 +210,7 @@ async fn state_expiry_removes_expired_nonces_on_its_first_pass() {
     state
         .exec(
             "INSERT INTO iris_nonce (scope, nonce_key, expires_at, created_at) VALUES (?1, ?2, 1, 0)",
-            vec![text("chatbotgo"), text(&"a".repeat(64))],
+            vec![text("chatbotrs"), text(&"a".repeat(64))],
         )
         .await
         .expect("insert expired nonce");
