@@ -24,9 +24,9 @@ impl fmt::Display for AdmitFailure {
                 )
             }
             Self::Stopped => {
-                formatter.write_str("durable webhook admission stopped: context canceled")
+                formatter.write_str("durable webhook admission stopped: shutting down")
             }
-            Self::Store(error) => write!(formatter, "durable webhook admission: {error}"),
+            Self::Store(_) => formatter.write_str("durable webhook admission"),
         }
     }
 }

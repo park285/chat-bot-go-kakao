@@ -7,6 +7,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::{Error, FILE_NAME, Registry};
+use crate::platform::errorchain::Chain;
 
 fn skill_markdown(name: &str, description: &str, instructions: &str) -> String {
     format!("---\nname: {name}\ndescription: {description}\n---\n{instructions}\n")
@@ -36,5 +37,7 @@ fn load(root: &Path) -> Result<Registry, Error> {
 }
 
 fn load_error(root: &Path) -> String {
-    load(root).err().map_or_default(|error| error.to_string())
+    load(root)
+        .err()
+        .map_or_default(|error| Chain(&error).to_string())
 }

@@ -144,13 +144,25 @@ impl Shared {
 fn failed(cleaner: Cleaner, rows: usize, error: &Error) {
     match cleaner {
         Cleaner::LeaseRecovery => {
-            tracing::warn!(recovered = rows, %error, "webhook_inbox_lease_recovery_failed");
+            tracing::warn!(
+                recovered = rows,
+                error = error as &(dyn std::error::Error + 'static),
+                "webhook_inbox_lease_recovery_failed"
+            );
         }
         Cleaner::StaleSweep => {
-            tracing::warn!(swept = rows, %error, "webhook_inbox_stale_sweep_failed");
+            tracing::warn!(
+                swept = rows,
+                error = error as &(dyn std::error::Error + 'static),
+                "webhook_inbox_stale_sweep_failed"
+            );
         }
         Cleaner::TerminalPrune => {
-            tracing::warn!(deleted = rows, %error, "webhook_inbox_terminal_prune_failed");
+            tracing::warn!(
+                deleted = rows,
+                error = error as &(dyn std::error::Error + 'static),
+                "webhook_inbox_terminal_prune_failed"
+            );
         }
     }
 }

@@ -14,6 +14,8 @@ use crate::ai::{
     VideoClip, VideoProcessing, WebSearch, provider_status, provider_transport,
 };
 use crate::platform::analytics::Observation;
+use crate::platform::errorchain::Chain;
+use crate::tests::support::json::canonical;
 use crate::vertexai::{
     Client, CountError, DurationError, GeminiSettings, Invalid, ProviderError, ServiceAccount,
     Tokens, VertexSettings, VideoCountError,
@@ -153,7 +155,9 @@ fn request(case: &Case) -> CompletionRequest {
             .images
             .iter()
             .map(|image| InputImage {
-                data: Base64::decode_vec(&image.b64).expect("golden image base64"),
+                data: Base64::decode_vec(&image.b64)
+                    .expect("golden image base64")
+                    .into(),
                 mime_type: image.mime.clone(),
                 detail: String::new(),
             })
@@ -369,7 +373,7 @@ async fn outcome(client: &Client, line: &Line) -> Want {
             .map(|error| Box::new(error) as Box<dyn Error>),
     };
     if let Some(error) = failure {
-        want.error = error.to_string();
+        want.error = Chain(&*error).to_string();
         want.classes = classes(error.as_ref());
     }
     want
@@ -382,18 +386,37 @@ async fn replay(line: &Line) {
     let sink: SharedRecorder = recorded.clone();
     let client = client(&line.case, &format!("{}/", stub.url), &token.url).with_recorder(sink);
     let mut actual = outcome(&client, line).await;
-    let mut captured = stub.captured();
-    captured.sort_by(|left, right| left.body.cmp(&right.body));
-    actual.paths = captured
+    let captured = stub.captured();
+    let paths: Vec<String> = captured
         .iter()
         .map(|request| request.target.clone())
         .collect();
-    actual.bodies = captured
+    let bodies: Vec<String> = captured
         .into_iter()
         .map(|request| String::from_utf8(request.body).expect("utf-8 body"))
         .collect();
+    assert_eq!(
+        requests(&paths, &bodies),
+        requests(&line.want.paths, &line.want.bodies),
+        "{} {}",
+        line.name,
+        line.op
+    );
+    actual.paths.clone_from(&line.want.paths);
+    actual.bodies.clone_from(&line.want.bodies);
     actual.observation = recorded.observations().first().map(observation_of);
     assert_eq!(actual, line.want, "{} {}", line.name, line.op);
+}
+
+fn requests(paths: &[String], bodies: &[String]) -> Vec<(String, String)> {
+    assert_eq!(paths.len(), bodies.len());
+    let mut pairs: Vec<(String, String)> = bodies
+        .iter()
+        .map(|body| canonical(body))
+        .zip(paths.iter().cloned())
+        .collect();
+    pairs.sort();
+    pairs
 }
 
 #[tokio::test]

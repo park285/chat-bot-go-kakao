@@ -16,6 +16,7 @@ use crate::bot::types::{
 };
 use crate::bot::userlock::LockGuard;
 use crate::platform::digest::log_ref;
+use crate::platform::errorchain::Chain;
 use crate::session::Session;
 
 use super::core::Handle;
@@ -97,7 +98,7 @@ fn target_context(target: &Target) -> MessageContext {
 fn target_error(error: &sessioncmd::Error) -> TargetError {
     match error {
         sessioncmd::Error::TargetBusy(_) => TargetError::Busy,
-        other => TargetError::Failed(other.to_string().into()),
+        other => TargetError::Failed(Chain(other).to_string().into()),
     }
 }
 
@@ -114,7 +115,7 @@ impl<P: Ports> SessionTargets for Handle<P> {
         self.memory
             .load(&resolved.active_session_id)
             .await
-            .map_err(|error| TargetError::Failed(error.to_string().into()))
+            .map_err(|error| TargetError::Failed(Chain(&error).to_string().into()))
     }
 
     async fn reset_session_target(&self, target: &Target) -> Result<(), TargetError> {
@@ -166,7 +167,7 @@ impl<P: Ports> Handle<P> {
         let Err(error) = outcome else {
             return true;
         };
-        tracing::warn!(error = %error, room = %context.room_id, user_id = %log_ref(&context.user_id), "resolve_active_session_failed");
+        tracing::warn!(error = &error as &(dyn std::error::Error + 'static), room = %context.room_id, user_id = %log_ref(&context.user_id), "resolve_active_session_failed");
         self.replies
             .send_message(
                 context,
@@ -181,7 +182,10 @@ impl<P: Ports> Handle<P> {
         match self.memory.load(session_id).await {
             Ok(session) => Some(session),
             Err(error) => {
-                tracing::warn!(%error, "session_load_failed");
+                tracing::warn!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "session_load_failed"
+                );
                 None
             }
         }

@@ -56,9 +56,19 @@ pub enum LoadError {
 impl std::fmt::Display for LoadError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Download(error) => write!(formatter, "download image: {error}"),
-            Self::Source(error) => write!(formatter, "validate draw image source: {error}"),
-            Self::Media(error) => write!(formatter, "assemble draw image source: {error}"),
+            Self::Download(_) => formatter.write_str("download image"),
+            Self::Source(_) => formatter.write_str("validate draw image source"),
+            Self::Media(_) => formatter.write_str("assemble draw image source"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Download(error) => Some(error),
+            Self::Source(error) => Some(error),
+            Self::Media(error) => Some(error),
         }
     }
 }
@@ -162,7 +172,7 @@ impl<P: Ports> draw::Runtime for Handle<P> {
 
 impl<P: Ports> chatstats::Runtime for Handle<P> {
     async fn chat_analytics_failed(&self, meta: &MessageContext, failure: &Failure) {
-        tracing::warn!(error = %failure, room = %meta.room_id, "chat_analytics_failed");
+        tracing::warn!(error = failure as &(dyn std::error::Error + 'static), room = %meta.room_id, "chat_analytics_failed");
         self.replies
             .send_message(
                 meta,

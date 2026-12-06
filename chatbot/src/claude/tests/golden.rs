@@ -16,6 +16,8 @@ use crate::ai::{
     WebSearch, provider_status, provider_transport,
 };
 use crate::platform::analytics::Observation;
+use crate::platform::errorchain::Chain;
+use crate::tests::support::json::canonical;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 const MODEL: &str = "claude-probe-model";
@@ -133,7 +135,9 @@ fn message(case: &CaseMessage) -> Message {
 
 fn image(case: &CaseImage) -> InputImage {
     InputImage {
-        data: Base64::decode_vec(&case.b64).expect("golden image base64"),
+        data: Base64::decode_vec(&case.b64)
+            .expect("golden image base64")
+            .into(),
         mime_type: case.mime.clone(),
         detail: String::new(),
     }
@@ -305,7 +309,7 @@ async fn complete(client: &Client, case: &Case) -> Outcome {
             count: 0,
         },
         Err(error) => Outcome {
-            error: error.to_string(),
+            error: Chain(&error).to_string(),
             classes: complete_classes(&error),
             result: Some(result_of(&error.result)),
             count: 0,
@@ -317,7 +321,7 @@ async fn count(client: &Client, case: &Case) -> Outcome {
     let (error, classes, count) = match client.count_input_tokens(&request(case), deadline()).await
     {
         Ok(count) => (String::new(), Vec::new(), count),
-        Err(error) => (error.to_string(), count_classes(&error), 0),
+        Err(error) => (Chain(&error).to_string(), count_classes(&error), 0),
     };
     Outcome {
         error,
@@ -350,12 +354,20 @@ async fn replay(line: &Line) {
     } else {
         complete(&client, &line.case).await
     };
+    let bodies: Vec<String> = stub
+        .captured()
+        .into_iter()
+        .map(|captured| canonical(&String::from_utf8(captured.body).expect("utf-8 body")))
+        .collect();
+    let wanted: Vec<String> = line
+        .want
+        .bodies
+        .iter()
+        .map(|body| canonical(body))
+        .collect();
+    assert_eq!(bodies, wanted, "{}", line.name);
     let actual = Want {
-        bodies: stub
-            .captured()
-            .into_iter()
-            .map(|captured| String::from_utf8(captured.body).expect("utf-8 body"))
-            .collect(),
+        bodies: line.want.bodies.clone(),
         error: outcome.error,
         classes: outcome.classes,
         result: outcome.result,

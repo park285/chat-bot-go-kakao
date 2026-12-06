@@ -4,6 +4,8 @@ use logging::redact_diagnostic;
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use crate::platform::errorchain::Chain;
+
 pub(super) const RUN_FAILED: &str = "app_run_failed";
 pub(super) const PROVIDER_CHECK_FAILED: &str = "ai_provider_check_failed";
 
@@ -15,7 +17,11 @@ struct Line<'a> {
     error: &'a str,
 }
 
-pub(super) fn stage(out: &mut dyn Write, stage: &str, error: &dyn std::fmt::Display) {
+pub(super) fn stage(out: &mut dyn Write, stage: &str, error: &(dyn std::error::Error + 'static)) {
+    stage_text(out, stage, &Chain(error).to_string());
+}
+
+pub(super) fn stage_text(out: &mut dyn Write, stage: &str, error: &str) {
     failure(out, RUN_FAILED, &format!("{stage}: {error}"));
 }
 

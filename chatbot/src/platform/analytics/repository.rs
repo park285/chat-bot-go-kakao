@@ -324,8 +324,8 @@ impl fmt::Display for RecordError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid => formatter.write_str("analytics observation is invalid"),
-            Self::Billing(source) => write!(formatter, "encode analytics billing: {source}"),
-            Self::Write(source) => write!(formatter, "insert observation: {source}"),
+            Self::Billing(_) => formatter.write_str("encode analytics billing"),
+            Self::Write(_) => formatter.write_str("insert observation"),
         }
     }
 }
@@ -364,12 +364,10 @@ impl From<sqlitedb::Error> for ReadError {
 impl fmt::Display for ReadError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unavailable(source) => write!(formatter, "read admin analytics: {source}"),
-            Self::Sql(action, source) => {
-                write!(formatter, "read admin analytics: {action}: {source}")
-            }
+            Self::Unavailable(_) => formatter.write_str("read admin analytics"),
+            Self::Sql(action, _) => write!(formatter, "read admin analytics: {action}"),
             Self::Expired => formatter.write_str("read admin analytics: deadline expired"),
-            Self::Aggregate(source) => write!(formatter, "aggregate admin analytics: {source}"),
+            Self::Aggregate(_) => formatter.write_str("aggregate admin analytics"),
             Self::DisplayLimits => formatter.write_str("analytics exceeds display limits"),
         }
     }

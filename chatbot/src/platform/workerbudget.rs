@@ -28,7 +28,7 @@ impl AskTimeoutBudget {
         }
         let minimum = bounded_sum(&[stream, cleanup, grounding]).ok_or_else(|| {
             format!(
-                "command ask timeout budget overflows time.Duration: AI_STREAM_TIMEOUT={} command.cleanup_timeout_ms={} WEB_SEARCH_GROUNDING_TIMEOUT={}",
+                "command ask timeout budget exceeds the maximum duration: AI_STREAM_TIMEOUT={} command.cleanup_timeout_ms={} WEB_SEARCH_GROUNDING_TIMEOUT={}",
                 millis_ceil(stream),
                 millis_ceil(cleanup),
                 millis_ceil(grounding)
@@ -94,7 +94,7 @@ impl ImageTimeoutBudget {
             .filter(|total| *total <= MAX_DURATION)
             .ok_or_else(|| {
                 format!(
-                    "command image download budget overflows time.Duration: image_count={image_count} image_download_timeout={}",
+                    "command image download budget exceeds the maximum duration: image_count={image_count} image_download_timeout={}",
                     millis_ceil(download)
                 )
             })?;
@@ -102,7 +102,7 @@ impl ImageTimeoutBudget {
         let minimum = bounded_sum(&[download_budget, vision, IMAGE_COMMAND_EXECUTION_MARGIN])
             .ok_or_else(|| {
                 format!(
-                    "command image timeout budget overflows time.Duration: download_budget={} IMAGE_VISION_TIMEOUT={} execution_margin={}",
+                    "command image timeout budget exceeds the maximum duration: download_budget={} IMAGE_VISION_TIMEOUT={} execution_margin={}",
                     millis_ceil(download_budget),
                     millis_ceil(vision),
                     millis_ceil(IMAGE_COMMAND_EXECUTION_MARGIN)

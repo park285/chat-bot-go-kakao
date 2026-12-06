@@ -9,17 +9,16 @@ use super::stream::parse;
 use super::wire::{Object, Text};
 use crate::ai::StatusError;
 use crate::ai::attempt::{Probe, retry_after};
-use crate::ai::exchange::{read_limited, transport_error};
-use crate::platform::sse::{Decoder, Event, Limits};
+use crate::ai::exchange::{EventStream, StreamError, StreamLimits, read_limited, transport_error};
+use crate::platform::sse::Event;
 
 pub const ERROR_BODY_LIMIT: usize = 64 << 10;
 const ERROR_BODY_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_ID: &str = "x-request-id";
-const EVENT_LIMITS: Limits = Limits::new(
-    NonZeroUsize::new(10 << 20).expect("event bytes"),
-    NonZeroUsize::new(256).expect("event type bytes"),
-    NonZeroUsize::new(1024).expect("event data lines"),
-);
+const STREAM_LIMITS: StreamLimits = StreamLimits {
+    total_bytes: usize::MAX,
+    event_bytes: NonZeroUsize::new(10 << 20).expect("event bytes"),
+};
 
 pub struct Rejection {
     pub status: StatusError,
@@ -113,9 +112,7 @@ pub fn log_refusal(event: &'static str, code: &str, detail: Option<&ErrorFields>
 }
 
 pub struct Events<'a> {
-    response: Response,
-    decoder: Decoder,
-    ended: bool,
+    stream: EventStream,
     operation: &'static str,
     probe: &'a Probe,
 }
@@ -123,33 +120,23 @@ pub struct Events<'a> {
 impl<'a> Events<'a> {
     pub const fn new(response: Response, operation: &'static str, probe: &'a Probe) -> Self {
         Self {
-            response,
-            decoder: Decoder::new(EVENT_LIMITS),
-            ended: false,
+            stream: EventStream::new(response, STREAM_LIMITS),
             operation,
             probe,
         }
     }
 
     pub async fn next(&mut self) -> Result<Option<Event>, Error> {
-        loop {
-            match self.decoder.next_event() {
-                Ok(Some(event)) => {
-                    self.probe.first_event();
-                    return Ok(Some(event));
-                }
-                Ok(None) if self.ended => return Ok(None),
-                Ok(None) => {}
-                Err(_) => return Err(Error::Malformed(Malformed::EventTooLarge)),
+        match self.stream.next().await {
+            Ok(Some(event)) => {
+                self.probe.first_event();
+                Ok(Some(event))
             }
-            match self.response.chunk().await {
-                Ok(Some(chunk)) => self.decoder.feed(&chunk),
-                Ok(None) => {
-                    self.ended = true;
-                    self.decoder.finish();
-                }
-                Err(error) => return Err(transport(self.operation, &error)),
+            Ok(None) => Ok(None),
+            Err(StreamError::Frame(_) | StreamError::TooLarge) => {
+                Err(Error::Malformed(Malformed::EventTooLarge))
             }
+            Err(StreamError::Transport(error)) => Err(transport(self.operation, &error)),
         }
     }
 }

@@ -27,8 +27,8 @@ impl fmt::Display for StoreError {
                     path.display()
                 )
             }
-            Self::Load(source) => write!(formatter, "load prompt store from path: {source}"),
-            Self::Parse(source) => write!(formatter, "load prompt store from yaml: {source}"),
+            Self::Load(_) => formatter.write_str("load prompt store from path"),
+            Self::Parse(_) => formatter.write_str("load prompt store from yaml"),
         }
     }
 }
@@ -63,9 +63,7 @@ impl fmt::Display for PromptError {
         match self {
             Self::MissingKey(key) => write!(formatter, "missing prompt template key {key:?}"),
             Self::MissingMap(key) => write!(formatter, "missing prompt map key {key:?}"),
-            Self::Template { key, source } => {
-                write!(formatter, "prompt template {key:?}: {source}")
-            }
+            Self::Template { key, .. } => write!(formatter, "prompt template {key:?}"),
             Self::Variables {
                 key,
                 actual,

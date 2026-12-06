@@ -1,6 +1,5 @@
 mod tally;
 
-use std::fmt::Write as _;
 use std::net::ToSocketAddrs;
 use std::path::Path;
 use std::process::ExitCode;
@@ -13,6 +12,7 @@ use tokio::time::Instant;
 use self::tally::{Measurement, Run, Tally};
 use crate::flags::{self, Flag, Nanos, Options};
 use crate::h3::{self, Target};
+use chatbot::platform::errorchain::Chain;
 
 const BODY_LIMIT: usize = 1 << 20;
 const MAX_CONCURRENCY: i64 = 4096;
@@ -125,7 +125,7 @@ pub fn main(args: &[String]) -> ExitCode {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
-            .map_err(|error| format!("start runtime: {error}"))
+            .map_err(|error| format!("start runtime: {error}", error = Chain(&error)))
             .map(|runtime| runtime.block_on(run(plan, transport)))
     });
     match outcome {
@@ -186,14 +186,15 @@ fn http1(options: &LoadOptions, url: &str) -> Result<Transport, String> {
     let mut builder = reqwest::Client::builder().http1_only();
     if !options.ca.is_empty() {
         let pem = crate::read_bounded_file(Path::new(&options.ca), h3::MAX_CA_BYTES)
-            .map_err(|error| format!("read ca: {error}"))?;
+            .map_err(|error| format!("read ca: {error}", error = Chain(&error)))?;
         let roots = reqwest::Certificate::from_pem_bundle(&pem)
             .ok()
             .filter(|roots| !roots.is_empty())
             .ok_or_else(|| "ca file has no PEM certificates".to_owned())?;
         builder = builder.tls_certs_only(roots);
     }
-    let mut target = url::Url::parse(url).map_err(|error| format!("create request: {error}"))?;
+    let mut target = url::Url::parse(url)
+        .map_err(|error| format!("create request: {error}", error = Chain(&error)))?;
     if !options.server_name.is_empty() {
         let host = target.host_str().unwrap_or_default();
         let host = host.trim_start_matches('[').trim_end_matches(']');
@@ -205,23 +206,13 @@ fn http1(options: &LoadOptions, url: &str) -> Result<Transport, String> {
             .ok_or_else(|| format!("resolve {host}:{port}"))?;
         target
             .set_host(Some(&options.server_name))
-            .map_err(|error| format!("create request: {error}"))?;
+            .map_err(|error| format!("create request: {error}", error = Chain(&error)))?;
         builder = builder.resolve(&options.server_name, address);
     }
     builder
         .build()
         .map(|client| Transport::Http1(client, target))
-        .map_err(|error| format!("build HTTP/1 client: {error}"))
-}
-
-fn describe(error: &(dyn std::error::Error + 'static)) -> String {
-    let mut text = error.to_string();
-    let mut source = error.source();
-    while let Some(cause) = source {
-        let _ = write!(text, ": {cause}");
-        source = cause.source();
-    }
-    text
+        .map_err(|error| format!("build HTTP/1 client: {error}", error = Chain(&error)))
 }
 
 async fn run(plan: Plan, transport: Transport) -> ExitCode {
@@ -292,15 +283,15 @@ async fn h3_exchange(
         .method(Method::GET)
         .uri(target.uri.clone())
         .body(())
-        .map_err(|error| format!("create request: {error}"))?;
+        .map_err(|error| format!("create request: {error}", error = Chain(&error)))?;
     let mut response = client
         .send(&request, &[])
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| Chain(&error).to_string())?;
     let latency = start.elapsed();
     let body = h3::read_prefix(&mut response, BODY_LIMIT)
         .await
-        .map_err(|error| format!("read response: {error}"))?;
+        .map_err(|error| format!("read response: {error}", error = Chain(&error)))?;
     Ok(Measurement {
         latency,
         bytes: body.len(),
@@ -317,7 +308,7 @@ async fn http1_exchange(
         .get(target.clone())
         .send()
         .await
-        .map_err(|error| describe(&error))?;
+        .map_err(|error| Chain(&error).to_string())?;
     let latency = start.elapsed();
     let status = response.status();
     let mut bytes = 0;
@@ -325,7 +316,7 @@ async fn http1_exchange(
         match response.chunk().await {
             Ok(Some(chunk)) => bytes += chunk.len().min(BODY_LIMIT - bytes),
             Ok(None) => break,
-            Err(error) => return Err(format!("read response: {}", describe(&error))),
+            Err(error) => return Err(format!("read response: {}", Chain(&error))),
         }
     }
     Ok(Measurement {

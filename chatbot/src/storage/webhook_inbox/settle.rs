@@ -21,6 +21,7 @@ pub enum Settlement<'a> {
         detail: &'a str,
         available_at: SystemTime,
         max_attempts: i64,
+        terminal: Option<DeadReason>,
     },
     Unattempted {
         available_at: SystemTime,
@@ -77,10 +78,11 @@ impl Repository {
                 detail,
                 available_at,
                 max_attempts,
+                terminal,
             } => retry(
                 detail,
                 available_at,
-                dead_reason(detail, item.attempts, max_attempts),
+                dead_reason(terminal, item.attempts, max_attempts),
             ),
             Settlement::Unattempted { available_at } => (
                 change(Step::DeferUntil(unix_ms(available_at)), None, false),
@@ -121,13 +123,14 @@ fn retry(detail: &str, available_at: SystemTime, dead: Option<DeadReason>) -> (C
     }
 }
 
-fn dead_reason(detail: &str, attempts: i64, max_attempts: i64) -> Option<DeadReason> {
-    match detail.trim() {
-        OUTCOME_UNKNOWN => Some(DeadReason::OutcomeUnknown),
-        PERMANENT_FAILURE => Some(DeadReason::Permanent),
-        _ if max_attempts > 0 && attempts >= max_attempts => Some(DeadReason::MaxAttempts),
-        _ => None,
-    }
+fn dead_reason(
+    terminal: Option<DeadReason>,
+    attempts: i64,
+    max_attempts: i64,
+) -> Option<DeadReason> {
+    terminal.or_else(|| {
+        (max_attempts > 0 && attempts >= max_attempts).then_some(DeadReason::MaxAttempts)
+    })
 }
 
 pub(super) fn dead_change(detail: &str) -> Change {

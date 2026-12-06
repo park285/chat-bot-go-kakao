@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use crate::flags::{self, Flag, Nanos, Options};
 use crate::h3::{self, Target};
+use chatbot::platform::errorchain::Chain;
 
 const STDIN_LIMIT: u64 = 1 << 20;
 const BODY_LIMIT: usize = 4096;
@@ -96,7 +97,8 @@ pub fn main(args: &[String]) -> ExitCode {
         Ok((options, _)) => options,
         Err(code) => return code,
     };
-    let outcome = crate::block_on(run(options)).map_err(|error| format!("start runtime: {error}"));
+    let outcome = crate::block_on(run(options))
+        .map_err(|error| format!("start runtime: {error}", error = Chain(&error)));
     crate::finish(outcome.and_then(|outcome| outcome))
 }
 
@@ -114,7 +116,7 @@ async fn run(options: WebhookOptions) -> Result<(), String> {
         return Err(format!("{} is required", options.token_env));
     }
     let body = crate::read_bounded(io::stdin().lock(), STDIN_LIMIT)
-        .map_err(|error| format!("read stdin: {error}"))?;
+        .map_err(|error| format!("read stdin: {error}", error = Chain(&error)))?;
     let message_id = message_id(&body, &options.message_id)?;
     let config = h3::client_config(Path::new(&options.ca))?;
     let target = Target::parse(&options.url).map_err(|error| format!("create request: {error}"))?;
@@ -145,9 +147,9 @@ fn signed(
         .header(CONTENT_TYPE, "application/json")
         .header(HEADER_IRIS_MESSAGE_ID, message_id)
         .body(body)
-        .map_err(|error| format!("create request: {error}"))?;
+        .map_err(|error| format!("create request: {error}", error = Chain(&error)))?;
     iris_client::webhooksign::sign_request(&mut request, token)
-        .map_err(|error| format!("sign request: {error}"))?;
+        .map_err(|error| format!("sign request: {error}", error = Chain(&error)))?;
     Ok(request)
 }
 
@@ -168,11 +170,11 @@ async fn post(
         Ok::<_, iris_h3::Error>((h3::status(&response), read))
     };
     sent.await
-        .map_err(|error| format!("POST webhook over HTTP/3: {error}"))
+        .map_err(|error| format!("POST webhook over HTTP/3: {error}", error = Chain(&error)))
 }
 
 fn report(message_id: &str, (status, body): Outcome) -> Result<(), String> {
-    let body = body.map_err(|error| format!("read response: {error}"))?;
+    let body = body.map_err(|error| format!("read response: {error}", error = Chain(&error)))?;
     let text = h3::trimmed(&body);
     if !status.is_success() {
         return Err(format!(

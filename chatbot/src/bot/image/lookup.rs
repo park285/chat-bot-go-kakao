@@ -1,5 +1,3 @@
-use std::fmt::Display;
-
 use tokio::time::timeout;
 
 use super::observed::ObservedError;
@@ -67,7 +65,7 @@ impl<R: Runtime, F: ChunkFetcher + Send + Sync + 'static> Controller<R, F> {
             Ok(Ok(true)) => Action::Draw(Base::Previous),
             Ok(Ok(false)) => route::uploaded(sources),
             Ok(Err(error)) => draw_state_failed(&error),
-            Err(_) => draw_state_failed(&"draw state lookup timed out"),
+            Err(elapsed) => draw_state_failed(&elapsed),
         }
     }
 
@@ -87,14 +85,14 @@ impl<R: Runtime, F: ChunkFetcher + Send + Sync + 'static> Controller<R, F> {
     }
 }
 
-fn draw_state_failed(error: &dyn Display) -> Action<'static> {
-    tracing::warn!(%error, "draw_state_lookup_failed");
+fn draw_state_failed(error: &(dyn std::error::Error + 'static)) -> Action<'static> {
+    tracing::warn!(error = error, "draw_state_lookup_failed");
     Action::Notify(DOWNLOAD_FAILED)
 }
 
 fn observed_failure(event: &str, context: &MessageContext, error: &ObservedError) {
     tracing::warn!(
-        %error,
+        error = error as &(dyn std::error::Error + 'static),
         room_ref = %log_ref(&context.room_id),
         thread_id_ref = %log_ref(&context.thread_id),
         chat_log_id_ref = %log_ref(&context.chat_log_id),

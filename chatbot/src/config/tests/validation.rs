@@ -8,8 +8,8 @@ fn reports_every_shared_problem_together() {
     for (key, value) in [
         ("LOG_FORMAT", "yaml"),
         ("LOG_MAX_SIZE_MB", "0"),
-        ("LOG_MAX_BACKUPS", "-1"),
-        ("READY_CACHE_TTL", "-1s"),
+        ("LOG_MAX_BACKUPS", "0"),
+        ("READY_CACHE_TTL", "0s"),
         ("READY_TIMEOUT", "0s"),
         ("HTTP_SHUTDOWN_TIMEOUT", "0s"),
         ("ADMIN_RATE_LIMIT", "0"),
@@ -220,23 +220,6 @@ fn metrics_exposure_requires_strong_token_and_loopback() {
 }
 
 #[test]
-fn pprof_requires_admin_token_and_loopback() {
-    let problems = Fixture::new()
-        .set("CHATBOTGO_PPROF_ADDR", ":6060")
-        .set("ADMIN_ENABLED", "false")
-        .unset("ADMIN_TOKEN_FILE")
-        .problems();
-    assert_contains(
-        &problems,
-        "ADMIN_TOKEN is required when CHATBOTGO_PPROF_ADDR is set",
-    );
-    assert_contains(&problems, "CHATBOTGO_PPROF_ADDR must bind to loopback");
-    Fixture::new()
-        .set("CHATBOTGO_PPROF_ADDR", "127.0.0.1:6060")
-        .config();
-}
-
-#[test]
 fn mention_inbox_overrides_must_be_canonical_ids() {
     let config = Fixture::new()
         .set(
@@ -352,7 +335,7 @@ fn llm_attempt_policy_defaults_switches_and_bounds() {
         .attempt_policy()
         .unwrap();
     assert_eq!((single.max_attempts.get(), single.hedge_after), (1, None));
-    for attempts in ["0", "6", "-1"] {
+    for attempts in ["0", "6"] {
         assert_contains(
             &Fixture::new().set("AI_MAX_ATTEMPTS", attempts).problems(),
             "AI_MAX_ATTEMPTS must be between 1 and 5",

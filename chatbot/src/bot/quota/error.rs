@@ -60,12 +60,10 @@ impl fmt::Display for Error {
             Self::OwnerMismatch => formatter.write_str("draw operation owner mismatch"),
             Self::TargetChanged => formatter.write_str("draw operation target changed"),
             Self::Token => formatter.write_str("generate draw claim token"),
-            Self::Sql(action, source) => write!(formatter, "{action}: {source}"),
-            Self::Store(source) => write!(formatter, "image quota state database: {source}"),
+            Self::Sql(action, _) => write!(formatter, "{action}"),
+            Self::Store(_) => formatter.write_str("image quota state database"),
             Self::Expired => formatter.write_str("image quota write deadline exceeded"),
-            Self::CommitUnknown(source) => {
-                write!(formatter, "image quota commit outcome unknown: {source}")
-            }
+            Self::CommitUnknown(_) => formatter.write_str("image quota commit outcome unknown"),
         }
     }
 }

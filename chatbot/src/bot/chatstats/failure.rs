@@ -4,6 +4,7 @@ use std::fmt;
 use super::display::without_queries;
 use super::events::MissingEventTime;
 use crate::ai::GenerationError;
+use crate::platform::errorchain::Chain;
 use crate::platform::outputguard::Restricted;
 use crate::prompt::{PromptError, ProtectionError};
 
@@ -24,10 +25,15 @@ impl fmt::Display for StatsError {
         match self {
             Self::Page { before, source } => write!(
                 formatter,
-                "load chat stats room events: get room events before {before}: {source}"
+                "load chat stats room events: get room events before {before}: {}",
+                Chain(source.as_ref())
             ),
             Self::MissingTime(source) => {
-                write!(formatter, "summarize chat stats room events: {source}")
+                write!(
+                    formatter,
+                    "summarize chat stats room events: {}",
+                    Chain(source)
+                )
             }
         }
     }
@@ -42,7 +48,6 @@ pub enum SummaryError {
     Protection(ProtectionError),
     Generation(GenerationError),
     Restricted(Restricted),
-    ValidationCanceled,
 }
 
 impl fmt::Display for SummaryError {
@@ -53,28 +58,30 @@ impl fmt::Display for SummaryError {
             }
             Self::Load(source) => write!(
                 formatter,
-                "load chat summary messages: load latest chat summary messages: {source}"
+                "load chat summary messages: load latest chat summary messages: {}",
+                Chain(source.as_ref())
             ),
             Self::GuardUnavailable => formatter.write_str(
                 "generate chat summary answer: filter chat summary messages: check chat summary field: prompt guard unavailable",
             ),
             Self::Prompt(stage, source) => {
-                write!(formatter, "generate chat summary answer: {stage}: {source}")
+                write!(formatter, "generate chat summary answer: {stage}: {}", Chain(source))
             }
             Self::Protection(source) => write!(
                 formatter,
-                "generate chat summary answer: create chat summary generation protection: {source}"
+                "generate chat summary answer: create chat summary generation protection: {}",
+                Chain(source)
             ),
             Self::Generation(source) => write!(
                 formatter,
-                "generate chat summary answer: generate chat summary: {source}"
+                "generate chat summary answer: generate chat summary: {}",
+                Chain(source)
             ),
             Self::Restricted(source) => write!(
                 formatter,
-                "generate chat summary answer: validate chat summary output: {source}"
+                "generate chat summary answer: validate chat summary output: {}",
+                Chain(source)
             ),
-            Self::ValidationCanceled => formatter
-                .write_str("generate chat summary answer: validate chat summary output: canceled"),
         }
     }
 }
@@ -102,7 +109,7 @@ impl Failure {
             Self::Canceled => "chat summary job canceled".to_owned(),
             Self::InvalidRoomId => "parse room id: invalid chat id".to_owned(),
             Self::Stats(source) => format!("load chat stats: {source}"),
-            Self::Volume(source) => format!("query member stats: {source}"),
+            Self::Volume(source) => format!("query member stats: {}", Chain(source.as_ref())),
             Self::Summary(source) => source.to_string(),
         }
     }

@@ -96,7 +96,7 @@ impl Creator {
             model: crate::ai::specified(&self.settings.edit_model),
             action: Some("edit".to_owned()),
             input_images: vec![InputImage {
-                data: base.data.into(),
+                data: base.data,
                 mime_type: base.mime_type,
                 detail: EDIT_DETAIL.to_owned(),
             }],

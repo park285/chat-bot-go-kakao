@@ -80,6 +80,34 @@ fn concurrent_burst_admits_exactly_the_limit() {
 }
 
 #[test]
+fn a_full_table_keeps_limited_subjects_and_turns_newcomers_away() {
+    let limiter = limiter(1);
+    let start = Instant::now();
+    assert_eq!(limiter.admit("room", "limited", start), Admission::Allowed);
+    for index in 1..4096 {
+        let user = format!("user-{index}");
+        assert_eq!(limiter.admit("room", &user, start), Admission::Allowed);
+    }
+    let later = start + Duration::from_secs(1);
+    assert_eq!(
+        limiter.admit("room", "newcomer", later),
+        Admission::Limited {
+            retry_after: Duration::from_secs(59)
+        }
+    );
+    assert_eq!(
+        limiter.admit("room", "limited", later),
+        Admission::Limited {
+            retry_after: Duration::from_secs(59)
+        }
+    );
+    assert_eq!(
+        limiter.admit("room", "newcomer", start + DEFAULT_RATE_WINDOW),
+        Admission::Allowed
+    );
+}
+
+#[test]
 fn tracked_subjects_stay_bounded_under_many_distinct_users() {
     let limiter = limiter(2);
     let start = Instant::now();

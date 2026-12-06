@@ -170,7 +170,7 @@ impl<R: Runtime, L: Lookup> Controller<R, L> {
         error: &LookupError,
         failure_log: &'static str,
     ) {
-        tracing::warn!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), chat_log_id = %meta.chat_log_id, %error, "nick_search_lookup_failed");
+        tracing::warn!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), chat_log_id = %meta.chat_log_id, error = error as &(dyn std::error::Error + 'static), "nick_search_lookup_failed");
         self.reply_key(meta, "bot.nicksearch.lookup_failed", failure_log)
             .await;
     }

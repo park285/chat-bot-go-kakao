@@ -8,14 +8,13 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
 use base64ct::{Base64, Base64UrlUnpadded, Encoding};
 use reqwest::header::{CONTENT_TYPE, HeaderValue};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use tokio::time::{Instant, timeout};
 
 use crate::ai::attempt::is_retryable_status;
 use crate::ai::exchange::{BodyError, nullable, read_limited, status_error, transport_error};
 use crate::ai::{StatusError, TransportError};
-use crate::platform::jsonwrite::Object;
 
 const SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 const DEFAULT_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
@@ -27,6 +26,23 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_TOKEN_LIFETIME: Duration = Duration::from_hours(12);
 const TOKEN_OPERATION: &str = "vertex ai token";
 const MAX_TOKEN_BYTES: usize = 64 << 10;
+
+#[derive(Serialize)]
+struct Header<'a> {
+    alg: &'static str,
+    typ: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kid: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct Claims<'a> {
+    iss: &'a str,
+    scope: &'static str,
+    exp: u64,
+    iat: u64,
+    aud: &'a str,
+}
 
 pub trait Signer: Send + Sync {
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError>;
@@ -291,26 +307,24 @@ impl ServiceAccount {
     }
 
     pub fn assertion(&self, issued_at: u64) -> Result<String, SignError> {
-        let mut header = String::new();
-        let mut object = Object::open(&mut header);
-        object.string("alg", "RS256");
-        object.string("typ", "JWT");
-        if !self.key_id.is_empty() {
-            object.string("kid", &self.key_id);
-        }
-        object.close();
-        let mut claims = String::new();
-        let mut object = Object::open(&mut claims);
-        object.string("iss", &self.email);
-        object.string("scope", SCOPE);
-        object.raw("exp", &(issued_at + ASSERTION_LIFETIME_SECS).to_string());
-        object.raw("iat", &issued_at.to_string());
-        object.string("aud", &self.token_uri);
-        object.close();
+        let header = Header {
+            alg: "RS256",
+            typ: "JWT",
+            kid: (!self.key_id.is_empty()).then_some(self.key_id.as_str()),
+        };
+        let claims = Claims {
+            iss: &self.email,
+            scope: SCOPE,
+            exp: issued_at + ASSERTION_LIFETIME_SECS,
+            iat: issued_at,
+            aud: &self.token_uri,
+        };
+        let header = serde_json::to_vec(&header).expect("JWT header serializes");
+        let claims = serde_json::to_vec(&claims).expect("JWT claims serialize");
         let signing_input = format!(
             "{}.{}",
-            Base64UrlUnpadded::encode_string(header.as_bytes()),
-            Base64UrlUnpadded::encode_string(claims.as_bytes())
+            Base64UrlUnpadded::encode_string(&header),
+            Base64UrlUnpadded::encode_string(&claims)
         );
         let signature = self.signer.sign(signing_input.as_bytes())?;
         Ok(format!(
@@ -329,18 +343,19 @@ pub enum TokenError {
         unavailable: Option<TransportError>,
     },
     Body(BodyError),
-    Decode(serde_json::Error),
+    Decode,
     Missing,
 }
 
 impl fmt::Display for TokenError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Sign(error) => error.fmt(formatter),
-            Self::Transport(error) => error.fmt(formatter),
+            Self::Sign(_) | Self::Transport(_) => {
+                formatter.write_str("request vertex ai access token")
+            }
             Self::Status { status, .. } => status.fmt(formatter),
             Self::Body(_) => formatter.write_str("read vertex ai access token"),
-            Self::Decode(_) => formatter.write_str("decode vertex ai access token"),
+            Self::Decode => formatter.write_str("decode vertex ai access token"),
             Self::Missing => formatter.write_str("vertex ai access token is missing"),
         }
     }
@@ -355,8 +370,7 @@ impl std::error::Error for TokenError {
                 .as_ref()
                 .map(|error| error as &(dyn std::error::Error + 'static)),
             Self::Body(error) => Some(error),
-            Self::Decode(error) => Some(error),
-            Self::Missing => None,
+            Self::Decode | Self::Missing => None,
         }
     }
 }
@@ -475,7 +489,10 @@ impl Tokens {
         tokio::spawn(async move {
             match tokens.bounded_fetch(&http).await {
                 Ok(fresh) => tokens.store(fresh),
-                Err(error) => tracing::warn!(%error, "vertex_token_refresh_failed"),
+                Err(error) => tracing::warn!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "vertex_token_refresh_failed"
+                ),
             }
             tokens.refreshing.store(false, Ordering::Release);
         });
@@ -524,7 +541,7 @@ impl Tokens {
         let raw = read_limited(&mut response, MAX_TOKEN_BYTES, None)
             .await
             .map_err(TokenError::Body)?;
-        let granted: Granted = serde_json::from_slice(&raw).map_err(TokenError::Decode)?;
+        let granted: Granted = serde_json::from_slice(&raw).map_err(|_| TokenError::Decode)?;
         granted.cached(requested)
     }
 }

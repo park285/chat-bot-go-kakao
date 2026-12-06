@@ -58,9 +58,7 @@ impl fmt::Display for ConfigError {
             }
             Self::Workers => "configure compaction worker pool: workers must be in 1..4096",
             Self::QueueSize => "configure compaction worker pool: queue size must be in 1..1048576",
-            Self::Generator(source) => {
-                return write!(formatter, "create memory patch generator: {source}");
-            }
+            Self::Generator(_) => "create memory patch generator",
         };
         formatter.write_str(text)
     }

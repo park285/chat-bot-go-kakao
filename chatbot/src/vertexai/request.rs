@@ -1,13 +1,13 @@
 use std::fmt;
 
 use base64ct::{Base64, Encoding};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::ai::{
     CompletionRequest, ConversationError, InlineImageError, InputImage, Role, Video, VideoClip,
     VideoProcessing, single_system_conversation,
 };
-use crate::platform::jsonwrite;
 use crate::platform::plaintext;
 use crate::youtube;
 
@@ -73,19 +73,15 @@ impl fmt::Display for BuildError {
         const IMAGES: &str = "build vertex ai contents: append vertex ai inline images: ";
         const VIDEOS: &str = "build vertex ai video inputs: ";
         match self {
-            Self::Conversation(error) => {
-                write!(formatter, "{CONTENTS}normalize conversation: {error}")
-            }
+            Self::Conversation(_) => write!(formatter, "{CONTENTS}normalize conversation"),
             Self::ImageNeedsUser => write!(
                 formatter,
                 "{IMAGES}vertex ai image input requires a user message"
             ),
-            Self::Image { index, source } => {
-                write!(formatter, "{IMAGES}vertex ai image input {index}: {source}")
+            Self::Image { index, .. } => {
+                write!(formatter, "{IMAGES}vertex ai image input {index}")
             }
-            Self::Video { index, source } => {
-                write!(formatter, "{VIDEOS}video input {index}: {source}")
-            }
+            Self::Video { index, .. } => write!(formatter, "{VIDEOS}video input {index}"),
             Self::TooManyVideos => write!(formatter, "{VIDEOS}{}", youtube::Error::TooManyVideos),
             Self::ClipRange(clip) => write!(
                 formatter,
@@ -127,9 +123,48 @@ struct Content {
 }
 
 impl Content {
-    fn value(&self) -> Value {
-        json!({"parts": self.parts, "role": if self.user { "user" } else { "model" }})
+    fn wire(&self) -> Turn<'_> {
+        Turn::Content {
+            parts: &self.parts,
+            role: if self.user { "user" } else { "model" },
+        }
     }
+}
+
+#[derive(Serialize)]
+struct TextPart<'a> {
+    text: &'a str,
+}
+
+#[derive(Serialize)]
+struct Instruction<'a> {
+    parts: [TextPart<'a>; 1],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Turn<'a> {
+    Instruction(Instruction<'a>),
+    Content {
+        parts: &'a [Value],
+        role: &'static str,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Body<'a> {
+    contents: Vec<Turn<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    generation_config: Option<&'a Map<String, Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system_instruction: Option<Instruction<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_config: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Value>,
 }
 
 struct VideoInput {
@@ -194,70 +229,54 @@ pub fn build(
 impl Built {
     pub fn generation_body(&self) -> String {
         let mut body = self.common();
-        if let Some(system) = self.system_instruction() {
-            body.insert("systemInstruction".to_owned(), with_role(system, "user"));
-        }
+        body.system_instruction = self.system_instruction(Some("user"));
         if self.search && self.kind == Kind::Gemini {
-            body.insert(
-                "toolConfig".to_owned(),
-                json!({"includeServerSideToolInvocations": true}),
-            );
+            body.tool_config = Some(json!({"includeServerSideToolInvocations": true}));
         }
-        encoded(&Value::Object(body))
+        encoded(&body)
     }
 
     pub fn count_body(&self) -> String {
         if self.kind == Kind::Gemini {
-            let system = self
-                .system_instruction()
-                .map(|system| with_role(system, "user"));
-            let contents: Vec<Value> = system
+            let contents = self
+                .system_instruction(Some("user"))
+                .map(Turn::Instruction)
                 .into_iter()
-                .chain(self.contents.iter().map(Content::value))
+                .chain(self.contents.iter().map(Content::wire))
                 .collect();
-            return encoded(&json!({"contents": contents}));
+            return encoded(&Body {
+                contents,
+                generation_config: None,
+                system_instruction: None,
+                tool_config: None,
+                tools: None,
+            });
         }
         let mut body = self.common();
-        if let Some(system) = self.system_instruction() {
-            body.insert("systemInstruction".to_owned(), system);
-        }
-        encoded(&Value::Object(body))
+        body.system_instruction = self.system_instruction(None);
+        encoded(&body)
     }
 
-    fn common(&self) -> Map<String, Value> {
-        let mut body = Map::new();
-        body.insert(
-            "contents".to_owned(),
-            self.contents.iter().map(Content::value).collect(),
-        );
-        body.insert(
-            "generationConfig".to_owned(),
-            Value::Object(self.generation.clone()),
-        );
-        if self.search {
-            body.insert("tools".to_owned(), json!([{"googleSearch": {}}]));
+    fn common(&self) -> Body<'_> {
+        Body {
+            contents: self.contents.iter().map(Content::wire).collect(),
+            generation_config: Some(&self.generation),
+            system_instruction: None,
+            tool_config: None,
+            tools: self.search.then(|| json!([{"googleSearch": {}}])),
         }
-        body
     }
 
-    fn system_instruction(&self) -> Option<Value> {
-        self.system
-            .as_ref()
-            .map(|system| json!({"parts": [{"text": system}]}))
+    fn system_instruction(&self, role: Option<&'static str>) -> Option<Instruction<'_>> {
+        self.system.as_deref().map(|text| Instruction {
+            parts: [TextPart { text }],
+            role,
+        })
     }
 }
 
-fn encoded(body: &Value) -> String {
-    let mut text = jsonwrite::encode(body);
-    text.push('\n');
-    text
-}
-
-fn with_role(mut content: Value, role: &str) -> Value {
-    if let Some(members) = content.as_object_mut() {
-        members.insert("role".to_owned(), json!(role));
-    }
-    content
+fn encoded(body: &impl Serialize) -> String {
+    serde_json::to_string(body).expect("vertex ai request body serializes")
 }
 
 pub fn video_count_body(url: &str, clip: Option<VideoClip>, kind: Kind) -> String {

@@ -83,7 +83,7 @@ impl fmt::Display for RuleError {
 impl fmt::Display for AliasError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Decode(error) => write!(formatter, "decode stock alias rulepack: {error}"),
+            Self::Decode(_) => formatter.write_str("decode stock alias rulepack"),
             Self::Schema(version) => {
                 write!(
                     formatter,
@@ -112,7 +112,14 @@ impl fmt::Display for AliasError {
     }
 }
 
-impl std::error::Error for AliasError {}
+impl std::error::Error for AliasError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Decode(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 pub(super) fn decode(json: &[u8]) -> Result<Rulepack, AliasError> {
     reject_duplicate_names(json).map_err(AliasError::Decode)?;

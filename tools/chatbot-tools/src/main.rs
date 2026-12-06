@@ -10,6 +10,7 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
+use chatbot::platform::errorchain::Chain;
 use std::fs::File;
 use std::future::Future;
 use std::io::{self, Read, Write};
@@ -88,5 +89,5 @@ pub fn print_line(line: &str) -> Result<(), String> {
     let mut out = io::stdout().lock();
     writeln!(out, "{line}")
         .and_then(|()| out.flush())
-        .map_err(|error| format!("write stdout: {error}"))
+        .map_err(|error| format!("write stdout: {error}", error = Chain(&error)))
 }

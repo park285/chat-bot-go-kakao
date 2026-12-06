@@ -25,14 +25,11 @@ pub enum CandleError {
 impl fmt::Display for CandleError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Provider(error) => write!(formatter, "fetch daily candles: {error}"),
+            Self::Provider(_) => formatter.write_str("fetch daily candles"),
             Self::CurrencyMismatch => formatter
                 .write_str("validate daily candle: candle currency differs from stock currency"),
-            Self::Decimal(field, error) => {
-                write!(
-                    formatter,
-                    "validate daily candle: parse candle {field}: {error}"
-                )
+            Self::Decimal(field, _) => {
+                write!(formatter, "validate daily candle: parse candle {field}")
             }
             Self::NegativeVolume => {
                 formatter.write_str("validate daily candle: candle volume is negative")
@@ -52,7 +49,15 @@ impl fmt::Display for CandleError {
     }
 }
 
-impl std::error::Error for CandleError {}
+impl std::error::Error for CandleError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Provider(error) => Some(error),
+            Self::Decimal(_, error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum SnapshotError {
@@ -76,10 +81,10 @@ pub enum SnapshotError {
 impl fmt::Display for SnapshotError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Resolve(error) => write!(formatter, "resolve stock query: {error}"),
-            Self::Stock(error) => write!(formatter, "load stock details: {error}"),
+            Self::Resolve(_) => formatter.write_str("resolve stock query"),
+            Self::Stock(_) => formatter.write_str("load stock details"),
             Self::StockMissing => formatter.write_str("load stock details: stock is not found"),
-            Self::Price(error) => write!(formatter, "load current stock price: {error}"),
+            Self::Price(_) => formatter.write_str("load current stock price"),
             Self::PriceMissing => {
                 formatter.write_str("load current stock price: current price is missing")
             }
@@ -88,23 +93,34 @@ impl fmt::Display for SnapshotError {
                 write!(formatter, "unsupported stock currency {currency:?}")
             }
             Self::PriceTimestampMissing => formatter.write_str("price timestamp is missing"),
-            Self::Decimal(field, error) => write!(formatter, "parse {field}: {error}"),
+            Self::Decimal(field, _) => write!(formatter, "parse {field}"),
             Self::NegativeShares => formatter.write_str("shares outstanding is negative"),
-            Self::Candles(error) => write!(formatter, "load stock candle history: {error}"),
+            Self::Candles(_) => formatter.write_str("load stock candle history"),
             Self::UnsupportedMarket(market) => {
                 write!(
                     formatter,
                     "load stock market state: unsupported stock market {market:?}"
                 )
             }
-            Self::Calendar(error) => write!(formatter, "load stock market state: {error}"),
-            Self::Session(error) => write!(formatter, "load stock market state: {error}"),
-            Self::Invalid(error) => write!(formatter, "validate stock snapshot: {error}"),
+            Self::Calendar(_) | Self::Session(_) => formatter.write_str("load stock market state"),
+            Self::Invalid(_) => formatter.write_str("validate stock snapshot"),
         }
     }
 }
 
-impl std::error::Error for SnapshotError {}
+impl std::error::Error for SnapshotError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Resolve(error) => Some(error),
+            Self::Stock(error) | Self::Price(error) | Self::Calendar(error) => Some(error),
+            Self::Decimal(_, error) => Some(error),
+            Self::Candles(error) => Some(error),
+            Self::Session(error) => Some(error),
+            Self::Invalid(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 impl SnapshotError {
     pub const fn provider_error(&self) -> Option<&tossinvest::Error> {
@@ -128,14 +144,21 @@ pub enum GenerateError {
 impl fmt::Display for GenerateError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Snapshot(error) => write!(formatter, "build stock snapshot: {error}"),
-            Self::Render(error) => write!(formatter, "render stock cards: {error}"),
-            Self::RenderTask(error) => write!(formatter, "render stock cards: {error}"),
+            Self::Snapshot(_) => formatter.write_str("build stock snapshot"),
+            Self::Render(_) | Self::RenderTask(_) => formatter.write_str("render stock cards"),
         }
     }
 }
 
-impl std::error::Error for GenerateError {}
+impl std::error::Error for GenerateError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Snapshot(error) => Some(error),
+            Self::Render(error) => Some(error),
+            Self::RenderTask(error) => Some(error),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure<'a> {

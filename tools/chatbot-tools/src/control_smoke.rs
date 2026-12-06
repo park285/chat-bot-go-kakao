@@ -5,6 +5,7 @@ use std::time::Duration;
 use http::{Method, Request};
 
 use crate::h3::{self, Target};
+use chatbot::platform::errorchain::Chain;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const BODY_LIMIT: usize = 4096;
@@ -16,7 +17,8 @@ pub fn main(args: &[String]) -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    let outcome = crate::block_on(run()).map_err(|error| format!("start runtime: {error}"));
+    let outcome = crate::block_on(run())
+        .map_err(|error| format!("start runtime: {error}", error = Chain(&error)));
     crate::finish(outcome.and_then(|outcome| outcome))
 }
 
@@ -39,7 +41,7 @@ async fn run() -> Result<(), String> {
         .method(Method::GET)
         .uri(target.uri.clone())
         .body(())
-        .map_err(|error| format!("create /ready request: {error}"))?;
+        .map_err(|error| format!("create /ready request: {error}", error = Chain(&error)))?;
     let exchange = async {
         let connection = target.connect(&config, &server_name).await?;
         let mut response = h3::send_once(connection, request, &[]).await?;
@@ -54,8 +56,9 @@ async fn run() -> Result<(), String> {
                 gotext::duration::format(TIMEOUT)
             )
         })?
-        .map_err(|error| format!("GET /ready over HTTP/3: {error}"))?;
-    let body = body.map_err(|error| format!("read response body: {error}"))?;
+        .map_err(|error| format!("GET /ready over HTTP/3: {error}", error = Chain(&error)))?;
+    let body =
+        body.map_err(|error| format!("read response body: {error}", error = Chain(&error)))?;
     let text = h3::trimmed(&body);
     if status != http::StatusCode::OK {
         return Err(format!("GET /ready status={} body={text}", status.as_u16()));

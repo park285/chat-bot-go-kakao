@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime};
 use sqlitedb::rusqlite::types::Value;
 
 use super::{Fixture, Row, message_id, now_ms};
+use crate::platform::errorchain::Chain;
 use crate::storage::webhook_inbox::{ExpiredClaims, RecoveryResult};
 
 const LEASE_EXPIRED: &str = "processing lease expired";
@@ -163,7 +164,7 @@ async fn reconciler_failure_rolls_back_recovery() {
         .await
         .expect_err("draw ledger unavailable");
     assert_eq!(
-        failed.to_string(),
+        Chain(&failed).to_string(),
         "reconcile inbox draw evidence: draw ledger unavailable"
     );
     assert_eq!(fixture.row("held").await.status, "processing");

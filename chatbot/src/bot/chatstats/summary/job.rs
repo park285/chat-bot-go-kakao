@@ -20,6 +20,7 @@ use crate::bot::profile::log_ref;
 use crate::bot::types::{ChildJob, ExecutionLane, JobOutcome, MessageContext, ReplyPolicy};
 use crate::config::SUMMARY;
 use crate::inbox::{Outcome, Processing};
+use crate::platform::errorchain::Chain;
 use crate::storage::statedb::unix_ms;
 
 const PROGRESS_KEY: &str = "bot.chat_summary.progress";
@@ -255,7 +256,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         match self.summarizer.cursors.load(scope).await {
             Ok(cursor) => cursor.filter(|cursor| *cursor > 0).unwrap_or_default(),
             Err(error) => {
-                tracing::warn!(%error, room = %scope.room_id(), user_id = %log_ref(scope.user_id()), thread_id = %scope.thread_id(), "chat_summary_cursor_load_failed");
+                tracing::warn!(error = &error as &(dyn std::error::Error + 'static), room = %scope.room_id(), user_id = %log_ref(scope.user_id()), thread_id = %scope.thread_id(), "chat_summary_cursor_load_failed");
                 0
             }
         }
@@ -270,7 +271,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         match self.sources.analytics.members(room).await {
             Ok(members) => speaker_nicknames(&members, messages),
             Err(error) => {
-                let error = redacted(&error);
+                let error = redacted(&Chain(&error));
                 tracing::warn!(%error, room = %meta.room_id, "chat_summary_member_lookup_failed");
                 HashMap::new()
             }
@@ -281,7 +282,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         let deadline = Instant::now() + CURSOR_WRITE_TIMEOUT;
         let stored = self.summarizer.cursors.write(update, deadline).await;
         if let Err(error) = stored {
-            tracing::warn!(%error, operation = update.kind.as_str(), room = %meta.room_id, user_id = %log_ref(update.scope.user_id()), thread_id = %update.scope.thread_id(), "chat_summary_cursor_store_failed");
+            tracing::warn!(error = &error as &(dyn std::error::Error + 'static), operation = update.kind.as_str(), room = %meta.room_id, user_id = %log_ref(update.scope.user_id()), thread_id = %update.scope.thread_id(), "chat_summary_cursor_store_failed");
         }
     }
 }

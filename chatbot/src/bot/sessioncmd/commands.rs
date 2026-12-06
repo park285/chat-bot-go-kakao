@@ -43,7 +43,7 @@ impl<R: Runtime> Controller<R> {
         match self.stores.metadata.get_by_seq(owner(context), seq).await {
             Ok(metadata) => Some(metadata),
             Err(error) => {
-                tracing::warn!(room = %context.room_id, seq, %error, "session_lookup_failed");
+                tracing::warn!(room = %context.room_id, seq, error = &error as &(dyn std::error::Error + 'static), "session_lookup_failed");
                 let (key, failure_log) = lookup_reply(error);
                 self.reply_key(context, key, failure_log).await;
                 None
@@ -88,7 +88,7 @@ impl<R: Runtime> Controller<R> {
             .check_session_reply_allowed(session_id)
             .await
         {
-            tracing::warn!(%session_id, %error, "session_load_guard_rejected");
+            tracing::warn!(%session_id, error = &error as &(dyn std::error::Error + 'static), "session_load_guard_rejected");
             return Activation::Failed;
         }
         let target = with_session(context, session_id);
@@ -107,7 +107,7 @@ impl<R: Runtime> Controller<R> {
         match self.stores.catalog.load_session(&binding, None).await {
             Ok(()) => Activation::Done,
             Err(error) => {
-                tracing::warn!(%session_id, %error, "session_load_set_active_failed");
+                tracing::warn!(%session_id, error = &error as &(dyn std::error::Error + 'static), "session_load_set_active_failed");
                 Activation::Failed
             }
         }
@@ -132,7 +132,7 @@ impl<R: Runtime> Controller<R> {
 
     async fn persist_pin(&self, context: &MessageContext, session_id: &str, seq: i64) {
         if let Err(error) = self.stores.catalog.pin_session(session_id, None).await {
-            tracing::warn!(%session_id, %error, "session_pin_failed");
+            tracing::warn!(%session_id, error = &error as &(dyn std::error::Error + 'static), "session_pin_failed");
             let failure_log = "send_session_pin_error_message_failed";
             return self.reply_key(context, UNAVAILABLE, failure_log).await;
         }
@@ -154,7 +154,7 @@ impl<R: Runtime> Controller<R> {
                 false
             }
             Err(error) => {
-                tracing::warn!(room = %context.room_id, %error, "session_count_pinned_failed");
+                tracing::warn!(room = %context.room_id, error = &error as &(dyn std::error::Error + 'static), "session_count_pinned_failed");
                 let failure_log = "send_session_count_pinned_error_message_failed";
                 self.reply_key(context, UNAVAILABLE, failure_log).await;
                 false
@@ -175,7 +175,7 @@ impl<R: Runtime> Controller<R> {
         };
         let session_id = &metadata.session_id;
         if let Err(error) = self.stores.catalog.unpin_session(session_id, None).await {
-            tracing::warn!(%session_id, %error, "session_unpin_failed");
+            tracing::warn!(%session_id, error = &error as &(dyn std::error::Error + 'static), "session_unpin_failed");
             let failure_log = "send_session_unpin_error_message_failed";
             return self.reply_key(context, UNAVAILABLE, failure_log).await;
         }
@@ -198,7 +198,7 @@ impl<R: Runtime> Controller<R> {
                     .await;
             }
             Err(error) => {
-                tracing::warn!(room = %context.room_id, %error, "session_new_failed");
+                tracing::warn!(room = %context.room_id, error = &error as &(dyn std::error::Error + 'static), "session_new_failed");
                 let failure_log = "send_session_new_create_error_message_failed";
                 self.reply_key(context, UNAVAILABLE, failure_log).await;
             }

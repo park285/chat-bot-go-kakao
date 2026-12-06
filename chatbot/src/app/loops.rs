@@ -1,8 +1,8 @@
-use std::fmt::Display;
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlitedb::WriteOptions;
+use sqlitedb::{WriteError, WriteOptions};
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at};
 use tokio_util::sync::CancellationToken;
 
@@ -18,21 +18,36 @@ pub(super) const EXPIRY_INTERVAL: Duration = Duration::from_mins(1);
 const EXPIRY_BATCH: usize = 512;
 const EXPIRY_DOMAIN_TIMEOUT: Duration = Duration::from_secs(3);
 
-pub(super) type Prune = Arc<dyn Fn(&Tx<'_>, usize) -> Result<usize, String> + Send + Sync>;
+#[derive(Debug)]
+pub(super) struct PruneError(pub Box<dyn std::error::Error + Send + Sync>);
+
+impl fmt::Display for PruneError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, formatter)
+    }
+}
+
+impl std::error::Error for PruneError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
+
+pub(super) type Prune = Arc<dyn Fn(&Tx<'_>, usize) -> Result<usize, PruneError> + Send + Sync>;
 
 pub(super) struct Domain {
     pub name: &'static str,
     pub prune: Prune,
 }
 
-fn domain<E: Display>(
+fn domain<E: std::error::Error + Send + Sync + 'static>(
     name: &'static str,
     prune: impl Fn(&Tx<'_>, usize) -> Result<usize, E> + Send + Sync + 'static,
 ) -> Domain {
     Domain {
         name,
         prune: Arc::new(move |tx: &Tx<'_>, limit: usize| {
-            prune(tx, limit).map_err(|error| error.to_string())
+            prune(tx, limit).map_err(|error| PruneError(Box::new(error)))
         }),
     }
 }
@@ -88,22 +103,24 @@ async fn prune_domains(db: &StateDb, domains: &[Domain], cancel: &CancellationTo
             () = cancel.cancelled() => return,
             pruned = prune_domain(db, domain) => pruned,
         };
-        if !pruned {
-            tracing::warn!(domain = domain.name, "state_expiry_failed");
+        if let Err(error) = pruned {
+            tracing::warn!(
+                domain = domain.name,
+                error = &error as &(dyn std::error::Error + 'static),
+                "state_expiry_failed"
+            );
         }
     }
 }
 
-async fn prune_domain(db: &StateDb, domain: &Domain) -> bool {
+async fn prune_domain(db: &StateDb, domain: &Domain) -> Result<usize, WriteError<PruneError>> {
     let deadline = Instant::now() + EXPIRY_DOMAIN_TIMEOUT;
     let prune = Arc::clone(&domain.prune);
     let options = WriteOptions {
         deadline: Some(deadline),
         ..WriteOptions::default()
     };
-    db.write(options, move |tx| prune(tx, EXPIRY_BATCH))
-        .await
-        .is_ok()
+    db.write(options, move |tx| prune(tx, EXPIRY_BATCH)).await
 }
 
 pub(super) struct Pruning {
@@ -115,7 +132,7 @@ pub(super) async fn run_prune<F, R, T, E>(pruning: Pruning, prune: F, cancel: Ca
 where
     F: Fn() -> R + Send,
     R: Future<Output = Result<T, E>> + Send,
-    E: Display,
+    E: std::error::Error + 'static,
 {
     let mut ticks = ticker(pruning.interval);
     loop {
@@ -125,7 +142,11 @@ where
             pruned = prune() => pruned,
         };
         if let Err(error) = pruned {
-            tracing::warn!(error = %error, "{}", pruning.failed);
+            tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "{}",
+                pruning.failed
+            );
         }
         if !tick(&mut ticks, &cancel).await {
             return;

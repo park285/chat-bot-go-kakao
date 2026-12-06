@@ -21,8 +21,8 @@ impl fmt::Display for ProtectionError {
             Self::NoInstructions => formatter.write_str(
                 "generation protection unavailable: no system or developer instructions",
             ),
-            Self::InvalidInstructions(source) => {
-                write!(formatter, "generation protection unavailable: {source}")
+            Self::InvalidInstructions(_) => {
+                formatter.write_str("generation protection unavailable")
             }
         }
     }

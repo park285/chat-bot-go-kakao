@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+use chatbot::platform::errorchain::Chain;
 use chatbot::storage::statedb::StateDb;
 use sqlitedb::rusqlite::types::ValueRef;
 
@@ -29,9 +30,19 @@ impl From<sqlitedb::rusqlite::Error> for StateError {
 impl std::fmt::Display for StateError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Db(error) => write!(formatter, "query state database: {error}"),
-            Self::Query(error) => write!(formatter, "query state database: {error}"),
-            Self::Rows(error) => write!(formatter, "read state rows: {error}"),
+            Self::Db(error) => write!(
+                formatter,
+                "query state database: {error}",
+                error = Chain(error)
+            ),
+            Self::Query(error) => write!(
+                formatter,
+                "query state database: {error}",
+                error = Chain(error)
+            ),
+            Self::Rows(error) => {
+                write!(formatter, "read state rows: {error}", error = Chain(error))
+            }
             Self::TooLarge => write!(
                 formatter,
                 "read state rows: output exceeds {OUTPUT_LIMIT} bytes"
@@ -43,7 +54,7 @@ impl std::fmt::Display for StateError {
 pub async fn query(path: &str, query: &str) -> Result<(), String> {
     let db = StateDb::attach(PathBuf::from(path))
         .await
-        .map_err(|error| format!("attach state database: {error}"))?;
+        .map_err(|error| format!("attach state database: {error}", error = Chain(&error)))?;
     let query = query.to_owned();
     let rows = db.read(move |connection| rows(connection, &query)).await;
     let closed = db.close().await;
@@ -51,13 +62,13 @@ pub async fn query(path: &str, query: &str) -> Result<(), String> {
         let mut out = io::stdout().lock();
         out.write_all(&output)
             .and_then(|()| out.flush())
-            .map_err(|error| format!("write state rows: {error}"))
+            .map_err(|error| format!("write state rows: {error}", error = Chain(&error)))
     });
     match (printed, closed) {
         (Ok(()), Ok(())) => Ok(()),
         (Err(error), Ok(())) => Err(error),
-        (Ok(()), Err(error)) => Err(error.to_string()),
-        (Err(error), Err(closing)) => Err(format!("{error}\n{closing}")),
+        (Ok(()), Err(error)) => Err(Chain(&error).to_string()),
+        (Err(error), Err(closing)) => Err(format!("{error}\n{closing}", closing = Chain(&closing))),
     }
 }
 

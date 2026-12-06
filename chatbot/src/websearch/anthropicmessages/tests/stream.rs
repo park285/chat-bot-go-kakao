@@ -3,6 +3,7 @@ use super::{QUERY, client, recorded};
 use crate::ai::Failure;
 use crate::ai::exchange::tests::support::{Reply, Stub, deadline};
 use crate::platform::analytics::{Outcome, Provider, Usage};
+use crate::platform::errorchain::Chain;
 
 const START: &str = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[],\"usage\":{\"input_tokens\":10}}}\n\n";
 const TEXT_START: &str = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n";
@@ -82,7 +83,7 @@ async fn framing_past_the_event_limit_is_accepted_until_the_stream_limit() {
         "{error:?}"
     );
     assert_eq!(
-        error.to_string(),
+        Chain(&error).to_string(),
         "read anthropic messages stream: anthropic messages response body exceeds limit"
     );
 }
@@ -193,7 +194,7 @@ async fn malformed_tool_results_fail_the_response() {
             .ground_until(QUERY, deadline())
             .await
             .expect_err("malformed");
-        assert!(error.to_string().starts_with(prefix), "{error}");
+        assert!(Chain(&error).to_string().starts_with(prefix), "{error}");
     }
     let stream = [
         START.to_owned(),
@@ -209,7 +210,7 @@ async fn malformed_tool_results_fail_the_response() {
         .await
         .expect_err("tool failure");
     assert_eq!(
-        error.to_string(),
+        Chain(&error).to_string(),
         "parse anthropic messages response: anthropic messages web_search tool failed: error_code unknown"
     );
 }

@@ -1,4 +1,3 @@
-use std::fmt;
 use std::future::Future;
 
 use crate::bot::irisreply::ReplyTransport;
@@ -9,7 +8,7 @@ use crate::integrations::hangang::{ReportError, Reporter};
 const ERROR_KEY: &str = "bot.hangang.error";
 
 pub trait HangangReport: Sync {
-    type Error: fmt::Display + Send;
+    type Error: std::error::Error + Send + 'static;
 
     fn report(&self) -> impl Future<Output = Result<String, Self::Error>> + Send;
 }
@@ -46,7 +45,7 @@ where
             replies.send_reply_with_policy(meta, &report, policy).await
         }
         Err(error) => {
-            tracing::warn!(error = %error, room = %meta.room_id, "hangang_report_failed");
+            tracing::warn!(error = &error as &(dyn std::error::Error + 'static), room = %meta.room_id, "hangang_report_failed");
             replies
                 .send_message(meta, ERROR_KEY, "send_hangang_error_message_failed")
                 .await

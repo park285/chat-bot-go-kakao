@@ -26,7 +26,11 @@ impl Shared {
         if let Err(error) = &result
             && !self.quiet(error)
         {
-            tracing::warn!(inbox_id = item.id, %error, "webhook_inbox_mark_stale_failed");
+            tracing::warn!(
+                inbox_id = item.id,
+                error = error as &(dyn std::error::Error + 'static),
+                "webhook_inbox_mark_stale_failed"
+            );
         }
         self.record_transition(&result);
     }
@@ -43,6 +47,7 @@ impl Shared {
                 detail: outcome.as_str(),
                 available_at,
                 max_attempts: i64::from(self.settings.max_attempts),
+                terminal: outcome.dead_reason(),
             },
         }
     }
@@ -66,7 +71,7 @@ impl Shared {
                 inbox_id = item.id,
                 outcome = outcome.as_str(),
                 transition = TransitionLabel::of(error).as_str(),
-                %error,
+                error = error as &(dyn std::error::Error + 'static),
                 "webhook_inbox_finalize_failed"
             ),
         }

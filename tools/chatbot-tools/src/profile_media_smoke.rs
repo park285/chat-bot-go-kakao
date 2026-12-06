@@ -7,6 +7,7 @@ use envutil::Env;
 use iris_client::{BaseUrlDialGuard, Client, DialGuardOptions, MemberListResponse, TransportKind};
 
 use crate::flags::{self, Flag, Nanos, Options};
+use chatbot::platform::errorchain::Chain;
 
 #[cfg(test)]
 mod tests;
@@ -76,7 +77,8 @@ pub fn main(args: &[String]) -> ExitCode {
         Ok((options, _)) => options,
         Err(code) => return code,
     };
-    let outcome = crate::block_on(run(options)).map_err(|error| format!("start runtime: {error}"));
+    let outcome = crate::block_on(run(options))
+        .map_err(|error| format!("start runtime: {error}", error = Chain(&error)));
     crate::finish(outcome.and_then(|outcome| outcome))
 }
 
@@ -89,8 +91,8 @@ async fn run(options: SmokeOptions) -> Result<(), String> {
         .positive()
         .ok_or_else(|| "-timeout must be positive".to_owned())?;
     let client = iris_client(&Env::from_process()).await?;
-    let downloader =
-        ImageDownloader::new().map_err(|error| format!("create media downloader: {error}"))?;
+    let downloader = ImageDownloader::new()
+        .map_err(|error| format!("create media downloader: {error}", error = Chain(&error)))?;
     let mut outcome = Ok(());
     for (index, case) in options.cases.iter().enumerate() {
         let number = index + 1;
@@ -112,7 +114,8 @@ async fn run(options: SmokeOptions) -> Result<(), String> {
 }
 
 async fn iris_client(env: &Env) -> Result<Client, String> {
-    let load = |error: envutil::Error| format!("load Iris client config: {error}");
+    let load =
+        |error: envutil::Error| format!("load Iris client config: {error}", error = Chain(&error));
     let text = |key: &str, default: &str| {
         env.get(key)
             .map(|value| value.unwrap_or_else(|| default.to_owned()))
@@ -125,10 +128,15 @@ async fn iris_client(env: &Env) -> Result<Client, String> {
     let bot_token = env
         .string_or_secret_file("IRIS_BOT_TOKEN")
         .map(Option::unwrap_or_default)
-        .map_err(|error| format!("load Iris client config: load IRIS_BOT_TOKEN: {error}"))?;
+        .map_err(|error| {
+            format!(
+                "load Iris client config: load IRIS_BOT_TOKEN: {error}",
+                error = Chain(&error)
+            )
+        })?;
     let timeout = timeout_seconds(env)?;
     let transport = TransportKind::parse(&transport)
-        .map_err(|error| format!("load Iris client config: {error}"))?;
+        .map_err(|error| format!("load Iris client config: {error}", error = Chain(&error)))?;
     let mut builder = Client::builder()
         .base_url(base_url.trim())
         .bot_token(bot_token.trim())
@@ -140,13 +148,16 @@ async fn iris_client(env: &Env) -> Result<Client, String> {
         let guard = BaseUrlDialGuard::new(&base_url, DialGuardOptions::default())
             .await
             .map_err(|error| {
-                format!("build Iris client options: build Iris H3 dial guard option: {error}")
+                format!(
+                    "build Iris client options: build Iris H3 dial guard option: {error}",
+                    error = Chain(&error)
+                )
             })?;
         builder = builder.h3_dial_guard(guard);
     }
     builder
         .build()
-        .map_err(|error| format!("create Iris client: {error}"))
+        .map_err(|error| format!("create Iris client: {error}", error = Chain(&error)))
 }
 
 fn timeout_seconds(env: &Env) -> Result<Duration, String> {
@@ -154,7 +165,7 @@ fn timeout_seconds(env: &Env) -> Result<Duration, String> {
         |cause: String| format!("load Iris client config: load IRIS_HTTP_TIMEOUT_SECONDS: {cause}");
     let Some(seconds) = env
         .int("IRIS_HTTP_TIMEOUT_SECONDS")
-        .map_err(|error| fail(error.to_string()))?
+        .map_err(|error| fail(Chain(&error).to_string()))?
     else {
         return Ok(Duration::from_secs(10));
     };
@@ -177,7 +188,12 @@ async fn run_case(
     let members = client
         .get_members_with_profile_refresh(case.room_id, case.user_id)
         .await
-        .map_err(|error| format!("get members with profile refresh: {error}"))?;
+        .map_err(|error| {
+            format!(
+                "get members with profile refresh: {error}",
+                error = Chain(&error)
+            )
+        })?;
     let profile_url =
         profile_url(&members, case.user_id).ok_or_else(|| "target member not found".to_owned())?;
     if profile_url.is_empty() {
@@ -188,7 +204,7 @@ async fn run_case(
     let download = downloader
         .download_profile_media(&profile_url)
         .await
-        .map_err(|error| format!("download profile media: {error}"))?;
+        .map_err(|error| format!("download profile media: {error}", error = Chain(&error)))?;
     crate::print_line(&format!(
         "case={number} members={} has_query={} size={} mime={} signature={}",
         members.members.len(),

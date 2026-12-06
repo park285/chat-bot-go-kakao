@@ -156,7 +156,7 @@ impl std::error::Error for AccumulateError {}
 #[derive(Debug)]
 pub enum StreamFailure {
     Stream(StreamError),
-    Event(serde_json::Error),
+    Event,
     ErrorEvent(Vec<u8>),
     Accumulate(AccumulateError),
 }
@@ -275,7 +275,8 @@ pub async fn read(
             _ if event.data.is_empty() => continue,
             _ => {}
         }
-        let decoded: Value = serde_json::from_slice(&event.data).map_err(StreamFailure::Event)?;
+        let decoded: Value =
+            serde_json::from_slice(&event.data).map_err(|_| StreamFailure::Event)?;
         let Value::Object(event) = decoded else {
             continue;
         };

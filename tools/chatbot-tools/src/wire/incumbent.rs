@@ -3,6 +3,7 @@ use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+use chatbot::platform::errorchain::Chain;
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 
 const WORK: &str = "/work";
@@ -72,7 +73,9 @@ pub fn stop_writer(writer: &str) -> Result<(), String> {
     let handle = pidfd_open(process, PidfdFlags::empty())
         .map_err(|_| "fixture incumbent pidfd unavailable".to_owned())?;
     verify(writer, pid, ticks)
-        .and_then(|()| pidfd_send_signal(&handle, Signal::TERM).map_err(|error| error.to_string()))
+        .and_then(|()| {
+            pidfd_send_signal(&handle, Signal::TERM).map_err(|error| Chain(&error).to_string())
+        })
         .map_err(|error| format!("check fixture incumbent and requested action: {error}"))?;
     drop(handle);
     crate::print_line(&format!(

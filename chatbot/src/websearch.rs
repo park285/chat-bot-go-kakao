@@ -71,7 +71,7 @@ pub struct GroundingError {
 
 impl fmt::Display for GroundingError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.source.fmt(formatter)
+        formatter.write_str("ground web search")
     }
 }
 

@@ -6,6 +6,7 @@ pub mod provider;
 pub mod record;
 mod state;
 
+use chatbot::platform::errorchain::Chain;
 use std::process::ExitCode;
 
 const CERT_FILE: &str = "/work/cert.pem";
@@ -26,5 +27,6 @@ pub fn main(args: &[String]) -> ExitCode {
 }
 
 fn serve(future: impl Future<Output = Result<(), String>>) -> Result<(), String> {
-    crate::block_on(future).map_err(|error| format!("start runtime: {error}"))?
+    crate::block_on(future)
+        .map_err(|error| format!("start runtime: {error}", error = Chain(&error)))?
 }

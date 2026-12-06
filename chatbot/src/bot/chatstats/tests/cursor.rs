@@ -4,6 +4,7 @@ use sqlitedb::rusqlite;
 use tokio::time::Instant;
 
 use crate::bot::chatstats::{CursorUpdate, CursorWrite, Scope, SummaryCursors};
+use crate::platform::errorchain::Chain;
 use crate::tests::support::TempState;
 
 fn update(scope: &Scope, cursor: i64, kind: CursorWrite) -> CursorUpdate {
@@ -124,7 +125,7 @@ async fn expired_write_deadline_fails_without_touching_the_row() {
         .await
         .expect_err("expired deadline");
     assert!(
-        error
+        Chain(&error)
             .to_string()
             .starts_with("store cursor: upsert chat_summary_cursors: "),
         "{error}"

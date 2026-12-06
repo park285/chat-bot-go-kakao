@@ -29,7 +29,7 @@ fn configs(path: &str) -> String {
     format!("{}/../configs/{path}", env!("CARGO_MANIFEST_DIR"))
 }
 
-const FIXED_VARS: [(&str, &str); 52] = [
+const FIXED_VARS: [(&str, &str); 51] = [
     ("LOG_LEVEL", "warn"),
     ("LOG_DIR", "test-logs"),
     ("LOG_FILE", "test.log"),
@@ -77,7 +77,6 @@ const FIXED_VARS: [(&str, &str); 52] = [
     ("AI_BREAKER_FAILURE_COUNT", "7"),
     ("AI_BREAKER_HALF_OPEN_MAX_REQUESTS", "2"),
     ("VALKEY_URL", "redis://127.0.0.1:6379/1"),
-    ("VALKEY_DISABLE_CACHE", "false"),
     ("SESSION_TTL", "2h"),
     ("SESSION_MAX_COUNT", "40"),
     ("SESSION_MAX_PINNED", "8"),
@@ -236,10 +235,9 @@ fn loads_valid_environment() {
     assert_eq!(
         (
             config.ai.chat_model.as_str(),
-            config.ai.breaker.map(|breaker| breaker.failure_count),
-            config.valkey.disable_cache
+            config.ai.breaker.map(|breaker| breaker.failure_count)
         ),
-        (super::DEFAULT_CHAT_MODEL, Some(7), false)
+        (super::DEFAULT_CHAT_MODEL, Some(7))
     );
     assert_eq!(
         (
@@ -323,10 +321,7 @@ fn log_and_timeout_defaults_apply_when_unset() {
         (config.ai.timeout, config.ai.stream_timeout),
         (Duration::from_mins(3), Duration::from_mins(3))
     );
-    assert_eq!(
-        (config.iris.client.timeout, config.http.write),
-        (Duration::from_secs(10), Duration::from_secs(130))
-    );
+    assert_eq!(config.iris.client.timeout, Duration::from_secs(10));
 }
 
 #[test]
@@ -409,7 +404,6 @@ fn rejects_unparsable_flags_without_echoing_them() {
             "METRICS_ENABLED",
             "READY_RUNTIME_PUBLIC",
             "ADMIN_ENABLED",
-            "VALKEY_DISABLE_CACHE",
             "GUARD_ESCALATION_ENABLED",
             "TOSSINVEST_ENABLED",
             "AI_BREAKER_ENABLED",
@@ -425,7 +419,7 @@ fn rejects_unparsable_durations_without_echoing_them() {
         &[
             "READY_TIMEOUT",
             "GUARD_CACHE_TTL",
-            "HTTP_IDLE_TIMEOUT",
+            "HTTP_READ_TIMEOUT",
             "WEB_SEARCH_GROUNDING_TIMEOUT",
             "IMAGE_GENERATION_GROUNDING_TIMEOUT",
             "SESSION_TTL",

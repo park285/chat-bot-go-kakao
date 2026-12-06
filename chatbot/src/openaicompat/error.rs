@@ -121,46 +121,35 @@ impl fmt::Display for Malformed {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Unsupported(Unsupported::VideoInput) => {
+                formatter.write_str("build openaicompat request")
+            }
             Self::Unsupported(unsupported) => unsupported.fmt(formatter),
             Self::InvalidRequest(invalid) => invalid.fmt(formatter),
-            Self::Instructions(error) => write!(formatter, "adapt instruction messages: {error}"),
-            Self::Status(status) => status.fmt(formatter),
-            Self::Refused(Some(status)) => {
-                write!(formatter, "{}: {status}", Failure::ImageGenerationRefused)
+            Self::Instructions(_) => formatter.write_str("adapt instruction messages"),
+            Self::Status(_) => formatter.write_str("openaicompat request failed"),
+            Self::Refused(Some(_)) => Failure::ImageGenerationRefused.fmt(formatter),
+            Self::Refused(None) => formatter.write_str("openaicompat image generation"),
+            Self::InputTokenCountUnavailable(_) => {
+                Failure::InputTokenCountUnsupported.fmt(formatter)
             }
-            Self::Refused(None) => Failure::ImageGenerationRefused.fmt(formatter),
-            Self::InputTokenCountUnavailable(status) => {
-                write!(
-                    formatter,
-                    "{}: {status}",
-                    Failure::InputTokenCountUnsupported
-                )
-            }
-            Self::Transport(error) => error.fmt(formatter),
+            Self::Transport(_) => formatter.write_str("send openaicompat request"),
             Self::StreamFailed(description) => {
-                write!(formatter, "{}: {description}", Failure::StreamFailed)
+                write!(formatter, "openaicompat stream error: {description}")
             }
-            Self::Malformed(reason) => {
-                write!(
-                    formatter,
-                    "{reason}: {}",
-                    Failure::MalformedProviderEnvelope
-                )
-            }
-            Self::Output(error) => error.fmt(formatter),
+            Self::Malformed(reason) => write!(formatter, "{reason}"),
+            Self::Output(_) => formatter.write_str("read openaicompat output"),
             Self::WebSearchNotObserved => {
                 formatter.write_str("openaicompat required web_search was not observed")
             }
             Self::BreakerOpen | Self::BreakerOpenAfterAttempt => {
                 formatter.write_str("openaicompat response breaker open")
             }
-            Self::Deadline => formatter.write_str("provider call deadline exceeded"),
+            Self::Deadline => formatter.write_str("call provider"),
             Self::OutputTooLarge
             | Self::StreamIncomplete
             | Self::NoImage
-            | Self::ImageStreamIncomplete => self
-                .failure()
-                .map_or(Ok(()), |failure| failure.fmt(formatter)),
+            | Self::ImageStreamIncomplete => formatter.write_str("read openaicompat response"),
         }
     }
 }

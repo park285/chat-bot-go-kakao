@@ -41,23 +41,32 @@ pub enum OutputError {
 impl fmt::Display for OutputError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Parse(source) => write!(formatter, "parse strict question response: {source}"),
-            Self::Artifact(source) => write!(formatter, "prepare generated artifact: {source}"),
-            Self::UnavailableSearch(source) => {
-                write!(formatter, "render unavailable search status: {source}")
-            }
-            Self::InputVideos(source) => write!(formatter, "render input video evidence: {source}"),
+            Self::Parse(_) => formatter.write_str("parse strict question response"),
+            Self::Artifact(_) => formatter.write_str("prepare generated artifact"),
+            Self::UnavailableSearch(_) => formatter.write_str("render unavailable search status"),
+            Self::InputVideos(_) => formatter.write_str("render input video evidence"),
             Self::Nul => formatter.write_str("reply or storage text contains NUL"),
-            Self::Reply(source) => write!(formatter, "validate reply text: {source}"),
-            Self::Storage(source) => write!(formatter, "validate storage text: {source}"),
-            Self::ArtifactContent(source) => {
-                write!(formatter, "validate artifact content: {source}")
-            }
+            Self::Reply(_) => formatter.write_str("validate reply text"),
+            Self::Storage(_) => formatter.write_str("validate storage text"),
+            Self::ArtifactContent(_) => formatter.write_str("validate artifact content"),
         }
     }
 }
 
-impl std::error::Error for OutputError {}
+impl std::error::Error for OutputError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Parse(source) | Self::UnavailableSearch(source) | Self::InputVideos(source) => {
+                Some(source)
+            }
+            Self::Artifact(source) => Some(source),
+            Self::Reply(source) | Self::Storage(source) | Self::ArtifactContent(source) => {
+                Some(source)
+            }
+            Self::Nul => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fallback {
@@ -177,7 +186,7 @@ impl Presenter<'_> {
             room = %self.context.room_id,
             user_id = %log_ref(&self.context.user_id),
             reason = reason.as_str(),
-            %error,
+            error = error as &(dyn std::error::Error + 'static),
             "structured_output_fallback"
         );
     }

@@ -12,6 +12,7 @@ use crate::ai::{CompletionResult, Generator};
 use crate::config::Breaker;
 use crate::openaicompat::{Error, Malformed, Provider};
 use crate::platform::analytics::Outcome;
+use crate::platform::errorchain::Chain;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nimage";
 const PNG_B64: &str = "iVBORw0KGgppbWFnZQ==";
@@ -295,7 +296,7 @@ fn edit_request() -> ImageGenerationRequest {
         prompt: " redraw ".to_owned(),
         model: Some("gpt-image-2".to_owned()),
         input_images: vec![InputImage {
-            data: PNG.to_vec(),
+            data: PNG.to_vec().into(),
             mime_type: String::new(),
             detail: String::new(),
         }],
@@ -755,6 +756,6 @@ async fn generation_failure_before_any_attempt_runs_carries_no_earlier_receipt()
     let error = Generator::generate(&fixture.client, &request(), deadline(), None)
         .await
         .expect_err("breaker open");
-    assert!(error.to_string().contains("breaker"), "{error}");
+    assert!(Chain(&error).to_string().contains("breaker"), "{error}");
     assert_eq!(*error.result, CompletionResult::default());
 }

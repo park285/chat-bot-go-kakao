@@ -8,6 +8,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::background::{BackgroundLoop, LoopTimeout};
+use crate::platform::errorchain::Chain;
 
 pub(super) type StepError = Box<dyn std::error::Error + Send + Sync>;
 pub(super) type StepFuture = Pin<Box<dyn Future<Output = Result<(), StepError>> + Send>>;
@@ -41,7 +42,11 @@ impl Step {
                 Ok(())
             }
             Err(error) => {
-                tracing::error!(step = self.name, error = %error, "close step failed");
+                tracing::error!(
+                    step = self.name,
+                    error = &*error as &(dyn std::error::Error + 'static),
+                    "close step failed"
+                );
                 Err(error)
             }
         }
@@ -79,7 +84,11 @@ impl fmt::Display for CloseFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Step { stage, step, error } => {
-                write!(formatter, "{stage}: close {step}: {error}")
+                write!(
+                    formatter,
+                    "{stage}: close {step}: {}",
+                    Chain(error.as_ref())
+                )
             }
             Self::Loop(timeout) => write!(formatter, "{timeout}"),
         }
@@ -136,15 +145,9 @@ impl Plan {
             .await;
         let worker_budget = budget(deadline, workers);
         let drained = stage(&mut failures, "stop workers", &self.workers, worker_budget).await;
-        if drained && loops_stopped {
-            let resources = budget(deadline, http);
-            stage(
-                &mut failures,
-                "close runtime resources",
-                &self.resources,
-                resources,
-            )
-            .await;
+        if drained {
+            self.close_resources(&mut failures, loops_stopped, budget(deadline, http))
+                .await;
         }
         self.runtime.cancel();
         if failures.is_empty() {
@@ -155,11 +158,32 @@ impl Plan {
     }
 
     async fn stop_maintenance(&self, failures: &mut Vec<CloseFailure>, deadline: Instant) -> bool {
+        for background in self.profile.iter().chain(&self.loops) {
+            background.cancel();
+        }
         failures.extend(stop_loops(&self.profile, deadline).await);
         let stuck = stop_loops(&self.loops, deadline).await;
         let stopped = stuck.is_empty();
         failures.extend(stuck);
         stopped
+    }
+
+    async fn close_resources(
+        &self,
+        failures: &mut Vec<CloseFailure>,
+        loops_stopped: bool,
+        deadline: Instant,
+    ) {
+        if !loops_stopped && !loops_ended(&self.loops, deadline).await {
+            return;
+        }
+        stage(
+            failures,
+            "close runtime resources",
+            &self.resources,
+            deadline,
+        )
+        .await;
     }
 }
 
@@ -188,6 +212,15 @@ async fn stage(
         }
     }
     failures.len() == before
+}
+
+async fn loops_ended(loops: &[Arc<BackgroundLoop>], deadline: Instant) -> bool {
+    for background in loops {
+        if !background.ended(deadline).await {
+            return false;
+        }
+    }
+    true
 }
 
 async fn stop_loops(loops: &[Arc<BackgroundLoop>], deadline: Instant) -> Vec<CloseFailure> {

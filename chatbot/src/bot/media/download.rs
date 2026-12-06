@@ -115,18 +115,27 @@ impl<E> DownloadError<E> {
 impl<E: fmt::Display> fmt::Display for DownloadError<E> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Url(source) => write!(formatter, "validate image url: {source}"),
+            Self::Url(_) => formatter.write_str("validate image url"),
             Self::Redirect => formatter.write_str(REDIRECT_REFUSED),
-            Self::Request(source) => write!(formatter, "download image: {source}"),
+            Self::Request(_) => formatter.write_str("download image"),
             Self::Status(status) => write!(formatter, "download image status {status}"),
             Self::TooLarge { limit } => write!(formatter, "image exceeds {limit} bytes"),
-            Self::Body(source) => write!(formatter, "read image body: {source}"),
-            Self::ContentType(source) => write!(formatter, "resolve image content type: {source}"),
+            Self::Body(_) => formatter.write_str("read image body"),
+            Self::ContentType(_) => formatter.write_str("resolve image content type"),
         }
     }
 }
 
-impl<E: fmt::Debug + fmt::Display> std::error::Error for DownloadError<E> {}
+impl<E: std::error::Error + 'static> std::error::Error for DownloadError<E> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Url(source) => Some(source),
+            Self::Request(source) | Self::Body(source) => Some(source),
+            Self::ContentType(source) => Some(source),
+            Self::Redirect | Self::Status(_) | Self::TooLarge { .. } => None,
+        }
+    }
+}
 
 pub fn is_allowed_image_host(host: &str) -> bool {
     IMAGE_DOWNLOAD_ALLOWED_SUFFIXES

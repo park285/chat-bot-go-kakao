@@ -1,3 +1,4 @@
+use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -6,7 +7,7 @@ use serde::Serialize;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
-use crate::app::Dependency;
+use crate::app::{Dependency, ProbeError};
 
 pub const VALKEY: &str = "valkey";
 pub const IRIS: &str = "iris";
@@ -55,11 +56,80 @@ pub trait StatusSource: Send + Sync {
     fn dependency_status(&self) -> impl Future<Output = DependencySnapshot> + Send;
 }
 
-type Check = (&'static str, Option<Arc<dyn Dependency>>);
 type Cached = Option<(Instant, DependencySnapshot)>;
 
+#[derive(Debug)]
+struct Expired;
+
+impl fmt::Display for Expired {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ready probe deadline exceeded")
+    }
+}
+
+impl std::error::Error for Expired {}
+
+pub struct Probed {
+    pub valkey: Result<(), ProbeError>,
+    pub iris: Result<(), ProbeError>,
+    pub state: Result<(), ProbeError>,
+}
+
+impl Probed {
+    pub fn problems(&self) -> Vec<&'static str> {
+        [
+            (VALKEY, &self.valkey),
+            (IRIS, &self.iris),
+            (STATE_DB, &self.state),
+        ]
+        .into_iter()
+        .filter(|(_, outcome)| outcome.is_err())
+        .map(|(name, _)| name)
+        .collect()
+    }
+}
+
+pub async fn probe_dependencies(
+    deadline: Instant,
+    valkey: Option<&dyn Dependency>,
+    iris: Option<&dyn Dependency>,
+    state: &dyn Dependency,
+) -> Probed {
+    let (valkey, iris, state) = tokio::join!(
+        check(deadline, valkey),
+        check(deadline, iris),
+        check(deadline, Some(state))
+    );
+    Probed {
+        valkey,
+        iris,
+        state,
+    }
+}
+
+pub fn log_iris_failure(error: &(dyn std::error::Error + Send + Sync + 'static)) {
+    tracing::warn!(
+        error = error as &(dyn std::error::Error + 'static),
+        "iris_ready_probe_failed"
+    );
+}
+
+async fn check(deadline: Instant, dependency: Option<&dyn Dependency>) -> Result<(), ProbeError> {
+    let Some(dependency) = dependency else {
+        return Err(ProbeError::from(Expired));
+    };
+    if Instant::now() >= deadline {
+        return Err(ProbeError::from(Expired));
+    }
+    tokio::time::timeout_at(deadline, dependency.ping())
+        .await
+        .unwrap_or_else(|_| Err(ProbeError::from(Expired)))
+}
+
 pub struct Probes {
-    checks: [Check; 3],
+    valkey: Option<Arc<dyn Dependency>>,
+    iris: Option<Arc<dyn Dependency>>,
+    state: Arc<dyn Dependency>,
     timeout: Duration,
     ttl: Duration,
     cached: Mutex<Cached>,
@@ -68,7 +138,9 @@ pub struct Probes {
 impl Probes {
     pub fn new(state: Arc<dyn Dependency>, timeout: Duration, ttl: Duration) -> Self {
         Self {
-            checks: [(VALKEY, None), (IRIS, None), (STATE_DB, Some(state))],
+            valkey: None,
+            iris: None,
+            state,
             timeout,
             ttl,
             cached: Mutex::new(None),
@@ -77,31 +149,31 @@ impl Probes {
 
     #[must_use]
     pub fn with_valkey(mut self, valkey: Arc<dyn Dependency>) -> Self {
-        self.checks[0].1 = Some(valkey);
+        self.valkey = Some(valkey);
         self
     }
 
     #[must_use]
     pub fn with_iris(mut self, iris: Arc<dyn Dependency>) -> Self {
-        self.checks[1].1 = Some(iris);
+        self.iris = Some(iris);
         self
     }
 
     async fn evaluate(&self) -> DependencySnapshot {
         let deadline = Instant::now() + self.timeout;
-        let mut problems = Vec::with_capacity(self.checks.len());
-        for (name, dependency) in &self.checks {
-            let healthy = match dependency {
-                Some(dependency) => tokio::time::timeout_at(deadline, dependency.ping())
-                    .await
-                    .is_ok_and(|outcome| outcome.is_ok()),
-                None => false,
-            };
-            if !healthy {
-                problems.push(*name);
-            }
+        let probed = probe_dependencies(
+            deadline,
+            self.valkey.as_deref(),
+            self.iris.as_deref(),
+            &*self.state,
+        )
+        .await;
+        if self.iris.is_some()
+            && let Err(error) = &probed.iris
+        {
+            log_iris_failure(&**error);
         }
-        DependencySnapshot::from_problems(problems)
+        DependencySnapshot::from_problems(probed.problems())
     }
 }
 
@@ -115,7 +187,7 @@ impl StatusSource for Probes {
             return snapshot.clone();
         }
         let snapshot = self.evaluate().await;
-        *cached = Some((now + self.ttl, snapshot.clone()));
+        *cached = Some((Instant::now() + self.ttl, snapshot.clone()));
         snapshot
     }
 }

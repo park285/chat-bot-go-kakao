@@ -87,7 +87,7 @@ impl<R: Runtime> Controller<R> {
             Ok(message) => (message, "send_admin_message_failed"),
             Err(failure) => {
                 tracing::warn!(
-                    error = %failure,
+                    error = %failure.detail(),
                     action = command.action.as_str(),
                     room = %context.room_id,
                     user_id = %log_ref(&context.user_id),
@@ -203,7 +203,11 @@ impl<R: Runtime> Controller<R> {
             user_id: target.user_id.clone(),
         };
         if let Err(error) = self.runtime.append_audit(event).await {
-            tracing::warn!(%error, action = "session_reset", "admin_audit_append_failed");
+            tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                action = "session_reset",
+                "admin_audit_append_failed"
+            );
         }
     }
 }

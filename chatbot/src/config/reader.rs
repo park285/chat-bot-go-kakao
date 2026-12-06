@@ -7,6 +7,8 @@ use envutil::Env;
 
 use super::Secret;
 
+use crate::platform::errorchain::Chain;
+
 #[cfg(test)]
 mod tests;
 
@@ -50,7 +52,7 @@ impl<'a> Reader<'a> {
 
     fn checked<T>(&mut self, key: &str, result: Result<T, envutil::Error>, fallback: T) -> T {
         result.unwrap_or_else(|error| {
-            self.fail(key, error);
+            self.fail(key, Chain(&error));
             fallback
         })
     }
@@ -77,7 +79,11 @@ impl<'a> Reader<'a> {
     }
 
     pub fn count(&mut self, key: &str, default: i64) -> u64 {
-        u64::try_from(self.int(key, default)).unwrap_or(0)
+        let value = self.int(key, default);
+        u64::try_from(value).unwrap_or_else(|_| {
+            self.fail(key, format!("must not be negative, got {value}"));
+            0
+        })
     }
 
     pub fn flag(&mut self, key: &str, default: bool) -> bool {
@@ -92,18 +98,22 @@ impl<'a> Reader<'a> {
         }
         let parsed = gotext::duration::parse(&raw);
         if parsed.is_none() {
-            self.fail(
-                key,
-                format!("envutil: invalid duration env {key} (invalid syntax)"),
-            );
+            self.fail(key, "invalid duration");
         }
         parsed
     }
 
     pub fn duration(&mut self, key: &str, default: Duration) -> Duration {
-        self.signed_duration(key, default)
-            .and_then(|nanos| u64::try_from(nanos).ok())
-            .map_or(Duration::ZERO, Duration::from_nanos)
+        let Some(nanos) = self.signed_duration(key, default) else {
+            return Duration::ZERO;
+        };
+        u64::try_from(nanos).map_or_else(
+            |_| {
+                self.fail(key, "must not be negative");
+                Duration::ZERO
+            },
+            Duration::from_nanos,
+        )
     }
 
     pub fn seconds(&mut self, key: &str, default: Duration) -> Duration {
@@ -113,7 +123,7 @@ impl<'a> Reader<'a> {
             Err(error) => Err(error),
         };
         let checked = match seconds {
-            Err(error) => Err(format!("parse seconds: {error}")),
+            Err(error) => Err(format!("parse seconds: {error}", error = Chain(&error))),
             Ok(seconds) if seconds <= 0 => Err(format!("must be > 0 seconds, got {seconds}")),
             Ok(seconds) if seconds > MAX_SECONDS => {
                 Err(format!("must be <= {MAX_SECONDS} seconds, got {seconds}"))
@@ -134,7 +144,7 @@ impl<'a> Reader<'a> {
                 default
             }),
             Err(error) => {
-                self.fail(key, format!("parse uint32: {error}"));
+                self.fail(key, format!("parse uint32: {error}", error = Chain(&error)));
                 default
             }
         }
@@ -158,14 +168,17 @@ impl<'a> Reader<'a> {
                 return Secret::default();
             }
             Err(error) => {
-                self.fail(key, error);
+                self.fail(key, Chain(&error));
                 return Secret::default();
             }
         }
         match self.env.string_or_secret_file(key) {
             Ok(value) => Secret::new(value.unwrap_or_default()),
             Err(error) => {
-                self.fail(key, format!("resolve {key}_FILE: {error}"));
+                self.fail(
+                    key,
+                    format!("resolve {key}_FILE: {error}", error = Chain(&error)),
+                );
                 Secret::default()
             }
         }
@@ -192,10 +205,10 @@ impl<'a> Reader<'a> {
         parse_map(&raw).unwrap_or_else(|fault| {
             let cause = match fault {
                 MapFault::Invalid(position) => {
-                    format!("envutil: invalid map env {key} entry #{position}")
+                    format!("invalid entry #{position}")
                 }
                 MapFault::Duplicate(position) => {
-                    format!("envutil: duplicate map env {key} key at entry #{position}")
+                    format!("duplicate key at entry #{position}")
                 }
             };
             self.fail(key, cause);

@@ -10,6 +10,7 @@ use iris_h3::{RequestBody, Server, ServerOptions};
 
 use super::fixture::{self, BODY_LIMIT, JSON};
 use super::record;
+use chatbot::platform::errorchain::Chain;
 
 const ADDRESS: &str = "127.0.0.1:3001";
 const BODY_READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -25,7 +26,7 @@ const ROUTES: [(&str, &str); 5] = [
 pub async fn serve() -> Result<(), String> {
     let address: SocketAddr = ADDRESS
         .parse()
-        .map_err(|error| format!("serve Iris fixture: {error}"))?;
+        .map_err(|error| format!("serve Iris fixture: {error}", error = Chain(&error)))?;
     let server = Server::bind(&ServerOptions {
         address,
         cert_file: PathBuf::from(super::CERT_FILE),
@@ -35,7 +36,7 @@ pub async fn serve() -> Result<(), String> {
         header_read_timeout: HEADER_READ_TIMEOUT,
         max_connections: None,
     })
-    .map_err(|error| format!("serve Iris fixture: {error}"))?;
+    .map_err(|error| format!("serve Iris fixture: {error}", error = Chain(&error)))?;
     server.serve(handle, std::future::pending()).await;
     Err("serve Iris fixture: server stopped".to_owned())
 }

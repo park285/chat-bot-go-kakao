@@ -60,7 +60,7 @@ impl<R: Runtime> Controller<R> {
             Ok(metadata) => metadata,
             Err(SessionError::MetadataNotFound) => return Deleted::NotFound,
             Err(error) => {
-                tracing::warn!(room = %context.room_id, seq, %error, "session_delete_lookup_failed");
+                tracing::warn!(room = %context.room_id, seq, error = &error as &(dyn std::error::Error + 'static), "session_delete_lookup_failed");
                 return Deleted::Failed;
             }
         };
@@ -88,7 +88,7 @@ impl<R: Runtime> Controller<R> {
         match deleted {
             Ok(()) => Deleted::Done(seq),
             Err(error) => {
-                tracing::warn!(%session_id, %error, "session_delete_failed");
+                tracing::warn!(%session_id, error = &error as &(dyn std::error::Error + 'static), "session_delete_failed");
                 Deleted::Failed
             }
         }

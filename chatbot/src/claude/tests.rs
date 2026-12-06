@@ -94,7 +94,7 @@ fn structured_request() -> CompletionRequest {
             Message::new(Role::User, "current question"),
         ],
         input_images: vec![InputImage {
-            data: b"png-bytes".to_vec(),
+            data: b"png-bytes".to_vec().into(),
             mime_type: "image/png".to_owned(),
             detail: String::new(),
         }],

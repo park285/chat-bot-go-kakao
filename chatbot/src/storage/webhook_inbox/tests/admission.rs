@@ -8,6 +8,7 @@ use tokio::time::Instant;
 use workercontract::AdmissionResult;
 
 use super::{Draws, Fixture, POLICY, body, message, request, unpartitioned};
+use crate::platform::errorchain::Chain;
 use crate::storage::statedb::{Tx, from_unix_ms};
 use crate::storage::webhook_inbox::{
     AdmissionRecorder, Admitted, AfterCommit, BoxError, InboxPolicy, Repository, stable_message_id,
@@ -120,7 +121,7 @@ async fn admission_without_body_or_identity_fails_before_writing() {
         (AdmissionResult::Failed, AdmissionResult::Failed)
     );
     assert_eq!(
-        missing.to_string(),
+        Chain(&missing).to_string(),
         "admit webhook inbox message: webhook inbox message has no durable producer identity"
     );
     assert_eq!(
@@ -143,7 +144,7 @@ async fn expired_admission_deadline_writes_nothing() {
         .expect_err("deadline already passed");
     assert_eq!(failed.result(), AdmissionResult::Failed);
     assert_eq!(
-        failed.to_string(),
+        Chain(&failed).to_string(),
         "admit webhook inbox message: webhook inbox write deadline expired before commit"
     );
     assert_eq!(
@@ -233,7 +234,7 @@ async fn recorder_failure_rolls_back_the_webhook_row() {
         .expect_err("recorder failure");
     assert_eq!(failed.result(), AdmissionResult::Failed);
     assert_eq!(
-        failed.to_string(),
+        Chain(&failed).to_string(),
         "admit webhook inbox message: record webhook inbox admission side effects: mention capture failed"
     );
     let rows = fixture.count("SELECT (SELECT count(*) FROM iris_webhook_inbox) + (SELECT count(*) FROM chatbot_webhook_inbox_metadata)").await;

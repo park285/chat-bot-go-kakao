@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use self::sql::{Token, matches, table_name, write_target};
 use crate::flags::{Flag, Options};
+use chatbot::platform::errorchain::Chain;
 
 const INBOX_TABLE: &str = "iris_webhook_inbox";
 const INBOX_OWNER_DIR: &str = "chatbot/src/storage/webhook_inbox/queries/";
@@ -270,14 +271,20 @@ fn walk(root: &Path, rel: &Path, sources: &mut Sources) -> Result<(), String> {
     let directory = root.join(rel);
     let mut entries: Vec<_> = fs::read_dir(&directory)
         .and_then(Iterator::collect::<Result<Vec<_>, _>>)
-        .map_err(|error| format!("scan SQL files: {}: {error}", directory.display()))?;
+        .map_err(|error| {
+            format!(
+                "scan SQL files: {}: {error}",
+                directory.display(),
+                error = Chain(&error)
+            )
+        })?;
     entries.sort_by_key(fs::DirEntry::file_name);
     for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
         let child = rel.join(&name);
         let kind = entry
             .file_type()
-            .map_err(|error| format!("scan SQL files: {error}"))?;
+            .map_err(|error| format!("scan SQL files: {error}", error = Chain(&error)))?;
         if kind.is_dir() {
             if !name.starts_with('.') && !SKIPPED_DIRS.contains(&name.as_str()) {
                 walk(root, &child, sources)?;
@@ -305,6 +312,6 @@ fn walk(root: &Path, rel: &Path, sources: &mut Sources) -> Result<(), String> {
 
 fn read_source(root: &Path, rel: &str) -> Result<String, String> {
     let data = crate::read_bounded_file(&root.join(rel), MAX_FILE_BYTES)
-        .map_err(|error| format!("read SQL scan input: {rel}: {error}"))?;
+        .map_err(|error| format!("read SQL scan input: {rel}: {error}", error = Chain(&error)))?;
     Ok(String::from_utf8_lossy(&data).into_owned())
 }

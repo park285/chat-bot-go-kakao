@@ -71,17 +71,12 @@ impl From<sqlitedb::Error> for ProjectionError {
 impl fmt::Display for ProjectionError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unavailable(source) => {
-                write!(formatter, "nickname projection unavailable: {source}")
+            Self::Unavailable(_) => formatter.write_str("nickname projection unavailable"),
+            Self::Sql(action, _) => write!(formatter, "{action}"),
+            Self::CommitUnknown(_) => {
+                formatter.write_str("nickname projection commit outcome unknown")
             }
-            Self::Sql(action, source) => write!(formatter, "{action}: {source}"),
-            Self::CommitUnknown(source) => {
-                write!(
-                    formatter,
-                    "nickname projection commit outcome unknown: {source}"
-                )
-            }
-            Self::Encode(source) => write!(formatter, "encode projection user scope: {source}"),
+            Self::Encode(_) => formatter.write_str("encode projection user scope"),
         }
     }
 }

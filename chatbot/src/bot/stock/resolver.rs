@@ -122,15 +122,15 @@ impl fmt::Display for CatalogError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "resolve from stock catalog: refresh stock catalog: load {} stock catalog: ",
+            "refresh stock catalog: load {} stock catalog",
             self.market
         )?;
         match &self.failure {
-            CatalogFailure::Provider(error) => error.fmt(formatter),
+            CatalogFailure::Provider(_) => Ok(()),
             CatalogFailure::TooLarge => {
-                write!(formatter, "catalog exceeds {MAX_CATALOG_ENTRIES} entries")
+                write!(formatter, ": catalog exceeds {MAX_CATALOG_ENTRIES} entries")
             }
-            CatalogFailure::Build(error) => write!(formatter, "build catalog index: {error}"),
+            CatalogFailure::Build(_) => formatter.write_str(": build catalog index"),
         }
     }
 }
@@ -157,16 +157,25 @@ pub enum ResolveError {
 impl fmt::Display for ResolveError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Query(error) => write!(formatter, "validate stock query: {error}"),
+            Self::Query(_) => formatter.write_str("validate stock query"),
             Self::NotFound => formatter.write_str("stock is not found"),
             Self::Ambiguous(error) => error.fmt(formatter),
-            Self::Catalog(error) => error.fmt(formatter),
-            Self::Search(error) => write!(formatter, "search stock catalog: {error}"),
+            Self::Catalog(_) => formatter.write_str("resolve from stock catalog"),
+            Self::Search(_) => formatter.write_str("search stock catalog"),
         }
     }
 }
 
-impl std::error::Error for ResolveError {}
+impl std::error::Error for ResolveError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Query(error) => Some(error),
+            Self::Catalog(error) => Some(error.as_ref()),
+            Self::Search(error) => Some(error.as_ref()),
+            Self::NotFound | Self::Ambiguous(_) => None,
+        }
+    }
+}
 
 pub fn validate_query(query: &str) -> Result<(), QueryError> {
     let query = query.trim();

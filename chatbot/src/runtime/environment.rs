@@ -1,6 +1,7 @@
 use envutil::{DotenvOptions, Env};
 
 use crate::config::{self, Config, DOTENV_ENABLE_KEY, DOTENV_PATH_KEY};
+use crate::platform::errorchain::Chain;
 
 #[derive(Clone)]
 pub enum Environment {
@@ -27,7 +28,12 @@ impl Environment {
                 enable_key: Some(DOTENV_ENABLE_KEY),
                 path_key: Some(DOTENV_PATH_KEY),
             })
-            .map_err(|error| config::Error::Load(vec![format!("load local dotenv: {error}")]))?,
+            .map_err(|error| {
+                config::Error::Load(vec![format!(
+                    "load local dotenv: {error}",
+                    error = Chain(&error)
+                )])
+            })?,
             Self::Fixed(env) => env.clone(),
         };
         let profile = Config::load_profile(&env)?;

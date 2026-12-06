@@ -74,7 +74,7 @@ where
         pack = %image.pack,
         room = %meta.room_id,
         user_id = %log_ref(&meta.user_id),
-        error = %error,
+        error = &error as &(dyn std::error::Error + 'static),
         "send_emoticon_image_failed"
     );
     replies

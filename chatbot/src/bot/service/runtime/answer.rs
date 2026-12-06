@@ -130,7 +130,7 @@ impl<T: ReplyTransport> Replies<T> {
             ErrorReply::ThreadBinding { sqlstate } => {
                 self.metrics()
                     .observe_session_thread_binding_failure(ThreadBindingCode::classify(sqlstate));
-                tracing::warn!(%error, room = %context.room_id, user_id = %log_ref(&context.user_id), sqlstate, "question_thread_binding_permanent_failure");
+                tracing::warn!(error = error as &(dyn std::error::Error + 'static), room = %context.room_id, user_id = %log_ref(&context.user_id), sqlstate, "question_thread_binding_permanent_failure");
                 self.send_message(
                     context,
                     GENERATION_FAILED_KEY,

@@ -30,8 +30,7 @@ pub enum LoadError {
 impl fmt::Display for LoadError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Store(source) => source.fmt(formatter),
-            Self::Deadline => formatter.write_str("context deadline exceeded"),
+            Self::Store(_) | Self::Deadline => formatter.write_str("load answer session"),
         }
     }
 }

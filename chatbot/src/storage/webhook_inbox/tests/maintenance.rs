@@ -7,7 +7,7 @@ use sqlitedb::rusqlite::types::Value;
 
 use super::{Fixture, POLICY, now_ms};
 use crate::storage::webhook_inbox::{
-    ActiveBacklog, ReplayStore, Settlement, TerminalBacklog, prune_nonce,
+    ActiveBacklog, DeadReason, ReplayStore, Settlement, TerminalBacklog, prune_nonce,
 };
 
 const KEY_DIGEST: &str = "8254c329a92850f6d539dd376f4816ee2764517da5e0235514af433164480d7a";
@@ -33,6 +33,7 @@ async fn settle_pair(fixture: &Fixture, later: SystemTime) {
             detail,
             available_at: later,
             max_attempts: 5,
+            terminal: (detail == "permanent").then_some(DeadReason::Permanent),
         };
         fixture.settle(item, settlement).await;
     }

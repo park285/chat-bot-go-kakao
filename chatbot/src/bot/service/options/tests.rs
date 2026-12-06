@@ -7,6 +7,7 @@ use crate::bot::answer;
 use crate::bot::service::core::StartError;
 use crate::bot::sessioncmd::Limits;
 use crate::config::{Command, Draw, Pool};
+use crate::platform::errorchain::Chain;
 
 const fn secs(value: u64) -> Duration {
     Duration::from_secs(value)
@@ -205,27 +206,27 @@ const CASES: [Case; 32] = [
     (
         "command_workers",
         |o| o.command.workers = 0,
-        "create command worker pool: create command managed pool: workerpool: managed worker pool: workers must be in 1..4096",
+        "create command worker pool: create command managed pool: managed worker pool: workers must be in 1..4096",
     ),
     (
         "command_queue",
         |o| o.command.queue_capacity = 0,
-        "create command worker pool: create command managed pool: workerpool: managed worker pool: queue size must be in 1..1048576",
+        "create command worker pool: create command managed pool: managed worker pool: queue size must be in 1..1048576",
     ),
     (
         "finalize_concurrency",
         |o| o.command.finalize_concurrency = 0,
-        "create command worker pool: create command managed pool: workerpool: managed worker pool: finalize concurrency must be in 1..4096",
+        "create command worker pool: create command managed pool: managed worker pool: finalize concurrency must be in 1..4096",
     ),
     (
         "finalize_capacity",
         |o| o.command.finalize_capacity = 3,
-        "create command worker pool: create command managed pool: workerpool: managed worker pool: finalize queue size must be in finalize concurrency..1048576",
+        "create command worker pool: create command managed pool: managed worker pool: finalize queue size must be in finalize concurrency..1048576",
     ),
     (
         "summary_workers",
         |o| o.summary.workers = 0,
-        "create summary worker pool: create chat summary managed pool: workerpool: managed worker pool: workers must be in 1..4096",
+        "create summary worker pool: create chat summary managed pool: managed worker pool: workers must be in 1..4096",
     ),
     (
         "draw_workers",
@@ -233,7 +234,7 @@ const CASES: [Case; 32] = [
             o.draw.enabled = true;
             o.draw.pool.workers = 0;
         },
-        "create draw worker pool: create draw managed pool: workerpool: managed worker pool: workers must be in 1..4096",
+        "create draw worker pool: create draw managed pool: managed worker pool: workers must be in 1..4096",
     ),
     (
         "ask_zero",
@@ -251,7 +252,9 @@ fn refusal(options: &Options, attached: Attached) -> String {
     options
         .validate(attached)
         .err()
-        .map_or_else(String::new, |error| StartError::Options(error).to_string())
+        .map_or_else(String::new, |error| {
+            Chain(&StartError::Options(error)).to_string()
+        })
 }
 
 #[test]

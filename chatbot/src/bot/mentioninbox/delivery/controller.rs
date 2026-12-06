@@ -381,7 +381,7 @@ impl<S: Store, R: DigestSender, L: Lookup> Controller<S, R, L> {
                     claim_id,
                     SendResult::Retryable,
                 );
-                tracing::error!(claim = %short_claim_id(claim_id), %error, "mention_digest_send_failure_record_failed");
+                tracing::error!(claim = %short_claim_id(claim_id), error = &error as &(dyn std::error::Error + 'static), "mention_digest_send_failure_record_failed");
             }
         }
         Disposition::Continue

@@ -8,6 +8,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::prune::Retention;
 
+use crate::platform::errorchain::Chain;
+
 #[derive(Debug)]
 pub struct Pruner {
     cancel: CancellationToken,
@@ -48,7 +50,7 @@ impl Pruner {
         self.cancel.cancel();
         match timeout_at(deadline, &mut self.task).await {
             Ok(Ok(())) => Ok(()),
-            Ok(Err(error)) => Err(StopError::Failed(error.to_string())),
+            Ok(Err(error)) => Err(StopError::Failed(Chain(&error).to_string())),
             Err(_) => {
                 self.task.abort();
                 Err(StopError::Expired)

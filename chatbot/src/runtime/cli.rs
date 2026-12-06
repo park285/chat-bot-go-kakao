@@ -10,6 +10,7 @@ use super::providers::{self, Endpoints};
 use super::serve::{self, Failure, Logging};
 use super::{clients, probe, report, resolve};
 use crate::config::Config;
+use crate::platform::errorchain::Chain;
 use crate::storage::statedb::StateDb;
 
 const DEFAULT_PROGRAM: &str = "chat-bot";
@@ -111,9 +112,9 @@ async fn main_command<A: Assembly>(
             let error = if mode == Mode::FreshInstall {
                 FRESH_INSTALL_REJECTED.to_owned()
             } else {
-                error.to_string()
+                Chain(&error).to_string()
             };
-            report::stage(invocation.stderr, "load config", &error);
+            report::stage_text(invocation.stderr, "load config", &error);
             return 1;
         }
     };
@@ -132,7 +133,7 @@ async fn serve<A: Assembly>(loaded: Loaded, invocation: &mut Invocation<'_>, ass
     match serve::run(loaded, invocation.logging, shutdown, assembly).await {
         Ok(()) => 0,
         Err(Failure::Build(error)) => {
-            report::stage(invocation.stderr, "build app", &error);
+            report::stage_text(invocation.stderr, "build app", &error);
             1
         }
         Err(Failure::Run(error)) => {
@@ -189,17 +190,17 @@ async fn fresh_install(config: &Config, invocation: &mut Invocation<'_>) -> u8 {
     let recorded = db
         .record_fresh_origin()
         .await
-        .map_err(|error| error.to_string());
-    let closed = db.close().await.map_err(|error| error.to_string());
+        .map_err(|error| Chain(&error).to_string());
+    let closed = db.close().await.map_err(|error| Chain(&error).to_string());
     match (recorded, closed) {
         (Ok(()), Ok(())) => 0,
         (Err(error), Ok(())) | (Ok(()), Err(error)) => {
-            report::stage(invocation.stderr, "record fresh state origin", &error);
+            report::stage_text(invocation.stderr, "record fresh state origin", &error);
             1
         }
         (Err(first), Err(second)) => {
             let joined = format!("{first}\n{second}");
-            report::stage(invocation.stderr, "record fresh state origin", &joined);
+            report::stage_text(invocation.stderr, "record fresh state origin", &joined);
             1
         }
     }

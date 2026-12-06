@@ -6,11 +6,12 @@ use sqlitedb::WriteOptions;
 use tokio_util::sync::CancellationToken;
 
 use super::super::loops::{
-    Domain, Prune, Pruning, expiry_domains, run_expiry, run_prune, run_warmer,
+    Domain, Prune, PruneError, Pruning, expiry_domains, run_expiry, run_prune, run_warmer,
 };
 use super::support::count;
 use crate::admin::audit::AuditLog;
 use crate::storage::statedb::{StateDb, Tx};
+use crate::tests::support::logs::Logs;
 use crate::tests::support::{TempState, text};
 
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -67,7 +68,7 @@ async fn analytics_prune_runs_at_start_and_on_each_interval() {
         move || {
             let call = counted.fetch_add(1, Ordering::SeqCst);
             std::future::ready(if call == 0 {
-                Err("database is locked")
+                Err(std::io::Error::other("database is locked"))
             } else {
                 Ok(())
             })
@@ -91,7 +92,7 @@ fn recording(name: &'static str, journal: &Arc<Mutex<Vec<&'static str>>>, fails:
             .push(name);
         assert_eq!(limit, 512);
         if fails {
-            Err("prune failed".to_owned())
+            Err(PruneError("prune failed".into()))
         } else {
             Ok(0)
         }
@@ -101,6 +102,7 @@ fn recording(name: &'static str, journal: &Arc<Mutex<Vec<&'static str>>>, fails:
 
 #[tokio::test]
 async fn state_expiry_prunes_every_domain_even_after_a_failure() {
+    let (logs, _guard) = Logs::capture();
     let state = TempState::open().await;
     let journal = Arc::new(Mutex::new(Vec::new()));
     let domains = vec![
@@ -126,6 +128,13 @@ async fn state_expiry_prunes_every_domain_even_after_a_failure() {
     assert_eq!(
         *journal.lock().unwrap_or_else(PoisonError::into_inner),
         ["nonce", "abuse", "audit"]
+    );
+    let warned = logs.lines("state_expiry_failed");
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[0].field("domain"), "nonce");
+    assert!(
+        warned[0].field("error").contains("prune failed"),
+        "{warned:?}"
     );
     state.close().await;
 }

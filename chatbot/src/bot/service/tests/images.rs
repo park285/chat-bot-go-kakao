@@ -18,6 +18,7 @@ use crate::inbox::{Dispatcher, Job, ProcessingTiming};
 use crate::inbox::{Outcome, Processing};
 use crate::openaicompat::Provider;
 use crate::openaicompat::tests::support::{self as provider, Reply, Server};
+use crate::platform::errorchain::Chain;
 use crate::platform::promptguard::CheckError;
 use crate::tests::support::logs::Logs;
 
@@ -291,7 +292,7 @@ async fn draw_bases_from_media_capabilities_load_through_the_broker() {
         .await
         .expect_err("one item of a two-photo set is not a whole source set");
     assert!(
-        partial
+        Chain(&partial)
             .to_string()
             .starts_with("validate draw image source: ")
     );

@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 use std::path::Path;
 
 use super::super::CommentPicker;
@@ -48,7 +49,7 @@ fn empty_and_null_entries_become_empty_values() {
     assert!(
         CommentPicker::from_yaml("{{invalid")
             .err()
-            .map_or_default(|error| error.to_string())
+            .map_or_default(|error| Chain(&error).to_string())
             .starts_with("unmarshal hangang comments: ")
     );
 }
@@ -79,7 +80,7 @@ fn repository_comments_cover_every_range() {
     assert!(
         CommentPicker::load(&configs.join("missing.yml"))
             .err()
-            .map_or_default(|error| error.to_string())
+            .map_or_default(|error| Chain(&error).to_string())
             .starts_with("read hangang comments file: ")
     );
 }

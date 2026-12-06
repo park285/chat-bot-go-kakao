@@ -3,7 +3,6 @@ use std::fmt;
 
 use iris_client::EVENT_TYPE_MEMBER_NICKNAME_UPDATED;
 
-use super::retry::is_unset;
 use crate::bot::mentioninbox::{
     Claim, ClaimState, Item, ItemState, MAX_CLAIM_ITEMS, MAX_MARKDOWN_CHARS, canonical_positive_id,
     claim_id, markdown_sha256,
@@ -91,7 +90,7 @@ pub fn validate_envelope(
     else {
         return Err(Rejection::ReplyTargetInvalid);
     };
-    if is_unset(claim.returned_at) || claim.remaining_count < 0 || claim.attempts < 0 {
+    if claim.remaining_count < 0 || claim.attempts < 0 {
         return Err(Rejection::MetadataInvalid);
     }
     if claim.id != claim_id(&room, target, &return_id) {
@@ -126,7 +125,7 @@ fn validate_item(claim: &Claim, item: &Item) -> Result<(), Rejection> {
     if item.sender_user_id.trim().is_empty() || item.state != ItemState::Claimed {
         return Err(Rejection::ItemState);
     }
-    if item.id <= 0 || is_unset(item.mentioned_at) || item.mentioned_at > claim.returned_at {
+    if item.id <= 0 || item.mentioned_at > claim.returned_at {
         return Err(Rejection::ItemTimeline);
     }
     Ok(())

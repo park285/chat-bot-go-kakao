@@ -312,7 +312,7 @@ fn tokens(usage: TokenUsage) -> Tokens {
 
 fn input_image(image: PreparedImage) -> InputImage {
     InputImage {
-        data: image.data,
+        data: image.data.into(),
         mime_type: image.mime_type,
         detail: IMAGE_DETAIL.to_owned(),
     }

@@ -173,38 +173,21 @@ pub enum StreamError {
 
 impl fmt::Display for StreamError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let malformed = Failure::MalformedProviderEnvelope;
         match self {
             Self::TooLarge => formatter.write_str("anthropic messages response body exceeds limit"),
-            Self::Transport(source) => {
-                write!(formatter, "scan anthropic messages stream: {source}")
-            }
-            Self::Decode => write!(
-                formatter,
-                "decode anthropic messages stream event: {malformed}"
-            ),
-            Self::MessageWithoutBody => {
-                write!(formatter, "message_start without message: {malformed}")
-            }
-            Self::BlockOutOfOrder => {
-                write!(formatter, "content_block_start out of order: {malformed}")
-            }
+            Self::Transport(_) => formatter.write_str("scan anthropic messages stream"),
+            Self::Decode => formatter.write_str("decode anthropic messages stream event"),
+            Self::MessageWithoutBody => formatter.write_str("message_start without message"),
+            Self::BlockOutOfOrder => formatter.write_str("content_block_start out of order"),
             Self::DeltaWithoutBlock => {
-                write!(
-                    formatter,
-                    "content_block_delta without open block: {malformed}"
-                )
+                formatter.write_str("content_block_delta without open block")
             }
-            Self::Failed(kind) => write!(
-                formatter,
-                "{}: anthropic messages stream error type={kind}",
-                Failure::StreamFailed
-            ),
-            Self::Incomplete => write!(
-                formatter,
-                "anthropic messages stream ended before message_stop: {}",
-                Failure::StreamIncomplete
-            ),
+            Self::Failed(kind) => {
+                write!(formatter, "anthropic messages stream error type={kind}")
+            }
+            Self::Incomplete => {
+                formatter.write_str("anthropic messages stream ended before message_stop")
+            }
         }
     }
 }

@@ -7,6 +7,8 @@ use workercontract::AdmissionResult;
 
 pub use iris_client::webhook::BoxError;
 
+use crate::platform::errorchain::Chain;
+
 #[derive(Debug)]
 pub enum Error {
     Unavailable(sqlitedb::Error),
@@ -74,31 +76,23 @@ impl From<sqlitedb::Error> for Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unavailable(source) => {
-                write!(
-                    formatter,
-                    "webhook inbox state database unavailable: {source}"
-                )
-            }
+            Self::Unavailable(_) => formatter.write_str("webhook inbox state database unavailable"),
             Self::Expired => {
                 formatter.write_str("webhook inbox write deadline expired before commit")
             }
-            Self::CommitUnknown(source) => {
-                write!(formatter, "webhook inbox commit outcome unknown: {source}")
-            }
+            Self::CommitUnknown(_) => formatter.write_str("webhook inbox commit outcome unknown"),
             Self::ClaimUnknown { source, release } => {
-                write!(
-                    formatter,
-                    "claim webhook inbox: commit outcome unknown: {source}"
-                )?;
-                release.as_ref().map_or(Ok(()), |release| {
+                formatter.write_str("claim webhook inbox: commit outcome unknown")?;
+                release.as_deref().map_or(Ok(()), |release| {
                     write!(
                         formatter,
-                        "; release unreturned webhook inbox claims: {release}"
+                        ": {}; release unreturned webhook inbox claims: {}",
+                        Chain(source),
+                        Chain(release)
                     )
                 })
             }
-            Self::Sql(action, source) => write!(formatter, "webhook inbox {action}: {source}"),
+            Self::Sql(action, _) => write!(formatter, "webhook inbox {action}"),
             Self::ClaimLost => formatter.write_str("webhook inbox claim no longer owned"),
             Self::MissingIdentity => {
                 formatter.write_str("webhook inbox message has no durable producer identity")
@@ -113,13 +107,8 @@ impl fmt::Display for Error {
                 )
             }
             Self::Invalid(problem) => formatter.write_str(problem),
-            Self::Recorder(source) => {
-                write!(
-                    formatter,
-                    "record webhook inbox admission side effects: {source}"
-                )
-            }
-            Self::Reconcile(source) => write!(formatter, "reconcile inbox draw evidence: {source}"),
+            Self::Recorder(_) => formatter.write_str("record webhook inbox admission side effects"),
+            Self::Reconcile(_) => formatter.write_str("reconcile inbox draw evidence"),
         }
     }
 }
@@ -129,10 +118,16 @@ impl StdError for Error {
         match self {
             Self::Unavailable(source) => Some(source),
             Self::CommitUnknown(source)
-            | Self::ClaimUnknown { source, .. }
+            | Self::ClaimUnknown {
+                source,
+                release: None,
+            }
             | Self::Sql(_, source) => Some(source),
             Self::Recorder(source) | Self::Reconcile(source) => Some(source.as_ref()),
-            Self::Expired
+            Self::ClaimUnknown {
+                release: Some(_), ..
+            }
+            | Self::Expired
             | Self::ClaimLost
             | Self::MissingIdentity
             | Self::MissingMetadata(_)
@@ -160,7 +155,7 @@ impl AdmitError {
 
 impl fmt::Display for AdmitError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "admit webhook inbox message: {}", self.source)
+        formatter.write_str("admit webhook inbox message")
     }
 }
 

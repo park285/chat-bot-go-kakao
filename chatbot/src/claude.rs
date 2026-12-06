@@ -275,9 +275,8 @@ impl Client {
         let raw = read_limited(&mut response, MAX_BODY_BYTES, Some(&probe))
             .await
             .map_err(|error| CountError::Provider(body_failure(error)))?;
-        let counted: Value = serde_json::from_slice(&raw).map_err(|error| {
-            CountError::Provider(ProviderError::Request(RequestFailure::CountBody(error)))
-        })?;
+        let counted: Value = serde_json::from_slice(&raw)
+            .map_err(|_| CountError::Provider(ProviderError::Request(RequestFailure::CountBody)))?;
         if counted.is_null() {
             return Err(CountError::InvalidCount);
         }
@@ -451,7 +450,7 @@ fn stream_failure(failure: StreamFailure, status: u16, request_id: String) -> Co
             ProviderError::Transport(transport_error(OPERATION, &error))
         }
         StreamFailure::Stream(error) => ProviderError::Request(RequestFailure::Stream(error)),
-        StreamFailure::Event(error) => ProviderError::Request(RequestFailure::Event(error)),
+        StreamFailure::Event => ProviderError::Request(RequestFailure::Event),
         StreamFailure::ErrorEvent(data) => error_event(&data, status, request_id),
     };
     CompleteFailure::Stream(provider)
@@ -477,7 +476,10 @@ impl Generator for Client {
         Box::pin(async move {
             self.complete(request, deadline, operation)
                 .await
-                .map_err(|error| GenerationError::new((*error.result).clone(), error))
+                .map_err(|mut error| {
+                    let result = mem::take(&mut *error.result);
+                    GenerationError::new(result, error)
+                })
         })
     }
 

@@ -208,7 +208,7 @@ impl fmt::Display for OriginError {
             Self::Missing => {
                 formatter.write_str("state database has no origin receipt; writer cannot start")
             }
-            Self::Read(source) => write!(formatter, "statedb: read origin receipt: {source}"),
+            Self::Read(_) => formatter.write_str("statedb: read origin receipt"),
         }
     }
 }

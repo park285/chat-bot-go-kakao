@@ -80,7 +80,11 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
             reason,
             %error
         );
-        tracing::warn!(reason, %error, "video_duration_estimate_failed");
+        tracing::warn!(
+            reason,
+            error = error as &(dyn std::error::Error + 'static),
+            "video_duration_estimate_failed"
+        );
     }
 
     fn log_selection(&self, request: &CompletionRequest, started: Instant, agentic: usize) {

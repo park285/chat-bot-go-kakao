@@ -18,6 +18,7 @@ use super::{
 use crate::ai::exchange::tests::support::{Reply, Stub, deadline, impatient, policy};
 use crate::ai::{provider_status, provider_transport};
 use crate::platform::analytics::Outcome;
+use crate::platform::errorchain::Chain;
 use crate::vertexai::{
     CompleteFailure, Credentials, CredentialsError, ProviderError, RsaSigner, ServiceAccount,
     Signer, Tokens,
@@ -295,7 +296,10 @@ async fn unusable_token_responses_fail_without_echoing_the_body() {
             Reply::json(200, r#"{"access_token":"","expires_in":3599}"#),
             "vertex ai access token is missing",
         ),
-        (Reply::json(200, &oversized), "read vertex ai access token"),
+        (
+            Reply::json(200, &oversized),
+            "read vertex ai access token: response body exceeds limit",
+        ),
         (
             Reply::json(
                 401,
@@ -325,9 +329,9 @@ async fn unusable_token_responses_fail_without_echoing_the_body() {
             "{error:?}"
         );
         assert_eq!(
-            error.to_string(),
+            Chain(&error).to_string(),
             format!(
-                "consume vertex ai stream: stream vertex ai content: {shown}: vertex ai provider request failed"
+                "consume vertex ai stream: stream vertex ai content: vertex ai provider request failed: {shown}"
             )
         );
         assert_eq!(stub.captured().len(), 0);

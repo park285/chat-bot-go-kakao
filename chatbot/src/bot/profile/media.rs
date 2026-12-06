@@ -1,4 +1,3 @@
-use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
@@ -55,7 +54,7 @@ const fn sniff(data: &[u8]) -> Option<&'static str> {
 }
 
 pub trait MediaDownloader: Sync {
-    type Error: fmt::Display;
+    type Error: std::error::Error + 'static;
 
     fn download_profile_media(
         &self,

@@ -168,8 +168,6 @@ impl Ready {
 pub struct HttpTimeouts {
     pub read_header: Duration,
     pub read: Duration,
-    pub write: Duration,
-    pub idle: Duration,
     pub shutdown: Duration,
 }
 
@@ -178,8 +176,6 @@ impl HttpTimeouts {
         Self {
             read_header: reader.duration("HTTP_READ_HEADER_TIMEOUT", Duration::from_secs(5)),
             read: reader.duration("HTTP_READ_TIMEOUT", Duration::from_secs(30)),
-            write: reader.duration("HTTP_WRITE_TIMEOUT", Duration::from_secs(130)),
-            idle: reader.duration("HTTP_IDLE_TIMEOUT", Duration::from_secs(120)),
             shutdown: reader.duration("HTTP_SHUTDOWN_TIMEOUT", Duration::from_secs(10)),
         }
     }
@@ -188,8 +184,6 @@ impl HttpTimeouts {
         non_zero(&[
             ("HTTP_READ_HEADER_TIMEOUT", self.read_header),
             ("HTTP_READ_TIMEOUT", self.read),
-            ("HTTP_WRITE_TIMEOUT", self.write),
-            ("HTTP_IDLE_TIMEOUT", self.idle),
             ("HTTP_SHUTDOWN_TIMEOUT", self.shutdown),
         ])
     }
@@ -201,7 +195,6 @@ pub struct Valkey {
     pub username: String,
     pub password: Secret,
     pub tls_ca_file: Option<PathBuf>,
-    pub disable_cache: bool,
 }
 
 impl Valkey {
@@ -214,7 +207,6 @@ impl Valkey {
             username: reader.string("VALKEY_USERNAME", ""),
             password,
             tls_ca_file: (!tls_ca_file.is_empty()).then(|| PathBuf::from(tls_ca_file)),
-            disable_cache: reader.flag("VALKEY_DISABLE_CACHE", true),
         }
     }
 

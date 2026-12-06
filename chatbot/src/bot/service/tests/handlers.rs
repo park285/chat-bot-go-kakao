@@ -154,13 +154,13 @@ async fn thread_reply_toggle_writes_the_preference_row() {
 struct Gate(bool);
 
 impl CardGate for Gate {
-    type Error = &'static str;
+    type Error = std::convert::Infallible;
 
     fn allow(
         &self,
         _room_id: &str,
         _user_id: &str,
-    ) -> impl Future<Output = Result<bool, &'static str>> + Send {
+    ) -> impl Future<Output = Result<bool, std::convert::Infallible>> + Send {
         ready(Ok(self.0))
     }
 }
@@ -382,16 +382,19 @@ struct Recording {
 }
 
 impl Tracker for &Recording {
-    type Error = &'static str;
+    type Error = std::convert::Infallible;
 
-    fn muted(&self, _key: &str) -> impl Future<Output = Result<bool, &'static str>> + Send {
+    fn muted(
+        &self,
+        _key: &str,
+    ) -> impl Future<Output = Result<bool, std::convert::Infallible>> + Send {
         ready(Ok(false))
     }
 
     fn record(
         &self,
         _key: &str,
-    ) -> impl Future<Output = Result<abuse::Outcome, &'static str>> + Send {
+    ) -> impl Future<Output = Result<abuse::Outcome, std::convert::Infallible>> + Send {
         self.records.fetch_add(1, Ordering::SeqCst);
         ready(Ok(abuse::Outcome::Counted))
     }
@@ -471,12 +474,12 @@ impl EventReader for Unreachable {
 struct NoReply;
 
 impl ReplyLedger for NoReply {
-    type Error = &'static str;
+    type Error = std::convert::Infallible;
 
     fn has_reply(
         &self,
         _meta: &MessageContext,
-    ) -> impl Future<Output = Result<bool, &'static str>> + Send {
+    ) -> impl Future<Output = Result<bool, std::convert::Infallible>> + Send {
         ready(Ok(false))
     }
 }

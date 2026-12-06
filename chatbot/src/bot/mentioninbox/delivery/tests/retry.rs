@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 use iris_client::REPLY_AUTOMATIC_REPLAY_HORIZON;
 
 use super::super::{PREPARE_WINDOW, prepare_expired, retry_expired};
-use super::{sample_claim, year_one};
+use super::sample_claim;
 use crate::bot::mentioninbox::Claim;
 
 fn claim(created_at: SystemTime, first_attempt_at: Option<SystemTime>) -> Claim {
@@ -28,18 +28,8 @@ fn retry_window_falls_back_to_created_at() {
         ),
         ("no attempt history past window", claim(past, None), true),
         (
-            "claim without timestamps never expires",
-            claim(year_one(), None),
-            false,
-        ),
-        (
             "attempted claim still keyed on first attempt",
             claim(past, Some(now - hour)),
-            false,
-        ),
-        (
-            "unset first attempt never expires",
-            claim(past, Some(year_one())),
             false,
         ),
     ];
@@ -71,21 +61,8 @@ fn prepare_window_is_much_shorter_than_retry_window() {
             true,
         ),
         ("exact deadline", claim(now - PREPARE_WINDOW, None), true),
-        (
-            "zero created_at never expires",
-            claim(year_one(), None),
-            false,
-        ),
     ];
     for (name, claim, want) in cases {
         assert_eq!(prepare_expired(&claim, now), want, "{name}");
     }
-}
-
-#[test]
-fn instants_next_to_year_one_still_expire() {
-    let now = SystemTime::now();
-    let near_zero = year_one() + Duration::from_millis(1);
-    assert!(retry_expired(&claim(near_zero, None), now));
-    assert!(prepare_expired(&claim(near_zero, None), now));
 }

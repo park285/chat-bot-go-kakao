@@ -1,5 +1,4 @@
 use std::collections::{HashSet, VecDeque};
-use std::fmt;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -29,7 +28,7 @@ const NOTIFICATION_POLICY: ReplyPolicy = ReplyPolicy {
 };
 
 pub trait ProjectionInvalidator: Sync {
-    type Error: fmt::Display;
+    type Error: std::error::Error + 'static;
 
     fn advance_head(
         &self,
@@ -197,7 +196,7 @@ impl<R: PolicyReplier, P: ProjectionInvalidator> Controller<R, P> {
             return;
         };
         if let Err(error) = projection.advance_head(room_id, source_log_id).await {
-            tracing::warn!(room = %room_id, source_log_id, %error, "nickname_projection_advance_head_failed");
+            tracing::warn!(room = %room_id, source_log_id, error = &error as &(dyn std::error::Error + 'static), "nickname_projection_advance_head_failed");
         }
     }
 

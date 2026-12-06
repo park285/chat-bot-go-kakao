@@ -5,6 +5,7 @@ use std::sync::Arc;
 use super::manifest::{CategorySpec, ItemSpec, Manifest};
 use super::root::{PackRoot, clean_relative};
 use super::{Error, MAX_IMAGE_BYTES};
+use crate::platform::errorchain::Chain;
 use crate::platform::jsonstrict::JsonObject;
 use crate::platform::plaintext::lower;
 
@@ -263,7 +264,7 @@ impl Builder {
         }
         let metadata = root
             .stat(&relative)
-            .map_err(|error| format!("stat file {relative:?}: {error}"))?;
+            .map_err(|error| format!("stat file {relative:?}: {error}", error = Chain(&error)))?;
         if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_IMAGE_BYTES {
             return Err(format!("invalid file {relative:?}"));
         }

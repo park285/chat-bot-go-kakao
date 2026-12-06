@@ -1,70 +1,16 @@
-use std::fmt::Write as _;
-
+use base64ct::{Base64, Encoding};
 use serde_json::{Map, Value};
 
-pub fn number_text(value: &serde_json::Number) -> String {
-    gotext::float::format_json(value.as_f64().unwrap_or_default()).unwrap_or_default()
-}
-
-pub fn encode(value: &Value) -> String {
-    let mut out = String::new();
-    write_value(&mut out, value);
-    out
-}
-
 pub fn write_value(out: &mut String, value: &Value) {
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
-        Value::Number(number) => out.push_str(&number_text(number)),
-        Value::String(text) => write_string(out, text),
-        Value::Array(items) => write_array(out, items),
-        Value::Object(members) => write_object(out, members),
-    }
-}
-
-fn write_array(out: &mut String, items: &[Value]) {
-    out.push('[');
-    for (index, item) in items.iter().enumerate() {
-        if index > 0 {
-            out.push(',');
-        }
-        write_value(out, item);
-    }
-    out.push(']');
+    out.push_str(&value.to_string());
 }
 
 pub fn write_object(out: &mut String, members: &Map<String, Value>) {
-    out.push('{');
-    for (index, (key, item)) in members.iter().enumerate() {
-        if index > 0 {
-            out.push(',');
-        }
-        write_string(out, key);
-        out.push(':');
-        write_value(out, item);
-    }
-    out.push('}');
+    out.push_str(&serde_json::to_string(members).expect("JSON object serializes"));
 }
 
 pub fn write_string(out: &mut String, text: &str) {
-    out.push('"');
-    for letter in text.chars() {
-        match letter {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '<' | '>' | '&' | '\u{2028}' | '\u{2029}' | '\0'..='\u{1f}' => {
-                write!(out, "\\u{:04x}", u32::from(letter)).expect("write to string");
-            }
-            letter => out.push(letter),
-        }
-    }
-    out.push('"');
+    out.push_str(&serde_json::to_string(text).expect("JSON string serializes"));
 }
 
 pub struct Object<'a> {
@@ -90,6 +36,13 @@ impl<'a> Object<'a> {
 
     pub fn string(&mut self, name: &str, text: &str) {
         write_string(self.key(name), text);
+    }
+
+    pub fn base64(&mut self, name: &str, data: &[u8]) {
+        let out = self.key(name);
+        out.push('"');
+        out.push_str(&Base64::encode_string(data));
+        out.push('"');
     }
 
     pub fn value(&mut self, name: &str, value: &Value) {

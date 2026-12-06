@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::time::Instant;
 
+use crate::platform::errorchain::Chain;
 use crate::platform::observability::{Event, Metrics};
 
 pub const PRUNE_INTERVAL: Duration = Duration::from_hours(1);
@@ -273,7 +274,7 @@ impl Pass<'_> {
                 self.pending[index] = false;
                 self.report.failures.push(TargetFailure {
                     target: target.name,
-                    error: error.to_string(),
+                    error: Chain(&*error).to_string(),
                 });
             }
         }

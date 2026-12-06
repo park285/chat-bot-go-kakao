@@ -2,6 +2,7 @@ use std::fmt;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
+use hyper::body::Bytes;
 use serde_json::{Map, Value};
 
 use super::Message;
@@ -134,7 +135,7 @@ impl VideoClip {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InputImage {
-    pub data: Vec<u8>,
+    pub data: Bytes,
     pub mime_type: String,
     pub detail: String,
 }

@@ -462,7 +462,9 @@ async fn failures_keep_the_cursor() {
         (
             Answer::Fail,
             vec![],
-            Some("generate chat summary answer: generate chat summary: provider unavailable"),
+            Some(
+                "generate chat summary answer: generate chat summary: generate completion: provider unavailable",
+            ),
         ),
         (
             Answer::Summary,

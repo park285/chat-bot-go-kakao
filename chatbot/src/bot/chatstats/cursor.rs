@@ -57,19 +57,12 @@ impl From<sqlitedb::Error> for CursorError {
 impl fmt::Display for CursorError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Read(source) => write!(formatter, "select chat_summary_cursors: {source}"),
-            Self::Select(source) => write!(formatter, "select chat_summary_cursors: {source}"),
-            Self::Write(CursorWrite::Advance, source) => {
-                write!(
-                    formatter,
-                    "store cursor: upsert chat_summary_cursors: {source}"
-                )
+            Self::Read(_) | Self::Select(_) => formatter.write_str("select chat_summary_cursors"),
+            Self::Write(CursorWrite::Advance, _) => {
+                formatter.write_str("store cursor: upsert chat_summary_cursors")
             }
-            Self::Write(CursorWrite::Rebase, source) => {
-                write!(
-                    formatter,
-                    "rebase cursor: rebase chat_summary_cursors: {source}"
-                )
+            Self::Write(CursorWrite::Rebase, _) => {
+                formatter.write_str("rebase cursor: rebase chat_summary_cursors")
             }
         }
     }

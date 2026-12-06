@@ -2,7 +2,6 @@ use serde_json::{Map, Value};
 
 use super::field::{self, Field, Kind};
 use super::{Entry, Fields, Node, Slot, StringLists, SubMap};
-use crate::platform::jsonwrite;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
@@ -70,12 +69,12 @@ fn unsigned(value: &Value) -> Decoded<u64> {
     let Value::Number(number) = value else {
         return Err(Invalid);
     };
-    jsonwrite::number_text(number).parse().map_err(|_| Invalid)
+    number.as_u64().ok_or(Invalid)
 }
 
 fn number(value: &Value) -> Decoded<String> {
     match value {
-        Value::Number(number) => Ok(jsonwrite::number_text(number)),
+        Value::Number(number) => Ok(number.to_string()),
         Value::String(text) if is_number_literal(text) => Ok(text.clone()),
         _ => Err(Invalid),
     }

@@ -81,18 +81,12 @@ impl fmt::Display for Error {
             Self::Corrupt(reason) => {
                 write!(formatter, "stored question reply is corrupt: {reason}")
             }
-            Self::Artifact(source) => {
-                write!(formatter, "restore staged question artifact: {source}")
-            }
-            Self::Binding(source) => {
-                write!(formatter, "bind staged question reply thread: {source}")
-            }
-            Self::Sql(context, source) => write!(formatter, "{context}: {source}"),
-            Self::Store(source) => write!(formatter, "usage store: {source}"),
+            Self::Artifact(_) => formatter.write_str("restore staged question artifact"),
+            Self::Binding(_) => formatter.write_str("bind staged question reply thread"),
+            Self::Sql(context, _) => write!(formatter, "{context}"),
+            Self::Store(_) => formatter.write_str("usage store"),
             Self::Expired => formatter.write_str("usage write deadline expired"),
-            Self::CommitUnknown(source) => {
-                write!(formatter, "usage commit outcome unknown: {source}")
-            }
+            Self::CommitUnknown(_) => formatter.write_str("usage commit outcome unknown"),
         }
     }
 }

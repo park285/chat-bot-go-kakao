@@ -55,7 +55,10 @@ pub(super) async fn assemble(
         Err(error) => {
             let deadline = Instant::now() + foundation.config.workers.shutdown_timeout;
             if let Err(close) = memory.close(deadline).await {
-                tracing::warn!(error = %close, "app_close_step_failed");
+                tracing::warn!(
+                    error = &close as &(dyn std::error::Error + 'static),
+                    "app_close_step_failed"
+                );
             }
             Err(error.into())
         }
