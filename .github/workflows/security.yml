@@ -33,7 +33,7 @@ jobs:
       - name: Install audit tools
         run: |
           cargo install --locked cargo-audit --version 0.23.0
-          cargo install --locked cargo-deny --version 0.22.2
+          cargo install --locked cargo-deny --version 0.22.3
 
       - name: cargo audit and cargo deny
         run: bash scripts/ci/pre-push-gate.sh --audit
