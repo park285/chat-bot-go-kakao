@@ -120,21 +120,46 @@ impl Ingress {
                 readiness::respond(&self.readiness.cached().await)
             }
             (Target::Route(Route::Metrics), _) => {
-                self.exposition.metrics(&self.token, request.headers())
+                self.exposition
+                    .metrics(&self.token, request.headers())
+                    .await
             }
-            (Target::Route(Route::ReadyRuntimeAdmin), Some(admin)) => {
-                admin.ready_runtime(request.headers()).await
-            }
-            (Target::Route(Route::AdminMetrics), Some(admin)) => admin
-                .admit(request.headers())
-                .map_or_else(|denied| denied, |()| self.exposition.scrape()),
-            (Target::Route(Route::Admin), Some(admin)) => match admitted(request).await {
-                Ok(request) => admin.route(request).await,
-                Err(rejected) => rejected,
-            },
+            (Target::Route(route), Some(admin)) => self.respond_admin(route, admin, request).await,
             (Target::Redirect(location), _) => response::redirect(request.method(), &location),
             (Target::Route(_) | Target::Missing, _) => response::not_found(),
         }
+    }
+
+    async fn respond_admin<B>(
+        &self,
+        route: Route,
+        admin: &Mounted,
+        request: Request<B>,
+    ) -> Response<Bytes>
+    where
+        B: Body,
+        B::Error: Into<BoxError>,
+    {
+        match route {
+            Route::ReadyRuntimeAdmin => admin.ready_runtime(request.headers()).await,
+            Route::AdminMetrics => match admin.admit(request.headers()) {
+                Ok(()) => self.exposition.scrape().await,
+                Err(denied) => denied,
+            },
+            Route::Admin => route_admin(admin, request).await,
+            _ => response::not_found(),
+        }
+    }
+}
+
+async fn route_admin<B>(admin: &Mounted, request: Request<B>) -> Response<Bytes>
+where
+    B: Body,
+    B::Error: Into<BoxError>,
+{
+    match admitted(request).await {
+        Ok(request) => admin.route(request).await,
+        Err(rejected) => rejected,
     }
 }
 

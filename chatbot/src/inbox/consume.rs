@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
+use tokio::task::JoinSet;
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at};
 
 use super::diagnostics::BacklogSchedule;
 use super::item::{self, Slot};
+use super::outcome::Outcome;
 use super::processing::Dispatcher;
 use super::shared::Shared;
 use crate::storage::webhook_inbox::Item;
@@ -39,7 +41,9 @@ impl<D: Dispatcher> Consumer<D> {
             self.claim(available.min(self.shared.settings.claim_batch_size))
                 .await;
         }
-        self.shared.refresh_backlog(&mut self.schedule, now).await;
+        if !self.shared.loops.is_cancelled() {
+            self.shared.refresh_backlog(&mut self.schedule, now).await;
+        }
     }
 
     async fn claim(&self, limit: usize) {
@@ -47,15 +51,62 @@ impl<D: Dispatcher> Consumer<D> {
             Ok(claimed) => {
                 self.shared
                     .record_decode_failures(&claimed.decode_failed_row_ids);
-                for item in claimed.items {
-                    self.spawn(item);
-                }
+                self.dispatch_claimed(claimed.items).await;
             }
             Err(error) if self.shared.quiet(&error) => {}
             Err(error) => tracing::warn!(
                 error = &error as &(dyn std::error::Error + 'static),
                 "webhook_inbox_claim_failed"
             ),
+        }
+    }
+
+    async fn dispatch_claimed(&self, items: Vec<Item>) {
+        let mut pending = items.into_iter();
+        let mut stopped = None;
+        for item in &mut pending {
+            if self.shared.loops.is_cancelled() {
+                stopped = Some(item);
+                break;
+            }
+            self.spawn(item);
+        }
+        if let Some(first) = stopped {
+            self.release_cancelled(std::iter::once(first).chain(pending))
+                .await;
+        }
+    }
+
+    async fn release_cancelled(&self, items: impl IntoIterator<Item = Item>) {
+        if self.shared.forced.is_cancelled() {
+            return;
+        }
+        let mut set = self.spawn_cancelled_releases(items);
+        if !self.await_cancelled_releases(&mut set).await {
+            set.abort_all();
+            drain_join_set(&mut set).await;
+        }
+    }
+
+    fn spawn_cancelled_releases(&self, items: impl IntoIterator<Item = Item>) -> JoinSet<()> {
+        let mut set = JoinSet::new();
+        for item in items {
+            let shared = Arc::clone(&self.shared);
+            set.spawn(async move {
+                shared.finalize(&item, Outcome::Shutdown, false).await;
+            });
+        }
+        set
+    }
+
+    async fn await_cancelled_releases(&self, set: &mut JoinSet<()>) -> bool {
+        tokio::select! {
+            biased;
+            () = self.shared.forced.cancelled() => false,
+            timed = tokio::time::timeout(
+                self.shared.settings.cleanup_timeout,
+                drain_join_set(set),
+            ) => timed.is_ok(),
         }
     }
 
@@ -78,6 +129,10 @@ impl<D: Dispatcher> Consumer<D> {
             _ = ticks.tick() => true,
         }
     }
+}
+
+async fn drain_join_set(set: &mut JoinSet<()>) {
+    while set.join_next().await.is_some() {}
 }
 
 impl Shared {
