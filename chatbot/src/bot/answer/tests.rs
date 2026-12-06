@@ -9,6 +9,6 @@ mod progress;
 mod pure;
 mod requests;
 mod storage;
-mod support;
+pub(super) mod support;
 mod units;
 mod video;

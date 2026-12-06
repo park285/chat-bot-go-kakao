@@ -21,6 +21,12 @@ pub(super) struct Summary {
     pub(super) messages: usize,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Deadlines {
+    pub(super) generation: Instant,
+    pub(super) finish: Instant,
+}
+
 async fn within_deadline<T>(
     deadline: Instant,
     work: impl Future<Output = T>,
@@ -121,7 +127,7 @@ impl Summarizer {
         &self,
         scope: &Scope,
         mut candidates: Vec<Candidate>,
-        deadline: Instant,
+        deadlines: Deadlines,
     ) -> Result<Summary, SummaryError> {
         let rejected = self.screen(&mut candidates).await?;
         if rejected > 0 {
@@ -132,12 +138,12 @@ impl Summarizer {
             .map(|candidate| candidate.entry)
             .collect();
         let request = self.request(scope, &entries)?;
-        let protection = within_deadline(deadline, guarded::protect(&request.messages))
+        let protection = within_deadline(deadlines.generation, guarded::protect(&request.messages))
             .await?
             .map_err(SummaryError::Protection)?;
         let result = self
             .generator
-            .generate(&request, deadline, None)
+            .generate(&request, deadlines.generation, None)
             .await
             .map_err(|source| {
                 self.metrics.count(Event::BotGenerationFailure);
@@ -145,7 +151,7 @@ impl Summarizer {
             })?;
         let text = summary_text(&result.text);
         let generated = within_deadline(
-            deadline,
+            deadlines.finish,
             guarded::check(&protection, move |protection| {
                 protection.validate(&text).map(|()| text)
             }),
@@ -168,6 +174,7 @@ mod tests {
     use tokio::time::Instant;
 
     use super::*;
+    use crate::ai::{CompletionResult, Generation, Generator};
     use crate::bot::chatstats::summary::prompt::{PromptMessage, SourceMessage};
     use crate::bot::chatstats::summary::{JobLimits, Summarizer};
     use crate::bot::chatstats::tests::support::{
@@ -177,25 +184,92 @@ mod tests {
     use crate::platform::observability::Metrics;
     use crate::tests::support::{TempState, guard};
 
-    #[tokio::test]
-    async fn summarize_returns_deadline_when_protection_budget_is_expired() {
+    struct AdvancingGenerator(Duration);
+
+    impl Generator for AdvancingGenerator {
+        fn generate<'a>(
+            &'a self,
+            _request: &'a CompletionRequest,
+            _deadline: Instant,
+            _operation: Option<&'a str>,
+        ) -> Generation<'a> {
+            let step = self.0;
+            Box::pin(async move {
+                tokio::time::advance(step).await;
+                Ok(CompletionResult {
+                    text: "요약 결과입니다.".to_owned(),
+                    ..CompletionResult::default()
+                })
+            })
+        }
+    }
+
+    async fn summarizer_with(generator: Arc<dyn Generator>) -> (TempState, Summarizer) {
         let state = TempState::open().await;
         let summarizer = Summarizer {
-            generator: Arc::new(FakeGenerator::default()),
+            generator,
             guard: guard(true, None),
             prompts: prompts(SYSTEM_PROMPT),
             metrics: Arc::new(Metrics::default()),
-            cursors: SummaryCursors::new(state.db),
+            cursors: SummaryCursors::new(Arc::clone(&state.db)),
             model: "gpt-test".to_owned(),
             limits: JobLimits::new(JOB_TIMEOUT, MAX_QUEUE_AGE).expect("positive limits"),
         };
+        (state, summarizer)
+    }
+
+    fn one_candidate() -> Vec<Candidate> {
         let raw: RecentMessage = message(1, 7, "hello", 100);
         let source = SourceMessage::from_recent(&raw, "alice");
         let entry = PromptMessage::from_source(&source);
+        vec![Candidate { source, entry }]
+    }
+
+    #[tokio::test]
+    async fn summarize_returns_deadline_when_protection_budget_is_expired() {
+        let (_state, summarizer) = summarizer_with(Arc::new(FakeGenerator::default())).await;
         let scope = Scope::new("1", "", "");
         let expired = Instant::now() - Duration::from_secs(1);
+        let deadlines = Deadlines {
+            generation: expired,
+            finish: expired + Duration::from_secs(30),
+        };
         let result = summarizer
-            .summarize(&scope, vec![Candidate { source, entry }], expired)
+            .summarize(&scope, one_candidate(), deadlines)
+            .await;
+        assert!(matches!(result, Err(SummaryError::Deadline)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn summarize_validates_within_finish_reserve_after_generation_budget_expires() {
+        let (_state, summarizer) =
+            summarizer_with(Arc::new(AdvancingGenerator(Duration::from_secs(15)))).await;
+        let scope = Scope::new("1", "", "");
+        let started = Instant::now();
+        let deadlines = Deadlines {
+            generation: started + Duration::from_secs(10),
+            finish: started + Duration::from_secs(40),
+        };
+        let summary = summarizer
+            .summarize(&scope, one_candidate(), deadlines)
+            .await
+            .expect("finish reserve allows post-generation validation");
+        assert_eq!(summary.generated, "요약 결과입니다.");
+        assert_eq!(summary.messages, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn summarize_returns_deadline_when_finish_budget_is_expired() {
+        let (_state, summarizer) =
+            summarizer_with(Arc::new(AdvancingGenerator(Duration::from_secs(45)))).await;
+        let scope = Scope::new("1", "", "");
+        let started = Instant::now();
+        let deadlines = Deadlines {
+            generation: started + Duration::from_secs(10),
+            finish: started + Duration::from_secs(40),
+        };
+        let result = summarizer
+            .summarize(&scope, one_candidate(), deadlines)
             .await;
         assert!(matches!(result, Err(SummaryError::Deadline)));
     }

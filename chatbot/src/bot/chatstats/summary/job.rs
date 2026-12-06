@@ -7,6 +7,7 @@ use iris_client::RecentMessage;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
+use super::generate::Deadlines;
 use super::loader::{MessageFilter, SelectedMessages, recent_messages_request, select_messages};
 use super::prompt::{Candidate, newest_within_budget, source_messages};
 use super::render_summary_reply;
@@ -145,7 +146,11 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
     }
 
     async fn summary_phase(&self, meta: &MessageContext, delivering: &AtomicBool) -> Phase {
-        let deadline = Instant::now() + self.summarizer.limits.generation_budget();
+        let started = Instant::now();
+        let deadlines = Deadlines {
+            generation: started + self.summarizer.limits.generation_budget(),
+            finish: started + self.summarizer.limits.timeout(),
+        };
         let paid_work = self
             .runtime
             .acquire_paid_work(meta, ExecutionLane::Standard)
@@ -164,7 +169,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         if !sent {
             return Phase::Done;
         }
-        self.summarize_room(meta, deadline, delivering)
+        self.summarize_room(meta, deadlines, delivering)
             .await
             .unwrap_or_else(Phase::Failed)
     }
@@ -172,7 +177,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
     async fn summarize_room(
         &self,
         meta: &MessageContext,
-        deadline: Instant,
+        deadlines: Deadlines,
         delivering: &AtomicBool,
     ) -> Result<Phase, SummaryError> {
         let room = chat_id(&meta.room_id).ok_or(SummaryError::InvalidRoomId)?;
@@ -188,7 +193,7 @@ impl<R: Runtime, A: Analytics, L: Sync> Controller<R, A, L> {
         let candidates = self.candidates(meta, room, &selected.messages).await;
         let summary = self
             .summarizer
-            .summarize(&update.scope, candidates, deadline)
+            .summarize(&update.scope, candidates, deadlines)
             .await?;
         let reply = render_summary_reply(summary.messages, &summary.generated);
         delivering.store(true, Ordering::Release);

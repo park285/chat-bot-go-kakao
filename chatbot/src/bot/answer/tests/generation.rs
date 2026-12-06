@@ -4,6 +4,7 @@ use crate::ai::{
 use crate::bot::answer::promise::CORRECTION_INSTRUCTION;
 use crate::bot::answer::{RESPONSE_FORMAT_NAME, SHARED_PROMPT_CACHE_KEY};
 use crate::bot::persona::PersonaId;
+use crate::tests::support::logs::Logs;
 
 use super::pipeline::ask;
 use super::support::{
@@ -349,4 +350,27 @@ async fn recomposition_keeps_the_request_persona() {
         );
         assert_ne!(counted[0], default[0], "{persona:?}");
     }
+}
+
+#[tokio::test]
+async fn stage_logs_preserve_error_cause_chains() {
+    let malformed = CompletionResult {
+        text: "not-json".to_owned(),
+        model: "provider-model".to_owned(),
+        ..CompletionResult::default()
+    };
+    let harness = plain(FakeGenerator::answering(vec![Ok(malformed)]));
+    let (logs, _guard) = Logs::capture();
+    run(&harness, QUESTION).await;
+    let line = logs
+        .lines("answer_pipeline_stage")
+        .into_iter()
+        .find(|line| line.field("stage") == "structured_output_fallback")
+        .expect("structured_output_fallback stage log");
+    let error = line.field("error");
+    assert!(
+        error.contains("parse response strict json")
+            && error.contains("invalid JSON at byte offset 0"),
+        "expected full cause chain in stage error field, got: {error:?}"
+    );
 }
