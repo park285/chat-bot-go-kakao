@@ -40,17 +40,11 @@ fn list_reads_secret_file_with_inline_parity() {
 #[test]
 fn map_follows_envutil_positions_and_redacts_entries() {
     for (raw, failure) in [
-        (
-            "a:1, ,secret-entry",
-            "load M: envutil: invalid map env M entry #3",
-        ),
-        (
-            "a:1,a=2",
-            "load M: envutil: duplicate map env M key at entry #2",
-        ),
-        (":value", "load M: envutil: invalid map env M entry #1"),
-        ("key:", "load M: envutil: invalid map env M entry #1"),
-        ("key :", "load M: envutil: invalid map env M entry #1"),
+        ("a:1, ,secret-entry", "load M: invalid entry #3"),
+        ("a:1,a=2", "load M: duplicate key at entry #2"),
+        (":value", "load M: invalid entry #1"),
+        ("key:", "load M: invalid entry #1"),
+        ("key :", "load M: invalid entry #1"),
     ] {
         let env = env(&[("M", raw)]);
         let mut reader = Reader::new(&env);
@@ -142,7 +136,7 @@ fn durations_reject_invalid_syntax_without_echo() {
     );
     assert_eq!(
         failures(reader),
-        ["load D: envutil: invalid duration env D (invalid syntax)"]
+        ["load D: invalid duration", "load N: must not be negative"]
     );
     assert_eq!(Reader::new(&env).signed_duration("D", Duration::ZERO), None);
 }
@@ -188,4 +182,19 @@ fn uint32_rejects_out_of_range_values() {
     }
     let env = env(&[("U", "4294967295")]);
     assert_eq!(Reader::new(&env).uint32("U", 5), u32::MAX);
+}
+
+#[test]
+fn negative_counts_and_durations_fail_instead_of_clamping() {
+    let env = env(&[("C", "-5"), ("T", "-1s")]);
+    let mut reader = Reader::new(&env);
+    assert_eq!(reader.count("C", 7), 0);
+    assert_eq!(reader.duration("T", Duration::from_secs(1)), Duration::ZERO);
+    assert_eq!(
+        failures(reader),
+        [
+            "load C: must not be negative, got -5",
+            "load T: must not be negative"
+        ]
+    );
 }

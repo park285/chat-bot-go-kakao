@@ -114,7 +114,10 @@ impl Mounted {
         match serde_json::to_vec(&body) {
             Ok(encoded) => response::json(status, encoded),
             Err(error) => {
-                tracing::error!(error = %error, "app_json_encode_failed");
+                tracing::error!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "app_json_encode_failed"
+                );
                 response::status_only(status)
             }
         }

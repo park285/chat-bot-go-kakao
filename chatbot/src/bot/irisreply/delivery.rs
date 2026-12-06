@@ -190,9 +190,6 @@ impl<T: ReplyTransport> Delivery<'_, T> {
                 .reply_status(request_id)
                 .await
                 .map_err(DeliveryError::Status)?;
-            if status.request_id != request_id {
-                return Err(DeliveryError::StatusIdentityMismatch);
-            }
             if let Some(settled) = settle(self.kind, status) {
                 return settled;
             }

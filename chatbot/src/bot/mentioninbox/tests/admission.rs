@@ -6,6 +6,7 @@ use crate::bot::mentioninbox::{
     AdmissionMetrics, AdmissionRecorder, ClaimResult, ClaimState, Error, PolicyPhase, PolicyScope,
     RecordResult, Resolution, claim_id,
 };
+use crate::platform::errorchain::Chain;
 
 const DAY: u64 = 24 * 60 * 60;
 
@@ -311,7 +312,7 @@ async fn a_failing_statement_rolls_back_the_whole_admission() {
         })
         .await
         .map_err(Error::from_write);
-    let error = failed.err().expect("injected failure").to_string();
+    let error = Chain(&failed.err().expect("injected failure")).to_string();
     assert!(error.contains("injected digest claim failure"), "{error}");
     assert_eq!(fixture.items().await, [pending("20")]);
     assert_eq!(fixture.metrics.take(), Recorded::default());

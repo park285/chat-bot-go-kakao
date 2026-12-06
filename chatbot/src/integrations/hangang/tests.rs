@@ -9,6 +9,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
 use super::Client;
+use crate::platform::errorchain::Chain;
 
 const PRIMARY: &str = r#"{"STATUS":"OK","DATAs":{"DATA":{"HANGANG":{"안양천":{"TEMP":10.8,"LAST_UPDATE":"2026-03-19 05:00:00"},"선유":{"TEMP":9.6,"LAST_UPDATE":"2026-03-19 04:00:00"},"미상":{"TEMP":8.1,"LAST_UPDATE":"2026-03-19 03:00:00"},"노량진":{"TEMP":10.1,"LAST_UPDATE":"2026-03-19 04:30:00"}}}}}"#;
 
@@ -79,5 +80,5 @@ async fn fetch_error(response: Vec<u8>) -> String {
         .fetch()
         .await
         .err()
-        .map_or_default(|error| error.to_string())
+        .map_or_default(|error| Chain(&error).to_string())
 }

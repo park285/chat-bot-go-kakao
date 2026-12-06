@@ -70,7 +70,7 @@ async fn gemini_counts_contents_only() {
     );
     assert_eq!(
         String::from_utf8_lossy(&request.body),
-        "{\"contents\":[{\"parts\":[{\"text\":\"[APPLICATION INVARIANTS]\\nrules\"}],\"role\":\"user\"},{\"parts\":[{\"text\":\"question\"}],\"role\":\"user\"}]}\n"
+        "{\"contents\":[{\"parts\":[{\"text\":\"[APPLICATION INVARIANTS]\\nrules\"}],\"role\":\"user\"},{\"parts\":[{\"text\":\"question\"}],\"role\":\"user\"}]}"
     );
     assert!(recorded.observations().is_empty());
 }
@@ -257,6 +257,25 @@ async fn oversized_stream_events_fail_without_buffering_the_rest() {
         error.failure,
         CompleteFailure::Stream(ProviderError::Request(RequestFailure::StreamTooLarge))
     ));
+}
+
+#[tokio::test]
+async fn a_terminated_stream_event_over_the_limit_fails() {
+    let body = format!("data: {}\n\n", "x".repeat(8 << 20));
+    let stub = Stub::start(vec![Reply::events(body)]).await;
+    let (client, _) = gemini(&stub.url);
+    let error = client
+        .complete(&ask("q"), deadline(), None)
+        .await
+        .expect_err("too large");
+    assert!(
+        matches!(
+            error.failure,
+            CompleteFailure::Stream(ProviderError::Request(RequestFailure::StreamTooLarge))
+        ),
+        "{:?}",
+        error.failure
+    );
 }
 
 fn vertex_failure(thinking_level: &str, service_tier: &str, project: &str) -> Option<String> {
@@ -493,7 +512,7 @@ async fn fractional_or_out_of_range_token_counts_are_rejected() {
             matches!(
                 error.failure,
                 CompleteFailure::Stream(ProviderError::Request(RequestFailure::Chunk(
-                    ChunkFailure::Shape(_)
+                    ChunkFailure::Shape
                 )))
             ),
             "{prompt_tokens}: {error:?}"

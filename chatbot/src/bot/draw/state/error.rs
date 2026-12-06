@@ -59,12 +59,10 @@ impl fmt::Display for StateError {
                 formatter,
                 "no valid draw state candidate among {count} stored records"
             ),
-            Self::Sql(action, source) => write!(formatter, "{action}: {source}"),
-            Self::Store(source) => write!(formatter, "draw state database unavailable: {source}"),
+            Self::Sql(action, _) => write!(formatter, "{action}"),
+            Self::Store(_) => formatter.write_str("draw state database unavailable"),
             Self::Expired => formatter.write_str("draw state write deadline expired"),
-            Self::CommitUnknown(source) => {
-                write!(formatter, "draw state commit outcome unknown: {source}")
-            }
+            Self::CommitUnknown(_) => formatter.write_str("draw state commit outcome unknown"),
             Self::Encoding => formatter.write_str("encode draw state record"),
         }
     }

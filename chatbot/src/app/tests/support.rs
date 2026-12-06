@@ -229,8 +229,6 @@ pub fn settings(identity: &Identity) -> Settings {
         http: config::HttpTimeouts {
             read_header: Duration::from_secs(5),
             read: Duration::from_secs(5),
-            write: Duration::from_secs(5),
-            idle: Duration::from_secs(5),
             shutdown: Duration::from_secs(1),
         },
         h3: config::H3Server {

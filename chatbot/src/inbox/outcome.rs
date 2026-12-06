@@ -1,6 +1,6 @@
 use workercontract::AttemptOutcome;
 
-use crate::storage::webhook_inbox::{OUTCOME_UNKNOWN, PERMANENT_FAILURE};
+use crate::storage::webhook_inbox::{DeadReason, OUTCOME_UNKNOWN, PERMANENT_FAILURE};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Outcome {
@@ -43,6 +43,21 @@ impl Outcome {
             Self::Failed => "failed",
             Self::Permanent => PERMANENT_FAILURE,
             Self::Unknown => OUTCOME_UNKNOWN,
+        }
+    }
+
+    pub const fn dead_reason(self) -> Option<DeadReason> {
+        match self {
+            Self::Permanent => Some(DeadReason::Permanent),
+            Self::Unknown => Some(DeadReason::OutcomeUnknown),
+            Self::Success
+            | Self::Rejected
+            | Self::Stale
+            | Self::Panic
+            | Self::Shutdown
+            | Self::Timeout
+            | Self::Canceled
+            | Self::Failed => None,
         }
     }
 

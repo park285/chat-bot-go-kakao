@@ -7,6 +7,7 @@ use workercontract::{
     MAX_FIXED_DURATION_MS, MAX_QUEUE_CAPACITY_ITEMS, WorkerProfile, WorkerShape, shape_problems,
 };
 
+use crate::platform::errorchain::Chain;
 use crate::platform::workerbudget::QUOTA_RELEASE_TIMEOUT;
 
 pub const SERVICE: &str = "chatbotgo";
@@ -187,7 +188,7 @@ pub fn load(profile: &LoadedProfile) -> Result<Workers, String> {
                 compaction: decoder.decode(COMPACTION)?,
             })
         })
-        .map_err(|error| format!("apply stack worker profile: {error}"))?;
+        .map_err(|error| format!("apply stack worker profile: {error}", error = Chain(&error)))?;
     let workers = &profile.profile().workers;
     let problems = problems(workers, &settings);
     if !problems.is_empty() {

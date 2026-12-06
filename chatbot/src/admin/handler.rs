@@ -110,7 +110,10 @@ impl<B: Backend> Handler<B> {
         no_store(match self.backend.read_analytics(window).await {
             Ok(snapshot) => json(StatusCode::OK, &snapshot),
             Err(failure) => {
-                tracing::warn!(error = %failure, "admin_analytics_read_failed");
+                tracing::warn!(
+                    error = &failure as &(dyn std::error::Error + 'static),
+                    "admin_analytics_read_failed"
+                );
                 error(StatusCode::SERVICE_UNAVAILABLE, "analytics unavailable")
             }
         })
@@ -183,11 +186,16 @@ impl<B: Backend> Handler<B> {
             Err(audit::Error::InvalidCursor(_)) => {
                 error(StatusCode::BAD_REQUEST, "cursor is invalid")
             }
-            Err(failure) => {
-                tracing::warn!(error = %failure, "admin_audit_list_failed");
-                error(StatusCode::INTERNAL_SERVER_ERROR, "admin audit list failed")
-            }
+            Err(failure) => Self::audit_failed(&failure),
         }
+    }
+
+    fn audit_failed(failure: &audit::Error) -> Response<Bytes> {
+        tracing::warn!(
+            error = failure as &(dyn std::error::Error + 'static),
+            "admin_audit_list_failed"
+        );
+        error(StatusCode::INTERNAL_SERVER_ERROR, "admin audit list failed")
     }
 
     async fn sessions(&self, request: &Request<Bytes>) -> Response<Bytes> {
@@ -216,7 +224,10 @@ impl<B: Backend> Handler<B> {
                 &SessionsBody::new(&target, &paging, &session),
             ),
             Err(failure) => {
-                tracing::warn!(error = %failure, "admin_session_lookup_failed");
+                tracing::warn!(
+                    error = &failure as &(dyn std::error::Error + 'static),
+                    "admin_session_lookup_failed"
+                );
                 error(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "admin session lookup failed",
@@ -243,7 +254,10 @@ impl<B: Backend> Handler<B> {
             Ok(()) => {}
             Err(TargetError::Busy) => return error(StatusCode::CONFLICT, "session target busy"),
             Err(failure) => {
-                tracing::warn!(error = %failure, "admin_session_reset_failed");
+                tracing::warn!(
+                    error = &failure as &(dyn std::error::Error + 'static),
+                    "admin_session_reset_failed"
+                );
                 return error(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "admin session reset failed",
@@ -258,7 +272,11 @@ impl<B: Backend> Handler<B> {
             user_id: target.user_id.clone(),
         };
         if let Err(failure) = self.backend.append_audit(event).await {
-            tracing::warn!(action = "session_reset", error = %failure, "admin_audit_append_failed");
+            tracing::warn!(
+                action = "session_reset",
+                error = &failure as &(dyn std::error::Error + 'static),
+                "admin_audit_append_failed"
+            );
             return error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "admin session audit failed",

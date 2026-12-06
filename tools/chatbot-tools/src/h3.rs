@@ -7,6 +7,7 @@ use http::{Request, StatusCode, Uri};
 use iris_h3::{ClientConfig, ClientOptions, QuicSettings, Response};
 
 use crate::read_bounded_file;
+use chatbot::platform::errorchain::Chain;
 
 pub const MAX_CA_BYTES: u64 = 1 << 20;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -19,7 +20,9 @@ pub struct Target {
 
 impl Target {
     pub fn parse(url: &str) -> Result<Self, String> {
-        let uri: Uri = url.parse().map_err(|error| format!("parse URL: {error}"))?;
+        let uri: Uri = url
+            .parse()
+            .map_err(|error| format!("parse URL: {error}", error = Chain(&error)))?;
         if uri.scheme_str() != Some("https") {
             return Err(format!(
                 "unsupported URL scheme in {}",
@@ -67,14 +70,14 @@ impl Target {
 }
 
 pub fn client_config(ca_file: &Path) -> Result<ClientConfig, String> {
-    let pem =
-        read_bounded_file(ca_file, MAX_CA_BYTES).map_err(|error| format!("read ca: {error}"))?;
+    let pem = read_bounded_file(ca_file, MAX_CA_BYTES)
+        .map_err(|error| format!("read ca: {error}", error = Chain(&error)))?;
     let roots =
         iris_h3::parse_roots(&pem).map_err(|_| "ca file has no PEM certificates".to_owned())?;
     if roots.is_empty() {
         return Err("ca file has no PEM certificates".to_owned());
     }
-    iris_h3::client_config(&roots, QuicSettings::STACK).map_err(|error| error.to_string())
+    iris_h3::client_config(&roots, QuicSettings::STACK).map_err(|error| Chain(&error).to_string())
 }
 
 pub async fn send_once(

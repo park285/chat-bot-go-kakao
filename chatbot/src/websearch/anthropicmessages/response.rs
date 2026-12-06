@@ -27,14 +27,10 @@ pub enum ResponseError {
 impl fmt::Display for ResponseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ToolError(source) => write!(
-                formatter,
-                "parse web_search_tool_result: decode web_search_tool_result error: {source}"
-            ),
-            Self::ToolContent(source) => write!(
-                formatter,
-                "parse web_search_tool_result: decode web_search_tool_result content: {source}"
-            ),
+            Self::ToolError(_) => formatter
+                .write_str("parse web_search_tool_result: decode web_search_tool_result error"),
+            Self::ToolContent(_) => formatter
+                .write_str("parse web_search_tool_result: decode web_search_tool_result content"),
             Self::SearchToolFailed(codes) => write!(
                 formatter,
                 "anthropic messages web_search tool failed: error_code {}",

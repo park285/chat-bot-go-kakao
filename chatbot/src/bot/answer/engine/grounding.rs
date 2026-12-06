@@ -5,6 +5,7 @@ use crate::ai::{Citation, CompletionRequest, CompletionResult, Message, Role};
 use crate::bot::answer::Runtime;
 use crate::bot::answer::context::insert_context;
 use crate::bot::answer::memory::Memory;
+use crate::platform::errorchain::Chain;
 use crate::platform::observability::labels;
 use crate::prompt::{ContextTitle, untrusted_context_message};
 use crate::websearch::{Grounding, GroundingStatus};
@@ -104,7 +105,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
                 Ok(Ok(grounding)) => (Grounded::from_result(&grounding), None),
                 Ok(Err(error)) => (
                     Grounded::unavailable(error.search_requests),
-                    Some(error.to_string()),
+                    Some(Chain(&error).to_string()),
                 ),
                 Err(_) => (
                     Grounded::unavailable(0),

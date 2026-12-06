@@ -183,13 +183,13 @@ fn command_stage_settles_from_recorded_progress() {
 struct Ledger(Result<bool, &'static str>);
 
 impl ReplyLedger for Ledger {
-    type Error = &'static str;
+    type Error = std::io::Error;
 
     fn has_reply(
         &self,
         _meta: &MessageContext,
-    ) -> impl Future<Output = Result<bool, &'static str>> + Send {
-        ready(self.0)
+    ) -> impl Future<Output = Result<bool, std::io::Error>> + Send {
+        ready(self.0.map_err(std::io::Error::other))
     }
 }
 
@@ -257,7 +257,7 @@ struct FakeWindows {
     stalled_releases: AtomicUsize,
 }
 
-type Reserved = Result<bool, &'static str>;
+type Reserved = Result<bool, std::io::Error>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Released {
@@ -266,14 +266,14 @@ struct Released {
 }
 
 impl Windows for Arc<FakeWindows> {
-    type Error = &'static str;
+    type Error = std::io::Error;
 
     fn reserve(
         &self,
         _key: &str,
         _token: &str,
         _ttl: Duration,
-    ) -> impl Future<Output = Result<bool, &'static str>> + Send {
+    ) -> impl Future<Output = Result<bool, std::io::Error>> + Send {
         let next = self
             .reserves
             .lock()
@@ -286,7 +286,7 @@ impl Windows for Arc<FakeWindows> {
         &self,
         key: &str,
         token: &str,
-    ) -> impl Future<Output = Result<(), &'static str>> + Send {
+    ) -> impl Future<Output = Result<(), std::io::Error>> + Send {
         self.released
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -314,7 +314,7 @@ const QUEUE_FULL: Notice = Notice {
     failure_log: "send_command_queue_full_failed",
 };
 
-fn windows(reserves: impl IntoIterator<Item = Result<bool, &'static str>>) -> Arc<FakeWindows> {
+fn windows(reserves: impl IntoIterator<Item = Result<bool, std::io::Error>>) -> Arc<FakeWindows> {
     Arc::new(FakeWindows {
         reserves: Mutex::new(reserves.into_iter().collect()),
         released: Mutex::default(),
@@ -346,7 +346,7 @@ async fn queue_full_notice_is_suppressed_inside_the_window() {
 #[tokio::test]
 async fn failed_queue_full_notice_reopens_the_window_and_gate_errors_fail_open() {
     let (logs, _guard) = Logs::capture();
-    let windows = windows([Ok(true), Err("valkey down")]);
+    let windows = windows([Ok(true), Err(std::io::Error::other("valkey down"))]);
     let notices = QueueFullNotices::new(Arc::clone(&windows));
     let replies = replies(Transport::failing([true]));
     notices.notify(&replies, &meta(), QUEUE_FULL).await;
@@ -428,17 +428,17 @@ struct FakeTracker {
 }
 
 impl Tracker for FakeTracker {
-    type Error = &'static str;
+    type Error = std::io::Error;
 
-    fn muted(&self, _key: &str) -> impl Future<Output = Result<bool, &'static str>> + Send {
-        ready(self.muted)
+    fn muted(&self, _key: &str) -> impl Future<Output = Result<bool, std::io::Error>> + Send {
+        ready(self.muted.map_err(std::io::Error::other))
     }
 
     fn record(
         &self,
         _key: &str,
-    ) -> impl Future<Output = Result<abuse::Outcome, &'static str>> + Send {
-        ready(self.recorded)
+    ) -> impl Future<Output = Result<abuse::Outcome, std::io::Error>> + Send {
+        ready(self.recorded.map_err(std::io::Error::other))
     }
 }
 

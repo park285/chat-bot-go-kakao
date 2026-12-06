@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 use super::{Fields, Node, Slot};
-use crate::platform::jsonwrite::{self, write_string, write_value};
+use crate::platform::jsonwrite::{write_string, write_value};
 
 pub fn encode(node: &Node) -> String {
     let mut out = String::new();
@@ -30,7 +30,7 @@ fn verb(value: &Value) -> String {
         Value::String(text) => text.clone(),
         Value::Bool(flag) => flag.to_string(),
         Value::Number(number) => gotext::float::format_g(number.as_f64().unwrap_or_default()),
-        other => jsonwrite::encode(other),
+        other => other.to_string(),
     }
 }
 

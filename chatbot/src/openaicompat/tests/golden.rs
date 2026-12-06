@@ -14,6 +14,7 @@ use crate::ai::{
 };
 use crate::openaicompat::{Client, Error, Provider, Settings, Unsupported};
 use crate::platform::analytics::{Billing, Observation, Recorder};
+use crate::platform::errorchain::Chain;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 const HEADERS: [&str; 6] = [
@@ -39,7 +40,9 @@ fn images(value: &Value) -> Vec<InputImage> {
         .into_iter()
         .flatten()
         .map(|image| InputImage {
-            data: Base64::decode_vec(&text(image, "data_b64")).unwrap_or_default(),
+            data: Base64::decode_vec(&text(image, "data_b64"))
+                .unwrap_or_default()
+                .into(),
             mime_type: text(image, "mime"),
             detail: text(image, "detail"),
         })
@@ -201,7 +204,7 @@ fn detail(error: &Error) -> String {
         Error::Status(status)
         | Error::InputTokenCountUnavailable(status)
         | Error::Refused(Some(status)) => status.to_string(),
-        Error::StreamFailed(_) => error.to_string(),
+        Error::StreamFailed(_) => Chain(error).to_string(),
         _ => String::new(),
     }
 }

@@ -51,7 +51,7 @@ impl<R: Runtime> Controller<R> {
                     .await;
             }
             Err(error) => {
-                tracing::warn!(room = %context.room_id, %error, "session_reset_failed");
+                tracing::warn!(room = %context.room_id, error = &error as &(dyn std::error::Error + 'static), "session_reset_failed");
                 let failed = "bot.errors.session_reset_failed";
                 let failure_log = "send_session_reset_failure_message_failed";
                 self.reply_key(context, failed, failure_log).await;

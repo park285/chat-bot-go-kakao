@@ -72,7 +72,7 @@ impl GenerationError {
 
 impl fmt::Display for GenerationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.source.fmt(formatter)
+        formatter.write_str("generate completion")
     }
 }
 

@@ -24,7 +24,7 @@ fn message(role: Role, content: &str, cache: bool) -> Message {
 
 fn image() -> InputImage {
     InputImage {
-        data: PNG.to_vec(),
+        data: PNG.to_vec().into(),
         mime_type: String::new(),
         detail: " high ".to_owned(),
     }
@@ -171,7 +171,7 @@ fn image_media_types_are_sniffed() {
 #[test]
 fn declared_media_type_wins() {
     let declared = InputImage {
-        data: b"x".to_vec(),
+        data: b"x".to_vec().into(),
         mime_type: " image/webp ".to_owned(),
         detail: String::new(),
     };

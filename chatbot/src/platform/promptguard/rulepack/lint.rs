@@ -2,6 +2,7 @@ use std::fmt;
 
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
+use crate::platform::errorchain::Chain;
 use crate::platform::plaintext;
 
 use super::Action;
@@ -54,12 +55,12 @@ fn lint_pattern_style(source: &str, index: usize) -> Result<(), String> {
     else {
         return Ok(());
     };
-    let probed = error.to_string().contains(PROBE_MARKER);
+    let probed = Chain(&error).to_string().contains(PROBE_MARKER);
     let offset = error.location().map(|location| location.index());
     match (probed, offset) {
         (true, Some(offset)) if allowed_style(&source[offset..]) => Ok(()),
         (true, _) => Err("lint rule node: lint pattern: pattern must use single-quoted scalar or literal block style".to_owned()),
-        (false, _) => Err(format!("parse yaml node: {error}")),
+        (false, _) => Err(format!("parse yaml node: {error}", error = Chain(&error))),
     }
 }
 

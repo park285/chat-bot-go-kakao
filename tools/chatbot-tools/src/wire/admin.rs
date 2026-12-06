@@ -9,6 +9,7 @@ use http::{Method, Request};
 
 use super::fixture::JSON;
 use crate::h3::{self, Target};
+use chatbot::platform::errorchain::Chain;
 
 const ORIGIN: &str = "https://127.0.0.1:31001";
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -37,7 +38,7 @@ fn admin_request(method: &str, path: &str) -> Result<AdminRequest, String> {
             std::env::var("ADMIN_TOKEN").unwrap_or_default(),
         )
         .body(())
-        .map_err(|error| format!("build admin request: {error}"))?;
+        .map_err(|error| format!("build admin request: {error}", error = Chain(&error)))?;
     Ok((target, request))
 }
 
@@ -65,10 +66,11 @@ pub async fn request(method: &str, path: &str, body: &str) -> Result<(), String>
                 gotext::duration::format(TIMEOUT)
             )
         })?
-        .map_err(|error| format!("request local route: {error}"))?;
-    let data = read.map_err(|error| format!("copy admin response: {error}"))?;
+        .map_err(|error| format!("request local route: {error}", error = Chain(&error)))?;
+    let data =
+        read.map_err(|error| format!("copy admin response: {error}", error = Chain(&error)))?;
     let mut out = io::stdout().lock();
     out.write_all(&data)
         .and_then(|()| out.flush())
-        .map_err(|error| format!("copy admin response: {error}"))
+        .map_err(|error| format!("copy admin response: {error}", error = Chain(&error)))
 }

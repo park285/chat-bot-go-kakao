@@ -14,7 +14,10 @@ struct ErrorBody<'a> {
 pub(super) fn json(status: StatusCode, payload: &impl Serialize) -> Response<Bytes> {
     let body = serde_json::to_vec(payload).map_or_else(
         |error| {
-            tracing::error!(%error, "admin_json_encode_failed");
+            tracing::error!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "admin_json_encode_failed"
+            );
             Bytes::new()
         },
         Bytes::from,

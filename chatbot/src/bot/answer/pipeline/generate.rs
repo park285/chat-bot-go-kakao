@@ -59,7 +59,7 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
                 generation_timeout = ?timeout,
                 generation_kind = kind_label(question.kind),
                 elapsed_before_generation = ?inquiry.started.elapsed(),
-                error = %failure,
+                error = &failure as &(dyn std::error::Error + 'static),
                 min_image_vision_budget = ?image_budget,
                 request_timeout_remaining_at_generation_start = ?remaining
             );
@@ -140,17 +140,16 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
             stage!(
                 info, question.context, question.kind, "generation_blocked",
                 elapsed = ?started.elapsed(),
-                error = %failure
+                error = failure as &(dyn std::error::Error + 'static)
             );
-            let error = format!("validate generated answer: {failure}");
-            self.answer_blocked(inquiry, &error).await;
+            self.answer_blocked(inquiry, failure).await;
             return;
         }
         let usage = failure.partial_usage();
         stage!(
             info, question.context, question.kind, "generation_failed",
             elapsed = ?started.elapsed(),
-            error = %failure,
+            error = failure as &(dyn std::error::Error + 'static),
             input_tokens = usage.input,
             tool_use_input_tokens = usage.tool_use_input,
             reasoning_tokens = usage.reasoning_output,

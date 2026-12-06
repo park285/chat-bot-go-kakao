@@ -21,7 +21,7 @@ impl fmt::Display for CompactError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::Storage(source) => return source.fmt(formatter),
-            Self::Invalid(source) => return write!(formatter, "validate memoryv2 patch: {source}"),
+            Self::Invalid(_) => "validate memoryv2 patch",
             Self::GuardUnavailable => "prompt guard unavailable",
             Self::Request => "build memoryv2 patch request failed",
             Self::Generation => "generate memoryv2 patch failed",
@@ -36,7 +36,14 @@ impl fmt::Display for CompactError {
     }
 }
 
-impl std::error::Error for CompactError {}
+impl std::error::Error for CompactError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Invalid(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreError {
@@ -72,18 +79,20 @@ impl fmt::Display for StoreError {
                 );
             }
             Self::Storage(source) => return source.fmt(formatter),
-            Self::Compact(source) => {
-                return write!(
-                    formatter,
-                    "run memoryv2 pre-generation compaction: {source}"
-                );
-            }
+            Self::Compact(_) => "run memoryv2 pre-generation compaction",
         };
         formatter.write_str(text)
     }
 }
 
-impl std::error::Error for StoreError {}
+impl std::error::Error for StoreError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Compact(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CloseError {

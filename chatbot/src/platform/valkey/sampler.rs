@@ -10,13 +10,14 @@ pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(15);
 pub const SAMPLE_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub trait InfoSource: Send + Sync {
-    type Error: fmt::Display + Send;
+    type Error: std::error::Error + Send + 'static;
 
     fn endpoint(&self) -> &str;
 
     fn info(&self) -> impl Future<Output = Result<String, Self::Error>> + Send;
 }
 
+#[derive(Debug)]
 enum Unavailable<E> {
     Fetch(E),
     TimedOut,
@@ -26,9 +27,19 @@ enum Unavailable<E> {
 impl<E: fmt::Display> fmt::Display for Unavailable<E> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Fetch(error) => write!(formatter, "fetch valkey INFO: {error}"),
+            Self::Fetch(_) => formatter.write_str("fetch valkey INFO"),
             Self::TimedOut => write!(formatter, "valkey INFO exceeded {SAMPLE_TIMEOUT:?}"),
             Self::Info(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl<E: std::error::Error + 'static> std::error::Error for Unavailable<E> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Fetch(error) => Some(error),
+            Self::TimedOut => None,
+            Self::Info(error) => error.source(),
         }
     }
 }
@@ -61,6 +72,9 @@ async fn sample<S: InfoSource>(source: &S, metrics: &Metrics, cancel: &Cancellat
     };
     if let Err(unavailable) = outcome {
         metrics.observe_valkey_unavailable();
-        tracing::warn!(error = %unavailable, "valkey_observation_unavailable");
+        tracing::warn!(
+            error = &unavailable as &(dyn std::error::Error + 'static),
+            "valkey_observation_unavailable"
+        );
     }
 }

@@ -1,3 +1,4 @@
+use std::fmt;
 use std::future::{Ready, pending, ready};
 use std::net::TcpListener;
 use std::num::NonZeroU32;
@@ -7,13 +8,23 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::platform::errorchain::Chain;
 use crate::platform::valkey::{BootstrapError, Failure, Retry, Settings, Target, connect};
 
-const REFUSED: &str = "connection refused";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Refused;
 
-fn failing(calls: &AtomicU32, failures: u32) -> Ready<Result<&'static str, &'static str>> {
+impl fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("connection refused")
+    }
+}
+
+impl std::error::Error for Refused {}
+
+fn failing(calls: &AtomicU32, failures: u32) -> Ready<Result<&'static str, Refused>> {
     ready(if calls.fetch_add(1, Ordering::SeqCst) < failures {
-        Err(REFUSED)
+        Err(Refused)
     } else {
         Ok("connected")
     })
@@ -44,7 +55,7 @@ async fn instant_failures_stop_at_45_attempts_inside_the_budget() {
             error,
             BootstrapError::Exhausted {
                 attempts: 45,
-                last: Failure::Error(REFUSED)
+                last: Failure::Error(Refused)
             }
         ),
         "{error}"
@@ -76,10 +87,7 @@ async fn attempt_cap_bounds_fast_retries() {
 async fn blocked_attempt_is_bounded_by_the_total_budget() {
     let started = Instant::now();
     let error = Retry::default()
-        .run(
-            &CancellationToken::new(),
-            pending::<Result<(), &'static str>>,
-        )
+        .run(&CancellationToken::new(), pending::<Result<(), Refused>>)
         .await
         .expect_err("budget exhausted");
     assert!(
@@ -92,7 +100,7 @@ async fn blocked_attempt_is_bounded_by_the_total_budget() {
         ),
         "{error}"
     );
-    assert!(error.to_string().contains("time budget exhausted"));
+    assert!(Chain(&error).to_string().contains("time budget exhausted"));
     assert_eq!(started.elapsed(), Duration::from_secs(45));
 }
 
@@ -122,7 +130,7 @@ async fn cancellation_interrupts_the_retry_wait_and_blocked_attempts() {
     });
     let started = Instant::now();
     let error = Retry::default()
-        .run(&cancel, pending::<Result<(), &'static str>>)
+        .run(&cancel, pending::<Result<(), Refused>>)
         .await
         .expect_err("canceled");
     assert!(
@@ -167,7 +175,7 @@ async fn refused_endpoint_exhausts_a_short_budget_with_the_last_error() {
         .await
         .err()
         .expect("refused endpoint");
-    let message = error.to_string();
+    let message = Chain(&error).to_string();
     assert!(
         matches!(error, BootstrapError::Exhausted { attempts: 3, .. }),
         "{message}"

@@ -58,10 +58,8 @@ pub(super) enum ShutdownError {
 impl fmt::Display for ShutdownError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Accept(error) => write!(formatter, "shutdown metrics server: {error}"),
-            Self::Deadline => {
-                formatter.write_str("shutdown metrics server: context deadline exceeded")
-            }
+            Self::Accept(_) => formatter.write_str("shutdown metrics server"),
+            Self::Deadline => formatter.write_str("shutdown metrics server: deadline exceeded"),
         }
     }
 }
@@ -146,7 +144,11 @@ async fn accept(state: Accepting) {
                 ));
             }
             Err(error) => {
-                tracing::warn!(error = %error, retry_in_ms = backoff.as_millis(), "bot_metrics_server_accept_failed");
+                tracing::warn!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    retry_in_ms = backoff.as_millis(),
+                    "bot_metrics_server_accept_failed"
+                );
                 let slept = state
                     .stop
                     .run_until_cancelled(tokio::time::sleep(backoff))

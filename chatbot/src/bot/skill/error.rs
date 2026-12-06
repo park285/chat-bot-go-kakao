@@ -24,12 +24,12 @@ impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::DirectoryRequired => formatter.write_str("skill directory is required"),
-            Self::StatDirectory(error) => write!(formatter, "stat skill directory: {error}"),
+            Self::StatDirectory(_) => formatter.write_str("stat skill directory"),
             Self::DirectorySymlink(dir) => {
                 write!(formatter, "skill directory {dir:?} must not be a symlink")
             }
             Self::NotDirectory(dir) => write!(formatter, "skill path {dir:?} is not a directory"),
-            Self::ReadDirectory(error) => write!(formatter, "read skill directory: {error}"),
+            Self::ReadDirectory(_) => formatter.write_str("read skill directory"),
             Self::EntrySymlink(name) => {
                 write!(formatter, "skill entry {name:?} must not be a symlink")
             }
@@ -43,13 +43,22 @@ impl fmt::Display for Error {
                 formatter,
                 "skill directory exceeds the maximum of {MAX_SKILL_COUNT} skills"
             ),
-            Self::Load { skill, source } => write!(formatter, "load skill {skill:?}: {source}"),
-            Self::Build(error) => write!(formatter, "build skill registry: {error}"),
+            Self::Load { skill, .. } => write!(formatter, "load skill {skill:?}"),
+            Self::Build(_) => formatter.write_str("build skill registry"),
         }
     }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::StatDirectory(error) | Self::ReadDirectory(error) => Some(error),
+            Self::Load { source, .. } => Some(source),
+            Self::Build(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum FileError {
@@ -75,17 +84,15 @@ impl fmt::Display for FileError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::DirectoryName(error) => write!(formatter, "validate directory name: {error}"),
-            Self::Stat(error) => write!(formatter, "stat {FILE_NAME}: {error}"),
+            Self::Stat(_) => write!(formatter, "stat {FILE_NAME}"),
             Self::Symlink => write!(formatter, "{FILE_NAME} must not be a symlink"),
             Self::NotRegular => write!(formatter, "{FILE_NAME} is not a regular file"),
-            Self::Open(error) => write!(formatter, "open {FILE_NAME}: {error}"),
+            Self::Open(_) => write!(formatter, "open {FILE_NAME}"),
             Self::TooLarge => write!(
                 formatter,
                 "{FILE_NAME} exceeds {MAX_SKILL_FILE_BYTES} bytes"
             ),
-            Self::Read(error) => {
-                write!(formatter, "read {FILE_NAME}: httputil: read body: {error}")
-            }
+            Self::Read(_) => write!(formatter, "read {FILE_NAME}"),
             Self::NameMismatch { name, directory } => write!(
                 formatter,
                 "skill name {name:?} must match directory {directory:?}"
@@ -109,18 +116,13 @@ impl fmt::Display for ParseDisplay<'_> {
                 write!(formatter, "{FILE_NAME} frontmatter is not closed")
             }
             FileError::Decode(None) => write!(formatter, "decode {FILE_NAME} frontmatter: EOF"),
-            FileError::Decode(Some(error)) => {
-                write!(formatter, "decode {FILE_NAME} frontmatter: {error}")
-            }
+            FileError::Decode(Some(_)) => write!(formatter, "decode {FILE_NAME} frontmatter"),
             FileError::MultipleDocuments => write!(
                 formatter,
                 "{FILE_NAME} frontmatter contains multiple YAML documents"
             ),
-            FileError::Trailing(error) => {
-                write!(
-                    formatter,
-                    "decode trailing {FILE_NAME} frontmatter: {error}"
-                )
+            FileError::Trailing(_) => {
+                write!(formatter, "decode trailing {FILE_NAME} frontmatter")
             }
             FileError::Invalid(invalid) => write!(formatter, "validate {FILE_NAME}: {invalid}"),
             _ => Ok(()),
@@ -128,7 +130,15 @@ impl fmt::Display for ParseDisplay<'_> {
     }
 }
 
-impl std::error::Error for FileError {}
+impl std::error::Error for FileError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Stat(error) | Self::Open(error) | Self::Read(error) => Some(error),
+            Self::Decode(Some(error)) | Self::Trailing(error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegistryError {

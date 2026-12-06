@@ -34,17 +34,15 @@ pub enum PatchGenerationError {
 impl fmt::Display for PatchGenerationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Schema(source) => write!(formatter, "decode patch schema: {source}"),
-            Self::Protection(source) => {
-                write!(formatter, "create patch generation protection: {source}")
-            }
-            Self::Encode(source) => write!(formatter, "build patch prompt data: {source}"),
-            Self::Prompt(source) => write!(formatter, "render patch user prompt: {source}"),
-            Self::Generation(source) => write!(formatter, "complete patch generation: {source}"),
+            Self::Schema(_) => formatter.write_str("decode patch schema"),
+            Self::Protection(_) => formatter.write_str("create patch generation protection"),
+            Self::Encode(_) => formatter.write_str("build patch prompt data"),
+            Self::Prompt(_) => formatter.write_str("render patch user prompt"),
+            Self::Generation(_) => formatter.write_str("complete patch generation"),
             Self::Restricted => {
                 formatter.write_str("validate patch generation output: protected instructions")
             }
-            Self::Decode(source) => source.fmt(formatter),
+            Self::Decode(_) => formatter.write_str("decode patch generation output"),
         }
     }
 }

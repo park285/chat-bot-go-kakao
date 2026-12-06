@@ -1,5 +1,6 @@
 use super::super::{CommentPicker, Report, Reporter, StationTemp};
 use super::{client, http_response, respond_once};
+use crate::platform::errorchain::Chain;
 
 const LAST_UPDATE: &str = "2026-03-19 04:00:00";
 
@@ -86,7 +87,7 @@ async fn reporter_formats_fetched_report_and_wraps_errors() {
         .report()
         .await
         .err()
-        .map_or_default(|error| error.to_string());
+        .map_or_default(|error| Chain(&error).to_string());
     assert_eq!(
         error,
         "fetch hangang report: fetch hangang temperature: unexpected status 503 Service Unavailable"

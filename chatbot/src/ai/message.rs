@@ -60,9 +60,7 @@ pub enum ConversationError {
 impl fmt::Display for ConversationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Instructions(source) => {
-                write!(formatter, "adapt shared instruction messages: {source}")
-            }
+            Self::Instructions(_) => formatter.write_str("adapt shared instruction messages"),
             Self::NoTurns => formatter.write_str("conversation has no user or assistant message"),
             Self::EndsWithAssistant => {
                 formatter.write_str("conversation must end with a user message")

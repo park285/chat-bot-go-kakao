@@ -34,12 +34,11 @@ pub enum VideoError {
 impl fmt::Display for VideoError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Parse(source) => write!(formatter, "parse current question videos: {source}"),
-            Self::Unsupported => crate::ai::Failure::VideoInputUnsupported.fmt(formatter),
+            Self::Parse(_) => formatter.write_str("parse current question videos"),
+            Self::Unsupported => formatter.write_str("check video input support"),
             Self::PreflightRequired => formatter.write_str("video input requires token preflight"),
-            Self::Estimate(source) => write!(formatter, "estimate video durations: {source}"),
-            Self::EstimateDeadline => {
-                formatter.write_str("estimate video durations: context deadline exceeded")
+            Self::Estimate(_) | Self::EstimateDeadline => {
+                formatter.write_str("estimate video durations")
             }
             Self::EstimateCount { estimates, videos } => write!(
                 formatter,

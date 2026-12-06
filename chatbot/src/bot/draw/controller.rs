@@ -32,9 +32,15 @@ const SYSTEM_KEY: &str = "image_generation.system";
 const REFRESH_KEY: &str = "image_generation.edit_refresh_user";
 
 pub trait Runtime:
-    PolicyReplier + JobRuntime + Locker + ReplySender<Error: fmt::Display> + Send + Sync + 'static
+    PolicyReplier
+    + JobRuntime
+    + Locker
+    + ReplySender<Error: std::error::Error + 'static>
+    + Send
+    + Sync
+    + 'static
 {
-    type LoadError: fmt::Display + Send;
+    type LoadError: std::error::Error + Send + 'static;
 
     fn resolve_session(
         &self,
@@ -104,7 +110,7 @@ pub enum SetupError {
 impl fmt::Display for SetupError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Prompt(source) => write!(formatter, "draw prompt setup: {source}"),
+            Self::Prompt(_) => formatter.write_str("draw prompt setup"),
             Self::Timeout(name) => write!(formatter, "draw {name} must be positive"),
         }
     }

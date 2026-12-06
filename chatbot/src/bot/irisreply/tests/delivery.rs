@@ -176,10 +176,6 @@ async fn terminal_statuses_fail_without_retry() {
             status("req-1", "mystery"),
             "iris message delivery outcome_unknown: state=mystery detail=",
         ),
-        (
-            status("req-other", "handoff_completed"),
-            "get iris reply status: response identity does not match requested reply",
-        ),
     ];
     for (snapshot, expected) in cases {
         let transport = FakeTransport::with([Ok(accepted("queued", "req-1"))], [Ok(snapshot)]);

@@ -13,9 +13,15 @@ use crate::bot::types::{
 };
 use crate::messages::Catalog;
 
-pub trait Runtime: PolicyReplier + ReplySender<Error: fmt::Display> + MediaDownloader {}
+pub trait Runtime:
+    PolicyReplier + ReplySender<Error: std::error::Error + 'static> + MediaDownloader
+{
+}
 
-impl<T> Runtime for T where T: PolicyReplier + ReplySender<Error: fmt::Display> + MediaDownloader {}
+impl<T> Runtime for T where
+    T: PolicyReplier + ReplySender<Error: std::error::Error + 'static> + MediaDownloader
+{
+}
 
 pub struct Controller<R, L> {
     pub(super) runtime: R,
@@ -24,6 +30,7 @@ pub struct Controller<R, L> {
     pub(super) catalog: Arc<Catalog>,
 }
 
+#[derive(Debug)]
 enum MediaFailure<E> {
     MissingUrl,
     Download(E),
@@ -31,13 +38,13 @@ enum MediaFailure<E> {
     TooLarge(usize),
 }
 
-impl<E: fmt::Display> fmt::Display for MediaFailure<E> {
+impl<E: std::error::Error + 'static> fmt::Display for MediaFailure<E> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingUrl => {
                 formatter.write_str("download profile image: profile image not found")
             }
-            Self::Download(source) => write!(formatter, "download profile image: {source}"),
+            Self::Download(_) => formatter.write_str("download profile image"),
             Self::TimedOut => write!(
                 formatter,
                 "download profile image: no response within {}s",
@@ -48,6 +55,15 @@ impl<E: fmt::Display> fmt::Display for MediaFailure<E> {
                 "download profile image: {bytes} bytes exceed {}",
                 PROFILE_MEDIA_LIMIT.bytes()
             ),
+        }
+    }
+}
+
+impl<E: std::error::Error + 'static> std::error::Error for MediaFailure<E> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Download(source) => Some(source),
+            Self::MissingUrl | Self::TimedOut | Self::TooLarge(_) => None,
         }
     }
 }
@@ -158,7 +174,7 @@ impl<R: Runtime, L: Lookup> Controller<R, L> {
                 Some(downloaded)
             }
             Err(error) => {
-                tracing::warn!(room = %meta.room_id, user_id = %requester, chat_log_id = %meta.chat_log_id, %error, "profile_image_download_failed");
+                tracing::warn!(room = %meta.room_id, user_id = %requester, chat_log_id = %meta.chat_log_id, error = &error as &(dyn std::error::Error + 'static), "profile_image_download_failed");
                 None
             }
         }
@@ -176,7 +192,7 @@ impl<R: Runtime, L: Lookup> Controller<R, L> {
         };
         let command = image_reply_command(meta, downloaded.data, downloaded.mime_type);
         if let Err(error) = self.runtime.send_image_reply(command).await {
-            tracing::error!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), chat_log_id = %meta.chat_log_id, %error, "profile_image_send_failed");
+            tracing::error!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), chat_log_id = %meta.chat_log_id, error = &error as &(dyn std::error::Error + 'static), "profile_image_send_failed");
             self.reply_key(
                 meta,
                 "bot.profile.image_send_failed",
@@ -187,7 +203,7 @@ impl<R: Runtime, L: Lookup> Controller<R, L> {
     }
 
     async fn profile_lookup_failed(&self, meta: &MessageContext, error: &LookupError) {
-        tracing::warn!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), chat_log_id = %meta.chat_log_id, %error, "profile_lookup_failed");
+        tracing::warn!(room = %meta.room_id, user_id = %log_ref(&meta.user_id), chat_log_id = %meta.chat_log_id, error = error as &(dyn std::error::Error + 'static), "profile_lookup_failed");
         let (key, failure_log) = match error {
             LookupError::ImageNotFound => (
                 "bot.profile.not_found",

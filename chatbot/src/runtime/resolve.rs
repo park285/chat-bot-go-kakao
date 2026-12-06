@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use super::cli::Invocation;
 use super::flags::{FlagSet, Kind, Spec};
 use super::report;
+use crate::platform::errorchain::Chain;
 use crate::storage::statedb::StateDb;
 use crate::storage::webhook_inbox::resolve_dead;
 
@@ -30,6 +31,8 @@ pub(super) enum IdError {
     Missing,
     Invalid { field: String, overflow: bool },
 }
+
+impl std::error::Error for IdError {}
 
 impl fmt::Display for IdError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -109,11 +112,11 @@ pub(super) async fn run(args: &[String], invocation: &mut Invocation<'_>) -> u8 
         }
     };
     let outcome = resolve(&db, &ids, parsed.text("operator"), invocation).await;
-    let closed = db.close().await.map_err(|error| error.to_string());
+    let closed = db.close().await.map_err(|error| Chain(&error).to_string());
     match join(outcome, closed) {
         Ok(()) => 0,
         Err(error) => {
-            report::stage(invocation.stderr, "resolve webhook inbox dead rows", &error);
+            report::stage_text(invocation.stderr, "resolve webhook inbox dead rows", &error);
             1
         }
     }
@@ -127,7 +130,7 @@ async fn resolve(
 ) -> Result<(), String> {
     let resolution = resolve_dead(db, ids, operator)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| Chain(&error).to_string())?;
     let line = format!(
         "dead resolution checked: target_rows={}, newly_resolved_rows={}, newly_blocked_rows={}\n",
         resolution.target_rows, resolution.newly_resolved_rows, resolution.newly_blocked_rows
@@ -135,7 +138,7 @@ async fn resolve(
     invocation
         .stdout
         .write_all(line.as_bytes())
-        .map_err(|error| error.to_string())
+        .map_err(|error| Chain(&error).to_string())
 }
 
 fn join(first: Result<(), String>, second: Result<(), String>) -> Result<(), String> {

@@ -46,13 +46,13 @@ impl ReplyError {
 impl fmt::Display for ReplyError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Delivery(error) => write!(formatter, "send iris reply: {error}"),
+            Self::Delivery(_) => formatter.write_str("send iris reply"),
             Self::Unconfirmed(outcome) => write!(
                 formatter,
                 "confirm reply delivery: iris reported {}",
                 outcome.as_str()
             ),
-            Self::TooLarge(error) => write!(formatter, "render iris markdown reply: {error}"),
+            Self::TooLarge(_) => formatter.write_str("render iris markdown reply"),
         }
     }
 }
@@ -132,7 +132,7 @@ impl<T> Replies<T> {
             } else {
                 policy.failure_log
             };
-            tracing::error!(error = %error, room = %meta.room_id, "{failure_log}");
+            tracing::error!(error = &error as &(dyn std::error::Error + 'static), room = %meta.room_id, "{failure_log}");
         }
         delivered
     }
@@ -223,7 +223,7 @@ impl<T: ReplyTransport> Replies<T> {
             return;
         };
         if let Err(error) = self.send_command(&command).await {
-            tracing::warn!(error = %error, room = %meta.room_id, "{failure_log}");
+            tracing::warn!(error = &error as &(dyn std::error::Error + 'static), room = %meta.room_id, "{failure_log}");
         }
     }
 }

@@ -1,4 +1,3 @@
-use std::fmt::Display;
 use std::time::Duration;
 
 use sqlitedb::{Priority, WriteOptions};
@@ -215,9 +214,9 @@ fn settled(
     })
 }
 
-fn record_failure(meta: &MessageContext, error: &(dyn Display + Sync)) {
+fn record_failure(meta: &MessageContext, error: &(dyn std::error::Error + 'static)) {
     tracing::error!(
-        error = %error,
+        error = error,
         user_id = %log_ref(&meta.user_id),
         canonical_message_id = %meta.canonical_message_id,
         "question_usage_record_failed"

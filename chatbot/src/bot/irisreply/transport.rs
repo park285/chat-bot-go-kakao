@@ -10,6 +10,8 @@ use iris_client::{
 };
 use tokio_util::bytes::Bytes;
 
+use crate::platform::errorchain::Chain;
+
 #[derive(Clone, Copy, Debug)]
 pub enum Payload<'a> {
     Text(&'a str),
@@ -153,7 +155,7 @@ impl From<iris_client::Error> for TransportError {
                 .and_then(|http| http.retry_after)
                 .unwrap_or_default(),
         };
-        Self::new(class, error.to_string())
+        Self::new(class, Chain(&error).to_string())
     }
 }
 

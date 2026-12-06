@@ -36,13 +36,13 @@ impl Fake {
 }
 
 impl InfoSource for Fake {
-    type Error = &'static str;
+    type Error = std::io::Error;
 
     fn endpoint(&self) -> &'static str {
         "127.0.0.1:6379"
     }
 
-    async fn info(&self) -> Result<String, &'static str> {
+    async fn info(&self) -> Result<String, std::io::Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let reply = self
             .replies
@@ -52,7 +52,7 @@ impl InfoSource for Fake {
             .unwrap_or(Reply::Hang);
         match reply {
             Reply::Info(info) => Ok(info.to_owned()),
-            Reply::Fail => Err("connection reset"),
+            Reply::Fail => Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
             Reply::Hang => std::future::pending().await,
         }
     }

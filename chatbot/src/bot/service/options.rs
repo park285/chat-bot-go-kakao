@@ -59,9 +59,9 @@ impl fmt::Display for OptionsError {
             Self::ImageBudget(reason) => {
                 write!(formatter, "validate command image timeout budget: {reason}")
             }
-            Self::Lane(lane, error) => write!(
+            Self::Lane(lane, _) => write!(
                 formatter,
-                "create {lane} worker pool: create {} managed pool: workerpool: {error}",
+                "create {lane} worker pool: create {} managed pool",
                 pool_label(lane)
             ),
             Self::ResponseSchemaRequired => {
@@ -77,7 +77,14 @@ impl fmt::Display for OptionsError {
     }
 }
 
-impl std::error::Error for OptionsError {}
+impl std::error::Error for OptionsError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Lane(_, error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lanes {

@@ -159,7 +159,7 @@ impl<C: RoomDirectory, P: ProjectionStore> IrisLookup<C, P> {
         match self.projection.as_ref()?.lookup(room_id, target).await {
             Ok(found) => found.filter(|results| !results.is_empty()),
             Err(error) => {
-                tracing::warn!(room = %room_id, %error, "nickname_projection_lookup_failed");
+                tracing::warn!(room = %room_id, error = &error as &(dyn std::error::Error + 'static), "nickname_projection_lookup_failed");
                 None
             }
         }
@@ -173,7 +173,7 @@ impl<C: RoomDirectory, P: ProjectionStore> IrisLookup<C, P> {
             .negative_lookup(room_id, target)
             .await
             .unwrap_or_else(|error| {
-                tracing::warn!(room = %room_id, %error, "nickname_projection_negative_lookup_failed");
+                tracing::warn!(room = %room_id, error = &error as &(dyn std::error::Error + 'static), "nickname_projection_negative_lookup_failed");
                 false
             })
     }
@@ -183,7 +183,7 @@ impl<C: RoomDirectory, P: ProjectionStore> IrisLookup<C, P> {
             return;
         };
         if let Err(error) = projection.write_through(room_id, snapshot).await {
-            tracing::warn!(room = %room_id, %error, "nickname_projection_write_through_failed");
+            tracing::warn!(room = %room_id, error = &error as &(dyn std::error::Error + 'static), "nickname_projection_write_through_failed");
         }
     }
 

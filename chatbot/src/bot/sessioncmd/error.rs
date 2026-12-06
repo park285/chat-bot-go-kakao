@@ -53,9 +53,9 @@ impl From<usage::Error> for Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Session(source) => write!(formatter, "managed session: {source}"),
-            Self::Replies(source) => write!(formatter, "session reply guard: {source}"),
-            Self::SessionId(source) => write!(formatter, "create session id: {source}"),
+            Self::Session(_) => formatter.write_str("managed session"),
+            Self::Replies(_) => formatter.write_str("session reply guard"),
+            Self::SessionId(_) => formatter.write_str("create session id"),
             Self::ScopeMismatch => {
                 formatter.write_str("resolve active session: metadata scope mismatch")
             }
@@ -69,11 +69,9 @@ impl fmt::Display for Error {
             Self::TargetRoomRequired => formatter.write_str("session target room is required"),
             Self::TargetUserRequired => formatter.write_str("session target user is required"),
             Self::TargetBusy(scope) => write!(formatter, "session target busy: {scope} lock"),
-            Self::Database(source) => write!(formatter, "session write: {source}"),
+            Self::Database(_) => formatter.write_str("session write"),
             Self::Expired => formatter.write_str("session write deadline expired"),
-            Self::CommitUnknown(source) => {
-                write!(formatter, "session commit outcome unknown: {source}")
-            }
+            Self::CommitUnknown(_) => formatter.write_str("session commit outcome unknown"),
         }
     }
 }

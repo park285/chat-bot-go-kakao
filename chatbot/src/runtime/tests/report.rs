@@ -13,7 +13,7 @@ fn failure_lines_redact_credentials_on_every_stage() {
         "record fresh state origin",
     ] {
         let mut out = Vec::new();
-        report::stage(&mut out, stage, &error);
+        report::stage_text(&mut out, stage, error);
         let line = String::from_utf8(out).expect("utf-8 line");
         assert!(line.starts_with("{\"time\":\""), "{line}");
         assert!(

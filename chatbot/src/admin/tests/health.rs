@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use super::super::{DependencySnapshot, DependencyStatus, Probes, StatusSource, ready_status_text};
 use crate::app::{Dependency, DependencyFuture, ProbeError};
+use crate::tests::support::logs::Logs;
 
 #[derive(Clone, Copy)]
 enum Answer {
@@ -92,6 +93,39 @@ async fn hanging_probes_fail_at_the_shared_deadline() {
     let snapshot = probes.dependency_status().await;
     assert_eq!(snapshot.problems, ["valkey", "iris", "state-db"]);
     assert_eq!(started.elapsed(), TIMEOUT);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hanging_valkey_does_not_fail_the_other_probes() {
+    let probes = Probes::new(Probe::new(Answer::Up), TIMEOUT, TTL)
+        .with_valkey(Probe::new(Answer::Hang))
+        .with_iris(Probe::new(Answer::Slow(Duration::from_millis(1))));
+    assert_eq!(probes.dependency_status().await.problems, ["valkey"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_snapshot_ages_from_the_end_of_the_evaluation() {
+    let state = Probe::new(Answer::Slow(Duration::from_secs(1)));
+    let probes = Probes::new(Arc::clone(&state) as Arc<dyn Dependency>, TIMEOUT, TTL);
+    probes.dependency_status().await;
+    tokio::time::advance(TTL).await;
+    probes.dependency_status().await;
+    assert_eq!(state.pings(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_manual_iris_failure_is_logged() {
+    let (logs, _guard) = Logs::capture();
+    let probes = Probes::new(Probe::new(Answer::Up), TIMEOUT, Duration::ZERO)
+        .with_iris(Probe::new(Answer::Down));
+    probes.dependency_status().await;
+    tokio::time::advance(Duration::from_millis(1)).await;
+    probes.dependency_status().await;
+    assert_eq!(logs.count("iris_ready_probe_failed"), 2);
+    assert_eq!(
+        logs.field("iris_ready_probe_failed", "error"),
+        "dependency unavailable"
+    );
 }
 
 #[tokio::test(start_paused = true)]

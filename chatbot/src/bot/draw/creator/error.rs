@@ -49,7 +49,7 @@ impl fmt::Display for CreateError {
             Self::Refused => formatter.write_str("image generation refused"),
             Self::NoImage => formatter.write_str("image generation returned no image"),
             Self::TooLarge(bytes) => write!(formatter, "generated image has {bytes} bytes"),
-            Self::Provider(source) => write!(formatter, "image provider failed: {source}"),
+            Self::Provider(_) => formatter.write_str("image provider failed"),
         }
     }
 }
@@ -64,7 +64,7 @@ impl fmt::Display for GroundingError {
                 "image grounding request failed with provider status {status}"
             ),
             Self::Request => formatter.write_str("image grounding request failed"),
-            Self::Brief(error) => write!(formatter, "image grounding brief rejected: {error}"),
+            Self::Brief(_) => formatter.write_str("image grounding brief rejected"),
         }
     }
 }
@@ -92,6 +92,13 @@ impl std::error::Error for CreateError {
     }
 }
 
-impl std::error::Error for GroundingError {}
+impl std::error::Error for GroundingError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Brief(error) => Some(error),
+            Self::Deadline | Self::NotObserved | Self::Status(_) | Self::Request => None,
+        }
+    }
+}
 
 impl std::error::Error for BriefError {}

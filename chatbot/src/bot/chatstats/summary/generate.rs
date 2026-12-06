@@ -1,17 +1,16 @@
 use std::collections::HashMap;
-use std::panic;
 
 use tokio::time::Instant;
 
 use super::Summarizer;
 use super::prompt::{Candidate, OMITTED_CONTENT, PromptMessage, prompt_messages_json};
 use crate::ai::{CompletionRequest, Message, Role};
+use crate::bot::answer::guarded;
 use crate::bot::chatstats::Scope;
 use crate::bot::chatstats::display::summary_text;
 use crate::bot::chatstats::failure::SummaryError;
 use crate::platform::observability::Event;
 use crate::platform::promptguard::{CheckError, Enforcement, Source};
-use crate::prompt::GenerationProtection;
 
 const SYSTEM_KEY: &str = "chat_summary.system";
 const DEVELOPER_KEY: &str = "chat_summary.developer";
@@ -121,7 +120,8 @@ impl Summarizer {
             .map(|candidate| candidate.entry)
             .collect();
         let request = self.request(scope, &entries)?;
-        let protection = GenerationProtection::from_messages(&request.messages)
+        let protection = guarded::protect(&request.messages)
+            .await
             .map_err(SummaryError::Protection)?;
         let result = self
             .generator
@@ -131,20 +131,15 @@ impl Summarizer {
                 self.metrics.count(Event::BotGenerationFailure);
                 SummaryError::Generation(source)
             })?;
-        let generated = validated(protection, summary_text(&result.text)).await?;
+        let text = summary_text(&result.text);
+        let generated = guarded::check(&protection, move |protection| {
+            protection.validate(&text).map(|()| text)
+        })
+        .await
+        .map_err(SummaryError::Restricted)?;
         Ok(Summary {
             generated,
             messages: entries.len(),
         })
-    }
-}
-
-async fn validated(protection: GenerationProtection, text: String) -> Result<String, SummaryError> {
-    let checked =
-        tokio::task::spawn_blocking(move || protection.validate(&text).map(|()| text)).await;
-    match checked {
-        Ok(validated) => validated.map_err(SummaryError::Restricted),
-        Err(error) if error.is_panic() => panic::resume_unwind(error.into_panic()),
-        Err(_) => Err(SummaryError::ValidationCanceled),
     }
 }

@@ -126,13 +126,9 @@ impl fmt::Display for Error {
                 updated,
                 expected,
             } => write!(formatter, "{action}: updated {updated} of {expected} rows"),
-            Self::Unavailable(source) => {
-                write!(formatter, "mention inbox state unavailable: {source}")
-            }
-            Self::Sql(action, source) => write!(formatter, "{action}: {source}"),
-            Self::CommitUnknown(source) => {
-                write!(formatter, "mention inbox commit outcome unknown: {source}")
-            }
+            Self::Unavailable(_) => formatter.write_str("mention inbox state unavailable"),
+            Self::Sql(action, _) => write!(formatter, "{action}"),
+            Self::CommitUnknown(_) => formatter.write_str("mention inbox commit outcome unknown"),
         }
     }
 }

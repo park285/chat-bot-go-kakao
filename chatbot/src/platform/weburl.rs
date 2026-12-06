@@ -27,7 +27,7 @@ impl fmt::Display for Rejection {
             Self::EncodedHost => formatter.write_str("URL host must not be percent-encoded"),
             Self::RewrittenHost => formatter.write_str("URL host must be written as the parser reads it"),
             Self::DotSegment => formatter.write_str("URL path must not contain dot segments"),
-            Self::Parse(source) => source.fmt(formatter),
+            Self::Parse(_) => formatter.write_str("parse URL"),
         }
     }
 }
@@ -56,7 +56,7 @@ pub enum EndpointError {
 impl fmt::Display for EndpointError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Rejected(source) => source.fmt(formatter),
+            Self::Rejected(_) => formatter.write_str("validate URL"),
             Self::NotHttp => formatter.write_str("URL must be an absolute http(s) URL with a host"),
             Self::Credentials => formatter.write_str("URL must not carry credentials"),
             Self::QueryOrFragment => formatter.write_str("URL must not carry a query or fragment"),

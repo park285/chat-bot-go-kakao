@@ -120,12 +120,12 @@ impl JobRuntime for Fake {
 }
 
 impl ReplySender for Fake {
-    type Error = String;
+    type Error = std::convert::Infallible;
 
     fn send_image_reply(
         &self,
         command: ImageReplyCommand,
-    ) -> impl Future<Output = Result<(), String>> + Send {
+    ) -> impl Future<Output = Result<(), std::convert::Infallible>> + Send {
         locked(&self.images).push(command);
         ready(Ok(()))
     }
@@ -146,7 +146,7 @@ impl Locker for Fake {
 }
 
 impl Runtime for Fake {
-    type LoadError = String;
+    type LoadError = std::io::Error;
 
     fn resolve_session(
         &self,
@@ -175,11 +175,12 @@ impl Runtime for Fake {
         &self,
         _context: &MessageContext,
         _source: &ImageSource,
-    ) -> impl Future<Output = Result<ImageDownloadResult, String>> + Send {
+    ) -> impl Future<Output = Result<ImageDownloadResult, std::io::Error>> + Send {
         ready(
             locked(&self.upload)
                 .clone()
-                .unwrap_or_else(|| Err("no upload".to_owned())),
+                .unwrap_or_else(|| Err("no upload".to_owned()))
+                .map_err(std::io::Error::other),
         )
     }
 

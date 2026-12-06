@@ -35,7 +35,7 @@ impl fmt::Display for LookupError {
             Self::SearchIncomplete => {
                 formatter.write_str("nickname history search did not complete")
             }
-            Self::Iris(action, source) => write!(formatter, "{action}: {source}"),
+            Self::Iris(action, _) => write!(formatter, "{action}"),
         }
     }
 }

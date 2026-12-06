@@ -26,23 +26,23 @@ path = "src/bin/tossinvest-openapi-check/main.rs"
 [dependencies]
 aws-lc-rs = { version = "1.18.1", default-features = false, features = ["aws-lc-sys"] }
 base64ct = { version = "1.8.3", features = ["alloc"] }
-envutil = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
+envutil = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 flate2 = "1.1.11"
-gotext = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
-healthprobe = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
+gotext = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
+healthprobe = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 html5ever = "0.40.1"
 http = "1.5.0"
 http-body-util = "0.1.5"
-httputil = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
+httputil = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
-iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "7f54fdfa8b311d2ddcf1021f8359230cdddc5be4" }
-iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
+iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "95f370a83d2d88d1bdb4c6903d5e4196b5a206c0" }
+iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
-jsonv = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
-kakaoformat = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
-logging = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
+jsonv = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
+kakaoformat = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
+logging = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 markup5ever_rcdom = "0.40.1"
 redis = { version = "1.8.3", default-features = false, features = ["connection-manager", "tokio-rustls-comp"] }
 regex = "1.13.2"
@@ -53,7 +53,7 @@ rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs
 skrifa = { version = "0.50.0", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
-sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
+sqlitedb = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["png-format", "simd", "std"] }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
@@ -61,7 +61,7 @@ tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.44"
 url = { version = "2.5.9", default-features = false }
 uuid = { version = "1.29.3", default-features = false, features = ["std"] }
-workercontract = { git = "https://github.com/park285/shared-rs.git", rev = "f6e9e720164c41d6cdb46d37e3f41901c7b8d1a5" }
+workercontract = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 yaml_serde = "0.10.7"
 
 [dev-dependencies]

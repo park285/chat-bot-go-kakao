@@ -24,7 +24,7 @@ pub enum MediaError {
 impl fmt::Display for MediaError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidRef(source) => source.fmt(formatter),
+            Self::InvalidRef(_) => formatter.write_str("parse media ref"),
             Self::InvalidChunkResponse => formatter.write_str("invalid media chunk response"),
             Self::TooLarge => formatter.write_str("media exceeds the size limit"),
             Self::Integrity => formatter.write_str("media integrity validation failed"),
@@ -39,7 +39,7 @@ impl fmt::Display for MediaError {
                 formatter.write_str("media index was already consumed in this batch")
             }
             Self::Expired => formatter.write_str("media assembly deadline exceeded"),
-            Self::Fetch(source) => write!(formatter, "fetch Iris media chunk: {source}"),
+            Self::Fetch(_) => formatter.write_str("fetch Iris media chunk"),
         }
     }
 }

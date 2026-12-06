@@ -22,7 +22,7 @@ impl<R: Runtime> Controller<R> {
         let refs = match listed {
             Ok(refs) => refs,
             Err(error) => {
-                tracing::warn!(room = %context.room_id, %error, "session_list_failed");
+                tracing::warn!(room = %context.room_id, error = &error as &(dyn std::error::Error + 'static), "session_list_failed");
                 let failed = "bot.session.errors.list_failed";
                 return self
                     .reply_key(context, failed, "send_session_list_error_message_failed")
@@ -58,7 +58,7 @@ impl<R: Runtime> Controller<R> {
                 .map(|row| (row.session_id.clone(), row))
                 .collect(),
             Err(error) => {
-                tracing::warn!(room = %context.room_id, %error, "session_list_metadata_failed");
+                tracing::warn!(room = %context.room_id, error = &error as &(dyn std::error::Error + 'static), "session_list_metadata_failed");
                 HashMap::new()
             }
         }

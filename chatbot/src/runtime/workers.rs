@@ -4,6 +4,7 @@ use workercontract::{
 };
 
 use crate::bot::service::lane::Lane;
+use crate::platform::errorchain::Chain;
 use crate::session;
 
 const POOLED: [&str; 3] = ["command", "draw", "summary"];
@@ -87,7 +88,7 @@ pub(super) fn register(
         let id = worker.worker_id.clone();
         builder
             .register(worker)
-            .map_err(|error| format!("register {id} worker: {error}"))?;
+            .map_err(|error| format!("register {id} worker: {error}", error = Chain(&error)))?;
     }
     Ok(())
 }

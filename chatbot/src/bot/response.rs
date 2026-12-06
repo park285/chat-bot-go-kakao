@@ -199,9 +199,7 @@ impl fmt::Display for Error {
         let strict = "parse response strict json";
         match self {
             Self::EmptyPayload => formatter.write_str("parse response: empty payload"),
-            Self::Json(error) => {
-                write!(formatter, "{strict}: unmarshal assistant response: {error}")
-            }
+            Self::Json(_) => write!(formatter, "{strict}: unmarshal assistant response"),
             Self::ParseValidation(invalid) => {
                 write!(
                     formatter,
@@ -235,17 +233,14 @@ impl Error {
                     youtube::Error::TooManyVideos
                 )
             }
-            Self::InputVideo(error) => {
-                write!(formatter, "render response: invalid input video: {error}")
-            }
+            Self::InputVideo(_) => formatter.write_str("render response: invalid input video"),
             _ => self.fmt_config(formatter),
         }
     }
 
     fn fmt_config(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Read(context, error) => write!(formatter, "{context}: {error}"),
-            Self::Yaml(context, error) => write!(formatter, "{context}: {error}"),
+            Self::Read(context, _) | Self::Yaml(context, _) => formatter.write_str(context),
             Self::EmptyCatalog => formatter.write_str("label catalog must not be empty"),
             Self::FallbackLocaleRequired => formatter
                 .write_str("new renderer: load renderer config: fallback_locale is required"),
@@ -258,7 +253,18 @@ impl Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Json(error) => Some(error),
+            Self::InputVideo(youtube::Error::TooManyVideos) => None,
+            Self::InputVideo(error) => Some(error),
+            Self::Read(_, error) => Some(error),
+            Self::Yaml(_, error) => Some(error),
+            _ => None,
+        }
+    }
+}
 
 fn text(value: Option<String>) -> String {
     value.unwrap_or_default()

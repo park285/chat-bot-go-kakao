@@ -78,9 +78,9 @@ impl ResolveDeadError {
             }
             Self::Postcondition => formatter.write_str("dead resolution postconditions failed"),
             Self::MissingColumn(name) => write!(formatter, "dead resolution column {name:?} missing"),
-            Self::Sql(action, source) => write!(formatter, "{action}: {source}"),
-            Self::Unavailable(source) => write!(formatter, "{source}"),
-            Self::CommitUnknown(source) => write!(formatter, "commit outcome unknown: {source}"),
+            Self::Sql(action, _) => formatter.write_str(action),
+            Self::Unavailable(source) => fmt::Display::fmt(source, formatter),
+            Self::CommitUnknown(_) => formatter.write_str("commit outcome unknown"),
         }
     }
 
@@ -105,7 +105,7 @@ impl StdError for ResolveDeadError {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match self {
             Self::Sql(_, source) | Self::CommitUnknown(source) => Some(source),
-            Self::Unavailable(source) => Some(source),
+            Self::Unavailable(source) => source.source(),
             _ => None,
         }
     }

@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
@@ -187,7 +188,7 @@ fn single_system_conversation_rejects_invalid_shapes() {
     ];
     for (messages, want) in cases {
         let error = single_system_conversation(&messages).unwrap_err();
-        assert_eq!(error.to_string(), want);
+        assert_eq!(Chain(&error).to_string(), want);
     }
 }
 
@@ -208,7 +209,7 @@ fn late_instruction_reports_its_sequence_violation() {
 #[test]
 fn inline_image_mime_type_is_trimmed_and_validated() {
     let image = |data: &[u8], mime: &str| InputImage {
-        data: data.to_vec(),
+        data: data.to_vec().into(),
         mime_type: mime.to_owned(),
         detail: String::new(),
     };

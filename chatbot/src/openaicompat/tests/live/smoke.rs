@@ -298,7 +298,7 @@ async fn image_input(generator: &dyn Generator) -> Outcome {
         "color",
     );
     request.input_images = vec![InputImage {
-        data: RED_PNG.to_vec(),
+        data: RED_PNG.to_vec().into(),
         mime_type: "image/png".to_owned(),
         detail: String::new(),
     }];

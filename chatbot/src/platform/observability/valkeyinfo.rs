@@ -3,7 +3,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::text::{self, Family};
-use crate::platform::valkey::split_host_port;
+use crate::platform::hostport;
 
 pub const MAX_INFO_BYTES: usize = 64 * 1024;
 pub const OBSERVATION_MAX_AGE: Duration = Duration::from_secs(32);
@@ -257,7 +257,7 @@ pub fn bounded_endpoint(endpoint: &str) -> bool {
         .bytes()
         .all(|byte| byte.is_ascii_graphic() && byte != b'"' && byte != b'\\');
     printable
-        && split_host_port(endpoint).is_ok_and(|(host, port)| !host.is_empty() && !port.is_empty())
+        && hostport::split(endpoint).is_ok_and(|(host, port)| !host.is_empty() && !port.is_empty())
 }
 
 #[derive(Clone)]

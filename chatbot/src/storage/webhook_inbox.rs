@@ -293,7 +293,10 @@ impl Drop for ReleaseGuard {
         let token = mem::take(&mut self.token);
         runtime.spawn(async move {
             if let Err(error) = release_token(&db, token).await {
-                tracing::warn!(%error, "webhook_inbox_claim_release_failed");
+                tracing::warn!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "webhook_inbox_claim_release_failed"
+                );
             }
         });
     }

@@ -56,10 +56,17 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Parse(source) => write!(formatter, "parse question help catalog: {source}"),
+            Self::Parse(_) => formatter.write_str("parse question help catalog"),
             Self::Invalid(problem) => formatter.write_str(problem),
         }
     }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Parse(error) => Some(error),
+            Self::Invalid(_) => None,
+        }
+    }
+}

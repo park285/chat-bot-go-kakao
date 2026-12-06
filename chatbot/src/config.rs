@@ -26,6 +26,8 @@ pub use self::shared::{
 };
 pub use self::workers::{Command, Draw, Inbox, Pool, SUMMARY, Workers, identity};
 
+use crate::platform::errorchain::Chain;
+
 pub const DEFAULT_CHAT_MODEL: &str = "gpt-5.6-terra";
 pub const DEFAULT_VERTEX_CHAT_MODEL: &str = "gemini-4-neon";
 pub const DOTENV_ENABLE_KEY: &str = "CHATBOTGO_LOAD_DOTENV";
@@ -83,7 +85,6 @@ impl std::error::Error for Error {}
 pub struct Config {
     pub log: logging::Config,
     pub metrics: Metrics,
-    pub pprof: Option<Listener>,
     pub ready: Ready,
     pub admin: Admin,
     pub access: Access,
@@ -122,8 +123,12 @@ impl Config {
     }
 
     pub fn load_profile(env: &Env) -> Result<LoadedProfile, Error> {
-        workercontract::load_profile_from(identity(), env)
-            .map_err(|failure| Error::Load(vec![format!("load stack worker profile: {failure}")]))
+        workercontract::load_profile_from(identity(), env).map_err(|failure| {
+            Error::Load(vec![format!(
+                "load stack worker profile: {failure}",
+                failure = Chain(&failure)
+            )])
+        })
     }
 
     fn read(reader: &mut Reader<'_>, workers: Workers) -> Self {
@@ -132,11 +137,6 @@ impl Config {
         Self {
             log: shared::read_log(reader),
             metrics: Metrics::read(reader),
-            pprof: Listener::read(
-                reader,
-                "CHATBOTGO_PPROF_ADDR",
-                "CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK",
-            ),
             ready: Ready::read(reader),
             admin: Admin::read(reader),
             access: Access::read(reader),
@@ -186,7 +186,7 @@ impl Config {
         problems.extend(self.assets.problems());
         problems.extend(self.session.problems());
         problems.extend(self.hangang.problems());
-        problems.extend(self.diagnostics_problems());
+        problems.extend(self.metrics.problems());
         problems.extend(self.command_budget_problems());
         problems.extend(self.mention_inbox.problems());
         problems
@@ -201,29 +201,6 @@ impl Config {
             !self.state_db_path.as_os_str().is_empty(),
             "STATE_DB_PATH is required",
         )])
-    }
-
-    fn diagnostics_problems(&self) -> Vec<String> {
-        let mut problems = self.metrics.problems();
-        let Some(pprof) = &self.pprof else {
-            return problems;
-        };
-        let token_bytes = self.admin.token.expose().trim().len();
-        if token_bytes == 0 {
-            problems.push(
-                "ADMIN_TOKEN is required when CHATBOTGO_PPROF_ADDR is set (pprof must be admin-authenticated)"
-                    .to_owned(),
-            );
-        } else if token_bytes < shared::MIN_TOKEN_BYTES {
-            problems.push(
-                "ADMIN_TOKEN must contain at least 32 bytes when CHATBOTGO_PPROF_ADDR is set"
-                    .to_owned(),
-            );
-        }
-        if !pprof.permitted() {
-            problems.push("CHATBOTGO_PPROF_ADDR must bind to loopback (set CHATBOTGO_PPROF_ALLOW_NON_LOOPBACK=true to override)".to_owned());
-        }
-        problems
     }
 
     fn command_budget_problems(&self) -> Vec<String> {

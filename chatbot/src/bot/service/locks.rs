@@ -83,7 +83,7 @@ impl<T> Quiet<T> {
         match self.locker.acquire(&key, Duration::ZERO) {
             Ok(guard) => guard,
             Err(error) => {
-                tracing::warn!(room = %context.room_id, user_id = %log_ref(&context.user_id), scope = scope.as_str(), %error, "admin_session_target_lock_acquire_failed");
+                tracing::warn!(room = %context.room_id, user_id = %log_ref(&context.user_id), scope = scope.as_str(), error = &error as &(dyn std::error::Error + 'static), "admin_session_target_lock_acquire_failed");
                 None
             }
         }

@@ -143,7 +143,10 @@ impl<R: Runtime> Controller<R> {
         match self.parts.quota.finish_draw(operation, outcome, None).await {
             Ok(()) => outcome,
             Err(error) => {
-                tracing::error!(%error, "draw_operation_finalize_failed");
+                tracing::error!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "draw_operation_finalize_failed"
+                );
                 DrawOutcome::Unknown
             }
         }

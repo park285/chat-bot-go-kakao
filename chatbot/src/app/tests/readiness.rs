@@ -112,6 +112,31 @@ async fn inbox_failure_reaches_cached_and_public_readiness_once() {
     assert_eq!(fixture.readiness.cached().await, ["webhook-inbox"]);
 }
 
+fn stalled_valkey(cache_ttl: Duration, timeout: Duration) -> Readiness {
+    let valkey = Arc::new(Probe::default());
+    valkey.stalled.store(true, Ordering::SeqCst);
+    let checks = Checks {
+        valkey: Some(valkey as Arc<dyn Dependency>),
+        iris: Some(Arc::new(Probe::default()) as Arc<dyn Dependency>),
+        state: Arc::new(Probe::default()) as Arc<dyn Dependency>,
+        runtime_failed: Box::new(|| false),
+    };
+    Readiness::new(checks, cache_ttl, timeout)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_valkey_does_not_fail_iris_or_the_state_db() {
+    let readiness = stalled_valkey(Duration::from_secs(10), Duration::from_secs(1));
+    assert_eq!(readiness.evaluate().await, ["valkey"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_ready_cache_ages_from_the_end_of_the_evaluation() {
+    let readiness = stalled_valkey(Duration::from_secs(1), Duration::from_secs(2));
+    assert_eq!(readiness.cached().await, ["valkey"]);
+    assert_eq!(readiness.public(), ["valkey"]);
+}
+
 #[test]
 fn iris_probe_logs_only_on_outage_transitions() {
     let state = IrisState::default();

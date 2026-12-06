@@ -138,7 +138,10 @@ impl<R: Runtime, M: Memory> Controller<R, M> {
             return;
         }
         if let Err(error) = self.finalizer().cleanup(stored).await {
-            tracing::warn!(%error, "session_idempotency_cleanup_failed");
+            tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "session_idempotency_cleanup_failed"
+            );
             self.runtime.report_usage_failure(context).await;
         }
     }

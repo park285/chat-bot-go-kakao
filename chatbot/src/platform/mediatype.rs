@@ -13,7 +13,7 @@ pub struct InvalidMediaType;
 
 impl fmt::Display for InvalidMediaType {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("mime: invalid media type")
+        formatter.write_str("invalid media type")
     }
 }
 

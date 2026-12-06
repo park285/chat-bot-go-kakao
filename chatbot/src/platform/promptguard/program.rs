@@ -2,6 +2,8 @@ use regex_syntax::hir::{Class, Hir, HirKind, Look, Repetition};
 
 use super::pattern::{Pattern, max_match_chars};
 
+use crate::platform::errorchain::Chain;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Assertion {
     BeginText,
@@ -156,7 +158,7 @@ impl Node {
     fn repetition(repetition: &Repetition) -> Result<Self, String> {
         let sub = Self::from_hir(&repetition.sub)?;
         let greedy = repetition.greedy;
-        let min = usize::try_from(repetition.min).map_err(|error| error.to_string())?;
+        let min = usize::try_from(repetition.min).map_err(|error| Chain(&error).to_string())?;
         Ok(match repetition.max {
             Some(0) if min == 0 => Self::Empty,
             None if min == 0 => Self::simplify1(RepeatOp::Star, sub, greedy),
@@ -169,7 +171,7 @@ impl Node {
             Some(max) => Self::bounded(
                 &sub,
                 min,
-                usize::try_from(max).map_err(|error| error.to_string())?,
+                usize::try_from(max).map_err(|error| Chain(&error).to_string())?,
                 greedy,
             ),
         })

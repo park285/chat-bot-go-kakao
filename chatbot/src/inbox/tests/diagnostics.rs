@@ -265,6 +265,7 @@ async fn dead_letter(fixture: &Fixture, id: &str) -> i64 {
         detail: "permanent",
         available_at: SystemTime::now(),
         max_attempts: 3,
+        terminal: Some(DeadReason::Permanent),
     };
     fixture
         .repo
@@ -281,6 +282,7 @@ async fn scheduled_retry(fixture: &Fixture, id: &str) {
         detail: "failed",
         available_at: SystemTime::now() + Duration::from_hours(1),
         max_attempts: 3,
+        terminal: None,
     };
     fixture
         .repo

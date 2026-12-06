@@ -31,6 +31,7 @@ use crate::bot::sessioncmd::{self, Limits};
 use crate::bot::types::normalize_string_set;
 use crate::bot::usage;
 use crate::config::{self, Config, WebSearch as SearchMode};
+use crate::platform::errorchain::Chain;
 use crate::platform::promptguard::BlockingGuard;
 use crate::platform::ttlwindow::ValkeyStore;
 use crate::runtime::{Assets, Clients, WebSearch};
@@ -99,7 +100,10 @@ impl<'a> Builder<'a> {
             compaction: CompactionSettings::from(&config.workers.compaction),
         };
         session::Store::start(self.db(), config.session.ttl, options).map_err(|error| {
-            format!("build bot core: configure session compaction worker: {error}")
+            format!(
+                "build bot core: configure session compaction worker: {error}",
+                error = Chain(&error)
+            )
         })
     }
 
@@ -116,7 +120,7 @@ impl<'a> Builder<'a> {
         };
         options
             .validate(attached)
-            .map_err(|error| created(&StartError::Options(error)))?;
+            .map_err(|error| created(&Chain(&StartError::Options(error))))?;
         let metadata = Arc::new(MetadataRepo::new(self.db()));
         let quota = self.quota();
         let wiring = self.wiring(self.stores(memory, &metadata, quota.clone()))?;
@@ -125,7 +129,7 @@ impl<'a> Builder<'a> {
             metadata,
         };
         let parts = self.parts(loaded, memory, quota.as_ref())?;
-        Service::start(wiring, parts, options).map_err(|error| created(&error))
+        Service::start(wiring, parts, options).map_err(|error| created(&Chain(&error)))
     }
 
     fn options(&self, schema: Map<String, Value>) -> Options {
@@ -229,8 +233,12 @@ impl<'a> Builder<'a> {
     fn wiring(&self, stores: Stores) -> Result<Wiring<Bot>, String> {
         let config = self.config();
         let (access, quota) = (&config.access, &config.image.quota);
-        let media = ImageDownloader::new()
-            .map_err(|error| format!("build bot core: create image downloader: {error}"))?;
+        let media = ImageDownloader::new().map_err(|error| {
+            format!(
+                "build bot core: create image downloader: {error}",
+                error = Chain(&error)
+            )
+        })?;
         Ok(Wiring {
             iris: (*self.clients.iris).clone(),
             stores,
@@ -369,7 +377,8 @@ impl<'a> Builder<'a> {
         let usage = &self.config().ai_usage;
         let policy = Policy::new(usage.retention_days, usage.prune_timeout).map_err(|error| {
             created(&format!(
-                "validate service options: validate worker options: {error}"
+                "validate service options: validate worker options: {error}",
+                error = Chain(&error)
             ))
         })?;
         let observer: Arc<dyn SaturationObserver> = self.foundation.metrics.clone();

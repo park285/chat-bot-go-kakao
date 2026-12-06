@@ -18,6 +18,7 @@ use tokio::sync::Semaphore;
 use tokio_rustls::TlsAcceptor;
 
 use super::fixture::{self, BODY_LIMIT, JSON};
+use chatbot::platform::errorchain::Chain;
 
 const ADDRESS: &str = "127.0.0.1:443";
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(5);
@@ -40,17 +41,17 @@ pub async fn serve() -> Result<(), String> {
     let acceptor = acceptor().map_err(fail)?;
     let listener = TcpListener::bind(ADDRESS)
         .await
-        .map_err(|error| fail(error.to_string()))?;
+        .map_err(|error| fail(Chain(&error).to_string()))?;
     let permits = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
         let permit = Arc::clone(&permits)
             .acquire_owned()
             .await
-            .map_err(|error| fail(error.to_string()))?;
+            .map_err(|error| fail(Chain(&error).to_string()))?;
         let (stream, _) = listener
             .accept()
             .await
-            .map_err(|error| fail(error.to_string()))?;
+            .map_err(|error| fail(Chain(&error).to_string()))?;
         let acceptor = acceptor.clone();
         tokio::spawn(async move {
             let _ = tokio::time::timeout(CONNECTION_LIFETIME, connection(acceptor, stream)).await;
@@ -69,23 +70,23 @@ async fn connection(acceptor: TlsAcceptor, stream: tokio::net::TcpStream) {
         .header_read_timeout(HEADER_READ_TIMEOUT)
         .serve_connection(TokioIo::new(tls), service_fn(handle));
     if let Err(error) = served.await {
-        eprintln!("{error}");
+        eprintln!("{error}", error = Chain(&error));
     }
 }
 
 fn acceptor() -> Result<TlsAcceptor, String> {
     let certificates = CertificateDer::pem_file_iter(Path::new(super::CERT_FILE))
         .and_then(Iterator::collect::<Result<Vec<_>, _>>)
-        .map_err(|error| format!("load certificate: {error}"))?;
+        .map_err(|error| format!("load certificate: {error}", error = Chain(&error)))?;
     let key = PrivateKeyDer::from_pem_file(Path::new(super::KEY_FILE))
-        .map_err(|error| format!("load key: {error}"))?;
+        .map_err(|error| format!("load key: {error}", error = Chain(&error)))?;
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
-        .map_err(|error| error.to_string())?
+        .map_err(|error| Chain(&error).to_string())?
         .with_no_client_auth()
         .with_single_cert(certificates, key)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| Chain(&error).to_string())?;
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(TlsAcceptor::from(Arc::new(config)))
 }

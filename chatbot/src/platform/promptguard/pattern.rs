@@ -22,6 +22,8 @@ pub use literals::{
 };
 pub use node::Node;
 
+use crate::platform::errorchain::Chain;
+
 const NEST_LIMIT: u32 = 1000;
 const NFA_SIZE_LIMIT: usize = 64 << 20;
 
@@ -69,11 +71,11 @@ impl Pattern {
             .nest_limit(NEST_LIMIT)
             .build()
             .parse(&parsed.canonical)
-            .map_err(|error| PatternError::Build(error.to_string()))?;
+            .map_err(|error| PatternError::Build(Chain(&error).to_string()))?;
         let regex = Regex::builder()
             .configure(Regex::config().nfa_size_limit(Some(NFA_SIZE_LIMIT)))
             .build_from_hir(&hir)
-            .map_err(|error| PatternError::Build(error.to_string()))?;
+            .map_err(|error| PatternError::Build(Chain(&error).to_string()))?;
         Ok(Self {
             source: pattern.to_owned(),
             regex,

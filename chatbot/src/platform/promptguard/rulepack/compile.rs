@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 use crate::platform::guardtext::normalize_views;
 use crate::platform::plaintext;
 
@@ -136,7 +137,11 @@ fn compile_matcher(rule: &mut CompiledRule, raw: &RawRule) -> Result<(), String>
                 ));
             }
             let regex = Pattern::new(&format!("(?i){}", raw.pattern)).map_err(|error| {
-                format!("assign regex matcher: compile regex {}: {error}", raw.id)
+                format!(
+                    "assign regex matcher: compile regex {}: {error}",
+                    raw.id,
+                    error = Chain(&error)
+                )
             })?;
             rule.required_literal_groups = pattern::literal_groups(regex.root());
             rule.required_literal_branches = pattern::literal_branches(regex.root());
@@ -181,7 +186,11 @@ fn compile_masking(rule: &mut CompiledRule, raw: &RawRule) -> Result<(), String>
             ));
         }
         let exclusion = Pattern::new(value).map_err(|error| {
-            format!("compile exclusions: compile exclusion {}: {error}", raw.id)
+            format!(
+                "compile exclusions: compile exclusion {}: {error}",
+                raw.id,
+                error = Chain(&error)
+            )
         })?;
         if exclusion.is_match("") {
             return Err(format!(
@@ -329,7 +338,7 @@ fn compile_decode_programs(rule: &CompiledRule) -> Result<Vec<DecodeProgram>, St
                 quoted
             };
             Pattern::new(&source)
-                .map_err(|error| error.to_string())
+                .map_err(|error| Chain(&error).to_string())
                 .and_then(|regex| DecodeProgram::new(&regex))
                 .map_err(|error| format!("compile decode matcher: {error}"))
         })

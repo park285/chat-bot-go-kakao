@@ -85,7 +85,7 @@ impl<T: ReplyTransport + Send + Sync> Locker for UserLocks<T> {
                     thread_id = %meta.thread_id,
                     session_thread_id = %meta.session_thread_key(),
                     scope = scope.as_str(),
-                    error = %error,
+                    error = &error as &(dyn std::error::Error + 'static),
                     "bot_user_lock_key_unavailable"
                 );
                 replies

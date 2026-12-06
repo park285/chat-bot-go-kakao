@@ -34,7 +34,7 @@ impl Limiter {
                 tracing::error!(
                     user_id = %log_ref(meta.user_id.trim()),
                     lane = lane.as_str(),
-                    error = %error,
+                    error = &error as &(dyn std::error::Error + 'static),
                     "bot_paid_work_partition_failed"
                 );
                 Err(Refusal::Invariant)
@@ -52,7 +52,7 @@ async fn contention<T: ReplyTransport>(
     tracing::info!(
         user_id = %log_ref(meta.user_id.trim()),
         lane = lane.as_str(),
-        error = %error,
+        error = &error as &(dyn std::error::Error + 'static),
         "bot_paid_work_admission_rejected"
     );
     replies.metrics().count(Event::BotAlreadyProcessing);

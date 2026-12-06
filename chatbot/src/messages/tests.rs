@@ -1,3 +1,4 @@
+use crate::platform::errorchain::Chain;
 use std::fs;
 use std::time::{Duration, Instant};
 
@@ -84,7 +85,7 @@ fn yaml_errors_name_the_cleaned_path() {
         "load message templates from path {:?}: unmarshal yaml failed: ",
         format!("{root}/broken.yml")
     );
-    assert!(error.to_string().starts_with(&prefix), "{error}");
+    assert!(Chain(&error).to_string().starts_with(&prefix), "{error}");
 }
 
 #[test]
@@ -195,7 +196,7 @@ fn values_that_are_not_text_fail_with_their_location() {
         ("42", "invalid type: integer `42`"),
         ("- a\n", "invalid type: sequence"),
     ] {
-        let error = Catalog::from_yaml(yaml).unwrap_err().to_string();
+        let error = Chain(&Catalog::from_yaml(yaml).unwrap_err()).to_string();
         assert!(
             error.starts_with(&format!("unmarshal yaml failed: {want}")),
             "{yaml:?}: {error}"
@@ -215,7 +216,7 @@ fn merge_keys_duplicate_keys_and_non_text_keys_fail() {
         ("1: x\n", "invalid type: integer `1`"),
         ("true: x\n", "invalid type: boolean `true`"),
     ] {
-        let error = Catalog::from_yaml(yaml).unwrap_err().to_string();
+        let error = Chain(&Catalog::from_yaml(yaml).unwrap_err()).to_string();
         assert!(
             error.starts_with(&format!("unmarshal yaml failed: {want}")),
             "{yaml:?}: {error}"

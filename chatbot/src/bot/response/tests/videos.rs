@@ -1,5 +1,6 @@
 use super::super::{AssistantResponse, Renderer, SearchStatus};
 use super::{CONFIG, LABELS, answer, context, rendered, renderer, renderer_with};
+use crate::platform::errorchain::Chain;
 
 type Case<'a> = (Renderer, &'a [String], &'static str);
 
@@ -82,7 +83,7 @@ fn input_videos_cannot_silently_lose_evidence() {
         let error = renderer
             .render(&with_videos(urls), &context("en"))
             .err()
-            .map_or_default(|error| error.to_string());
+            .map_or_default(|error| Chain(&error).to_string());
         assert!(error.starts_with(want), "{error}");
         assert!(renderer.render(&with_videos(&[]), &context("en")).is_ok());
     }

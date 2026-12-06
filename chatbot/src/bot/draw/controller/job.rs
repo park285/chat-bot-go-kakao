@@ -148,7 +148,10 @@ impl<R: Runtime> Controller<R> {
                     Ok(grounded) => Ok((Call::Generate(grounded), None)),
                     Err(error) => {
                         self.parts.metrics.count(Event::BotGenerationFailure);
-                        tracing::warn!(%error, "image_grounding_failed");
+                        tracing::warn!(
+                            error = &error as &(dyn std::error::Error + 'static),
+                            "image_grounding_failed"
+                        );
                         Err(Finish::refunded())
                     }
                 }
@@ -172,11 +175,17 @@ impl<R: Runtime> Controller<R> {
         match self.parts.quota.start_draw(operation, Some(deadline)).await {
             Ok(()) => Ok(()),
             Err(error @ quota::Error::CommitUnknown(_)) => {
-                tracing::error!(%error, "draw_operation_start_unknown");
+                tracing::error!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "draw_operation_start_unknown"
+                );
                 Err(Finish::unknown())
             }
             Err(error) => {
-                tracing::warn!(%error, "draw_operation_start_failed");
+                tracing::warn!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "draw_operation_start_failed"
+                );
                 Err(Finish::refunded())
             }
         }
@@ -203,15 +212,15 @@ impl<R: Runtime> Controller<R> {
                 Finish::failed(NO_IMAGE)
             }
             CreateError::Provider(source) if never_sent(source) => {
-                tracing::error!(%error, %room, "draw_generation_failed");
+                tracing::error!(error = error as &(dyn std::error::Error + 'static), %room, "draw_generation_failed");
                 Finish::refunded()
             }
             CreateError::TooLarge(_) => {
-                tracing::error!(%error, %room, "draw_generation_failed");
+                tracing::error!(error = error as &(dyn std::error::Error + 'static), %room, "draw_generation_failed");
                 Finish::failed(FAILED)
             }
             CreateError::Provider(_) => {
-                tracing::error!(%error, %room, "draw_generation_failed");
+                tracing::error!(error = error as &(dyn std::error::Error + 'static), %room, "draw_generation_failed");
                 Finish::unknown()
             }
         }
@@ -224,7 +233,10 @@ impl<R: Runtime> Controller<R> {
             cell,
         } = attempt;
         if let Err(error) = self.parts.quota.check_draw(operation).await {
-            tracing::warn!(%error, "draw_operation_claim_lost");
+            tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "draw_operation_claim_lost"
+            );
             return Finish::unknown();
         }
         self.runtime.send_mention(meta).await;
@@ -237,7 +249,7 @@ impl<R: Runtime> Controller<R> {
             thread_id: thread_id.to_owned(),
         };
         if let Err(error) = self.runtime.send_image_reply(command).await {
-            tracing::error!(%error, room = %meta.room_id, "draw_image_send_failed");
+            tracing::error!(error = &error as &(dyn std::error::Error + 'static), room = %meta.room_id, "draw_image_send_failed");
             return Finish::unknown();
         }
         cell.set(Stage::Done(Finish::delivered()));
@@ -257,7 +269,10 @@ impl<R: Runtime> Controller<R> {
         };
         match timeout(DEPENDENCY_TIMEOUT, self.parts.states.store(state, meta)).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::warn!(%error, "draw_state_store_failed"),
+            Ok(Err(error)) => tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "draw_state_store_failed"
+            ),
             Err(_) => tracing::warn!("draw_state_store_timed_out"),
         }
         if !self

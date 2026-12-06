@@ -144,7 +144,7 @@ async fn parent_cancellation_stops_loops_and_admission_but_not_running_handlers(
         .expect_err("stopped admission");
     assert_eq!(
         rejected.to_string(),
-        "durable webhook admission stopped: context canceled"
+        "durable webhook admission stopped: shutting down"
     );
     let shared = std::sync::Arc::clone(&running.inbox.shared);
     super::wait_until("loops stopped", || shared.tasks.len() == 1).await;

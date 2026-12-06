@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use iris_client::webhook::SignatureVersionDiagnostics;
 use socket2::{Domain, Socket, Type};
-use tokio::net::TcpListener;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::time::Instant;
 
 use super::super::auth::BearerToken;
@@ -37,6 +38,56 @@ fn refusing_accept() -> TcpListener {
         .expect("bind");
     socket.set_nonblocking(true).expect("nonblocking");
     TcpListener::from_std(socket.into()).expect("listener")
+}
+
+async fn connected(read_header: Duration) -> (Listening, TcpStream) {
+    let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .expect("bind");
+    let address = tcp.local_addr().expect("address");
+    let listening = Listening::spawn(tcp, Arc::new(diagnostics()), read_header);
+    let client = TcpStream::connect(address).await.expect("connect");
+    (listening, client)
+}
+
+#[tokio::test]
+async fn shutdown_closes_an_idle_keep_alive_connection_at_once() {
+    let (listening, mut client) = connected(Duration::from_secs(5)).await;
+    client
+        .write_all(b"GET /health HTTP/1.1\r\nHost: metrics\r\n\r\n")
+        .await
+        .expect("request");
+    let mut response = [0_u8; 256];
+    assert!(client.read(&mut response).await.expect("response") > 0);
+    let started = Instant::now();
+    listening
+        .shutdown(started + Duration::from_secs(5))
+        .await
+        .expect("shutdown");
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn shutdown_waits_for_a_partial_request_only_until_the_header_timeout() {
+    let (listening, mut client) = connected(Duration::from_secs(1)).await;
+    client
+        .write_all(b"GET /health HTTP/1.1\r\nHost: metrics\r\n")
+        .await
+        .expect("partial request");
+    let started = Instant::now();
+    listening
+        .shutdown(started + Duration::from_secs(5))
+        .await
+        .expect("shutdown");
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        started.elapsed()
+    );
 }
 
 #[tokio::test(start_paused = true)]

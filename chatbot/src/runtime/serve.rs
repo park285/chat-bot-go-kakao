@@ -13,6 +13,7 @@ use super::workers;
 use crate::app::{App, Dependency, MentionPrune, Parts, Sampler, Settings};
 use crate::bot::mentioninbox::{self, AdmissionMetrics, MAX_CLAIM_ITEMS, Policy, PruneSettings};
 use crate::config::Config;
+use crate::platform::errorchain::Chain;
 use crate::platform::observability::Metrics;
 use crate::platform::valkey::{self, Retry, Target};
 use crate::storage::statedb::StateDb;
@@ -39,7 +40,10 @@ pub(super) async fn run<A: Assembly>(
     let Loaded { config, env } = loaded;
     let _guard = match logging {
         Logging::Install => Some(logging::install(&config.log).map_err(|error| {
-            Failure::Build(format!("build runtime bootstrap: create logger: {error}"))
+            Failure::Build(format!(
+                "build runtime bootstrap: create logger: {error}",
+                error = Chain(&error)
+            ))
         })?),
         Logging::Inherit => None,
     };
@@ -48,7 +52,7 @@ pub(super) async fn run<A: Assembly>(
         .map_err(Failure::Build)?;
     app.run(shutdown.cancelled())
         .await
-        .map_err(|error| Failure::Run(error.to_string()))
+        .map_err(|error| Failure::Run(Chain(&error).to_string()))
 }
 
 async fn start<A: Assembly>(
@@ -62,7 +66,10 @@ async fn start<A: Assembly>(
         Ok(core) => launch(foundation, core).await,
         Err(error) => {
             release(&foundation).await;
-            Err(format!("build bot service: {error}"))
+            Err(format!(
+                "build bot service: {error}",
+                error = Chain(&*error)
+            ))
         }
     }
 }
@@ -72,9 +79,6 @@ async fn foundation(
     env: &Env,
     shutdown: &CancellationToken,
 ) -> Result<Foundation, String> {
-    if config.pprof.is_some() {
-        tracing::warn!("pprof_listener_unsupported");
-    }
     let config = Arc::new(config);
     let valkey = bootstrap_valkey(&config, shutdown).await?;
     let assets =
@@ -99,8 +103,11 @@ async fn bootstrap_valkey(
     config: &Config,
     shutdown: &CancellationToken,
 ) -> Result<valkey::Valkey, String> {
-    let failed = |error: &dyn std::fmt::Display| {
-        format!("build runtime bootstrap: bootstrap valkey: {error}")
+    let failed = |error: &(dyn std::error::Error + 'static)| {
+        format!(
+            "build runtime bootstrap: bootstrap valkey: {}",
+            Chain(error)
+        )
     };
     let target =
         Target::parse(&valkey::Settings::from(&config.valkey)).map_err(|error| failed(&error))?;
@@ -112,15 +119,19 @@ async fn bootstrap_valkey(
 async fn open_state(config: &Config) -> Result<Arc<StateDb>, String> {
     let db = StateDb::open(config.state_db_path.clone())
         .await
-        .map_err(|error| format!("prepare bot init: open state database: {error}"))?;
+        .map_err(|error| {
+            format!(
+                "prepare bot init: open state database: {error}",
+                error = Chain(&error)
+            )
+        })?;
     if let Err(error) = db.read_origin().await {
-        let closed = db
-            .close()
-            .await
-            .err()
-            .map_or_else(String::new, |close| format!("\n{close}"));
+        let closed = db.close().await.err().map_or_else(String::new, |close| {
+            format!("\n{close}", close = Chain(&close))
+        });
         return Err(format!(
-            "prepare bot init: require state origin: {error}{closed}"
+            "prepare bot init: require state origin: {error}{closed}",
+            error = Chain(&error)
         ));
     }
     Ok(Arc::new(db))
@@ -174,7 +185,7 @@ async fn launch<D: crate::inbox::Dispatcher + 'static>(
         Ok(app) => Ok(app),
         Err(error) => {
             release(&foundation).await;
-            Err(error.to_string())
+            Err(Chain(&error).to_string())
         }
     }
 }
@@ -223,7 +234,10 @@ fn admission(foundation: &Foundation) -> Result<Option<Recorder>, String> {
     };
     let metrics: Arc<dyn AdmissionMetrics> = foundation.metrics.clone();
     let recorder = mentioninbox::AdmissionRecorder::new(&policy, metrics).map_err(|error| {
-        format!("build durable webhook inbox: create mention inbox admission recorder: {error}")
+        format!(
+            "build durable webhook inbox: create mention inbox admission recorder: {error}",
+            error = Chain(&error)
+        )
     })?;
     Ok(Some(Arc::new(recorder)))
 }
@@ -232,7 +246,10 @@ async fn close_drains(foundation: &Foundation, drains: &[crate::app::Drain]) {
     let deadline = Instant::now() + foundation.config.workers.shutdown_timeout;
     for drain in drains {
         if let Err(error) = drain.close(deadline).await {
-            tracing::warn!(error = %error, "app_close_step_failed");
+            tracing::warn!(
+                error = &*error as &(dyn std::error::Error + 'static),
+                "app_close_step_failed"
+            );
         }
     }
 }
@@ -245,7 +262,10 @@ fn mention_prune(foundation: &Foundation) -> Result<MentionPrune, String> {
         usize::try_from(settings.prune_batch_size).unwrap_or(usize::MAX),
     )
     .map_err(|error| {
-        format!("build mention inbox prune loop: create mention inbox prune loop: {error}")
+        format!(
+            "build mention inbox prune loop: create mention inbox prune loop: {error}",
+            error = Chain(&error)
+        )
     })?;
     Ok(MentionPrune {
         repository: Arc::clone(&foundation.mentions),

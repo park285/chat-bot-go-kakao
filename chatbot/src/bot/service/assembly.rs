@@ -21,6 +21,7 @@ use crate::bot::profile::{self, IrisLookup, NicknameProjection, Roster};
 use crate::bot::question::{Pruner, Retention};
 use crate::bot::questionhelp::Card;
 use crate::messages::Catalog;
+use crate::platform::errorchain::Chain;
 use crate::platform::observability::Metrics;
 use crate::platform::promptguard::BlockingGuard;
 
@@ -202,7 +203,7 @@ impl<P: Ports> Service<P> {
                 .filter(|_| handle.options.mention_inbox)
                 .map(|inbox| mention_delivery(&shared, inbox, banned)),
             long_text: Resolver::new(shared.iris.clone())
-                .map_err(|error| StartError::LongText(error.to_string()))?,
+                .map_err(|error| StartError::LongText(Chain(&error).to_string()))?,
         };
         let warmup = extras.emoticons.start_warmup();
         Ok(Self(Arc::new(Wired {

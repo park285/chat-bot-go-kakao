@@ -51,7 +51,10 @@ impl<T: ReplyTransport, E: EventReader, L: ReplyLedger> LongText<'_, T, E, L> {
                 Restored::Text(text)
             }
             Err(error) => {
-                tracing::warn!(error = %error, "long_text_restore_failed");
+                tracing::warn!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "long_text_restore_failed"
+                );
                 Restored::Failed(self.fail(meta, shape).await)
             }
         }

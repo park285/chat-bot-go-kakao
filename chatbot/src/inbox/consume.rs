@@ -52,7 +52,10 @@ impl<D: Dispatcher> Consumer<D> {
                 }
             }
             Err(error) if self.shared.quiet(&error) => {}
-            Err(error) => tracing::warn!(%error, "webhook_inbox_claim_failed"),
+            Err(error) => tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "webhook_inbox_claim_failed"
+            ),
         }
     }
 
@@ -91,7 +94,10 @@ impl Shared {
         match self.repo.active_backlog().await {
             Ok(active) => self.ledger().backlog.oldest_retry_age = active.oldest_retry_age,
             Err(error) if self.quiet(&error) => {}
-            Err(error) => tracing::warn!(%error, "webhook_inbox_active_snapshot_failed"),
+            Err(error) => tracing::warn!(
+                error = &error as &(dyn std::error::Error + 'static),
+                "webhook_inbox_active_snapshot_failed"
+            ),
         }
     }
 
@@ -106,7 +112,10 @@ impl Shared {
             }
             Err(error) => {
                 if !self.quiet(&error) {
-                    tracing::warn!(%error, "webhook_inbox_terminal_snapshot_failed");
+                    tracing::warn!(
+                        error = &error as &(dyn std::error::Error + 'static),
+                        "webhook_inbox_terminal_snapshot_failed"
+                    );
                 }
                 false
             }

@@ -5,13 +5,21 @@ use tokio::time::Instant;
 use super::{Fixture, Row};
 use crate::storage::webhook_inbox::{DeadReason, Settlement, Transition};
 
-type DeadCase = (&'static str, &'static str, i64, DeadReason, &'static str);
+type DeadCase = (
+    &'static str,
+    &'static str,
+    i64,
+    Option<DeadReason>,
+    DeadReason,
+    &'static str,
+);
 
 const DEAD_CASES: [DeadCase; 4] = [
     (
         "unknown",
         " outcome_unknown ",
         5,
+        Some(DeadReason::OutcomeUnknown),
         DeadReason::OutcomeUnknown,
         "outcome_unknown",
     ),
@@ -19,14 +27,23 @@ const DEAD_CASES: [DeadCase; 4] = [
         "permanent",
         "permanent",
         5,
+        Some(DeadReason::Permanent),
         DeadReason::Permanent,
         "permanent",
     ),
-    ("exhausted", "failed", 1, DeadReason::MaxAttempts, "failed"),
+    (
+        "exhausted",
+        "failed",
+        1,
+        None,
+        DeadReason::MaxAttempts,
+        "failed",
+    ),
     (
         "silent",
         "",
         1,
+        None,
         DeadReason::MaxAttempts,
         "max attempts exhausted",
     ),
@@ -39,6 +56,7 @@ fn retry(detail: &str, available_at: SystemTime) -> Settlement<'_> {
         detail,
         available_at,
         max_attempts: 5,
+        terminal: None,
     }
 }
 
@@ -109,13 +127,14 @@ async fn retry_waits_for_its_backoff() {
 #[tokio::test]
 async fn retry_dead_letters_unknown_permanent_and_exhausted_work() {
     let fixture = Fixture::open().await;
-    for (id, detail, max_attempts, reason, terminal_reason) in DEAD_CASES {
+    for (id, detail, max_attempts, terminal, reason, terminal_reason) in DEAD_CASES {
         fixture.admit_in(id, id).await;
         let item = fixture.claim_one().await;
         let settlement = Settlement::Retry {
             detail,
             available_at: SystemTime::now(),
             max_attempts,
+            terminal,
         };
         assert_eq!(
             fixture.settle(&item, settlement).await,

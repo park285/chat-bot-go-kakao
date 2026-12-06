@@ -1,6 +1,7 @@
 use serde::{Deserialize, Deserializer};
 
 use super::{Error, MAX_MANIFEST_CATEGORIES, MAX_MANIFEST_ITEMS};
+use crate::platform::errorchain::Chain;
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
 
 #[derive(Default, Deserialize)]
@@ -49,8 +50,9 @@ where
 
 impl Manifest {
     pub fn decode(raw: &[u8]) -> Result<Self, Error> {
-        let invalid =
-            |error: serde_json::Error| Error::InvalidManifest(format!("decode json: {error}"));
+        let invalid = |error: serde_json::Error| {
+            Error::InvalidManifest(format!("decode json: {error}", error = Chain(&error)))
+        };
         reject_duplicate_names(raw).map_err(invalid)?;
         let manifest = match serde_json::from_slice::<Option<JsonObject<Self>>>(raw) {
             Ok(Some(JsonObject(manifest))) => manifest,

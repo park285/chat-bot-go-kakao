@@ -50,17 +50,17 @@ pub enum RequestFailure {
     Body(BodyError),
     Chunk(ChunkFailure),
     StreamTooLarge,
-    CountBody(serde_json::Error),
+    CountBody,
 }
 
 impl fmt::Display for RequestFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Model => formatter.write_str("vertex ai model parameter is invalid"),
-            Self::Body(error) => error.fmt(formatter),
-            Self::Chunk(error) => error.fmt(formatter),
+            Self::Body(_) => formatter.write_str("read vertex ai response body"),
+            Self::Chunk(_) => formatter.write_str("decode vertex ai stream chunk"),
             Self::StreamTooLarge => formatter.write_str("vertex ai stream exceeds limit"),
-            Self::CountBody(_) => formatter.write_str("decode vertex ai token count"),
+            Self::CountBody => formatter.write_str("decode vertex ai token count"),
         }
     }
 }
@@ -70,8 +70,7 @@ impl Error for RequestFailure {
         match self {
             Self::Body(error) => Some(error),
             Self::Chunk(error) => Some(error),
-            Self::CountBody(error) => Some(error),
-            Self::Model | Self::StreamTooLarge => None,
+            Self::CountBody | Self::Model | Self::StreamTooLarge => None,
         }
     }
 }
@@ -89,16 +88,16 @@ pub enum ProviderError {
 impl fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Status(error) => write!(formatter, "{error}: {PROVIDER_FAILED}"),
-            Self::AgenticRejected(error) => write!(
+            Self::AgenticRejected(_) => write!(
                 formatter,
-                "{}: {error}: {PROVIDER_FAILED}",
+                "{}: {PROVIDER_FAILED}",
                 Failure::AgenticVideoUnsupported
             ),
-            Self::Transport(error) => write!(formatter, "{error}: {PROVIDER_FAILED}"),
-            Self::Deadline(error) => error.fmt(formatter),
-            Self::Token(error) => write!(formatter, "{error}: {PROVIDER_FAILED}"),
-            Self::Request(_) => formatter.write_str(PROVIDER_FAILED),
+            Self::Status(_)
+            | Self::Transport(_)
+            | Self::Deadline(_)
+            | Self::Token(_)
+            | Self::Request(_) => formatter.write_str(PROVIDER_FAILED),
         }
     }
 }
@@ -186,23 +185,15 @@ impl CompleteError {
 
 impl fmt::Display for CompleteError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const CONSUME: &str = "consume vertex ai stream: ";
-        match &self.failure {
-            CompleteFailure::Build(error) => {
-                write!(formatter, "build vertex ai completion request: {error}")
-            }
-            CompleteFailure::Stream(error) => {
-                write!(formatter, "{CONSUME}stream vertex ai content: {error}")
-            }
-            CompleteFailure::Parse(error) => {
-                write!(formatter, "{CONSUME}parse vertex ai stream chunk: {error}")
-            }
-            CompleteFailure::Validate(error) => {
-                write!(formatter, "{CONSUME}validate vertex ai stream: {error}")
-            }
-            CompleteFailure::Video(error) => write!(formatter, "{CONSUME}{error}"),
-            CompleteFailure::Grounding(error) => error.fmt(formatter),
-        }
+        const CONSUME: &str = "consume vertex ai stream";
+        formatter.write_str(match &self.failure {
+            CompleteFailure::Build(_) => "build vertex ai completion request",
+            CompleteFailure::Stream(_) => "consume vertex ai stream: stream vertex ai content",
+            CompleteFailure::Parse(_) => "consume vertex ai stream: parse vertex ai stream chunk",
+            CompleteFailure::Validate(_) => "consume vertex ai stream: validate vertex ai stream",
+            CompleteFailure::Video(_) => CONSUME,
+            CompleteFailure::Grounding(_) => "validate vertex ai grounding",
+        })
     }
 }
 
@@ -229,8 +220,8 @@ pub enum CountError {
 impl fmt::Display for CountError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Build(error) => write!(formatter, "build vertex ai token count request: {error}"),
-            Self::Provider(error) => write!(formatter, "count vertex ai input tokens: {error}"),
+            Self::Build(_) => formatter.write_str("build vertex ai token count request"),
+            Self::Provider(_) => formatter.write_str("count vertex ai input tokens"),
             Self::Invalid => write!(formatter, "count tokens: {INVALID}"),
         }
     }
@@ -255,7 +246,7 @@ pub enum VideoCountError {
 impl fmt::Display for VideoCountError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Provider(error) => write!(formatter, "count vertex ai video tokens: {error}"),
+            Self::Provider(_) => formatter.write_str("count vertex ai video tokens"),
             Self::Invalid => write!(formatter, "count video tokens: {INVALID}"),
         }
     }
@@ -286,12 +277,15 @@ impl fmt::Display for DurationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ModelRequired => formatter.write_str("vertex ai model is required"),
-            Self::Video { index, source } => write!(formatter, "video input {index}: {source}"),
+            Self::Video { index, .. } => write!(formatter, "video input {index}"),
             Self::TooManyVideos => youtube::Error::TooManyVideos.fmt(formatter),
             Self::ClipInputs => formatter.write_str("video clip requires exactly one video input"),
             Self::Counts(errors) => {
-                let joined: Vec<String> = errors.iter().map(ToString::to_string).collect();
-                formatter.write_str(&joined.join("\n"))
+                write!(
+                    formatter,
+                    "count video tokens: {} inputs failed",
+                    errors.len()
+                )
             }
         }
     }

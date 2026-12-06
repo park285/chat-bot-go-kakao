@@ -15,12 +15,19 @@ impl fmt::Display for ClientError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Timeout => formatter.write_str("hangang client timeout must be > 0"),
-            Self::Http(error) => write!(formatter, "build hangang http client: {error}"),
+            Self::Http(_) => formatter.write_str("build hangang http client"),
         }
     }
 }
 
-impl std::error::Error for ClientError {}
+impl std::error::Error for ClientError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Http(error) => Some(error),
+            Self::Timeout => None,
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum FetchError {
@@ -53,33 +60,39 @@ struct RequestDisplay<'a>(&'a FetchError);
 impl fmt::Display for RequestDisplay<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
-            FetchError::Build(error) => write!(formatter, "build request: {error}"),
-            FetchError::Execute(error) => write!(formatter, "execute request: {error}"),
-            FetchError::ReadBody(error) => {
-                write!(
-                    formatter,
-                    "read response body: httputil: read body: {error}"
-                )
-            }
+            FetchError::Build(_) => formatter.write_str("build request"),
+            FetchError::Execute(_) => formatter.write_str("execute request"),
+            FetchError::ReadBody(_) => formatter.write_str("read response body"),
             FetchError::BodyTooLarge => write!(
                 formatter,
                 "read response body: httputil: response body exceeds limit: max_bytes={MAX_RESPONSE_BYTES}"
             ),
             FetchError::UnexpectedStatus(status) => write!(formatter, "unexpected status {status}"),
-            FetchError::Decode(error) => write!(formatter, "decode response json: {error}"),
+            FetchError::Decode(_) => formatter.write_str("decode response json"),
             FetchError::ApiStatus(_) | FetchError::EmptyStations => Ok(()),
         }
     }
 }
 
-impl std::error::Error for FetchError {}
+impl std::error::Error for FetchError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Build(error) | Self::Execute(error) | Self::ReadBody(error) => Some(error),
+            Self::Decode(error) => Some(error),
+            Self::BodyTooLarge
+            | Self::UnexpectedStatus(_)
+            | Self::ApiStatus(_)
+            | Self::EmptyStations => None,
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct ReportError(pub FetchError);
 
 impl fmt::Display for ReportError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "fetch hangang report: {}", self.0)
+        formatter.write_str("fetch hangang report")
     }
 }
 
@@ -99,14 +112,20 @@ pub enum CommentsError {
 impl fmt::Display for CommentsError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Read(error) => write!(formatter, "read hangang comments file: {error}"),
-            Self::Decode(error) => write!(formatter, "unmarshal hangang comments: {error}"),
-            Self::LoadPath(error) => write!(
-                formatter,
-                "load hangang comments from path: unmarshal hangang comments: {error}"
-            ),
+            Self::Read(_) => formatter.write_str("read hangang comments file"),
+            Self::Decode(_) => formatter.write_str("unmarshal hangang comments"),
+            Self::LoadPath(_) => {
+                formatter.write_str("load hangang comments from path: unmarshal hangang comments")
+            }
         }
     }
 }
 
-impl std::error::Error for CommentsError {}
+impl std::error::Error for CommentsError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Read(error) => Some(error),
+            Self::Decode(error) | Self::LoadPath(error) => Some(error),
+        }
+    }
+}

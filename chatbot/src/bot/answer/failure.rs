@@ -7,6 +7,7 @@ use crate::ai::{
     provider_failure, provider_status, provider_transport,
 };
 use crate::bot::promptcomposer::ComposeError;
+use crate::platform::errorchain::Chain;
 use crate::platform::observability::llmmetrics::{FailureReason, InputTokenPreflightReason};
 use crate::platform::outputguard::Restricted;
 use crate::prompt::ProtectionError;
@@ -62,7 +63,7 @@ impl CountError {
 
 impl fmt::Display for CountError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(self.as_error(), formatter)
+        fmt::Display::fmt(&Chain(self.as_error()), formatter)
     }
 }
 
@@ -162,26 +163,20 @@ impl fmt::Display for GenerationFailure {
                 formatter,
                 "insufficient image vision budget: remaining={remaining:?} min={minimum:?}"
             ),
-            Self::Deadline => {
-                formatter.write_str("generation context done: context deadline exceeded")
-            }
-            Self::Provider(source) => write!(formatter, "complete answer: {source}"),
-            Self::Count { step, error } => write!(formatter, "{step}: {error}"),
-            Self::Compaction(source) => write!(formatter, "compact before generation: {source}"),
+            Self::Deadline => formatter.write_str("generate answer"),
+            Self::Provider(_) => formatter.write_str("complete answer"),
+            Self::Count { step, .. } => write!(formatter, "{step}"),
+            Self::Compaction(_) => formatter.write_str("compact before generation"),
             Self::NotConverged => formatter.write_str("pre-generation compaction did not converge"),
-            Self::Video(source) => source.fmt(formatter),
+            Self::Video(_) => formatter.write_str("handle video input"),
             Self::PromiseOnly => {
                 formatter.write_str("generated answer contains only a future-action promise")
             }
-            Self::Restricted(source) => write!(formatter, "validate corrective answer: {source}"),
-            Self::Protection(source) => {
-                write!(formatter, "protect corrective answer request: {source}")
-            }
-            Self::Unprotected(source) => {
-                write!(formatter, "create answer generation protection: {source}")
-            }
-            Self::SessionLoad(source) => write!(formatter, "answer session load failed: {source}"),
-            Self::Compose(source) => write!(formatter, "recompose answer messages: {source}"),
+            Self::Restricted(_) => formatter.write_str("validate corrective answer"),
+            Self::Protection(_) => formatter.write_str("protect corrective answer request"),
+            Self::Unprotected(_) => formatter.write_str("create answer generation protection"),
+            Self::SessionLoad(_) => formatter.write_str("answer session load failed"),
+            Self::Compose(_) => formatter.write_str("recompose answer messages"),
         }
     }
 }
