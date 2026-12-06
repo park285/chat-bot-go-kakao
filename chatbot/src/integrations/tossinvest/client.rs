@@ -30,12 +30,12 @@ use super::wire::{
 };
 use super::{MAX_CANDLE_COUNT, MAX_RESPONSE_BYTES, MAX_SYMBOLS_PER_REQUEST};
 use crate::platform::jsonstrict::JsonObject;
+use crate::platform::useragent::KAKAOTALK_ANDROID;
 
 pub const DEFAULT_BASE_URL: &str = "https://openapi.tossinvest.com";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_TOKEN_TTL_SECONDS: i64 = 7 * 24 * 60 * 60;
 const TOKEN_EXPIRY_MARGIN: Duration = Duration::from_mins(1);
-const CLIENT_USER_AGENT: &str = "chat-bot-go-kakao/tossinvest";
 const IDENTITY_ENCODING: &str = "identity";
 
 #[derive(Clone, Debug, Default)]
@@ -362,7 +362,7 @@ impl Client {
             .request(method, url)
             .header(ACCEPT, "application/json")
             .header(ACCEPT_ENCODING, IDENTITY_ENCODING)
-            .header(USER_AGENT, CLIENT_USER_AGENT);
+            .header(USER_AGENT, KAKAOTALK_ANDROID);
         if matches!(exchange.endpoint, Endpoint::Token) {
             builder = builder
                 .header(CONTENT_TYPE, "application/x-www-form-urlencoded")

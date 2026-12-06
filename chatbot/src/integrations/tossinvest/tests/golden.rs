@@ -8,6 +8,7 @@ use crate::integrations::tossinvest::{
     CandleInterval, CandleRequest, Client, Error, IntegratedHours, KrMarketDay, ListFilter, Market,
     SecurityType, Session, StockInfo, StockStatus, TokenError, UsMarketDay,
 };
+use crate::platform::useragent::KAKAOTALK_ANDROID;
 
 const GOLDEN: &str = include_str!("../testdata/golden.jsonl");
 
@@ -70,7 +71,7 @@ async fn check(row: Value) -> Option<String> {
 fn follows_header_contract(request: &Request) -> bool {
     let common = request.header("accept") == Some("application/json")
         && request.header("accept-encoding") == Some("identity")
-        && request.header("user-agent") == Some("chat-bot-go-kakao/tossinvest");
+        && request.header("user-agent") == Some(KAKAOTALK_ANDROID);
     if request.is_token() {
         let form = format!(
             "client_id={CLIENT_ID}&client_secret={CLIENT_KEY}&grant_type=client_credentials"
