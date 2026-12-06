@@ -121,7 +121,10 @@ impl Probe {
                 .map(|chunk| {
                     format!(
                         "{}/{}/{}/{}",
-                        chunk.kind, chunk.message_id, chunk.chat_log_id, chunk.media_index
+                        chunk.kind(),
+                        chunk.message_id(),
+                        chunk.chat_log_id(),
+                        chunk.media_index()
                     )
                 })
                 .collect(),

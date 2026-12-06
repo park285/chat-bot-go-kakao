@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -245,7 +244,7 @@ fn hold_reader(db: &Arc<StateDb>, entered: &Arc<AtomicUsize>) -> HeldReader {
 async fn reads_waiting_past_the_deadline_expire() {
     let state = TempState::open().await;
     let repo = Repository::new(Arc::clone(&state.db));
-    let readers = options(PathBuf::new()).read_connections;
+    let readers = options().read_connections;
     let entered = Arc::new(AtomicUsize::new(0));
     let (releases, held): (Vec<_>, Vec<_>) = (0..readers)
         .map(|_| hold_reader(&state.db, &entered))

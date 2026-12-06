@@ -44,7 +44,7 @@ async fn run() -> Result<(), String> {
         .map_err(|error| format!("create /ready request: {error}", error = Chain(&error)))?;
     let exchange = async {
         let connection = target.connect(&config, &server_name).await?;
-        let mut response = h3::send_once(connection, request, &[]).await?;
+        let mut response = h3::send_once(connection, request, bytes::Bytes::new()).await?;
         let body = h3::read_prefix(&mut response, BODY_LIMIT).await;
         Ok::<_, iris_h3::Error>((h3::status(&response), body))
     };
@@ -53,7 +53,7 @@ async fn run() -> Result<(), String> {
         .map_err(|_| {
             format!(
                 "GET /ready over HTTP/3: timed out after {}",
-                gotext::duration::format(TIMEOUT)
+                chatbot::platform::duration::format(TIMEOUT)
             )
         })?
         .map_err(|error| format!("GET /ready over HTTP/3: {error}", error = Chain(&error)))?;

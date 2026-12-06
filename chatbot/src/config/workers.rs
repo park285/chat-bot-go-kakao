@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use workercontract::{
-    CapacityMode, DurationMode, DurationPolicy, Identity, LoadedProfile, MAX_CONFIGURED_WORKERS,
+    CapacityMode, DurationMode, Identity, LoadedProfile, MAX_CONFIGURED_WORKERS,
     MAX_FIXED_DURATION_MS, MAX_QUEUE_CAPACITY_ITEMS, WorkerProfile, WorkerShape, shape_problems,
 };
 
@@ -377,23 +377,26 @@ fn relationship_problems(
         .collect()
 }
 
+fn attempt_ms(workers: &BTreeMap<String, WorkerProfile>, id: &str) -> i64 {
+    workers.get(id).map_or(0, |worker| {
+        fixed_ms(worker.executor.attempt_timeout.fixed_duration())
+    })
+}
+
 fn processing_envelope_ms(workers: &BTreeMap<String, WorkerProfile>, settings: &Settings) -> i64 {
     let inbox_cleanup = settings.inbox.cleanup_timeout_ms;
     let stage = |id: &str, attempt_ms: i64, cleanup_ms: i64, concurrency: i64| {
         workers.get(id).map_or(0, |worker| {
             let capacity = finalizer_capacity(id, worker, settings.inbox.prefetch_capacity);
-            fixed_ms(worker.queue.max_age)
+            fixed_ms(worker.queue.max_age.fixed_duration())
                 + attempt_ms
                 + finalizer_envelope_ms(cleanup_ms, capacity, concurrency)
         })
     };
-    let attempt = |id: &str| {
-        workers
-            .get(id)
-            .map_or(0, |worker| fixed_ms(worker.executor.attempt_timeout))
-    };
     let inbox_run = workers.get(WEBHOOK_INBOX).map_or(0, |worker| {
-        fixed_ms(worker.queue.max_age) + fixed_ms(worker.executor.attempt_timeout) + inbox_cleanup
+        fixed_ms(worker.queue.max_age.fixed_duration())
+            + fixed_ms(worker.executor.attempt_timeout.fixed_duration())
+            + inbox_cleanup
     });
     let inbox_finalize = workers.get(WEBHOOK_INBOX).map_or(0, |worker| {
         let capacity = finalizer_capacity(WEBHOOK_INBOX, worker, settings.inbox.prefetch_capacity);
@@ -414,13 +417,13 @@ fn processing_envelope_ms(workers: &BTreeMap<String, WorkerProfile>, settings: &
         ),
         stage(
             DRAW,
-            attempt(DRAW),
+            attempt_ms(workers, DRAW),
             settings.draw.cleanup_timeout_ms + inbox_cleanup,
             settings.draw.finalize_concurrency,
         ),
         stage(
             SUMMARY,
-            attempt(SUMMARY),
+            attempt_ms(workers, SUMMARY),
             settings.summary.cleanup_timeout_ms + inbox_cleanup,
             settings.summary.finalize_concurrency,
         ),
@@ -454,11 +457,11 @@ fn finalizer_capacity(id: &str, worker: &WorkerProfile, prefetch_capacity: i64) 
 }
 
 const fn fixed_attempt(worker: &WorkerProfile) -> Option<Duration> {
-    worker.executor.attempt_timeout.fixed()
+    worker.executor.attempt_timeout.fixed_duration()
 }
 
-fn fixed_ms(policy: DurationPolicy) -> i64 {
-    policy.fixed().map_or(0, millis_i64)
+fn fixed_ms(duration: Option<Duration>) -> i64 {
+    duration.map_or(0, millis_i64)
 }
 
 fn millis_i64(duration: Duration) -> i64 {
@@ -527,7 +530,11 @@ impl Pool {
             workers: worker.executor.configured_workers,
             queue_capacity: worker.queue.capacity.items().unwrap_or(0),
             attempt_timeout: fixed_attempt(worker).unwrap_or(Duration::ZERO),
-            max_queue_age: worker.queue.max_age.fixed().unwrap_or(Duration::ZERO),
+            max_queue_age: worker
+                .queue
+                .max_age
+                .fixed_duration()
+                .unwrap_or(Duration::ZERO),
             cleanup_timeout: millis(cleanup_ms),
             finalize_concurrency: count(concurrency),
             finalize_capacity: count(finalizer_capacity(id, worker, 0)),
@@ -563,7 +570,11 @@ impl Inbox {
             workers: worker.executor.configured_workers,
             prefetch_capacity: count(settings.prefetch_capacity),
             attempt_timeout: fixed_attempt(worker).unwrap_or(Duration::ZERO),
-            max_queue_age: worker.queue.max_age.fixed().unwrap_or(Duration::ZERO),
+            max_queue_age: worker
+                .queue
+                .max_age
+                .fixed_duration()
+                .unwrap_or(Duration::ZERO),
             cleanup_timeout: millis(settings.cleanup_timeout_ms),
             finalize_concurrency: count(settings.finalize_concurrency),
             finalize_capacity: count(finalizer_capacity(

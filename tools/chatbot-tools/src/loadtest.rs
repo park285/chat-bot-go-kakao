@@ -269,7 +269,7 @@ async fn measure(transport: &Transport, timeout: Duration) -> Result<Measurement
         .unwrap_or_else(|_| {
             Err(format!(
                 "request timed out after {}",
-                gotext::duration::format(timeout)
+                chatbot::platform::duration::format(timeout)
             ))
         })
 }
@@ -285,7 +285,7 @@ async fn h3_exchange(
         .body(())
         .map_err(|error| format!("create request: {error}", error = Chain(&error)))?;
     let mut response = client
-        .send(&request, &[])
+        .send(request.map(|()| http_body_util::Empty::<bytes::Bytes>::new()))
         .await
         .map_err(|error| Chain(&error).to_string())?;
     let latency = start.elapsed();

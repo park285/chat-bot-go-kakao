@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqlitedb::rusqlite::{self, ErrorCode, OptionalExtension, Transaction, ffi};
-use sqlitedb::{Db, Migration, Options, WriteError, WriteOptions};
+use sqlitedb::{Attached, Db, DbPath, Migration, Options, Owner, Role, WriteError, WriteOptions};
 use tokio_util::task::TaskTracker;
 
 #[cfg(test)]
@@ -34,9 +34,8 @@ const MIGRATIONS: [(&str, &str); 3] = [
 const RECORD_FRESH_ORIGIN_SQL: &str = include_str!("statedb/queries/record_fresh_origin.sql");
 const READ_ORIGIN_SQL: &str = include_str!("statedb/queries/read_origin.sql");
 
-pub const fn options(path: PathBuf) -> Options {
+pub const fn options() -> Options {
     Options {
-        path,
         read_connections: READ_CONNECTIONS,
         connection_max_idle: CONNECTION_MAX_IDLE,
         busy_timeout: BUSY_TIMEOUT,
@@ -52,15 +51,16 @@ pub fn migrations() -> Vec<Migration> {
         .collect()
 }
 
-pub struct StateDb {
-    db: Db,
+pub struct StateDb<R: Role = Owner> {
+    db: Db<R>,
     reads: TaskTracker,
 }
 
-impl StateDb {
+impl StateDb<Owner> {
     pub async fn open(path: PathBuf) -> Result<Self, sqlitedb::Error> {
-        let db = Db::open(options(path)).await?;
-        if let Err(error) = db.migrate(migrations()).await {
+        let path = DbPath::try_from(path)?;
+        let db = Db::open(path, options()).await?;
+        if let Err(error) = db.migrate(&migrations()).await {
             return Err(match db.close().await {
                 Ok(()) => error,
                 Err(closing) => sqlitedb::Error::Joined(vec![error, closing]),
@@ -68,12 +68,19 @@ impl StateDb {
         }
         Ok(Self::tracking(db))
     }
+}
 
+impl StateDb<Attached> {
     pub async fn attach(path: PathBuf) -> Result<Self, sqlitedb::Error> {
-        Ok(Self::tracking(Db::attach(options(path)).await?))
+        let path = DbPath::try_from(path)?;
+        Ok(Self::tracking(
+            Db::<Attached>::attach(path, options()).await?,
+        ))
     }
+}
 
-    fn tracking(db: Db) -> Self {
+impl<R: Role> StateDb<R> {
+    fn tracking(db: Db<R>) -> Self {
         Self {
             db,
             reads: TaskTracker::new(),

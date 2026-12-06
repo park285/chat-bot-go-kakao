@@ -5,14 +5,13 @@ use crate::bot::chatstats::{KstDay, MissingEventTime, Tally, is_chat_message, is
 const SEPT_27_15H_KST_MS: i64 = 1_790_488_800_000;
 
 fn record(id: i64, event_type: &str, payload: &str, created_at_ms: i64) -> RoomEventRecord {
-    RoomEventRecord {
-        id,
-        user_id: 7,
-        event_type: event_type.to_owned(),
-        payload: payload.to_owned(),
-        created_at_ms,
-        ..RoomEventRecord::default()
-    }
+    let mut item = RoomEventRecord::default();
+    item.id = id;
+    item.user_id = 7;
+    item.event_type = event_type.to_owned();
+    item.payload = payload.to_owned();
+    item.created_at_ms = created_at_ms;
+    item
 }
 
 fn tally(records: &[RoomEventRecord], now_ms: i64) -> Result<Tally, MissingEventTime> {

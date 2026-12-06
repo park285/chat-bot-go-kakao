@@ -5,38 +5,18 @@ use std::time::Duration;
 use iris_client::{
     Client, HTTP_ERROR_CODE_CLIENT_REQUEST_ID_ALREADY_EXISTS,
     HTTP_ERROR_CODE_CLIENT_REQUEST_ID_FAILED, HTTP_ERROR_CODE_CLIENT_REQUEST_ID_OUTCOME_UNKNOWN,
-    HTTP_ERROR_CODE_CLIENT_REQUEST_ID_PAYLOAD_MISMATCH, ReplyAcceptedResponse, ReplyFile,
-    ReplyStatusSnapshot, SendOptions,
+    HTTP_ERROR_CODE_CLIENT_REQUEST_ID_PAYLOAD_MISMATCH, HttpError, ReplyAcceptedResponse,
+    ReplyMeta, ReplyPayload, ReplyStatusSnapshot,
 };
-use tokio_util::bytes::Bytes;
 
 use crate::platform::errorchain::Chain;
-
-#[derive(Clone, Copy, Debug)]
-pub enum Payload<'a> {
-    Text(&'a str),
-    RichText(&'a str),
-    Image(&'a Bytes),
-    Images(&'a [Bytes]),
-    File(&'a ReplyFile),
-}
-
-impl Payload<'_> {
-    pub const fn kind(&self) -> &'static str {
-        match self {
-            Self::Text(_) | Self::RichText(_) => "message",
-            Self::Image(_) | Self::Images(_) => "image",
-            Self::File(_) => "file",
-        }
-    }
-}
 
 pub trait ReplyTransport: Sync {
     fn send(
         &self,
         room: &str,
-        payload: Payload<'_>,
-        options: &SendOptions,
+        payload: ReplyPayload<'_>,
+        meta: &ReplyMeta,
     ) -> impl Future<Output = Result<ReplyAcceptedResponse, TransportError>> + Send;
 
     fn reply_status(
@@ -49,17 +29,12 @@ impl ReplyTransport for Client {
     async fn send(
         &self,
         room: &str,
-        payload: Payload<'_>,
-        options: &SendOptions,
+        payload: ReplyPayload<'_>,
+        meta: &ReplyMeta,
     ) -> Result<ReplyAcceptedResponse, TransportError> {
-        match payload {
-            Payload::Text(text) => self.send_message(room, text, options).await,
-            Payload::RichText(markdown) => self.send_rich_text(room, markdown, options).await,
-            Payload::Image(image) => self.send_image(room, image.clone(), options).await,
-            Payload::Images(images) => self.send_multiple_images(room, images, options).await,
-            Payload::File(file) => self.send_file(room, file, options).await,
-        }
-        .map_err(TransportError::from)
+        self.send_reply(room, payload, meta)
+            .await
+            .map_err(TransportError::from)
     }
 
     async fn reply_status(&self, request_id: &str) -> Result<ReplyStatusSnapshot, TransportError> {
@@ -152,7 +127,7 @@ impl From<iris_client::Error> for TransportError {
                 .and_then(ConflictCode::parse),
             retry_after: error
                 .http_error()
-                .and_then(|http| http.retry_after)
+                .and_then(HttpError::retry_after)
                 .unwrap_or_default(),
         };
         Self::new(class, Chain(&error).to_string())

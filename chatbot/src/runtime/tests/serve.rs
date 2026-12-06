@@ -1,14 +1,15 @@
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use http::Request;
 use tokio::task::JoinHandle;
 use tokio_util::bytes::Bytes;
 use tokio_util::sync::CancellationToken;
 use workercontract::{
-    ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, Totals, WorkerTotals,
+    ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, SampleTime, Totals,
+    WorkerTotals,
 };
 
 use super::super::Production;
@@ -45,7 +46,7 @@ fn memory_worker(id: &str) -> Registration {
         per_job_deadline_validated: true,
         executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
         queue: Some(Box::new(|| {
-            QueueSnapshot::current(QueueValues::default(), SystemTime::now())
+            QueueSnapshot::current(QueueValues::default(), SampleTime::now())
         })),
         totals: Totals::Snapshot(Box::new(WorkerTotals::default)),
     }
@@ -124,8 +125,9 @@ impl Listener {
         while tokio::time::Instant::now() < deadline && !serving.is_finished() {
             let (head, payload) =
                 signed(&format!("localhost:{}", self.port), id, body(id, "hello")).into_parts();
-            let head = Request::from_parts(head, ());
-            let sent = client.send(&head, &[Bytes::from(payload)]).await;
+            let request =
+                Request::from_parts(head, http_body_util::Full::new(Bytes::from(payload)));
+            let sent = client.send(request).await;
             if sent.is_ok_and(|response| response.head.status.is_success()) {
                 return Some(client);
             }

@@ -19,7 +19,7 @@ pub use identity::{
 pub use policy::{InvalidPollPolicy, PollPolicy, RetryPolicy};
 pub use reply::{MAX_MARKDOWN_BYTES, MarkdownTooLarge, TextReply};
 pub use sender::Sender;
-pub use transport::{ConflictCode, FailureClass, Payload, ReplyTransport, TransportError};
+pub use transport::{ConflictCode, FailureClass, ReplyTransport, TransportError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DeliveryOutcome {

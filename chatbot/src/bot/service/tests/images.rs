@@ -56,7 +56,7 @@ async fn asked(fixture: &Fixture, message: IncomingMessage) -> String {
         .until(|fixture| fixture.requests().len() > before && fixture.bodies().len() > answered)
         .await;
     let chunk = fixture.iris.chunks().pop().expect("an image was fetched");
-    chunk.chat_log_id
+    chunk.chat_log_id().to_owned()
 }
 
 #[tokio::test]
@@ -102,7 +102,7 @@ async fn attached_then_referenced_then_observed_images_are_chosen_in_that_order(
     assert_eq!(logs.count("referenced_context_grounding"), 1);
     let referenced = fixture.iris.chunks().pop().expect("referenced fetch");
     assert_eq!(
-        (referenced.kind.as_str(), referenced.message_id.as_str()),
+        (referenced.kind().as_str(), referenced.message_id()),
         ("2", "message-203")
     );
     let attached = by("7004", in_thread(photo("204", "!질문 둘 다 봐줘"), "2010"));
@@ -147,7 +147,7 @@ async fn a_banned_users_photo_is_still_remembered_for_the_thread() {
     let follow = in_thread(message("602", "!질문 아까 사진 뭐야"), "6010");
     assert_eq!(asked(&fixture, follow).await, "6010");
     let chunk = &fixture.iris.chunks()[0];
-    assert_eq!(chunk.message_id, "message-601");
+    assert_eq!(chunk.message_id(), "message-601");
     assert_eq!(fixture.iris.chunks().len(), 1);
     assert_eq!(fixture.requests().len(), 1);
     assert_eq!(fixture.bodies().len(), 1);
@@ -300,7 +300,7 @@ async fn draw_bases_from_media_capabilities_load_through_the_broker() {
         .iris
         .chunks()
         .into_iter()
-        .map(|chunk| chunk.kind)
+        .map(|chunk| chunk.kind().to_string())
         .collect();
     assert_eq!(kinds, ["2", "18", "27"]);
     fixture.close().await;
@@ -469,7 +469,7 @@ async fn observer_route_jobs_remember_photos_for_later_primary_questions() {
         .iris
         .chunks()
         .into_iter()
-        .map(|chunk| chunk.chat_log_id)
+        .map(|chunk| chunk.chat_log_id().to_owned())
         .collect();
     assert_eq!(fetched, ["410"]);
     fixture.close().await;

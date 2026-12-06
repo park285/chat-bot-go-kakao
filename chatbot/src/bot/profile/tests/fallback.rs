@@ -77,23 +77,24 @@ impl Setup {
 
 fn response(complete: bool, users: i64) -> NicknameHistorySearchResponse {
     let matches = (1..=users)
-        .map(|user_id| NicknameHistorySearchMatch {
-            user_id,
-            latest_nickname: NAME.to_owned(),
-            history: vec![NicknameHistoryEntry {
-                previous_display_name: "알파".to_owned(),
-                current_display_name: NAME.to_owned(),
-                source_log_id: user_id,
-                created_at_ms: 1_700_000_000_000 + user_id,
-            }],
+        .map(|user_id| {
+            let mut entry = NicknameHistoryEntry::default();
+            entry.previous_display_name = "알파".to_owned();
+            entry.current_display_name = NAME.to_owned();
+            entry.source_log_id = user_id;
+            entry.created_at_ms = 1_700_000_000_000 + user_id;
+            let mut found = NicknameHistorySearchMatch::default();
+            found.user_id = user_id;
+            found.latest_nickname = NAME.to_owned();
+            found.history = vec![entry];
+            found
         })
         .collect();
-    NicknameHistorySearchResponse {
-        complete,
-        durable_head_source_log_id: 7,
-        matches,
-        ..NicknameHistorySearchResponse::default()
-    }
+    let mut search = NicknameHistorySearchResponse::default();
+    search.complete = complete;
+    search.durable_head_source_log_id = 7;
+    search.matches = matches;
+    search
 }
 
 #[tokio::test]
@@ -258,32 +259,32 @@ fn toggling(user_id: i64, changes: i64) -> NicknameHistorySearchMatch {
             } else {
                 (other, NAME.to_owned())
             };
-            NicknameHistoryEntry {
-                previous_display_name: previous,
-                current_display_name: current,
-                source_log_id: 10 + index,
-                created_at_ms: 1_700_000_000_000 + index,
-            }
+            let mut entry = NicknameHistoryEntry::default();
+            entry.previous_display_name = previous;
+            entry.current_display_name = current;
+            entry.source_log_id = 10 + index;
+            entry.created_at_ms = 1_700_000_000_000 + index;
+            entry
         })
         .collect();
-    NicknameHistorySearchMatch {
-        user_id,
-        latest_nickname: NAME.to_owned(),
-        history,
-    }
+    let mut found = NicknameHistorySearchMatch::default();
+    found.user_id = user_id;
+    found.latest_nickname = NAME.to_owned();
+    found.history = history;
+    found
 }
 
 fn renamed_once(user_id: i64, current: &str) -> NicknameHistorySearchMatch {
-    NicknameHistorySearchMatch {
-        user_id,
-        latest_nickname: current.to_owned(),
-        history: vec![NicknameHistoryEntry {
-            previous_display_name: NAME.to_owned(),
-            current_display_name: current.to_owned(),
-            source_log_id: 5000,
-            created_at_ms: 1_700_000_005_000,
-        }],
-    }
+    let mut entry = NicknameHistoryEntry::default();
+    entry.previous_display_name = NAME.to_owned();
+    entry.current_display_name = current.to_owned();
+    entry.source_log_id = 5000;
+    entry.created_at_ms = 1_700_000_005_000;
+    let mut found = NicknameHistorySearchMatch::default();
+    found.user_id = user_id;
+    found.latest_nickname = current.to_owned();
+    found.history = vec![entry];
+    found
 }
 
 #[tokio::test]

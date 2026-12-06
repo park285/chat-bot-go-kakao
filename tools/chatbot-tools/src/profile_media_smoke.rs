@@ -101,7 +101,7 @@ async fn run(options: SmokeOptions) -> Result<(), String> {
             .unwrap_or_else(|_| {
                 Err(format!(
                     "timed out after {}",
-                    gotext::duration::format(timeout)
+                    chatbot::platform::duration::format(timeout)
                 ))
             });
         if let Err(error) = checked {
@@ -117,7 +117,7 @@ async fn iris_client(env: &Env) -> Result<Client, String> {
     let load =
         |error: envutil::Error| format!("load Iris client config: {error}", error = Chain(&error));
     let text = |key: &str, default: &str| {
-        env.get(key)
+        env.parse::<String>(key)
             .map(|value| value.unwrap_or_else(|| default.to_owned()))
             .map_err(load)
     };
@@ -126,8 +126,8 @@ async fn iris_client(env: &Env) -> Result<Client, String> {
     let ca_file = text("IRIS_H3_CA_FILE", "")?;
     let server_name = text("IRIS_H3_SERVER_NAME", "")?;
     let bot_token = env
-        .string_or_secret_file("IRIS_BOT_TOKEN")
-        .map(Option::unwrap_or_default)
+        .secret("IRIS_BOT_TOKEN")
+        .map(|secret| secret.map_or_default(|secret| secret.expose().to_owned()))
         .map_err(|error| {
             format!(
                 "load Iris client config: load IRIS_BOT_TOKEN: {error}",
@@ -164,7 +164,7 @@ fn timeout_seconds(env: &Env) -> Result<Duration, String> {
     let fail =
         |cause: String| format!("load Iris client config: load IRIS_HTTP_TIMEOUT_SECONDS: {cause}");
     let Some(seconds) = env
-        .int("IRIS_HTTP_TIMEOUT_SECONDS")
+        .parse::<i64>("IRIS_HTTP_TIMEOUT_SECONDS")
         .map_err(|error| fail(Chain(&error).to_string()))?
     else {
         return Ok(Duration::from_secs(10));

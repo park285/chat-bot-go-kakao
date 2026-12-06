@@ -109,9 +109,10 @@ fn descending_ids(first: i64, count: usize) -> Vec<RoomEventRecord> {
         .map_while(|offset| i64::try_from(offset).ok())
         .map(|offset| first - offset)
         .take_while(|id| *id > 0)
-        .map(|id| RoomEventRecord {
-            id,
-            ..RoomEventRecord::default()
+        .map(|id| {
+            let mut record = RoomEventRecord::default();
+            record.id = id;
+            record
         })
         .collect()
 }
@@ -560,13 +561,12 @@ pub fn meta(room_id: &str, user_id: &str) -> MessageContext {
 }
 
 pub fn message(sequence_id: i64, user_id: i64, text: &str, created_at: i64) -> RecentMessage {
-    RecentMessage {
-        sequence_id,
-        user_id,
-        message: text.to_owned(),
-        created_at,
-        ..RecentMessage::default()
-    }
+    let mut item = RecentMessage::default();
+    item.sequence_id = sequence_id;
+    item.user_id = user_id;
+    item.message = text.to_owned();
+    item.created_at = created_at;
+    item
 }
 
 pub fn now_unix() -> i64 {

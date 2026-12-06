@@ -28,23 +28,23 @@ fn now_ms() -> i64 {
 
 fn text_events(count: usize, created_at_ms: impl Fn(usize) -> i64) -> Vec<RoomEventRecord> {
     (0..count)
-        .map(|index| RoomEventRecord {
-            id: i64::try_from(index + 1).expect("small id"),
-            user_id: 456,
-            event_type: "1".to_owned(),
-            payload: r#"{"text":"message"}"#.to_owned(),
-            created_at_ms: created_at_ms(index),
-            ..RoomEventRecord::default()
+        .map(|index| {
+            let mut record = RoomEventRecord::default();
+            record.id = i64::try_from(index + 1).expect("small id");
+            record.user_id = 456;
+            record.event_type = "1".to_owned();
+            record.payload = r#"{"text":"message"}"#.to_owned();
+            record.created_at_ms = created_at_ms(index);
+            record
         })
         .collect()
 }
 
 fn nickname_member(user_id: i64, nickname: &str) -> MemberInfo {
-    MemberInfo {
-        user_id,
-        nickname: Some(nickname.to_owned()),
-        ..MemberInfo::default()
-    }
+    let mut info = MemberInfo::default();
+    info.user_id = user_id;
+    info.nickname = Some(nickname.to_owned());
+    info
 }
 
 #[tokio::test]
@@ -303,17 +303,15 @@ async fn failed_event_page_reports_without_the_target_query() {
 async fn volume_requests_seven_day_top_ten() {
     let state = TempState::open().await;
     let mut parts = Parts::new(state.db.clone());
-    parts.analytics.stats = StatsResponse {
-        total_messages: 3,
-        active_members: 1,
-        top_members: vec![MemberStats {
-            user_id: 7,
-            nickname: Some("춘식".to_owned()),
-            message_count: 3,
-            ..MemberStats::default()
-        }],
-        ..StatsResponse::default()
-    };
+    let mut top = MemberStats::default();
+    top.user_id = 7;
+    top.nickname = Some("춘식".to_owned());
+    top.message_count = 3;
+    let mut response = StatsResponse::default();
+    response.total_messages = 3;
+    response.active_members = 1;
+    response.top_members = vec![top];
+    parts.analytics.stats = response;
     let controller = parts.build();
     controller.handle_chat_volume(&meta(" 123 ", "1")).await;
     controller.handle_chat_volume(&meta("x", "1")).await;

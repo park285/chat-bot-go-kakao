@@ -148,14 +148,12 @@ fn aggregate(case: &Value) -> Value {
     let today = KstDay::of_unix_ms(signed(case, "now_ms"));
     let mut tally = Tally::default();
     for event in items(case, "records") {
-        let record = RoomEventRecord {
-            id: signed(event, "id"),
-            user_id: signed(event, "user_id"),
-            event_type: text(event, "event_type").to_owned(),
-            payload: text(event, "payload").to_owned(),
-            created_at_ms: signed(event, "created_at_ms"),
-            ..RoomEventRecord::default()
-        };
+        let mut record = RoomEventRecord::default();
+        record.id = signed(event, "id");
+        record.user_id = signed(event, "user_id");
+        record.event_type = text(event, "event_type").to_owned();
+        record.payload = text(event, "payload").to_owned();
+        record.created_at_ms = signed(event, "created_at_ms");
         if let Err(error) = tally.record(&record, signed(case, "target"), today) {
             return json!({ "error": error.to_string() });
         }
@@ -170,30 +168,29 @@ fn aggregate(case: &Value) -> Value {
 
 fn volume(case: &Value) -> StatsResponse {
     let top_members = items(case, "members")
-        .map(|member| MemberStats {
-            user_id: signed(member, "user_id"),
-            nickname: member["nickname"].as_str().map(str::to_owned),
-            message_count: signed(member, "count"),
-            ..MemberStats::default()
+        .map(|member| {
+            let mut stats = MemberStats::default();
+            stats.user_id = signed(member, "user_id");
+            stats.nickname = member["nickname"].as_str().map(str::to_owned);
+            stats.message_count = signed(member, "count");
+            stats
         })
         .collect();
-    StatsResponse {
-        total_messages: signed(case, "total_messages"),
-        active_members: signed(case, "active"),
-        top_members,
-        ..StatsResponse::default()
-    }
+    let mut stats = StatsResponse::default();
+    stats.total_messages = signed(case, "total_messages");
+    stats.active_members = signed(case, "active");
+    stats.top_members = top_members;
+    stats
 }
 
 fn recent(message: &Value) -> RecentMessage {
-    RecentMessage {
-        sequence_id: signed(message, "seq"),
-        chat_log_id: text(message, "chat_log_id").to_owned(),
-        user_id: signed(message, "user_id"),
-        message: text(message, "message").to_owned(),
-        created_at: signed(message, "created_at"),
-        ..RecentMessage::default()
-    }
+    let mut item = RecentMessage::default();
+    item.sequence_id = signed(message, "seq");
+    item.chat_log_id = text(message, "chat_log_id").to_owned();
+    item.user_id = signed(message, "user_id");
+    item.message = text(message, "message").to_owned();
+    item.created_at = signed(message, "created_at");
+    item
 }
 
 fn prompt(case: &Value) -> Value {

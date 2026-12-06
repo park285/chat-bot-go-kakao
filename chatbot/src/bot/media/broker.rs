@@ -256,7 +256,7 @@ impl<'b> Assembly<'b> {
     ) -> Result<bool, MediaError> {
         let total = self.declared_total();
         let length = i64::try_from(decoded.len()).unwrap_or(i64::MAX);
-        if length > request.length || self.offset > total - length {
+        if length > request.length() || self.offset > total - length {
             return Err(MediaError::Incomplete);
         }
         self.data.extend_from_slice(decoded);

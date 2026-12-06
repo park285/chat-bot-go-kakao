@@ -120,6 +120,15 @@ async fn handle(recorded: Arc<Recorded>, request: Request<RequestBody>) -> Respo
     }
 }
 
+async fn serve_request(
+    recorded: Arc<Recorded>,
+    request: Request<RequestBody>,
+) -> Response<http_body_util::Full<Bytes>> {
+    handle(recorded, request)
+        .await
+        .map(http_body_util::Full::new)
+}
+
 pub struct FakeIris {
     pub address: SocketAddr,
     pub recorded: Arc<Recorded>,
@@ -144,7 +153,7 @@ impl FakeIris {
         let stop = CancellationToken::new();
         let handler = {
             let recorded = Arc::clone(&recorded);
-            move |request| handle(Arc::clone(&recorded), request)
+            move |request| serve_request(Arc::clone(&recorded), request)
         };
         let stopped = stop.clone();
         let task = tokio::spawn(async move {

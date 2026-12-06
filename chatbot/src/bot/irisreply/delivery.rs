@@ -1,16 +1,16 @@
 use std::time::Duration;
 
 use iris_client::{
-    ReissueFailure, ReplyAcceptedResponse, ReplyStatusClass, ReplyStatusSnapshot, SendOptions,
-    classify_reply_status, reissued_client_request_id, reply_status_room_not_joined,
-    send_with_reissue,
+    ReissueFailure, ReplyAcceptedResponse, ReplyMeta, ReplyPayload, ReplyState, ReplyStatusClass,
+    ReplyStatusSnapshot, classify_reply_status, reissued_client_request_id,
+    reply_status_room_not_joined, send_with_reissue,
 };
 use tokio::time::{Instant, MissedTickBehavior};
 
-use super::DeliveryOutcome;
 use super::failure::{DeliveryError, ReplyKind};
 use super::policy::{PollPolicy, RetryPolicy};
-use super::transport::{Payload, ReplyTransport, TransportError};
+use super::transport::{ReplyTransport, TransportError};
+use super::{DeliveryOutcome, FailureClass};
 use crate::bot::answer::deliverylatency::Tracker;
 use crate::platform::observability::answermetrics::DeliveryPhase;
 
@@ -47,8 +47,8 @@ enum Confirmation<'r> {
 pub(super) struct Delivery<'a, T> {
     pub(super) transport: &'a T,
     pub(super) room: &'a str,
-    pub(super) payload: Payload<'a>,
-    pub(super) options: &'a SendOptions,
+    pub(super) payload: ReplyPayload<'a>,
+    pub(super) meta: &'a ReplyMeta,
     pub(super) kind: ReplyKind,
     pub(super) poll: PollPolicy,
     pub(super) tracker: Option<&'a Tracker>,
@@ -57,7 +57,7 @@ pub(super) struct Delivery<'a, T> {
 impl<T: ReplyTransport> Delivery<'_, T> {
     pub(super) async fn run(&self, retry: RetryPolicy) -> Result<DeliveryOutcome, DeliveryError> {
         let base = self
-            .options
+            .meta
             .client_request_id
             .as_deref()
             .map(str::trim)
@@ -108,17 +108,17 @@ impl<T: ReplyTransport> Delivery<'_, T> {
             reissued_client_request_id,
             TransportError::is_pre_handoff_conflict,
             |client_request_id, _generation| {
-                let options = SendOptions {
-                    client_request_id: Some(client_request_id),
-                    ..self.options.clone()
-                };
-                async move { self.transport.send(self.room, self.payload, &options).await }
+                let mut meta = self.meta.clone();
+                meta.client_request_id = Some(client_request_id);
+                let payload = self.payload.clone();
+                async move { self.transport.send(self.room, payload, &meta).await }
             },
         )
         .await
         .map_err(|failure| match failure {
             ReissueFailure::Rejected { error, .. } | ReissueFailure::Exhausted { error } => error,
             ReissueFailure::Underivable { conflict, .. } => conflict,
+            other => TransportError::new(FailureClass::default(), other.to_string()),
         })
     }
 
@@ -150,14 +150,9 @@ impl<T: ReplyTransport> Delivery<'_, T> {
             }));
         }
         let state = || accepted.delivery.clone();
-        match classify_reply_status(&accepted.delivery) {
+        match classify_reply_status(&ReplyState::from(accepted.delivery.as_str())) {
             ReplyStatusClass::HandoffCompleted => Confirmation::Immediate(Ok(())),
             ReplyStatusClass::Failed => Confirmation::Rejected(DeliveryError::Failed {
-                kind,
-                state: state(),
-                detail: String::new(),
-            }),
-            ReplyStatusClass::Unknown => Confirmation::Rejected(DeliveryError::OutcomeUnknown {
                 kind,
                 state: state(),
                 detail: String::new(),
@@ -177,6 +172,13 @@ impl<T: ReplyTransport> Delivery<'_, T> {
                 }
                 request_id => Confirmation::Poll(request_id),
             },
+            ReplyStatusClass::Unknown | _ => {
+                Confirmation::Rejected(DeliveryError::OutcomeUnknown {
+                    kind,
+                    state: state(),
+                    detail: String::new(),
+                })
+            }
         }
     }
 
@@ -190,14 +192,14 @@ impl<T: ReplyTransport> Delivery<'_, T> {
                 .reply_status(request_id)
                 .await
                 .map_err(DeliveryError::Status)?;
-            if let Some(settled) = settle(self.kind, status) {
+            if let Some(settled) = settle(self.kind, &status) {
                 return settled;
             }
         }
     }
 }
 
-fn settle(kind: ReplyKind, status: ReplyStatusSnapshot) -> Option<Result<(), DeliveryError>> {
+fn settle(kind: ReplyKind, status: &ReplyStatusSnapshot) -> Option<Result<(), DeliveryError>> {
     let detail = || {
         status
             .detail
@@ -209,18 +211,18 @@ fn settle(kind: ReplyKind, status: ReplyStatusSnapshot) -> Option<Result<(), Del
     match classify_reply_status(&status.state) {
         ReplyStatusClass::Pending => None,
         ReplyStatusClass::HandoffCompleted => Some(Ok(())),
-        ReplyStatusClass::Failed if reply_status_room_not_joined(&status) => {
+        ReplyStatusClass::Failed if reply_status_room_not_joined(status) => {
             Some(Err(DeliveryError::RoomNotJoined(kind)))
         }
         ReplyStatusClass::Failed => Some(Err(DeliveryError::Failed {
             kind,
             detail: detail(),
-            state: status.state,
+            state: status.state.as_str().to_owned(),
         })),
-        ReplyStatusClass::Unknown => Some(Err(DeliveryError::OutcomeUnknown {
+        ReplyStatusClass::Unknown | _ => Some(Err(DeliveryError::OutcomeUnknown {
             kind,
             detail: detail(),
-            state: status.state,
+            state: status.state.as_str().to_owned(),
         })),
     }
 }

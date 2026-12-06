@@ -72,8 +72,8 @@ impl Target {
 pub fn client_config(ca_file: &Path) -> Result<ClientConfig, String> {
     let pem = read_bounded_file(ca_file, MAX_CA_BYTES)
         .map_err(|error| format!("read ca: {error}", error = Chain(&error)))?;
-    let roots =
-        iris_h3::parse_roots(&pem).map_err(|_| "ca file has no PEM certificates".to_owned())?;
+    let roots = iris_h3::parse_trust_anchors(&pem)
+        .map_err(|_| "ca file has no PEM certificates".to_owned())?;
     if roots.is_empty() {
         return Err("ca file has no PEM certificates".to_owned());
     }
@@ -83,9 +83,11 @@ pub fn client_config(ca_file: &Path) -> Result<ClientConfig, String> {
 pub async fn send_once(
     connection: Arc<iris_h3::Connection>,
     request: Request<()>,
-    body: &[Bytes],
+    body: Bytes,
 ) -> Result<Response, iris_h3::Error> {
-    connection.send(request, body).await
+    connection
+        .send(request.map(|()| http_body_util::Full::new(body)))
+        .await
 }
 
 pub async fn read_prefix(response: &mut Response, limit: usize) -> Result<Vec<u8>, iris_h3::Error> {

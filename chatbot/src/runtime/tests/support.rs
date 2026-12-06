@@ -88,7 +88,7 @@ impl Fixture {
     }
 
     pub fn env(&self) -> Env {
-        Env::from_vars(self.vars.clone())
+        Env::from_pairs(self.vars.clone())
     }
 
     pub fn load(&self) -> Result<Config, config::Error> {

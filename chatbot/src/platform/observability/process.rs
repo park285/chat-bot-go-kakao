@@ -50,7 +50,12 @@ pub(super) fn write(out: &mut String, snapshot: Snapshot) {
     }
     if let Some(seconds) = snapshot.cpu_seconds {
         CPU.header(out);
-        text::sample(out, CPU.name, "", &gotext::float::format_g(seconds));
+        text::sample(
+            out,
+            CPU.name,
+            "",
+            &crate::platform::numeric::format_g(seconds),
+        );
     }
 }
 

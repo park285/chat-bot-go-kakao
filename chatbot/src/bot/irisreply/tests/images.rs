@@ -29,11 +29,8 @@ async fn single_image_sends_mime_and_raw_thread() {
         .expect("delivered");
     let sent = sender.transport().sent();
     assert_eq!((sent[0].kind, sent[0].body.as_str()), ("image", "png"));
-    assert_eq!(
-        sent[0].options.image_content_type.as_deref(),
-        Some("image/png")
-    );
-    assert_eq!(sent[0].options.thread_id.as_deref(), Some("300"));
+    assert_eq!(sent[0].image_content_type.as_deref(), Some("image/png"));
+    assert_eq!(sent[0].meta.thread_id.as_deref(), Some("300"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -53,8 +50,8 @@ async fn batch_uses_a_derived_identity_and_no_mime() {
         .expect("delivered");
     let sent = sender.transport().sent();
     assert_eq!(sent[0].images, 2);
-    assert_eq!(sent[0].options.client_request_id, Some(expected));
-    assert_eq!(sent[0].options.image_content_type, None);
+    assert_eq!(sent[0].meta.client_request_id, Some(expected));
+    assert_eq!(sent[0].image_content_type, None);
 }
 
 #[tokio::test(start_paused = true)]

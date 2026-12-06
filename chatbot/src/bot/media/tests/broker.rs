@@ -44,12 +44,15 @@ async fn every_chunk_request_carries_the_lossless_identity() {
         .expect("assemble");
     assert_eq!(media.data, data);
     let requests = assembler_requests(&assembler);
-    let offsets: Vec<i64> = requests.iter().map(|request| request.offset).collect();
+    let offsets: Vec<i64> = requests
+        .iter()
+        .map(iris_client::MediaChunkRequest::offset)
+        .collect();
     let chunk_bytes = i64::try_from(MAX_CHUNK_BYTES).expect("chunk bytes");
     assert_eq!(offsets, [0, chunk_bytes, 2 * chunk_bytes]);
     for request in requests {
-        assert_eq!(request, media_ref.chunk_request(request.offset));
-        assert_eq!(request.length, chunk_bytes);
+        assert_eq!(request, media_ref.chunk_request(request.offset()));
+        assert_eq!(request.length(), chunk_bytes);
     }
 }
 
@@ -152,7 +155,7 @@ async fn a_short_final_chunk_answers_a_max_length_request() {
         .expect("assemble");
     assert_eq!((media.mime_type.as_str(), media.total), (GIF, 6));
     assert_eq!(media.sha256_hex, sha256_hex(b"GIF89a"));
-    let length = assembler_requests(&assembler)[0].length;
+    let length = assembler_requests(&assembler)[0].length();
     assert_eq!(length, i64::try_from(MAX_CHUNK_BYTES).expect("length"));
 }
 
@@ -247,10 +250,8 @@ async fn files_skip_image_checks_and_byte_limits_apply_from_the_first_chunk() {
     .await
     .expect("file");
     assert_eq!(media.mime_type, "application/octet-stream");
-    let oversized = MediaChunkResponse {
-        mime_type: "application/octet-stream".to_owned(),
-        ..chunk(b"file bytes", MAX_IMAGE_BYTES + 1, false)
-    };
+    let mut oversized = chunk(b"file bytes", MAX_IMAGE_BYTES + 1, false);
+    oversized.mime_type = "application/octet-stream".to_owned();
     let scripted = Scripted::new(vec![oversized]);
     let assembler = Assembler::new(scripted);
     let result = assembler

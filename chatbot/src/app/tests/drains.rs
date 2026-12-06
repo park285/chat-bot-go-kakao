@@ -1,11 +1,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::SystemTime;
 
 use http::StatusCode;
 
 use workercontract::{
-    ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, Totals, WorkerTotals,
+    ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, SampleTime, Totals,
+    WorkerTotals,
 };
 
 use super::super::{App, Drain, ProbeError};
@@ -80,7 +80,7 @@ async fn failed_start_still_closes_every_assembly_drain() {
             per_job_deadline_validated: true,
             executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
             queue: Some(Box::new(|| {
-                QueueSnapshot::current(QueueValues::default(), SystemTime::now())
+                QueueSnapshot::current(QueueValues::default(), SampleTime::now())
             })),
             totals: Totals::Snapshot(Box::new(WorkerTotals::default)),
         })
@@ -216,7 +216,7 @@ async fn failed_start_quiesces_child_lanes_before_closing_the_inbox() {
             per_job_deadline_validated: true,
             executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
             queue: Some(Box::new(|| {
-                QueueSnapshot::current(QueueValues::default(), SystemTime::now())
+                QueueSnapshot::current(QueueValues::default(), SampleTime::now())
             })),
             totals: Totals::Snapshot(Box::new(WorkerTotals::default)),
         })

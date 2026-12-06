@@ -248,10 +248,11 @@ fn cache_key_is_stable_per_scope() {
 #[test]
 fn speaker_map_holds_only_people_who_spoke() {
     let members: Vec<MemberInfo> = (0..200_000)
-        .map(|user_id| MemberInfo {
-            user_id,
-            nickname: Some(format!(" 닉{user_id} ")),
-            ..MemberInfo::default()
+        .map(|user_id| {
+            let mut info = MemberInfo::default();
+            info.user_id = user_id;
+            info.nickname = Some(format!(" 닉{user_id} "));
+            info
         })
         .collect();
     let now = now_unix();

@@ -63,17 +63,13 @@ fn plain_reply_options_trim_and_drop_invalid_threads() {
     );
     let options = reply.options();
     assert_eq!(
-        options.client_request_id.as_deref(),
+        options.meta.client_request_id.as_deref(),
         Some("chatbotrs:v1:1:answer:0")
     );
-    assert_eq!(options.thread_id, None);
+    assert_eq!(options.meta.thread_id, None);
     assert_eq!(
         options.mentions,
-        [ReplyMention {
-            user_id: MentionUserId::Number(77),
-            nickname: "민수".to_owned(),
-            ..ReplyMention::default()
-        }]
+        [ReplyMention::by_nickname(MentionUserId::Number(77), "민수").expect("mention")]
     );
 }
 
@@ -82,7 +78,7 @@ fn rich_markdown_escapes_only_the_leading_mention() {
     let reply = markdown("@a.b_c\n\n**bold** @a.b_c", false, Some(mention(" a.b_c ")));
     assert!(reply.rich_text());
     assert_eq!(reply.body(), "\\@a\\.b\\_c\n\n**bold** @a.b_c");
-    assert_eq!(reply.options().thread_id.as_deref(), Some("200"));
+    assert_eq!(reply.options().meta.thread_id.as_deref(), Some("200"));
     let unprefixed = markdown("**bold**", false, Some(mention("a")));
     assert_eq!(unprefixed.body(), "**bold**");
 }

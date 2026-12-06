@@ -60,7 +60,7 @@ impl<'a> Reader<'a> {
     pub fn string(&mut self, key: &str, default: &str) -> String {
         let value = self
             .env
-            .get(key)
+            .parse::<String>(key)
             .map(|value| value.unwrap_or_else(|| default.to_owned()));
         self.checked(key, value, String::new())
     }
@@ -74,7 +74,10 @@ impl<'a> Reader<'a> {
     }
 
     pub fn int(&mut self, key: &str, default: i64) -> i64 {
-        let value = self.env.int(key).map(|value| value.unwrap_or(default));
+        let value = self
+            .env
+            .parse::<i64>(key)
+            .map(|value| value.unwrap_or(default));
         self.checked(key, value, default)
     }
 
@@ -96,7 +99,7 @@ impl<'a> Reader<'a> {
         if raw.is_empty() {
             return Some(i64::try_from(default.as_nanos()).unwrap_or(i64::MAX));
         }
-        let parsed = gotext::duration::parse(&raw);
+        let parsed = crate::platform::duration::parse(&raw);
         if parsed.is_none() {
             self.fail(key, "invalid duration");
         }
@@ -117,7 +120,7 @@ impl<'a> Reader<'a> {
     }
 
     pub fn seconds(&mut self, key: &str, default: Duration) -> Duration {
-        let seconds = match self.env.int(key) {
+        let seconds = match self.env.parse::<i64>(key) {
             Ok(None) => return default,
             Ok(Some(seconds)) => Ok(seconds),
             Err(error) => Err(error),
@@ -137,7 +140,7 @@ impl<'a> Reader<'a> {
     }
 
     pub fn uint32(&mut self, key: &str, default: u32) -> u32 {
-        match self.env.int(key) {
+        match self.env.parse::<i64>(key) {
             Ok(None) => default,
             Ok(Some(value)) => u32::try_from(value).unwrap_or_else(|_| {
                 self.fail(key, format!("must be between 0 and {}", u32::MAX));
@@ -151,12 +154,15 @@ impl<'a> Reader<'a> {
     }
 
     pub fn secret(&mut self, key: &str) -> Secret {
-        let value = self.env.string_or_secret_file(key);
+        let value = self
+            .env
+            .secret(key)
+            .map(|secret| secret.map(|secret| secret.expose().to_owned()));
         Secret::new(self.checked(key, value, None).unwrap_or_default())
     }
 
     pub fn file_only_secret(&mut self, key: &str) -> Secret {
-        match self.env.get(key) {
+        match self.env.parse::<String>(key) {
             Ok(None) => {}
             Ok(Some(_)) => {
                 self.fail(
@@ -172,8 +178,8 @@ impl<'a> Reader<'a> {
                 return Secret::default();
             }
         }
-        match self.env.string_or_secret_file(key) {
-            Ok(value) => Secret::new(value.unwrap_or_default()),
+        match self.env.secret(key) {
+            Ok(value) => Secret::new(value.map_or_default(|secret| secret.expose().to_owned())),
             Err(error) => {
                 self.fail(
                     key,
@@ -185,7 +191,10 @@ impl<'a> Reader<'a> {
     }
 
     fn collection(&mut self, key: &str) -> String {
-        let raw = self.env.string_or_secret_file(key);
+        let raw = self
+            .env
+            .secret(key)
+            .map(|secret| secret.map(|secret| secret.expose().to_owned()));
         self.checked(key, raw, None).unwrap_or_default()
     }
 

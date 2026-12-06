@@ -1,6 +1,5 @@
 use std::fmt;
 use std::num::IntErrorKind;
-use std::path::PathBuf;
 
 use super::cli::Invocation;
 use super::flags::{FlagSet, Kind, Spec};
@@ -100,10 +99,8 @@ pub(super) async fn run(args: &[String], invocation: &mut Invocation<'_>) -> u8 
     let path = invocation
         .environment
         .plain()
-        .get(STATE_DB_PATH)
-        .ok()
-        .flatten()
-        .map_or_else(PathBuf::new, PathBuf::from);
+        .path(STATE_DB_PATH)
+        .unwrap_or_default();
     let db = match StateDb::attach(path).await {
         Ok(db) => db,
         Err(error) => {
@@ -123,7 +120,7 @@ pub(super) async fn run(args: &[String], invocation: &mut Invocation<'_>) -> u8 
 }
 
 async fn resolve(
-    db: &StateDb,
+    db: &StateDb<sqlitedb::Attached>,
     ids: &[i64],
     operator: &str,
     invocation: &mut Invocation<'_>,

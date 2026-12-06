@@ -4,7 +4,7 @@ mod tests;
 
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 use tokio::task::JoinHandle;
@@ -13,13 +13,14 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use workercontract::{
     AdmissionResult, AttemptOutcome, Counters, DiscardReason, ExecutorSnapshot, ExecutorTracker,
-    QueueSnapshot, QueueValues, WorkerTotals, Workers,
+    QueueSnapshot, QueueValues, SampleTime, WorkerTotals,
 };
 
 use crate::bot::types::{
     ChildJob, JobFuture, JobOutcome, JobRun, JobSettle, MessageContext, PaidWork,
 };
 use crate::inbox::{Outcome, Processing};
+use crate::platform::workerbudget::{WorkerHandle, start_workers};
 use admission::{Board, Refusal, Ticket};
 
 use super::command::CommandStage;
@@ -65,8 +66,8 @@ struct Shared {
     stop: CancellationToken,
     draining: CancellationToken,
     tasks: TaskTracker,
-    executor: ExecutorTracker,
-    running: Mutex<Option<Workers>>,
+    executor: Arc<ExecutorTracker>,
+    running: Mutex<Option<WorkerHandle>>,
     totals: Counters,
 }
 
@@ -110,8 +111,11 @@ impl Lane {
     }
 
     fn build(name: &'static str, settings: LaneSettings) -> Self {
-        let executor = ExecutorTracker::default();
-        let running = executor.start_workers(u64::try_from(settings.workers).unwrap_or(u64::MAX));
+        let executor = Arc::new(ExecutorTracker::default());
+        let running = start_workers(
+            &executor,
+            u64::try_from(settings.workers).unwrap_or(u64::MAX),
+        );
         let stop = CancellationToken::new();
         let draining = stop.child_token();
         Self(Arc::new(Shared {
@@ -248,7 +252,7 @@ impl Lane {
             depth: u64::try_from(depth).unwrap_or(u64::MAX),
             oldest_queued_age,
         };
-        QueueSnapshot::current(values, SystemTime::now())
+        QueueSnapshot::current(values, SampleTime::now())
     }
 
     pub fn totals(&self) -> WorkerTotals {

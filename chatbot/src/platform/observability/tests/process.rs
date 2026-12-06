@@ -52,19 +52,19 @@ fn cpu_seconds_sum_user_and_system_ticks_after_the_command_name() {
     let ticks = |user: u64| format!("1 (a) S 1 2 3 4 5 6 7 8 9 10 {user} 0");
     assert_eq!(
         cpu_seconds(&ticks(401), 100.0)
-            .map(gotext::float::format_g)
+            .map(crate::platform::numeric::format_g)
             .as_deref(),
         Some("4.01")
     );
     assert_eq!(
         cpu_seconds(&ticks(7), 100.0)
-            .map(gotext::float::format_g)
+            .map(crate::platform::numeric::format_g)
             .as_deref(),
         Some("0.07")
     );
     assert_eq!(
         cpu_seconds(&ticks(1 << 53), 100.0)
-            .map(gotext::float::format_g)
+            .map(crate::platform::numeric::format_g)
             .as_deref(),
         Some("9.007199254740992e+13")
     );

@@ -123,11 +123,11 @@ impl Tally {
         let seconds = elapsed.as_secs_f64();
         let ok = u32::try_from(self.ok).map_or_else(|_| f64::from(u32::MAX), f64::from);
         let rps = if seconds > 0.0 { ok / seconds } else { 0.0 };
-        let [min, p50, p95, p99, max] = self.percentiles().map(gotext::duration::format);
+        let [min, p50, p95, p99, max] = self.percentiles().map(chatbot::platform::duration::format);
         let mut lines = vec![
             format!(
                 "transport={transport} url={url} duration={} concurrency={concurrency} total={} ok={} fail={} status_fail={} rps={rps:.2} bytes={}",
-                gotext::duration::format(duration),
+                chatbot::platform::duration::format(duration),
                 self.ok + self.failures,
                 self.ok,
                 self.failures,

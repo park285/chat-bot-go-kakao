@@ -25,12 +25,11 @@ fn entry(old: &str, new: &str, timestamp: i64) -> HistoryEntry {
 }
 
 fn member(user_id: i64, nickname: Option<&str>, message_count: i64) -> MemberStats {
-    MemberStats {
-        user_id,
-        nickname: nickname.map(str::to_owned),
-        message_count,
-        ..MemberStats::default()
-    }
+    let mut stats = MemberStats::default();
+    stats.user_id = user_id;
+    stats.nickname = nickname.map(str::to_owned);
+    stats.message_count = message_count;
+    stats
 }
 
 #[test]
@@ -41,14 +40,12 @@ fn renderers_strip_bidi_controls_and_use_fallbacks() {
         ..ChatStatsReport::default()
     });
     let named = format!("이{BIDI}름");
-    let volume = render_volume(&StatsResponse {
-        top_members: vec![member(7, Some(&named), 1)],
-        ..StatsResponse::default()
-    });
-    let fallback = render_volume(&StatsResponse {
-        top_members: vec![member(8, Some(BIDI), 1)],
-        ..StatsResponse::default()
-    });
+    let mut volume_response = StatsResponse::default();
+    volume_response.top_members = vec![member(7, Some(&named), 1)];
+    let volume = render_volume(&volume_response);
+    let mut fallback_response = StatsResponse::default();
+    fallback_response.top_members = vec![member(8, Some(BIDI), 1)];
+    let fallback = render_volume(&fallback_response);
     for rendered in [&stats, &volume, &fallback] {
         assert!(!has_bidi_control(rendered), "{rendered:?}");
     }
@@ -199,12 +196,11 @@ fn volume_ranks_top_ten_stably_by_count() {
     let members: Vec<MemberStats> = (1..=12)
         .map(|user| member(user, (user % 3 != 0).then_some("닉"), 100 - (user % 4)))
         .collect();
-    let rendered = render_volume(&StatsResponse {
-        total_messages: 1_234,
-        active_members: 12,
-        top_members: members,
-        ..StatsResponse::default()
-    });
+    let mut stats = StatsResponse::default();
+    stats.total_messages = 1_234;
+    stats.active_members = 12;
+    stats.top_members = members;
+    let rendered = render_volume(&stats);
     let expected = "최근 7일 채팅량 Top 10\n총 1234건 · 참여 12명\n\n1. 닉 - 100건\n2. 닉 - 100건\n3. user:12 - 100건\n4. 닉 - 99건\n5. 닉 - 99건\n6. user:9 - 99건\n7. 닉 - 98건\n8. user:6 - 98건\n9. 닉 - 98건\n10. user:3 - 97건";
     assert_eq!(rendered, expected);
     assert_eq!(

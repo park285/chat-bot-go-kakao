@@ -46,14 +46,10 @@ pub async fn request(method: &str, path: &str, body: &str) -> Result<(), String>
     let (target, request) = admin_request(method, path)?;
     let config = h3::client_config(Path::new(super::CERT_FILE))
         .map_err(|error| format!("open local client: {error}"))?;
-    let payload: Vec<Bytes> = if body.is_empty() {
-        Vec::new()
-    } else {
-        vec![Bytes::copy_from_slice(body.as_bytes())]
-    };
+    let payload = Bytes::copy_from_slice(body.as_bytes());
     let exchange = async {
         let connection = target.connect(&config, "").await?;
-        let mut response = h3::send_once(connection, request, &payload).await?;
+        let mut response = h3::send_once(connection, request, payload).await?;
         eprintln!("HTTP {}", response.head.status.as_u16());
         let read = h3::read_prefix(&mut response, BODY_LIMIT).await;
         Ok::<_, iris_h3::Error>(read)
@@ -63,7 +59,7 @@ pub async fn request(method: &str, path: &str, body: &str) -> Result<(), String>
         .map_err(|_| {
             format!(
                 "request local route: timed out after {}",
-                gotext::duration::format(TIMEOUT)
+                chatbot::platform::duration::format(TIMEOUT)
             )
         })?
         .map_err(|error| format!("request local route: {error}", error = Chain(&error)))?;

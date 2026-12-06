@@ -70,8 +70,8 @@ fn check_text(record: &Value) -> bool {
         return false;
     };
     reply.body() == text(record, "body")
-        && reply.options().thread_id == optional(record, "thread_out")
-        && reply.options().client_request_id == optional(record, "request_out")
+        && reply.options().meta.thread_id == optional(record, "thread_out")
+        && reply.options().meta.client_request_id == optional(record, "request_out")
 }
 
 fn check(record: &Value) -> bool {

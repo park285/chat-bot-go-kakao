@@ -9,11 +9,12 @@ use tokio::sync::{Notify, Semaphore};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use workercontract::{Counters, ExecutorTracker, QueueSampler, QueueValues, Workers};
+use workercontract::{Counters, ExecutorTracker, QueueSampler, QueueValues};
 
 use super::diagnostics::Ledger;
 use super::settings::Settings;
 use crate::platform::analytics::Recorder;
+use crate::platform::workerbudget::{WorkerHandle, start_workers};
 use crate::storage::webhook_inbox::{Error, InboxPolicy, Repository};
 
 pub const WORKER_KIND: &str = "webhook_inbox";
@@ -37,13 +38,13 @@ pub(super) struct Shared {
     pub(super) workers: Semaphore,
     pub(super) finalizers: Semaphore,
     pub(super) capacity: Capacity,
-    pub(super) executor: ExecutorTracker,
+    pub(super) executor: Arc<ExecutorTracker>,
     pub(super) totals: Counters,
     pub(super) failure: OnceLock<String>,
     pub(super) failed: CancellationToken,
     pub(super) sampler: QueueSampler<ReadySource>,
     ledger: Mutex<Ledger>,
-    running: Mutex<Option<Workers>>,
+    running: Mutex<Option<WorkerHandle>>,
 }
 
 #[derive(Debug, Default)]
@@ -85,7 +86,7 @@ impl Shared {
             workers: Semaphore::new(permits(settings.workers)),
             finalizers: Semaphore::new(permits(settings.finalize_concurrency)),
             capacity: Capacity::default(),
-            executor: ExecutorTracker::default(),
+            executor: Arc::new(ExecutorTracker::default()),
             totals: Counters::default(),
             failure: OnceLock::new(),
             failed: CancellationToken::new(),
@@ -108,10 +109,10 @@ impl Shared {
     }
 
     pub(super) fn start_workers(&self) {
-        *self.running() = Some(self.executor.start_workers(count(self.settings.workers)));
+        *self.running() = Some(start_workers(&self.executor, count(self.settings.workers)));
     }
 
-    fn running(&self) -> MutexGuard<'_, Option<Workers>> {
+    fn running(&self) -> MutexGuard<'_, Option<WorkerHandle>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 

@@ -31,7 +31,5 @@ impl<'de, T: Deserialize<'de>> Visitor<'de> for JsonObjectVisitor<T> {
 }
 
 pub fn reject_duplicate_names(json: &[u8]) -> Result<(), serde_json::Error> {
-    jsonv::validate_bytes(json)
-        .map(|_| ())
-        .map_err(serde_json::Error::custom)
+    jsonv::validate_bytes(json).map_err(serde_json::Error::custom)
 }

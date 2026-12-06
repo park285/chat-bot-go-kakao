@@ -44,7 +44,7 @@ fn push_entries(document: &mut String, entries: &[(&str, f64)]) {
         let _ = write!(
             document,
             ",\"value\":{}}}",
-            gotext::float::format_json(*value).unwrap_or_default()
+            crate::platform::numeric::format_json(*value).unwrap_or_default()
         );
     }
     document.push(']');
@@ -54,8 +54,8 @@ fn push_policy(document: &mut String, policy: &CompiledPolicy) {
     let _ = write!(
         document,
         "{{\"review_threshold\":{},\"block_threshold\":{},\"min_block_families\":{},\"segment_multipliers\":",
-        gotext::float::format_json(policy.review_threshold).unwrap_or_default(),
-        gotext::float::format_json(policy.block_threshold).unwrap_or_default(),
+        crate::platform::numeric::format_json(policy.review_threshold).unwrap_or_default(),
+        crate::platform::numeric::format_json(policy.block_threshold).unwrap_or_default(),
         policy.min_block_families
     );
     push_entries(document, &policy.segment_entries());
@@ -111,7 +111,7 @@ fn push_rule(document: &mut String, rule: &CompiledRule) {
     let _ = write!(
         document,
         ",\"weight\":{}",
-        gotext::float::format_json(rule.weight).unwrap_or_default()
+        crate::platform::numeric::format_json(rule.weight).unwrap_or_default()
     );
     if !rule.match_mode.as_str().is_empty() {
         push_field(document, "match_mode", rule.match_mode.as_str());

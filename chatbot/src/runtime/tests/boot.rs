@@ -165,8 +165,8 @@ impl Booted {
         while Instant::now() < deadline && !serving.is_finished() {
             let (head, body) =
                 signed(&format!("localhost:{}", self.port), &id, payload.clone()).into_parts();
-            let head = Request::from_parts(head, ());
-            let sent = client.send(&head, &[Bytes::from(body)]).await;
+            let request = Request::from_parts(head, http_body_util::Full::new(Bytes::from(body)));
+            let sent = client.send(request).await;
             if sent.is_ok_and(|response| response.head.status.is_success()) {
                 return;
             }

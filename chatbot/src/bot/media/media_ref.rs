@@ -32,6 +32,14 @@ impl MediaKind {
     pub const fn is_single(self) -> bool {
         !matches!(self, Self::MultiPhoto)
     }
+
+    pub const fn iris_kind(self) -> iris_client::MediaKind {
+        match self {
+            Self::Photo => iris_client::MediaKind::Image,
+            Self::MultiPhoto => iris_client::MediaKind::MultiImage,
+            Self::File => iris_client::MediaKind::File,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,18 +250,19 @@ impl MediaRef {
     }
 
     pub fn chunk_request(&self, offset: i64) -> MediaChunkRequest {
-        MediaChunkRequest {
-            message_id: self.message_id.trim().to_owned(),
-            source_generation_id: self.source_generation_id,
-            raw_source_log_id: self.raw_source_log_id,
-            source_log_id: self.source_log_id,
-            chat_id: self.chat_id.clone(),
-            chat_log_id: self.chat_log_id.clone(),
-            kind: self.kind.code().to_owned(),
-            media_index: i64::try_from(self.media_index).unwrap_or(i64::MAX),
-            offset,
-            length: i64::try_from(MAX_CHUNK_BYTES).unwrap_or(i64::MAX),
-        }
+        MediaChunkRequest::builder()
+            .message_id(self.message_id.trim())
+            .source_generation_id(self.source_generation_id)
+            .raw_source_log_id(self.raw_source_log_id)
+            .source_log_id(self.source_log_id)
+            .chat_id(&self.chat_id)
+            .chat_log_id(&self.chat_log_id)
+            .kind(self.kind.iris_kind())
+            .media_index(i64::try_from(self.media_index).unwrap_or(i64::MAX))
+            .offset(offset)
+            .length(i64::try_from(MAX_CHUNK_BYTES).unwrap_or(i64::MAX))
+            .build()
+            .expect("validated MediaRef produces a valid MediaChunkRequest")
     }
 }
 

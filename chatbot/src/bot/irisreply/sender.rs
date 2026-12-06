@@ -1,4 +1,4 @@
-use iris_client::ReplyFile;
+use iris_client::{ReplyFile, ReplyPayload};
 use tokio_util::bytes::Bytes;
 
 use super::DeliveryOutcome;
@@ -6,8 +6,8 @@ use super::delivery::Delivery;
 use super::failure::{DeliveryError, ReplyKind};
 use super::identity::batch_client_request_id;
 use super::policy::{PollPolicy, RetryPolicy};
-use super::reply::{TextReply, image_options, reply_options};
-use super::transport::{Payload, ReplyTransport};
+use super::reply::{TextReply, file_meta, image_options};
+use super::transport::{ReplyTransport, TransportError};
 use crate::bot::answer::deliverylatency::Tracker;
 use crate::bot::types::{FileReplyCommand, ImageReplyCommand, ReplySender};
 
@@ -62,16 +62,17 @@ impl<T: ReplyTransport> Sender<T> {
         reply: &TextReply,
         tracker: Option<&Tracker>,
     ) -> Result<DeliveryOutcome, DeliveryError> {
+        let options = reply.options();
         let payload = if reply.rich_text() {
-            Payload::RichText(reply.body())
+            ReplyPayload::rich_text(reply.body(), &options.mentions)
         } else {
-            Payload::Text(reply.body())
+            ReplyPayload::text(reply.body(), &options.mentions)
         };
         let delivery = Delivery {
             transport: &self.transport,
             room: reply.room_id(),
             payload,
-            options: reply.options(),
+            meta: &options.meta,
             kind: ReplyKind::Message,
             poll: self.text_poll,
             tracker,
@@ -84,13 +85,17 @@ impl<T: ReplyTransport> Sender<T> {
         command: FileReplyCommand,
         tracker: Option<&Tracker>,
     ) -> Result<DeliveryOutcome, DeliveryError> {
-        let options = reply_options(&command.thread_id, &command.client_request_id, None);
-        let file = ReplyFile::new(command.file_name, command.content_type, command.data);
+        let meta = file_meta(&command.thread_id, &command.client_request_id);
+        if meta.client_request_id.is_none() {
+            return Err(DeliveryError::MissingClientRequestId);
+        }
+        let file = ReplyFile::new(command.file_name, command.content_type, command.data)
+            .map_err(|error| DeliveryError::Admission(TransportError::from(error)))?;
         let delivery = Delivery {
             transport: &self.transport,
             room: &command.room_id,
-            payload: Payload::File(&file),
-            options: &options,
+            payload: ReplyPayload::file(&file),
+            meta: &meta,
             kind: ReplyKind::File,
             poll: self.text_poll,
             tracker,
@@ -107,12 +112,13 @@ impl<T: ReplyTransport> Sender<T> {
             &command.thread_id,
             &command.client_request_id,
             &command.mime_type,
-        );
+        )
+        .map_err(|error| DeliveryError::Admission(TransportError::from(error)))?;
         let delivery = Delivery {
             transport: &self.transport,
             room: &command.room_id,
-            payload: Payload::Image(&command.image_data),
-            options: &options,
+            payload: ReplyPayload::image(command.image_data.clone(), options.content_type.clone()),
+            meta: &options.meta,
             kind: ReplyKind::Image,
             poll: self.image_poll,
             tracker,
@@ -140,12 +146,13 @@ impl<T: ReplyTransport> Sender<T> {
             .iter()
             .map(|command| command.image_data.clone())
             .collect();
-        let options = image_options(&first.thread_id, &batch_client_request_id(commands), "");
+        let options = image_options(&first.thread_id, &batch_client_request_id(commands), "")
+            .map_err(|error| DeliveryError::Admission(TransportError::from(error)))?;
         let delivery = Delivery {
             transport: &self.transport,
             room: &first.room_id,
-            payload: Payload::Images(&images),
-            options: &options,
+            payload: ReplyPayload::multiple_images(&images),
+            meta: &options.meta,
             kind: ReplyKind::Image,
             poll: self.image_poll,
             tracker,

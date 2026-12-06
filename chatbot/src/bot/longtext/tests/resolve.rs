@@ -60,14 +60,13 @@ fn fixture() -> (IncomingMessage, Stub, Value) {
         "type": "1",
         "attachment": r#"{"sd":true,"s":48945,"k":"private-key","path":"/test/long.txt"}"#,
     });
+    let mut event = RoomEventRecord::default();
+    event.id = 100;
+    event.chat_id = 1;
+    event.user_id = 7;
+    event.event_type = "1".to_owned();
     let stub = Stub {
-        event: RoomEventRecord {
-            id: 100,
-            chat_id: 1,
-            user_id: 7,
-            event_type: "1".to_owned(),
-            ..RoomEventRecord::default()
-        },
+        event,
         ..Stub::default()
     };
     (message, stub, payload)

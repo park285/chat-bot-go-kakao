@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **공용 crate `crates.io` `0.2.0` 전환 및 Rust-native v1.0 정리:** `shared-rs` 9종(`iris-shared-*`)과 `iris-client-rs` 의존성을 Git 핀에서 `crates.io` `0.2.0`으로 전환하고 `deny.toml`의 `allow-git`을 비웠습니다. `gotext` 의존성을 제거하고 `chatbot/src/platform/duration.rs`·`chatbot/src/platform/numeric.rs` 네이티브 구현으로 대체했으며, `shared-rs`·`iris-client-rs` v0.2.0(`kakaoformat` 마크다운 평문 변환 및 `jsonv` `-0` 정수 수용 등)에 맞춰 `irisreply`·`memberidentity`·`profile`·`runtime` 골든과 관련 테스트를 갱신했습니다. Fallback delta: none.
+
 ## r1.0.28 - 2026-12-06
 
 - **요약 후 출력 검증 마감 예산 분리 및 교정·보호 만료 사전 검사 보강:** `chatstats::summary::Summarizer::summarize`가 생성 완료 후 출력 검증(`guarded::check`)에 `generation_budget` 대신 `FINISH_RESERVE`(30초)가 포함된 작업 마감(`timeout`)을 적용해 생성 완료 응답이 마감 초과로 버려지지 않게 했고, `answer::engine::Engine::protect`와 `correct_promise_only`의 `guarded::protect`에도 만료 마감 사전 검사를 추가해 이미 만료된 요청이 `GUARD_WORK` 세마포어와 blocking 스레드를 점유하지 않게 했습니다. 관련 마감·오류 원인 사슬 회귀 테스트를 추가했습니다. Fallback delta: none.
