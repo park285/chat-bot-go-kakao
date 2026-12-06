@@ -12,12 +12,12 @@ use url::{Host, ParseError};
 
 use super::MAX_IMAGE_BYTES;
 use crate::bot::types::ImageDownloadResult;
+use crate::platform::useragent::KAKAOTALK_ANDROID;
 use crate::platform::weburl::{self, Authority};
 use crate::platform::workerbudget::REFERENCED_IMAGE_DOWNLOAD_TIMEOUT;
 
 pub const IMAGE_DOWNLOAD_TIMEOUT: Duration = REFERENCED_IMAGE_DOWNLOAD_TIMEOUT;
 pub const IMAGE_DOWNLOAD_ALLOWED_SUFFIXES: [&str; 2] = [".kakao.com", ".kakaocdn.net"];
-pub const DOWNLOAD_USER_AGENT: &str = "chat-bot-go-kakao/media";
 const IMAGE_MIME_PREFIX: &str = "image/";
 const REDIRECT_REFUSED: &str = "image download redirect not allowed";
 
@@ -220,7 +220,7 @@ pub fn media_http_client(redirect: Policy) -> Result<Client, ClientError> {
     Client::builder()
         .timeout(IMAGE_DOWNLOAD_TIMEOUT)
         .redirect(redirect)
-        .user_agent(DOWNLOAD_USER_AGENT)
+        .user_agent(KAKAOTALK_ANDROID)
         .build()
         .map_err(ClientError)
 }

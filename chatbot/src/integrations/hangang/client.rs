@@ -8,8 +8,8 @@ use tokio_util::bytes::Bytes;
 use super::{ClientError, FetchError, MAX_RESPONSE_BYTES, Report, StationTemp};
 use crate::platform::jsonstrict::{JsonObject, reject_duplicate_names};
 use crate::platform::plaintext::fold_eq_ascii;
+use crate::platform::useragent::KAKAOTALK_ANDROID;
 
-const HANGANG_USER_AGENT: &str = "chat-bot-go-kakao/hangang";
 const STATION_ORDER: [&str; 5] = ["선유", "노량진", "안양천", "중랑천", "탄천"];
 
 #[derive(Default, Deserialize)]
@@ -55,7 +55,7 @@ impl Client {
         }
         let http = reqwest::Client::builder()
             .timeout(timeout)
-            .user_agent(HANGANG_USER_AGENT)
+            .user_agent(KAKAOTALK_ANDROID)
             .build()
             .map_err(ClientError::Http)?;
         Ok(Self {

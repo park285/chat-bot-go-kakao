@@ -7,6 +7,7 @@ use crate::bot::media::{
     ContentTypeError, DownloadError, DownloadLimit, ImageDownloader, MAX_IMAGE_BYTES, UrlError,
     download_with_client, image_content_type, image_http_client, validate_image_download_url,
 };
+use crate::platform::useragent::KAKAOTALK_ANDROID;
 
 fn plain_client() -> Client {
     Client::builder()
@@ -137,7 +138,7 @@ async fn image_content_types_are_returned_verbatim() {
 }
 
 #[tokio::test]
-async fn image_downloads_identify_the_bot_as_their_user_agent() {
+async fn image_downloads_send_the_kakaotalk_in_app_user_agent() {
     let (base, heads) = serve_recording(Reply::ok("image/png", b"fake-png-data")).await;
     download_with_client(
         &image_http_client().expect("client"),
@@ -152,10 +153,12 @@ async fn image_downloads_identify_the_bot_as_their_user_agent() {
         .expect("request heads")
         .concat()
         .to_ascii_lowercase();
-    assert!(
-        head.contains("\r\nuser-agent: chat-bot-go-kakao/media\r\n"),
-        "{head}"
+    let expected = format!(
+        "\r\nuser-agent: {}\r\n",
+        KAKAOTALK_ANDROID.to_ascii_lowercase()
     );
+    assert!(head.contains(&expected), "{head}");
+    assert!(expected.contains(" kakaotalk/"), "{expected}");
 }
 
 #[tokio::test]

@@ -6,7 +6,7 @@
 
 ## 미출시
 
-- **이미지 다운로드와 한강 API의 User-Agent:** Go `net/http` 기본값을 흉내 내던 `Go-http-client/1.1` 대신 tossinvest와 같은 형식의 `chat-bot-go-kakao/media`(카카오 이미지 다운로드)와 `chat-bot-go-kakao/hangang`(한강 수온 API)을 보냅니다. 배포 뒤 첫 이미지 다운로드와 한강 조회가 거절되지 않는지 확인합니다. Fallback delta: none.
+- **이미지 다운로드와 한강 API의 User-Agent:** Go `net/http` 기본값을 흉내 내던 `Go-http-client/1.1` 대신 일반 카카오톡 Android 인앱 브라우저의 User-Agent(`… KAKAOTALK/26.8.2 (INAPP)`)를 카카오 이미지 다운로드와 한강 수온 API에 보냅니다. 봇 이름을 드러내는 User-Agent는 예전에 문제가 된 적이 있어 쓰지 않습니다. 배포 뒤 첫 이미지 다운로드와 한강 조회가 거절되지 않는지 확인합니다. Fallback delta: none.
 - **앱 시험의 부하 간헐 실패 수정:** 앱 시험 harness의 시간 한도가 부하가 높은 호스트에서 바닥나, 시험이 기대한 결과 대신 정상적인 시간 초과 경로를 탔습니다. 운영 코드는 바뀌지 않습니다. Fallback delta: none.
   - 작업자 종료 예산을 2초에서 운영 기본값과 같은 30초로 올렸습니다. webhook inbox, 하위 작업, analytics writer가 한 예산을 나눠 쓰다 마지막 analytics writer가 `Expired`로 끝났습니다(`child_lanes_stop_starting_jobs_before_the_inbox_waits_for_running_parents` 동시 132번 중 2번).
   - nonce 확인 한도를 2초에서, 접수 한도를 5초에서 30초로 올렸습니다. 한도를 넘으면 webhook이 설계대로 503을 돌려줘, 200·400을 기대한 `signed_webhook_reaches_the_dispatcher_once_and_replays_are_rejected`와 `webhook_rejections_have_no_side_effects`가 실패했습니다.
