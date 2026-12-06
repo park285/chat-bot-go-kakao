@@ -207,6 +207,9 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
         &self,
         messages: &[Message],
     ) -> Result<Arc<GenerationProtection>, GenerationFailure> {
+        if Instant::now() >= self.deadline {
+            return Err(GenerationFailure::Deadline);
+        }
         timeout_at(self.deadline, guarded::protect(messages))
             .await
             .map_err(|_| GenerationFailure::Deadline)?
