@@ -2,9 +2,9 @@
 
 **결과:** 같은 사용자의 메시지 2개, 메시지마다 겹칠 수 있는 처리 시도 2개, 날짜 2개, 한도 1과 2에서 다섯 불변식이 모두 통과했다. 사용량 행은 과금 뒤 환불되지 않은 draw 수와 항상 같고, 한 메시지의 공급자 호출은 한 번만 일어나며, 이미지를 보냈을 수 있는 draw는 환불되지 않는다.
 
-동기화 커밋: 12b579927a822a2bb838fcdba2b032fc93a11503
+동기화 커밋: 0021c28f3e5206d697a891249e02cefc23b72c64
 
-검사 대상은 `chatbot/src/bot/quota`(`draws.rs`, `ledger.rs`, `retention.rs`, `reconciler.rs`)의 draw 원장과 사용량 SQL, 이를 부르는 `chatbot/src/bot/draw/controller`(`admit.rs`, `job.rs`, `settle.rs`), 작업 실행과 정산 순서를 정하는 `chatbot/src/bot/service/lane.rs`(거절 정산을 누가 맡는지는 `lane/admission.rs`의 `Refusal::holds_reservation`이 정한다)와 `chatbot/src/bot/types/job.rs`의 `ChildJob`, 그리고 만료·정리 로직인 `chatbot/src/bot/quota/retention.rs`(정리 대상 목록은 `chatbot/src/bot/question/targets.rs`)다. 쓰기는 모두 `chatbot/src/storage/statedb.rs`의 `StateDb::write`가 `shared-rs` `sqlitedb`의 단일 writer 트랜잭션으로 실행하므로, 아래 동작 하나는 트랜잭션 하나다. 검토한 코드는 main `12b579927` 트리의 Rust 구현과 고정 의존성 `shared-rs` `a7778bc`, `iris-client-go` `e984281`이다. Go에서 옮긴 SQL 파일은 `chatbot/src/bot/quota/queries/`에 있고, 내용이 바뀐 파일은 처리권이 살아 있는 `provider_started` → `released` 전이를 더한 `transition_draw.sql` 하나다.
+검사 대상은 `chatbot/src/bot/quota`(`draws.rs`, `ledger.rs`, `retention.rs`, `reconciler.rs`)의 draw 원장과 사용량 SQL, 이를 부르는 `chatbot/src/bot/draw/controller`(`admit.rs`, `job.rs`, `settle.rs`), 작업 실행과 정산 순서를 정하는 `chatbot/src/bot/service/lane.rs`(거절 정산을 누가 맡는지는 `lane/admission.rs`의 `Refusal::holds_reservation`이 정한다)와 `chatbot/src/bot/types/job.rs`의 `ChildJob`, 그리고 만료·정리 로직인 `chatbot/src/bot/quota/retention.rs`(정리 대상 목록은 `chatbot/src/bot/question/targets.rs`)다. 쓰기는 모두 `chatbot/src/storage/statedb.rs`의 `StateDb::write`가 `shared-rs` `sqlitedb`의 단일 writer 트랜잭션으로 실행하므로, 아래 동작 하나는 트랜잭션 하나다. 검토한 코드는 main `0021c28f3` 트리의 Rust 구현과 고정 의존성 `shared-rs` `49a47dd`, `iris-client-go` `95f370a`이다. Go에서 옮긴 SQL 파일은 `chatbot/src/bot/quota/queries/`에 있고, 내용이 바뀐 파일은 처리권이 살아 있는 `provider_started` → `released` 전이를 더한 `transition_draw.sql` 하나다.
 
 ## 실행
 
@@ -14,7 +14,7 @@
 TLC_WORKERS=2 bash scripts/ci/verify-tools.sh tlc verification/tla/DrawQuota/DrawQuota.tla
 ```
 
-`TLC_WORKERS=2 bash scripts/ci/verify-tools.sh formal`도 이 모델을 함께 실행한다. 고정 `tla2tools` 1.7.4(TLC 2.19)와 작업자 2개로 생성 상태 23,306,400개, 고유 상태 5,245,636개, 깊이 27, 남은 상태 0개, 종료 코드 0이었다(2026-12-05, main `12b579927` 동기화). 약 52초 걸린다.
+`TLC_WORKERS=2 bash scripts/ci/verify-tools.sh formal`도 이 모델을 함께 실행한다. 고정 `tla2tools` 1.7.4(TLC 2.19)와 작업자 2개로 생성 상태 23,306,400개, 고유 상태 5,245,636개, 깊이 27, 남은 상태 0개, 종료 코드 0이었다(2026-12-06, main `0021c28f3` 동기화). 약 52초 걸린다.
 
 ## 규칙과 위반 시 피해
 
@@ -54,7 +54,7 @@ TLC_WORKERS=2 bash scripts/ci/verify-tools.sh tlc verification/tla/DrawQuota/Dra
 
 ## 검출력 확인
 
-아래 변이는 저장소 밖 사본에 하나씩 넣었다. 다른 불변식이 먼저 위반되는 변이는 대상 불변식만 둔 설정으로 다시 실행했다. 변이 없는 원본은 위 결과대로 통과했다. Rust 코드로 대응을 다시 쓴 뒤(2026-12-04) 다섯 변이를 다시 넣어 모두 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다. 공급자에 보내지 않은 오류의 환불을 반영한 뒤(2026-12-05) 다섯 변이와 새 분류 변이를 다시 넣어 모두 종료 12와 표의 불변식 위반을 확인했다. 깊이가 바뀐 행에는 날짜를 적었다. r1.0.26 동기화(2026-12-05)에서 여섯 변이를 다시 넣어 모두 표와 같은 깊이에서 종료 12와 표의 불변식 위반을 확인했다. main `12b579927` 동기화(2026-12-05)에서도 여섯 변이를 다시 넣어 모두 표와 같은 깊이에서 종료 12와 표의 불변식 위반을 확인했다.
+아래 변이는 저장소 밖 사본에 하나씩 넣었다. 다른 불변식이 먼저 위반되는 변이는 대상 불변식만 둔 설정으로 다시 실행했다. 변이 없는 원본은 위 결과대로 통과했다. Rust 코드로 대응을 다시 쓴 뒤(2026-12-04) 다섯 변이를 다시 넣어 모두 같은 깊이에서 종료 12와 해당 불변식 위반을 확인했다. 공급자에 보내지 않은 오류의 환불을 반영한 뒤(2026-12-05) 다섯 변이와 새 분류 변이를 다시 넣어 모두 종료 12와 표의 불변식 위반을 확인했다. 깊이가 바뀐 행에는 날짜를 적었다. r1.0.26 동기화(2026-12-05)에서 여섯 변이를 다시 넣어 모두 표와 같은 깊이에서 종료 12와 표의 불변식 위반을 확인했다. main `0021c28f3` 동기화(2026-12-06)에서도 여섯 변이를 다시 넣어 모두 표와 같은 깊이에서 종료 12와 표의 불변식 위반을 확인했다.
 
 | 규칙 | 망가뜨린 경계 | 관찰한 결과 |
 |---|---|---|
