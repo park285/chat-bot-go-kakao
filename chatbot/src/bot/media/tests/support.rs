@@ -48,25 +48,26 @@ pub fn gif_data(length: usize) -> Vec<u8> {
 }
 
 pub fn chunk(data: &[u8], total: usize, eof: bool) -> MediaChunkResponse {
-    MediaChunkResponse {
-        chunk_base64: Base64::encode_string(data),
-        total_length: i64::try_from(total).expect("total"),
-        mime_type: GIF.to_owned(),
-        sha256: sha256_hex(data),
-        eof,
-        media_count: 1,
-    }
+    let mut response = MediaChunkResponse::default();
+    response.chunk_base64 = Base64::encode_string(data);
+    response.total_length = i64::try_from(total).expect("total");
+    response.mime_type = GIF.to_owned();
+    response.sha256 = sha256_hex(data);
+    response.eof = eof;
+    response.media_count = 1;
+    response
 }
 
 pub fn chunks(data: &[u8], size: usize, mime: &str, count: i64) -> Vec<MediaChunkResponse> {
     let digest = sha256_hex(data);
     data.chunks(size)
         .enumerate()
-        .map(|(index, piece)| MediaChunkResponse {
-            sha256: digest.clone(),
-            mime_type: mime.to_owned(),
-            media_count: count,
-            ..chunk(piece, data.len(), (index + 1) * size >= data.len())
+        .map(|(index, piece)| {
+            let mut response = chunk(piece, data.len(), (index + 1) * size >= data.len());
+            response.sha256 = digest.clone();
+            response.mime_type = mime.to_owned();
+            response.media_count = count;
+            response
         })
         .collect()
 }

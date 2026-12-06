@@ -32,8 +32,8 @@ async fn vertex_live_smoke() {
     let project = std::env::var("GOOGLE_CLOUD_PROJECT").unwrap_or_default();
     let location = envutil::Env::from_process()
         .get("GOOGLE_CLOUD_LOCATION")
-        .expect("GOOGLE_CLOUD_LOCATION")
-        .unwrap_or_else(|| "global".to_owned());
+        .unwrap_or("global")
+        .to_owned();
     let thinking_level = std::env::var("VERTEX_THINKING_LEVEL").unwrap_or_default();
     let credentials = smoke::required("GOOGLE_APPLICATION_CREDENTIALS")
         .expect("GOOGLE_APPLICATION_CREDENTIALS names a credentials file");

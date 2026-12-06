@@ -160,7 +160,7 @@ pub(super) async fn run_mention_prune(
     cancel: CancellationToken,
 ) {
     tracing::info!(
-        interval = gotext::duration::format(settings.interval()),
+        interval = crate::platform::duration::format(settings.interval()),
         "mention_inbox_prune_started"
     );
     let pruning = Pruning {

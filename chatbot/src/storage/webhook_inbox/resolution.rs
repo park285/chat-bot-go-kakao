@@ -144,8 +144,8 @@ struct Snapshot {
     outbox: Table,
 }
 
-pub async fn resolve_dead(
-    db: &StateDb,
+pub async fn resolve_dead<R: sqlitedb::Role>(
+    db: &StateDb<R>,
     ids: &[i64],
     operator: &str,
 ) -> Result<DeadResolution, ResolveDeadError> {

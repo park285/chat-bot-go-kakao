@@ -87,11 +87,10 @@ async fn delivered_summary_advances_the_cursor_after_the_final_reply() {
     let state = TempState::open().await;
     let mut parts = Parts::new(state.db.clone());
     parts.analytics.recent = Recent::Fixed(recent(3, "안녕하세요 여러분"));
-    parts.analytics.members = Some(vec![MemberInfo {
-        user_id: 7,
-        nickname: Some(" 춘식 ".to_owned()),
-        ..MemberInfo::default()
-    }]);
+    let mut info = MemberInfo::default();
+    info.user_id = 7;
+    info.nickname = Some(" 춘식 ".to_owned());
+    parts.analytics.members = Some(vec![info]);
     let generator = Arc::clone(&parts.generator);
     let controller = parts.build();
     let (outcome, released) = run(&controller, &meta("1", "7")).await;
@@ -519,11 +518,10 @@ async fn instruction_like_fields_are_omitted_and_logged_without_text() {
     let (guard, evaluations) = counting_guard();
     parts.guard = guard;
     parts.analytics.recent = Recent::Fixed(vec![message(1, 7, BLOCKED_TEXT, now_unix())]);
-    parts.analytics.members = Some(vec![MemberInfo {
-        user_id: 7,
-        nickname: Some("speaker".to_owned()),
-        ..MemberInfo::default()
-    }]);
+    let mut info = MemberInfo::default();
+    info.user_id = 7;
+    info.nickname = Some("speaker".to_owned());
+    parts.analytics.members = Some(vec![info]);
     let generator = Arc::clone(&parts.generator);
     let controller = parts.build();
     run(&controller, &meta("1", "7")).await;
@@ -669,11 +667,10 @@ async fn huge_speaker_names_are_bounded_once_per_message() {
     let state = TempState::open().await;
     let mut parts = Parts::new(state.db.clone());
     parts.analytics.recent = Recent::Fixed(recent(1000, "대화"));
-    parts.analytics.members = Some(vec![MemberInfo {
-        user_id: 7,
-        nickname: Some("닉".repeat(1 << 20)),
-        ..MemberInfo::default()
-    }]);
+    let mut info = MemberInfo::default();
+    info.user_id = 7;
+    info.nickname = Some("닉".repeat(1 << 20));
+    parts.analytics.members = Some(vec![info]);
     let generator = Arc::clone(&parts.generator);
     let controller = parts.build();
     run(&controller, &meta("1", "7")).await;

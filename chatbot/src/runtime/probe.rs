@@ -184,7 +184,7 @@ fn client(target: &Target, trust: &Trust) -> Result<Client, String> {
     if trust.ca_file.is_empty() {
         return Err(format!("{CA_CERT_FILE_ENV} is required"));
     }
-    let roots = iris_h3::load_roots(std::path::Path::new(&trust.ca_file))
+    let roots = iris_h3::load_trust_anchors(std::path::Path::new(&trust.ca_file))
         .map_err(|error| Chain(&error).to_string())?;
     let config = iris_h3::client_config(&roots, QuicSettings::STACK)
         .map_err(|error| Chain(&error).to_string())?;
@@ -218,7 +218,7 @@ async fn exchange(client: &Client, target: &Target) -> Result<(StatusCode, Vec<u
     }
     let failed = |error: &dyn std::fmt::Display| format!("GET {PATH}: {error}");
     let mut response = client
-        .send(&request, &[])
+        .send(request.map(|()| http_body_util::Empty::<tokio_util::bytes::Bytes>::new()))
         .await
         .map_err(|error| failed(&Chain(&error)))?;
     let mut body = BoundedBody::default();
@@ -282,15 +282,13 @@ pub(super) async fn run(args: &[String], invocation: &mut Invocation<'_>) -> u8 
         ca_file: loaded
             .env
             .get(CA_CERT_FILE_ENV)
-            .ok()
-            .flatten()
-            .unwrap_or_default(),
+            .unwrap_or_default()
+            .to_owned(),
         server_name: loaded
             .env
             .get(SERVER_NAME_ENV)
-            .ok()
-            .flatten()
-            .unwrap_or_default(),
+            .unwrap_or_default()
+            .to_owned(),
     };
     emit(fetch(&target, &trust).await, invocation)
 }

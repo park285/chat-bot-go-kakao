@@ -93,14 +93,13 @@ pub fn decode(body: &[u8]) -> Option<ReplyWire> {
 }
 
 pub fn accepted(reply: &ReplyWire) -> ReplyAcceptedResponse {
-    ReplyAcceptedResponse {
-        success: true,
-        delivery: HANDOFF_COMPLETED.to_owned(),
-        request_id: RECEIPT.to_owned(),
-        room: reply.room.clone(),
-        kind: reply.kind.clone(),
-        duplicate: None,
-    }
+    let mut response = ReplyAcceptedResponse::default();
+    response.success = true;
+    response.delivery = String::from(HANDOFF_COMPLETED);
+    response.request_id = String::from(RECEIPT);
+    response.room.clone_from(&reply.room);
+    response.kind.clone_from(&reply.kind);
+    response
 }
 
 pub fn line(reply: &ReplyWire, response: &ReplyAcceptedResponse) -> serde_json::Result<String> {

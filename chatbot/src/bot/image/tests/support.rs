@@ -313,20 +313,20 @@ impl Gallery {
     }
 
     fn respond(&self, request: &MediaChunkRequest) -> Option<MediaChunkResponse> {
-        let index = usize::try_from(request.media_index).ok()?;
+        let index = usize::try_from(request.media_index()).ok()?;
         let data = self.items.get(index)?;
-        let offset = usize::try_from(request.offset).ok()?;
-        let length = usize::try_from(request.length).ok()?;
+        let offset = usize::try_from(request.offset()).ok()?;
+        let length = usize::try_from(request.length()).ok()?;
         let end = offset.checked_add(length)?.min(data.len());
         let chunk = data.get(offset..end).filter(|chunk| !chunk.is_empty())?;
-        Some(MediaChunkResponse {
-            chunk_base64: Base64::encode_string(chunk),
-            total_length: i64::try_from(data.len()).ok()?,
-            mime_type: self.mime.clone(),
-            sha256: self.digests[index].clone(),
-            eof: end == data.len(),
-            media_count: i64::try_from(self.items.len()).ok()?,
-        })
+        let mut response = MediaChunkResponse::default();
+        response.chunk_base64 = Base64::encode_string(chunk);
+        response.total_length = i64::try_from(data.len()).ok()?;
+        response.mime_type = self.mime.clone();
+        response.sha256 = self.digests[index].clone();
+        response.eof = end == data.len();
+        response.media_count = i64::try_from(self.items.len()).ok()?;
+        Some(response)
     }
 }
 
@@ -335,7 +335,7 @@ impl ChunkFetcher for Gallery {
         &self,
         request: &MediaChunkRequest,
     ) -> Result<MediaChunkResponse, FetchError> {
-        locked(&self.requests).push((request.media_index, request.offset));
+        locked(&self.requests).push((request.media_index(), request.offset()));
         if self.stall {
             pending::<()>().await;
         }

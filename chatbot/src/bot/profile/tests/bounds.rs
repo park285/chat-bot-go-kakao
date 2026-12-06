@@ -34,12 +34,11 @@ fn nickname_record(user_id: i64, index: i64) -> RoomEventRecord {
         "currentDisplayName": format!("new{index}"),
         "createdAtMs": 1_700_000_000_000_i64 + index,
     });
-    RoomEventRecord {
-        event_type: "member_nickname_updated".to_owned(),
-        user_id,
-        payload: payload.to_string(),
-        ..RoomEventRecord::default()
-    }
+    let mut record = RoomEventRecord::default();
+    record.event_type = "member_nickname_updated".to_owned();
+    record.user_id = user_id;
+    record.payload = payload.to_string();
+    record
 }
 
 #[tokio::test]
@@ -62,18 +61,20 @@ async fn nickname_history_never_exceeds_the_history_cap() {
 }
 
 fn search_match(user_id: i64, entries: i64) -> NicknameHistorySearchMatch {
-    NicknameHistorySearchMatch {
-        user_id,
-        latest_nickname: SHARED_NICKNAME.to_owned(),
-        history: (1..=entries)
-            .map(|index| NicknameHistoryEntry {
-                previous_display_name: format!("old{index}"),
-                current_display_name: SHARED_NICKNAME.to_owned(),
-                source_log_id: index,
-                created_at_ms: 1_700_000_000_000 + index,
-            })
-            .collect(),
-    }
+    let mut found = NicknameHistorySearchMatch::default();
+    found.user_id = user_id;
+    found.latest_nickname = SHARED_NICKNAME.to_owned();
+    found.history = (1..=entries)
+        .map(|index| {
+            let mut entry = NicknameHistoryEntry::default();
+            entry.previous_display_name = format!("old{index}");
+            entry.current_display_name = SHARED_NICKNAME.to_owned();
+            entry.source_log_id = index;
+            entry.created_at_ms = 1_700_000_000_000 + index;
+            entry
+        })
+        .collect();
+    found
 }
 
 #[tokio::test]
@@ -81,13 +82,12 @@ async fn exact_search_keeps_the_match_cap_and_every_history_entry() {
     let matches = (1..=60)
         .map(|user_id| search_match(user_id, if user_id == 1 { 1500 } else { 1 }))
         .collect();
+    let mut search = NicknameHistorySearchResponse::default();
+    search.complete = true;
+    search.durable_head_source_log_id = 2000;
+    search.matches = matches;
     let directory = Directory {
-        search: NicknameHistorySearchResponse {
-            complete: true,
-            durable_head_source_log_id: 2000,
-            matches,
-            ..NicknameHistorySearchResponse::default()
-        },
+        search,
         ..Directory::default()
     };
     let requests = Arc::clone(&directory.requests);

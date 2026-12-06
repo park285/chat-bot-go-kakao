@@ -24,10 +24,13 @@ impl Environment {
 
     pub(super) fn load(&self) -> Result<Loaded, config::Error> {
         let env = match self {
-            Self::Process => Env::load(DotenvOptions {
-                enable_key: Some(DOTENV_ENABLE_KEY),
-                path_key: Some(DOTENV_PATH_KEY),
-            })
+            Self::Process => Env::load(
+                None,
+                DotenvOptions {
+                    enable_key: Some(DOTENV_ENABLE_KEY),
+                    path_key: Some(DOTENV_PATH_KEY),
+                },
+            )
             .map_err(|error| {
                 config::Error::Load(vec![format!(
                     "load local dotenv: {error}",

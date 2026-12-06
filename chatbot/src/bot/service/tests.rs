@@ -17,10 +17,10 @@ use std::future::{Future, pending};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use iris_client::webhook::SignatureVersionDiagnostics;
-use iris_client::{ReplyAcceptedResponse, ReplyStatusSnapshot, SendOptions};
+use iris_client::{ReplyAcceptedResponse, ReplyMeta, ReplyPayload, ReplyStatusSnapshot};
 
 use super::reply::Replies;
-use crate::bot::irisreply::{FailureClass, Payload, ReplyTransport, Sender, TransportError};
+use crate::bot::irisreply::{FailureClass, ReplyTransport, Sender, TransportError};
 use crate::bot::types::MessageContext;
 use crate::messages::Catalog;
 use crate::platform::observability::{Metrics, Moment, Scrape};
@@ -85,35 +85,43 @@ impl ReplyTransport for Transport {
     fn send(
         &self,
         room: &str,
-        payload: Payload<'_>,
-        options: &SendOptions,
+        payload: ReplyPayload<'_>,
+        meta: &ReplyMeta,
     ) -> impl Future<Output = Result<ReplyAcceptedResponse, TransportError>> + Send {
-        let body = match payload {
-            Payload::Text(text) | Payload::RichText(text) => text.to_owned(),
-            _ => String::new(),
+        let (kind, body, mentions) = match &payload {
+            ReplyPayload::Text { text, mentions } => {
+                ("message", (*text).to_owned(), mentions.len())
+            }
+            ReplyPayload::RichText { markdown, mentions } => {
+                ("message", (*markdown).to_owned(), mentions.len())
+            }
+            ReplyPayload::Image { .. } | ReplyPayload::MultipleImages { .. } => {
+                ("image", String::new(), 0)
+            }
+            ReplyPayload::File { .. } => ("file", String::new(), 0),
+            _ => ("unknown", String::new(), 0),
         };
         let mut script = self.script();
         script.sent.push(Sent {
             room: room.to_owned(),
-            kind: payload.kind(),
+            kind,
             body,
-            request_id: options.client_request_id.clone().unwrap_or_default(),
-            thread_id: options.thread_id.clone().unwrap_or_default(),
-            mentions: options.mentions.len(),
+            request_id: meta.client_request_id.clone().unwrap_or_default(),
+            thread_id: meta.thread_id.clone().unwrap_or_default(),
+            mentions,
         });
         let failed = script.failures.pop_front().unwrap_or(false);
         let hang = script.hang;
         let result = if failed {
             Err(rejection())
         } else {
-            Ok(ReplyAcceptedResponse {
-                success: true,
-                delivery: "handoff_completed".to_owned(),
-                request_id: options.client_request_id.clone().unwrap_or_default(),
-                room: room.to_owned(),
-                kind: payload.kind().to_owned(),
-                duplicate: None,
-            })
+            let mut accepted = ReplyAcceptedResponse::default();
+            accepted.success = true;
+            accepted.delivery = "handoff_completed".to_owned();
+            accepted.request_id = meta.client_request_id.clone().unwrap_or_default();
+            accepted.room = room.to_owned();
+            accepted.kind = kind.to_owned();
+            Ok(accepted)
         };
         async move {
             if hang {

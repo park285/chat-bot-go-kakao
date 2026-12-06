@@ -209,12 +209,14 @@ impl Histogram {
         let mut running = 0_u64;
         for (bound, count) in self.bounds.iter().zip(&self.counts) {
             running += count.load(Ordering::Relaxed);
-            let le = text::with_le(labels, &gotext::float::format_g(*bound));
+            let le = text::with_le(labels, &crate::platform::numeric::format_g(*bound));
             text::sample(out, &bucket, &le, &running.to_string());
         }
         let total = self.total.load(Ordering::Relaxed).to_string();
         text::sample(out, &bucket, &text::with_le(labels, "+Inf"), &total);
-        let sum = gotext::float::format_g(f64::from_bits(self.sum_bits.load(Ordering::Relaxed)));
+        let sum = crate::platform::numeric::format_g(f64::from_bits(
+            self.sum_bits.load(Ordering::Relaxed),
+        ));
         text::sample(out, &[name, "_sum"].concat(), labels, &sum);
         text::sample(out, &[name, "_count"].concat(), labels, &total);
     }

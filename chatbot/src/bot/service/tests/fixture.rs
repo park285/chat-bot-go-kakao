@@ -13,8 +13,8 @@ use iris_client::webhook::ROOM_TYPE_DIRECT_CHAT;
 use iris_client::{
     MediaChunkRequest, MediaChunkResponse, MemberInfo, MemberListResponse,
     NicknameHistorySearchResponse, QueryMemberStatsRequest, QueryRecentMessagesRequest,
-    RecentMessage, ReplyAcceptedResponse, ReplyStatusSnapshot, RoomEventRecord, RoomEventsQuery,
-    SendOptions, StatsResponse,
+    RecentMessage, ReplyAcceptedResponse, ReplyMeta, ReplyPayload, ReplyStatusSnapshot,
+    RoomEventRecord, RoomEventsQuery, StatsResponse,
 };
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
@@ -32,7 +32,7 @@ use crate::bot::chatstats::{EventPage, JobLimits, Summarizer, SummaryCursors};
 use crate::bot::draw::{self, Creator};
 use crate::bot::emoticon::{Emoticons, Settings as EmoticonSettings};
 use crate::bot::image::observed;
-use crate::bot::irisreply::{Payload, ReplyTransport, TransportError};
+use crate::bot::irisreply::{ReplyTransport, TransportError};
 use crate::bot::longtext::EventReader;
 use crate::bot::media::{ChunkFetcher, FetchError, ImageDownloader};
 use crate::bot::profile::{NicknameProjection, RoomDirectory};
@@ -148,10 +148,10 @@ impl ReplyTransport for FakeIris {
     fn send(
         &self,
         room: &str,
-        payload: Payload<'_>,
-        options: &SendOptions,
+        payload: ReplyPayload<'_>,
+        meta: &ReplyMeta,
     ) -> impl Future<Output = Result<ReplyAcceptedResponse, TransportError>> + Send {
-        self.0.transport.send(room, payload, options)
+        self.0.transport.send(room, payload, meta)
     }
 
     fn reply_status(
@@ -168,16 +168,16 @@ impl ChunkFetcher for FakeIris {
         request: &MediaChunkRequest,
     ) -> impl Future<Output = Result<MediaChunkResponse, FetchError>> + Send {
         locked(&self.0.chunks).push(request.clone());
-        let seed = u8::try_from(request.source_log_id % 200).unwrap_or(1);
+        let seed = u8::try_from(request.source_log_id() % 200).unwrap_or(1);
         let data = gif(seed);
-        ready(Ok(MediaChunkResponse {
-            chunk_base64: Base64::encode_string(&data),
-            total_length: i64::try_from(data.len()).unwrap_or(i64::MAX),
-            mime_type: GIF.to_owned(),
-            sha256: crate::platform::digest::sha256_hex(&data),
-            eof: true,
-            media_count: 1,
-        }))
+        let mut response = MediaChunkResponse::default();
+        response.chunk_base64 = Base64::encode_string(&data);
+        response.total_length = i64::try_from(data.len()).unwrap_or(i64::MAX);
+        response.mime_type = GIF.to_owned();
+        response.sha256 = crate::platform::digest::sha256_hex(&data);
+        response.eof = true;
+        response.media_count = 1;
+        ready(Ok(response))
     }
 }
 

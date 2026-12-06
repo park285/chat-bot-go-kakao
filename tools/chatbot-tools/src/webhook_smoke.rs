@@ -129,7 +129,7 @@ async fn run(options: WebhookOptions) -> Result<(), String> {
     .map_err(|_| {
         format!(
             "POST webhook over HTTP/3: timed out after {}",
-            gotext::duration::format(timeout)
+            chatbot::platform::duration::format(timeout)
         )
     })??;
     report(&message_id, outcome)
@@ -165,7 +165,7 @@ async fn post(
     let request = Request::from_parts(parts, ());
     let sent = async {
         let connection = target.connect(config, server_name).await?;
-        let mut response = h3::send_once(connection, request, &[Bytes::from(body)]).await?;
+        let mut response = h3::send_once(connection, request, Bytes::from(body)).await?;
         let read = h3::read_prefix(&mut response, BODY_LIMIT).await;
         Ok::<_, iris_h3::Error>((h3::status(&response), read))
     };

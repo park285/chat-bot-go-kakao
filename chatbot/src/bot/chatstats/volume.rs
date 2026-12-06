@@ -13,12 +13,11 @@ const HEADING: &str = "최근 7일 채팅량 Top 10\n";
 const NO_MESSAGES: &str = "최근 7일 채팅량 Top 10\n\n집계된 채팅이 없습니다.";
 
 pub fn member_stats_request(chat_id: i64) -> QueryMemberStatsRequest {
-    QueryMemberStatsRequest {
-        chat_id,
-        period: Some(PERIOD.to_owned()),
-        limit: NonZeroU32::new(u32::try_from(TOP_MEMBERS).unwrap_or(u32::MAX)),
-        min_messages: None,
+    let mut request = QueryMemberStatsRequest::new(chat_id).with_period(PERIOD);
+    if let Some(limit) = NonZeroU32::new(u32::try_from(TOP_MEMBERS).unwrap_or(u32::MAX)) {
+        request = request.with_limit(limit);
     }
+    request
 }
 
 pub fn render_volume(response: &StatsResponse) -> String {

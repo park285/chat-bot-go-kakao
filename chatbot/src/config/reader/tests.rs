@@ -7,7 +7,7 @@ use envutil::Env;
 use super::Reader;
 
 fn env(vars: &[(&str, &str)]) -> Env {
-    Env::from_vars(vars.iter().map(|(key, value)| (*key, *value)))
+    Env::from_pairs(vars.iter().map(|(key, value)| (*key, *value)))
 }
 
 fn failures(reader: Reader<'_>) -> Vec<String> {
@@ -103,7 +103,7 @@ fn file_only_secret_loads_secure_file_and_rejects_open_permissions() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("token");
     fs::write(&path, " file-secret \n").unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     let env = env(&[("TOKEN_FILE", path.to_str().unwrap())]);
     assert_eq!(
         Reader::new(&env).file_only_secret("TOKEN").expose(),
@@ -151,10 +151,7 @@ fn seconds_require_positive_bounded_integers() {
             "9223372037",
             "load S: must be <= 9223372036 seconds, got 9223372037",
         ),
-        (
-            "1.5",
-            "load S: parse seconds: envutil: invalid int env S (invalid syntax)",
-        ),
+        ("1.5", "load S: parse seconds: envutil: invalid i64 env S"),
     ] {
         let env = env(&[("S", raw)]);
         let mut reader = Reader::new(&env);

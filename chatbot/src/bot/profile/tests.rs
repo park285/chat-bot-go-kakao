@@ -66,10 +66,9 @@ impl Directory {
     }
 
     fn members(&self) -> MemberListResponse {
-        MemberListResponse {
-            members: self.members.clone(),
-            ..MemberListResponse::default()
-        }
+        let mut response = MemberListResponse::default();
+        response.members = self.members.clone();
+        response
     }
 }
 

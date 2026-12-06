@@ -92,8 +92,8 @@ impl Script {
             "room": reply.room_id(),
             "body": reply.body(),
             "rich": reply.rich_text(),
-            "id": options.client_request_id.clone().unwrap_or_default(),
-            "thread": options.thread_id.clone().unwrap_or_default(),
+            "id": options.meta.client_request_id.clone().unwrap_or_default(),
+            "thread": options.meta.thread_id.clone().unwrap_or_default(),
         }));
         Ok(if step == "duplicate" {
             DeliveryOutcome::Duplicate

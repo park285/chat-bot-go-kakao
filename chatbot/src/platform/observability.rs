@@ -23,7 +23,7 @@ mod websearch;
 use std::time::Duration;
 
 use iris_client::webhook::SignatureVersionDiagnostics;
-use workercontract::{Registry, write_prometheus};
+use workercontract::{Registry, SampleTime};
 
 use self::answermetrics::{FirstProgressObservation, PromiseCorrectionObservation};
 use self::family::CounterVec;
@@ -199,16 +199,17 @@ impl Metrics {
             inbox::write(&mut out, diagnostics);
         }
         self.valkey.write(&mut out, scrape.at);
-        let mut bytes = out.into_bytes();
         if let Some(registry) = scrape.workers {
-            write_prometheus(&mut bytes, &registry.metrics(scrape.at.wall))
-                .expect("writing to a Vec cannot fail");
+            registry
+                .write_prometheus(
+                    &mut out,
+                    SampleTime::new(scrape.at.wall, scrape.at.monotonic),
+                )
+                .expect("writing to a String cannot fail");
         }
-        let mut tail = String::new();
-        logging::write(&mut tail);
-        process::write(&mut tail, process);
-        bytes.extend_from_slice(tail.as_bytes());
-        bytes
+        logging::write(&mut out);
+        process::write(&mut out, process);
+        out.into_bytes()
     }
 }
 

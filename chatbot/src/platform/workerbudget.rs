@@ -1,4 +1,10 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Waker};
 use std::time::Duration;
+
+use workercontract::ExecutorTracker;
 
 #[cfg(test)]
 mod tests;
@@ -166,4 +172,17 @@ fn bounded_sum(parts: &[Duration]) -> Option<Duration> {
 
 fn millis_ceil(value: Duration) -> u128 {
     value.as_millis() + u128::from(!value.subsec_nanos().is_multiple_of(1_000_000))
+}
+
+pub type WorkerHandle = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+pub fn start_workers(executor: &Arc<ExecutorTracker>, count: u64) -> WorkerHandle {
+    let executor = Arc::clone(executor);
+    let mut future = Box::pin(async move {
+        let _guard = executor.start_workers(count);
+        std::future::pending::<()>().await;
+    });
+    let mut context = Context::from_waker(Waker::noop());
+    let _ = future.as_mut().poll(&mut context);
+    future
 }

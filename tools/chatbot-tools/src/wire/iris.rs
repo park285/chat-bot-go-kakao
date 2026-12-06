@@ -37,7 +37,12 @@ pub async fn serve() -> Result<(), String> {
         max_connections: None,
     })
     .map_err(|error| format!("serve Iris fixture: {error}", error = Chain(&error)))?;
-    server.serve(handle, std::future::pending()).await;
+    server
+        .serve(
+            |request| async move { handle(request).await.map(http_body_util::Full::new) },
+            std::future::pending(),
+        )
+        .await;
     Err("serve Iris fixture: server stopped".to_owned())
 }
 

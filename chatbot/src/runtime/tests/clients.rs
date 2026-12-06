@@ -3,7 +3,7 @@ use std::sync::Arc;
 use iris_client::webhook::SignatureVersionDiagnostics;
 use workercontract::{
     ExecutorSnapshot, QueueSnapshot, QueueTarget, QueueValues, Registration, RegistryBuilder,
-    Totals, WorkerTotals,
+    SampleTime, Totals, WorkerTotals,
 };
 
 use super::super::clients::{Clients, Inputs, WebSearch};
@@ -245,7 +245,7 @@ fn worker(id: &str) -> Registration {
         per_job_deadline_validated: true,
         executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
         queue: Some(Box::new(|| {
-            QueueSnapshot::current(QueueValues::default(), std::time::SystemTime::now())
+            QueueSnapshot::current(QueueValues::default(), SampleTime::now())
         })),
         totals: Totals::Snapshot(Box::new(WorkerTotals::default)),
     }

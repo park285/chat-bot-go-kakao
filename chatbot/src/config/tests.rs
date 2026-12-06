@@ -156,7 +156,7 @@ impl Fixture {
         let path = self.secret_file("profile.json", &self.profile, 0o600);
         let mut vars = self.vars.clone();
         vars.insert(PROFILE_FILE_ENV.to_owned(), path);
-        let env = Env::from_vars(vars);
+        let env = Env::from_pairs(vars);
         Config::load(&env, &Config::load_profile(&env)?)
     }
 
@@ -196,7 +196,7 @@ pub fn assert_lacks(messages: &[String], unwanted: &str) {
 #[test]
 fn worker_profile_path_comes_from_the_env_snapshot() {
     assert_eq!(
-        Config::load_profile(&Env::from_vars(Vec::<(String, String)>::new())).map(drop),
+        Config::load_profile(&Env::from_pairs(Vec::<(String, String)>::new())).map(drop),
         Err(Error::Load(vec![
             "load stack worker profile: workercontract: STACK_WORKER_PROFILE_FILE is required"
                 .to_owned()

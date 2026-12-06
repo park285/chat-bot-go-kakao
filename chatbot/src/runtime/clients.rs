@@ -18,10 +18,9 @@ use crate::platform::promptguard::{self, Decision, EvaluationEvent, Guard, Sourc
 use crate::websearch::anthropicmessages;
 use crate::{claude, openaicompat, vertexai};
 
-const IRIS_DIAL_GUARD: DialGuardOptions = DialGuardOptions {
-    ttl: Duration::from_mins(1),
-    resolve_timeout: Duration::from_secs(5),
-};
+const IRIS_DIAL_GUARD: DialGuardOptions = DialGuardOptions::new()
+    .with_ttl(Duration::from_mins(1))
+    .with_resolve_timeout(Duration::from_secs(5));
 pub const CREDENTIALS_ENV: &str = "GOOGLE_APPLICATION_CREDENTIALS";
 
 pub(super) fn vertex_credentials(path: Option<PathBuf>) -> Result<vertexai::Credentials, String> {

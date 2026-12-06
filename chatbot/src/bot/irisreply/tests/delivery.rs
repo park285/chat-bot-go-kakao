@@ -46,8 +46,8 @@ async fn immediate_handoff_is_fresh_without_polling() {
         (sent[0].room.as_str(), sent[0].kind, sent[0].body.as_str()),
         ("100", "message", "hello")
     );
-    assert_eq!(sent[0].options.client_request_id.as_deref(), Some(BASE_ID));
-    assert_eq!(sent[0].options.thread_id.as_deref(), Some("200"));
+    assert_eq!(sent[0].meta.client_request_id.as_deref(), Some(BASE_ID));
+    assert_eq!(sent[0].meta.thread_id.as_deref(), Some("200"));
     assert_eq!(sender.transport().polled(), 0);
 }
 
@@ -297,7 +297,7 @@ async fn file_reply_validates_thread_and_settles_conflicts() {
     assert_eq!(second.expect("settled"), DeliveryOutcome::Conflict);
     let sent = sender.transport().sent();
     assert_eq!(sent[0].kind, "file");
-    assert_eq!(sent[0].options.thread_id, None);
+    assert_eq!(sent[0].meta.thread_id, None);
 }
 
 #[tokio::test(start_paused = true)]

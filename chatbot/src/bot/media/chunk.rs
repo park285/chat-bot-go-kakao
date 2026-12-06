@@ -69,8 +69,8 @@ pub async fn validate_chunk_response(
 ) -> Result<ValidatedChunk, MediaError> {
     let metadata = normalize_metadata(&response, media_ref, limits)?;
     let frame = Frame {
-        offset: request.offset,
-        length: request.length,
+        offset: request.offset(),
+        length: request.length(),
         total_length: response.total_length,
         eof: response.eof,
     };

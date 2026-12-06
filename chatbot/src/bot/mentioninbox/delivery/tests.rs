@@ -13,15 +13,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use iris_client::webhook::{Message, MessageJson, WebhookMention};
-use iris_client::{ReplyAcceptedResponse, ReplyStatusSnapshot, SendOptions};
+use iris_client::{ReplyAcceptedResponse, ReplyMeta, ReplyPayload, ReplyStatusSnapshot};
 use sqlitedb::WriteOptions;
 use sqlitedb::rusqlite::OptionalExtension;
 use tokio::time::Instant;
 
 use super::{Controller, DeliveryMetrics, Deps};
-use crate::bot::irisreply::{
-    ConflictCode, FailureClass, Payload, ReplyTransport, Sender, TransportError,
-};
+use crate::bot::irisreply::{ConflictCode, FailureClass, ReplyTransport, Sender, TransportError};
 use crate::bot::mentioninbox::{
     AccessPolicy, AdmissionMetrics, AdmissionRecorder, Claim, ClaimResult, ClaimState, Error, Item,
     ItemState, Policy, PolicyPhase, PolicyScope, RecordResult, RepositoryMetrics, Resolution,
@@ -137,8 +135,8 @@ impl FakeIris {
     fn accept(
         &self,
         room: &str,
-        payload: Payload<'_>,
-        options: &SendOptions,
+        payload: &ReplyPayload<'_>,
+        meta: &ReplyMeta,
     ) -> Result<ReplyAcceptedResponse, TransportError> {
         let mut state = guard(&self.0);
         state.attempts.push(Instant::now());
@@ -146,13 +144,13 @@ impl FakeIris {
             return Err(failure);
         }
         let (body, rich_text) = match payload {
-            Payload::Text(body) => (body, false),
-            Payload::RichText(body) => (body, true),
-            Payload::Image(_) | Payload::Images(_) | Payload::File(_) => {
+            ReplyPayload::Text { text, .. } => (*text, false),
+            ReplyPayload::RichText { markdown, .. } => (*markdown, true),
+            _ => {
                 return Err(permanent());
             }
         };
-        let request_id = options.client_request_id.clone().unwrap_or_default();
+        let request_id = meta.client_request_id.clone().unwrap_or_default();
         let duplicate = match state
             .visible
             .iter()
@@ -165,19 +163,19 @@ impl FakeIris {
                     request_id: request_id.clone(),
                     body: body.to_owned(),
                     rich_text,
-                    thread_id: options.thread_id.clone(),
+                    thread_id: meta.thread_id.clone(),
                 });
                 false
             }
         };
-        Ok(ReplyAcceptedResponse {
-            success: true,
-            delivery: "handoff_completed".to_owned(),
-            request_id: format!("iris-{request_id}"),
-            room: room.to_owned(),
-            kind: "message".to_owned(),
-            duplicate: duplicate.then_some(true),
-        })
+        let mut accepted = ReplyAcceptedResponse::default();
+        accepted.success = true;
+        accepted.delivery = "handoff_completed".to_owned();
+        accepted.request_id = format!("iris-{request_id}");
+        accepted.room = room.to_owned();
+        accepted.kind = "message".to_owned();
+        accepted.duplicate = duplicate.then_some(true);
+        Ok(accepted)
     }
 }
 
@@ -185,10 +183,10 @@ impl ReplyTransport for FakeIris {
     fn send(
         &self,
         room: &str,
-        payload: Payload<'_>,
-        options: &SendOptions,
+        payload: ReplyPayload<'_>,
+        meta: &ReplyMeta,
     ) -> impl Future<Output = Result<ReplyAcceptedResponse, TransportError>> + Send {
-        ready(self.accept(room, payload, options))
+        ready(self.accept(room, &payload, meta))
     }
 
     fn reply_status(

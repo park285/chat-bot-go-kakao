@@ -1,6 +1,7 @@
 pub mod analytics;
 pub mod civil;
 pub mod digest;
+pub mod duration;
 pub mod errorchain;
 pub mod guardtext;
 pub mod hostport;

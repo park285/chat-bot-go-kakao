@@ -15,14 +15,16 @@ pub fn recent_messages_request(
     now_unix: i64,
 ) -> QueryRecentMessagesRequest {
     let thread = scope.thread_id();
-    QueryRecentMessagesRequest {
-        chat_id,
-        limit: NonZeroU32::new(u32::try_from(PAGE_LIMIT).unwrap_or(u32::MAX)),
-        since_created_at: Some(now_unix.saturating_sub(MAX_LOOKBACK_SECONDS)),
-        until_created_at: Some(now_unix),
-        thread_id: (!thread.is_empty()).then(|| thread.to_owned()),
-        ..QueryRecentMessagesRequest::default()
+    let mut request = QueryRecentMessagesRequest::new(chat_id)
+        .with_since_created_at(now_unix.saturating_sub(MAX_LOOKBACK_SECONDS))
+        .with_until_created_at(now_unix);
+    if let Some(limit) = NonZeroU32::new(u32::try_from(PAGE_LIMIT).unwrap_or(u32::MAX)) {
+        request = request.with_limit(limit);
     }
+    if !thread.is_empty() {
+        request = request.with_thread_id(thread);
+    }
+    request
 }
 
 pub fn is_useful_message(text: &str, progress: &str) -> bool {

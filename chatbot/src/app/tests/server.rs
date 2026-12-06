@@ -185,13 +185,12 @@ async fn h3_close_forces_a_stuck_request_after_the_grace_period() {
     harness.clients.iris.stalled.store(true, Ordering::SeqCst);
     let before = harness.clients.iris.pings.load(Ordering::SeqCst);
     let (parts, _) = get(addresses.h3, "/ready/runtime", &[]).into_parts();
-    let head = Request::from_parts(parts, ());
-    let pending = tokio::spawn(async move {
-        client
-            .send(&head, &[])
-            .await
-            .map(|response| response.head.status)
-    });
+    let head = Request::from_parts(
+        parts,
+        http_body_util::Empty::<tokio_util::bytes::Bytes>::new(),
+    );
+    let pending =
+        tokio::spawn(async move { client.send(head).await.map(|response| response.head.status) });
     let deadline = Instant::now() + PATIENCE;
     while harness.clients.iris.pings.load(Ordering::SeqCst) < before + 2
         && Instant::now() < deadline

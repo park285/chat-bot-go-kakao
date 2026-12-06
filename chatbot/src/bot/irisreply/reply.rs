@@ -1,6 +1,8 @@
 use std::fmt;
 
-use iris_client::{MentionUserId, ReplyMention, SendOptions};
+use iris_client::{
+    ImageOptions, MediaContentType, MentionUserId, ReplyMention, ReplyMeta, TextOptions,
+};
 
 use crate::bot::types::{MarkdownReplyCommand, MentionTarget, ReplyCommand};
 use crate::platform::plaintext::render_plain_after_mention;
@@ -29,7 +31,7 @@ pub struct TextReply {
     room_id: String,
     body: String,
     rich_text: bool,
-    options: SendOptions,
+    options: TextOptions,
 }
 
 impl TextReply {
@@ -83,7 +85,7 @@ impl TextReply {
         self.rich_text
     }
 
-    pub const fn options(&self) -> &SendOptions {
+    pub const fn options(&self) -> &TextOptions {
         &self.options
     }
 }
@@ -104,35 +106,48 @@ pub(super) fn reply_options(
     thread_id: &str,
     client_request_id: &str,
     mention: Option<&MentionTarget>,
-) -> SendOptions {
-    SendOptions {
-        client_request_id: non_empty(client_request_id),
-        thread_id: Some(thread_id.trim())
-            .filter(|thread| valid_reply_thread_id(thread))
-            .map(str::to_owned),
-        image_content_type: None,
-        mentions: mention
-            .map(|mention| ReplyMention {
-                user_id: MentionUserId::Number(mention.user_id),
-                nickname: mention.nickname.trim().to_owned(),
-                ..ReplyMention::default()
-            })
-            .into_iter()
-            .collect(),
+) -> TextOptions {
+    let mut meta = ReplyMeta::new();
+    if let Some(id) = non_empty(client_request_id) {
+        meta = meta.with_client_request_id(id);
     }
+    if let Some(thread) = Some(thread_id.trim()).filter(|thread| valid_reply_thread_id(thread)) {
+        meta = meta.with_thread_id(thread);
+    }
+    let mentions = mention
+        .and_then(|mention| {
+            ReplyMention::by_nickname(
+                MentionUserId::Number(mention.user_id),
+                mention.nickname.trim(),
+            )
+            .ok()
+        })
+        .into_iter()
+        .collect();
+    TextOptions::new().with_meta(meta).with_mentions(mentions)
 }
 
 pub(super) fn image_options(
     thread_id: &str,
     client_request_id: &str,
     mime_type: &str,
-) -> SendOptions {
-    SendOptions {
-        client_request_id: non_empty(client_request_id),
-        thread_id: non_empty(thread_id),
-        image_content_type: non_empty(mime_type),
-        mentions: Vec::new(),
+) -> Result<ImageOptions, iris_client::Error> {
+    let mut meta = ReplyMeta::new();
+    if let Some(id) = non_empty(client_request_id) {
+        meta = meta.with_client_request_id(id);
     }
+    if let Some(thread) = non_empty(thread_id) {
+        meta = meta.with_thread_id(thread);
+    }
+    let mut options = ImageOptions::new().with_meta(meta);
+    if let Some(mime_type) = non_empty(mime_type) {
+        options = options.with_content_type(MediaContentType::parse(&mime_type)?);
+    }
+    Ok(options)
+}
+
+pub(super) fn file_meta(thread_id: &str, client_request_id: &str) -> ReplyMeta {
+    reply_options(thread_id, client_request_id, None).meta
 }
 
 pub(super) fn literal_leading_mention(markdown: &str, nickname: &str) -> String {

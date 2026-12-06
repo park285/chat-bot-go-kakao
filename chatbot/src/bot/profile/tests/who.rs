@@ -9,11 +9,10 @@ use crate::bot::types::{IncomingMentionTarget, MessageContext};
 use crate::messages::Catalog;
 
 fn member(user_id: i64, nickname: &str) -> MemberInfo {
-    MemberInfo {
-        user_id,
-        nickname: Some(nickname.to_owned()),
-        ..MemberInfo::default()
-    }
+    let mut info = MemberInfo::default();
+    info.user_id = user_id;
+    info.nickname = Some(nickname.to_owned());
+    info
 }
 
 fn target(user_id: &str, nickname: &str, at: i64) -> IncomingMentionTarget {

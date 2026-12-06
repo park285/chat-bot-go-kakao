@@ -36,7 +36,12 @@ impl Servers {
         let exited = self.exited.clone();
         let handler = move |request: http::Request<iris_h3::RequestBody>| {
             let ingress = Arc::clone(&ingress);
-            async move { ingress.respond(request.map(TimedBody)).await }
+            async move {
+                ingress
+                    .respond(request.map(TimedBody))
+                    .await
+                    .map(http_body_util::Full::new)
+            }
         };
         let task = tokio::spawn(async move {
             let _exited = exited.drop_guard();

@@ -97,21 +97,20 @@ async fn profile_lookup_failure_logs_no_target_user_id() {
 }
 
 fn canary_search() -> NicknameHistorySearchResponse {
-    NicknameHistorySearchResponse {
-        complete: true,
-        durable_head_source_log_id: 7,
-        matches: vec![NicknameHistorySearchMatch {
-            user_id: CANARY_USER_ID.parse().expect("canary user id"),
-            latest_nickname: CANARY_NICKNAME.to_owned(),
-            history: vec![NicknameHistoryEntry {
-                previous_display_name: PREVIOUS_NICKNAME.to_owned(),
-                current_display_name: CANARY_NICKNAME.to_owned(),
-                source_log_id: 7,
-                created_at_ms: 1_778_226_335_000,
-            }],
-        }],
-        ..NicknameHistorySearchResponse::default()
-    }
+    let mut entry = NicknameHistoryEntry::default();
+    entry.previous_display_name = PREVIOUS_NICKNAME.to_owned();
+    entry.current_display_name = CANARY_NICKNAME.to_owned();
+    entry.source_log_id = 7;
+    entry.created_at_ms = 1_778_226_335_000;
+    let mut found = NicknameHistorySearchMatch::default();
+    found.user_id = CANARY_USER_ID.parse().expect("canary user id");
+    found.latest_nickname = CANARY_NICKNAME.to_owned();
+    found.history = vec![entry];
+    let mut search = NicknameHistorySearchResponse::default();
+    search.complete = true;
+    search.durable_head_source_log_id = 7;
+    search.matches = vec![found];
+    search
 }
 
 #[tokio::test]

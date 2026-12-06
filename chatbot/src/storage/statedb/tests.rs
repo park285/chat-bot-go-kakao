@@ -237,10 +237,11 @@ async fn seed_legacy_chatbotgo_state(path: &Path) {
         .collect();
     assert_eq!(pre_rename.len(), 2);
 
-    let db = sqlitedb::Db::open(super::options(path.to_path_buf()))
+    let db_path = sqlitedb::DbPath::try_from(path).expect("valid db path");
+    let db = sqlitedb::Db::open(db_path, super::options())
         .await
         .expect("open pre-rename database");
-    db.migrate(pre_rename)
+    db.migrate(&pre_rename)
         .await
         .expect("apply baseline and 0002 migrations");
     db.write(sqlitedb::WriteOptions::default(), |tx| {

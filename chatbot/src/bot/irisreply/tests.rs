@@ -9,9 +9,9 @@ use std::future::{Future, ready};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use iris_client::{ReplyAcceptedResponse, ReplyStatusSnapshot, SendOptions};
+use iris_client::{ReplyAcceptedResponse, ReplyMeta, ReplyPayload, ReplyStatusSnapshot};
 
-use super::{ConflictCode, FailureClass, Payload, ReplyTransport, TransportError};
+use super::{ConflictCode, FailureClass, ReplyTransport, TransportError};
 use crate::bot::answer::deliverylatency::{Observer, Tracker};
 use crate::platform::observability::answermetrics::DeliveryPhase;
 
@@ -23,7 +23,8 @@ struct Sent {
     kind: &'static str,
     body: String,
     images: usize,
-    options: SendOptions,
+    image_content_type: Option<String>,
+    meta: ReplyMeta,
 }
 
 #[derive(Default)]
@@ -64,7 +65,7 @@ impl FakeTransport {
     fn sent_ids(&self) -> Vec<String> {
         self.sent()
             .into_iter()
-            .map(|sent| sent.options.client_request_id.unwrap_or_default())
+            .map(|sent| sent.meta.client_request_id.unwrap_or_default())
             .collect()
     }
 
@@ -73,12 +74,18 @@ impl FakeTransport {
     }
 }
 
-fn describe(payload: Payload<'_>) -> (String, usize) {
+fn describe(payload: &ReplyPayload<'_>) -> (String, usize, Option<String>) {
     match payload {
-        Payload::Text(text) | Payload::RichText(text) => (text.to_owned(), 0),
-        Payload::Image(image) => (String::from_utf8_lossy(image).into_owned(), 1),
-        Payload::Images(images) => (String::new(), images.len()),
-        Payload::File(_) => (String::new(), 0),
+        ReplyPayload::Text { text, .. } | ReplyPayload::RichText { markdown: text, .. } => {
+            ((*text).to_owned(), 0, None)
+        }
+        ReplyPayload::Image { data, content_type } => (
+            String::from_utf8_lossy(data).into_owned(),
+            1,
+            content_type.as_ref().map(|ct| ct.as_str().to_owned()),
+        ),
+        ReplyPayload::MultipleImages { images } => (String::new(), images.len(), None),
+        _ => (String::new(), 0, None),
     }
 }
 
@@ -86,13 +93,14 @@ impl ReplyTransport for FakeTransport {
     fn send(
         &self,
         room: &str,
-        payload: Payload<'_>,
-        options: &SendOptions,
+        payload: ReplyPayload<'_>,
+        meta: &ReplyMeta,
     ) -> impl Future<Output = Result<ReplyAcceptedResponse, TransportError>> + Send {
-        let (body, images) = describe(payload);
-        let kind = match payload {
-            Payload::RichText(_) => "richtext",
-            other => other.kind(),
+        let (body, images, image_content_type) = describe(&payload);
+        let kind = match payload.kind_str() {
+            "text" => "message",
+            "image_multiple" => "image",
+            other => other,
         };
         let mut script = self.script();
         script.sent.push(Sent {
@@ -100,7 +108,8 @@ impl ReplyTransport for FakeTransport {
             kind,
             body,
             images,
-            options: options.clone(),
+            image_content_type,
+            meta: meta.clone(),
         });
         ready(
             script
@@ -161,24 +170,20 @@ fn conflict(code: ConflictCode) -> TransportError {
 }
 
 fn accepted(delivery: &str, request_id: &str) -> ReplyAcceptedResponse {
-    ReplyAcceptedResponse {
-        success: true,
-        delivery: delivery.to_owned(),
-        request_id: request_id.to_owned(),
-        room: "100".to_owned(),
-        kind: "message".to_owned(),
-        duplicate: None,
-    }
+    let mut response = ReplyAcceptedResponse::default();
+    response.success = true;
+    response.delivery = delivery.to_owned();
+    response.request_id = request_id.to_owned();
+    response.room = "100".to_owned();
+    response.kind = "message".to_owned();
+    response
 }
 
 fn status(request_id: &str, state: &str) -> ReplyStatusSnapshot {
-    ReplyStatusSnapshot {
-        request_id: request_id.to_owned(),
-        state: state.to_owned(),
-        updated_at_epoch_ms: 0,
-        detail: None,
-        reason: None,
-    }
+    let mut snapshot = ReplyStatusSnapshot::default();
+    snapshot.request_id = request_id.to_owned();
+    snapshot.state = state.into();
+    snapshot
 }
 
 type Observation = (Option<DeliveryPhase>, Duration);

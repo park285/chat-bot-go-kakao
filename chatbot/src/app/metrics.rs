@@ -62,7 +62,7 @@ impl Exposition {
         }
         self.registry
             .as_ref()
-            .and_then(|registry| registry.response(SystemTime::now()).ok())
+            .and_then(|registry| registry.response(workercontract::SampleTime::now()).ok())
             .unwrap_or_else(|| response::json(StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE))
     }
 }

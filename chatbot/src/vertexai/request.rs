@@ -86,8 +86,8 @@ impl fmt::Display for BuildError {
             Self::ClipRange(clip) => write!(
                 formatter,
                 "{VIDEOS}video clip {}-{} is not a forward range",
-                gotext::duration::format(clip.start()),
-                gotext::duration::format(clip.end())
+                crate::platform::duration::format(clip.start()),
+                crate::platform::duration::format(clip.end())
             ),
             Self::ClipInputs => write!(
                 formatter,

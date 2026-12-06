@@ -18,7 +18,7 @@ use tokio::sync::{Notify, oneshot};
 use tokio_util::bytes::Bytes;
 use workercontract::{
     ExecutorSnapshot, LoadedProfile, PROFILE_FILE_ENV, ProfileFileChecker, QueueSnapshot,
-    QueueTarget, QueueValues, Registration, RegistryBuilder, Totals, WorkerTotals,
+    QueueTarget, QueueValues, Registration, RegistryBuilder, SampleTime, Totals, WorkerTotals,
 };
 
 use super::super::{
@@ -163,7 +163,7 @@ pub fn profile(directory: &Path) -> LoadedProfile {
     std::fs::write(&path, PROFILE).expect("write profile");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
         .expect("restrict profile");
-    Config::load_profile(&Env::from_vars([(PROFILE_FILE_ENV, path.as_os_str())]))
+    Config::load_profile(&Env::from_pairs([(PROFILE_FILE_ENV, path.as_os_str())]))
         .expect("load worker profile")
 }
 
@@ -178,7 +178,7 @@ pub fn registry(profile: LoadedProfile) -> RegistryBuilder {
                 per_job_deadline_validated: true,
                 executor: Some(Box::new(|| Some(ExecutorSnapshot::default()))),
                 queue: Some(Box::new(|| {
-                    QueueSnapshot::current(QueueValues::default(), SystemTime::now())
+                    QueueSnapshot::current(QueueValues::default(), SampleTime::now())
                 })),
                 totals: Totals::Snapshot(Box::new(WorkerTotals::default)),
             })
@@ -372,7 +372,7 @@ impl Reply {
 }
 
 pub fn h3_client(identity: &Identity, address: SocketAddr) -> Client {
-    let roots = iris_h3::parse_roots(identity.cert_pem.as_bytes()).expect("roots");
+    let roots = iris_h3::parse_trust_anchors(identity.cert_pem.as_bytes()).expect("roots");
     let config = iris_h3::client_config(&roots, QuicSettings::STACK).expect("client config");
     Client::new(
         config,
@@ -388,13 +388,8 @@ pub fn h3_client(identity: &Identity, address: SocketAddr) -> Client {
 
 pub async fn send(client: &Client, request: Request<Vec<u8>>) -> Reply {
     let (parts, body) = request.into_parts();
-    let head = Request::from_parts(parts, ());
-    let chunks = if body.is_empty() {
-        Vec::new()
-    } else {
-        vec![Bytes::from(body)]
-    };
-    let mut response = client.send(&head, &chunks).await.expect("send h3 request");
+    let request = Request::from_parts(parts, http_body_util::Full::new(Bytes::from(body)));
+    let mut response = client.send(request).await.expect("send h3 request");
     let mut body = Vec::new();
     while let Some(chunk) = response.body.next().await.expect("read h3 body") {
         body.extend_from_slice(&chunk);

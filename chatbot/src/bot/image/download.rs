@@ -113,7 +113,7 @@ fn fetch_reason(error: &FetchError) -> &'static str {
     let Some(error) = error.downcast_ref::<iris_client::Error>() else {
         return "unknown";
     };
-    match error.http_error().map(|http| http.status) {
+    match error.http_error().map(iris_client::HttpError::status) {
         Some(400..=499) => "iris_4xx",
         Some(500..=599) => "iris_5xx",
         _ if error.is_transport() => "transport",

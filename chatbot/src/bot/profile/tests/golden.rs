@@ -213,54 +213,57 @@ fn evaluate(case: &Value, runtime: &Runtime) -> Value {
 }
 
 fn search_entry(entry: &Value) -> NicknameHistoryEntry {
-    NicknameHistoryEntry {
-        previous_display_name: text(entry, "prev").to_owned(),
-        current_display_name: text(entry, "cur").to_owned(),
-        source_log_id: integer(entry, "sid"),
-        created_at_ms: integer(entry, "ts"),
-    }
+    let mut item = NicknameHistoryEntry::default();
+    item.previous_display_name = text(entry, "prev").to_owned();
+    item.current_display_name = text(entry, "cur").to_owned();
+    item.source_log_id = integer(entry, "sid");
+    item.created_at_ms = integer(entry, "ts");
+    item
 }
 
 fn search_response(case: &Value) -> NicknameHistorySearchResponse {
     if text(case, "op") != "search" {
         return NicknameHistorySearchResponse::default();
     }
-    NicknameHistorySearchResponse {
-        complete: case["complete"].as_bool().unwrap_or_default(),
-        truncated: case["truncated"].as_bool().unwrap_or_default(),
-        durable_head_source_log_id: integer(case, "head"),
-        matches: list(case, "matches")
-            .iter()
-            .map(|found| NicknameHistorySearchMatch {
-                user_id: integer(found, "user_id"),
-                latest_nickname: text(found, "latest").to_owned(),
-                history: list(found, "history").iter().map(search_entry).collect(),
-            })
-            .collect(),
-        ..NicknameHistorySearchResponse::default()
-    }
+    let mut search = NicknameHistorySearchResponse::default();
+    search.complete = case["complete"].as_bool().unwrap_or_default();
+    search.truncated = case["truncated"].as_bool().unwrap_or_default();
+    search.durable_head_source_log_id = integer(case, "head");
+    search.matches = list(case, "matches")
+        .iter()
+        .map(|found| {
+            let mut item = NicknameHistorySearchMatch::default();
+            item.user_id = integer(found, "user_id");
+            item.latest_nickname = text(found, "latest").to_owned();
+            item.history = list(found, "history").iter().map(search_entry).collect();
+            item
+        })
+        .collect();
+    search
 }
 
 fn directory(case: &Value) -> Directory {
     let members = list(case, "members")
         .iter()
-        .map(|member| MemberInfo {
-            user_id: integer(member, "user_id"),
-            nickname: member
+        .map(|member| {
+            let mut info = MemberInfo::default();
+            info.user_id = integer(member, "user_id");
+            info.nickname = member
                 .get("nick")
                 .and_then(Value::as_str)
-                .map(str::to_owned),
-            profile_image_url: member.get("url").and_then(Value::as_str).map(str::to_owned),
-            ..MemberInfo::default()
+                .map(str::to_owned);
+            info.profile_image_url = member.get("url").and_then(Value::as_str).map(str::to_owned);
+            info
         })
         .collect();
     let records = list(case, "records")
         .iter()
-        .map(|record| RoomEventRecord {
-            event_type: text(record, "event_type").to_owned(),
-            user_id: integer(record, "user_id"),
-            payload: text(record, "payload").to_owned(),
-            ..RoomEventRecord::default()
+        .map(|record| {
+            let mut item = RoomEventRecord::default();
+            item.event_type = text(record, "event_type").to_owned();
+            item.user_id = integer(record, "user_id");
+            item.payload = text(record, "payload").to_owned();
+            item
         })
         .collect();
     Directory {

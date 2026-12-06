@@ -7,14 +7,15 @@ mod settings;
 mod stages;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use tokio::sync::{Notify, Semaphore};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use workercontract::{
-    Counters, ExecutorSnapshot, ExecutorTracker, QueueSnapshot, QueueValues, WorkerTotals, Workers,
+    Counters, ExecutorSnapshot, ExecutorTracker, QueueSnapshot, QueueValues, SampleTime,
+    WorkerTotals,
 };
 
 use super::memoryv2::memtypes::{BudgetPolicy, RequestUsage};
@@ -24,6 +25,7 @@ use super::memoryv2::{
 };
 use super::turn_messages::{Session, Turn};
 use crate::ai::{ContextWindowResolver, TokenUsage};
+use crate::platform::workerbudget::{WorkerHandle, start_workers};
 use crate::storage::statedb::StateDb;
 use claims::Claims;
 use settings::{Parts, first_non_empty};
@@ -67,9 +69,9 @@ pub(in crate::session) struct Shared {
     tasks: TaskTracker,
     workers: Arc<Semaphore>,
     cpu: Arc<Semaphore>,
-    executor: ExecutorTracker,
+    executor: Arc<ExecutorTracker>,
     totals: Counters,
-    running: Mutex<Option<Workers>>,
+    running: Mutex<Option<WorkerHandle>>,
 }
 
 impl Store {
@@ -89,11 +91,10 @@ impl Store {
     ) -> Result<Self, ConfigError> {
         let parts = options.into_parts()?;
         let shared = Arc::new(Shared::new(db, ttl, parts, policy));
-        *shared.running() = Some(
-            shared
-                .executor
-                .start_workers(pool::count(shared.compaction.workers)),
-        );
+        *shared.running() = Some(start_workers(
+            &shared.executor,
+            pool::count(shared.compaction.workers),
+        ));
         shared.tasks.spawn(pool::dispatch(Arc::clone(&shared)));
         Ok(Self { shared })
     }
@@ -171,7 +172,7 @@ impl Store {
             depth: pool::count(depth),
             oldest_queued_age,
         };
-        QueueSnapshot::current(values, SystemTime::now())
+        QueueSnapshot::current(values, SampleTime::now())
     }
 
     pub fn totals(&self) -> WorkerTotals {
@@ -198,7 +199,7 @@ impl Shared {
             tasks: TaskTracker::new(),
             workers: Arc::new(Semaphore::new(workers)),
             cpu: Arc::new(Semaphore::new(workers)),
-            executor: ExecutorTracker::default(),
+            executor: Arc::new(ExecutorTracker::default()),
             totals: Counters::default(),
             running: Mutex::default(),
         }
@@ -208,7 +209,7 @@ impl Shared {
         self.claims.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn running(&self) -> MutexGuard<'_, Option<Workers>> {
+    fn running(&self) -> MutexGuard<'_, Option<WorkerHandle>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
