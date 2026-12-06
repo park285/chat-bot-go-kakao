@@ -7,6 +7,10 @@
 ## 미출시
 
 - **이미지 다운로드와 한강 API의 User-Agent:** Go `net/http` 기본값을 흉내 내던 `Go-http-client/1.1` 대신 tossinvest와 같은 형식의 `chat-bot-go-kakao/media`(카카오 이미지 다운로드)와 `chat-bot-go-kakao/hangang`(한강 수온 API)을 보냅니다. 배포 뒤 첫 이미지 다운로드와 한강 조회가 거절되지 않는지 확인합니다. Fallback delta: none.
+- **앱 시험의 부하 간헐 실패 수정:** 앱 시험 harness의 시간 한도가 부하가 높은 호스트에서 바닥나, 시험이 기대한 결과 대신 정상적인 시간 초과 경로를 탔습니다. 운영 코드는 바뀌지 않습니다. Fallback delta: none.
+  - 작업자 종료 예산을 2초에서 운영 기본값과 같은 30초로 올렸습니다. webhook inbox, 하위 작업, analytics writer가 한 예산을 나눠 쓰다 마지막 analytics writer가 `Expired`로 끝났습니다(`child_lanes_stop_starting_jobs_before_the_inbox_waits_for_running_parents` 동시 132번 중 2번).
+  - nonce 확인 한도를 2초에서, 접수 한도를 5초에서 30초로 올렸습니다. 한도를 넘으면 webhook이 설계대로 503을 돌려줘, 200·400을 기대한 `signed_webhook_reaches_the_dispatcher_once_and_replays_are_rejected`와 `webhook_rejections_have_no_side_effects`가 실패했습니다.
+  - `h3_close_forces_a_stuck_request_after_the_grace_period`의 종료 시간 상한을 2초에서 `PATIENCE`(5초)로 넓혔습니다. 멈춘 ready 요청의 한도(30초)보다 짧아 강제 종료 여부는 그대로 가립니다.
 - **종료 때 백그라운드 루프를 함께 취소(계약 변경):** 종료가 worker profile 확인·상태 DB 만료 정리·ready cache warmer·Valkey sampler·mention inbox prune·analytics prune 루프를 모두 먼저 취소한 뒤 같은 예산 안에서 기다립니다. 전에는 루프를 하나씩 취소해, 한 루프가 예산을 다 쓰면 뒤의 정상 루프까지 중단되고 `stop <루프>: deadline exceeded`로 보고됐습니다. 예산 안에 멈추지 않은 루프는 중단하고, 중단한 루프가 HTTP 종료 예산 안에 끝나면 Iris client·상태 DB·지표 listener·Valkey client를 닫습니다. 전에는 루프 하나가 늦으면 운영에서 한 번만 부르는 종료가 자원을 닫지 않아 상태 DB의 TRUNCATE checkpoint가 돌지 않았습니다. 동기 작업에 묶여 끝나지 않은 루프가 있으면 자원을 닫지 않는 규칙은 그대로입니다. Fallback delta: none.
 - **readiness 의존성 확인을 동시에 실행:** `/ready/runtime`·`/admin/status`와 관리 채팅 상태 조회가 Valkey·Iris·상태 DB를 같은 `READY_TIMEOUT` 안에서 동시에 확인합니다. 전에는 차례로 확인해, Valkey가 예산을 다 쓰면 정상인 Iris와 상태 DB도 실패로 보고되고 거짓 `iris_ready_probe_failed`가 남았습니다. 두 확인 경로가 같은 확인 함수를 쓰고, 관리 채팅 상태 조회는 README대로 Iris 실패마다 `iris_ready_probe_failed`를 남깁니다(전에는 남기지 않음). ready cache와 관리 채팅 상태 캐시의 유효 기간은 확인이 끝난 시각부터 셉니다. 전에는 시작 시각부터 세어, 확인이 `READY_CACHE_TTL`보다 오래 걸리면 이미 만료된 결과를 저장했습니다. Fallback delta: none.
 - **이모티콘 한도표가 가득 차도 제한 기록을 지우지 않음:** 1분 안에 활동한 대상이 4096개에 이르면 표 전체를 비워 제한 중인 사용자도 다시 허용하던 동작을 고쳤습니다. 이제 만료된 대상만 지우고, 그래도 가득 차면 512자리가 빌 때까지 새 대상을 `Limited`로 돌려보냅니다. Fallback delta: none.
