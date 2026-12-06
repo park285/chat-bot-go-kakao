@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **답변 단계 로그 원인 사슬 보존·요약·교정 가드 마감·`BackgroundLoop` 취소 안전성 보강:** 답변 파이프라인 `stage!` 경고·안내 로그 3곳(`budget`, `media`, `output`)이 오류 원인 사슬(`dyn Error`)을 함께 기록하도록 고쳤고, `chatstats::summary::Summarizer::summarize`의 `guarded::protect`·`guarded::check`와 `answer::engine::correction`의 `guarded::check`에도 마감(`timeout_at`)을 걸어 보호 작업 풀 포화 시 마감 초과로 실패하게 했습니다. `BackgroundLoop::ended`·`stop`은 `tokio::sync::Mutex` 내부 슬롯을 점유한 채 대기해 외부 취소로 태스크 핸들이 유실되지 않게 했습니다. Fallback delta: none.
 - **토스증권 API 클라이언트의 User-Agent:** `tossinvest` 클라이언트가 봇 이름을 드러내는 `chat-bot-go-kakao/tossinvest` 대신 이미지 다운로드·한강 API와 같은 카카오톡 Android 인앱 User-Agent(`KAKAOTALK_ANDROID`)를 보냅니다. Fallback delta: none.
 - **의존 저장소 이전 (`iris-client-rs`):** `iris-client` 의존 출처를 `iris-client-go`(`c27c3da`)에서 독립 저장소 `iris-client-rs`(`bb5c6f4`)로 옮겼습니다. 이관 전후 코드와 `shared-rs` 핀(`fe84b26`)은 동일하며 동작 변경은 없습니다. Fallback delta: none.
 - **공용 crate pin 상향:** shared-rs를 `fe84b26`(#14, `iris_h3` 클라이언트 응답 헤더 64 KiB 한도)으로, iris-client를 `c27c3da`(#114, webhook Content-Type 매개변수 검사를 이차에서 선형으로)로 올렸습니다. 매개변수 2만 개짜리 Content-Type 검사가 디버그 빌드 311초에서 0.15초 안으로 줄었습니다. Fallback delta: none.

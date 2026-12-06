@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout_at};
 
 use super::Summarizer;
 use super::prompt::{Candidate, OMITTED_CONTENT, PromptMessage, prompt_messages_json};
@@ -19,6 +19,18 @@ const USER_KEY: &str = "chat_summary.user";
 pub(super) struct Summary {
     pub(super) generated: String,
     pub(super) messages: usize,
+}
+
+async fn within_deadline<T>(
+    deadline: Instant,
+    work: impl Future<Output = T>,
+) -> Result<T, SummaryError> {
+    if Instant::now() >= deadline {
+        return Err(SummaryError::Deadline);
+    }
+    timeout_at(deadline, work)
+        .await
+        .map_err(|_| SummaryError::Deadline)
 }
 
 impl Summarizer {
@@ -120,8 +132,8 @@ impl Summarizer {
             .map(|candidate| candidate.entry)
             .collect();
         let request = self.request(scope, &entries)?;
-        let protection = guarded::protect(&request.messages)
-            .await
+        let protection = within_deadline(deadline, guarded::protect(&request.messages))
+            .await?
             .map_err(SummaryError::Protection)?;
         let result = self
             .generator
@@ -132,14 +144,59 @@ impl Summarizer {
                 SummaryError::Generation(source)
             })?;
         let text = summary_text(&result.text);
-        let generated = guarded::check(&protection, move |protection| {
-            protection.validate(&text).map(|()| text)
-        })
-        .await
+        let generated = within_deadline(
+            deadline,
+            guarded::check(&protection, move |protection| {
+                protection.validate(&text).map(|()| text)
+            }),
+        )
+        .await?
         .map_err(SummaryError::Restricted)?;
         Ok(Summary {
             generated,
             messages: entries.len(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use iris_client::RecentMessage;
+    use tokio::time::Instant;
+
+    use super::*;
+    use crate::bot::chatstats::summary::prompt::{PromptMessage, SourceMessage};
+    use crate::bot::chatstats::summary::{JobLimits, Summarizer};
+    use crate::bot::chatstats::tests::support::{
+        FakeGenerator, JOB_TIMEOUT, MAX_QUEUE_AGE, SYSTEM_PROMPT, message, prompts,
+    };
+    use crate::bot::chatstats::{Scope, SummaryCursors};
+    use crate::platform::observability::Metrics;
+    use crate::tests::support::{TempState, guard};
+
+    #[tokio::test]
+    async fn summarize_returns_deadline_when_protection_budget_is_expired() {
+        let state = TempState::open().await;
+        let summarizer = Summarizer {
+            generator: Arc::new(FakeGenerator::default()),
+            guard: guard(true, None),
+            prompts: prompts(SYSTEM_PROMPT),
+            metrics: Arc::new(Metrics::default()),
+            cursors: SummaryCursors::new(state.db),
+            model: "gpt-test".to_owned(),
+            limits: JobLimits::new(JOB_TIMEOUT, MAX_QUEUE_AGE).expect("positive limits"),
+        };
+        let raw: RecentMessage = message(1, 7, "hello", 100);
+        let source = SourceMessage::from_recent(&raw, "alice");
+        let entry = PromptMessage::from_source(&source);
+        let scope = Scope::new("1", "", "");
+        let expired = Instant::now() - Duration::from_secs(1);
+        let result = summarizer
+            .summarize(&scope, vec![Candidate { source, entry }], expired)
+            .await;
+        assert!(matches!(result, Err(SummaryError::Deadline)));
     }
 }

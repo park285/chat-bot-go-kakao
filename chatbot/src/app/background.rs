@@ -1,6 +1,6 @@
 use std::fmt;
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use tokio::sync::Mutex;
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -58,12 +58,18 @@ impl BackgroundLoop {
 
     pub(super) async fn stop(&self, deadline: Instant) -> Result<(), LoopTimeout> {
         self.cancel.cancel();
-        if self.ended(deadline).await {
+        let mut slot = self.task.lock().await;
+        let Some(running) = slot.as_mut() else {
+            return Ok(());
+        };
+        if tokio::time::timeout_at(deadline, &mut running.observer)
+            .await
+            .is_ok()
+        {
+            *slot = None;
             return Ok(());
         }
-        if let Some(running) = self.lock().as_ref() {
-            running.work.abort();
-        }
+        running.work.abort();
         Err(LoopTimeout { name: self.name })
     }
 
@@ -72,20 +78,17 @@ impl BackgroundLoop {
     }
 
     pub(super) async fn ended(&self, deadline: Instant) -> bool {
-        let Some(mut running) = self.lock().take() else {
+        let mut slot = self.task.lock().await;
+        let Some(running) = slot.as_mut() else {
             return true;
         };
         if tokio::time::timeout_at(deadline, &mut running.observer)
             .await
             .is_ok()
         {
+            *slot = None;
             return true;
         }
-        *self.lock() = Some(running);
         false
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Option<Running>> {
-        self.task.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

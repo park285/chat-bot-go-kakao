@@ -232,3 +232,28 @@ async fn background_loop_timeout_aborts_the_stuck_loop() {
         .expect("stuck loop is aborted");
     stuck.stop(far()).await.expect("aborted loop is reaped");
 }
+
+#[tokio::test]
+async fn cancelled_ended_preserves_the_stuck_loop_until_aborted() {
+    let parent = CancellationToken::new();
+    let dropped = CancellationToken::new();
+    let guard = dropped.clone().drop_guard();
+    let stuck = BackgroundLoop::start(&parent, "state_expiry", |_cancel| async move {
+        let _guard = guard;
+        std::future::pending::<()>().await;
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), stuck.ended(far()))
+            .await
+            .is_err()
+    );
+    assert!(!stuck.ended(Instant::now()).await);
+    stuck
+        .stop(Instant::now())
+        .await
+        .expect_err("deadline passed");
+    tokio::time::timeout(Duration::from_secs(1), dropped.cancelled())
+        .await
+        .expect("stuck loop is aborted after cancelled ended");
+    stuck.stop(far()).await.expect("aborted loop is reaped");
+}

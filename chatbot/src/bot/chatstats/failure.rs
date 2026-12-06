@@ -48,6 +48,7 @@ pub enum SummaryError {
     Protection(ProtectionError),
     Generation(GenerationError),
     Restricted(Restricted),
+    Deadline,
 }
 
 impl fmt::Display for SummaryError {
@@ -82,6 +83,9 @@ impl fmt::Display for SummaryError {
                 "generate chat summary answer: validate chat summary output: {}",
                 Chain(source)
             ),
+            Self::Deadline => {
+                formatter.write_str("generate chat summary answer: deadline exceeded")
+            }
         }
     }
 }
