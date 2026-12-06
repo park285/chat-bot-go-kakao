@@ -13,15 +13,10 @@ fi
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
 
-if [[ -n "${TEST_VALKEY_ADDR:-}" ]]; then
-  echo "[pre-push] inherited TEST_VALKEY_ADDR rejected; the Rust gate provisions its own disposable Valkey" >&2
-  exit 1
-fi
-
 if [[ "${FULL_PRE_PUSH:-false}" != "true" && -n "${BASE_SHA:-}" && -n "${HEAD_SHA:-}" ]]; then
   if git diff --quiet --no-ext-diff "${BASE_SHA}" "${HEAD_SHA}" -- . \
     ':(exclude)VERSION' ':(exclude)*.md'; then
-    echo "[pre-push] documentation/version-only change; skipping full gate"
+    echo "[pre-push] documentation/version-only change; skipping gate"
     exit 0
   else
     diff_status=$?
@@ -31,6 +26,19 @@ fi
 
 echo "[pre-push] stack lint rules and comment ban (ast-grep, SQL, TLA+, Lean)"
 bash scripts/ci/verify-tools.sh scan
+echo "[pre-push] cargo fmt --check"
+cargo fmt --all -- --check
+
+if [[ "${FULL_PRE_PUSH:-false}" != "true" ]]; then
+  echo "[pre-push] fast local checks passed; GitHub Actions ci.yml (fast-gate) owns full rust/SQL/formal verification (set FULL_PRE_PUSH=true to run locally)"
+  exit 0
+fi
+
+if [[ -n "${TEST_VALKEY_ADDR:-}" ]]; then
+  echo "[pre-push] inherited TEST_VALKEY_ADDR rejected; the Rust gate provisions its own disposable Valkey" >&2
+  exit 1
+fi
+
 echo "[pre-push] formal verification (TLC, Lean)"
 bash scripts/ci/verify-tools.sh formal
 echo "[pre-push] SQL contract check"
@@ -38,4 +46,4 @@ cargo run -q -p chatbot-tools --locked -- check-sql
 bash scripts/ci/rust-gate.sh
 bash scripts/ci/rust-gate.sh --audit
 
-echo "[pre-push] chatbotgo gate passed"
+echo "[pre-push] chatbotgo full gate passed"

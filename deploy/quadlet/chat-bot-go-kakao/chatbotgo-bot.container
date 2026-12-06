@@ -1,6 +1,6 @@
 # ChatBotGo bot. 이미지·호스트 값은 scripts/chatbotgo-redeploy.sh가 쓰는 /var/lib/chat-bot-go-kakao/quadlet.env에서 온다.
 # 공통 runtime 설정은 chatbotgo-bot.container.d/10-runtime.conf(chatbotgo-runtime.conf)에 있다.
-# Valkey는 자체 컨테이너 없이 hololive-seoul Valkey HA의 chatbotgo Sentinel 그룹을 쓴다.
+# Valkey는 자체 컨테이너 없이 hololive-seoul 중앙 TLS Valkey에 직접 연결한다.
 [Unit]
 Description=ChatBotGo bot
 After=tailscaled.service

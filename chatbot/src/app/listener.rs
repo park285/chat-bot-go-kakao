@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use std::{fmt, io};
 
+use http::request::Parts;
 use http::{Request, Response};
 use http_body_util::Full;
 use hyper::body::Incoming;
@@ -31,15 +32,13 @@ pub(super) struct Diagnostics {
 }
 
 impl Diagnostics {
-    fn respond(&self, request: &Request<Incoming>) -> Response<Bytes> {
-        match self.table.resolve(request.method(), request.uri()) {
+    async fn respond(&self, request: &Parts) -> Response<Bytes> {
+        match self.table.resolve(&request.method, &request.uri) {
             Target::Route(Route::Metrics) => {
-                self.exposition.metrics(&self.token, request.headers())
+                self.exposition.metrics(&self.token, &request.headers).await
             }
-            Target::Route(Route::Workers) => {
-                self.exposition.workers(&self.token, request.headers())
-            }
-            Target::Redirect(location) => response::redirect(request.method(), &location),
+            Target::Route(Route::Workers) => self.exposition.workers(&self.token, &request.headers),
+            Target::Redirect(location) => response::redirect(&request.method, &location),
             Target::Route(_) | Target::Missing => response::not_found(),
         }
     }
@@ -169,8 +168,9 @@ async fn serve(
     stop: CancellationToken,
 ) {
     let service = service_fn(move |request: Request<Incoming>| {
-        let response = router.respond(&request).map(Full::new);
-        async move { Ok::<_, Infallible>(response) }
+        let router = Arc::clone(&router);
+        let (parts, _) = request.into_parts();
+        async move { Ok::<_, Infallible>(router.respond(&parts).await.map(Full::new)) }
     });
     let mut builder = http1::Builder::new();
     builder.timer(TokioTimer::new());

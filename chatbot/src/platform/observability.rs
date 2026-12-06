@@ -173,7 +173,16 @@ impl Metrics {
         self.valkey.unavailable();
     }
 
+    pub async fn render_async(&self, scrape: &Scrape<'_>) -> Vec<u8> {
+        let process = process::collect().await;
+        self.render_with_process(scrape, process)
+    }
+
     pub fn render(&self, scrape: &Scrape<'_>) -> Vec<u8> {
+        self.render_with_process(scrape, process::sample())
+    }
+
+    fn render_with_process(&self, scrape: &Scrape<'_>, process: process::Snapshot) -> Vec<u8> {
         let mut out = String::with_capacity(48 * 1024);
         self.webhook.write(&mut out);
         self.counters.write(&mut out, scrape.signatures);
@@ -197,7 +206,7 @@ impl Metrics {
         }
         let mut tail = String::new();
         logging::write(&mut tail);
-        process::write(&mut tail);
+        process::write(&mut tail, process);
         bytes.extend_from_slice(tail.as_bytes());
         bytes
     }

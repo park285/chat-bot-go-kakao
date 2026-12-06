@@ -1,13 +1,20 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use iris_client::webhook::MessageAdmitter;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::bytes::Bytes;
 use workercontract::{AttemptTotals, DiscardTotals};
 
-use super::{Fixture, Handler, Job, Row, body, gated, message, next, settings};
-use crate::inbox::{Dispatcher, Outcome, Processing, Settings};
+use super::{
+    Fixture, Handler, Held, Job, Row, assert_released, body, gated, message, next, recorder,
+    settings,
+};
+use crate::inbox::consume;
+use crate::inbox::shared::Shared;
+use crate::inbox::{Dispatcher, Outcome, Processing, Settings, TransitionLabel};
 
 struct Dropped(mpsc::UnboundedSender<()>);
 
@@ -101,7 +108,7 @@ async fn shutdown_lets_a_running_handler_finish_its_work() {
     let (_job, release) = next(&mut starts).await;
     let inbox = running.inbox.clone();
     let closing = tokio::spawn(async move { inbox.close(Instant::now() + super::PATIENCE).await });
-    let shared = std::sync::Arc::clone(&running.inbox.shared);
+    let shared = Arc::clone(&running.inbox.shared);
     super::wait_until("shutdown", || shared.jobs.is_cancelled()).await;
     tokio::time::sleep(Duration::from_millis(50)).await;
     release.send(()).ok();
@@ -146,7 +153,7 @@ async fn parent_cancellation_stops_loops_and_admission_but_not_running_handlers(
         rejected.to_string(),
         "durable webhook admission stopped: shutting down"
     );
-    let shared = std::sync::Arc::clone(&running.inbox.shared);
+    let shared = Arc::clone(&running.inbox.shared);
     super::wait_until("loops stopped", || shared.tasks.len() == 1).await;
     fixture.admit("later", "later").await;
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -213,5 +220,168 @@ async fn shutdown_releases_queued_items_without_consuming_attempts() {
     );
     assert_eq!(totals.attempts, AttemptTotals::default());
     assert_eq!(super::settlements(&running.inbox.diagnostics()), 2);
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn cancellation_during_claim_releases_items_without_spawning() {
+    let fixture = Fixture::open().await;
+    fixture.admit("first", "first").await;
+    fixture.admit("second", "second").await;
+    let shared = fixture.shared(settings());
+    let (handler, mut jobs) = recorder();
+    let held = fixture.hold_writer().await;
+    let consumer = tokio::spawn(consume::run(Arc::clone(&shared), Arc::new(handler)));
+    tokio::task::yield_now().await;
+    shared.loops.cancel();
+    held.release().await;
+    consumer.await.expect("consumer exits");
+    assert!(jobs.try_recv().is_err(), "claimed item reached the handler");
+    assert_eq!(shared.tasks.len(), 0);
+    assert_released(&shared);
+    assert_eq!(fixture.row("first").await, Row::pending(0, ""));
+    assert_eq!(fixture.row("second").await, Row::pending(0, ""));
+    let diagnostics = shared.diagnostics();
+    assert_eq!(diagnostics.transition(TransitionLabel::Released), 2);
+    assert_eq!(super::settlements(&diagnostics), 2);
+    let totals = shared.totals.snapshot();
+    assert_eq!(
+        totals.discarded,
+        DiscardTotals {
+            stale: 0,
+            shutdown: 2,
+        }
+    );
+    assert_eq!(totals.attempts, AttemptTotals::default());
+    fixture.close().await;
+}
+
+fn batch_settings(batch: usize, cleanup_timeout: Duration) -> Settings {
+    Settings {
+        queue_size: batch,
+        finalize_concurrency: batch,
+        finalize_capacity: batch,
+        claim_batch_size: batch,
+        cleanup_timeout,
+        ..settings()
+    }
+}
+
+async fn admit_batch(fixture: &Fixture, prefix: &str, count: usize) -> Vec<String> {
+    let mut ids = Vec::with_capacity(count);
+    for index in 0..count {
+        let id = format!("{prefix}-{index}");
+        fixture.admit(&id, &id).await;
+        ids.push(id);
+    }
+    ids
+}
+
+async fn wait_for_processing(fixture: &Fixture, expected: i64) {
+    let deadline = Instant::now() + super::PATIENCE;
+    while fixture.statuses("processing").await != expected {
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {expected} processing rows"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+async fn start_cancelled_batch(
+    fixture: &Fixture,
+    shared: &Arc<Shared>,
+    expected: i64,
+) -> (JoinHandle<()>, Held) {
+    let count = u32::try_from(expected).expect("batch count fits u32");
+    let permits = shared
+        .finalizers
+        .acquire_many(count)
+        .await
+        .expect("hold finalizer permits");
+    let held_claim = fixture.hold_writer().await;
+    let (handler, _jobs) = recorder();
+    let consumer = tokio::spawn(consume::run(Arc::clone(shared), Arc::new(handler)));
+    tokio::task::yield_now().await;
+    shared.loops.cancel();
+    held_claim.release().await;
+    wait_for_processing(fixture, expected).await;
+    let held_settle = fixture.hold_writer().await;
+    drop(permits);
+    let wait_shared = Arc::clone(shared);
+    super::wait_until("parallel finalizers", || {
+        wait_shared.finalizers.available_permits() == 0
+    })
+    .await;
+    (consumer, held_settle)
+}
+
+#[tokio::test]
+async fn cancellation_releases_multi_item_batch_in_parallel() {
+    const BATCH: usize = 4;
+    let fixture = Fixture::open().await;
+    let ids = admit_batch(&fixture, "parallel", BATCH).await;
+    let shared = fixture.shared(batch_settings(BATCH, Duration::from_secs(15)));
+    let (consumer, held) = start_cancelled_batch(&fixture, &shared, 4).await;
+    held.release().await;
+    tokio::time::timeout(super::PATIENCE, consumer)
+        .await
+        .expect("consumer exits")
+        .expect("consumer join");
+    assert_eq!(shared.tasks.len(), 0);
+    assert_released(&shared);
+    for id in &ids {
+        assert_eq!(fixture.row(id).await, Row::pending(0, ""));
+    }
+    let diagnostics = shared.diagnostics();
+    assert_eq!(diagnostics.transition(TransitionLabel::Released), 4);
+    assert_eq!(super::settlements(&diagnostics), 4);
+    assert_eq!(
+        shared.totals.snapshot().discarded,
+        DiscardTotals {
+            stale: 0,
+            shutdown: 4,
+        }
+    );
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn cancellation_batch_timeout_bounds_all_items_together() {
+    const BATCH: usize = 4;
+    let cleanup_timeout = Duration::from_millis(150);
+    let fixture = Fixture::open().await;
+    admit_batch(&fixture, "timeout", BATCH).await;
+    let shared = fixture.shared(batch_settings(BATCH, cleanup_timeout));
+    let started = Instant::now();
+    let (consumer, held) = start_cancelled_batch(&fixture, &shared, 4).await;
+    tokio::time::timeout(cleanup_timeout * 3, consumer)
+        .await
+        .expect("batch cleanup_timeout must bound all items together")
+        .expect("consumer join");
+    assert!(
+        started.elapsed() < cleanup_timeout * 3,
+        "elapsed {:?}",
+        started.elapsed()
+    );
+    assert_released(&shared);
+    held.release().await;
+    fixture.close().await;
+}
+
+#[tokio::test]
+async fn forced_cancellation_aborts_pending_batch_release_immediately() {
+    const BATCH: usize = 4;
+    let fixture = Fixture::open().await;
+    admit_batch(&fixture, "forced", BATCH).await;
+    let shared = fixture.shared(batch_settings(BATCH, Duration::from_secs(15)));
+    let (consumer, held) = start_cancelled_batch(&fixture, &shared, 4).await;
+    shared.forced.cancel();
+    tokio::time::timeout(Duration::from_millis(500), consumer)
+        .await
+        .expect("forced cancellation must abort pending releases immediately")
+        .expect("consumer join");
+    assert_released(&shared);
+    held.release().await;
     fixture.close().await;
 }

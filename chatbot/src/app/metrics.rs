@@ -24,28 +24,35 @@ pub(super) struct Exposition {
 }
 
 impl Exposition {
-    pub(super) fn render(&self, now: SystemTime) -> Vec<u8> {
+    pub(super) async fn render(&self, now: SystemTime) -> Vec<u8> {
         let inbox = self.inbox.as_ref().map(|source| source());
-        self.webhook.render(&Scrape {
-            signatures: (self.signatures)(),
-            inbox: inbox.as_ref(),
-            workers: self.registry.as_deref(),
-            at: Moment {
-                wall: now,
-                monotonic: Instant::now(),
-            },
-        })
+        let signatures = (self.signatures)();
+        self.webhook
+            .render_async(&Scrape {
+                signatures,
+                inbox: inbox.as_ref(),
+                workers: self.registry.as_deref(),
+                at: Moment {
+                    wall: now,
+                    monotonic: Instant::now(),
+                },
+            })
+            .await
     }
 
-    pub(super) fn metrics(&self, token: &BearerToken, headers: &HeaderMap) -> Response<Bytes> {
+    pub(super) async fn metrics(
+        &self,
+        token: &BearerToken,
+        headers: &HeaderMap,
+    ) -> Response<Bytes> {
         if !token.admits(headers) {
             return response::unauthorized();
         }
-        self.scrape()
+        self.scrape().await
     }
 
-    pub(super) fn scrape(&self) -> Response<Bytes> {
-        let body = Bytes::from(self.render(SystemTime::now()));
+    pub(super) async fn scrape(&self) -> Response<Bytes> {
+        let body = Bytes::from(self.render(SystemTime::now()).await);
         response::typed(StatusCode::OK, response::PROMETHEUS, body)
     }
 

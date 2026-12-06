@@ -6,6 +6,8 @@
 
 ## 미출시
 
+- **토스증권 API 클라이언트의 User-Agent:** `tossinvest` 클라이언트가 봇 이름을 드러내는 `chat-bot-go-kakao/tossinvest` 대신 이미지 다운로드·한강 API와 같은 카카오톡 Android 인앱 User-Agent(`KAKAOTALK_ANDROID`)를 보냅니다. Fallback delta: none.
+- **의존 저장소 이전 (`iris-client-rs`):** `iris-client` 의존 출처를 `iris-client-go`(`c27c3da`)에서 독립 저장소 `iris-client-rs`(`bb5c6f4`)로 옮겼습니다. 이관 전후 코드와 `shared-rs` 핀(`fe84b26`)은 동일하며 동작 변경은 없습니다. Fallback delta: none.
 - **공용 crate pin 상향:** shared-rs를 `fe84b26`(#14, `iris_h3` 클라이언트 응답 헤더 64 KiB 한도)으로, iris-client를 `c27c3da`(#114, webhook Content-Type 매개변수 검사를 이차에서 선형으로)로 올렸습니다. 매개변수 2만 개짜리 Content-Type 검사가 디버그 빌드 311초에서 0.15초 안으로 줄었습니다. Fallback delta: none.
 - **수신 H3 연결 수 한도(계약 변경):** webhook·health H3 서버가 연결을 128개까지만 받습니다. 전에는 `max_connections: None`이라 handshake마다 연결 상태를 무제한으로 쌓을 수 있었습니다. 정상 발신자는 Iris webhook 연결 하나(재연결 중 잠시 둘)와 컨테이너 healthcheck뿐입니다. 한도에 이르면 새 연결은 handshake 전에 거절됩니다. Fallback delta: none.
 - **OpenAI 호환 SSE 총량 한도:** 응답 스트림 전체를 64 MiB까지 읽습니다(Claude 스트림과 같은 값). 전에는 이벤트 하나만 10 MiB로 제한하고 총량은 무제한이라, 호출 기한까지 스트림을 계속 읽을 수 있었습니다. 이미지 편집 응답은 완료 이벤트 하나(10 MiB 이하)라 영향이 없습니다. Fallback delta: none.
