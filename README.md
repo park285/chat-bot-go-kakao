@@ -2,7 +2,7 @@
 
 ## 공통 라이브러리 경계
 
-봇은 Rust 작업 공간(`chatbot/`의 `chat-bot`, `tools/chatbot-tools`)입니다. 환경 읽기는 `envutil`, SQLite 상태 DB는 `sqlitedb`, H3는 `iris-h3`, probe는 `healthprobe`, worker 계약은 `workercontract`, 카카오 평문 서식은 `kakaoformat`를 쓰며 모두 `shared-rs`의 고정 git revision입니다. Iris 클라이언트는 `iris-client-go` 저장소의 Rust `iris-client` crate를 고정 revision으로 씁니다. LLM 공급자, logging, prompt guard는 `chatbot/src`의 모듈(`ai`, `vertexai`, `claude`, `openaicompat`, `platform::logging`, `platform::promptguard`)이 소유합니다. `Cargo.toml`과 `Cargo.lock`이 의존성의 정본이며 `path` 재정의나 구경로 alias는 없습니다.
+봇은 Rust 작업 공간(`chatbot/`의 `chat-bot`, `tools/chatbot-tools`)입니다. 환경 읽기는 `envutil`, SQLite 상태 DB는 `sqlitedb`, H3는 `iris-h3`, probe는 `healthprobe`, worker 계약은 `workercontract`, 카카오 평문 서식은 `kakaoformat`를 쓰며 모두 `shared-rs`의 고정 git revision입니다. Iris 클라이언트는 `iris-client-rs` 저장소의 Rust `iris-client` crate를 고정 revision으로 씁니다. LLM 공급자, logging, prompt guard는 `chatbot/src`의 모듈(`ai`, `vertexai`, `claude`, `openaicompat`, `platform::logging`, `platform::promptguard`)이 소유합니다. `Cargo.toml`과 `Cargo.lock`이 의존성의 정본이며 `path` 재정의나 구경로 alias는 없습니다.
 
 ## 메시지 서식 변환
 
