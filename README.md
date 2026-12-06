@@ -191,7 +191,7 @@ CHATBOTGO_LOAD_DOTENV=true cargo run --locked -p chat-bot --bin chat-bot
 * **Prompt guard v3:** baseline policy와 한/영/일 rule은 `chatbot/src/platform/promptguard/rulepacks/`에서 바이너리에 embedded됩니다. `GUARD_RULEPACKS_DIR`은 비워 두는 것이 기본이며, 지정할 경우 policy가 없는 v3 `kind: rules` overlay만 허용됩니다. 시작 로그의 `prompt_guard_policy_loaded.policy_digest`로 최종 유효 policy를 확인할 수 있습니다. 다른 rulepack version과 이전 guard API/config는 지원하지 않습니다.
 * **Persistent enforcement:** session patch처럼 저장 또는 재사용되는 데이터는 `EnforcementPersistent`로 검사합니다. `Review`, `Block`, oversize 또는 guard unavailable이면 해당 쓰기/재사용을 fail closed로 중단합니다.
 * **web search:** `WEB_SEARCH_MODE`는 `native`(기본값), `anthropic_messages`, `disabled`를 지원합니다. Vertex의 `native`는 같은 요청에 `GoogleSearch` tool과 기존 bot JSON schema를 전달해 검색·답변을 한 stream에서 처리합니다. OpenAI Responses의 `native`도 단일 completion 내 `web_search` 경로를 사용합니다. Native 요청은 SDK 재시도나 검색 없는 두 번째 답변을 만들지 않으며, provider 오류·불완전한 종료·timeout은 해당 답변 요청의 실패입니다. `anthropic_messages`만 별도 검색 근거를 최종 답변 앞에 주입하는 2단계 모드이며, grounding 실패 시 같은 primary provider로 답변하되 외부 근거 검증 실패를 명시합니다. 검색 결과와 사용자 입력은 untrusted data로 취급합니다. 상세 계약은 [`docs/native-web-search.md`](docs/native-web-search.md)를 참조하십시오.
-* **YouTube 영상 질문:** 현재 `!질문`에 포함된 지원 YouTube 링크는 Vertex에 실제 영상 입력으로 전달합니다. 영상별 static 토큰 집계로 길이를 추정해 5분 이상 영상은 모델 목록 없이 먼저 모델이 필요한 구간을 골라 보는 agentic 처리(Vertex는 해당 요청만 `v1beta1`)로, 5분 미만은 기본 static 처리로 보냅니다. agentic을 지원하지 않는 모델은 생성 요청을 출력 전에 `400 INVALID_ARGUMENT`(`Agentic video processing is not enabled`)로 거절하므로, 이때만 모든 영상을 static·프레임 상한으로 바꾸고 입력 예산을 다시 맞춘 뒤 같은 질문을 한 번 더 생성합니다(`video_agentic_rejected_switched_to_static`). 영상이 하나이고 질문에 `1:20:00~1:35:00` 같은 구간이 정확히 하나 있으면 그 구간만 static으로 보냅니다. 모든 영상이 static이면 총 추정 길이로 5,400프레임을 목표로 추출 빈도를 처음 집계 전부터 낮춥니다. 전체 입력을 토큰 사전 계산에 포함하고, 입력 허용 한도를 넘으면 agentic 영상을 static으로 바꾼 뒤(Vertex는 agentic 영상도 static 전체 크기로 집계) 프레임 상한과 최저 0.1fps의 입력 한도 맞춤을 적용합니다(`docs/native-web-search.md`). 정상 종료와 처리 방식별 영상 처리 증거가 확인된 URL만 웹 출처와 별도의 `입력 영상`으로 표시합니다. 실패 안내는 재질문과 선택적인 구간 지정 예시를 문단으로 나눠 보여 줍니다. 이 문구 개선은 영상 정책과 독립이며 아직 운영에 반영하지 않았습니다. 질문에 적힌 구간 밖의 임의 자르기·검색 결과로 영상 대체는 없고, 위 agentic 거절 외의 자동 재호출도 없습니다. 파일 답변도 파일과 함께 요약·출처 문구를 전달하고 두 전송을 확인한 뒤 완료합니다.
+* **YouTube 영상 질문:** 현재 `!질문`에 포함된 지원 YouTube 링크는 Vertex에 실제 영상 입력으로 전달합니다. 영상별 static 토큰 집계로 길이를 추정해 5분 이상 영상은 모델 목록 없이 먼저 모델이 필요한 구간을 골라 보는 agentic 처리(Vertex는 해당 요청만 `v1beta1`)로, 5분 미만은 기본 static 처리로 보냅니다. agentic을 지원하지 않는 모델은 생성 요청을 출력 전에 `400 INVALID_ARGUMENT`(`Agentic video processing is not enabled`)로 거절하므로, 이때만 모든 영상을 static·프레임 상한으로 바꾸고 입력 예산을 다시 맞춘 뒤 같은 질문을 한 번 더 생성합니다(`video_agentic_rejected_switched_to_static`). 영상이 하나이고 질문에 `1:20:00~1:35:00` 같은 구간이 정확히 하나 있으면 그 구간만 static으로 보냅니다. 모든 영상이 static이면 총 추정 길이로 5,400프레임을 목표로 추출 빈도를 처음 집계 전부터 낮춥니다. 전체 입력을 토큰 사전 계산에 포함하고, 입력 허용 한도를 넘으면 agentic 영상을 static으로 바꾼 뒤(Vertex는 agentic 영상도 static 전체 크기로 집계) 프레임 상한과 최저 0.1fps의 입력 한도 맞춤을 적용합니다(`docs/native-web-search.md`). 정상 종료와 처리 방식별 영상 처리 증거가 확인된 URL만 웹 출처와 별도의 `입력 영상`으로 표시합니다. 실패 안내는 재질문과 선택적인 구간 지정 예시를 문단으로 나눠 보여 줍니다. 질문에 적힌 구간 밖의 임의 자르기·검색 결과로 영상 대체는 없고, 위 agentic 거절 외의 자동 재호출도 없습니다. 파일 답변도 파일과 함께 요약·출처 문구를 전달하고 두 전송을 확인한 뒤 완료합니다.
 * **Gemini 4 입력 예산:** `gemini-4-argon`·`gemini-4-carbon`·`gemini-4-neon`의 대화 압축 기준 272,000 tokens와 공급자 입력 한도를 분리합니다. 입력 한도는 Argon 1,048,576 tokens이고, Carbon·Neon은 입력·출력(thinking 포함) 통합 1,048,576 tokens에서 스트리밍 한 구간의 최대 출력 65,536을 뺀 983,040 tokens입니다. 압축할 과거 대화가 없는 큰 영상·텍스트도 기본 안전 여유를 뺀 Argon 1,030,480, Carbon·Neon 964,944 tokens 미만이면 처리합니다. 영상만으로 압축 기준을 넘는 요청은 생성 전 대화 압축 3회 뒤에도 기준 아래로 내려가지 않으므로, 마지막 집계가 입력 허용 한도 안이면 압축된 대화로 생성합니다(`pre_generation_compaction_unconverged_video_admitted` 로그). 영상이 없는 요청의 미수렴은 계속 실패입니다. 과거 대화 압축은 기존 기준을 유지하며 `AI_MODEL_CONTEXT_WINDOWS`로 명시한 제한은 우선합니다. 큰 입력 처리에는 그만큼의 API 비용이 발생합니다.
 
 ### 직접 API 설정 일괄 전환
@@ -212,7 +212,7 @@ OpenAI와 DeepSeek endpoint는 각각 `https://api.openai.com/v1`, `https://api.
 
 재배포 사전 검사는 bot 중지 전에 immutable 후보 이미지의 `--check-ai-providers`를 실행합니다. bot과 같은 unit 설정(env-file·고정 env·secret mount)을 정본 설정 로더로 읽고, worker profile의 draw 활성 상태와 선택한 일반 답변 공급자로 필요한 공식 API만 검사합니다. 호스트에서 소스를 컴파일하지 않으므로 `--no-build`가 호스트 Cargo 캐시에 의존하지 않습니다. podman `--env-file`은 따옴표·인라인 주석·변수 보간을 해석하지 않으므로 `bot.env`에 그런 줄이 있으면 helper가 변경 전에 거부합니다. native-only·draw 비활성은 OpenAI·DeepSeek 키와 해당 readiness를 요구하지 않습니다.
 
-기존 모델명은 유지하지만, 로컬 전송 스모크는 공식 API에서 그 모델을 사용할 권한이나 가용성을 증명하지 않습니다. 운영 전환 전 공급자 키·모델·비용을 별도로 확인해야 하며 코드 변경만으로 운영 설정이 바뀌지는 않습니다.
+기존 모델명은 유지하며, 운영 전환 전에는 공급자 키·모델·비용을 별도로 확인합니다.
 
 ---
 
@@ -295,7 +295,7 @@ Valkey가 비워져도 사라져도 되는 상태는 **질문 도움말 카드�
 
 대화 문맥·고정·활성 세션, 그림 편집 및 관찰 이미지 참조, 감사·제재, 웹훅 nonce는 SQLite 상태 DB가 정본입니다. 상태 DB를 읽지 못했다고 빈 대화로 처리하지 않습니다. 과금·inbox/outbox·결과 불명의 기존 원장도 그대로 옮겨 유지합니다. 단일 writer는 상태 파일의 flock이 보장하며 Valkey lease를 쓰지 않습니다.
 
-구 Valkey 상태의 PostgreSQL 이관은 끝났습니다. PostgreSQL 상태는 writer가 차단된 동안 SQLite로 한 번 옮겼고 PostgreSQL은 퇴역했습니다. writer는 상태 DB의 origin 영수증 없이 시작하지 않습니다. 최종 캐시는 `noeviction`, AOF off, 자동 RDB 저장 off입니다. PostgreSQL 볼륨을 지운 뒤에는 PostgreSQL을 쓰던 이전 릴리스로 되돌릴 수 없습니다.
+SQLite 상태 DB는 이전 PostgreSQL 상태를 이관해 `imported` 영수증을 받았으며, writer는 origin 영수증 없이 시작하지 않습니다. 최종 Valkey 캐시는 `noeviction`, AOF off, 자동 RDB 저장 off로 운영합니다.
 
 ### Valkey 메모리·영속성 관측
 
@@ -320,5 +320,5 @@ sampler는 기동 성공 조건·readiness 의미·worker attempt/outcome 계상
 
 종료는 worker profile 확인·상태 DB 만료 정리·ready cache warmer·Valkey sampler·mention inbox prune·analytics prune 루프를 모두 먼저 취소한 뒤 같은 종료 예산 안에서 기다립니다. 예산 안에 멈추지 않은 루프는 중단(abort)하고 종료는 `stop <루프>: deadline exceeded` 오류를 반환합니다. 중단한 루프가 HTTP 종료 예산 안에 끝나면 자원을 닫고, 동기 작업에 묶여 끝나지 않으면 그 루프가 쓸 수 있는 자원을 닫지 않습니다. 중단한 루프가 이미 시작한 상태 DB 쓰기는 끝까지 진행되고, 상태 DB 닫기는 그 쓰기가 끝난 뒤 checkpoint합니다. durable inbox의 queue sampler도 종료 때 join합니다.
 
-사용량 비율은 양수인 maxmemory에서만 계산합니다. RSS/컨테이너 한도는 `valkey_endpoint`가 같은 노드끼리만 결합하며, 다른 호스트나 봇 컨테이너의 한도를 차용하지 않습니다. high-memory, OOM 쓰기 거절, 예상 밖 eviction, AOF 활성화, missing/stale 관측을 구분합니다. 소스 준비·격리 검증은 운영 활성화·메모리 여유·실제 알림 전달의 증명이 아닙니다.
+사용량 비율은 양수인 maxmemory에서만 계산합니다. RSS/컨테이너 한도는 `valkey_endpoint`가 같은 노드끼리만 결합하며, 다른 호스트나 봇 컨테이너의 한도를 차용하지 않습니다. high-memory, OOM 쓰기 거절, 예상 밖 eviction, AOF 활성화, missing/stale 관측을 구분합니다.
 
