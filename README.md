@@ -12,7 +12,7 @@
 
 기존 `markdown` 카드 전송과 `PLAINTEXT_RENDER_ENABLED` 설정은 복구하지 않습니다. 실패 시 평문이나 구형 Markdown으로 다시 보내는 fallback도 없습니다. 평문 전송은 오픈채팅이 아닌 방의 새 답변과, 아래 저장 형식에 따라 `rich_text=false`로 저장된 기존 답변의 재생에만 씁니다.
 
-현행 writer는 rich-text 열을 포함한 완료 스키마에서만 기동합니다(구 릴리스에서는 `0048_reply_rich_text.sql`에서 도입). `question_reply_outbox`와 `mention_digest_claims`의 `rich_text`는 기존 행에서 `false`이며, 새 답변 staging·새 digest 준비 때 오픈채팅이면 `true`, 그 밖의 방이면 `false`를 기록합니다. 재시작·중복 staging은 저장된 Markdown 본문·형식·ID를 재사용합니다. `rich_text=false` 평문 본문은 전송할 때 `kakaoformat::render`로 만들므로 렌더러 버전 전환까지 같은 요청 본문을 보장하지는 않습니다. 평문 전송은 일반채팅의 현행 경로이므로 제거 대상이 아닙니다.
+현행 writer는 rich-text 열을 포함한 완료 스키마에서만 기동합니다(구 릴리스에서는 `0048_reply_rich_text.sql`에서 도입). `question_reply_outbox`와 `mention_digest_claims`의 `rich_text`는 기존 행에서 `false`이며, 새 답변 staging·새 digest 준비 때 오픈채팅이면 `true`, 그 밖의 방이면 `false`를 기록합니다. 재시작·중복 staging은 저장된 Markdown 본문·형식·ID를 재사용합니다. `rich_text=false` 평문 본문은 전송할 때 `kakaoformat::render`로 만들며 평문 전송은 일반채팅의 현행 경로로 유지합니다.
 
 `!변환`도 durable inbox의 원본 webhook을 다시 처리하므로 전처리기 교체 전후에 같은 `clientRequestId`의 본문이 달라질 수 있습니다. 이번 전처리기 퇴역과 평문 렌더러(`kakaoformat`)의 새 버전 적용·롤백은 [렌더러 전환 절차](docs/current/runbooks/webhook-inbox.md#markdown-renderer-retirement)에 따라 기존 inbox·답변 outbox·멘션 claim을 이전 버전으로 처리한 뒤 진행합니다.
 
@@ -237,7 +237,7 @@ mute 중 해당 명령은 다운로드·모델 호출·안내 전송·outbox 변
 
 `!주식`은 Toss의 인증 및 조회 전용 API만 사용합니다. 국내 KOSPI·KOSDAQ·KR_ETC와 미국 NYSE·NASDAQ·AMEX·US_ETC를 지원하며, 미국 종목은 USD로 표시하고 환율 변환은 하지 않습니다.
 
-검색은 심볼·공식명·내장 별칭을 함께 사용합니다. 내장 심볼과 한글 별칭은 바로 해석하고, 등록되지 않은 심볼 형태의 입력은 활성 종목 목록에서 실제 심볼을 먼저 확인한 뒤 이름·별칭으로 찾습니다. 따라서 `PKC` 같은 영문 회사명을 잘못된 심볼로 보내지 않고, `KT`·`HP`처럼 실제 심볼과 다른 회사의 별칭이 겹치면 심볼을 우선합니다. 한국 `GS`는 `지에스` 또는 `GS지주`로 조회합니다. `chatbot/src/bot/stock/assets/aliases.json`은 국내외 회사와 상장상품의 공식명 및 `하이닉스`, `삼전`, `마소`, `속슬`, `코루`, `타이거 미국S&P500` 같은 통용 별칭을 담는 단일 내장 룰팩입니다.
+검색은 심볼·공식명·내장 별칭을 함께 사용합니다. 내장 심볼과 한글 별칭은 바로 해석하고, 등록되지 않은 심볼 형태의 입력은 활성 종목 목록에서 실제 심볼을 먼저 확인한 뒤 이름·별칭으로 찾습니다. 그래서 `PKC` 같은 영문 회사명을 잘못된 심볼로 보내지 않고 `KT`·`HP`처럼 실제 심볼과 다른 회사의 별칭이 겹치면 심볼을 우선합니다. 한국 `GS`는 `지에스` 또는 `GS지주`로 조회합니다. `chatbot/src/bot/stock/assets/aliases.json`은 국내외 회사와 상장상품의 공식명 및 `하이닉스`, `삼전`, `마소`, `속슬`, `코루`, `타이거 미국S&P500` 같은 통용 별칭을 담는 단일 내장 룰팩입니다.
 
 대소문자·공백·묶음 괄호·전각 ASCII 표기 차이를 정규화하고, `2배`와 `2X`는 같은 배수로 읽되 음수 부호와 주식 종류·환헤지 등의 구분은 유지합니다. 실제 심볼에 구분자가 있는 경우 `BRK.B`·`BRK-B`·`BRK/B`·`BRK B`도 조회할 수 있으며, 여러 실제 심볼이 같은 표기로 합쳐지면 후보를 안내합니다. 정확한 이름을 우선하고 없으면 두 글자 이상의 부분 이름 또는 여러 검색어의 교집합으로 검색합니다. 이름에 붙인 거래소·상품 구분은 `(KOSPI)`, `(NASDAQ)`, `(ETF)`, `(ETN)`, `(리츠)`, `(인프라펀드)`, `(신주인수권)`, `(보통주)`, `(우선주)`, `(주식)`, `(외국주식)`, `(DR)`, `(ADR)`처럼 지정할 수 있습니다. 예를 들어 `STX (KOSPI)`, `삼전(우선주)`, `코루ETF`, `2배 테슬라 ETF`, `ADR 하닉`을 지원합니다. 필터는 공급자의 상품 유형·주식 종류와 공식명에 별도 단어나 괄호로 명시된 상품 구분으로 판정합니다. 회사명 접미사만으로 상품 유형을 추정하지 않습니다. 이름에만 우선주·워런트 등이 명시되고 유형은 일반 주식으로 내려오는 경우에도 그 구분을 유지합니다. 공식명 자체에 포함된 `우선주`·`나스닥` 같은 투자 대상 표현은 별도의 검색 조건으로 오인하지 않습니다. 메타데이터와 공식명 어느 쪽에도 없는 상품 분류는 추정하지 않습니다.
 
@@ -299,7 +299,7 @@ SQLite 상태 DB는 이전 PostgreSQL 상태를 이관해 `imported` 영수증�
 
 ### Valkey 메모리·영속성 관측
 
-기존 인증된 `/metrics`에 Valkey 숫자 관측을 함께 노출합니다. App이 소유한 sampler는 시작 직후 비동기 1회, 이후 15초마다 `VALKEY_URL`이 가리키는 단일 노드의 공유 연결로 `INFO memory stats errorstats persistence`를 읽습니다. 각 조회 제한은 2초이며 공유 node wrapper를 닫지 않습니다. scrape는 숫자 캐시만 읽고 별도 조회·인증 변경·exporter·포트·의존성을 만들지 않습니다.
+기존 인증된 `/metrics`에 Valkey 숫자 관측을 함께 노출합니다. App이 소유한 sampler는 시작 직후 비동기 1회, 이후 15초마다 `VALKEY_URL`이 가리키는 단일 노드의 공유 연결로 `INFO memory stats errorstats persistence`를 읽습니다. 각 조회 제한은 2초이며 공유 node wrapper를 닫지 않습니다. scrape는 숫자 캐시만 읽습니다.
 
 | 메트릭 | 의미 |
 |---|---|
