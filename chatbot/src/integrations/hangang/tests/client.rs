@@ -1,4 +1,5 @@
 use crate::platform::errorchain::Chain;
+use crate::platform::useragent::KAKAOTALK_ANDROID;
 use std::time::Duration;
 
 use super::super::{Client, StationTemp};
@@ -39,7 +40,10 @@ async fn fetch_sorts_known_stations_first_and_sends_the_expected_request() {
         "{request}"
     );
     assert!(
-        lowered.contains("\r\nuser-agent: go-http-client/1.1\r\n"),
+        lowered.contains(&format!(
+            "\r\nuser-agent: {}\r\n",
+            KAKAOTALK_ANDROID.to_ascii_lowercase()
+        )),
         "{request}"
     );
     assert!(!lowered.contains("accept-encoding"), "{request}");
