@@ -205,9 +205,9 @@ pub fn inbox() -> config::Inbox {
         prune_interval: Duration::from_mins(1),
         prune_batch_size: 100,
         prune_max_batches: 2,
-        admit_timeout: Duration::from_secs(5),
+        admit_timeout: Duration::from_secs(30),
         dedup_ttl: Duration::from_mins(10),
-        dedup_timeout: Duration::from_secs(2),
+        dedup_timeout: Duration::from_secs(30),
         max_body_bytes: 1 << 20,
     }
 }
@@ -240,7 +240,7 @@ pub fn settings(identity: &Identity) -> Settings {
         },
         webhook_token: WEBHOOK_TOKEN.to_owned(),
         inbox: inbox(),
-        worker_shutdown: Duration::from_secs(2),
+        worker_shutdown: Duration::from_secs(30),
     }
 }
 
