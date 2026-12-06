@@ -14,11 +14,11 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!관리자 상태' '관리자 상태: ready'
+scripts/verify/chatbotrs-runtime.sh message '!관리자 상태' '관리자 상태: ready'
 ```
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh api GET '/admin/analytics?window=24h' '' 200 '24h'
+scripts/verify/chatbotrs-runtime.sh api GET '/admin/analytics?window=24h' '' 200 '24h'
 ```
 
 빈 실행의 기간별 스냅샷을 받는다. 각 실행의 doctor는 `GET /admin/status`에서 주체 42와 `admin` 역할을 별도로 확인한다.

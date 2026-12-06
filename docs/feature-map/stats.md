@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!채팅량' '집계된 채팅이 없습니다'
+scripts/verify/chatbotrs-runtime.sh message '!채팅량' '집계된 채팅이 없습니다'
 ```
 
 빈 방 통계가 정상 반환되면 빈 집계 안내가 온다. `!채팅`만 보내면 대상 지정법이 나온다.

@@ -5,9 +5,9 @@
 ## 사용자 동작
 
 - 기능은 기본적으로 켜져 있습니다. `MENTION_INBOX_ENABLED=false`는 전역 긴급 중단입니다.
-- Iris는 `messageObserverRoutes={"chatbotgo":"chatbotgo-observer"}`로 모든 non-own Kakao message를 ChatBotGo 관찰 route에 전달해야 합니다. `chatbotgo` primary message는 중복 전송하지 않습니다.
-- `chatbotgo-observer`는 Mention Inbox admission·digest 발송과 URL이 허용된 direct type-2 이미지의 thread anchor 관찰 저장만 허용합니다. Iris가 일반 이미지 URL을 redaction하는 구성에서는 primary route의 canonical `src_type="2"` thread reference가 이미지 질문의 근거이며, `srcLogId`와 `threadId`가 일치해야 합니다. observer route는 일반 command, LLM, 이미지 분석·생성 pipeline을 실행하지 않으며 unknown route도 fail-closed 처리합니다. 관찰 이미지는 실제 URL이 전달된 경우에만 primary 질문이 같은 thread anchor를 명시할 때 기존 TTL 범위에서 조회됩니다. 누락 route는 기존 producer 호환을 위해 `chatbotgo` primary로 간주합니다.
-- mention metadata를 observer route에서도 받도록 Iris `attachmentPayloadRoutes`에는 `chatbotgo`와 `chatbotgo-observer`를 모두 포함해야 합니다.
+- Iris는 `messageObserverRoutes={"chatbotrs":"chatbotrs-observer"}`로 모든 non-own Kakao message를 ChatBotRs 관찰 route에 전달해야 합니다. `chatbotrs` primary message는 중복 전송하지 않습니다.
+- `chatbotrs-observer`는 Mention Inbox admission·digest 발송과 URL이 허용된 direct type-2 이미지의 thread anchor 관찰 저장만 허용합니다. Iris가 일반 이미지 URL을 redaction하는 구성에서는 primary route의 canonical `src_type="2"` thread reference가 이미지 질문의 근거이며, `srcLogId`와 `threadId`가 일치해야 합니다. observer route는 일반 command, LLM, 이미지 분석·생성 pipeline을 실행하지 않으며 unknown route도 fail-closed 처리합니다. 관찰 이미지는 실제 URL이 전달된 경우에만 primary 질문이 같은 thread anchor를 명시할 때 기존 TTL 범위에서 조회됩니다. 누락 route는 기존 producer 호환을 위해 `chatbotrs` primary로 간주합니다.
+- mention metadata를 observer route에서도 받도록 Iris `attachmentPayloadRoutes`에는 `chatbotrs`와 `chatbotrs-observer`를 모두 포함해야 합니다.
 - room 또는 target user 중 하나라도 비활성화되어 있으면 그 대상의 멘션을 저장하지 않고 복귀 발송도 하지 않습니다.
 - user opt-out은 다른 user에게 영향을 주지 않습니다. 같은 room에서 A만 꺼져 있으면 B의 멘션은 계속 저장·발송합니다.
 - 사용자가 같은 방에 새 Kakao 메시지를 보내면 복귀로 판정합니다.
@@ -86,6 +86,6 @@ Claim ID는 `room_id`, target user ID, return message ID의 canonical 조합을 
 
 SQLite 상태 DB의 migration은 bot이 기동할 때 적용됩니다. 두 테이블의 필수 컬럼·제약·partial index, source-context 조합과 `failed/permanent_failure` terminal 계약은 상태 DB 스키마가 정합니다.
 
-운영 rollout에서는 disabled room/user 목록을 먼저 검토하고, `/k/` provider를 먼저 게시·검증한 뒤 migration과 schema-aware ChatBotGo consumer를 배포합니다. 그 후 승인된 실기기 smoke에서 일반 메시지는 main chat 위치로, thread root와 child는 각각 의도한 thread 위치로 이동하는지 확인합니다. global, room 또는 user를 끄면 해당 범위의 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.
+운영 rollout에서는 disabled room/user 목록을 먼저 검토하고, `/k/` provider를 먼저 게시·검증한 뒤 migration과 schema-aware ChatBotRs consumer를 배포합니다. 그 후 승인된 실기기 smoke에서 일반 메시지는 main chat 위치로, thread root와 child는 각각 의도한 thread 위치로 이동하는지 확인합니다. global, room 또는 user를 끄면 해당 범위의 새 capture와 전송이 즉시 중지되며 기존 데이터는 보존 기간에 따라 prune됩니다.
 
-Observer route rollout은 반드시 observer-aware ChatBotGo를 먼저 배포한 뒤 Iris의 `chatbotgo-observer` endpoint, `attachmentPayloadRoutes`, `messageObserverRoutes`를 활성화하는 순서로 진행합니다. 구버전 ChatBotGo가 observer payload를 일반 command/LLM/image pipeline으로 처리할 수 있으므로 Iris fan-out을 먼저 켜서는 안 됩니다. 배포 중 ChatBotGo가 unknown route를 거부하거나 Iris delivery가 누적되면 fan-out 활성화를 중단합니다. Rollback은 반대로 Iris의 `messageObserverRoutes`를 먼저 비활성화한 뒤 ChatBotGo를 되돌립니다.
+Observer route rollout은 반드시 observer-aware ChatBotRs를 먼저 배포한 뒤 Iris의 `chatbotrs-observer` endpoint, `attachmentPayloadRoutes`, `messageObserverRoutes`를 활성화하는 순서로 진행합니다. 구버전 ChatBotRs가 observer payload를 일반 command/LLM/image pipeline으로 처리할 수 있으므로 Iris fan-out을 먼저 켜서는 안 됩니다. 배포 중 ChatBotRs가 unknown route를 거부하거나 Iris delivery가 누적되면 fan-out 활성화를 중단합니다. Rollback은 반대로 Iris의 `messageObserverRoutes`를 먼저 비활성화한 뒤 ChatBotRs를 되돌립니다.

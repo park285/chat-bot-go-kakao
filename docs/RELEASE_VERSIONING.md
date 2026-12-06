@@ -1,6 +1,6 @@
 # 릴리즈 버전 관리
 
-ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSION`입니다. 값은 `v` 접두사
+ChatBotRs의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSION`입니다. 값은 `v` 접두사
 없는 안정 SemVer `MAJOR.MINOR.PATCH` 형식으로 관리하며 Git tag에는 `r` 접두사를 붙입니다(`r<version>`).
 배포 build metadata와 container image label도 이 값을 사용합니다.
 
@@ -31,11 +31,11 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
    이 값이 없으면 문서 전용 경로로 끝납니다. 릴리즈 버전·CHANGELOG는 변경 검토에서 확인합니다.
 4. 검증된 릴리즈 commit을 `main`에 반영하고 반영된 `main` commit의 SHA를 기록합니다. squash 병합은 SHA가
    달라지므로 그 commit의 tree가 검증한 tree와 같은지 확인하고, 다르면 그 commit에서 2단계부터 다시 진행합니다.
-5. tag를 만들기 전에 그 commit의 깨끗한 checkout에서 `scripts/chatbotgo-redeploy.sh`의 `build_chatbotgo_candidate_image`와
+5. tag를 만들기 전에 그 commit의 깨끗한 checkout에서 `scripts/chatbotrs-redeploy.sh`의 `build_chatbotrs_candidate_image`와
    같은 인자(`podman build --platform <대상 호스트 플랫폼> -f deploy/docker/Dockerfile --target bot`과 `VERSION`, 전체 commit SHA인
    `REVISION`, `git show -s --format=%ct`를 UTC `%Y-%m-%dT%H:%M:%SZ`로 바꾼 `CREATED` build-arg)로 운영 이미지를 빌드합니다.
    `podman create`로 만든 컨테이너에서 `/app/chat-bot`과 `/app/healthcheck`를 꺼내 각각
-   `python3 -I scripts/lib/chatbotgo-binary-provenance.py <바이너리> Cargo.lock`으로 검사합니다. 바이너리에 내장된
+   `python3 -I scripts/lib/chatbotrs-binary-provenance.py <바이너리> Cargo.lock`으로 검사합니다. 바이너리에 내장된
    cargo-auditable 의존성 목록이 모두 `Cargo.lock`에 있고, 내장된 `Cargo.lock` SHA-256이 checkout과 같아야 합니다.
    실패하면 같은 `VERSION`에서 고친 뒤 2단계부터 다시 진행합니다.
 6. tag 생성·push 승인을 받고 같은 이름의 tag가 로컬과 원격에 없는지 확인한 뒤, 4단계에서 기록한 `main`
@@ -66,7 +66,7 @@ ChatBotGo의 현재 릴리즈 버전 단일 기준은 저장소 루트의 `VERSI
 - Quadlet unit은 실제 생성기(`quadlet -dryrun`)로 설치 가능성과 생성되는 service 집합(bot·preflight·network)을 검사합니다.
   렌더링한 bot env의 보간 의미, podman env-file 호환성, 이미지 ID·platform 바인딩은 helper 함수 실행으로 확인합니다.
   재배포 순서(dry-run 뒤 설치, 사전 검사 → writer mask → (선택) 상태 초기화 → 이미지 교체 → unmask)와 비밀 비노출은
-  가짜 podman·systemctl·quadlet으로 `chatbotgo-redeploy.sh` 전체를 실행해 확인합니다.
+  가짜 podman·systemctl·quadlet으로 `chatbotrs-redeploy.sh` 전체를 실행해 확인합니다.
   퇴역한 PostgreSQL 자격 키(`DATABASE_URL` 등)는 값과 `_FILE` 형태 모두 읽지 않고 무시합니다. 원문 문자열·내부 배열 복사·
   SQL 작성 위치·퇴역 이름 재등장 검사는 두지 않습니다.
 - 검사 추가는 기존 lint·테스트가 놓치는 제품 결함을 근거로 합니다. 문서·구현 형태 고정 검사,

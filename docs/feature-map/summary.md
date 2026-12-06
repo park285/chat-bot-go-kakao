@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!요약' '요약할 새 채팅이 없습니다'
+scripts/verify/chatbotrs-runtime.sh message '!요약' '요약할 새 채팅이 없습니다'
 ```
 
 Iris 대역의 `/query/recent-messages`가 빈 목록을 준다. `step-1/replies.jsonl`에서 진행 안내와 빈 결과의 서로 다른 `clientRequestId`를 비교한다.

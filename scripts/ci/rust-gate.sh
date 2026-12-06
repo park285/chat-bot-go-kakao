@@ -52,7 +52,7 @@ if [[ "${needs_valkey}" == true ]]; then
   trap ephemeral_valkey_trap_exit EXIT
   trap ephemeral_valkey_trap_int INT
   trap ephemeral_valkey_trap_term TERM
-  start_ephemeral_valkey "${VALKEY_TEST_IMAGE:-}" "chatbotgo-rusttest" "${VALKEY_TEST_READY_TIMEOUT:-60}"
+  start_ephemeral_valkey "${VALKEY_TEST_IMAGE:-}" "chatbotrs-rusttest" "${VALKEY_TEST_READY_TIMEOUT:-60}"
 fi
 echo "[rust] cargo test ${test_args[*]}"
 cargo test "${test_args[@]}"

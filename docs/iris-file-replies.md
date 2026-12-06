@@ -1,6 +1,6 @@
 # Iris generic file replies
 
-ChatBotGo exposes Iris `type=file` as an optional reply capability without changing the existing
+ChatBotRs exposes Iris `type=file` as an optional reply capability without changing the existing
 text/image `ReplySender` contract. The production `irisreply::Sender<T>` implements the capability
 over `ReplyTransport` backed by `iris-client` (`iris-client-rs`).
 
@@ -17,7 +17,7 @@ let command = FileReplyCommand {
     file_name: "report.txt".to_string(),
     content_type: "text/plain".to_string(),
     data: Bytes::from_static(b"report body"),
-    client_request_id: format!("chatbotgo:file:{canonical_message_id}:report-v1"),
+    client_request_id: format!("chatbotrs:file:{canonical_message_id}:report-v1"),
     thread_id,
 };
 let outcome = sender.send_file(command, tracker).await?;
@@ -29,9 +29,9 @@ returns.
 
 ## Required contracts
 
-- `client_request_id` is mandatory in ChatBotGo's file reply adapter. It must be deterministic for the
+- `client_request_id` is mandatory in ChatBotRs's file reply adapter. It must be deterministic for the
   same semantic file reply and satisfy Iris's 8..160 byte ASCII contract.
-- ChatBotGo가 파일 답변의 유한 앱 재시도를 소유합니다. Iris가 조회 가능한 request ID로 접수하면
+- ChatBotRs가 파일 답변의 유한 앱 재시도를 소유합니다. Iris가 조회 가능한 request ID로 접수하면
   그 ID를 보존하고 이후 일시적인 확인 실패는 상태 조회만 재시도합니다. 시도 횟수·backoff와 원래
   timeout/deadline 예산은 입장과 확인에 공통으로 적용합니다.
   `iris-client`(`iris-client-rs`)의 일반 admission 시도는 앱 시도당 한 번이며,

@@ -11,9 +11,9 @@ pub fn deploy_libs(body: &str) -> Outcome {
     let root = repo_root();
     let mut prefix = format!("set -euo pipefail\nROOT_DIR={}\n", quote_path(&root));
     for lib in [
-        "chatbotgo-runtime-env.sh",
-        "chatbotgo-image-candidate.sh",
-        "chatbotgo-quadlet.sh",
+        "chatbotrs-runtime-env.sh",
+        "chatbotrs-image-candidate.sh",
+        "chatbotrs-quadlet.sh",
     ] {
         prefix.push_str("source ");
         prefix.push_str(&quote_path(&root.join("scripts/lib").join(lib)));
@@ -23,14 +23,14 @@ pub fn deploy_libs(body: &str) -> Outcome {
 }
 
 const INSTALL_AND_GENERATE: &str = r#"
-install_chatbotgo_quadlet_units
-for unit in chatbotgo-{bot,bot-preflight}; do
-  dir="${CHATBOTGO_QUADLET_DIR%/*}/$unit.container.d"
+install_chatbotrs_quadlet_units
+for unit in chatbotrs-{bot,bot-preflight}; do
+  dir="${CHATBOTRS_QUADLET_DIR%/*}/$unit.container.d"
   install -d -m 0755 "$dir"
   printf '[Container]\nSecurityLabelLevel=s0:c902,c903\n' | install -m 0644 /dev/stdin "$dir/50-mcs-level.conf"
 done
 mkdir "$attempt/live"
-QUADLET_UNIT_DIRS="${CHATBOTGO_QUADLET_DIR%/*}" "$CHATBOTGO_QUADLET_GENERATOR" -no-kmsg-log "$attempt/live"
+QUADLET_UNIT_DIRS="${CHATBOTRS_QUADLET_DIR%/*}" "$CHATBOTRS_QUADLET_GENERATOR" -no-kmsg-log "$attempt/live"
 for unit in "$attempt/live/"*.service; do
   printf -- '---%s---\n' "${unit##*/}"
   grep '^ExecStart=' "$unit"
@@ -57,11 +57,11 @@ fn install_fixture() -> BTreeMap<String, String> {
     );
     let dir = temp_dir();
     let attempt = temp_dir();
-    let target = dir.path().join("etc/containers/systemd/chat-bot-go-kakao");
-    let stale = target.join("chatbotgo-valkey.container");
+    let target = dir.path().join("etc/containers/systemd/chat-bot-rs");
+    let stale = target.join("chatbotrs-valkey.container");
     write_file(&stale, "[Container]\nImage=localhost/removed:1\n", 0o600);
     let outcome = deploy_libs(&format!(
-        "CHATBOTGO_QUADLET_DIR={}\nattempt={}\n{INSTALL_AND_GENERATE}",
+        "CHATBOTRS_QUADLET_DIR={}\nattempt={}\n{INSTALL_AND_GENERATE}",
         quote_path(&target),
         quote_path(attempt.path())
     ));
@@ -91,12 +91,12 @@ fn install_separates_credentials() {
     assert_eq!(
         starts.keys().map(String::as_str).collect::<Vec<_>>(),
         [
-            "chatbotgo-bot-preflight.service",
-            "chatbotgo-bot.service",
-            "chatbotgo-network.service"
+            "chatbotrs-bot-preflight.service",
+            "chatbotrs-bot.service",
+            "chatbotrs-network.service"
         ]
     );
-    for unit in ["chatbotgo-bot.service", "chatbotgo-bot-preflight.service"] {
+    for unit in ["chatbotrs-bot.service", "chatbotrs-bot-preflight.service"] {
         assert_args(
             &starts,
             unit,
@@ -106,27 +106,27 @@ fn install_separates_credentials() {
     }
     assert_args(
         &starts,
-        "chatbotgo-bot.service",
+        "chatbotrs-bot.service",
         &[
-            "--env-file /etc/stack-secrets/chatbotgo/bot.env",
-            "--env-file /var/lib/chat-bot-go-kakao/bot-interpolated.env",
-            "--user ${CHATBOTGO_UID}:${CHATBOTGO_GID}",
+            "--env-file /etc/stack-secrets/chatbotrs/bot.env",
+            "--env-file /var/lib/chat-bot-rs/bot-interpolated.env",
+            "--user ${CHATBOTRS_UID}:${CHATBOTRS_GID}",
         ],
         &[
-            "/etc/stack-secrets/chatbotgo/migrator",
+            "/etc/stack-secrets/chatbotrs/migrator",
             "common.env",
             "PGAPPNAME",
         ],
     );
     assert_args(
         &starts,
-        "chatbotgo-bot-preflight.service",
+        "chatbotrs-bot-preflight.service",
         &[
-            "--env-file /etc/stack-secrets/chatbotgo/bot.env",
-            "--env-file /var/lib/chat-bot-go-kakao/bot-interpolated.env.candidate",
+            "--env-file /etc/stack-secrets/chatbotrs/bot.env",
+            "--env-file /var/lib/chat-bot-rs/bot-interpolated.env.candidate",
         ],
         &[
-            "/etc/stack-secrets/chatbotgo/migrator",
+            "/etc/stack-secrets/chatbotrs/migrator",
             "common.env",
             "--publish",
         ],
@@ -136,11 +136,11 @@ fn install_separates_credentials() {
 #[test]
 fn install_keeps_previous_units_when_dry_run_fails() {
     let dir = temp_dir();
-    let target = dir.path().join("systemd/chat-bot-go-kakao");
-    let previous = target.join("chatbotgo-bot.container");
+    let target = dir.path().join("systemd/chat-bot-rs");
+    let previous = target.join("chatbotrs-bot.container");
     write_file(&previous, "previous", 0o600);
     let outcome = deploy_libs(&format!(
-        "CHATBOTGO_QUADLET_DIR={}\nCHATBOTGO_QUADLET_GENERATOR=false\ninstall_chatbotgo_quadlet_units\n",
+        "CHATBOTRS_QUADLET_DIR={}\nCHATBOTRS_QUADLET_GENERATOR=false\ninstall_chatbotrs_quadlet_units\n",
         quote_path(&target)
     ));
     assert!(
@@ -165,7 +165,7 @@ impl Rendering {
         write_file(&common, self.common, 0o600);
         let out = dir.path().join("state/bot-interpolated.env");
         let outcome = deploy_libs(&format!(
-            "CHATBOTGO_COMMON_ENV_FILE={}\n{}render_chatbotgo_bot_interpolated_env\nwrite_chatbotgo_bot_interpolated_env {}\n",
+            "CHATBOTRS_COMMON_ENV_FILE={}\n{}render_chatbotrs_bot_interpolated_env\nwrite_chatbotrs_bot_interpolated_env {}\n",
             quote_path(&common),
             self.shell,
             quote_path(&out)
@@ -211,12 +211,12 @@ fn bot_interpolated_env_matches_compose_semantics() {
                 "LOG_LEVEL=\n",
                 "CHAT_PROVIDER=vertex\n",
                 "CHAT_MODEL=gemini-4-neon\n",
-                "HEALTHCHECK_SERVER_NAME=chatbotgo.kapu.ts.net\n",
+                "HEALTHCHECK_SERVER_NAME=chatbotrs.kapu.ts.net\n",
             ],
             error: "",
         },
         Rendering {
-            common: "IMAGE_QUOTA_DAILY=10\nCHAT_MODEL=leftover-model\nCHATBOTGO_CHAT_PROVIDER=openai\n",
+            common: "IMAGE_QUOTA_DAILY=10\nCHAT_MODEL=leftover-model\nCHATBOTRS_CHAT_PROVIDER=openai\n",
             shell: "IMAGE_QUOTA_DAILY=25 ",
             want: &[
                 "IMAGE_QUOTA_DAILY=25\n",
@@ -227,10 +227,10 @@ fn bot_interpolated_env_matches_compose_semantics() {
         },
         Rendering {
             common: "IMAGE_QUOTA_DAILY=10\nOPENAI_API_KEY=secret-canary\n",
-            shell: "OPENAI_API_KEY= OPENAI_API_KEY_FILE=/run/chatbotgo/secrets/openai ",
+            shell: "OPENAI_API_KEY= OPENAI_API_KEY_FILE=/run/chatbotrs/secrets/openai ",
             want: &[
                 "OPENAI_API_KEY=\n",
-                "OPENAI_API_KEY_FILE=/run/chatbotgo/secrets/openai\n",
+                "OPENAI_API_KEY_FILE=/run/chatbotrs/secrets/openai\n",
             ],
             error: "",
         },
@@ -254,7 +254,7 @@ podman() {
     "inspect --format") printf '%s\n' "$fixture_running" ;;
     "image inspect")
       case "$4|$5" in
-        '{{.Id}}|localhost/chat-bot-go-kakao-chatbotgo-bot:local') printf '%s\n' "$fixture_bot" ;;
+        '{{.Id}}|localhost/chat-bot-rs-bot:local') printf '%s\n' "$fixture_bot" ;;
         '{{.Id}}|'*) return 125 ;;
         '{{.Os}}/{{.Architecture}}|'*) printf '%s\n' "${FIXTURE_PLATFORM:-linux/arm64}" ;;
         *) return 98 ;;
@@ -263,27 +263,27 @@ podman() {
   esac
 }
 verify_container_image_provenance() { :; }
-CHATBOTGO_TARGET_PLATFORM=linux/arm64
-CHATBOTGO_IMAGE_REF=localhost/chat-bot-go-kakao-chatbotgo-bot:local
+CHATBOTRS_TARGET_PLATFORM=linux/arm64
+CHATBOTRS_IMAGE_REF=localhost/chat-bot-rs-bot:local
 "#;
 
 #[test]
 fn image_binding() {
     let cases = [
         (
-            "resolve_and_bind_chatbotgo_candidate_image\n[[ $CHATBOTGO_CANDIDATE_IMAGE_ID == sha256:$fixture_bot ]]\n",
+            "resolve_and_bind_chatbotrs_candidate_image\n[[ $CHATBOTRS_CANDIDATE_IMAGE_ID == sha256:$fixture_bot ]]\n",
             "",
         ),
         (
-            "FIXTURE_PLATFORM=linux/amd64\nresolve_and_bind_chatbotgo_candidate_image\n",
+            "FIXTURE_PLATFORM=linux/amd64\nresolve_and_bind_chatbotrs_candidate_image\n",
             "does not match target linux/arm64",
         ),
         (
-            "fixture_running=$fixture_bot\nCHATBOTGO_CANDIDATE_IMAGE_ID=sha256:$fixture_bot\nverify_running_chatbotgo_candidate_image chatbotgo-bot\n",
+            "fixture_running=$fixture_bot\nCHATBOTRS_CANDIDATE_IMAGE_ID=sha256:$fixture_bot\nverify_running_chatbotrs_candidate_image chatbotrs-bot\n",
             "",
         ),
         (
-            "CHATBOTGO_CANDIDATE_IMAGE_ID=sha256:$fixture_bot\nverify_running_chatbotgo_candidate_image chatbotgo-bot\n",
+            "CHATBOTRS_CANDIDATE_IMAGE_ID=sha256:$fixture_bot\nverify_running_chatbotrs_candidate_image chatbotrs-bot\n",
             "differs from the bound candidate",
         ),
     ];
@@ -306,20 +306,20 @@ fn state_file_rejects_unsafe_values() {
     let dir = temp_dir();
     let state = dir.path().join("state");
     let prefix = format!(
-        "CHATBOTGO_STATE_DIR={}\nCHATBOTGO_STATE_FILE=\"$CHATBOTGO_STATE_DIR/quadlet.env\"\n",
+        "CHATBOTRS_STATE_DIR={}\nCHATBOTRS_STATE_FILE=\"$CHATBOTRS_STATE_DIR/quadlet.env\"\n",
         quote_path(&state)
     );
     let outcome = deploy_libs(&format!(
-        "{prefix}write_chatbotgo_state_file CHATBOTGO_UID=1000 TAILSCALE_BIND_IP=192.0.2.10\n"
+        "{prefix}write_chatbotrs_state_file CHATBOTRS_UID=1000 TAILSCALE_BIND_IP=192.0.2.10\n"
     ));
     assert!(outcome.ok(), "{}", outcome.output);
     assert_eq!(mode(&state.join("quadlet.env")), 0o600);
     for value in [
-        "'CHATBOTGO_ROOT=/opt/with space'",
-        "'CHATBOTGO_ROOT=$HOME'",
-        "'CHATBOTGO_IMAGE='",
+        "'CHATBOTRS_ROOT=/opt/with space'",
+        "'CHATBOTRS_ROOT=$HOME'",
+        "'CHATBOTRS_IMAGE='",
     ] {
-        let outcome = deploy_libs(&format!("{prefix}write_chatbotgo_state_file {value}\n"));
+        let outcome = deploy_libs(&format!("{prefix}write_chatbotrs_state_file {value}\n"));
         assert!(
             !outcome.ok(),
             "unsafe state {value} was accepted: {}",
@@ -344,7 +344,7 @@ fn writer_stop_distinguishes_container_presence() {
     ];
     for (fake, rejected) in cases {
         let outcome = deploy_libs(&format!(
-            "systemctl() {{ :; }}\n{fake}\nstop_chatbotgo_writer\n"
+            "systemctl() {{ :; }}\n{fake}\nstop_chatbotrs_writer\n"
         ));
         assert_eq!(!outcome.ok(), rejected, "{fake}: {}", outcome.output);
     }
@@ -357,13 +357,13 @@ fn keeps_recovery_generation() {
     write_file(&state.join("quadlet.env"), "GENERATION=second\n", 0o600);
     write_file(&state.join("bot.env"), "IMAGE_QUOTA_DAILY=12\n", 0o600);
     let outcome = deploy_libs(&format!(
-        r#"CHATBOTGO_STATE_DIR={}
-CHATBOTGO_STATE_FILE="$CHATBOTGO_STATE_DIR/quadlet.env"
-CHATBOTGO_BOT_INTERPOLATED_ENV_FILE="$CHATBOTGO_STATE_DIR/bot.env"
-CHATBOTGO_QUADLET_DIR="$CHATBOTGO_STATE_DIR/systemd/chat-bot-go-kakao"
-keep_previous_chatbotgo_host_files
-printf 'GENERATION=third\n' >"$CHATBOTGO_STATE_FILE"
-preserve_previous_chatbotgo_install
+        r#"CHATBOTRS_STATE_DIR={}
+CHATBOTRS_STATE_FILE="$CHATBOTRS_STATE_DIR/quadlet.env"
+CHATBOTRS_BOT_INTERPOLATED_ENV_FILE="$CHATBOTRS_STATE_DIR/bot.env"
+CHATBOTRS_QUADLET_DIR="$CHATBOTRS_STATE_DIR/systemd/chat-bot-rs"
+keep_previous_chatbotrs_host_files
+printf 'GENERATION=third\n' >"$CHATBOTRS_STATE_FILE"
+preserve_previous_chatbotrs_install
 "#,
         quote_path(state)
     ));

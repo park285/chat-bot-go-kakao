@@ -7,7 +7,7 @@ ARG CARGO_AUDITABLE_VERSION=0.7.8
 WORKDIR /src
 COPY --link rust-toolchain.toml ./
 COPY --link deploy/docker/cross-toolchain.sh /usr/local/bin/cross-toolchain
-RUN cross-toolchain "$TARGETARCH" "$BUILDARCH" /usr/local/share/chatbotgo/target.env
+RUN cross-toolchain "$TARGETARCH" "$BUILDARCH" /usr/local/share/chatbotrs/target.env
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     cargo install --locked --version "$CARGO_AUDITABLE_VERSION" cargo-auditable
 
@@ -21,13 +21,13 @@ COPY --link configs ./configs
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,target=/src/target,sharing=locked \
-    . /usr/local/share/chatbotgo/target.env && \
+    . /usr/local/share/chatbotrs/target.env && \
     cargo auditable build --locked --release -p chat-bot --bin chat-bot --bin healthcheck && \
     install -d /out && \
     sha256sum Cargo.lock | cut -d ' ' -f 1 > /out/cargo-lock.sha256 && \
     for binary in chat-bot healthcheck; do \
-      "$OBJCOPY" --add-section .chatbotgo.cargo-lock=/out/cargo-lock.sha256 \
-        --set-section-flags .chatbotgo.cargo-lock=noload,readonly \
+      "$OBJCOPY" --add-section .chatbotrs.cargo-lock=/out/cargo-lock.sha256 \
+        --set-section-flags .chatbotrs.cargo-lock=noload,readonly \
         "target/$CARGO_BUILD_TARGET/release/$binary" "/out/$binary"; \
     done && \
     check-glibc "$READELF" 2.39 /out/chat-bot /out/healthcheck
@@ -45,8 +45,8 @@ FROM gcr.io/distroless/cc-debian13@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6
 ARG VERSION=dev
 ARG REVISION=unknown
 ARG CREATED=unknown
-LABEL org.opencontainers.image.title="chat-bot-go-kakao" \
-      org.opencontainers.image.source="https://github.com/park285/chat-bot-go-kakao" \
+LABEL org.opencontainers.image.title="chat-bot-rs" \
+      org.opencontainers.image.source="https://github.com/park285/chat-bot-rs" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.created="${CREATED}"

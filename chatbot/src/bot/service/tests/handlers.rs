@@ -351,7 +351,7 @@ fn job(body: &str, message_id: &str) -> Job {
 #[test]
 fn jobs_route_by_role_and_require_identity() {
     let metrics = Metrics::default();
-    let body = r#"{"messageId":"m-1","room":"505","sender":"보낸이","userId":"12345","text":"hi","route":"chatbotgo"}"#;
+    let body = r#"{"messageId":"m-1","room":"505","sender":"보낸이","userId":"12345","text":"hi","route":"chatbotrs"}"#;
     assert!(
         matches!(route_job(&metrics, &job(body, "m-1")), Routed::Primary(message) if message.canonical_message_id == "m-1")
     );
@@ -359,7 +359,7 @@ fn jobs_route_by_role_and_require_identity() {
         route_job(&metrics, &job(body, " ")),
         Routed::Rejected(Outcome::Permanent)
     ));
-    let unknown = body.replace("chatbotgo", "elsewhere");
+    let unknown = body.replace("chatbotrs", "elsewhere");
     assert!(matches!(
         route_job(&metrics, &job(&unknown, "m-1")),
         Routed::Rejected(_)

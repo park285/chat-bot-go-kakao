@@ -7,7 +7,7 @@ import zlib
 
 ROOT_PACKAGE = "chat-bot"
 DEPENDENCY_SECTION = ".dep-v0"
-LOCK_SECTION = ".chatbotgo.cargo-lock"
+LOCK_SECTION = ".chatbotrs.cargo-lock"
 SECTION_LIMIT = 1 << 20
 DEPENDENCY_LIMIT = 16 << 20
 LOCK_LIMIT = 4 << 20
@@ -168,12 +168,12 @@ def verify(binary_path, lock_path):
 
 def main(argv):
     if len(argv) != 3:
-        print("usage: chatbotgo-binary-provenance.py BINARY CARGO_LOCK", file=sys.stderr)
+        print("usage: chatbotrs-binary-provenance.py BINARY CARGO_LOCK", file=sys.stderr)
         return 2
     try:
         count, digest = verify(argv[1], argv[2])
     except (OSError, UnicodeDecodeError, ProvenanceError) as error:
-        print(f"chatbotgo-binary-provenance: {error}", file=sys.stderr)
+        print(f"chatbotrs-binary-provenance: {error}", file=sys.stderr)
         return 1
     print(f"verified {count} embedded packages against Cargo.lock sha256 {digest}")
     return 0

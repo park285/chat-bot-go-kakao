@@ -12,7 +12,7 @@ use crate::support::{
 
 pub const OLD_IMAGE: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 pub const NEW_IMAGE: &str = "2222222222222222222222222222222222222222222222222222222222222222";
-pub const BOT_SERVICE: &str = "chatbotgo-bot.service";
+pub const BOT_SERVICE: &str = "chatbotrs-bot.service";
 pub const STATE_INIT: &str = "state-init --fresh-install";
 pub const NO_BUILD: &str = "--no-build";
 pub const FRESH_INSTALL: &str = "--fresh-install";
@@ -55,12 +55,12 @@ impl Flow {
         let root = dir.path().canonicalize().expect("canonical temp dir");
         let secrets = root.join("stack-secrets");
         let fake = install_program(&root, &secrets);
-        let state_dir = root.join("var/lib/chat-bot-go-kakao");
+        let state_dir = root.join("var/lib/chat-bot-rs");
         let flow = Self {
-            script: root.join("scripts/chatbotgo-redeploy.sh"),
+            script: root.join("scripts/chatbotrs-redeploy.sh"),
             fake_state: root.join("fake-state"),
             state_file: state_dir.join("quadlet.env"),
-            quadlet_dir: root.join("etc/containers/systemd/chat-bot-go-kakao"),
+            quadlet_dir: root.join("etc/containers/systemd/chat-bot-rs"),
             env: Vec::new(),
             root,
             _dir: dir,
@@ -82,21 +82,21 @@ impl Flow {
             ("HOME", display(&self.root)),
             ("TMPDIR", display(&self.root.join("tmp"))),
             (
-                "CHATBOTGO_UID",
+                "CHATBOTRS_UID",
                 rustix::process::getuid().as_raw().to_string(),
             ),
             (
-                "CHATBOTGO_GID",
+                "CHATBOTRS_GID",
                 rustix::process::getgid().as_raw().to_string(),
             ),
             (
-                "CHATBOTGO_COMMON_ENV_FILE",
+                "CHATBOTRS_COMMON_ENV_FILE",
                 display(&secrets.join("common.env")),
             ),
-            ("CHATBOTGO_QUADLET_DIR", display(&self.quadlet_dir)),
-            ("CHATBOTGO_STATE_DIR", display(state_dir)),
+            ("CHATBOTRS_QUADLET_DIR", display(&self.quadlet_dir)),
+            ("CHATBOTRS_STATE_DIR", display(state_dir)),
             (
-                "CHATBOTGO_QUADLET_GENERATOR",
+                "CHATBOTRS_QUADLET_GENERATOR",
                 display(&fake.join("quadlet")),
             ),
             ("FAKE_STATE", display(&self.fake_state)),
@@ -117,7 +117,7 @@ impl Flow {
     }
 
     fn write_mcs_policies(&self) {
-        for unit in ["chatbotgo-bot", "chatbotgo-bot-preflight"] {
+        for unit in ["chatbotrs-bot", "chatbotrs-bot-preflight"] {
             let dir = self.mcs_policy_dir(unit);
             write_file(
                 &dir.join("50-mcs-level.conf"),
@@ -197,13 +197,13 @@ impl Flow {
     pub fn state_image(&self) -> String {
         self.state()
             .lines()
-            .find_map(|line| line.strip_prefix("CHATBOTGO_IMAGE="))
+            .find_map(|line| line.strip_prefix("CHATBOTRS_IMAGE="))
             .unwrap_or_default()
             .to_owned()
     }
 
     pub fn state_db_path(&self) -> PathBuf {
-        self.state_dir().join("state/chatbotgo-state.db")
+        self.state_dir().join("state/chatbotrs-state.db")
     }
 
     pub fn state_db_exists(&self) -> bool {
@@ -247,27 +247,27 @@ fn install_program(root: &Path, secrets: &Path) -> PathBuf {
     let repo = repo_root();
     for rel in [
         "deploy",
-        "scripts/chatbotgo-redeploy.sh",
-        "scripts/lib/chatbotgo-image-candidate.sh",
-        "scripts/lib/chatbotgo-quadlet.sh",
-        "scripts/lib/chatbotgo-state-origin.sh",
+        "scripts/chatbotrs-redeploy.sh",
+        "scripts/lib/chatbotrs-image-candidate.sh",
+        "scripts/lib/chatbotrs-quadlet.sh",
+        "scripts/lib/chatbotrs-state-origin.sh",
     ] {
         let link = root.join(rel);
         private_dir(link.parent().expect("link parent"));
         std::os::unix::fs::symlink(repo.join(rel), link).expect("symlink program");
     }
     let env_lib = format!(
-        ". {}\nCHATBOTGO_BOT_ENV_FILE={}\nrequire_runtime_secret_files() {{ :; }}\n",
-        quote_path(&repo.join("scripts/lib/chatbotgo-runtime-env.sh")),
+        ". {}\nCHATBOTRS_BOT_ENV_FILE={}\nrequire_runtime_secret_files() {{ :; }}\n",
+        quote_path(&repo.join("scripts/lib/chatbotrs-runtime-env.sh")),
         quote_path(&secrets.join("bot.env"))
     );
     write_file(
-        &root.join("scripts/lib/chatbotgo-runtime-env.sh"),
+        &root.join("scripts/lib/chatbotrs-runtime-env.sh"),
         &env_lib,
         0o600,
     );
     write_file(
-        &root.join("scripts/lib/chatbotgo-build-metadata.sh"),
+        &root.join("scripts/lib/chatbotrs-build-metadata.sh"),
         fakes::BUILD_METADATA_STUB,
         0o600,
     );
@@ -287,12 +287,12 @@ fn install_program(root: &Path, secrets: &Path) -> PathBuf {
 
 fn write_inputs(root: &Path, secrets: &Path) {
     let bot_env = format!(
-        "DATABASE_URL=postgres://chatbot_runtime@postgres:5432/chatbot?sslmode=verify-full\nIRIS_BASE_URL=https://iris.example.test\nIRIS_BOT_TOKEN={}\nIRIS_WEBHOOK_TOKEN={}\nSERVER_PORT=31001\nVALKEY_USERNAME=chatbotgo-cache\nVALKEY_PASSWORD_FILE=/run/chatbotgo/secrets/valkey-cache-password\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\nVALKEY_URL=rediss://100.100.1.8:16380\n",
+        "DATABASE_URL=postgres://chatbot_runtime@postgres:5432/chatbot?sslmode=verify-full\nIRIS_BASE_URL=https://iris.example.test\nIRIS_BOT_TOKEN={}\nIRIS_WEBHOOK_TOKEN={}\nSERVER_PORT=31001\nVALKEY_USERNAME=chatbotrs-cache\nVALKEY_PASSWORD_FILE=/run/chatbotrs/secrets/valkey-cache-password\nVALKEY_TLS_CA_FILE=/run/chatbotrs/certs/iris-ca.pem\nVALKEY_URL=rediss://100.100.1.8:16380\n",
         canary("IRIS_BOT_TOKEN"),
         canary("IRIS_WEBHOOK_TOKEN")
     );
     write_file(&secrets.join("bot.env"), &bot_env, 0o600);
-    write_file(&root.join("logs/bot-chatbotgo.log"), "", 0o600);
+    write_file(&root.join("logs/bot-chatbotrs.log"), "", 0o600);
     private_dir(&root.join("tmp"));
 }
 

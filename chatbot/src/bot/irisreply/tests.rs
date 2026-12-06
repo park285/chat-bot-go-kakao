@@ -15,7 +15,7 @@ use super::{ConflictCode, FailureClass, Payload, ReplyTransport, TransportError}
 use crate::bot::answer::deliverylatency::{Observer, Tracker};
 use crate::platform::observability::answermetrics::DeliveryPhase;
 
-const BASE_ID: &str = "chatbotgo:v1:42:answer:0";
+const BASE_ID: &str = "chatbotrs:v1:42:answer:0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Sent {

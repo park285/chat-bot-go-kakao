@@ -9,14 +9,14 @@ Iris가 수신 성공을 받는 시점과 사용자가 답장을 받는 시점�
 
 ## 사용자 경로
 
-Iris가 `POST /webhook/iris`로 HMAC v3 서명 본문과 `X-Iris-Message-Id`를 전송한다. `chatbotgo` 및 빈 route는 주 경로, `chatbotgo-observer`는 멘션·이미지 관찰 경로다. `kakao_feed`는 주 경로에서 별도 관측하며 명령으로 다시 실행하지 않는다. [등록](../../chatbot/src/app/ingress.rs) · [분기](../../chatbot/src/platform/irisroute.rs) · [피드](../../chatbot/src/bot/service/routing.rs).
+Iris가 `POST /webhook/iris`로 HMAC v3 서명 본문과 `X-Iris-Message-Id`를 전송한다. `chatbotrs` 및 빈 route는 주 경로, `chatbotrs-observer`는 멘션·이미지 관찰 경로다. `kakao_feed`는 주 경로에서 별도 관측하며 명령으로 다시 실행하지 않는다. [등록](../../chatbot/src/app/ingress.rs) · [분기](../../chatbot/src/platform/irisroute.rs) · [피드](../../chatbot/src/bot/service/routing.rs).
 
 ## verify 스크립트로 구동
 
 ```bash
-run=$(scripts/verify/chatbotgo-runtime.sh preference)
+run=$(scripts/verify/chatbotrs-runtime.sh preference)
 cat "$run/step-1/webhook.json" "$run/step-1/admission.txt" "$run/step-1/inbox.txt"
-run=$(scripts/verify/chatbotgo-runtime.sh cold-start)
+run=$(scripts/verify/chatbotrs-runtime.sh cold-start)
 cat "$run/replay.admission" "$run/replay.before.json" "$run/replay.after.json" "$run/replay-and-followup.replies" "$run/exit-codes.txt"
 ```
 

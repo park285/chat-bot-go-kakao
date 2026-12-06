@@ -13,11 +13,11 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!프로필' '!프로필 @닉네임'
+scripts/verify/chatbotrs-runtime.sh message '!프로필' '!프로필 @닉네임'
 ```
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!고정닉' '등록된 고정닉이 없습니다'
+scripts/verify/chatbotrs-runtime.sh message '!고정닉' '등록된 고정닉이 없습니다'
 ```
 
 ## 함정

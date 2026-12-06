@@ -7,7 +7,7 @@ WHERE canonical_message_id IN (
           SELECT 1
           FROM iris_webhook_inbox
           WHERE iris_webhook_inbox.message_id = application.canonical_message_id
-            AND iris_webhook_inbox.scope = 'chatbotgo' AND iris_webhook_inbox.status IN ('pending', 'processing')
+            AND iris_webhook_inbox.scope = 'chatbotrs' AND iris_webhook_inbox.status IN ('pending', 'processing')
       )
       AND NOT EXISTS (
           SELECT 1

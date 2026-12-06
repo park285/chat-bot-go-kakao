@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!질문 이미지' '이미지와 함께'
+scripts/verify/chatbotrs-runtime.sh message '!질문 이미지' '이미지와 함께'
 ```
 
 사진 없는 빈 이미지 명령에서 사용 안내가 오는 경로다.

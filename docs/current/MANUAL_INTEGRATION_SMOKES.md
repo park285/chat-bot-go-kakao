@@ -23,15 +23,15 @@ bash scripts/ci/manual-smokes.sh <claude-live|openai-live|vertex-live|gemini-liv
 
 - 실제 외부 provider를 호출하므로 네트워크 사용, 과금, rate limit이 발생할 수 있습니다. 실행 전 비용 승인이 필요합니다.
 - 비밀값을 명령행 인자나 로그에 출력하지 않습니다. 가능하면 secret file을 사용합니다.
-- 일회용 Valkey·SQLite·Iris 대역으로 webhook부터 답장까지 확인하는 검사는 `scripts/verify/chatbotgo-runtime.sh`가 맡습니다.
+- 일회용 Valkey·SQLite·Iris 대역으로 webhook부터 답장까지 확인하는 검사는 `scripts/verify/chatbotrs-runtime.sh`가 맡습니다.
 
 ## Iris 연결 도구
 
-Iris에 실제로 연결하는 수동 점검은 `tools/chatbot-tools`의 하위 명령이 맡습니다. 이전 Go 스크립트(`scripts/http3-loadtest.go`, `scripts/iris-profile-media-smoke.go`, `scripts/http3-control-smoke.go`)는 제거했습니다.
+Iris에 실제로 연결하는 수동 점검은 `tools/chatbot-tools`의 하위 명령이 맡습니다.
 
 | 명령 | 용도 | 입력 |
 | --- | --- | --- |
-| `bash scripts/http3-control-smoke.sh` | `chatbot-tools http3-control-smoke`로 Iris H3 제어 경로 확인 | `CHATBOTGO_HTTP3_LIVE_SMOKE=1`, `IRIS_TRANSPORT=h3`, `IRIS_BASE_URL`, `IRIS_H3_CA_FILE`, `IRIS_H3_SERVER_NAME` |
+| `bash scripts/http3-control-smoke.sh` | `chatbot-tools http3-control-smoke`로 Iris H3 제어 경로 확인 | `CHATBOTRS_HTTP3_LIVE_SMOKE=1`, `IRIS_TRANSPORT=h3`, `IRIS_BASE_URL`, `IRIS_H3_CA_FILE`, `IRIS_H3_SERVER_NAME` |
 | `cargo run -q -p chatbot-tools --locked -- iris-profile-media-smoke -case <roomID:userID>` | 프로필 이미지 조회 경로 확인(`-case` 반복 가능, `-timeout`) | `IRIS_BASE_URL`, `IRIS_TRANSPORT`, `IRIS_H3_CA_FILE`, `IRIS_H3_SERVER_NAME`, `IRIS_BOT_TOKEN[_FILE]`, `IRIS_HTTP_TIMEOUT_SECONDS` |
 | `cargo run -q -p chatbot-tools --locked -- http3-loadtest -url <URL> -ca <PEM>` | HTTP/3 GET 부하 측정(`-transport`, `-duration`, `-concurrency`, `-timeout`, `-server-name`) | 명령행 플래그 |
 

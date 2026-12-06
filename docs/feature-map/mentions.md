@@ -8,13 +8,13 @@
 
 ## 사용자 경로
 
-`chatbotgo` 또는 `chatbotgo-observer` 웹훅의 `mentions[].userId`로 대상을 식별한다. 이후 그 대상의 메시지가 같은 방에서 수락되면 복귀를 처리한다. 별도 `!` 명령이나 예약 발송 시각은 없다. [수락 정책](../../chatbot/src/bot/mentioninbox/admission.rs) · [발송](../../chatbot/src/bot/mentioninbox/delivery/controller.rs).
+`chatbotrs` 또는 `chatbotrs-observer` 웹훅의 `mentions[].userId`로 대상을 식별한다. 이후 그 대상의 메시지가 같은 방에서 수락되면 복귀를 처리한다. 별도 `!` 명령이나 예약 발송 시각은 없다. [수락 정책](../../chatbot/src/bot/mentioninbox/admission.rs) · [발송](../../chatbot/src/bot/mentioninbox/delivery/controller.rs).
 
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh scenario <<'JSON'
-{"event":{"route":"chatbotgo-observer","text":"@검증 전달","userId":"99","sender":"보낸이","mentions":[{"userId":"42","nickname":"검증","at":[0],"len":2}]},"expect":null}
+scripts/verify/chatbotrs-runtime.sh scenario <<'JSON'
+{"event":{"route":"chatbotrs-observer","text":"@검증 전달","userId":"99","sender":"보낸이","mentions":[{"userId":"42","nickname":"검증","at":[0],"len":2}]},"expect":null}
 {"event":{"text":"돌아왔습니다"},"expect":"놓친 멘션 𝟭건"}
 JSON
 ```

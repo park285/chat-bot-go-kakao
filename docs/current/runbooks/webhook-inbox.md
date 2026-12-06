@@ -63,10 +63,10 @@ The repository constructor rejects retention shorter than the shared replay hori
 없으면 `src_images: []`와 `src_images_truncated: true`를 사용합니다. `src_attachment` URL은
 더 이상 이미지 원본으로 소비하지 않으며 type 27·71의 `src_images`는 유지합니다.
 
-1. Iris 생산자를 먼저 배포하고 canonical `messageId` 및 type 2 표현을 확인합니다. 기존 ChatBotGo는
+1. Iris 생산자를 먼저 배포하고 canonical `messageId` 및 type 2 표현을 확인합니다. 기존 ChatBotRs는
    이 payload의 `src_media`와 이미지 사용 불가 표현을 처리할 수 있습니다. Iris outbox의 구 형식
    전달·재시도도 이 소비자가 처리하도록 두고, 구 형식 backlog가 0건임을 확인합니다.
-2. 상위 webhook 전달을 중단하고 구 ChatBotGo worker를 drain합니다. `iris_webhook_inbox`의
+2. 상위 webhook 전달을 중단하고 구 ChatBotRs worker를 drain합니다. `iris_webhook_inbox`의
    `pending`·`processing`이 0건임을 본문 없이 확인합니다. SDK v2가 저장한 구 webhook JSON에는
    v3에서 거절하는 `MessageJSON.message`·`chat_id`가 있을 수 있으므로 활성 행이 남으면
    `v6.0.0`으로 전환하지 않습니다.
@@ -82,7 +82,7 @@ webhook 본문이며 claim 때 `webhook.DecodeMessage`로 복원합니다. 이�
 지우므로(`DiscardInboxManualReviewPayload`) 되살릴 수 없습니다. 활성 행을 남긴 채 전환하지 않습니다.
 같은 릴리스부터 Iris 송신 요청에 `threadScope`를 넣지 않습니다. Iris의 `clientRequestId` semantic
 hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에 `threadScope=2`로 admission된 답장을
-전환 뒤 같은 `clientRequestId`로 재발송하면 `CLIENT_REQUEST_ID_PAYLOAD_MISMATCH`가 나고 ChatBotGo는
+전환 뒤 같은 `clientRequestId`로 재발송하면 `CLIENT_REQUEST_ID_PAYLOAD_MISMATCH`가 나고 ChatBotRs는
 이를 종단 실패로 확정합니다.
 
 1. Iris semantic hash가 `thread_scope`를 정규화(`thread_id`가 있으면 2, 없으면 없음)하는 Iris
@@ -122,7 +122,7 @@ hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에
    ```sql
    SELECT 'webhook_inbox' AS queue, count(*) AS active_rows
    FROM iris_webhook_inbox
-   WHERE scope = 'chatbotgo' AND status IN ('pending', 'processing')
+   WHERE scope = 'chatbotrs' AND status IN ('pending', 'processing')
    UNION ALL
    SELECT 'question_reply_outbox', count(*)
    FROM question_reply_outbox
@@ -144,24 +144,24 @@ hash가 `thread_scope` 원값을 입력으로 쓰는 동안에는, 전환 전에
 
 Use application metrics rather than dumping payloads:
 
-- `iris_stack_worker_queue_depth{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` includes ready durable `pending`/`retry` backlog and excludes future retry/FIFO-blocked rows.
-- `iris_stack_worker_in_flight{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` reports state database `processing` claims.
-- `iris_stack_worker_oldest_queued_age_seconds{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox"}` reports the oldest ready row age.
-- `iris_stack_worker_attempts_total{stack_service="chatbotgo",stack_role="bot",worker="webhook_inbox",outcome="..."}` reports common worker outcomes. Storage transition detail remains in the domain families below.
+- `iris_stack_worker_queue_depth{stack_service="chatbotrs",stack_role="bot",worker="webhook_inbox"}` includes ready durable `pending`/`retry` backlog and excludes future retry/FIFO-blocked rows.
+- `iris_stack_worker_in_flight{stack_service="chatbotrs",stack_role="bot",worker="webhook_inbox"}` reports state database `processing` claims.
+- `iris_stack_worker_oldest_queued_age_seconds{stack_service="chatbotrs",stack_role="bot",worker="webhook_inbox"}` reports the oldest ready row age.
+- `iris_stack_worker_attempts_total{stack_service="chatbotrs",stack_role="bot",worker="webhook_inbox",outcome="..."}` reports common worker outcomes. Storage transition detail remains in the domain families below.
 - `chat_bot_worker_inbox_transitions_total{transition="succeeded|retry|dead|stale|claim_lost|failed|released"}` owns storage-transition accounting, including lease recovery and the bulk stale sweep. `claim_lost` means another actor (lease recovery, stale sweep, or a competing consumer) had already moved the row, so this consumer's write matched no `processing` row; `failed` means the write itself failed and the row stays for lease recovery; `released` means a claimed row whose handler never started was returned to pending without consuming an attempt.
 - `chat_bot_worker_inbox_dead_total{reason="permanent|max_attempts|decode_failure|outcome_unknown"}` counts dead-letter transitions from both the finalizer and lease recovery. Any increase is permanent message loss and needs triage before the 7-day terminal prune removes the evidence; `outcome_unknown` is a draw whose provider result is unknown and is held in `manual_review` for operator evidence review, never retried or refunded automatically.
 - `chat_bot_worker_inbox_dead_rows`, `chat_bot_worker_inbox_oldest_dead_age_seconds` (age since `terminal_at`), and `chat_bot_worker_inbox_oldest_retry_age_seconds` (age since admission `created_at`) expose retained dead rows and the oldest retry/dead ages. Dead rows are excluded from queue depth and backlog age.
 - `chat_bot_worker_inbox_unresolved_dead_rows` counts core `status = 'manual_review'`이고 metadata `resolved_at IS NULL`인 행. Operational resolution reduces this gauge while retained dead rows, terminal ages, transition counters, and the common worker metrics keep their existing meaning. The terminal snapshot refreshes once per minute; the next scrape and any existing alert hold time also affect when resolution becomes visible.
 - Dead-letter rows are logged once as `webhook_inbox_dead_letter` with `inbox_id`/`reason`, or with `reason=max_attempts, source=lease_recovery, rows=N` for the bulk recovery path. This log is the only per-row triage evidence for decode failures, because the `payload` column is redacted to `{}` on the dead transition.
 
-Counter limitation: the decode-failure dead transition commits in the state database before the result reaches the consumer. If the commit outcome is unknown (`sqlitedb.ErrCommit`), the row is dead in the database while `chat_bot_worker_inbox_dead_total{reason="decode_failure"}` misses that increment. Reconcile against `SELECT count(*) FROM iris_webhook_inbox WHERE scope = 'chatbotgo' AND status = 'manual_review'` when the counter and `chat_bot_worker_inbox_dead_rows` disagree.
+Counter limitation: the decode-failure dead transition commits in the state database before the result reaches the consumer. If the commit outcome is unknown (`sqlitedb.ErrCommit`), the row is dead in the database while `chat_bot_worker_inbox_dead_total{reason="decode_failure"}` misses that increment. Reconcile against `SELECT count(*) FROM iris_webhook_inbox WHERE scope = 'chatbotrs' AND status = 'manual_review'` when the counter and `chat_bot_worker_inbox_dead_rows` disagree.
 
-For database diagnosis, inspect only identifiers, status, timestamps, and attempt counts. Do not print the `payload` column into shared logs. Open the state database read-only on the host with `sudo /usr/local/bin/sqlite3 -readonly /var/lib/chat-bot-go-kakao/state/chatbotgo-state.db`; the read-only connection never takes the writer. Use the absolute path: sudo's `secure_path` does not contain `/usr/local/bin`, and a distribution `sqlite3` on that path may lack the fix below. Check `/usr/local/bin/sqlite3 --version` first: the CLI must contain the WAL-reset fix, which means 3.51.3 or later or the 3.50.7 and 3.44.6 backports. Without the fix, two connections that write or checkpoint the same WAL database at the same instant can corrupt it ([WAL-reset bug](https://sqlite.org/wal.html)), so never open the live file with an older CLI. Installing or upgrading a CLI on the host is a host change that needs approval. Time columns are Unix milliseconds.
+For database diagnosis, inspect only identifiers, status, timestamps, and attempt counts. Do not print the `payload` column into shared logs. Open the state database read-only on the host with `sudo /usr/local/bin/sqlite3 -readonly /var/lib/chat-bot-rs/state/chatbotrs-state.db`; the read-only connection never takes the writer. Use the absolute path: sudo's `secure_path` does not contain `/usr/local/bin`, and a distribution `sqlite3` on that path may lack the fix below. Check `/usr/local/bin/sqlite3 --version` first: the CLI must contain the WAL-reset fix, which means 3.51.3 or later or the 3.50.7 and 3.44.6 backports. Without the fix, two connections that write or checkpoint the same WAL database at the same instant can corrupt it ([WAL-reset bug](https://sqlite.org/wal.html)), so never open the live file with an older CLI. Installing or upgrading a CLI on the host is a host change that needs approval. Time columns are Unix milliseconds.
 
 ```sql
 SELECT status, COUNT(*)
 FROM iris_webhook_inbox
-WHERE scope = 'chatbotgo'
+WHERE scope = 'chatbotrs'
 GROUP BY status
 ORDER BY status;
 
@@ -170,7 +170,7 @@ SELECT inbox.id, inbox.message_id, inbox.status, inbox.attempts,
        inbox.terminal_reason, metadata.last_error
 FROM iris_webhook_inbox AS inbox
 JOIN chatbot_webhook_inbox_metadata AS metadata ON metadata.inbox_id = inbox.id
-WHERE inbox.scope = 'chatbotgo'
+WHERE inbox.scope = 'chatbotrs'
 ORDER BY inbox.created_at
 LIMIT 100;
 ```
@@ -190,7 +190,7 @@ LIMIT 100;
 운영 host에서는 실행 중인 bot 컨테이너 안에서 같은 상태 DB로 실행합니다. 아래 ID와 작업자는 예시이므로 승인된 값으로 바꿉니다.
 
 ```bash
-sudo podman exec chatbotgo-bot /app/chat-bot resolve-webhook-inbox-dead -ids=101,102 -operator=operator-name
+sudo podman exec chatbotrs-bot /app/chat-bot resolve-webhook-inbox-dead -ids=101,102 -operator=operator-name
 ```
 
 성공하면 `dead resolution checked: target_rows=…, newly_resolved_rows=…, newly_blocked_rows=…`를 출력하고 0으로 끝납니다. 인자 오류는 2, 검사 거절이나 쓰기 실패는 1로 끝나며 이때는 아무것도 바꾸지 않습니다. 쓰기 결과가 불명확하면 같은 인자로 한 번 다시 실행해 확인합니다. 이미 반영됐다면 행을 바꾸지 않고 `newly_resolved_rows=0`으로 끝나며, 혼합·충돌·누락 상태는 거절되므로 완료로 간주하지 않습니다.

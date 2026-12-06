@@ -6,7 +6,7 @@ use super::{Fixture, assert_contains};
 fn applies_exact_worker_profile() {
     let workers = Fixture::new().config().workers;
     let (inbox, command, draw) = (workers.inbox, workers.command, workers.draw);
-    assert_eq!(workers.profile.profile().profile_id, "chatbotgo-test");
+    assert_eq!(workers.profile.profile().profile_id, "chatbotrs-test");
     assert_eq!(
         (
             inbox.workers,
@@ -145,7 +145,7 @@ fn rejects_unsafe_budgets() {
         let failures = fixture.failures();
         assert_contains(
             &failures,
-            "apply stack worker profile: validate ChatBotGo worker profile: ",
+            "apply stack worker profile: validate ChatBotRs worker profile: ",
         );
         assert_contains(&failures, wanted);
     }

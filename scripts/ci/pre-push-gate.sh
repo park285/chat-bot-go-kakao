@@ -46,4 +46,4 @@ cargo run -q -p chatbot-tools --locked -- check-sql
 bash scripts/ci/rust-gate.sh
 bash scripts/ci/rust-gate.sh --audit
 
-echo "[pre-push] chatbotgo full gate passed"
+echo "[pre-push] chatbotrs full gate passed"

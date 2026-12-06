@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!변환 원문' '원문'
+scripts/verify/chatbotrs-runtime.sh message '!변환 원문' '원문'
 ```
 
 일반방에서 보존되어야 할 원문을 넣고 답장 `type`과 `data`를 확인한다. 여러 줄 입력은 하나의 셸 인자로 인용한다.
