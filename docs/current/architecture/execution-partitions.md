@@ -52,14 +52,14 @@ claim은 SQLite 상태 DB의 단일 writer transaction 안에서 원자적으로
 - 대상 상태는 실행 가능한 `pending`이며 retry 대기도 같은 core 상태를 사용합니다.
 - 같은 합성 `ordering_key`의 가장 앞선 non-terminal row만 claim합니다.
 - 서로 다른 partition은 같은 room/thread에서도 함께 claim할 수 있습니다.
-- `FOR UPDATE SKIP LOCKED`와 단일 `UPDATE ... RETURNING`, claim token으로 경쟁 소유를 막습니다.
+- 단일 `BEGIN IMMEDIATE` 트랜잭션의 `UPDATE ... RETURNING`과 claim token으로 경쟁 소유를 막습니다.
 - 만료 processing은 유한 복구가 재시도 상한을 판정한 뒤에만 claim할 수 있습니다.
 
 worker 수, queue size, claim 제한 제거로 이 계약을 대체하지 않습니다.
 
 ## Paid-work admission
 
-paid-work limiter는 `ExecutionPartition.PaidWorkKey()`만 사용합니다. 같은 사용자라도 `standard`와 `draw`는 서로 다른 slot을 사용하고, 같은 lane의 동시 진입은 제한합니다. durable inbox partition과 limiter key의 기준이 다르면 DB 단계와 admission 단계가 서로 다른 순서를 보장하게 되므로 별도 key builder를 만들지 않습니다.
+paid-work limiter는 `ExecutionPartition::paid_work_key()`만 사용합니다. 같은 사용자라도 `standard`와 `draw`는 서로 다른 slot을 사용하고, 같은 lane의 동시 진입은 제한합니다. durable inbox partition과 limiter key의 기준이 다르면 DB 단계와 admission 단계가 서로 다른 순서를 보장하게 되므로 별도 key builder를 만들지 않습니다.
 
 경합으로 admission이 거절되면 core가 `bot.errors.already_processing`을 한 번 보내고, command·image·draw·summary 작업은 그 위에 실패 안내를 덧붙이지 않습니다. partition 해석 실패는 사용자 안내 없이 처리 실패로 기록합니다. draw는 거절된 작업의 quota를 released로 정산합니다.
 

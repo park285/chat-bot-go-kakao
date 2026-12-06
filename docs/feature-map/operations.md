@@ -22,4 +22,4 @@ scripts/verify/chatbotgo-runtime.sh cold-start
 
 ## 함정
 
-성공은 `exit-codes.txt`의 `drive=0`과 `cleanup=0` 모두가 있어야 한다. `/health`나 컨테이너 기동만으로 판정하지 않는다. 표본은 한 방·사용자·스레드의 질문 두 개와 고정 하나다. 전체 데이터량, TTL 경계·압축 세그먼트·대용량 첨부, 실제 모델/카카오 전달, 다중 writer 장애, 운영 ACL·Sentinel·백업·systemd 배포는 이 명령이 검증하지 않는다. 원본이나 이미지가 없거나 검사가 실패하면 해당 경로는 미검증이다.
+성공은 `exit-codes.txt`의 `drive=0`과 `cleanup=0` 모두가 있어야 한다. `/health`나 컨테이너 기동만으로 판정하지 않는다. 표본은 한 방·사용자·스레드의 질문 두 개와 고정 하나다. 전체 데이터량, TTL 경계·압축 세그먼트·대용량 첨부, 실제 모델/카카오 전달, 다중 writer 장애, 운영 ACL·직접 TLS Valkey·백업·systemd 배포는 이 명령이 검증하지 않는다. 원본이나 이미지가 없거나 검사가 실패하면 해당 경로는 미검증이다.
