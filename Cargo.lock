@@ -946,7 +946,7 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 [[package]]
 name = "iris-client"
 version = "0.1.0"
-source = "git+https://github.com/park285/iris-client-go.git?rev=a7596d1ae71f716d2af9d9c34460982984d3775f#a7596d1ae71f716d2af9d9c34460982984d3775f"
+source = "git+https://github.com/park285/iris-client-go.git?rev=95f370a83d2d88d1bdb4c6903d5e4196b5a206c0#95f370a83d2d88d1bdb4c6903d5e4196b5a206c0"
 dependencies = [
  "aws-lc-rs",
  "base64ct",

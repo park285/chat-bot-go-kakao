@@ -37,7 +37,7 @@ httputil = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7
 hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
-iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "a7596d1ae71f716d2af9d9c34460982984d3775f" }
+iris-client = { git = "https://github.com/park285/iris-client-go.git", rev = "95f370a83d2d88d1bdb4c6903d5e4196b5a206c0" }
 iris-h3 = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 jsonv = { git = "https://github.com/park285/shared-rs.git", rev = "49a47ddeb7d6593a30d2b6eb6495a497de45bd6f" }
