@@ -34,8 +34,17 @@ jobs:
           rustup toolchain install
           test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
 
+      - name: Comment ban scan
+        run: bash scripts/ci/verify-tools.sh scan
+
+      - name: Formal verification
+        run: bash scripts/ci/verify-tools.sh formal
+
       - name: Shell syntax
         run: find scripts deploy -type f -name '*.sh' -print0 | xargs -0 -r -n 1 bash -n
+
+      - name: SQL contract check
+        run: cargo run -q -p chatbot-tools --locked -- check-sql
 
       - name: Rust workspace gate
         run: bash scripts/ci/rust-gate.sh
