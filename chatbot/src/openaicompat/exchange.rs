@@ -16,7 +16,7 @@ pub const ERROR_BODY_LIMIT: usize = 64 << 10;
 const ERROR_BODY_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_ID: &str = "x-request-id";
 const STREAM_LIMITS: StreamLimits = StreamLimits {
-    total_bytes: usize::MAX,
+    total_bytes: 64 << 20,
     event_bytes: NonZeroUsize::new(10 << 20).expect("event bytes"),
 };
 
