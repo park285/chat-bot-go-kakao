@@ -11,7 +11,7 @@ ChatBotGo의 사용자 장기기억 저장·검색·추출 기능은 제거되�
 - `question_reply_outbox.capture_thread_id`, `question_reply_outbox.memory_enabled`
 - 장기기억 전용 `pg_trgm` extension
 
-ChatBotGo worker profile은 stack worker contract v1(`contract_version: 1`)과 `config.BotWorkerIdentity()`가 정한 worker 집합(command·compaction·draw·summary·webhook_inbox)으로 검증합니다. 집합 밖 lane인 제거된 `capture_pool`은 시작 검증에서 거부되어 조용히 복원되지 않습니다.
+ChatBotGo worker profile은 stack worker contract v1(`contract_version: 1`)과 `config::identity()`가 정한 worker 집합(command·compaction·draw·summary·webhook_inbox)으로 검증합니다. 집합 밖 lane인 제거된 `capture_pool`은 시작 검증에서 거부되어 조용히 복원되지 않습니다.
 
 ## 보존하는 invariant
 
