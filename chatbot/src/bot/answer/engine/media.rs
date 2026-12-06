@@ -78,7 +78,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
             "video_duration_estimate_failed",
             elapsed = ?started.elapsed(),
             reason,
-            %error
+            error = error as &(dyn std::error::Error + 'static)
         );
         tracing::warn!(
             reason,

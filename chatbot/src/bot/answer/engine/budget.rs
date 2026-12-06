@@ -152,7 +152,7 @@ impl<R: Runtime, M: Memory> Engine<'_, R, M> {
                     "pre_generation_compaction_failed",
                     elapsed = ?started.elapsed(),
                     input_tokens = tokens,
-                    %error
+                    error = &error as &(dyn std::error::Error + 'static)
                 );
                 return Err(error);
             }

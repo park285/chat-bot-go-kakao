@@ -180,7 +180,7 @@ impl Presenter<'_> {
             self.kind,
             "structured_output_fallback",
             reason = reason.as_str(),
-            %error
+            error = error as &(dyn std::error::Error + 'static)
         );
         tracing::warn!(
             room = %self.context.room_id,

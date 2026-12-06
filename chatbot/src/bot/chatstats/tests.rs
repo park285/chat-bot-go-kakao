@@ -5,7 +5,7 @@ mod render;
 mod stats;
 mod summary;
 mod summary_job;
-mod support;
+pub(super) mod support;
 
 use super::Scope;
 use crate::bot::types::MessageContext;
