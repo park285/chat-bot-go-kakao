@@ -204,7 +204,7 @@ async fn h3_close_forces_a_stuck_request_after_the_grace_period() {
         .close(harness.app.close_deadline())
         .await
         .expect("forced close is a successful close");
-    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(started.elapsed() < PATIENCE);
     let outcome = tokio::time::timeout(PATIENCE, pending)
         .await
         .expect("stuck request ends")
