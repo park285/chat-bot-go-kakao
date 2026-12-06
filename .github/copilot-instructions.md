@@ -1,4 +1,4 @@
-# ChatBotGo repository instructions
+# ChatBotRs repository instructions
 
 Before changing webhook admission, worker dispatch, paid-work admission, timeout handling, draw state, or provider error classification, read `docs/current/architecture/execution-partitions.md` and preserve its contracts.
 

@@ -30,8 +30,8 @@ use crate::platform::errorchain::Chain;
 
 pub const DEFAULT_CHAT_MODEL: &str = "gpt-5.6-terra";
 pub const DEFAULT_VERTEX_CHAT_MODEL: &str = "gemini-4-neon";
-pub const DOTENV_ENABLE_KEY: &str = "CHATBOTGO_LOAD_DOTENV";
-pub const DOTENV_PATH_KEY: &str = "CHATBOTGO_DOTENV_PATH";
+pub const DOTENV_ENABLE_KEY: &str = "CHATBOTRS_LOAD_DOTENV";
+pub const DOTENV_PATH_KEY: &str = "CHATBOTRS_DOTENV_PATH";
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Secret(String);

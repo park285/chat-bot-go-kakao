@@ -354,7 +354,7 @@ fn brief_renders_active_facts_by_rank() {
         "session_goal": {"text": "세션 메모리 브리프에 사실을 노출한다."},
         "facts": [
             item("fact_001", "런타임 Go 버전은 1.26.6이다.", "normal", 8),
-            item("fact_002", "배포 대상은 chatbotgo 컨테이너다.", "high", 5),
+            item("fact_002", "배포 대상은 chatbotrs 컨테이너다.", "high", 5),
             {"id": "fact_003", "text": "런타임 Go 버전은 1.25다.", "status": "superseded", "priority": "high", "last_touched_turn_id": 9},
         ],
         "constraints": [item("constraint_001", "append path에서는 raw를 절대 trim하지 않는다.", "high", 9)],
@@ -364,7 +364,7 @@ fn brief_renders_active_facts_by_rank() {
         "- 세션 메모리 브리프에 사실을 노출한다.",
         "",
         "[확인된 사실]",
-        "- 배포 대상은 chatbotgo 컨테이너다.",
+        "- 배포 대상은 chatbotrs 컨테이너다.",
         "- 런타임 Go 버전은 1.26.6이다.",
         "",
         "[활성 제약]",

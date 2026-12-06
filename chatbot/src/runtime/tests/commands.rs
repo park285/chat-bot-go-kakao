@@ -138,10 +138,10 @@ async fn resolve_dead_requires_ids_and_rejects_stray_arguments() {
 
 const IDENTITY_SUMMARY: &str = r#"{
   "contractVersion": 1,
-  "service": "chatbotgo",
+  "service": "chatbotrs",
   "role": "bot",
-  "profileId": "chatbotgo-test",
-  "profileHash": "03a5c5a06be8691b54251fc65e80784080d64f66e469a81adb2a2a5f525b6cfd",
+  "profileId": "chatbotrs-test",
+  "profileHash": "f130ca9ba38b8fb7befe10cbb8c135d7dd1869747ecd0153c09b4a1ef63648de",
   "workers": [
     "command",
     "compaction",

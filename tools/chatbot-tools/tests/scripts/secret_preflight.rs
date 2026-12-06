@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::runtime_env::{env_file, env_lib, secret};
 use crate::support::{Outcome, quote_path, temp_dir};
 
-const TOKEN_KEY: &str = "CHATBOTGO_METRICS_AUTH_TOKEN_FILE";
+const TOKEN_KEY: &str = "CHATBOTRS_METRICS_AUTH_TOKEN_FILE";
 
 struct Preflight {
     dir: tempfile::TempDir,
@@ -15,8 +15,8 @@ impl Preflight {
     fn new() -> Self {
         let dir = temp_dir();
         let certs = dir.path().join("compose-certs");
-        secret(&certs, "chatbotgo-h3.crt", "cert-pem-fixture", 0o644);
-        secret(&certs, "chatbotgo-h3.key", "key-pem-fixture", 0o600);
+        secret(&certs, "chatbotrs-h3.crt", "cert-pem-fixture", 0o644);
+        secret(&certs, "chatbotrs-h3.key", "key-pem-fixture", 0o600);
         secret(&certs, "iris-ca.pem", "ca-pem-fixture", 0o644);
         Self { dir, certs }
     }
@@ -44,7 +44,7 @@ impl Preflight {
 
     fn run(&self, env: &str, common: &Path, bot: &Path) -> Outcome {
         env_lib(&format!(
-            "CHATBOTGO_HOST_CERTS_DIR={} {TOKEN_KEY}= {env}require_runtime_secret_files {} {}",
+            "CHATBOTRS_HOST_CERTS_DIR={} {TOKEN_KEY}= {env}require_runtime_secret_files {} {}",
             quote_path(&self.certs),
             quote_path(common),
             quote_path(bot)
@@ -191,7 +191,7 @@ fn rejects_whitespace_only_file_without_leaking() {
     let outcome = preflight.run("", &common, &bot);
     assert!(!outcome.ok(), "{}", outcome.output);
     assert!(
-        outcome.contains("CHATBOTGO_METRICS_AUTH_TOKEN_FILE is whitespace-only"),
+        outcome.contains("CHATBOTRS_METRICS_AUTH_TOKEN_FILE is whitespace-only"),
         "{}",
         outcome.output
     );
@@ -233,29 +233,29 @@ fn checks_h3_files_with_boot_rules() {
     let bot = env_file(preflight.path(), "bot.env", "SERVER_PORT=31001\n");
     let outcome = preflight.run("", &common, &bot);
     assert!(outcome.ok(), "{}", outcome.output);
-    let cert = preflight.certs.join("chatbotgo-h3.crt");
+    let cert = preflight.certs.join("chatbotrs-h3.crt");
     fs::remove_file(&cert).expect("remove cert");
     rejected(
         &preflight.run("", &common, &bot),
-        "CHATBOTGO_H3_CERT_FILE is missing",
+        "CHATBOTRS_H3_CERT_FILE is missing",
     );
     let target = secret(&preflight.certs, "target.crt", "cert-pem-fixture", 0o644);
     std::os::unix::fs::symlink(target, &cert).expect("symlink cert");
     rejected(
         &preflight.run("", &common, &bot),
-        "CHATBOTGO_H3_CERT_FILE must not be a symlink",
+        "CHATBOTRS_H3_CERT_FILE must not be a symlink",
     );
     fs::remove_file(&cert).expect("remove symlink");
     secret(
         &preflight.certs,
-        "chatbotgo-h3.crt",
+        "chatbotrs-h3.crt",
         "cert-pem-fixture",
         0o644,
     );
-    secret(&preflight.certs, "chatbotgo-h3.key", "", 0o600);
+    secret(&preflight.certs, "chatbotrs-h3.key", "", 0o600);
     rejected(
         &preflight.run("", &common, &bot),
-        "CHATBOTGO_H3_KEY_FILE is empty",
+        "CHATBOTRS_H3_KEY_FILE is empty",
     );
 }
 
@@ -266,7 +266,7 @@ fn checks_healthcheck_ca_file_when_configured() {
     let common = preflight.common("common.env", &token, "");
     let bot = env_file(preflight.path(), "bot.env", "SERVER_PORT=31001\n");
     let absent = format!(
-        "CHATBOTGO_H3_CA_CERT_FILE={} ",
+        "CHATBOTRS_H3_CA_CERT_FILE={} ",
         quote_path(&preflight.path().join("absent-ca.pem"))
     );
     rejected(
@@ -277,7 +277,7 @@ fn checks_healthcheck_ca_file_when_configured() {
         "common-ca.env",
         &token,
         &format!(
-            "CHATBOTGO_H3_CA_CERT_FILE={}\n",
+            "CHATBOTRS_H3_CA_CERT_FILE={}\n",
             preflight.path().join("absent-common-ca.pem").display()
         ),
     );
@@ -291,7 +291,7 @@ fn checks_healthcheck_ca_file_when_configured() {
         "ca-pem-fixture",
         0o644,
     );
-    let host_only = format!("CHATBOTGO_H3_CA_CERT_FILE={} ", quote_path(&host_only));
+    let host_only = format!("CHATBOTRS_H3_CA_CERT_FILE={} ", quote_path(&host_only));
     rejected(
         &preflight.run(&host_only, &common, &bot),
         "must use the unit-owned",
@@ -308,7 +308,7 @@ fn resolves_compose_default_metrics_path() {
     assert!(outcome.ok(), "{}", outcome.output);
     assert_eq!(
         outcome.output.trim(),
-        "/etc/stack-secrets/chatbotgo/certs/metrics-auth-token"
+        "/etc/stack-secrets/chatbotrs/certs/metrics-auth-token"
     );
     let shell_override = dir.path().join("override-token");
     let outcome = env_lib(&format!(

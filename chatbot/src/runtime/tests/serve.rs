@@ -97,10 +97,10 @@ impl Listener {
             .set("IRIS_WEBHOOK_TOKEN", WEBHOOK_TOKEN)
             .set("IRIS_BASE_URL", "https://127.0.0.1:9")
             .set("IRIS_H3_CA_FILE", cert)
-            .set("CHATBOTGO_H3_ADDR", &format!("127.0.0.1:{port}"))
-            .set("CHATBOTGO_H3_CERT_FILE", cert)
+            .set("CHATBOTRS_H3_ADDR", &format!("127.0.0.1:{port}"))
+            .set("CHATBOTRS_H3_CERT_FILE", cert)
             .set(
-                "CHATBOTGO_H3_KEY_FILE",
+                "CHATBOTRS_H3_KEY_FILE",
                 identity.key_file.to_str().expect("key path"),
             );
         let db = StateDb::open(fixture.state_db_path().into())

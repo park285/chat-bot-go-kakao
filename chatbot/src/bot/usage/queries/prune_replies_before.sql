@@ -7,7 +7,7 @@ WITH active AS (
           SELECT 1
           FROM iris_webhook_inbox
           WHERE iris_webhook_inbox.message_id = reply.canonical_message_id
-            AND iris_webhook_inbox.scope = 'chatbotgo' AND iris_webhook_inbox.status IN ('pending', 'processing')
+            AND iris_webhook_inbox.scope = 'chatbotrs' AND iris_webhook_inbox.status IN ('pending', 'processing')
       )
     ORDER BY reply.created_at, reply.canonical_message_id
     LIMIT ?2
@@ -20,7 +20,7 @@ WITH active AS (
           SELECT 1
           FROM iris_webhook_inbox
           WHERE iris_webhook_inbox.message_id = reply.canonical_message_id
-            AND iris_webhook_inbox.scope = 'chatbotgo' AND iris_webhook_inbox.status IN ('pending', 'processing')
+            AND iris_webhook_inbox.scope = 'chatbotrs' AND iris_webhook_inbox.status IN ('pending', 'processing')
       )
     ORDER BY reply.terminal_at, reply.canonical_message_id
     LIMIT ?2

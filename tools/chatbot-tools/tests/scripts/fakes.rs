@@ -4,21 +4,21 @@ s="$FAKE_STATE"
 state() { sed -n "s/^$1=//p" "$FAKE_STATE_FILE" 2>/dev/null | tail -n 1; }
 record() { printf '%s\n' "$*" >>"$s/events"; }
 unit="${*: -1}"
-state_db="$(dirname "$FAKE_STATE_FILE")/state/chatbotgo-state.db"
+state_db="$(dirname "$FAKE_STATE_FILE")/state/chatbotrs-state.db"
 case "$1" in
   daemon-reload) record "systemctl daemon-reload" ;;
   show)
-    if [[ "$unit" == chatbotgo-bot.service ]]; then
+    if [[ "$unit" == chatbotrs-bot.service ]]; then
       case "$*" in
         *UnitFileState*) if [[ -e "$s/bot-masked" ]]; then echo "${FAKE_UNIT_FILE_STATE:-masked}"; else echo generated; fi; exit 0 ;;
         *ActiveState*) if [[ -e "$s/bot-active" ]]; then echo active; else echo "${FAKE_ACTIVE_STATE:-failed}"; fi; exit 0 ;;
       esac
     fi
-    if [[ "$unit" == chatbotgo-bot.service && -e "$s/bot-masked" ]]; then echo masked
+    if [[ "$unit" == chatbotrs-bot.service && -e "$s/bot-masked" ]]; then echo masked
     elif [[ -f "$FAKE_QUADLET_DIR/${unit%.service}.container" ]]; then echo loaded
     else echo not-found; fi ;;
   mask)
-    record "systemctl $* deployed=$(state CHATBOTGO_IMAGE)"
+    record "systemctl $* deployed=$(state CHATBOTRS_IMAGE)"
     if [[ -n "${FAKE_FAIL_ACTIVE_BOT_STOP:-}" && -e "$s/bot-active" ]]; then exit 24; fi
     touch "$s/bot-masked"
     if [[ "$2" == --now ]]; then rm -f "$s/bot-active"; fi ;;
@@ -28,19 +28,19 @@ case "$1" in
     if [[ -n "${FAKE_FAIL_UNMASK:-}" ]]; then exit 23; fi ;;
   start)
     case "$unit" in
-      chatbotgo-bot.service)
+      chatbotrs-bot.service)
         [[ -f "$state_db" ]] || exit 94
         if [[ -e "$s/bot-masked" ]]; then
           echo "Failed to start $unit: Unit $unit is masked." >&2
           exit 1
         fi
-        printf '%s\n' "${FAKE_RUNNING_BOT_IMAGE:-$(state CHATBOTGO_IMAGE)}" >"$s/bot-image"
+        printf '%s\n' "${FAKE_RUNNING_BOT_IMAGE:-$(state CHATBOTRS_IMAGE)}" >"$s/bot-image"
         touch "$s/bot-active"
-        record "systemctl start $unit image=$(state CHATBOTGO_IMAGE)"
+        record "systemctl start $unit image=$(state CHATBOTRS_IMAGE)"
         if [[ "$unit" == "${FAKE_FAIL_UNIT:-}" ]]; then exit 23; fi ;;
       *)
-        record "systemctl start $unit candidate=$(state CHATBOTGO_CANDIDATE_IMAGE) deployed=$(state CHATBOTGO_IMAGE)"
-        if [[ "$unit" == chatbotgo-bot-preflight.service ]]; then
+        record "systemctl start $unit candidate=$(state CHATBOTRS_CANDIDATE_IMAGE) deployed=$(state CHATBOTRS_IMAGE)"
+        if [[ "$unit" == chatbotrs-bot-preflight.service ]]; then
           env_dir="$(dirname "$FAKE_STATE_FILE")"
           cat "$env_dir/bot-interpolated.env" >"$s/live-env-at-preflight" 2>/dev/null || :
           cat "$env_dir/bot-interpolated.env.candidate" >"$s/candidate-env-at-preflight" 2>/dev/null || :
@@ -64,7 +64,7 @@ case "$1" in
   info) printf '%s\n' "$FAKE_PLATFORM" ;;
   image)
     case "$5" in
-      localhost/chat-bot-go-kakao-chatbotgo-bot:local|"sha256:$FAKE_BOT_ID") ;;
+      localhost/chat-bot-rs-bot:local|"sha256:$FAKE_BOT_ID") ;;
       *) exit 125 ;;
     esac
     case "$4" in
@@ -74,9 +74,9 @@ case "$1" in
     esac ;;
   inspect)
     case "$3|$4" in
-      '{{.Image}}|chatbotgo-bot') sed 's/^sha256://' "$s/bot-image" ;;
+      '{{.Image}}|chatbotrs-bot') sed 's/^sha256://' "$s/bot-image" ;;
       '{{.State.Status}}|'*) printf 'running\n' ;;
-      *.State.Health*'|chatbotgo-bot') printf '%s\n' "${FAKE_BOT_HEALTH:-healthy}" ;;
+      *.State.Health*'|chatbotrs-bot') printf '%s\n' "${FAKE_BOT_HEALTH:-healthy}" ;;
       *org.opencontainers.image.version*) printf '%s\n' "$VERSION" ;;
       *org.opencontainers.image.revision*) printf '%s\n' "$REVISION" ;;
       *org.opencontainers.image.created*) printf '%s\n' "$CREATED" ;;
@@ -84,15 +84,15 @@ case "$1" in
     esac ;;
   container)
     case "$3" in
-      chatbotgo-bot) if [[ -n "${FAKE_BOT_EXISTS_STATUS:-}" ]]; then exit "$FAKE_BOT_EXISTS_STATUS"; fi; [[ -e "$s/bot-active" ]] ;;
+      chatbotrs-bot) if [[ -n "${FAKE_BOT_EXISTS_STATUS:-}" ]]; then exit "$FAKE_BOT_EXISTS_STATUS"; fi; [[ -e "$s/bot-active" ]] ;;
       *) exit 1 ;;
     esac ;;
   network)
-    [[ $2 == inspect && $4 == '{{.ID}}' && $5 == chat-bot-go-kakao_default ]]
+    [[ $2 == inspect && $4 == '{{.ID}}' && $5 == chat-bot-rs_default ]]
     printf '%064d\n' 6 ;;
   run)
     [[ $* == *"--pull=never"* && $* == *"--network $(printf '%064d' 6) "* && $* == *"--security-opt label=level:s0:c902,c903 "* ]] || exit 95
-    [[ $* == *"--user $CHATBOTGO_UID:$CHATBOTGO_GID "* && $* == *"--env STATE_DB_PATH=/app/state/chatbotgo-state.db "* ]] || exit 95
+    [[ $* == *"--user $CHATBOTRS_UID:$CHATBOTRS_GID "* && $* == *"--env STATE_DB_PATH=/app/state/chatbotrs-state.db "* ]] || exit 95
     [[ $* == *"--entrypoint /app/chat-bot sha256:$FAKE_BOT_ID --fresh-install" ]] || exit 95
     mounted=
     for arg in "$@"; do [[ $arg != *:/app/state:idmap ]] || mounted=${arg%%:*}; done
@@ -102,9 +102,9 @@ case "$1" in
     case "${FAKE_INIT_RESULT:-ok}" in
       failed) exit 1 ;;
       missing-db) exit 0 ;;
-      unknown) : >"$mounted/chatbotgo-state.db"; exit 125 ;;
-      ok) : >"$mounted/chatbotgo-state.db" ;;
-      writer-returned) : >"$mounted/chatbotgo-state.db"; touch "$s/bot-active" ;;
+      unknown) : >"$mounted/chatbotrs-state.db"; exit 125 ;;
+      ok) : >"$mounted/chatbotrs-state.db" ;;
+      writer-returned) : >"$mounted/chatbotrs-state.db"; touch "$s/bot-active" ;;
       *) exit 95 ;;
     esac ;;
   create)
@@ -125,7 +125,7 @@ pub const QUADLET: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
 printf 'quadlet %s\n' "$*" >>"$FAKE_STATE/events"
 staging="${QUADLET_UNIT_DIRS%%:*}"
-[[ "$1" == -dryrun && -f "$staging/chatbotgo-bot.container" && ! -L "$staging/chatbotgo-bot.container.d/10-runtime.conf" ]] || exit 2
+[[ "$1" == -dryrun && -f "$staging/chatbotrs-bot.container" && ! -L "$staging/chatbotrs-bot.container.d/10-runtime.conf" ]] || exit 2
 if [[ -n "${FAKE_QUADLET_FAIL:-}" ]]; then
   echo "quadlet: fixture rejected the staged units" >&2
   exit 1
@@ -138,16 +138,16 @@ exec /usr/bin/id "$@"
 "#;
 
 pub const PROVENANCE: &str = r#"#!/usr/bin/env bash
-[[ $# == 4 && $1 == -I && $2 == */scripts/lib/chatbotgo-binary-provenance.py && $4 == */Cargo.lock ]] || exit 96
+[[ $# == 4 && $1 == -I && $2 == */scripts/lib/chatbotrs-binary-provenance.py && $4 == */Cargo.lock ]] || exit 96
 printf 'provenance %s\n' "${3##*/}" >>"$FAKE_STATE/events"
 if [[ ${3##*/} == "${FAKE_PROVENANCE_REJECT:-}" ]]; then
-  echo "chatbotgo-binary-provenance: fixture rejected ${3##*/}" >&2
+  echo "chatbotrs-binary-provenance: fixture rejected ${3##*/}" >&2
   exit 1
 fi
 "#;
 
 pub const BUILD_METADATA_STUB: &str = r#"#!/usr/bin/env bash
-configure_chatbotgo_build_metadata() {
+configure_chatbotrs_build_metadata() {
   VERSION=1.2.3
   REVISION=cccccccccccccccccccccccccccccccccccccccc
   CREATED=2026-11-04T00:00:00Z

@@ -31,7 +31,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 const PACKAGES: &str = r#"{"format":2,"packages":[{"name":"chat-bot","version":"0.1.0","source":"local","root":true,"dependencies":[1,2]},{"name":"iris-client","version":"0.1.0","source":"git"},{"name":"serde","version":"1.0.229","source":"crates.io","kind":"build"}]}"#;
 
 const DEPENDENCY_SECTION: &str = ".dep-v0";
-const LOCK_SECTION: &str = ".chatbotgo.cargo-lock";
+const LOCK_SECTION: &str = ".chatbotrs.cargo-lock";
 
 struct Section {
     name: &'static str,
@@ -193,7 +193,7 @@ fn verify(binary: &Path, lock: &Path) -> Outcome {
     let mut command = Command::new("python3");
     command
         .arg("-I")
-        .arg(script("scripts/lib/chatbotgo-binary-provenance.py"))
+        .arg(script("scripts/lib/chatbotrs-binary-provenance.py"))
         .arg(binary)
         .arg(lock);
     combined(command)

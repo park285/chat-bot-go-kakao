@@ -7,7 +7,7 @@ WHERE canonical_message_id IN (
           SELECT 1
           FROM iris_webhook_inbox
           WHERE iris_webhook_inbox.message_id = ledger.canonical_message_id
-            AND iris_webhook_inbox.scope = 'chatbotgo' AND iris_webhook_inbox.status IN ('pending', 'processing')
+            AND iris_webhook_inbox.scope = 'chatbotrs' AND iris_webhook_inbox.status IN ('pending', 'processing')
       )
     ORDER BY ledger.used_date, ledger.canonical_message_id
     LIMIT ?2

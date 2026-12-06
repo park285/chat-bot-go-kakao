@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 
 use crate::support::{Outcome, bash, combined, quote_path, script, temp_dir, write_file};
 
-const VALKEY_CACHE_ACCOUNT: &str = "chatbotgo-cache";
-const VALKEY_DATA_FILE: &str = "/run/chatbotgo/secrets/valkey-cache-password";
+const VALKEY_CACHE_ACCOUNT: &str = "chatbotrs-cache";
+const VALKEY_DATA_FILE: &str = "/run/chatbotrs/secrets/valkey-cache-password";
 
 pub fn env_lib(body: &str) -> Outcome {
-    let lib = quote_path(&script("scripts/lib/chatbotgo-runtime-env.sh"));
+    let lib = quote_path(&script("scripts/lib/chatbotrs-runtime-env.sh"));
     combined(bash(&format!("set -euo pipefail; source {lib}; {body}")))
 }
 
@@ -43,7 +43,7 @@ fn accepts_valid_fixture() {
             ("SERVER_PORT", "31001"),
             ("VALKEY_USERNAME", VALKEY_CACHE_ACCOUNT),
             ("VALKEY_PASSWORD_FILE", VALKEY_DATA_FILE),
-            ("VALKEY_TLS_CA_FILE", "/run/chatbotgo/certs/iris-ca.pem"),
+            ("VALKEY_TLS_CA_FILE", "/run/chatbotrs/certs/iris-ca.pem"),
             ("VALKEY_URL", "rediss://100.100.1.8:16380/0"),
         ],
     ));
@@ -70,7 +70,7 @@ fn rejects_invalid_fixtures_without_leaking() {
             "validate_rendered_env_file {} IRIS_BASE_URL VALKEY_URL",
         ),
         (
-            format!("VALKEY_URL=rediss://host.docker.internal:16380/0\nVALKEY_USERNAME={VALKEY_CACHE_ACCOUNT}\nVALKEY_PASSWORD_FILE={VALKEY_DATA_FILE}\nVALKEY_TLS_CA_FILE=/run/chatbotgo/certs/iris-ca.pem\n"),
+            format!("VALKEY_URL=rediss://host.docker.internal:16380/0\nVALKEY_USERNAME={VALKEY_CACHE_ACCOUNT}\nVALKEY_PASSWORD_FILE={VALKEY_DATA_FILE}\nVALKEY_TLS_CA_FILE=/run/chatbotrs/certs/iris-ca.pem\n"),
             "require_runtime_infra_endpoints {}",
         ),
     ];
@@ -94,7 +94,7 @@ fn effective_addr(common: &str, bot: &str) -> String {
     let common = env_file(dir.path(), "common.env", common);
     let bot = env_file(dir.path(), "bot.env", bot);
     let outcome = env_lib(&format!(
-        "read_env_assignment_from_files CHATBOTGO_H3_ADDR {} {}",
+        "read_env_assignment_from_files CHATBOTRS_H3_ADDR {} {}",
         quote_path(&common),
         quote_path(&bot)
     ));
@@ -105,7 +105,7 @@ fn effective_addr(common: &str, bot: &str) -> String {
 #[test]
 fn later_file_without_key_keeps_earlier_value() {
     assert_eq!(
-        effective_addr("CHATBOTGO_H3_ADDR=:9999\n", "SERVER_PORT=31001\n"),
+        effective_addr("CHATBOTRS_H3_ADDR=:9999\n", "SERVER_PORT=31001\n"),
         ":9999"
     );
 }
@@ -113,7 +113,7 @@ fn later_file_without_key_keeps_earlier_value() {
 #[test]
 fn later_file_overrides_earlier_value() {
     assert_eq!(
-        effective_addr("CHATBOTGO_H3_ADDR=:9999\n", "CHATBOTGO_H3_ADDR=:31001\n"),
+        effective_addr("CHATBOTRS_H3_ADDR=:9999\n", "CHATBOTRS_H3_ADDR=:31001\n"),
         ":31001"
     );
 }
@@ -153,20 +153,20 @@ const ENDPOINT_CASES: [EndpointCase; 10] = [
     ("missing CA", &[("VALKEY_TLS_CA_FILE", "")], true),
     (
         "wrong account",
-        &[("VALKEY_USERNAME", "chatbotgo-other")],
+        &[("VALKEY_USERNAME", "chatbotrs-other")],
         true,
     ),
     (
         "wrong credential file",
         &[(
             "VALKEY_PASSWORD_FILE",
-            "/run/chatbotgo/secrets/valkey-other-password",
+            "/run/chatbotrs/secrets/valkey-other-password",
         )],
         true,
     ),
     (
         "ambiguous endpoint",
-        &[("VALKEY_URL_FILE", "/run/chatbotgo/secrets/old-url")],
+        &[("VALKEY_URL_FILE", "/run/chatbotrs/secrets/old-url")],
         true,
     ),
 ];
@@ -177,7 +177,7 @@ fn requires_central_endpoints() {
         let mut values = vec![
             ("VALKEY_USERNAME", VALKEY_CACHE_ACCOUNT),
             ("VALKEY_PASSWORD_FILE", VALKEY_DATA_FILE),
-            ("VALKEY_TLS_CA_FILE", "/run/chatbotgo/certs/iris-ca.pem"),
+            ("VALKEY_TLS_CA_FILE", "/run/chatbotrs/certs/iris-ca.pem"),
             ("VALKEY_URL", "rediss://100.100.1.8:16380"),
         ];
         for (key, value) in overrides {
@@ -201,21 +201,21 @@ fn preflight_maps_container_cert_paths_to_host_mount() {
     let dir = temp_dir();
     let certs = dir.path().join("host-certs");
     let token = secret(&certs, "metrics-auth-token", "metrics-token-fixture", 0o600);
-    secret(&certs, "chatbotgo-h3.crt", "cert-pem-fixture", 0o644);
-    secret(&certs, "chatbotgo-h3.key", "key-pem-fixture", 0o600);
+    secret(&certs, "chatbotrs-h3.crt", "cert-pem-fixture", 0o644);
+    secret(&certs, "chatbotrs-h3.key", "key-pem-fixture", 0o600);
     secret(&certs, "iris-ca.pem", "ca-pem-fixture", 0o644);
     let common = env_file(
         dir.path(),
         "common.env",
-        &format!("CHATBOTGO_METRICS_AUTH_TOKEN_FILE={}\n", token.display()),
+        &format!("CHATBOTRS_METRICS_AUTH_TOKEN_FILE={}\n", token.display()),
     );
     let bot = env_file(
         dir.path(),
         "bot.env",
-        "CHATBOTGO_H3_CERT_FILE=/run/chatbotgo/certs/chatbotgo-h3.crt\nCHATBOTGO_H3_KEY_FILE=/run/chatbotgo/certs/chatbotgo-h3.key\n",
+        "CHATBOTRS_H3_CERT_FILE=/run/chatbotrs/certs/chatbotrs-h3.crt\nCHATBOTRS_H3_KEY_FILE=/run/chatbotrs/certs/chatbotrs-h3.key\n",
     );
     let outcome = env_lib(&format!(
-        "CHATBOTGO_HOST_CERTS_DIR={} CHATBOTGO_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files {} {}",
+        "CHATBOTRS_HOST_CERTS_DIR={} CHATBOTRS_METRICS_AUTH_TOKEN_FILE= require_runtime_secret_files {} {}",
         quote_path(&certs),
         quote_path(&common),
         quote_path(&bot)

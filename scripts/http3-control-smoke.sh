@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "${CHATBOTGO_HTTP3_LIVE_SMOKE:-0}" != "1" ]; then
+if [ "${CHATBOTRS_HTTP3_LIVE_SMOKE:-0}" != "1" ]; then
   cat >&2 <<'MSG'
-Refusing to run live HTTP/3 control smoke without CHATBOTGO_HTTP3_LIVE_SMOKE=1.
+Refusing to run live HTTP/3 control smoke without CHATBOTRS_HTTP3_LIVE_SMOKE=1.
 
 Required env:
   IRIS_TRANSPORT=h3
   IRIS_BASE_URL=https://iris.internal:3001
-  IRIS_H3_CA_FILE=/etc/stack-secrets/chatbotgo/certs/iris-ca.pem
+  IRIS_H3_CA_FILE=/etc/stack-secrets/chatbotrs/certs/iris-ca.pem
 MSG
   exit 2
 fi

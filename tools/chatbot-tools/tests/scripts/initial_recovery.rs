@@ -17,7 +17,7 @@ fn prepare(flow: &Flow, absence: Absence) -> (String, Vec<String>) {
     match absence {
         Absence::MissingDeployedState | Absence::MaskedDeployedState => {
             flow.must_deploy(&[&image(OLD_IMAGE)]);
-            let unit = read_text(&flow.quadlet_dir.join("chatbotgo-bot.container"));
+            let unit = read_text(&flow.quadlet_dir.join("chatbotrs-bot.container"));
             std::fs::remove_file(&flow.state_file).expect("remove state");
             if matches!(absence, Absence::MaskedDeployedState) {
                 write_file(&flow.fake_state.join("bot-masked"), "", 0o600);
@@ -68,7 +68,7 @@ fn initial_installation_requires_confirmed_absence() {
         assert_eq!(count(&flow.events(), "systemctl mask"), 0);
         if !unit.is_empty() {
             assert_eq!(
-                read_text(&flow.quadlet_dir.join("chatbotgo-bot.container")),
+                read_text(&flow.quadlet_dir.join("chatbotrs-bot.container")),
                 unit
             );
         }
@@ -147,7 +147,7 @@ fn initial_installation_resumes_after_preflight_failure() {
         &args,
         &[
             &image(NEW_IMAGE),
-            "FAKE_FAIL_UNIT=chatbotgo-bot-preflight.service",
+            "FAKE_FAIL_UNIT=chatbotrs-bot-preflight.service",
         ],
     );
     assert!(

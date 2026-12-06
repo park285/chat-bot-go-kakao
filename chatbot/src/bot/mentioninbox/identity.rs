@@ -1,6 +1,6 @@
 use crate::platform::digest::sha256_hex;
 
-const CLIENT_REQUEST_ID_PREFIX: &str = "chatbotgo:mentions:";
+const CLIENT_REQUEST_ID_PREFIX: &str = "chatbotrs:mentions:";
 const CLIENT_REQUEST_CLAIM_BYTES: usize = 32;
 const SHORT_CLAIM_BYTES: usize = 12;
 

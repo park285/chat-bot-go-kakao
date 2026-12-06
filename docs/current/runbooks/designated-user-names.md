@@ -1,11 +1,11 @@
-# ChatBotGo designated user names runbook
+# ChatBotRs designated user names runbook
 
 Status: active
-Scope: ChatBotGo fixed display-name map (`DESIGNATED_USER_NAMES`)
+Scope: ChatBotRs fixed display-name map (`DESIGNATED_USER_NAMES`)
 
 ## Purpose
 
-`DESIGNATED_USER_NAMES` maps a `(Kakao room id, Kakao user id)` pair to a designated display name. ChatBotGo uses it to render the `고정닉 : [...]` line in nickname-history and member-identity responses, the `!고정닉` list, the `!고정닉 <name>` reverse search, and the designated-name source in `!닉검색`.
+`DESIGNATED_USER_NAMES` maps a `(Kakao room id, Kakao user id)` pair to a designated display name. ChatBotRs uses it to render the `고정닉 : [...]` line in nickname-history and member-identity responses, the `!고정닉` list, the `!고정닉 <name>` reverse search, and the designated-name source in `!닉검색`.
 
 Designated names are **room-isolated**: the same user id can carry a different designated name per room, and a name registered in one room is never shown in another.
 
@@ -28,10 +28,10 @@ key rule. The error reports only entry counts or positions, never ids or names.
 
 ## Source of Truth
 
-- Static-secret master and manifest: resolved by `chatbotgo-ops`, which routes any
+- Static-secret master and manifest: resolved by `chatbotrs-ops`, which routes any
   separately approved distribution step through `stack-platform-ops`
 - Host runtime mirror: resolved and verified by the owning ops workflow
-- Unit input: the `chatbotgo-bot` Quadlet unit reads the host runtime mirror (`bot.env`)
+- Unit input: the `chatbotrs-bot` Quadlet unit reads the host runtime mirror (`bot.env`)
 - Runtime effect: the bot container must be recreated after the rendered env changes
 
 Do not commit real user ids or the full map value. Treat the map as user identity data even though it is not a token.
@@ -42,7 +42,7 @@ The room-isolation change is a breaking value-format change. The static-secret v
 
 ## Update Rules
 
-- Route designated-name changes through the `chatbotgo-ops` skill. It owns the approval
+- Route designated-name changes through the `chatbotrs-ops` skill. It owns the approval
   boundary and the current static-secret/runbook path.
 - Change the static master first. Do not edit `/etc/stack-secrets` directly.
 - The static-secret sync and the container recreation are separate live actions and each
@@ -61,13 +61,13 @@ Verify with counts rather than values:
   designated-name match count `1`
 - after recreate: container env has the same counts
 - service health: `GET /health` and `GET /ready` return ok/ready
-- container status: `bot-chatbotgo` is healthy
+- container status: `bot-chatbotrs` is healthy
 
-For env-only redeploys, `scripts/chatbotgo-redeploy.sh --no-build` first checks the candidate image's binaries against the checkout's `Cargo.lock` (embedded dependency list and lock digest) and refuses before any host change when they differ; that is a separate binary-sync signal, not proof that the env failed to apply. Env success requires container recreation plus the redacted env counts and health checks above.
+For env-only redeploys, `scripts/chatbotrs-redeploy.sh --no-build` first checks the candidate image's binaries against the checkout's `Cargo.lock` (embedded dependency list and lock digest) and refuses before any host change when they differ; that is a separate binary-sync signal, not proof that the env failed to apply. Env success requires container recreation plus the redacted env counts and health checks above.
 
 ## Operational Routing
 
-Use `chatbotgo-ops` for the bounded designated-name workflow and `stack-platform-ops` only
+Use `chatbotrs-ops` for the bounded designated-name workflow and `stack-platform-ops` only
 when that workflow routes a separately approved static-secret distribution step. Do not use
 retired provider documents, direct `docker` commands, or direct runtime endpoint probes as an
 alternate procedure.

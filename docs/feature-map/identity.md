@@ -13,11 +13,11 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!내아이디' '42'
+scripts/verify/chatbotrs-runtime.sh message '!내아이디' '42'
 ```
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!룸아이디' '81'
+scripts/verify/chatbotrs-runtime.sh message '!룸아이디' '81'
 ```
 
 ## 함정

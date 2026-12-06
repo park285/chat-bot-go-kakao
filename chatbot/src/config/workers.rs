@@ -10,7 +10,7 @@ use workercontract::{
 use crate::platform::errorchain::Chain;
 use crate::platform::workerbudget::QUOTA_RELEASE_TIMEOUT;
 
-pub const SERVICE: &str = "chatbotgo";
+pub const SERVICE: &str = "chatbotrs";
 pub const ROLE: &str = "bot";
 pub const WEBHOOK_INBOX: &str = "webhook_inbox";
 pub const COMMAND: &str = "command";
@@ -193,7 +193,7 @@ pub fn load(profile: &LoadedProfile) -> Result<Workers, String> {
     let problems = problems(workers, &settings);
     if !problems.is_empty() {
         return Err(format!(
-            "apply stack worker profile: validate ChatBotGo worker profile: {}",
+            "apply stack worker profile: validate ChatBotRs worker profile: {}",
             problems.join("; ")
         ));
     }

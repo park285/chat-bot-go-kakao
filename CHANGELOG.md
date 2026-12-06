@@ -6,6 +6,7 @@
 
 ## 미출시
 
+- **저장소·서비스 이름 전환 (`chat-bot-rs` / `chatbotrs`) 및 문서 현행화:** 저장소·컨테이너·systemd·Quadlet·네트워크·상태 DB 경로·운영 환경 변수·워커 계약과 `iris_webhook_inbox.scope`를 `chat-bot-rs`·`chatbotrs` 정본으로 전환하고, SQLite 마이그레이션 `0003_rename_scope_chatbotrs.sql`과 `README.md`·`deploy/README.md`·현행 운영 문서를 윤문·갱신했습니다. Fallback delta: none.
 - **답변 단계 로그 원인 사슬 보존·요약·교정 가드 마감·`BackgroundLoop` 취소 안전성 보강:** 답변 파이프라인 `stage!` 경고·안내 로그 3곳(`budget`, `media`, `output`)이 오류 원인 사슬(`dyn Error`)을 함께 기록하도록 고쳤고, `chatstats::summary::Summarizer::summarize`의 `guarded::protect`·`guarded::check`와 `answer::engine::correction`의 `guarded::check`에도 마감(`timeout_at`)을 걸어 보호 작업 풀 포화 시 마감 초과로 실패하게 했습니다. `BackgroundLoop::ended`·`stop`은 `tokio::sync::Mutex` 내부 슬롯을 점유한 채 대기해 외부 취소로 태스크 핸들이 유실되지 않게 했습니다. Fallback delta: none.
 - **토스증권 API 클라이언트의 User-Agent:** `tossinvest` 클라이언트가 봇 이름을 드러내는 `chat-bot-go-kakao/tossinvest` 대신 이미지 다운로드·한강 API와 같은 카카오톡 Android 인앱 User-Agent(`KAKAOTALK_ANDROID`)를 보냅니다. Fallback delta: none.
 - **의존 저장소 이전 (`iris-client-rs`):** `iris-client` 의존 출처를 `iris-client-go`(`c27c3da`)에서 독립 저장소 `iris-client-rs`(`bb5c6f4`)로 옮겼습니다. 이관 전후 코드와 `shared-rs` 핀(`fe84b26`)은 동일하며 동작 변경은 없습니다. Fallback delta: none.

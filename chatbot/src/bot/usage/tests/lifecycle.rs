@@ -15,7 +15,7 @@ use crate::tests::support::text;
 
 const BINDING: &str =
     "SELECT session_id || ':' || binding_kind FROM session_thread_bindings WHERE thread_id = ?1";
-const DEAD_INBOX: &str = "INSERT INTO iris_webhook_inbox (scope, id, message_id, ordering_key, payload, status, attempts, terminal_at, terminal_reason, available_at, created_at, updated_at) VALUES ('chatbotgo', 1, ?1, 'room-dead', '{}', 'manual_review', 6, ?2, 'permanent failure', ?2, ?2, ?2)";
+const DEAD_INBOX: &str = "INSERT INTO iris_webhook_inbox (scope, id, message_id, ordering_key, payload, status, attempts, terminal_at, terminal_reason, available_at, created_at, updated_at) VALUES ('chatbotrs', 1, ?1, 'room-dead', '{}', 'manual_review', 6, ?2, 'permanent failure', ?2, ?2, ?2)";
 const DEAD_METADATA: &str = "INSERT INTO chatbot_webhook_inbox_metadata (inbox_id, last_error) VALUES (1, 'permanent failure')";
 const UNRESERVED_REPLY: &str = "INSERT INTO question_reply_outbox (canonical_message_id, user_id, room_id, thread_id, thread_scope, client_request_id, reply_text, storage_text, input_tokens, output_tokens, total_tokens, cached_input_tokens, reasoning_output_tokens, model, state, created_at) VALUES ('unreserved', 'user-1', 'room-1', '', 0, 'request-unreserved', 'reply', '', 0, 0, 2, 0, 0, 'retention-model', 'staged', 0)";
 

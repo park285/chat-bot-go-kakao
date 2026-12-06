@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!한강' '선유 17.5°C'
+scripts/verify/chatbotrs-runtime.sh message '!한강' '선유 17.5°C'
 ```
 
 로컬 TLS 대역이 선유 측정값 하나를 반환한다. `provider.log`에 `GET /hangang`이 있어야 한다.

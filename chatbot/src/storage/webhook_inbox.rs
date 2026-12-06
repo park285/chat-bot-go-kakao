@@ -32,7 +32,7 @@ pub use snapshot::{ActiveBacklog, ReadySnapshot, TerminalBacklog};
 
 use store::{AdmissionRow, AdmitAbort, ClaimBatch};
 
-pub const SCOPE: &str = "chatbotgo";
+pub const SCOPE: &str = "chatbotrs";
 
 const CLAIM_RELEASE_TIMEOUT: Duration = Duration::from_secs(5);
 

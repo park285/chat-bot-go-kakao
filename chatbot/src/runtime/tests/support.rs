@@ -42,12 +42,12 @@ impl Fixture {
             ("IMAGE_QUOTA_DAILY", "9"),
             ("VALKEY_URL", "redis://127.0.0.1:6379/1"),
             (
-                "CHATBOTGO_H3_CERT_FILE",
-                "/run/chatbotgo/certs/chatbotgo-h3.crt",
+                "CHATBOTRS_H3_CERT_FILE",
+                "/run/chatbotrs/certs/chatbotrs-h3.crt",
             ),
             (
-                "CHATBOTGO_H3_KEY_FILE",
-                "/run/chatbotgo/certs/chatbotgo-h3.key",
+                "CHATBOTRS_H3_KEY_FILE",
+                "/run/chatbotrs/certs/chatbotrs-h3.key",
             ),
             ("MESSAGES_PATH", &assets("messages.ko.yml")),
             ("PROMPTS_PATH", &assets("prompts.ko.yml")),

@@ -17,7 +17,7 @@ fn command(text: &str, plaintext: bool, mention: Option<MentionTarget>) -> Markd
     MarkdownReplyCommand {
         room_id: "100".to_owned(),
         markdown: text.to_owned(),
-        client_request_id: "chatbotgo:v1:1:answer:0".to_owned(),
+        client_request_id: "chatbotrs:v1:1:answer:0".to_owned(),
         thread_id: "200".to_owned(),
         mention,
         open_chat: false,
@@ -53,7 +53,7 @@ fn plain_reply_options_trim_and_drop_invalid_threads() {
     let reply = TextReply::plain(&ReplyCommand {
         room_id: " 100 ".to_owned(),
         message: " hi ".to_owned(),
-        client_request_id: " chatbotgo:v1:1:answer:0 ".to_owned(),
+        client_request_id: " chatbotrs:v1:1:answer:0 ".to_owned(),
         thread_id: " 12x ".to_owned(),
         mention: Some(mention("  민수  ")),
     });
@@ -64,7 +64,7 @@ fn plain_reply_options_trim_and_drop_invalid_threads() {
     let options = reply.options();
     assert_eq!(
         options.client_request_id.as_deref(),
-        Some("chatbotgo:v1:1:answer:0")
+        Some("chatbotrs:v1:1:answer:0")
     );
     assert_eq!(options.thread_id, None);
     assert_eq!(

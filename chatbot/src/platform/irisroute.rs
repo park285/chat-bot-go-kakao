@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests;
 
-pub const PRIMARY: &str = "chatbotgo";
-pub const OBSERVER: &str = "chatbotgo-observer";
+pub const PRIMARY: &str = "chatbotrs";
+pub const OBSERVER: &str = "chatbotrs-observer";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {

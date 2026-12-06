@@ -9,11 +9,11 @@ chatbotgo 운영 원천(stack-secrets master, kt032 `bot.env`·`common.env`, 운
 
 ## 진단
 
-1. `systemctl status chatbotgo-bot.service`와 `sudo podman inspect --format '{{.State.Health.Status}}' chatbotgo-bot`로 bot health를 확인하고, `sudo podman exec chatbotgo-bot /app/chat-bot probe-ready-runtime` 출력의 `dependencies.stateDB` 값을 확인합니다.
+1. `systemctl status chatbotrs-bot.service`와 `sudo podman inspect --format '{{.State.Health.Status}}' chatbotrs-bot`로 bot health를 확인하고, `sudo podman exec chatbotrs-bot /app/chat-bot probe-ready-runtime` 출력의 `dependencies.stateDB` 값을 확인합니다.
 2. bot log에서 `image_quota_database_missing`, 예약 실패가 남는 `draw_generation_failed`,
    정산 실패가 남는 `draw_operation_finalize_failed`, `sqlitedb:` 오류의 count와 최초·최종 시각만 확인합니다.
    사용자 ID와 error 원문은 evidence artifact로 복사하지 않습니다.
-3. `/var/lib/chat-bot-go-kakao/state/`와 `chatbotgo-state.db`의 존재, 소유자, 권한(디렉터리는 소유자 전용),
+3. `/var/lib/chat-bot-rs/state/`와 `chatbotrs-state.db`의 존재, 소유자, 권한(디렉터리는 소유자 전용),
    호스트 디스크 여유만 확인합니다.
 4. [읽기 전용 상태 DB 조회](webhook-inbox.md#observation)로 `image_quota_usage`·`draw_operations`의 존재와
    건수만 확인합니다.

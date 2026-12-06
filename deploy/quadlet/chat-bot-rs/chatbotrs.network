@@ -1,9 +1,9 @@
-# hololive-seoul의 rhel-host-security firewalld 'podman' zone이 InterfaceName(pm-cbgk)을 참조한다.
+# hololive-seoul의 rhel-host-security firewalld 'podman' zone이 InterfaceName(pm-cbrs)을 참조한다.
 # Subnet/Gateway는 방화벽·Valkey HA 허용 범위가 참조하는 고정값이다.
 [Network]
-NetworkName=chat-bot-go-kakao_default
+NetworkName=chat-bot-rs_default
 Subnet=172.24.0.0/16
 Gateway=172.24.0.1
-InterfaceName=pm-cbgk
+InterfaceName=pm-cbrs
 # bridge 간 직접 접근은 호스트의 podman_bridge_isolation 정책이 통제한다.
 Options=isolate=false

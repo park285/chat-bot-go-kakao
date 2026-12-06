@@ -24,7 +24,7 @@ async fn single_image_sends_mime_and_raw_thread() {
         [],
     ));
     sender
-        .send_images(&[image("chatbotgo:img:0001", "png")], None)
+        .send_images(&[image("chatbotrs:img:0001", "png")], None)
         .await
         .expect("delivered");
     let sent = sender.transport().sent();
@@ -43,8 +43,8 @@ async fn batch_uses_a_derived_identity_and_no_mime() {
         [],
     ));
     let commands = vec![
-        image("chatbotgo:img:0001", "a"),
-        image("chatbotgo:img:0002", "b"),
+        image("chatbotrs:img:0001", "a"),
+        image("chatbotrs:img:0002", "b"),
     ];
     let expected = batch_client_request_id(&commands);
     sender
@@ -60,13 +60,13 @@ async fn batch_uses_a_derived_identity_and_no_mime() {
 #[tokio::test(start_paused = true)]
 async fn batches_must_target_one_room_and_thread() {
     let sender = Sender::new(FakeTransport::default());
-    let mut other_room = image("chatbotgo:img:0002", "b");
+    let mut other_room = image("chatbotrs:img:0002", "b");
     other_room.room_id = "101".to_owned();
-    let mut other_thread = image("chatbotgo:img:0003", "c");
+    let mut other_thread = image("chatbotrs:img:0003", "c");
     other_thread.thread_id = "301".to_owned();
     for stray in [other_room, other_thread] {
         let error = sender
-            .send_images(&[image("chatbotgo:img:0001", "a"), stray], None)
+            .send_images(&[image("chatbotrs:img:0001", "a"), stray], None)
             .await
             .expect_err("mixed batch");
         assert!(matches!(error, DeliveryError::MixedImageBatch));
@@ -82,7 +82,7 @@ async fn batches_must_target_one_room_and_thread() {
 async fn batch_without_complete_identities_is_rejected() {
     let sender = Sender::new(FakeTransport::default());
     let error = sender
-        .send_images(&[image("chatbotgo:img:0001", "a"), image(" ", "b")], None)
+        .send_images(&[image("chatbotrs:img:0001", "a"), image(" ", "b")], None)
         .await
         .expect_err("missing id");
     assert!(matches!(error, DeliveryError::MissingClientRequestId));
@@ -95,7 +95,7 @@ async fn missing_request_id_readmits_within_the_retry_budget() {
         [Ok(status("req-2", "handoff_completed"))],
     ));
     sender
-        .send_image_reply(image("chatbotgo:img:0001", "a"))
+        .send_image_reply(image("chatbotrs:img:0001", "a"))
         .await
         .expect("delivered");
     assert_eq!(sender.transport().sent().len(), 2);
@@ -119,7 +119,7 @@ async fn image_admission_requires_a_canonical_receipt() {
     for state in states {
         let sender = Sender::new(FakeTransport::with([Ok(accepted(state, "req"))], []));
         let error = sender
-            .send_image(&image("chatbotgo:img:0001", "a"), None)
+            .send_image(&image("chatbotrs:img:0001", "a"), None)
             .await
             .expect_err(state);
         assert!(!error.is_retryable(), "{state}");
@@ -135,7 +135,7 @@ async fn image_conflicts_remain_errors() {
         [],
     ));
     let error = sender
-        .send_image(&image("chatbotgo:img:0001", "a"), None)
+        .send_image(&image("chatbotrs:img:0001", "a"), None)
         .await
         .expect_err("conflict");
     assert!(matches!(error, DeliveryError::Conflict(_)));
@@ -148,7 +148,7 @@ async fn image_confirmation_uses_the_image_poll_interval() {
         [Ok(status("req-1", "sending"))],
     ));
     let error = sender
-        .send_image(&image("chatbotgo:img:0001", "a"), None)
+        .send_image(&image("chatbotrs:img:0001", "a"), None)
         .await
         .expect_err("timeout");
     assert!(matches!(

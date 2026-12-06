@@ -108,7 +108,7 @@ const EVENT_FAMILIES: [Family; Event::ALL.len()] = [
     ),
     Family::counter(
         "chat_bot_iris_webhook_route_rejected_total",
-        "Total number of Iris webhooks rejected because their route is not owned by ChatBotGo.",
+        "Total number of Iris webhooks rejected because their route is not owned by ChatBotRs.",
     ),
     Family::counter(
         "chat_bot_kakao_feed_event_total",

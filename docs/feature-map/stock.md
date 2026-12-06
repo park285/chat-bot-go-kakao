@@ -13,7 +13,7 @@
 ## verify 스크립트로 구동
 
 ```bash
-scripts/verify/chatbotgo-runtime.sh message '!주식' '!주식 <종목명 또는 심볼>'
+scripts/verify/chatbotrs-runtime.sh message '!주식' '!주식 <종목명 또는 심볼>'
 ```
 
 인자 없는 명령의 사용법을 검사한다. 비활성 상태에서 종목 요청은 카드 성공으로 간주하지 않는다.

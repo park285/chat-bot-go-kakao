@@ -1,6 +1,6 @@
 .env
-.env.chatbotgo
-.env.chatbotgo.memory
+.env.chatbotrs
+.env.chatbotrs.memory
 .env*.bak*
 .env.local
 spaceship.env
@@ -11,7 +11,7 @@ out/
 .omc/
 **/.omc/
 .tmp/
-.chatbotgo-state/
+.chatbotrs-state/
 .runlogs/
 .tasklists/
 logs/*.log
