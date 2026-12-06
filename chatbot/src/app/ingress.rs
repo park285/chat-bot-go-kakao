@@ -1,4 +1,5 @@
 use std::io;
+use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -29,6 +30,7 @@ pub(super) type WebhookHandler = Handler<Inbox, ReplayStore>;
 
 const HEALTH: &str = r#"{"status":"ok"}"#;
 const H3_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
+const H3_MAX_CONNECTIONS: NonZeroUsize = NonZeroUsize::new(128).expect("non-zero");
 
 pub(super) fn webhook_handler(
     inbox: Inbox,
@@ -56,7 +58,7 @@ pub(super) fn bind(settings: &Settings) -> Result<Server, BindError> {
         reload_interval: DEFAULT_RELOAD_INTERVAL,
         body_read_timeout: (!read.is_zero()).then_some(read),
         header_read_timeout: H3_HEADER_READ_TIMEOUT,
-        max_connections: None,
+        max_connections: Some(H3_MAX_CONNECTIONS),
     })
     .map_err(BindError::H3Server)
 }

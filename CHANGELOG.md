@@ -6,6 +6,10 @@
 
 ## 미출시
 
+- **공용 crate pin 상향:** shared-rs를 `fe84b26`(#14, `iris_h3` 클라이언트 응답 헤더 64 KiB 한도)으로, iris-client를 `c27c3da`(#114, webhook Content-Type 매개변수 검사를 이차에서 선형으로)로 올렸습니다. 매개변수 2만 개짜리 Content-Type 검사가 디버그 빌드 311초에서 0.15초 안으로 줄었습니다. Fallback delta: none.
+- **수신 H3 연결 수 한도(계약 변경):** webhook·health H3 서버가 연결을 128개까지만 받습니다. 전에는 `max_connections: None`이라 handshake마다 연결 상태를 무제한으로 쌓을 수 있었습니다. 정상 발신자는 Iris webhook 연결 하나(재연결 중 잠시 둘)와 컨테이너 healthcheck뿐입니다. 한도에 이르면 새 연결은 handshake 전에 거절됩니다. Fallback delta: none.
+- **OpenAI 호환 SSE 총량 한도:** 응답 스트림 전체를 64 MiB까지 읽습니다(Claude 스트림과 같은 값). 전에는 이벤트 하나만 10 MiB로 제한하고 총량은 무제한이라, 호출 기한까지 스트림을 계속 읽을 수 있었습니다. 이미지 편집 응답은 완료 이벤트 하나(10 MiB 이하)라 영향이 없습니다. Fallback delta: none.
+- **날짜 공식 사본 정리:** 프로필 이력 시각과 관리 API UTC 시각이 같은 일수→연월일 공식을 따로 갖고 있던 것을 `platform::civil::civil_from_days` 하나로 합쳤습니다. 출력은 같습니다. Fallback delta: none.
 - **앱 시험의 부하 간헐 실패 수정:** 앱 시험 harness의 시간 한도가 부하가 높은 호스트에서 바닥나, 시험이 기대한 결과 대신 정상적인 시간 초과 경로를 탔습니다. 운영 코드는 바뀌지 않습니다. Fallback delta: none.
   - 작업자 종료 예산을 2초에서 운영 기본값과 같은 30초로 올렸습니다. webhook inbox, 하위 작업, analytics writer가 한 예산을 나눠 쓰다 마지막 analytics writer가 `Expired`로 끝났습니다(`child_lanes_stop_starting_jobs_before_the_inbox_waits_for_running_parents` 동시 132번 중 2번).
   - nonce 확인 한도를 2초에서, 접수 한도를 5초에서 30초로 올렸습니다. 한도를 넘으면 webhook이 설계대로 503을 돌려줘, 200·400을 기대한 `signed_webhook_reaches_the_dispatcher_once_and_replays_are_rejected`와 `webhook_rejections_have_no_side_effects`가 실패했습니다.
